@@ -103,12 +103,14 @@ class asCObjectType : public asCTypeInfo
 public:
 	asITypeInfo       *GetBaseType() const;
 	bool               DerivesFrom(const asITypeInfo *objType) const;
+	bool               DerivesFromEquivalent(const asITypeInfo *objType) const; // TTYD: added method
 	int                GetSubTypeId(asUINT subtypeIndex = 0) const;
 	asITypeInfo       *GetSubType(asUINT subtypeIndex = 0) const;
 	asUINT             GetSubTypeCount() const;
 	asUINT             GetInterfaceCount() const;
 	asITypeInfo       *GetInterface(asUINT index) const;
 	bool               Implements(const asITypeInfo *objType) const;
+	bool               ImplementsEquivalent(const asITypeInfo *objType) const; // TTYD: added method
 	asUINT             GetFactoryCount() const;
 	asIScriptFunction *GetFactoryByIndex(asUINT index) const;
 	asIScriptFunction *GetFactoryByDecl(const char *decl) const;

@@ -163,6 +163,10 @@ public:
 	virtual void *SetUserData(void *data, asPWORD type);
 	virtual void *GetUserData(asPWORD type) const;
 
+	// TTYD: added methods
+	virtual void *GetCustomPointer() const;
+	virtual void  SetCustomPointer(void *ptr);
+
 //-----------------------------------------------
 // Internal
 //-----------------------------------------------
@@ -250,6 +254,9 @@ public:
 	asCArray<asCTypeInfo*>       m_externalTypes; // doesn't increase ref count
 	// This array holds functions that have been explicitly declared with 'external'
 	asCArray<asCScriptFunction*> m_externalFunctions; // doesn't increase ref count
+
+	// TTYD: added member
+	void *m_customPointer;
 };
 
 END_AS_NAMESPACE

@@ -5665,7 +5665,7 @@ void asCScriptEngine::RemoveScriptFunction(asCScriptFunction *func)
 			if( func->signatureId == id )
 			{
 				// Remove the signature id
-				signatureIds.RemoveValue(func);
+				signatureIds[func->signatureBucket].RemoveValue(func); // TTYD: signatureIds is bucketed
 
 				// Update all functions using the signature id
 				int newSigId = 0;
@@ -5676,7 +5676,7 @@ void asCScriptEngine::RemoveScriptFunction(asCScriptFunction *func)
 						if( newSigId == 0 )
 						{
 							newSigId = scriptFunctions[n]->id;
-							signatureIds.PushLast(scriptFunctions[n]);
+							signatureIds[scriptFunctions[n]->signatureBucket].PushLast(scriptFunctions[n]); // TTYD: signatureIds is bucketed
 						}
 
 						scriptFunctions[n]->signatureId = newSigId;

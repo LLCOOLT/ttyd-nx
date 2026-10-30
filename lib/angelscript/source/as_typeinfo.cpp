@@ -55,6 +55,7 @@ asCTypeInfo::asCTypeInfo()
 
 	accessMask = 0xFFFFFFFF;
 	nameSpace = 0;
+	alignment = 16; // TTYD: added member
 }
 
 asCTypeInfo::asCTypeInfo(asCScriptEngine *in_engine)
@@ -72,6 +73,7 @@ asCTypeInfo::asCTypeInfo(asCScriptEngine *in_engine)
 
 	accessMask = 0xFFFFFFFF;
 	nameSpace = engine->nameSpaces[0];
+	alignment = 16; // TTYD: added member
 }
 
 asCTypeInfo::~asCTypeInfo()
@@ -87,6 +89,10 @@ int asCTypeInfo::AddRef() const
 // interface
 int asCTypeInfo::Release() const
 {
+	// TTYD: a type without external references is not released again
+	if( externalRefCount.get() == 0 )
+		return 1;
+
 	int r = externalRefCount.atomicDec();
 
 	if (r == 0)
@@ -111,6 +117,10 @@ int asCTypeInfo::AddRefInternal()
 
 int asCTypeInfo::ReleaseInternal()
 {
+	// TTYD: a type without internal references is not released again
+	if( internalRefCount.get() == 0 )
+		return 1;
+
 	int r = internalRefCount.atomicDec();
 
 	if (r == 0)

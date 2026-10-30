@@ -1873,5 +1873,16 @@ asDWORD asCModule::SetAccessMask(asDWORD mask)
 	return old;
 }
 
+// TTYD: added methods
+void *asCModule::GetCustomPointer() const
+{
+	return m_customPointer;
+}
+
+void asCModule::SetCustomPointer(void *ptr)
+{
+	m_customPointer = ptr;
+}
+
 END_AS_NAMESPACE
 

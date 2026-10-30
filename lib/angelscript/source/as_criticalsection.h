@@ -109,6 +109,48 @@ protected:
 	pthread_rwlock_t lock;
 };
 
+#elif defined(AS_NX_THREADS)
+
+// TTYD: Nintendo Switch threads, built on the NintendoSDK mutexes and
+//       semaphores in the same way as the Windows implementation below
+
+END_AS_NAMESPACE
+#include "as_nn.h"
+BEGIN_AS_NAMESPACE
+
+class asCThreadCriticalSection
+{
+public:
+	asCThreadCriticalSection();
+	~asCThreadCriticalSection();
+
+	void Enter();
+	void Leave();
+	bool TryEnter();
+
+protected:
+	nn::os::MutexType cs;
+};
+
+class asCThreadReadWriteLock
+{
+public:
+	asCThreadReadWriteLock();
+	~asCThreadReadWriteLock();
+
+	void AcquireExclusive();
+	void ReleaseExclusive();
+
+	void AcquireShared();
+	void ReleaseShared();
+
+protected:
+	nn::os::MutexType     writeLock;
+	nn::os::SemaphoreType readLocks;
+};
+
+static const asUINT maxReaders = 10;
+
 #elif defined(AS_WINDOWS_THREADS)
 
 END_AS_NAMESPACE

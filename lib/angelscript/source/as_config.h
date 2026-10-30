@@ -861,6 +861,40 @@
 		#define AS_WIN
 		#define AS_WINDOWS_THREADS
 
+	// TTYD: Nintendo Switch (NintendoSDK)
+	#elif defined(NN_NINTENDO_SDK)
+
+		#undef COMPLEX_MASK
+		#define COMPLEX_MASK (asOBJ_APP_CLASS_DESTRUCTOR | asOBJ_APP_CLASS_COPY_CONSTRUCTOR | asOBJ_APP_ARRAY)
+		#undef COMPLEX_RETURN_MASK
+		#define COMPLEX_RETURN_MASK (asOBJ_APP_CLASS_DESTRUCTOR | asOBJ_APP_CLASS_COPY_CONSTRUCTOR | asOBJ_APP_ARRAY)
+
+		#define AS_ARM
+		#define AS_NO_EXCEPTIONS
+
+		#undef STDCALL
+		#define STDCALL
+
+		#undef GNU_STYLE_VIRTUAL_METHOD
+		#undef AS_NO_THISCALL_FUNCTOR_METHOD
+
+		#define HAS_128_BIT_PRIMITIVES
+
+		#define CDECL_RETURN_SIMPLE_IN_MEMORY
+		#define STDCALL_RETURN_SIMPLE_IN_MEMORY
+		#define THISCALL_RETURN_SIMPLE_IN_MEMORY
+
+		#undef THISCALL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE
+		#undef CDECL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE
+		#undef STDCALL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE
+
+		#define THISCALL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE 5
+		#define CDECL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE    5
+		#define STDCALL_RETURN_SIMPLE_IN_MEMORY_MIN_SIZE  5
+
+		#define AS_NX
+		#define AS_NX_THREADS
+
 	// Linux
 	#elif defined(__linux__) && !defined(ANDROID) && !defined(__ANDROID__)
 
@@ -1273,7 +1307,7 @@
 // If the form of threads to use hasn't been chosen
 // then the library will be compiled without support
 // for multithreading
-#if !defined(AS_POSIX_THREADS) && !defined(AS_WINDOWS_THREADS)
+#if !defined(AS_POSIX_THREADS) && !defined(AS_WINDOWS_THREADS) && !defined(AS_NX_THREADS) // TTYD: AS_NX_THREADS
 	#define AS_NO_THREADS
 #endif
 

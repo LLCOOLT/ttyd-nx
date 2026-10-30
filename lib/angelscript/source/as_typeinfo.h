@@ -80,6 +80,7 @@ public:
 	const char      *GetNamespace() const;
 	asITypeInfo     *GetBaseType() const { return 0; }
 	bool             DerivesFrom(const asITypeInfo *objType) const { UNUSED_VAR(objType); return 0; }
+	bool             DerivesFromEquivalent(const asITypeInfo *objType) const { UNUSED_VAR(objType); return 0; } // TTYD: added method
 	asDWORD          GetFlags() const;
 	asUINT           GetSize() const;
 	int              GetTypeId() const;
@@ -91,6 +92,7 @@ public:
 	asUINT           GetInterfaceCount() const { return 0; }
 	asITypeInfo     *GetInterface(asUINT index) const { UNUSED_VAR(index); return 0; }
 	bool             Implements(const asITypeInfo *objType) const { UNUSED_VAR(objType); return false; }
+	bool             ImplementsEquivalent(const asITypeInfo *objType) const { UNUSED_VAR(objType); return false; } // TTYD: added method
 
 	// Factories
 	asUINT             GetFactoryCount() const { return 0; }
@@ -162,6 +164,8 @@ public:
 	mutable int                  typeId;
 	asDWORD                      flags;
 	asDWORD                      accessMask;
+	// TTYD: added member; the constructors set it to 16
+	int                          alignment;
 
 	// Store the script section where the code was declared
 	int                             scriptSectionIdx;

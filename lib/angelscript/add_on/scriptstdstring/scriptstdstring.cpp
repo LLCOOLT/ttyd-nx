@@ -8,27 +8,26 @@
 	#include <locale.h> // setlocale()
 #endif
 
-using namespace std;
+// TTYD: the game's script string type is as::string, and its string factory keeps the
+// constants in a std::map.
+#include "../../../../include/as/string.h"
+#include <map>      // std::map
+
+using std::ostringstream;
+using std::stringstream;
+using as::string;
 
 // This macro is used to avoid warnings about unused variables.
 // Usually where the variables are only used in debug mode.
 #define UNUSED_VAR(x) (void)(x)
 
-#ifdef AS_CAN_USE_CPP11
-// The string factory doesn't need to keep a specific order in the
-// cache, so the unordered_map is faster than the ordinary map
-#include <unordered_map>  // std::unordered_map
 BEGIN_AS_NAMESPACE
-typedef unordered_map<string, int> map_t;
+typedef std::map<string, int> map_t;
 END_AS_NAMESPACE
-#else
-#include <map>      // std::map
-BEGIN_AS_NAMESPACE
-typedef map<string, int> map_t;
-END_AS_NAMESPACE
-#endif
 
 BEGIN_AS_NAMESPACE
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 37
 class CStdStringFactory : public asIStringFactory
 {
 public:
@@ -148,6 +147,35 @@ static void ConstructString(string *thisPointer)
 	new(thisPointer) string();
 }
 
+// TTYD: the game adds constructors from int, uint, bool and float values
+static void ConstructStringInt(const int value, string *thisPointer)
+{
+	char buf[1024];
+	sprintf(buf, "%d", value);
+	new(thisPointer) string(buf);
+}
+
+static void ConstructStringUInt(const unsigned int value, string *thisPointer)
+{
+	char buf[1024];
+	sprintf(buf, "%x", value);
+	new(thisPointer) string(buf);
+}
+
+static void ConstructStringBool(const bool value, string *thisPointer)
+{
+	char buf[1024];
+	sprintf(buf, "%d", value);
+	new(thisPointer) string(buf);
+}
+
+static void ConstructStringFloat(const float value, string *thisPointer)
+{
+	char buf[1024];
+	sprintf(buf, "%f", value);
+	new(thisPointer) string(buf);
+}
+
 static void CopyConstructString(const string &other, string *thisPointer)
 {
 	new(thisPointer) string(other);
@@ -183,7 +211,7 @@ static string &AssignUInt64ToString(asQWORD i, string &dest)
 {
 	ostringstream stream;
 	stream << i;
-	dest = stream.str();
+	dest = stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -191,7 +219,7 @@ static string &AddAssignUInt64ToString(asQWORD i, string &dest)
 {
 	ostringstream stream;
 	stream << i;
-	dest += stream.str();
+	dest += stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -199,21 +227,23 @@ static string AddStringUInt64(const string &str, asQWORD i)
 {
 	ostringstream stream;
 	stream << i;
-	return str + stream.str();
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return str + value;
 }
 
 static string AddInt64String(asINT64 i, const string &str)
 {
 	ostringstream stream;
 	stream << i;
-	return stream.str() + str;
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return value + str;
 }
 
 static string &AssignInt64ToString(asINT64 i, string &dest)
 {
 	ostringstream stream;
 	stream << i;
-	dest = stream.str();
+	dest = stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -221,7 +251,7 @@ static string &AddAssignInt64ToString(asINT64 i, string &dest)
 {
 	ostringstream stream;
 	stream << i;
-	dest += stream.str();
+	dest += stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -229,21 +259,23 @@ static string AddStringInt64(const string &str, asINT64 i)
 {
 	ostringstream stream;
 	stream << i;
-	return str + stream.str();
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return str + value;
 }
 
 static string AddUInt64String(asQWORD i, const string &str)
 {
 	ostringstream stream;
 	stream << i;
-	return stream.str() + str;
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return value + str;
 }
 
 static string &AssignDoubleToString(double f, string &dest)
 {
 	ostringstream stream;
 	stream << f;
-	dest = stream.str();
+	dest = stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -251,7 +283,7 @@ static string &AddAssignDoubleToString(double f, string &dest)
 {
 	ostringstream stream;
 	stream << f;
-	dest += stream.str();
+	dest += stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -259,7 +291,7 @@ static string &AssignFloatToString(float f, string &dest)
 {
 	ostringstream stream;
 	stream << f;
-	dest = stream.str();
+	dest = stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -267,7 +299,7 @@ static string &AddAssignFloatToString(float f, string &dest)
 {
 	ostringstream stream;
 	stream << f;
-	dest += stream.str();
+	dest += stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -275,7 +307,7 @@ static string &AssignBoolToString(bool b, string &dest)
 {
 	ostringstream stream;
 	stream << (b ? "true" : "false");
-	dest = stream.str();
+	dest = stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -283,7 +315,7 @@ static string &AddAssignBoolToString(bool b, string &dest)
 {
 	ostringstream stream;
 	stream << (b ? "true" : "false");
-	dest += stream.str();
+	dest += stream.str().c_str(); // TTYD: as::string from the stream's std::string
 	return dest;
 }
 
@@ -291,42 +323,48 @@ static string AddStringDouble(const string &str, double f)
 {
 	ostringstream stream;
 	stream << f;
-	return str + stream.str();
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return str + value;
 }
 
 static string AddDoubleString(double f, const string &str)
 {
 	ostringstream stream;
 	stream << f;
-	return stream.str() + str;
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return value + str;
 }
 
 static string AddStringFloat(const string &str, float f)
 {
 	ostringstream stream;
 	stream << f;
-	return str + stream.str();
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return str + value;
 }
 
 static string AddFloatString(float f, const string &str)
 {
 	ostringstream stream;
 	stream << f;
-	return stream.str() + str;
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return value + str;
 }
 
 static string AddStringBool(const string &str, bool b)
 {
 	ostringstream stream;
 	stream << (b ? "true" : "false");
-	return str + stream.str();
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return str + value;
 }
 
 static string AddBoolString(bool b, const string &str)
 {
 	ostringstream stream;
 	stream << (b ? "true" : "false");
-	return stream.str() + str;
+	string value = stream.str().c_str(); // TTYD: as::string from the stream's std::string
+	return value + str;
 }
 
 static char *StringCharAt(unsigned int i, string &str)
@@ -733,11 +771,21 @@ static string StringSubString(asUINT start, int count, const string &str)
 // For some reason gcc 4.7 has difficulties resolving the
 // asFUNCTIONPR(operator==, (const string &, const string &)
 // makro, so this wrapper was introduced as work around.
-static bool StringEquals(const std::string& lhs, const std::string& rhs)
+static bool StringEquals(const string& lhs, const string& rhs) // TTYD: as::string
 {
 	return lhs == rhs;
 }
 
+// TTYD: operator+ of the base basic_string does not return an as::string
+static string AddStringToString(const string &lhs, const string &rhs)
+{
+	string ret(lhs);
+	ret += rhs;
+	return ret;
+}
+
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 795
 void RegisterStdString_Native(asIScriptEngine *engine)
 {
 	int r = 0;
@@ -755,6 +803,12 @@ void RegisterStdString_Native(asIScriptEngine *engine)
 
 	// Register the object operator overloads
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f()",                    asFUNCTION(ConstructString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+	// TTYD: constructors from values
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const int)",           asFUNCTION(ConstructStringInt), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const uint)",          asFUNCTION(ConstructStringUInt), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const bool)",          asFUNCTION(ConstructStringBool), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const float)",         asFUNCTION(ConstructStringFloat), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const string &in)",    asFUNCTION(CopyConstructString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_DESTRUCT,   "void f()",                    asFUNCTION(DestructString),  asCALL_CDECL_OBJLAST); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("string", "string &opAssign(const string &in)", asMETHODPR(string, operator =, (const string&), string&), asCALL_THISCALL); assert( r >= 0 );
@@ -765,7 +819,7 @@ void RegisterStdString_Native(asIScriptEngine *engine)
 	// Need to use a wrapper for operator== otherwise gcc 4.7 fails to compile
 	r = engine->RegisterObjectMethod("string", "bool opEquals(const string &in) const", asFUNCTIONPR(StringEquals, (const string &, const string &), bool), asCALL_CDECL_OBJFIRST); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("string", "int opCmp(const string &in) const", asFUNCTION(StringCmp), asCALL_CDECL_OBJFIRST); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("string", "string opAdd(const string &in) const", asFUNCTIONPR(operator +, (const string &, const string &), string), asCALL_CDECL_OBJFIRST); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("string", "string opAdd(const string &in) const", asFUNCTION(AddStringToString), asCALL_CDECL_OBJFIRST); assert( r >= 0 ); // TTYD: wrapper
 
 	// The string length can be accessed through methods or through virtual property
 	// TODO: Register as size() for consistency with other types
@@ -790,8 +844,8 @@ void RegisterStdString_Native(asIScriptEngine *engine)
 	// Automatic conversion from values
 	r = engine->RegisterObjectMethod("string", "string &opAssign(double)", asFUNCTION(AssignDoubleToString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("string", "string &opAddAssign(double)", asFUNCTION(AddAssignDoubleToString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("string", "string opAdd(double) const", asFUNCTION(AddStringDouble), asCALL_CDECL_OBJFIRST); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("string", "string opAdd_r(double) const", asFUNCTION(AddDoubleString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("string", "string opAdd(double) const", asFUNCTION(AddDoubleString), asCALL_CDECL_OBJFIRST); assert( r >= 0 ); // TTYD: the game swaps the two double functions
+	r = engine->RegisterObjectMethod("string", "string opAdd_r(double) const", asFUNCTION(AddStringDouble), asCALL_CDECL_OBJLAST); assert( r >= 0 ); // TTYD: the game swaps the two double functions
 
 	r = engine->RegisterObjectMethod("string", "string &opAssign(float)", asFUNCTION(AssignFloatToString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("string", "string &opAddAssign(float)", asFUNCTION(AddAssignFloatToString), asCALL_CDECL_OBJLAST); assert( r >= 0 );
@@ -854,6 +908,22 @@ static void ConstructStringGeneric(asIScriptGeneric * gen)
 	new (gen->GetObject()) string();
 }
 
+// TTYD: the game's generic constructors from values ignore the value
+static void ConstructStringIntGeneric(asIScriptGeneric * gen)
+{
+	new (gen->GetObject()) string();
+}
+
+static void ConstructStringBoolGeneric(asIScriptGeneric * gen)
+{
+	new (gen->GetObject()) string();
+}
+
+static void ConstructStringFloatGeneric(asIScriptGeneric * gen)
+{
+	new (gen->GetObject()) string();
+}
+
 static void CopyConstructStringGeneric(asIScriptGeneric * gen)
 {
 	string * a = static_cast<string *>(gen->GetArgObject(0));
@@ -905,7 +975,8 @@ static void StringAddGeneric(asIScriptGeneric * gen)
 {
 	string * a = static_cast<string *>(gen->GetObject());
 	string * b = static_cast<string *>(gen->GetArgAddress(0));
-	string ret_val = *a + *b;
+	string ret_val = *a; // TTYD: copy, then append
+	ret_val += *b;
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1064,7 +1135,7 @@ static void AssignInt2StringGeneric(asIScriptGeneric *gen)
 	string *self = static_cast<string*>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self = sstr.str();
+	*self = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1074,7 +1145,7 @@ static void AssignUInt2StringGeneric(asIScriptGeneric *gen)
 	string *self = static_cast<string*>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self = sstr.str();
+	*self = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1084,7 +1155,7 @@ static void AssignDouble2StringGeneric(asIScriptGeneric *gen)
 	string *self = static_cast<string*>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self = sstr.str();
+	*self = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1094,7 +1165,7 @@ static void AssignFloat2StringGeneric(asIScriptGeneric *gen)
 	string *self = static_cast<string*>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self = sstr.str();
+	*self = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1104,7 +1175,7 @@ static void AssignBool2StringGeneric(asIScriptGeneric *gen)
 	string *self = static_cast<string*>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << (*a ? "true" : "false");
-	*self = sstr.str();
+	*self = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1114,7 +1185,7 @@ static void AddAssignDouble2StringGeneric(asIScriptGeneric * gen)
 	string * self = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self += sstr.str();
+	*self += sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1124,7 +1195,7 @@ static void AddAssignFloat2StringGeneric(asIScriptGeneric * gen)
 	string * self = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self += sstr.str();
+	*self += sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1134,7 +1205,7 @@ static void AddAssignInt2StringGeneric(asIScriptGeneric * gen)
 	string * self = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self += sstr.str();
+	*self += sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1144,7 +1215,7 @@ static void AddAssignUInt2StringGeneric(asIScriptGeneric * gen)
 	string * self = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a;
-	*self += sstr.str();
+	*self += sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1154,7 +1225,7 @@ static void AddAssignBool2StringGeneric(asIScriptGeneric * gen)
 	string * self = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << (*a ? "true" : "false");
-	*self += sstr.str();
+	*self += sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnAddress(self);
 }
 
@@ -1164,7 +1235,7 @@ static void AddString2DoubleGeneric(asIScriptGeneric * gen)
 	double * b = static_cast<double *>(gen->GetAddressOfArg(0));
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1174,7 +1245,7 @@ static void AddString2FloatGeneric(asIScriptGeneric * gen)
 	float * b = static_cast<float *>(gen->GetAddressOfArg(0));
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1184,7 +1255,7 @@ static void AddString2IntGeneric(asIScriptGeneric * gen)
 	asINT64 * b = static_cast<asINT64 *>(gen->GetAddressOfArg(0));
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1194,7 +1265,7 @@ static void AddString2UIntGeneric(asIScriptGeneric * gen)
 	asQWORD * b = static_cast<asQWORD *>(gen->GetAddressOfArg(0));
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1204,7 +1275,7 @@ static void AddString2BoolGeneric(asIScriptGeneric * gen)
 	bool * b = static_cast<bool *>(gen->GetAddressOfArg(0));
 	std::stringstream sstr;
 	sstr << *a << (*b ? "true" : "false");
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1214,7 +1285,7 @@ static void AddDouble2StringGeneric(asIScriptGeneric * gen)
 	string * b = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1224,7 +1295,7 @@ static void AddFloat2StringGeneric(asIScriptGeneric * gen)
 	string * b = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1234,7 +1305,7 @@ static void AddInt2StringGeneric(asIScriptGeneric * gen)
 	string * b = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1244,7 +1315,7 @@ static void AddUInt2StringGeneric(asIScriptGeneric * gen)
 	string * b = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << *a << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1254,7 +1325,7 @@ static void AddBool2StringGeneric(asIScriptGeneric * gen)
 	string * b = static_cast<string *>(gen->GetObject());
 	std::stringstream sstr;
 	sstr << (*a ? "true" : "false") << *b;
-	std::string ret_val = sstr.str();
+	string ret_val = sstr.str().c_str(); // TTYD: as::string from the stream's std::string
 	gen->SetReturnObject(&ret_val);
 }
 
@@ -1281,6 +1352,11 @@ void RegisterStdString_Generic(asIScriptEngine *engine)
 
 	// Register the object operator overloads
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f()",                    asFUNCTION(ConstructStringGeneric), asCALL_GENERIC); assert( r >= 0 );
+	// TTYD: constructors from values
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const int)",           asFUNCTION(ConstructStringIntGeneric), asCALL_GENERIC); assert( r >= 0 );
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const bool)",          asFUNCTION(ConstructStringBoolGeneric), asCALL_GENERIC); assert( r >= 0 );
+	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const float)",         asFUNCTION(ConstructStringFloatGeneric), asCALL_GENERIC); assert( r >= 0 );
+
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_CONSTRUCT,  "void f(const string &in)",    asFUNCTION(CopyConstructStringGeneric), asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectBehaviour("string", asBEHAVE_DESTRUCT,   "void f()",                    asFUNCTION(DestructStringGeneric),  asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("string", "string &opAssign(const string &in)", asFUNCTION(AssignStringGeneric),    asCALL_GENERIC); assert( r >= 0 );

@@ -366,7 +366,8 @@ public:
 	// Stores all functions, i.e. registered functions, script functions, class methods, behaviours, etc.
 	asCArray<asCScriptFunction *> scriptFunctions;       // doesn't increase ref count
 	asCArray<int>                 freeScriptFunctionIds;
-	asCArray<asCScriptFunction *> signatureIds;
+	// TTYD: the signature ids are kept in 256 lists, by the first character of the function name
+	asCArray<asCScriptFunction *> signatureIds[256];
 
 	// An array with all module imported functions
 	asCArray<sBindInfo *>  importedFunctions; // doesn't increase ref count
@@ -443,6 +444,10 @@ public:
 	// These are shared between all entities and are
 	// only deleted once the engine is destroyed
 	asCArray<asSNameSpace*> nameSpaces;
+
+	// TTYD: added members; a store of constant strings like the one in earlier library versions
+	asCArray<asCString *>                    stringConstants;
+	asCMap<asCStringPointer, int>            stringToIdMap;
 
 	// Callbacks for context pooling
 	asREQUESTCONTEXTFUNC_t  requestCtxFunc;

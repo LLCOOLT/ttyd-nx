@@ -871,6 +871,10 @@ public:
 	virtual void *SetUserData(void *data, asPWORD type = 0) = 0;
 	virtual void *GetUserData(asPWORD type = 0) const = 0;
 
+	// TTYD: added methods
+	virtual void *GetCustomPointer() const = 0;
+	virtual void  SetCustomPointer(void *ptr) = 0;
+
 protected:
 	virtual ~asIScriptModule() {}
 };
@@ -919,6 +923,7 @@ public:
 	virtual float   GetReturnFloat() = 0;
 	virtual double  GetReturnDouble() = 0;
 	virtual void   *GetReturnAddress() = 0;
+	virtual void   *GetReturnAddressEx() = 0; // TTYD: added method; also handles delegates
 	virtual void   *GetReturnObject() = 0;
 	virtual void   *GetAddressOfReturnValue() = 0;
 
@@ -950,6 +955,14 @@ public:
 	// User data
 	virtual void *SetUserData(void *data, asPWORD type = 0) = 0;
 	virtual void *GetUserData(asPWORD type = 0) const = 0;
+
+	// TTYD: added methods
+	virtual int   GetCustomInt() const = 0;
+	virtual void  SetCustomInt(int value) = 0;
+	virtual bool  GetCustomFlag() const = 0;
+	virtual void  SetCustomFlag(bool value) = 0;
+	virtual void *GetCustomPointer() const = 0;
+	virtual void  SetCustomPointer(void *ptr) = 0;
 
 protected:
 	virtual ~asIScriptContext() {}
@@ -1044,6 +1057,7 @@ public:
 	virtual	const char      *GetNamespace() const = 0;
 	virtual asITypeInfo     *GetBaseType() const = 0;
 	virtual bool             DerivesFrom(const asITypeInfo *objType) const = 0;
+	virtual bool             DerivesFromEquivalent(const asITypeInfo *objType) const = 0; // TTYD: added method
 	virtual asDWORD          GetFlags() const = 0;
 	virtual asUINT           GetSize() const = 0;
 	virtual int              GetTypeId() const = 0;
@@ -1055,6 +1069,7 @@ public:
 	virtual asUINT           GetInterfaceCount() const = 0;
 	virtual asITypeInfo     *GetInterface(asUINT index) const = 0;
 	virtual bool             Implements(const asITypeInfo *objType) const = 0;
+	virtual bool             ImplementsEquivalent(const asITypeInfo *objType) const = 0; // TTYD: added method
 
 	// Factories
 	virtual asUINT             GetFactoryCount() const = 0;

@@ -109,21 +109,7 @@ asCString::~asCString()
 	}
 }
 
-char *asCString::AddressOf()
-{
-	if( length <= 11 )
-		return local;
-	else
-		return dynamic;
-}
-
-const char *asCString::AddressOf() const
-{
-	if( length <= 11 )
-		return local;
-	else
-		return dynamic;
-}
+// TTYD: AddressOf() is defined inline in as_string.h
 
 void asCString::SetLength(size_t len)
 {

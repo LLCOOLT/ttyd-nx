@@ -175,7 +175,7 @@ int asCCompiler::CompileDefaultConstructor(asCBuilder *in_builder, asCScriptCode
 	byteCode.Ret(AS_PTR_SIZE);
 
 	// Count total variable size
-	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 1;
+	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 4; // TTYD: variables are aligned to 4 dwords
 	outFunc->scriptData->variableSpace = varSize;
 
 	FinalizeFunction();
@@ -632,7 +632,7 @@ int asCCompiler::CompileFunction(asCBuilder *in_builder, asCScriptCode *in_scrip
 	byteCode.AddCode(&bc);
 
 	// Count total variable size
-	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 1;
+	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 4; // TTYD: variables are aligned to 4 dwords
 	outFunc->scriptData->variableSpace = varSize;
 
 	// Deallocate all local variables
@@ -1257,7 +1257,7 @@ int asCCompiler::CompileGlobalVariable(asCBuilder *in_builder, asCScriptCode *in
 	}
 
 	// Concatenate the bytecode
-	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 1;
+	int varSize = GetVariableOffset((int)variableAllocations.GetLength()) - 4; // TTYD: variables are aligned to 4 dwords
 
 	// Add information on the line number for the global variable
 	size_t pos = 0;
@@ -5333,16 +5333,20 @@ int asCCompiler::GetVariableOffset(int varIndex)
 {
 	// Return offset to the last dword on the stack
 
+	// TTYD: the variables are aligned to 4 dwords (16 bytes)
+
 	// Start at 1 as offset 0 is reserved for the this pointer (or first argument for global functions)
-	int varOffset = 1;
+	int varOffset = 4;
 
 	// Skip lower variables
 	for( int n = 0; n < varIndex; n++ )
 	{
+		int size;
 		if( !variableIsOnHeap[n] && variableAllocations[n].IsObject() )
-			varOffset += variableAllocations[n].GetSizeInMemoryDWords();
+			size = variableAllocations[n].GetSizeInMemoryDWords();
 		else
-			varOffset += variableAllocations[n].GetSizeOnStackDWords();
+			size = variableAllocations[n].GetSizeOnStackDWords();
+		varOffset += (size + 3) / 4 * 4;
 	}
 
 	if( varIndex < (int)variableAllocations.GetLength() )
@@ -5353,8 +5357,8 @@ int asCCompiler::GetVariableOffset(int varIndex)
 			size = variableAllocations[varIndex].GetSizeInMemoryDWords();
 		else
 			size = variableAllocations[varIndex].GetSizeOnStackDWords();
-		if( size > 1 )
-			varOffset += size-1;
+		if( size > 0 )
+			varOffset += (size - 1) / 4 * 4;
 	}
 
 	return varOffset;

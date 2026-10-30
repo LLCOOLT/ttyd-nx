@@ -183,6 +183,50 @@ bool asCObjectType::DerivesFrom(const asITypeInfo *objType) const
 	return false;
 }
 
+// TTYD: added function; types are equivalent when the size, name and namespace are equal
+static bool IsEquivalentType(const asITypeInfo *a, const asITypeInfo *b)
+{
+	if( a->GetSize() != b->GetSize() )
+		return false;
+	if( strcmp(a->GetName(), b->GetName()) != 0 )
+		return false;
+	if( strcmp(a->GetNamespace(), b->GetNamespace()) != 0 )
+		return false;
+	return true;
+}
+
+// TTYD: added method
+bool asCObjectType::ImplementsEquivalent(const asITypeInfo *objType) const
+{
+	if( IsEquivalentType(this, objType) )
+		return true;
+
+	for( asUINT n = 0; n < interfaces.GetLength(); n++ )
+		if( interfaces[n]->GetSize() == objType->GetSize() &&
+			strcmp(interfaces[n]->GetName(), objType->GetName()) == 0 &&
+			strcmp(interfaces[n]->GetNamespace(), objType->GetNamespace()) == 0 ) return true;
+
+	return false;
+}
+
+// TTYD: added method
+bool asCObjectType::DerivesFromEquivalent(const asITypeInfo *objType) const
+{
+	if( IsEquivalentType(this, objType) )
+		return true;
+
+	asCObjectType *base = derivedFrom;
+	while( base )
+	{
+		if( IsEquivalentType(base, objType) )
+			return true;
+
+		base = base->derivedFrom;
+	}
+
+	return false;
+}
+
 // interface
 int asCObjectType::GetSubTypeId(asUINT subtypeIndex) const
 {

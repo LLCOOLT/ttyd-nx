@@ -1,0 +1,230 @@
+#pragma once
+
+// Fast trigonometric estimates from the NintendoSDK's nn::util. The game has the functions inlined, so only the constant tables they read survive as imports from nnSdk
+// (nn::util::detail::FloatPi, SinCoefficients, ...). Their bodies here are rebuilt from the
+// game's inlined copies; the function names follow the SDK's `...Est` naming (see NAME_PROVENANCE.md).
+
+#include <cmath>
+
+namespace nn {
+namespace util {
+namespace detail {
+
+extern const float FloatPi;
+extern const float Float2Pi;
+extern const float FloatPiDivided2;
+extern const float Float1Divided2Pi;
+extern const float FloatDegree180;
+
+// Polynomial coefficients, highest power first.
+extern const float SinCoefficients[5];
+extern const float CosCoefficients[5];
+extern const float AtanCoefficients[8];
+
+// Reduces `radian` to [-pi/2, pi/2]. Returns the reduced angle; `sign` is set to -1 when the
+// angle was reflected about +-pi/2 (cosine changes sign), +1 otherwise.
+inline float ReduceRadian(float* sign, float radian) {
+    float rounding = radian >= 0.0f ? 0.5f : -0.5f;
+    int turns = static_cast<int>(radian * Float1Divided2Pi + rounding);
+    radian -= Float2Pi * turns;
+    if (radian > FloatPiDivided2) {
+        radian = FloatPi - radian;
+        *sign = -1.0f;
+    } else if (radian < -FloatPiDivided2) {
+        radian = -FloatPi - radian;
+        *sign = -1.0f;
+    } else {
+        *sign = 1.0f;
+    }
+    return radian;
+}
+
+// atan(x) for x in [-1, 1].
+inline float AtanPoly(float x) {
+    float x2 = x * x;
+    float y = x2 * AtanCoefficients[0];
+    y = y - AtanCoefficients[1];
+    y = x2 * y;
+    y = AtanCoefficients[2] + y;
+    y = x2 * y;
+    y = y - AtanCoefficients[3];
+    y = x2 * y;
+    y = AtanCoefficients[4] + y;
+    y = x2 * y;
+    y = y - AtanCoefficients[5];
+    y = x2 * y;
+    y = AtanCoefficients[6] + y;
+    y = x2 * y;
+    y = y - AtanCoefficients[7];
+    y = x2 * y;
+    y = y + 1.0f;
+    return x * y;
+}
+
+}  // namespace detail
+
+// The polynomials are evaluated by Horner's scheme, one step per statement and innermost
+// coefficient first. Written inside each function (not in a shared helper), the steps keep the
+// operand order of the game's code.
+
+// sin(x) = x * (1 - x^2/3! + x^4/5! - ...)
+inline float SinEst(float radian) {
+    float sign;
+    float x = detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    float y = detail::SinCoefficients[0] * x2;
+    y = detail::SinCoefficients[1] - y;
+    y = x2 * y;
+    y = y - detail::SinCoefficients[2];
+    y = x2 * y;
+    y = detail::SinCoefficients[3] + y;
+    y = x2 * y;
+    y = y - detail::SinCoefficients[4];
+    y = x2 * y;
+    y = y + 1.0f;
+    return x * y;
+}
+
+// cos(x) = 1 - x^2/2! + x^4/4! - ...
+inline float CosEst(float radian) {
+    float sign;
+    float x = detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    float y = detail::CosCoefficients[0] * x2;
+    y = detail::CosCoefficients[1] - y;
+    y = x2 * y;
+    y = y - detail::CosCoefficients[2];
+    y = x2 * y;
+    y = detail::CosCoefficients[3] + y;
+    y = x2 * y;
+    y = y - detail::CosCoefficients[4];
+    y = x2 * y;
+    y = y + 1.0f;
+    return sign * y;
+}
+
+inline void SinCosEst(float* pOutSin, float* pOutCos, float radian) {
+    float sign;
+    float x = detail::ReduceRadian(&sign, radian);
+    float x2 = x * x;
+    float s = detail::SinCoefficients[0] * x2;
+    s = detail::SinCoefficients[1] - s;
+    s = x2 * s;
+    s = s - detail::SinCoefficients[2];
+    s = x2 * s;
+    s = detail::SinCoefficients[3] + s;
+    s = x2 * s;
+    s = s - detail::SinCoefficients[4];
+    s = x2 * s;
+    s = s + 1.0f;
+    s = x * s;
+    float c = detail::CosCoefficients[0] * x2;
+    c = detail::CosCoefficients[1] - c;
+    c = x2 * c;
+    c = c - detail::CosCoefficients[2];
+    c = x2 * c;
+    c = detail::CosCoefficients[3] + c;
+    c = x2 * c;
+    c = c - detail::CosCoefficients[4];
+    c = x2 * c;
+    c = c + 1.0f;
+    c = sign * c;
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+inline float TanEst(float radian) {
+    float sinValue;
+    float cosValue;
+    SinCosEst(&sinValue, &cosValue, radian);
+    return sinValue / cosValue;
+}
+
+// FAKE: always_inline. The game inlines all four polynomial copies; a plain `inline` is over
+// clang's -O3 threshold and stays a call. The SDK probably forces it (NN_FORCEINLINE).
+__attribute__((always_inline)) inline float AtanEst(float x) {
+    if (x >= 0.0f) {
+        if (x > 1.0f) {
+            return detail::FloatPiDivided2 - detail::AtanPoly(1.0f / x);
+        }
+        return detail::AtanPoly(x);
+    }
+    if (x < -1.0f) {
+        return -detail::FloatPiDivided2 + detail::AtanPoly(-1.0f / x);
+    }
+    return detail::AtanPoly(x);
+}
+
+// FAKE: always_inline, as for AtanEst (eight polynomial copies).
+__attribute__((always_inline)) inline float Atan2Est(float y, float x) {
+    if (x == 0.0f && y == 0.0f) {
+        return 0.0f;
+    }
+    if (x >= 0.0f) {
+        if (y >= 0.0f) {
+            if (x >= y) {
+                return detail::AtanPoly(y / x);
+            }
+            return detail::FloatPiDivided2 - detail::AtanPoly(x / y);
+        }
+        y = -y;
+        if (x >= y) {
+            return -detail::AtanPoly(y / x);
+        }
+        return -detail::FloatPiDivided2 + detail::AtanPoly(x / y);
+    }
+    x = -x;
+    if (y >= 0.0f) {
+        if (x >= y) {
+            return detail::FloatPi - detail::AtanPoly(y / x);
+        }
+        return detail::FloatPiDivided2 + detail::AtanPoly(x / y);
+    }
+    y = -y;
+    if (x >= y) {
+        return -detail::FloatPi + detail::AtanPoly(y / x);
+    }
+    return -detail::FloatPiDivided2 - detail::AtanPoly(x / y);
+}
+
+// sin(pi/4): beyond it the arcsine goes through the complementary angle.
+const float AsinAtanThreshold = 0.70710677f;
+
+// FAKE: always_inline, as for AtanEst.
+__attribute__((always_inline)) inline float AsinEst(float x) {
+    if (x >= 0.0f) {
+        if (x > AsinAtanThreshold) {
+            return detail::FloatPiDivided2 - detail::AtanPoly(std::sqrt(1.0f - x * x) / x);
+        }
+        return detail::AtanPoly(x / std::sqrt(1.0f - x * x));
+    }
+    if (x < -AsinAtanThreshold) {
+        return -detail::FloatPiDivided2 + detail::AtanPoly(-std::sqrt(1.0f - x * x) / x);
+    }
+    return -detail::AtanPoly(-x / std::sqrt(1.0f - x * x));
+}
+
+// FAKE: always_inline, as for AtanEst.
+__attribute__((always_inline)) inline float AcosEst(float x) {
+    if (x >= 0.0f) {
+        if (x > AsinAtanThreshold) {
+            return detail::AtanPoly(std::sqrt(1.0f - x * x) / x);
+        }
+        return detail::FloatPiDivided2 - detail::AtanPoly(x / std::sqrt(1.0f - x * x));
+    }
+    if (x < -AsinAtanThreshold) {
+        return detail::FloatPi - detail::AtanPoly(-std::sqrt(1.0f - x * x) / x);
+    }
+    return detail::FloatPiDivided2 + detail::AtanPoly(-x / std::sqrt(1.0f - x * x));
+}
+
+inline float DegreeToRadian(float degree) {
+    return detail::FloatPi / detail::FloatDegree180 * degree;
+}
+
+inline float RadianToDegree(float radian) {
+    return radian * (detail::FloatDegree180 / detail::FloatPi);
+}
+
+}  // namespace util
+}  // namespace nn

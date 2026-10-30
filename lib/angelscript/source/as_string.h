@@ -78,8 +78,21 @@ public:
 	int Compare(const asCString &str) const;
 	int Compare(const char *str, size_t length) const;
 
-	char *AddressOf();
-	const char *AddressOf() const;
+	// TTYD: defined inline
+	char *AddressOf()
+	{
+		if( length <= 11 )
+			return local;
+		else
+			return dynamic;
+	}
+	const char *AddressOf() const
+	{
+		if( length <= 11 )
+			return local;
+		else
+			return dynamic;
+	}
 	char &operator [](size_t index);
 	const char &operator[](size_t index) const;
 	size_t RecalculateLength();

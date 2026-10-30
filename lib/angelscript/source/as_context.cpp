@@ -664,6 +664,35 @@ void *asCContext::GetReturnAddress()
 	return 0;
 }
 
+// TTYD: added method; like GetReturnAddress, but also handles delegates to methods
+void *asCContext::GetReturnAddressEx()
+{
+	if( m_status != asEXECUTION_FINISHED ) return 0;
+
+	asCDataType *dt = &m_initialFunction->returnType;
+
+	if( dt->IsReference() )
+		return *(void**)&m_regs.valueRegister;
+	else if( dt->IsObject() || dt->IsFuncdef() )
+	{
+		if( m_initialFunction->DoesReturnOnStack() )
+		{
+			// The address of the return value was passed as the first argument, after the object pointer
+			int offset = 0;
+			if( m_initialFunction->objectType )
+				offset += AS_PTR_SIZE;
+			else if( m_initialFunction->funcType == asFUNC_DELEGATE && m_initialFunction->funcForDelegate->objectType )
+				offset += AS_PTR_SIZE;
+
+			return *(void**)(&m_regs.stackFramePointer[offset]);
+		}
+
+		return m_regs.objectRegister;
+	}
+
+	return 0;
+}
+
 void *asCContext::GetReturnObject()
 {
 	if( m_status != asEXECUTION_FINISHED ) return 0;
@@ -5991,7 +6020,36 @@ asQWORD as_powu64(asQWORD base, asQWORD exponent, bool& isOverflow)
 	}
 }
 
+// TTYD: added methods
+int asCContext::GetCustomInt() const
+{
+	return m_customInt;
+}
+
+void asCContext::SetCustomInt(int value)
+{
+	m_customInt = value;
+}
+
+bool asCContext::GetCustomFlag() const
+{
+	return m_customFlag;
+}
+
+void asCContext::SetCustomFlag(bool value)
+{
+	m_customFlag = value;
+}
+
+void *asCContext::GetCustomPointer() const
+{
+	return m_customPointer;
+}
+
+void asCContext::SetCustomPointer(void *ptr)
+{
+	m_customPointer = ptr;
+}
+
 END_AS_NAMESPACE
-
-
 

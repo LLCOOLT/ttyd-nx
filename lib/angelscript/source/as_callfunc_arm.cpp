@@ -51,7 +51,7 @@
 #include "as_config.h"
 
 #ifndef AS_MAX_PORTABILITY
-#ifdef AS_ARM
+#if defined(AS_ARM) && !defined(AS_NX) // TTYD: the 32-bit ARM code is not used on Nintendo Switch
 
 #include "as_callfunc.h"
 #include "as_scriptengine.h"

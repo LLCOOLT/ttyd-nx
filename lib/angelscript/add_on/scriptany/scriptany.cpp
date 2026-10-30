@@ -5,12 +5,19 @@
 
 BEGIN_AS_NAMESPACE
 
+// TTYD: the game allocates the objects with the engine's own allocator pointers (as_memory.cpp,
+// reached through the GOT), like scriptarray.
+extern asALLOCFUNC_t userAlloc;
+extern asFREEFUNC_t  userFree;
+
 // We'll use the generic interface for the factories as we need the engine pointer
 static void ScriptAnyFactory_Generic(asIScriptGeneric *gen)
 {
 	asIScriptEngine *engine = gen->GetEngine();
 
-	*(CScriptAny**)gen->GetAddressOfReturnLocation() = new CScriptAny(engine);
+	// TTYD: allocated with userAlloc instead of operator new
+	void *mem = userAlloc(sizeof(CScriptAny));
+	*(CScriptAny**)gen->GetAddressOfReturnLocation() = new(mem) CScriptAny(engine);
 }
 
 static void ScriptAnyFactory2_Generic(asIScriptGeneric *gen)
@@ -19,7 +26,9 @@ static void ScriptAnyFactory2_Generic(asIScriptGeneric *gen)
 	void *ref = (void*)gen->GetArgAddress(0);
 	int refType = gen->GetArgTypeId(0);
 
-	*(CScriptAny**)gen->GetAddressOfReturnLocation() = new CScriptAny(ref,refType,engine);
+	// TTYD: allocated with userAlloc instead of operator new
+	void *mem = userAlloc(sizeof(CScriptAny));
+	*(CScriptAny**)gen->GetAddressOfReturnLocation() = new(mem) CScriptAny(ref,refType,engine);
 }
 
 static CScriptAny &ScriptAnyAssignment(CScriptAny *other, CScriptAny *self)
@@ -139,6 +148,8 @@ void RegisterScriptAny(asIScriptEngine *engine)
 		RegisterScriptAny_Native(engine);
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 156
 void RegisterScriptAny_Native(asIScriptEngine *engine)
 {
 	int r;
@@ -156,9 +167,9 @@ void RegisterScriptAny_Native(asIScriptEngine *engine)
 	r = engine->RegisterObjectMethod("any", "void store(?&in)", asMETHODPR(CScriptAny,Store,(void*,int),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("any", "void store(const int64&in)", asMETHODPR(CScriptAny,Store,(asINT64&),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("any", "void store(const double&in)", asMETHODPR(CScriptAny,Store,(double&),void), asCALL_THISCALL); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("any", "bool retrieve(?&out)", asMETHODPR(CScriptAny,Retrieve,(void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("any", "bool retrieve(int64&out)", asMETHODPR(CScriptAny,Retrieve,(asINT64&) const,bool), asCALL_THISCALL); assert( r >= 0 );
-	r = engine->RegisterObjectMethod("any", "bool retrieve(double&out)", asMETHODPR(CScriptAny,Retrieve,(double&) const,bool), asCALL_THISCALL); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("any", "bool retrieve(?&out) const", asMETHODPR(CScriptAny,Retrieve,(void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 ); // TTYD: declared const
+	r = engine->RegisterObjectMethod("any", "bool retrieve(int64&out) const", asMETHODPR(CScriptAny,Retrieve,(asINT64&) const,bool), asCALL_THISCALL); assert( r >= 0 ); // TTYD: declared const
+	r = engine->RegisterObjectMethod("any", "bool retrieve(double&out) const", asMETHODPR(CScriptAny,Retrieve,(double&) const,bool), asCALL_THISCALL); assert( r >= 0 ); // TTYD: declared const
 
 	// Register GC behaviours
 	r = engine->RegisterObjectBehaviour("any", asBEHAVE_GETREFCOUNT, "int f()", asMETHOD(CScriptAny,GetRefCount), asCALL_THISCALL); assert( r >= 0 );
@@ -464,7 +475,9 @@ int CScriptAny::Release() const
 	if( asAtomicDec(refCount) == 0 )
 	{
 		// Delete this object as no more references to it exists
-		delete this;
+		// TTYD: freed with userFree instead of operator delete
+		this->~CScriptAny();
+		userFree(const_cast<CScriptAny*>(this));
 		return 0;
 	}
 

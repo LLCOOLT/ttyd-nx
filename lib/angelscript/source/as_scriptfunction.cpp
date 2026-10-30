@@ -360,12 +360,14 @@ asCScriptFunction::asCScriptFunction(asCScriptEngine *engine, asCModule *mod, as
 	objectType             = 0;
 	name                   = "";
 	sysFuncIntf            = 0;
+	signatureBucket        = 0; // TTYD: added member
 	signatureId            = 0;
 	dontCleanUpOnException = false;
 	vfTableIdx             = -1;
 	gcFlag                 = false;
 	userData               = 0;
 	id                     = 0;
+	isExported             = false; // TTYD: added member
 	accessMask             = 0xFFFFFFFF;
 	nameSpace              = engine->nameSpaces[0];
 	objForDelegate         = 0;
@@ -1004,19 +1006,23 @@ void asCScriptFunction::ComputeSignatureId()
 	// function name, return type, and parameter types. The object
 	// type for methods is not used, so that class methods and
 	// interface methods match each other.
-	for( asUINT n = 0; n < engine->signatureIds.GetLength(); n++ )
+	// TTYD: the signature ids are kept in lists by the first character of the name
+	signatureBucket = name[0];
+	for( asUINT n = 0; n < engine->signatureIds[signatureBucket].GetLength(); n++ )
 	{
-		if( !IsSignatureEqual(engine->signatureIds[n]) ) continue;
+		// TTYD: skip removed entries
+		if( engine->signatureIds[signatureBucket][n] == 0 ) continue;
+		if( !IsSignatureEqual(engine->signatureIds[signatureBucket][n]) ) continue;
 
 		// We don't need to increment the reference counter here, because
 		// asCScriptEngine::FreeScriptFunctionId will maintain the signature
 		// id as the function is freed.
-		signatureId = engine->signatureIds[n]->signatureId;
+		signatureId = engine->signatureIds[signatureBucket][n]->signatureId;
 		return;
 	}
 
 	signatureId = id;
-	engine->signatureIds.PushLast(this);
+	engine->signatureIds[signatureBucket].PushLast(this);
 }
 
 // internal
@@ -1695,7 +1701,8 @@ bool asCScriptFunction::IsShared() const
 	if (funcType == asFUNC_FUNCDEF && module == 0) return true;
 
 	// Functions that have been specifically marked as shared are shared
-	return traits.GetTrait(asTRAIT_SHARED);
+	// TTYD: as are functions marked as exported
+	return traits.GetTrait(asTRAIT_SHARED) || isExported;
 }
 
 // interface

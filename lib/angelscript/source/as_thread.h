@@ -49,6 +49,18 @@ BEGIN_AS_NAMESPACE
 
 class asCThreadLocalData;
 
+#if !defined(AS_NO_THREADS) && defined(AS_NX_THREADS)
+// TTYD: added class
+class asCThreadTlsSlot
+{
+public:
+	asCThreadTlsSlot();
+	~asCThreadTlsSlot();
+
+	nn::os::TlsSlot slot;
+};
+#endif
+
 class asCThreadManager : public asIThreadManager
 {
 public:
@@ -77,6 +89,9 @@ protected:
 	// ref: http://msdn.microsoft.com/en-us/library/2s9wt68x.aspx
 	// ref: http://msdn.microsoft.com/en-us/library/9w1sdazb.aspx
 	__declspec(thread) static asCThreadLocalData *tld;
+#elif defined(AS_NX_THREADS)
+	// TTYD: the thread local storage slot is allocated and freed by its own object
+	asCThreadTlsSlot tlsKey;
 #else
 	asDWORD tlsKey;
 #endif

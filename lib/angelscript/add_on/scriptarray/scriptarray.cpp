@@ -18,8 +18,10 @@ BEGIN_AS_NAMESPACE
 
 // Set the default memory routines
 // Use the angelscript engine's memory routines by default
-static asALLOCFUNC_t userAlloc = asAllocMem;
-static asFREEFUNC_t  userFree  = asFreeMem;
+// TTYD: the game uses the engine's own allocator pointers (as_memory.cpp, reached through
+// the GOT) instead of private copies.
+extern asALLOCFUNC_t userAlloc;
+extern asFREEFUNC_t  userFree;
 
 // Allows the application to set which memory routines should be used by the array object
 void CScriptArray::SetMemoryFunctions(asALLOCFUNC_t allocFunc, asFREEFUNC_t freeFunc)
@@ -243,6 +245,8 @@ static bool ScriptArrayTemplateCallback(asITypeInfo *ti, bool &dontGarbageCollec
 	return true;
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 275
 // Registers the template array type
 void RegisterScriptArray(asIScriptEngine *engine, bool defaultArray)
 {
@@ -370,6 +374,8 @@ CScriptArray &CScriptArray::operator=(const CScriptArray &other)
 	return *this;
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 403
 CScriptArray::CScriptArray(asITypeInfo *ti, void *buf)
 {
 	// The object type should be the template instance of the array
@@ -463,6 +469,8 @@ CScriptArray::CScriptArray(asITypeInfo *ti, void *buf)
 		objType->GetEngine()->NotifyGarbageCollectorOfNewObject(this, objType);
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 500
 CScriptArray::CScriptArray(asUINT length, asITypeInfo *ti)
 {
 	// The object type should be the template instance of the array
@@ -517,6 +525,8 @@ CScriptArray::CScriptArray(const CScriptArray &other)
 	*this = other;
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 558
 CScriptArray::CScriptArray(asUINT length, void *defVal, asITypeInfo *ti)
 {
 	// The object type should be the template instance of the array
@@ -1107,6 +1117,8 @@ bool CScriptArray::operator==(const CScriptArray &other) const
 }
 
 // internal
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 1163
 bool CScriptArray::Equals(const void *a, const void *b, asIScriptContext *ctx, SArrayCache *cache) const
 {
 	if( !(subTypeId & ~asTYPEID_MASK_SEQNBR) )
@@ -2128,6 +2140,8 @@ static void ScriptArrayReleaseAllHandles_Generic(asIScriptGeneric *gen)
 	self->ReleaseAllHandles(engine);
 }
 
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 2188
 static void RegisterScriptArray_Generic(asIScriptEngine *engine)
 {
 	int r = 0;

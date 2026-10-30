@@ -297,12 +297,16 @@ public:
 	asCArray<asCString *>        defaultArgs;
 	asSFunctionTraits            traits;
 	asCObjectType               *objectType;
+	// TTYD: added member; the index into asCScriptEngine::signatureIds (the first character of the name)
+	int                          signatureBucket;
 	int                          signatureId;
 
 	int                          id;
 
 	asEFuncType                  funcType;
 	asDWORD                      accessMask;
+	// TTYD: added member; makes IsShared() return true
+	bool                         isExported;
 
 	// Namespace will be null for funcdefs that are declared as child funcdefs
 	// of a class. In this case the namespace shall be taken from the parentClass

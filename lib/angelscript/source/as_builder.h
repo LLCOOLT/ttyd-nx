@@ -254,6 +254,9 @@ protected:
 	// For use with the DoesTypeExists() method
 	bool                    hasCachedKnownTypes;
 	asCMap<asCString, bool> knownTypes;
+
+	// TTYD: added member; a list of names that the game's build of the builder resolves after compiling
+	asCArray<asCString>     extraNames;
 #endif
 };
 

@@ -1,0 +1,2 @@
+Name,Start,End,Kind,Notes
+AngelScript,0x71000b0000,0x7100188000,library,"AngelScript 2.35.0 with its add-ons (lib/angelscript); bounds approximate"

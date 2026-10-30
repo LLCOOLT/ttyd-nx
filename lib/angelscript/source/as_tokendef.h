@@ -175,6 +175,16 @@ enum eTokenType
 	ttNamespace,           // namespace
 	ttMixin,               // mixin
 	ttAuto,                // auto
+	// TTYD: added keywords
+	ttDefine,              // define
+	ttIfdef,               // ifdef
+	ttIfndef,              // ifndef
+	ttExported,            // exported
+	ttConvert,             // convert
+	ttPublic,              // public
+	ttSurvey,              // survey
+	ttGlobal,              // global
+	ttUsing,               // using
 	ttTry,                 // try
 	ttCatch                // catch
 };
@@ -242,6 +252,7 @@ sTokenWord const tokenWords[] =
 	asTokenDef("!="        , ttNotEqual),
 	asTokenDef("!is"       , ttNotIs),
 	asTokenDef("@"         , ttHandle),
+	asTokenDef("ref"       , ttHandle), // TTYD: added keyword
 	asTokenDef("and"       , ttAnd),
 	asTokenDef("auto"      , ttAuto),
 	asTokenDef("bool"      , ttBool),
@@ -297,6 +308,16 @@ sTokenWord const tokenWords[] =
 	asTokenDef("void"      , ttVoid),
 	asTokenDef("while"     , ttWhile),
 	asTokenDef("xor"       , ttXor),
+	// TTYD: added keywords
+	asTokenDef("define"    , ttDefine),
+	asTokenDef("ifdef"     , ttIfdef),
+	asTokenDef("ifndef"    , ttIfndef),
+	asTokenDef("exported"  , ttExported),
+	asTokenDef("convert"   , ttConvert),
+	asTokenDef("public"    , ttPublic),
+	asTokenDef("survey"    , ttSurvey),
+	asTokenDef("global"    , ttGlobal),
+	asTokenDef("using"     , ttUsing),
 };
 
 const unsigned int numTokenWords = sizeof(tokenWords)/sizeof(sTokenWord);

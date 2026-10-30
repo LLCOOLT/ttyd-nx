@@ -131,6 +131,9 @@ asCThreadManager::asCThreadManager()
 		#else
 			tlsKey = (asDWORD)TlsAlloc();
 		#endif
+	#elif defined AS_NX_THREADS
+		// TTYD: Nintendo Switch thread local storage
+		nn::os::SetTlsValue(tlsKey.slot, 0);
 	#endif
 #endif
 	refCount = 1;
@@ -217,6 +220,7 @@ asCThreadManager::~asCThreadManager()
 			TlsFree((DWORD)tlsKey);
 		#endif
 	#endif
+	// TTYD: on Nintendo Switch the slot is freed by asCThreadTlsSlot
 #else
 	if( tld )
 	{
@@ -238,6 +242,9 @@ int asCThreadManager::CleanupLocalData()
 	#if !defined(_MSC_VER) || !(WINAPI_FAMILY & WINAPI_FAMILY_PHONE_APP)
 		asCThreadLocalData *tld = (asCThreadLocalData*)TlsGetValue((DWORD)threadManager->tlsKey);
 	#endif
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch thread local storage
+	asCThreadLocalData *tld = (asCThreadLocalData*)nn::os::GetTlsValue(threadManager->tlsKey.slot);
 #endif
 
 	if( tld == 0 )
@@ -254,6 +261,9 @@ int asCThreadManager::CleanupLocalData()
 			#else
 				TlsSetValue((DWORD)threadManager->tlsKey, 0);
 			#endif
+		#elif defined AS_NX_THREADS
+			// TTYD: Nintendo Switch thread local storage
+			nn::os::SetTlsValue(threadManager->tlsKey.slot, 0);
 		#endif
 		return 0;
 	}
@@ -300,6 +310,14 @@ asCThreadLocalData *asCThreadManager::GetLocalData()
 			TlsSetValue((DWORD)threadManager->tlsKey, tld);
  		}
 	#endif
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch thread local storage
+	asCThreadLocalData *tld = (asCThreadLocalData*)nn::os::GetTlsValue(threadManager->tlsKey.slot);
+	if( tld == 0 )
+	{
+		tld = asNEW(asCThreadLocalData)();
+		nn::os::SetTlsValue(threadManager->tlsKey.slot, (uintptr_t)tld);
+	}
 #endif
 
 	return tld;
@@ -337,6 +355,9 @@ asCThreadCriticalSection::asCThreadCriticalSection()
 	// MinGW also only defines this version
 	InitializeCriticalSection(&cs);
 #endif
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch mutex
+	nn::os::InitializeMutex(&cs, false, 0);
 #endif
 }
 
@@ -346,6 +367,8 @@ asCThreadCriticalSection::~asCThreadCriticalSection()
 	pthread_mutex_destroy(&cs);
 #elif defined AS_WINDOWS_THREADS
 	DeleteCriticalSection(&cs);
+#elif defined AS_NX_THREADS
+	nn::os::FinalizeMutex(&cs); // TTYD
 #endif
 }
 
@@ -355,6 +378,8 @@ void asCThreadCriticalSection::Enter()
 	pthread_mutex_lock(&cs);
 #elif defined AS_WINDOWS_THREADS
 	EnterCriticalSection(&cs);
+#elif defined AS_NX_THREADS
+	nn::os::LockMutex(&cs); // TTYD
 #endif
 }
 
@@ -364,6 +389,8 @@ void asCThreadCriticalSection::Leave()
 	pthread_mutex_unlock(&cs);
 #elif defined AS_WINDOWS_THREADS
 	LeaveCriticalSection(&cs);
+#elif defined AS_NX_THREADS
+	nn::os::UnlockMutex(&cs); // TTYD
 #endif
 }
 
@@ -373,6 +400,8 @@ bool asCThreadCriticalSection::TryEnter()
 	return !pthread_mutex_trylock(&cs);
 #elif defined AS_WINDOWS_THREADS
 	return TryEnterCriticalSection(&cs) ? true : false;
+#elif defined AS_NX_THREADS
+	return nn::os::TryLockMutex(&cs); // TTYD
 #else
 	return true;
 #endif
@@ -396,6 +425,10 @@ asCThreadReadWriteLock::asCThreadReadWriteLock()
 	readLocks = CreateSemaphoreW(NULL, maxReaders, maxReaders, 0);
 	InitializeCriticalSection(&writeLock);
 #endif
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch mutex and semaphore
+	nn::os::InitializeMutex(&writeLock, false, 0);
+	nn::os::InitializeSemaphore(&readLocks, maxReaders, maxReaders);
 #endif
 }
 
@@ -406,6 +439,10 @@ asCThreadReadWriteLock::~asCThreadReadWriteLock()
 #elif defined AS_WINDOWS_THREADS
 	DeleteCriticalSection(&writeLock);
 	CloseHandle(readLocks);
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch mutex and semaphore
+	nn::os::FinalizeSemaphore(&readLocks);
+	nn::os::FinalizeMutex(&writeLock);
 #endif
 }
 
@@ -427,6 +464,12 @@ void asCThreadReadWriteLock::AcquireExclusive()
 	// Allow another writer to lock. It will only be able to
 	// lock the readers when this writer releases them anyway.
 	LeaveCriticalSection(&writeLock);
+#elif defined AS_NX_THREADS
+	// TTYD: Nintendo Switch mutex and semaphore
+	nn::os::LockMutex(&writeLock);
+	for( asUINT n = 0; n < maxReaders; n++ )
+		nn::os::AcquireSemaphore(&readLocks);
+	nn::os::UnlockMutex(&writeLock);
 #endif
 }
 
@@ -437,6 +480,8 @@ void asCThreadReadWriteLock::ReleaseExclusive()
 #elif defined AS_WINDOWS_THREADS
 	// Release all readers at once
 	ReleaseSemaphore(readLocks, maxReaders, 0);
+#elif defined AS_NX_THREADS
+	nn::os::ReleaseSemaphore(&readLocks, maxReaders); // TTYD
 #endif
 }
 
@@ -447,6 +492,8 @@ void asCThreadReadWriteLock::AcquireShared()
 #elif defined AS_WINDOWS_THREADS
 	// Lock a reader slot
 	WaitForSingleObjectEx(readLocks, INFINITE, FALSE);
+#elif defined AS_NX_THREADS
+	nn::os::AcquireSemaphore(&readLocks); // TTYD
 #endif
 }
 
@@ -457,8 +504,23 @@ void asCThreadReadWriteLock::ReleaseShared()
 #elif defined AS_WINDOWS_THREADS
 	// Release the reader slot
 	ReleaseSemaphore(readLocks, 1, 0);
+#elif defined AS_NX_THREADS
+	nn::os::ReleaseSemaphore(&readLocks); // TTYD
 #endif
 }
+
+#if defined AS_NX_THREADS
+// TTYD: added class
+asCThreadTlsSlot::asCThreadTlsSlot()
+{
+	AS_NN_ABORT_UNLESS_RESULT_SUCCESS(nn::os::AllocateTlsSlot(&slot, 0));
+}
+
+asCThreadTlsSlot::~asCThreadTlsSlot()
+{
+	nn::os::FreeTlsSlot(slot);
+}
+#endif
 
 #endif
 

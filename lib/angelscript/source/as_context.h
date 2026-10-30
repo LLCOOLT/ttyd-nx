@@ -95,6 +95,7 @@ public:
 	float   GetReturnFloat();
 	double  GetReturnDouble();
 	void   *GetReturnAddress();
+	void   *GetReturnAddressEx(); // TTYD: added method
 	void   *GetReturnObject();
 	void   *GetAddressOfReturnValue();
 
@@ -126,6 +127,14 @@ public:
 	// User data
 	void *SetUserData(void *data, asPWORD type);
 	void *GetUserData(asPWORD type) const;
+
+	// TTYD: added methods
+	int   GetCustomInt() const;
+	void  SetCustomInt(int value);
+	bool  GetCustomFlag() const;
+	void  SetCustomFlag(bool value);
+	void *GetCustomPointer() const;
+	void  SetCustomPointer(void *ptr);
 
 public:
 	// Internal public functions
@@ -214,6 +223,11 @@ public:
 
 	// Registers available to JIT compiler functions
 	asSVMRegisters m_regs;
+
+	// TTYD: added members
+	int   m_customInt;
+	void *m_customPointer;
+	bool  m_customFlag;
 };
 
 // TODO: Move these to as_utils.h
