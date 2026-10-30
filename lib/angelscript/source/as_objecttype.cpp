@@ -55,6 +55,7 @@ asCObjectType::asCObjectType() : asCTypeInfo()
 #ifdef WIP_16BYTE_ALIGN
 	alignment  = 4;
 #endif
+	alignment  = 16; // TTYD
 }
 
 asCObjectType::asCObjectType(asCScriptEngine *in_engine) : asCTypeInfo(in_engine)
@@ -67,6 +68,7 @@ asCObjectType::asCObjectType(asCScriptEngine *in_engine) : asCTypeInfo(in_engine
 #ifdef WIP_16BYTE_ALIGN
 	alignment  = 4;
 #endif
+	alignment  = 16; // TTYD
 }
 
 // interface
@@ -596,10 +598,7 @@ asCObjectProperty *asCObjectType::AddPropertyToClass(const asCString &propName, 
 		propSize = dt.GetSizeInMemoryBytes();
 
 	// Add extra bytes so that the property will be properly aligned
-#ifndef WIP_16BYTE_ALIGN
-	if( propSize == 2 && (size & 1) ) size += 1;
-	if( propSize > 2 && (size & 3) ) size += 4 - (size & 3);
-#else
+	// TTYD: the game's build aligns the property to its type's alignment, as with WIP_16BYTE_ALIGN
 	asUINT alignment = dt.GetAlignment();
 	const asUINT propSizeAlignmentDifference = size & (alignment-1);
 	if( propSizeAlignmentDifference != 0 )
@@ -608,7 +607,6 @@ asCObjectProperty *asCObjectType::AddPropertyToClass(const asCString &propName, 
 	}
 
 	asASSERT((size % alignment) == 0);
-#endif
 
 	prop->byteOffset = size;
 	size += propSize;

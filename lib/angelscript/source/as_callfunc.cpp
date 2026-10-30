@@ -298,7 +298,7 @@ int PrepareSystemFunction(asCScriptFunction *func, asSSystemFunctionInterface *i
 			else
 			{
 #ifdef HAS_128_BIT_PRIMITIVES
-				if( func->returnType.GetSizeInMemoryDWords() > 4 )
+				if( func->returnType.GetSizeInMemoryDWords() > 3 ) // TTYD: > 3 instead of > 4
 #else
 				if( func->returnType.GetSizeInMemoryDWords() > 2 )
 #endif
@@ -384,7 +384,7 @@ int PrepareSystemFunction(asCScriptFunction *func, asSSystemFunctionInterface *i
 	}
 	// Primitive types can easily be determined
 #ifdef HAS_128_BIT_PRIMITIVES
-	else if( func->returnType.GetSizeInMemoryDWords() > 4 )
+	else if( func->returnType.GetSizeInMemoryDWords() > 3 ) // TTYD: > 3 instead of > 4
 	{
 		// Shouldn't be possible to get here
 		asASSERT(false);
@@ -530,7 +530,7 @@ int PrepareSystemFunction(asCScriptFunction *func, asSSystemFunctionInterface *i
 
 #ifdef AS_MAX_PORTABILITY
 
-int CallSystemFunction(int id, asCContext *context)
+int CallSystemFunction(int id, asCContext *context, bool cleanupOnly)
 {
 	asCScriptEngine *engine = context->m_engine;
 	asCScriptFunction *func = engine->scriptFunctions[id];
@@ -569,7 +569,7 @@ int CallSystemFunction(int id, asCContext *context)
 asQWORD CallSystemFunctionNative(asCContext *context, asCScriptFunction *descr, void *obj, asDWORD *args, void *retPointer, asQWORD &retQW2, void *secondObj);
 
 
-int CallSystemFunction(int id, asCContext *context)
+int CallSystemFunction(int id, asCContext *context, bool cleanupOnly)
 {
 	asCScriptEngine            *engine  = context->m_engine;
 	asCScriptFunction          *descr   = engine->scriptFunctions[id];
@@ -728,10 +728,15 @@ int CallSystemFunction(int id, asCContext *context)
 		if(sysFunc->isCompositeIndirect) obj = *((void**)obj);
 	}
 
+	// TTYD: read before the call, which may change it
+	void *customPointer = context->m_customPointer;
+
 	context->m_callingSystemFunction = descr;
 	bool cppException = false;
 #ifdef AS_NO_EXCEPTIONS
-	retQW = CallSystemFunctionNative(context, descr, obj, args, sysFunc->hostReturnInMemory ? retPointer : 0, retQW2, secondObj);
+	// TTYD: the call is skipped when only the arguments are cleaned up
+	if( !cleanupOnly )
+		retQW = CallSystemFunctionNative(context, descr, obj, args, sysFunc->hostReturnInMemory ? retPointer : 0, retQW2, secondObj);
 #else
 	// This try/catch block is to catch potential exception that may
 	// be thrown by the registered function. The implementation of the
@@ -753,161 +758,170 @@ int CallSystemFunction(int id, asCContext *context)
 #endif
 	context->m_callingSystemFunction = 0;
 
-	// Store the returned value in our stack
-	if( (descr->returnType.IsObject() || descr->returnType.IsFuncdef()) && !descr->returnType.IsReference() )
+	// TTYD: a system function that set the custom int to 0 is still waiting,
+	//       so neither the return value nor the arguments are handled yet
+	if( customPointer == 0 || context->GetCustomInt() != 0 )
 	{
-		if( descr->returnType.IsObjectHandle() )
+		// Store the returned value in our stack
+		if( (descr->returnType.IsObject() || descr->returnType.IsFuncdef()) && !descr->returnType.IsReference() )
 		{
+			if( descr->returnType.IsObjectHandle() )
+			{
 #if defined(AS_BIG_ENDIAN) && AS_PTR_SIZE == 1
-			// Since we're treating the system function as if it is returning a QWORD we are
-			// actually receiving the value in the high DWORD of retQW.
-			retQW >>= 32;
+				// Since we're treating the system function as if it is returning a QWORD we are
+				// actually receiving the value in the high DWORD of retQW.
+				retQW >>= 32;
 #endif
 
-			context->m_regs.objectRegister = (void*)(asPWORD)retQW;
+				context->m_regs.objectRegister = (void*)(asPWORD)retQW;
 
-			if( sysFunc->returnAutoHandle && context->m_regs.objectRegister )
-			{
-				asASSERT( !(descr->returnType.GetTypeInfo()->flags & asOBJ_NOCOUNT) );
-				engine->CallObjectMethod(context->m_regs.objectRegister, CastToObjectType(descr->returnType.GetTypeInfo())->beh.addref);
-			}
-		}
-		else
-		{
-			asASSERT( retPointer );
-
-			if( !sysFunc->hostReturnInMemory )
-			{
-				// Copy the returned value to the pointer sent by the script engine
-				if( sysFunc->hostReturnSize == 1 )
+				if( sysFunc->returnAutoHandle && context->m_regs.objectRegister )
 				{
-#if defined(AS_BIG_ENDIAN) && AS_PTR_SIZE == 1
-					// Since we're treating the system function as if it is returning a QWORD we are
-					// actually receiving the value in the high DWORD of retQW.
-					retQW >>= 32;
-#endif
-
-					*(asDWORD*)retPointer = (asDWORD)retQW;
-				}
-				else if( sysFunc->hostReturnSize == 2 )
-					*(asQWORD*)retPointer = retQW;
-				else if( sysFunc->hostReturnSize == 3 )
-				{
-					*(asQWORD*)retPointer         = retQW;
-					*(((asDWORD*)retPointer) + 2) = (asDWORD)retQW2;
-				}
-				else // if( sysFunc->hostReturnSize == 4 )
-				{
-					*(asQWORD*)retPointer         = retQW;
-					*(((asQWORD*)retPointer) + 1) = retQW2;
-				}
-			}
-
-			if( context->m_status == asEXECUTION_EXCEPTION && !cppException )
-			{
-				// If the function raised a script exception it really shouldn't have
-				// initialized the object. However, as it is a soft exception there is
-				// no way for the application to not return a value, so instead we simply
-				// destroy it here, to pretend it was never created.
-				if(CastToObjectType(descr->returnType.GetTypeInfo())->beh.destruct )
-					engine->CallObjectMethod(retPointer, CastToObjectType(descr->returnType.GetTypeInfo())->beh.destruct);
-			}
-		}
-	}
-	else
-	{
-		// Store value in value register
-		if( sysFunc->hostReturnSize == 1 )
-		{
-#if defined(AS_BIG_ENDIAN)
-			// Since we're treating the system function as if it is returning a QWORD we are
-			// actually receiving the value in the high DWORD of retQW.
-			retQW >>= 32;
-
-			// Due to endian issues we need to handle return values that are
-			// less than a DWORD (32 bits) in size specially
-			int numBytes = descr->returnType.GetSizeInMemoryBytes();
-			if( descr->returnType.IsReference() ) numBytes = 4;
-			switch( numBytes )
-			{
-			case 1:
-				{
-					// 8 bits
-					asBYTE *val = (asBYTE*)&context->m_regs.valueRegister;
-					val[0] = (asBYTE)retQW;
-					val[1] = 0;
-					val[2] = 0;
-					val[3] = 0;
-					val[4] = 0;
-					val[5] = 0;
-					val[6] = 0;
-					val[7] = 0;
-				}
-				break;
-			case 2:
-				{
-					// 16 bits
-					asWORD *val = (asWORD*)&context->m_regs.valueRegister;
-					val[0] = (asWORD)retQW;
-					val[1] = 0;
-					val[2] = 0;
-					val[3] = 0;
-				}
-				break;
-			default:
-				{
-					// 32 bits
-					asDWORD *val = (asDWORD*)&context->m_regs.valueRegister;
-					val[0] = (asDWORD)retQW;
-					val[1] = 0;
-				}
-				break;
-			}
-#else
-			*(asDWORD*)&context->m_regs.valueRegister = (asDWORD)retQW;
-#endif
-		}
-		else
-			context->m_regs.valueRegister = retQW;
-	}
-
-	// Clean up arguments
-	const asUINT cleanCount = sysFunc->cleanArgs.GetLength();
-	if( cleanCount )
-	{
-		args = context->m_regs.stackPointer;
-
-		// Skip the hidden argument for the return pointer
-		// TODO: runtime optimize: This check and increment should have been done in PrepareSystemFunction
-		if( descr->DoesReturnOnStack() )
-			args += AS_PTR_SIZE;
-
-		// Skip the object pointer on the stack
-		// TODO: runtime optimize: This check and increment should have been done in PrepareSystemFunction
-		if( callConv >= ICC_THISCALL && sysFunc->auxiliary == 0 )
-			args += AS_PTR_SIZE;
-
-		asSSystemFunctionInterface::SClean *clean = sysFunc->cleanArgs.AddressOf();
-		for( asUINT n = 0; n < cleanCount; n++, clean++ )
-		{
-			void **addr = (void**)&args[clean->off];
-			if( clean->op == 0 )
-			{
-				if( *addr != 0 )
-				{
-					engine->CallObjectMethod(*addr, clean->ot->beh.release);
-					*addr = 0;
+					asASSERT( !(descr->returnType.GetTypeInfo()->flags & asOBJ_NOCOUNT) );
+					engine->CallObjectMethod(context->m_regs.objectRegister, CastToObjectType(descr->returnType.GetTypeInfo())->beh.addref);
 				}
 			}
 			else
 			{
-				asASSERT( clean->op == 1 || clean->op == 2 );
-				asASSERT( *addr );
+				asASSERT( retPointer );
 
-				if( clean->op == 2 )
-					engine->CallObjectMethod(*addr, clean->ot->beh.destruct);
+				if( !sysFunc->hostReturnInMemory )
+				{
+					// Copy the returned value to the pointer sent by the script engine
+					if( sysFunc->hostReturnSize == 1 )
+					{
+#if defined(AS_BIG_ENDIAN) && AS_PTR_SIZE == 1
+						// Since we're treating the system function as if it is returning a QWORD we are
+						// actually receiving the value in the high DWORD of retQW.
+						retQW >>= 32;
+#endif
 
-				engine->CallFree(*addr);
+						*(asDWORD*)retPointer = (asDWORD)retQW;
+					}
+					else if( sysFunc->hostReturnSize == 2 )
+						*(asQWORD*)retPointer = retQW;
+					else if( sysFunc->hostReturnSize == 3 )
+					{
+						*(asQWORD*)retPointer         = retQW;
+						*(((asDWORD*)retPointer) + 2) = (asDWORD)retQW2;
+					}
+					else // if( sysFunc->hostReturnSize == 4 )
+					{
+						*(asQWORD*)retPointer         = retQW;
+						*(((asQWORD*)retPointer) + 1) = retQW2;
+					}
+				}
+
+				if( context->m_status == asEXECUTION_EXCEPTION && !cppException )
+				{
+					// If the function raised a script exception it really shouldn't have
+					// initialized the object. However, as it is a soft exception there is
+					// no way for the application to not return a value, so instead we simply
+					// destroy it here, to pretend it was never created.
+					if(CastToObjectType(descr->returnType.GetTypeInfo())->beh.destruct )
+						engine->CallObjectMethod(retPointer, CastToObjectType(descr->returnType.GetTypeInfo())->beh.destruct);
+				}
+			}
+		}
+		else
+		{
+			// Store value in value register
+			if( sysFunc->hostReturnSize == 1 )
+			{
+#if defined(AS_BIG_ENDIAN)
+				// Since we're treating the system function as if it is returning a QWORD we are
+				// actually receiving the value in the high DWORD of retQW.
+				retQW >>= 32;
+
+				// Due to endian issues we need to handle return values that are
+				// less than a DWORD (32 bits) in size specially
+				int numBytes = descr->returnType.GetSizeInMemoryBytes();
+				if( descr->returnType.IsReference() ) numBytes = 4;
+				switch( numBytes )
+				{
+				case 1:
+					{
+						// 8 bits
+						asBYTE *val = (asBYTE*)&context->m_regs.valueRegister;
+						val[0] = (asBYTE)retQW;
+						val[1] = 0;
+						val[2] = 0;
+						val[3] = 0;
+						val[4] = 0;
+						val[5] = 0;
+						val[6] = 0;
+						val[7] = 0;
+					}
+					break;
+				case 2:
+					{
+						// 16 bits
+						asWORD *val = (asWORD*)&context->m_regs.valueRegister;
+						val[0] = (asWORD)retQW;
+						val[1] = 0;
+						val[2] = 0;
+						val[3] = 0;
+					}
+					break;
+				default:
+					{
+						// 32 bits
+						asDWORD *val = (asDWORD*)&context->m_regs.valueRegister;
+						val[0] = (asDWORD)retQW;
+						val[1] = 0;
+					}
+					break;
+				}
+#else
+				*(asDWORD*)&context->m_regs.valueRegister = (asDWORD)retQW;
+#endif
+			}
+			else
+				context->m_regs.valueRegister = retQW;
+		}
+	}
+
+	// TTYD: see above
+	if( customPointer == 0 || context->GetCustomInt() != 0 )
+	{
+		// Clean up arguments
+		const asUINT cleanCount = sysFunc->cleanArgs.GetLength();
+		if( cleanCount )
+		{
+			args = context->m_regs.stackPointer;
+
+			// Skip the hidden argument for the return pointer
+			// TODO: runtime optimize: This check and increment should have been done in PrepareSystemFunction
+			if( descr->DoesReturnOnStack() )
+				args += AS_PTR_SIZE;
+
+			// Skip the object pointer on the stack
+			// TODO: runtime optimize: This check and increment should have been done in PrepareSystemFunction
+			if( callConv >= ICC_THISCALL && sysFunc->auxiliary == 0 )
+				args += AS_PTR_SIZE;
+
+			asSSystemFunctionInterface::SClean *clean = sysFunc->cleanArgs.AddressOf();
+			for( asUINT n = 0; n < cleanCount; n++, clean++ )
+			{
+				void **addr = (void**)&args[clean->off];
+				if( clean->op == 0 )
+				{
+					if( *addr != 0 )
+					{
+						engine->CallObjectMethod(*addr, clean->ot->beh.release);
+						*addr = 0;
+					}
+				}
+				else
+				{
+					asASSERT( clean->op == 1 || clean->op == 2 );
+					asASSERT( *addr );
+
+					if( clean->op == 2 )
+						engine->CallObjectMethod(*addr, clean->ot->beh.destruct);
+
+					engine->CallFree(*addr);
+				}
 			}
 		}
 	}

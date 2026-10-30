@@ -1,2 +1,2 @@
 Name,Start,End,Kind,Notes
-AngelScript,0x71000b0000,0x7100188000,library,"AngelScript 2.35.0 with its add-ons (lib/angelscript); bounds approximate"
+AngelScript,0x71000b4ee0,0x710017c140,library,"AngelScript 2.35.0 with its add-ons (lib/angelscript), from the first add-on unit (scriptany) to the end of as_variablescope in data/units.csv; includes the game's as::string unit"

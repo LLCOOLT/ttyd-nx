@@ -156,6 +156,10 @@ int asCGarbageCollector::GetObjectInGC(asUINT idx, asUINT *seqNbr, void **obj, a
 	if( type )   *type   = o->type;
 	LEAVECRITICALSECTION(gcCritical);
 
+	// TTYD: the game's build runs a full collection and reports what remains
+	GarbageCollect(asGC_FULL_CYCLE | asGC_DESTROY_GARBAGE, 1);
+	ReportAndReleaseUndestroyedObjects();
+
 	return asSUCCESS;
 }
 
@@ -222,6 +226,12 @@ int asCGarbageCollector::GarbageCollect(asDWORD flags, asUINT iterations)
 				else
 					break;
 			}
+
+			// TTYD: the free map nodes are released after a full cycle
+			typedef asSMapNode_t node_t;
+			for( asUINT n = 0; n < freeNodes.GetLength(); n++ )
+				asDELETE(freeNodes[n], node_t);
+			freeNodes.SetLength(0);
 
 			isProcessing = false;
 			LEAVECRITICALSECTION(gcCollecting);
@@ -486,7 +496,7 @@ int asCGarbageCollector::ReportAndReleaseUndestroyedObjects()
 		// Report the object as not being properly destroyed
 		asCString msg;
 		msg.Format(TXT_d_GC_CANNOT_FREE_OBJ_OF_TYPE_s_REF_COUNT_d, gcObj.seqNbr, gcObj.type->name.AddressOf(), refCount - 1);
-		engine->WriteMessage("", 0, 0, asMSGTYPE_ERROR, msg.AddressOf());
+		engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, msg.AddressOf()); // TTYD: reported as a warning
 
 		// Add additional info for builtin types
 		if( gcObj.type->name == "$func" )
@@ -502,9 +512,7 @@ int asCGarbageCollector::ReportAndReleaseUndestroyedObjects()
 			engine->WriteMessage("", 0, 0, asMSGTYPE_INFORMATION, msg.AddressOf());
 		}
 
-		// Release the reference that the GC holds if the release functions is still available
-		if( gcObj.type->beh.release && engine->scriptFunctions[gcObj.type->beh.release] )
-			engine->CallObjectMethod(gcObj.obj, gcObj.type->beh.release);
+		// TTYD: the reference that the GC holds isn't released here
 
 		items++;
 	}

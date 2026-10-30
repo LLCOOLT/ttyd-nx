@@ -294,6 +294,11 @@ void asCParser::ParseOptionalScope(asCScriptNode *node)
 
 	sToken t1, t2;
 	GetToken(&t1);
+	// TTYD: 'private' and 'public' before the scope are skipped
+	if( t1.type == ttPublic )
+		GetToken(&t1);
+	else if( t1.type == ttPrivate )
+		GetToken(&t1);
 	GetToken(&t2);
 	if( t1.type == ttScope )
 	{
@@ -366,6 +371,18 @@ asCScriptNode *asCParser::ParseFunctionDefinition()
 {
 	asCScriptNode *node = CreateNode(snFunction);
 	if( node == 0 ) return 0;
+
+	// TTYD: the definition can be preceded by 'shared'
+	sToken t;
+	GetToken(&t);
+	if( IdentifierIs(t, SHARED_TOKEN) )
+	{
+		RewindTo(&t);
+		node->AddChildLast(ParseIdentifier());
+		if( isSyntaxError ) return node;
+	}
+	else
+		RewindTo(&t);
 
 	node->AddChildLast(ParseType(true));
 	if( isSyntaxError ) return node;
@@ -2405,6 +2422,11 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 			sToken tStart;
 			GetToken(&tStart);
 
+			// TTYD: the token after the first is also looked at
+			sToken tNext;
+			GetToken(&tNext);
+			RewindTo(&tStart);
+
 			// Optimize by skipping tokens 'shared', 'external', 'final', 'abstract' so they don't have to be checked in every condition
 			sToken t1 = tStart;
 			while (IdentifierIs(t1, SHARED_TOKEN) ||
@@ -2428,7 +2450,11 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 				node->AddChildLast(ParseInterface());
 			else if( t1.type == ttFuncDef )
 				node->AddChildLast(ParseFuncDef());
-			else if( t1.type == ttConst || t1.type == ttScope || t1.type == ttAuto || IsDataType(t1) )
+			else if( t1.type == ttConst || t1.type == ttScope || t1.type == ttAuto || IsDataType(t1) ||
+				// TTYD: 'shared' followed by a type
+				(IdentifierIs(tStart, SHARED_TOKEN) && tNext.type == ttConst) ||
+				(IdentifierIs(tStart, SHARED_TOKEN) && tNext.type == ttScope) ||
+				(IdentifierIs(tStart, SHARED_TOKEN) && IsDataType(tNext)) )
 			{
 				if( IsVirtualPropertyDecl() )
 					node->AddChildLast(ParseVirtualPropertyDecl(false, false));
@@ -2448,6 +2474,72 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 				return node;
 			else if( inBlock && t1.type == ttEndStatementBlock )
 				return node;
+			// TTYD: the keywords 'exported', 'survey' and 'global' are skipped here, as is 'public' before ':'
+			else if( tStart.type == ttExported )
+				GetToken(&tNext);
+			else if( tStart.type == ttSurvey )
+				GetToken(&tNext);
+			else if( tStart.type == ttGlobal )
+				GetToken(&tNext);
+			else if( tStart.type == ttPublic && tNext.type == ttColon )
+				GetToken(&tNext);
+			// TTYD: an unrecognized token followed by 'import', 'convert' or 'switch' is skipped with the next two tokens
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttImport )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
+			}
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttConvert )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
+			}
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttSwitch )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
+			}
+			// TTYD: 'using namespace' adds the namespace to the builder's list of used namespaces
+			else if( tStart.type == ttUsing && tNext.type == ttNamespace )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tNext);
+				if( tNext.type == ttIdentifier )
+				{
+					asCString name;
+					name.Assign(&script->code[tNext.pos], tNext.length);
+					for(;;)
+					{
+						GetToken(&tStart);
+						if( t1.type != ttScope )
+							break;
+
+						GetToken(&tNext);
+						asCString part;
+						part.Assign(&script->code[tNext.pos], tNext.length);
+						name = name + "::" + part;
+					}
+					RewindTo(&tStart);
+
+					bool found = false;
+					for( asUINT n = 0; n < builder->usingNamespaces.GetLength(); n++ )
+					{
+						if( builder->usingNamespaces[n] == name )
+						{
+							found = true;
+							break;
+						}
+					}
+					if( !found )
+						builder->usingNamespaces.PushLast(name);
+				}
+				else
+					RewindTo(&tNext);
+			}
 			else
 			{
 				asCString str;
@@ -2488,7 +2580,7 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 	UNREACHABLE_RETURN;
 }
 
-// BNF:1: NAMESPACE     ::= 'namespace' IDENTIFIER '{' SCRIPT '}'
+// BNF:1: NAMESPACE    ::= 'namespace' IDENTIFIER '{' SCRIPT '}'
 asCScriptNode *asCParser::ParseNamespace()
 {
 	asCScriptNode *node = CreateNode(snNamespace);
@@ -2701,6 +2793,12 @@ asCScriptNode *asCParser::ParseEnumeration()
 
 bool asCParser::IsVarDecl()
 {
+	// TTYD: the declaration can be preceded by 'shared'
+	sToken tShared;
+	GetToken(&tShared);
+	if( !IdentifierIs(tShared, SHARED_TOKEN) )
+		RewindTo(&tShared);
+
 	// Set start point so that we can rewind
 	sToken t;
 	GetToken(&t);
@@ -2722,11 +2820,12 @@ bool asCParser::IsVarDecl()
 	// Jump to the token after the type
 	RewindTo(&t1);
 	GetToken(&t1);
-	
+
 	// The declaration needs to have a name
 	if( t1.type != ttIdentifier )
 	{
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return false;
 	}
 
@@ -2735,6 +2834,7 @@ bool asCParser::IsVarDecl()
 	if( t1.type == ttEndStatement || t1.type == ttAssignment || t1.type == ttListSeparator )
 	{
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return true;
 	}
 	if( t1.type == ttOpenParanthesis )
@@ -2760,28 +2860,40 @@ bool asCParser::IsVarDecl()
 		if (t1.type == ttEnd)
 		{
 			RewindTo(&t);
+			if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 			return false;
 		}
 		else
 		{
 			GetToken(&t1);
 			RewindTo(&t);
-			if( t1.type == ttStartStatementBlock || 
+			if( t1.type == ttStartStatementBlock ||
 				t1.type == ttIdentifier || // function decorator
 				t1.type == ttEnd )
+			{
+				if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 				return false;
+			}
 		}
 
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return true;
 	}
 
 	RewindTo(&t);
+	if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 	return false;
 }
 
 bool asCParser::IsVirtualPropertyDecl()
 {
+	// TTYD: the declaration can be preceded by 'shared'
+	sToken tShared;
+	GetToken(&tShared);
+	if( !IdentifierIs(tShared, SHARED_TOKEN) )
+		RewindTo(&tShared);
+
 	// Set start point so that we can rewind
 	sToken t;
 	GetToken(&t);
@@ -2797,6 +2909,7 @@ bool asCParser::IsVirtualPropertyDecl()
 	if (!IsType(t1))
 	{
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return false;
 	}
 
@@ -2808,6 +2921,7 @@ bool asCParser::IsVirtualPropertyDecl()
 	if( t1.type != ttIdentifier )
 	{
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return false;
 	}
 
@@ -2816,10 +2930,12 @@ bool asCParser::IsVirtualPropertyDecl()
 	if( t1.type == ttStartStatementBlock )
 	{
 		RewindTo(&t);
+		if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 		return true;
 	}
 
 	RewindTo(&t);
+	if( IdentifierIs(tShared, SHARED_TOKEN) ) RewindTo(&tShared); // TTYD
 	return false;
 }
 
@@ -3430,6 +3546,17 @@ asCScriptNode *asCParser::ParseClass()
 
 	// Parse properties
 	GetToken(&t);
+	// TTYD: 'private' and 'public' are skipped together with the token after them
+	if( t.type == ttPublic )
+	{
+		GetToken(&t);
+		GetToken(&t);
+	}
+	else if( t.type == ttPrivate )
+	{
+		GetToken(&t);
+		GetToken(&t);
+	}
 	RewindTo(&t);
 	while( t.type != ttEndStatementBlock && t.type != ttEnd )
 	{
@@ -3456,6 +3583,17 @@ asCScriptNode *asCParser::ParseClass()
 			return node;
 
 		GetToken(&t);
+		// TTYD: see above
+		if( t.type == ttPublic )
+		{
+			GetToken(&t);
+			GetToken(&t);
+		}
+		else if( t.type == ttPrivate )
+		{
+			GetToken(&t);
+			GetToken(&t);
+		}
 		RewindTo(&t);
 	}
 
@@ -3848,6 +3986,16 @@ asCScriptNode *asCParser::ParseDeclaration(bool isClassProp, bool isGlobalVar)
 
 	sToken t;
 	GetToken(&t);
+
+	// TTYD: a declaration can be preceded by 'shared'
+	if( IdentifierIs(t, SHARED_TOKEN) )
+	{
+		RewindTo(&t);
+		node->AddChildLast(ParseIdentifier());
+		if( isSyntaxError ) return node;
+
+		GetToken(&t);
+	}
 	RewindTo(&t);
 
 	// A class property can be preceeded by private

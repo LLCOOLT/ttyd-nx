@@ -41,6 +41,7 @@
 #include "as_scriptobject.h"
 #include "as_texts.h"
 #include "as_debug.h"
+#include "as_proxy.h" // TTYD
 
 BEGIN_AS_NAMESPACE
 
@@ -996,6 +997,9 @@ void asCReader::ReadUsedFunctions()
 
 			if( usedFunctions[n] == 0 )
 			{
+				// TTYD: the missing function is reported through the proxy
+				as::g_Proxy->Printf("#ASLibrary : error function...%s : %s\n", module->GetName(), func.GetDeclaration(true, false, false));
+
 				Error(TXT_INVALID_BYTECODE_d);
 				return;
 			}
@@ -3607,14 +3611,18 @@ void asCReader::CalculateAdjustmentByPos(asCScriptFunction *func)
 				size /= 4;
 		}
 
+		// TTYD: the object variables are aligned to 4 dwords
+		if( func->scriptData->objVariableTypes[n] )
+			size = (size + 3) / 4 * 4;
+
 		// Check if type has a different size than stored
-		if( size > 1 )
+		if( size >= 4 )
 		{
 			if( func->scriptData->objVariablePos[n] > highestPos )
 				highestPos = func->scriptData->objVariablePos[n];
 
 			adjustments.PushLast(func->scriptData->objVariablePos[n]);
-			adjustments.PushLast(size-1);
+			adjustments.PushLast(size-4);
 		}
 	}
 
@@ -4822,12 +4830,16 @@ void asCWriter::CalculateAdjustmentByPos(asCScriptFunction *func)
 				size /= 4;
 		}
 
-		// If larger than 1 dword, adjust the offsets accordingly
-		if (size > 1)
+		// TTYD: the object variables are aligned to 4 dwords
+		if( func->scriptData->objVariableTypes[n] )
+			size = (size + 3) / 4 * 4;
+
+		// If larger than 4 dwords, adjust the offsets accordingly
+		if (size >= 4)
 		{
 			// How much needs to be adjusted?
 			adjustments.PushLast(func->scriptData->objVariablePos[n]);
-			adjustments.PushLast(-(size - 1));
+			adjustments.PushLast(-(size - 4));
 		}
 	}
 

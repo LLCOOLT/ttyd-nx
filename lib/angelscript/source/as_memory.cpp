@@ -282,6 +282,28 @@ void asCMemoryMgr::FreeByteInstruction(void *ptr)
 
 #endif // AS_NO_COMPILER
 
+// TTYD: added method; frees both pools while holding the critical section
+void asCMemoryMgr::FreeAllMemory()
+{
+	ENTERCRITICALSECTION(cs);
+
+	while( scriptNodePool.GetLength() )
+	{
+		void *ptr = scriptNodePool.PopLast();
+		userFree(ptr);
+	}
+	scriptNodePool.Allocate(0, false);
+
+	while( byteInstructionPool.GetLength() )
+	{
+		void *ptr = byteInstructionPool.PopLast();
+		userFree(ptr);
+	}
+	byteInstructionPool.Allocate(0, false);
+
+	LEAVECRITICALSECTION(cs);
+}
+
 END_AS_NAMESPACE
 
 

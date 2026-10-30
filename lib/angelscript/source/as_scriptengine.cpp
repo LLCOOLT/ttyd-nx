@@ -55,6 +55,11 @@
 
 BEGIN_AS_NAMESPACE
 
+// TTYD: added globals for asCScriptEngine::RemoveScriptFunction; a bit per signature id
+//       that more than one function shares, and the state of that cache
+int    asSignatureIdCacheState;
+asBYTE asSharedSignatureIds[0x2000];
+
 
 
 #ifdef AS_PROFILE
@@ -690,13 +695,18 @@ void asCScriptEngine::DeleteDiscardedModules()
 	asUINT maxCount = discardedModules.GetLength();
 	RELEASESHARED(engineRWLock);
 
+	// TTYD: with no modules left in use, discarded modules are deleted as when shutting down
+	bool noModulesLeft = shuttingDown;
+	if( scriptModules.GetLength() == 0 )
+		noModulesLeft = true;
+
 	for( asUINT n = 0; n < maxCount; n++ )
 	{
 		ACQUIRESHARED(engineRWLock);
 		asCModule *mod = discardedModules[n];
 		RELEASESHARED(engineRWLock);
 
-		if( !mod->HasExternalReferences(shuttingDown) )
+		if( !mod->HasExternalReferences(noModulesLeft) )
 		{
 			asDELETE(mod, asCModule);
 			n--;
@@ -715,6 +725,33 @@ void asCScriptEngine::DeleteDiscardedModules()
 		asCGlobalProperty *prop = globalProperties[n];
 		if( prop && prop->refCount.get() == 1 )
 			RemoveGlobalProperty(prop);
+	}
+
+	// TTYD: once no modules remain, the script state of the engine is reset
+	if( discardedModules.GetLength() + scriptModules.GetLength() == 0 )
+	{
+		ACQUIRESHARED(engineRWLock);
+
+		// Recreate the configuration group for the application's registrations
+		EndConfigGroup();
+		RemoveConfigGroup("AS");
+		BeginConfigGroup("AS");
+
+		// Free the string constants
+		for( asUINT n = 0; n < stringConstants.GetLength(); n++ )
+			asDELETE(stringConstants[n],asCString);
+		stringConstants.SetLength(0);
+		stringToIdMap.EraseAll();
+
+		memoryMgr.FreeAllMemory();
+
+		// Release the list pattern types
+		for( asUINT n = 0; n < listPatternTypes.GetLength(); n++ )
+			if( listPatternTypes[n] )
+				listPatternTypes[n]->ReleaseInternal();
+		listPatternTypes.SetLength(0);
+
+		RELEASESHARED(engineRWLock);
 	}
 }
 
@@ -852,6 +889,12 @@ asCScriptEngine::~asCScriptEngine()
 			RemoveGlobalProperty(prop);
 		}
 	}
+
+	// TTYD: free the string constants
+	for( asUINT n = 0; n < stringConstants.GetLength(); n++ )
+		asDELETE(stringConstants[n],asCString);
+	stringConstants.SetLength(0);
+	stringToIdMap.EraseAll();
 
 	// Free the script section names
 	for( asUINT n = 0; n < scriptSectionNames.GetLength(); n++ )
@@ -1779,6 +1822,7 @@ int asCScriptEngine::RegisterObjectType(const char *name, int byteSize, asDWORD 
 		// TODO: Types smaller than 4 don't need to be aligned to 4 byte boundaries
 		type->alignment  = (flags & asOBJ_APP_ALIGN16) ? 16 : 4;
 #endif
+		type->alignment  = 16; // TTYD: registered types are aligned to 16 bytes
 		type->flags      = flags;
 		type->accessMask = defaultAccessMask;
 
@@ -1810,6 +1854,7 @@ int asCScriptEngine::RegisterObjectType(const char *name, int byteSize, asDWORD 
 				subtype->name      = subtypeNames[subTypeIdx];
 				subtype->size      = 0;
 				subtype->flags     = asOBJ_TEMPLATE_SUBTYPE;
+				type->alignment   = 0; // TTYD: the game's build clears the template type's alignment here
 				templateSubTypes.PushLast(subtype);
 			}
 			type->templateSubTypes.PushLast(asCDataType::CreateType(subtype, false));
@@ -1866,6 +1911,7 @@ int asCScriptEngine::RegisterObjectType(const char *name, int byteSize, asDWORD 
 			// TODO: Types smaller than 4 don't need to be aligned to 4 byte boundaries
 			type->alignment  = (flags & asOBJ_APP_ALIGN16) ? 16 : 4;
 #endif
+			type->alignment  = 16; // TTYD: registered types are aligned to 16 bytes
 			type->flags      = flags;
 			type->accessMask = defaultAccessMask;
 
@@ -1926,6 +1972,7 @@ int asCScriptEngine::RegisterObjectType(const char *name, int byteSize, asDWORD 
 			// TODO: Types smaller than 4 don't need to be aligned to 4 byte boundaries
 			type->alignment  = (flags & asOBJ_APP_ALIGN16) ? 16 : 4;
 #endif
+			type->alignment  = 16; // TTYD: registered types are aligned to 16 bytes
 			type->flags      = flags;
 			type->accessMask = defaultAccessMask;
 
@@ -5020,9 +5067,126 @@ int asCScriptEngine::RefCastObject(void *obj, asITypeInfo *fromType, asITypeInfo
 			reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
 			return asSUCCESS;
 		}
+		// TTYD: equivalent types from other modules are accepted too
+		if( fromType->DerivesFromEquivalent(toType) ||
+			fromType->ImplementsEquivalent(toType) )
+		{
+			*newPtr = obj;
+			reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
+			return asSUCCESS;
+		}
 		// Down casts to derived class or from interface can only be done explicitly
 		if( !useOnlyImplicitCast )
 		{
+			// Get the true type of the object so the explicit cast can evaluate all possibilities
+			asITypeInfo *trueType = reinterpret_cast<asCScriptObject*>(obj)->GetObjectType();
+			if (trueType->DerivesFrom(toType) ||
+				trueType->Implements(toType))
+			{
+				*newPtr = obj;
+				reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
+				return asSUCCESS;
+			}
+		}
+	}
+
+	// The cast is not available, but it is still a success
+	return asSUCCESS;
+}
+
+// TTYD: added method. Like RefCastObject, but without the funcdef case, and the same type is
+//       passed on without a new reference. Equivalent script types are accepted too, as are
+//       casts down to a type that derives from or implements the given type.
+// interface
+int asCScriptEngine::RefCastObjectEquivalent(void *obj, asITypeInfo *fromType, asITypeInfo *toType, void **newPtr, bool useOnlyImplicitCast)
+{
+	if( newPtr == 0 ) return asINVALID_ARG;
+	*newPtr = 0;
+
+	if( fromType == 0 || toType == 0 ) return asINVALID_ARG;
+
+	// A null-pointer can always be cast to another type, so it will always be successful
+	if( obj == 0 )
+		return asSUCCESS;
+
+	if( fromType == toType )
+	{
+		*newPtr = obj;
+		return asSUCCESS;
+	}
+
+	asCObjectType *from = reinterpret_cast<asCObjectType*>(fromType);
+
+	// Check if there are any registered ref cast behaviours
+	asCScriptFunction *universalCastFunc = 0;
+	for( asUINT n = 0; n < from->methods.GetLength(); n++ )
+	{
+		asCScriptFunction *func = scriptFunctions[from->methods[n]];
+		if( func->name == "opImplCast" ||
+			(!useOnlyImplicitCast && func->name == "opCast") )
+		{
+			if( func->returnType.GetTypeInfo() == toType )
+			{
+				*newPtr = CallObjectMethodRetPtr(obj, func->id);
+				// The ref cast behaviour returns a handle with incremented
+				// ref counter, so there is no need to call AddRef explicitly
+				// unless the function is registered with autohandle
+				if( func->sysFuncIntf->returnAutoHandle )
+					AddRefScriptObject(*newPtr, toType);
+				return asSUCCESS;
+			}
+			else
+			{
+				universalCastFunc = func;
+			}
+		}
+	}
+
+	// One last chance if the object has a void opCast(?&out) behaviour
+	if( universalCastFunc )
+	{
+		// TODO: Add proper error handling
+		asIScriptContext *ctx = RequestContext();
+		ctx->Prepare(universalCastFunc);
+		ctx->SetObject(obj);
+		ctx->SetArgVarType(0, newPtr, toType->GetTypeId() | asTYPEID_OBJHANDLE);
+		ctx->Execute();
+		ReturnContext(ctx);
+
+		// The opCast(?&out) method already incremented the
+		// refCount so there is no need to do it manually
+		return asSUCCESS;
+	}
+
+	// For script classes and interfaces there is a quick route
+	if( (fromType->GetFlags() & asOBJ_SCRIPT_OBJECT) && (toType->GetFlags() & asOBJ_SCRIPT_OBJECT) )
+	{
+		// Up casts to base class or interface can be done implicitly
+		if( fromType->DerivesFrom(toType) ||
+			fromType->Implements(toType) )
+		{
+			*newPtr = obj;
+			reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
+			return asSUCCESS;
+		}
+		if( fromType->DerivesFromEquivalent(toType) ||
+			fromType->ImplementsEquivalent(toType) )
+		{
+			*newPtr = obj;
+			reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
+			return asSUCCESS;
+		}
+		// Down casts to derived class or from interface can only be done explicitly
+		if( !useOnlyImplicitCast )
+		{
+			if( toType->Implements(fromType) ||
+				toType->DerivesFrom(fromType) )
+			{
+				*newPtr = obj;
+				reinterpret_cast<asCScriptObject*>(*newPtr)->AddRef();
+				return asSUCCESS;
+			}
+
 			// Get the true type of the object so the explicit cast can evaluate all possibilities
 			asITypeInfo *trueType = reinterpret_cast<asCScriptObject*>(obj)->GetObjectType();
 			if (trueType->DerivesFrom(toType) ||
@@ -5667,9 +5831,37 @@ void asCScriptEngine::RemoveScriptFunction(asCScriptFunction *func)
 				// Remove the signature id
 				signatureIds[func->signatureBucket].RemoveValue(func); // TTYD: signatureIds is bucketed
 
+				// TTYD: a cache of the signature ids that several functions share lets
+				//       the update below be skipped. The cache is built once, when the
+				//       state is 1; nothing in the game's build sets that state.
+				asUINT count = scriptFunctions.GetLength();
+				if( asSignatureIdCacheState == 1 )
+				{
+					asBYTE used[0x2000];
+					memset(used, 0, sizeof(used));
+					asSignatureIdCacheState = 2;
+					memset(asSharedSignatureIds, 0, sizeof(asSharedSignatureIds));
+
+					used[asWORD(id) >> 3] |= 1 << (id & 7);
+					for( asUINT n = 0; n < count; n++ )
+					{
+						asCScriptFunction *f = scriptFunctions[n];
+						if( f == 0 )
+							continue;
+
+						asWORD sigId = asWORD(f->signatureId);
+						if( used[sigId >> 3] & (1 << (sigId & 7)) )
+							asSharedSignatureIds[sigId >> 3] |= 1 << (sigId & 7);
+						else
+							used[sigId >> 3] |= 1 << (sigId & 7);
+					}
+				}
+				if( asSignatureIdCacheState == 2 && (asSharedSignatureIds[asWORD(id) >> 3] & (1 << (id & 7))) == 0 )
+					return;
+
 				// Update all functions using the signature id
 				int newSigId = 0;
-				for( asUINT n = 0; n < scriptFunctions.GetLength(); n++ )
+				for( asUINT n = 0; n < count; n++ ) // TTYD: the count is read once
 				{
 					if( scriptFunctions[n] && scriptFunctions[n]->signatureId == id )
 					{

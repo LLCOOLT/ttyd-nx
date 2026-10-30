@@ -785,6 +785,10 @@ public:
 
 protected:
 	virtual ~asIScriptEngine() {}
+
+public:
+	// TTYD: added method, in the slot after the destructor; RefCastObject that also accepts equivalent script types
+	virtual int RefCastObjectEquivalent(void *obj, asITypeInfo *fromType, asITypeInfo *toType, void **newPtr, bool useOnlyImplicitCast = false) = 0;
 };
 
 class asIStringFactory

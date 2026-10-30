@@ -376,24 +376,35 @@ int asCString::FindLast(const char *str, int *count) const
 //-----------------------------------------------------------------------------
 // Helper functions
 
+// TTYD: the game's build compares for equality with strcmp and memcmp
 bool operator ==(const asCString &a, const char *b)
 {
-	return a.Compare(b) == 0;
+	return strcmp(a.AddressOf(), b) == 0;
 }
 
 bool operator !=(const asCString &a, const char *b)
 {
-	return a.Compare(b) != 0;
+	return strcmp(a.AddressOf(), b) != 0;
 }
 
 bool operator ==(const asCString &a, const asCString &b)
 {
-	return a.Compare(b) == 0;
+	if( a.GetLength() != b.GetLength() )
+		return false;
+	// FAKE: b's buffer is fetched first, as in the game's code
+	const char *pb = b.AddressOf();
+	const char *pa = a.AddressOf();
+	return memcmp(pa, pb, a.GetLength()) == 0;
 }
 
 bool operator !=(const asCString &a, const asCString &b)
 {
-	return a.Compare(b) != 0;
+	if( a.GetLength() != b.GetLength() )
+		return true;
+	// FAKE: b's buffer is fetched first, as in the game's code
+	const char *pb = b.AddressOf();
+	const char *pa = a.AddressOf();
+	return memcmp(pa, pb, a.GetLength()) != 0;
 }
 
 bool operator ==(const char *a, const asCString &b)

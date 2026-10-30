@@ -82,6 +82,7 @@ struct sGlobalVariableDescription
 	bool               isCompiled;
 	bool               isPureConstant;
 	bool               isEnumValue;
+	bool               isShared; // TTYD: added member; the declaration was preceded by 'shared'
 	asQWORD            constantValue;
 };
 
@@ -255,8 +256,8 @@ protected:
 	bool                    hasCachedKnownTypes;
 	asCMap<asCString, bool> knownTypes;
 
-	// TTYD: added member; a list of names that the game's build of the builder resolves after compiling
-	asCArray<asCString>     extraNames;
+	// TTYD: added member; the namespaces named by 'using namespace' in the scripts
+	asCArray<asCString>     usingNamespaces;
 #endif
 };
 

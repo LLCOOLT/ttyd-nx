@@ -55,7 +55,7 @@ asCTypeInfo::asCTypeInfo()
 
 	accessMask = 0xFFFFFFFF;
 	nameSpace = 0;
-	alignment = 16; // TTYD: added member
+	// TTYD: the default constructor leaves the added alignment member unset
 }
 
 asCTypeInfo::asCTypeInfo(asCScriptEngine *in_engine)

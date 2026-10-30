@@ -1,0 +1,36 @@
+#pragma once
+
+// The script type sw::GswEvent: the story progress, i.e. the name of the current event, kept in
+// PouchData::gswEvent. Event names also have numbers (their order in the game's event table), so
+// scripts can compare progress with get_no and the Compare* methods.
+//
+// The object itself is empty: its script constructor stores pouch::GswEvent's vtable (RTTI name
+// N5pouch8GswEventE), and every method works on the global pouch.
+
+#include "as/string.h"
+#include "types.h"
+
+namespace pouch {
+
+class GswEvent {
+public:
+    virtual ~GswEvent() {}
+
+    as::string get_v();                                    // 0x710065911c
+    s32 get_no() const;                                    // 0x7100659130
+    void set_v(const as::string& v);                       // 0x7100659350
+    void set_no(s32 no);                                   // 0x7100659368
+    void set_v_direct(const as::string& v);                // 0x7100659390
+    void set_no_direct(s32 no);                            // 0x71006593b8
+    as::string GetDbgCode() const;                         // 0x71006593ec
+
+    bool CompareBW(s32 s, s32 e) const;                    // 0x71006597e8
+    bool CompareE(s32 v) const;                            // 0x7100659824
+    bool CompareNE(s32 v) const;                           // 0x710065984c
+    bool CompareLE(s32 v) const;                           // 0x71006597c0
+    bool CompareSE(s32 v) const;                           // 0x7100659708
+    bool CompareL(s32 v) const;                            // 0x7100659874
+    bool CompareS(s32 v) const;                            // 0x710065989c
+};
+
+}  // namespace pouch

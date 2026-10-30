@@ -115,6 +115,7 @@ public:
 	~asCMemoryMgr();
 
 	void FreeUnusedMemory();
+	void FreeAllMemory(); // TTYD: added method
 
 	void *AllocScriptNode();
 	void FreeScriptNode(void *ptr);

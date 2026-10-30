@@ -5367,18 +5367,21 @@ int asCCompiler::GetVariableOffset(int varIndex)
 
 int asCCompiler::GetVariableSlot(int offset)
 {
-	int varOffset = 1;
+	// TTYD: the variables are aligned to 4 dwords, as in GetVariableOffset
+	int varOffset = 4;
 	for( asUINT n = 0; n < variableAllocations.GetLength(); n++ )
 	{
+		int size;
 		if( !variableIsOnHeap[n] && variableAllocations[n].IsObject() )
-			varOffset += -1 + variableAllocations[n].GetSizeInMemoryDWords();
+			size = variableAllocations[n].GetSizeInMemoryDWords();
 		else
-			varOffset += -1 + variableAllocations[n].GetSizeOnStackDWords();
+			size = variableAllocations[n].GetSizeOnStackDWords();
+		varOffset += -4 + (size + 3) / 4 * 4;
 
 		if( varOffset == offset )
 			return n;
 
-		varOffset++;
+		varOffset += 4;
 	}
 
 	return -1;
@@ -5501,10 +5504,8 @@ bool asCCompiler::IsVariableInitialized(asCExprValue *type, asCScriptNode *node)
 	// Mark as initialized so that the user will not be bothered again
 	v->isInitialized = true;
 
-	// Write warning
-	asCString str;
-	str.Format(TXT_s_NOT_INITIALIZED, (const char *)v->name.AddressOf());
-	Warning(str, node);
+	// TTYD: no warning is written
+	UNUSED_VAR(node);
 
 	return false;
 }

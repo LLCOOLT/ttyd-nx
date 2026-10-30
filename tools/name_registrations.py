@@ -698,9 +698,12 @@ class Mangler:
         self._add(key)
         return s
 
-    def function(self, scope, name, params, const=False):
-        """scope: list of namespace/class names enclosing the function."""
-        if not scope:
+    def function(self, scope, name, params, const=False, local=False):
+        """scope: list of namespace/class names enclosing the function.
+        local: a file-local (static) function in the global namespace."""
+        if local:
+            s = "_ZL%d%s" % (len(name), name)
+        elif not scope:
             s = "_Z%d%s" % (len(name), name)
         else:
             s = "_ZN" + ("K" if const else "")
@@ -774,8 +777,9 @@ def cxx_param(p, typedefs, ns=None, objtypes=()):
     return None, "parameter type '%s' has no known C++ type" % p["name"]
 
 
-def derive_name(r, decl, ns, obj, typedefs, objtypes=()):
-    """Mangled C++ name for a native, or (None, reason)."""
+def derive_name(r, decl, ns, obj, typedefs, objtypes=(), local=False):
+    """Mangled C++ name for a native, or (None, reason).
+    local: name a global function as a file-local function in the global namespace."""
     d = parse_decl(decl)
     if d is None:
         return None, "declaration not parsed"
@@ -787,7 +791,13 @@ def derive_name(r, decl, ns, obj, typedefs, objtypes=()):
             return None, "calling convention %s" % cc
         scope = [x for x in (ns or "").split("::") if x]
         const = False
+        # A script namespace named after a registered class holds that class's static members.
+        if local and (ns or "") not in objtypes:
+            scope = []
+        else:
+            local = False
     elif r["kind"] == "ObjectMethod":
+        local = False
         if cc != 3:
             return None, "%s: the native is a free function taking the object" % CALLCONV[cc] \
                 if isinstance(cc, int) and cc < len(CALLCONV) else "calling convention not resolved"
@@ -807,7 +817,7 @@ def derive_name(r, decl, ns, obj, typedefs, objtypes=()):
         if t is None:
             return None, why
         params.append(t)
-    return Mangler().function(scope, d["name"], params, const), None
+    return Mangler().function(scope, d["name"], params, const, local), None
 
 
 # ---- output ------------------------------------------------------------------------------
@@ -943,12 +953,15 @@ def build(img, header, rows):
     for o in out:
         if o["addr"] is None or o["kind"] not in ("GlobalFunction", "ObjectMethod"):
             continue
-        name, why = derive_name(o["r"], o["decl"], o["ns"], o["obj"], typedefs, objtypes)
+        name, why = derive_name(o["r"], o["decl"], o["ns"], o["obj"], typedefs, objtypes, local=True)
         if name is None:
             if why:
                 o["notes"].append("not named: " + why)
             continue
         o["cand"] = name
+        o["local"] = name.startswith("_ZL")
+        # The namespaced form used before; rows still carrying it are renamed.
+        o["old"] = derive_name(o["r"], o["decl"], o["ns"], o["obj"], typedefs, objtypes)[0]
         cand.setdefault(name, set()).add(o["addr"])
     existing = {r[3]: int(r[0], 16) - BASE for r in rows if r[3]}
     names = {}
@@ -961,7 +974,7 @@ def build(img, header, rows):
         why = None
         if len({(x["kind"], x["ns"], x["obj"], x["decl"]) for x in regs_at[a]}) > 1:
             why = "native shared by %d registrations" % len(regs_at[a])
-        elif len(cand[name]) > 1:
+        elif len(cand[name]) > 1 and not o["local"]:
             why = "derived name shared by %d natives" % len(cand[name])
         elif LIBRARY_RANGE[0] <= a < LIBRARY_RANGE[1]:
             why = "native in the AngelScript library range"
@@ -969,11 +982,11 @@ def build(img, header, rows):
             why = "native is not a function start"
         elif row[1] == "L":
             why = "library row"
-        elif not row[3] and o["ns"].split("::")[0] in HAND_NAMED_NS:
+        elif o["ns"].split("::")[0] in HAND_NAMED_NS and row[3] != name:
             why = "namespace %s is named by hand with the decompiled code" % o["ns"]
-        elif row[3] and row[3] != name:
+        elif row[3] and row[3] != name and (row[3] != o["old"] or row[1] in "OmM"):
             why = "row already named %s" % row[3]
-        elif name in existing and existing[name] != a:
+        elif name in existing and existing[name] != a and not o["local"]:
             why = "name already used at %#x" % (BASE + existing[name])
         if why:
             o["notes"].append("candidate %s not applied: %s" % (name, why))
@@ -1055,6 +1068,8 @@ def verify_mangling(img, out, typedefs):
                 "void %s(%s)%s;" % (d["name"], params, " const" if d["const"] else ""))
             frees.append((nss, None, "void %s::%s(%s)%s {}" % (o["obj"], d["name"], params,
                                                               " const" if d["const"] else "")))
+        elif o["name"].startswith("_ZL"):
+            frees.append(([], None, "__attribute__((used)) static void %s(%s) {}" % (d["name"], params)))
         else:
             frees.append((nss, None, "void %s(%s) {}" % (d["name"], params)))
     wrap = lambda nss, body: "".join("namespace %s { " % n for n in nss) + body + " }" * len(nss)  # noqa: E731
@@ -1063,8 +1078,8 @@ def verify_mangling(img, out, typedefs):
             parts[-1], "" if (tuple(parts[:-1]), parts[-1]) in classes else " {}")))
     for (nss, cls), methods in sorted(classes.items()):
         src.append(wrap(list(nss), "struct %s { %s };" % (cls, " ".join(sorted(methods)))))
-    for nss, _, body in frees:
-        src.append(wrap(nss, body))
+    for nss, body in dict.fromkeys((tuple(n), b) for n, _, b in frees):
+        src.append(wrap(list(nss), body))
     zig = os.path.join(paths.COMPILERS, "zig-windows-x86_64-0.9.1", "zig.exe")
     with tempfile.TemporaryDirectory() as tmp:
         cpp = os.path.join(tmp, "m.cpp")

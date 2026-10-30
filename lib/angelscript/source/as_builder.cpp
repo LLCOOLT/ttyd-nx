@@ -651,6 +651,9 @@ void asCBuilder::ParseScripts()
 
 	asCArray<asCParser*> parsers((int)scripts.GetLength());
 
+	// TTYD: the list of used namespaces starts empty for each build
+	usingNamespaces.SetLength(0);
+
 	// Parse all the files as if they were one
 	asUINT n = 0;
 	for( n = 0; n < scripts.GetLength(); n++ )
@@ -1854,10 +1857,14 @@ int asCBuilder::RegisterFuncDef(asCScriptNode *node, asCScriptCode *file, asSNam
 	// namespace and parent are exclusively mutual
 	asASSERT((ns == 0 && parent) || (ns && parent == 0));
 
-	// Skip leading 'shared' and 'external' keywords
+	// TTYD: only a leading 'shared' is skipped; it makes the funcdef exported
 	asCScriptNode *n = node->firstChild;
-	while (n->nodeType == snIdentifier)
+	bool isShared = false;
+	if (n->nodeType == snIdentifier && file->TokenEquals(n->tokenPos, n->tokenLength, SHARED_TOKEN))
+	{
 		n = n->next;
+		isShared = true;
+	}
 
 	// Find the name
 	asASSERT( n->nodeType == snDataType );
@@ -1903,7 +1910,7 @@ int asCBuilder::RegisterFuncDef(asCScriptNode *node, asCScriptCode *file, asSNam
 	fd->name   = name;
 	fd->node   = node;
 	fd->script = file;
-	fd->idx    = module->AddFuncDef(name, ns, parent);
+	fd->idx    = module->AddFuncDef(name, ns, parent, isShared); // TTYD: added isShared
 
 	funcDefs.PushLast(fd);
 
@@ -2003,8 +2010,17 @@ int asCBuilder::RegisterGlobalVar(asCScriptNode *node, asCScriptCode *file, asSN
 	if( engine->ep.disallowGlobalVars )
 		WriteError(TXT_GLOBAL_VARS_NOT_ALLOWED, file, node);
 
+	// TTYD: the declaration may start with 'shared' (see asCParser::ParseDeclaration)
+	bool isShared = false;
+	asCScriptNode *typeNode = node->firstChild;
+	if( typeNode->nodeType == snIdentifier )
+	{
+		isShared = true;
+		typeNode = typeNode->next;
+	}
+
 	// What data type is it?
-	asCDataType type = CreateDataTypeFromNode(node->firstChild, file, ns);
+	asCDataType type = CreateDataTypeFromNode(typeNode, file, ns);
 
 	if( !type.CanBeInstantiated() )
 	{
@@ -2020,7 +2036,7 @@ int asCBuilder::RegisterGlobalVar(asCScriptNode *node, asCScriptCode *file, asSN
 		WriteError(str, file, node);
 	}
 
-	asCScriptNode *n = node->firstChild->next;
+	asCScriptNode *n = typeNode->next;
 
 	while( n )
 	{
@@ -2042,6 +2058,7 @@ int asCBuilder::RegisterGlobalVar(asCScriptNode *node, asCScriptCode *file, asSN
 		gvar->datatype    = type;
 		gvar->isEnumValue = false;
 		gvar->ns          = ns;
+		gvar->isShared    = isShared; // TTYD
 
 		// TODO: Give error message if wrong
 		asASSERT(!gvar->datatype.IsReference());
@@ -4454,6 +4471,7 @@ int asCBuilder::RegisterEnum(asCScriptNode *node, asCScriptCode *file, asSNameSp
 				gvar->isCompiled         = false;
 				gvar->isPureConstant     = true;
 				gvar->isEnumValue        = true;
+				gvar->isShared           = false; // TTYD
 				gvar->constantValue      = 0xdeadbeef;
 
 				// Allocate dummy property so we can compile the value.
@@ -5405,7 +5423,8 @@ int asCBuilder::RegisterImportedFunction(int importID, asCScriptNode *node, asCS
 	node->Destroy(engine);
 
 	// Register the function
-	module->AddImportedFunction(importID, name, returnType, parameterTypes, inOutFlags, defaultArgs, funcTraits, ns, moduleName);
+	// TTYD: a shared import is marked as exported
+	module->AddImportedFunction(importID, name, returnType, parameterTypes, inOutFlags, defaultArgs, funcTraits, ns, moduleName, funcTraits.GetTrait(asTRAIT_SHARED));
 
 	return 0;
 }
@@ -5830,6 +5849,32 @@ asCDataType asCBuilder::CreateDataTypeFromNode(asCScriptNode *node, asCScriptCod
 					{
 						dt = asCDataType::CreateType(ti, false);
 						found = true;
+					}
+					else
+					{
+						// TTYD: look for the type in the namespaces named by 'using namespace'
+						asCCompiler compiler(engine);
+						compiler.engine = engine;
+						int count = 0;
+						for (asUINT u = 0; u < usingNamespaces.GetLength(); u++)
+						{
+							asCString nsName = usingNamespaces[u];
+							asSNameSpace *usingNs = compiler.DetermineNameSpace(nsName);
+							if (usingNs)
+							{
+								ti = GetObjectType(str.AddressOf(), usingNs);
+								if (ti)
+									count++;
+							}
+						}
+
+						if (count > 1)
+						{
+							asCString msg;
+							msg.Format(TXT_TYPE_s_AMBIGUOUS, str.AddressOf());
+							WriteError(msg, file, n);
+							return asCDataType::CreatePrimitive(ttInt, false);
+						}
 					}
 				}
 			}

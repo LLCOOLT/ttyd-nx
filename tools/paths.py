@@ -25,3 +25,8 @@ def shared(*parts):
 
 MAIN_ELF = shared("orig", "v100", "main.elf")
 COMPILERS = shared("compilers")
+
+MAIN_CHECKOUT = _main_checkout()
+# Ghidra project and decompiler drafts (tools/draft.py), shared by all worktrees.
+GHIDRA_WORK = os.path.join(MAIN_CHECKOUT, "build", "ghidra")
+DRAFTS = os.path.join(MAIN_CHECKOUT, "build", "drafts")

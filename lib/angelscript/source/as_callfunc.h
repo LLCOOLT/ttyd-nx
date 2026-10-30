@@ -55,7 +55,8 @@ int PrepareSystemFunctionGeneric(asCScriptFunction *func, asSSystemFunctionInter
 
 int PrepareSystemFunction(asCScriptFunction *func, asSSystemFunctionInterface *internal, asCScriptEngine *engine);
 
-int CallSystemFunction(int id, asCContext *context);
+// TTYD: with cleanupOnly the function isn't called, only its arguments are cleaned up
+int CallSystemFunction(int id, asCContext *context, bool cleanupOnly = false);
 
 inline asPWORD FuncPtrToUInt(asFUNCTION_t func)
 {

@@ -201,6 +201,11 @@ asCContext::asCContext(asCScriptEngine *engine, bool holdRef)
 	m_userData                  = 0;
 	m_regs.ctx                  = this;
 	m_exceptionWillBeCaught     = false;
+
+	// TTYD
+	m_customInt                 = 1;
+	m_customPointer             = 0;
+	m_customFlag                = false;
 }
 
 asCContext::~asCContext()
@@ -461,6 +466,10 @@ int asCContext::Prepare(asIScriptFunction *func)
 		}
 		else
 			m_returnValueSize = 0;
+
+		// TTYD: the return value and the arguments are aligned to 4 dwords
+		m_argumentsSize = (m_argumentsSize + 3) / 4 * 4;
+		m_returnValueSize = (m_returnValueSize + 3) / 4 * 4;
 
 		// Determine the minimum stack size needed
 		int stackSize = m_argumentsSize + m_returnValueSize;
@@ -1200,6 +1209,14 @@ int asCContext::Abort()
 {
 	if( m_engine == 0 ) return asERROR;
 
+	// TTYD: a system function that is still waiting (custom int 0) is told
+	//       about the abort and its arguments are cleaned up without calling it
+	if( m_customPointer && GetCustomInt() == 0 )
+	{
+		SetCustomInt(2);
+		CallSystemFunction(asBC_INTARG(m_regs.programPointer), this, true);
+	}
+
 	// TODO: multithread: Make thread safe. There is a chance that the status
 	//                    changes to something else after being set to ABORTED here.
 	if( m_status == asEXECUTION_SUSPENDED )
@@ -1347,9 +1364,7 @@ int asCContext::Execute()
 		}
 	}
 
-	asUINT gcPreObjects = 0;
-	if( m_engine->ep.autoGarbageCollect )
-		m_engine->gc.GetStatistics(&gcPreObjects, 0, 0, 0, 0);
+	// TTYD: the game's build doesn't run the automatic garbage collection here
 
 	while (m_status == asEXECUTION_ACTIVE)
 	{
@@ -1372,22 +1387,6 @@ int asCContext::Execute()
 		m_regs.doProcessSuspend = false;
 
 	m_doSuspend = false;
-
-	if( m_engine->ep.autoGarbageCollect )
-	{
-		asUINT gcPosObjects = 0;
-		m_engine->gc.GetStatistics(&gcPosObjects, 0, 0, 0, 0);
-		if( gcPosObjects > gcPreObjects )
-		{
-			// Execute as many steps as there were new objects created
-			m_engine->GarbageCollect(asGC_ONE_STEP | asGC_DESTROY_GARBAGE | asGC_DETECT_GARBAGE, gcPosObjects - gcPreObjects);
-		}
-		else if( gcPosObjects > 0 )
-		{
-			// Execute at least one step, even if no new objects were created
-			m_engine->GarbageCollect(asGC_ONE_STEP | asGC_DESTROY_GARBAGE | asGC_DETECT_GARBAGE, 1);
-		}
-	}
 
 	// Pop the active context
 	asPopActiveContext(tld, this);
@@ -1662,6 +1661,13 @@ bool asCContext::ReserveStackSpace(asUINT size)
 	}
 #endif
 
+	// TTYD: the game's build pads the size to a multiple of 16
+	const asUINT remainder16 = size % 16;
+	if(remainder16 != 0)
+	{
+		size = size + (16 - (size % 16));
+	}
+
 	// Make sure the first stack block is allocated
 	if( m_stackBlocks.GetLength() == 0 )
 	{
@@ -1693,6 +1699,9 @@ bool asCContext::ReserveStackSpace(asUINT size)
 
 		asASSERT( isAligned(m_regs.stackPointer, MAX_TYPE_ALIGNMENT) );
 #endif
+
+		// TTYD: the stack pointer is aligned to 16 bytes
+		((asPWORD&)m_regs.stackPointer) &= ~asPWORD(15);
 	}
 
 	// Check if there is enough space on the current stack block, otherwise move
@@ -1757,6 +1766,9 @@ bool asCContext::ReserveStackSpace(asUINT size)
 
 		asASSERT( isAligned(m_regs.stackPointer, MAX_TYPE_ALIGNMENT) );
 #endif
+
+		// TTYD: the stack pointer is aligned to 16 bytes
+		((asPWORD&)m_regs.stackPointer) &= ~asPWORD(15);
 	}
 
 	return true;
@@ -1787,6 +1799,9 @@ void asCContext::PrepareScriptFunction()
 	asDWORD *oldStackPointer = m_regs.stackPointer;
 	if( !ReserveStackSpace(m_currentFunction->scriptData->stackNeeded) )
 		return;
+
+	// TTYD: the stack pointer is aligned to 16 bytes
+	((asPWORD&)m_regs.stackPointer) &= ~asPWORD(15);
 
 	// If a new stack block was allocated then we'll need to move
 	// over the function arguments to the new block.
@@ -2586,10 +2601,64 @@ void asCContext::ExecuteNext()
 			m_regs.stackPointer      = l_sp;
 			m_regs.stackFramePointer = l_fp;
 
-			l_sp += CallSystemFunction(i, this);
+			// TTYD: with a custom pointer set the called function reports
+			//       through the custom int how the execution continues
+			if( m_customPointer )
+			{
+				SetCustomInt(1);
+				l_sp += CallSystemFunction(i, this, false);
 
-			// Update the program position after the call so that line number is correct
-			l_bc += 2;
+				switch( GetCustomInt() )
+				{
+				case 0:
+					// Not done yet: suspend, and call the function again on resume
+					l_bc = m_regs.programPointer;
+					l_sp = m_regs.stackPointer;
+					l_fp = m_regs.stackFramePointer;
+
+					Suspend();
+					SetCustomFlag(false);
+					break;
+				case 1:
+					// Done: continue
+					l_bc += 2;
+					SetCustomFlag(true);
+
+					if( m_lineCallback )
+					{
+						m_regs.programPointer    = l_bc;
+						m_regs.stackPointer      = l_sp;
+						m_regs.stackFramePointer = l_fp;
+
+						CallLineCallback();
+					}
+					break;
+				case 2:
+					// Done: suspend after the call
+					l_bc += 2;
+					Suspend();
+					SetCustomFlag(true);
+					break;
+				case 3:
+					// Done: abort the execution
+					l_bc += 2;
+					m_regs.programPointer    = l_bc;
+					m_regs.stackPointer      = l_sp;
+					m_regs.stackFramePointer = l_fp;
+
+					m_status = asEXECUTION_SUSPENDED;
+					Suspend();
+					Abort();
+					return;
+				}
+			}
+			else
+			{
+				l_sp += CallSystemFunction(i, this, false);
+
+				// Update the program position after the call so that line number is correct
+				l_bc += 2;
+			}
 
 			if( m_regs.doProcessSuspend )
 			{
@@ -2883,7 +2952,7 @@ void asCContext::ExecuteNext()
 		{
 			// Read variable index from location on stack
 			asPWORD *a = (asPWORD*)(l_sp + asBC_WORDARG0(l_bc));
-			asPWORD offset = *a;
+			asDWORD offset = (asDWORD)*a; // TTYD: the offset is read as a dword
 			// Move pointer from variable to the same location on the stack
 			asPWORD *v = (asPWORD*)(l_fp - offset);
 			*a = *v;
@@ -5423,31 +5492,35 @@ int asCContext::CallGeneric(asCScriptFunction *descr)
 		m_engine->CallObjectMethod(m_regs.objectRegister, CastToObjectType(descr->returnType.GetTypeInfo())->beh.addref);
 	}
 
-	// Clean up arguments
-	const asUINT cleanCount = sysFunc->cleanArgs.GetLength();
-	if( cleanCount )
+	// TTYD: a system function that set the custom int to 0 is still waiting and keeps its arguments
+	if( m_customPointer == 0 || GetCustomInt() != 0 )
 	{
-		asSSystemFunctionInterface::SClean *clean = sysFunc->cleanArgs.AddressOf();
-		for( asUINT n = 0; n < cleanCount; n++, clean++ )
+		// Clean up arguments
+		const asUINT cleanCount = sysFunc->cleanArgs.GetLength();
+		if( cleanCount )
 		{
-			void **addr = (void**)&args[clean->off];
-			if( clean->op == 0 )
+			asSSystemFunctionInterface::SClean *clean = sysFunc->cleanArgs.AddressOf();
+			for( asUINT n = 0; n < cleanCount; n++, clean++ )
 			{
-				if( *addr != 0 )
+				void **addr = (void**)&args[clean->off];
+				if( clean->op == 0 )
 				{
-					m_engine->CallObjectMethod(*addr, clean->ot->beh.release);
-					*addr = 0;
+					if( *addr != 0 )
+					{
+						m_engine->CallObjectMethod(*addr, clean->ot->beh.release);
+						*addr = 0;
+					}
 				}
-			}
-			else 
-			{
-				asASSERT( clean->op == 1 || clean->op == 2 );
-				asASSERT( *addr );
+				else 
+				{
+					asASSERT( clean->op == 1 || clean->op == 2 );
+					asASSERT( *addr );
 
-				if( clean->op == 2 )
-					m_engine->CallObjectMethod(*addr, clean->ot->beh.destruct);
+					if( clean->op == 2 )
+						m_engine->CallObjectMethod(*addr, clean->ot->beh.destruct);
 				
-				m_engine->CallFree(*addr);
+					m_engine->CallFree(*addr);
+				}
 			}
 		}
 	}

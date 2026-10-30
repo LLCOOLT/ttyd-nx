@@ -273,6 +273,7 @@
 #define TXT_TYPE_s_CANNOT_BE_REFERENCE         "Type '%s' cannot be a reference"
 #define TXT_TYPE_s_NOT_AVAILABLE_FOR_MODULE    "Type '%s' is not available for this module"
 #define TXT_TYPE_s_NOT_TEMPLATE                "Type '%s' is not a template type"
+#define TXT_TYPE_s_AMBIGUOUS                   "type to '%s' is ambiguous" // TTYD: added text
 
 #define TXT_UNEXPECTED_END_OF_FILE             "Unexpected end of file"
 #define TXT_UNEXPECTED_TOKEN_s                 "Unexpected token '%s'"

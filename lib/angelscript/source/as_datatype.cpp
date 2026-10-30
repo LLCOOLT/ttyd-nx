@@ -655,7 +655,7 @@ int asCDataType::GetSizeOnStackDWords() const
 	return GetSizeInMemoryDWords() + size;
 }
 
-#ifdef WIP_16BYTE_ALIGN
+// TTYD: compiled in the game's build without WIP_16BYTE_ALIGN
 int  asCDataType::GetAlignment() const
 {
 	if( typeInfo == NULL )
@@ -666,7 +666,6 @@ int  asCDataType::GetAlignment() const
 
 	return typeInfo->alignment;
 }
-#endif
 
 asSTypeBehaviour *asCDataType::GetBehaviour() const
 {

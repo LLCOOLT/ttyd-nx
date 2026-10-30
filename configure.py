@@ -35,7 +35,8 @@ AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_3
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
 AREAS = [
-    ("lib/angelscript/source/*.cpp", "stubs", ["-DNN_NINTENDO_SDK", "-DNDEBUG",
+    # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
+    ("lib/angelscript/source/*.cpp", "stubs", ["-DNN_NINTENDO_SDK", "-DNDEBUG", "-fno-finite-loops",
                                                "-Ilib/angelscript/include"]),
     # The add-ons keep their asserts: main has their __assert_fail calls with these file names.
     ("lib/angelscript/add_on/**/*.cpp", "libcxx", ["-DNN_NINTENDO_SDK",

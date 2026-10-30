@@ -43,6 +43,7 @@
 #include "as_texts.h"
 #include "as_debug.h"
 #include "as_restore.h"
+#include "as_proxy.h" // TTYD
 
 BEGIN_AS_NAMESPACE
 
@@ -60,6 +61,8 @@ asCModule::asCModule(const char *name, asCScriptEngine *engine)
 	m_accessMask = 1;
 
 	m_defaultNamespace = engine->nameSpaces[0];
+
+	m_customPointer = 0; // TTYD
 }
 
 // internal
@@ -649,7 +652,8 @@ bool asCModule::HasExternalReferences(bool shuttingDown)
 	for (asUINT n = 0; n < m_templateInstances.GetLength(); n++)
 	{
 		asCObjectType *obj = m_templateInstances[n];
-		if (obj && obj->externalRefCount.get())
+		// TTYD: shared template instances are skipped
+		if (obj && obj->externalRefCount.get() && !obj->IsShared())
 		{
 			// If the template can be moved to another module then this is not a reason to keep the module alive
 			if (obj->IsShared() && m_engine->FindNewOwnerForSharedType(obj, this) != this)
@@ -716,6 +720,9 @@ void asCModule::InternalReset()
 			type->ReleaseInternal();
 			continue;
 		}
+
+		// TTYD: the game's build calls IsShared() here without using the result
+		type->IsShared();
 
 		// Orphan the template instance
 		type->module = 0;
@@ -958,6 +965,9 @@ asIScriptFunction *asCModule::GetFunctionByDecl(const char *decl) const
 	// Use the defaultNamespace implicitly unless an explicit namespace has been provided
 	asSNameSpace *ns = func.nameSpace == m_engine->nameSpaces[0] ? m_defaultNamespace : func.nameSpace;
 
+	// TTYD: the parent namespaces are only searched when the declaration names no namespace
+	bool searchParents = func.nameSpace->name == "";
+
 	// Search script functions for matching interface
 	while( ns )
 	{
@@ -994,11 +1004,13 @@ asIScriptFunction *asCModule::GetFunctionByDecl(const char *decl) const
 
 		if( f )
 			return f;
-		else
+		else if( searchParents )
 		{
 			// Search for matching functions in the parent namespace
 			ns = m_engine->GetParentNameSpace(ns);
 		}
+		else
+			ns = 0;
 	}
 
 	return 0;
@@ -1352,7 +1364,7 @@ int asCModule::AddScriptFunction(asCScriptFunction *func)
 }
 
 // internal
-int asCModule::AddImportedFunction(int id, const asCString &funcName, const asCDataType &returnType, const asCArray<asCDataType> &params, const asCArray<asETypeModifiers> &inOutFlags, const asCArray<asCString *> &defaultArgs, asSFunctionTraits funcTraits, asSNameSpace *ns, const asCString &moduleName)
+int asCModule::AddImportedFunction(int id, const asCString &funcName, const asCDataType &returnType, const asCArray<asCDataType> &params, const asCArray<asETypeModifiers> &inOutFlags, const asCArray<asCString *> &defaultArgs, asSFunctionTraits funcTraits, asSNameSpace *ns, const asCString &moduleName, bool isExported)
 {
 	asASSERT(id >= 0);
 
@@ -1377,6 +1389,7 @@ int asCModule::AddImportedFunction(int id, const asCString &funcName, const asCD
 	func->defaultArgs    = defaultArgs;
 	func->objectType     = 0;
 	func->traits         = funcTraits;
+	func->isExported     = isExported; // TTYD
 
 	sBindInfo *info = asNEW(sBindInfo);
 	if( info == 0 )
@@ -1496,7 +1509,7 @@ int asCModule::BindAllImportedFunctions()
 		asCScriptFunction *importFunc = GetImportedFunction(n);
 		if( importFunc == 0 ) return asERROR;
 
-		asCString str = importFunc->GetDeclarationStr(false, true);
+		asCString str = importFunc->GetDeclarationStr(true, true); // TTYD: with the object name
 
 		// Get module name from where the function should be imported
 		const char *moduleName = GetImportedFunctionSourceModule(n);
@@ -1512,7 +1525,11 @@ int asCModule::BindAllImportedFunctions()
 		else
 		{
 			if( BindImportedFunction(n, func) < 0 )
+			{
+				// TTYD: the failure is reported through the proxy, binding the function a second time
+				as::g_Proxy->Printf("#ASLibrary : import error function...[%d][%s] : %s\n", BindImportedFunction(n, func), moduleName, str.AddressOf());
 				notAllFunctionsWereBound = true;
+			}
 		}
 	}
 
@@ -1835,7 +1852,7 @@ int asCModule::RemoveFunction(asIScriptFunction *func)
 
 #ifndef AS_NO_COMPILER
 // internal
-int asCModule::AddFuncDef(const asCString &funcName, asSNameSpace *ns, asCObjectType *parent)
+int asCModule::AddFuncDef(const asCString &funcName, asSNameSpace *ns, asCObjectType *parent, bool isExported)
 {
 	// namespace and parent are mutually exclusive
 	asASSERT((ns == 0 && parent) || (ns && parent == 0));
@@ -1847,6 +1864,7 @@ int asCModule::AddFuncDef(const asCString &funcName, asSNameSpace *ns, asCObject
 	func->name      = funcName;
 	func->nameSpace = ns;
 	func->module    = this;
+	func->isExported = isExported; // TTYD
 
 	asCFuncdefType *fdt = asNEW(asCFuncdefType)(m_engine, func);
 	AddFuncDef(fdt); // The constructor set the refcount to 1

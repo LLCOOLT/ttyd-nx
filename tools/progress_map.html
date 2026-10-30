@@ -51,6 +51,7 @@ h1 small { font-weight: 400; color: var(--muted); font-size: 0.95rem; margin-lef
   border-radius: 4px; padding: 8px 10px; font: 0.8rem var(--mono); box-shadow: 0 6px 18px rgba(0,0,0,0.18); max-width: min(380px, 90vw); }
 #tip b { font-family: var(--sans); font-weight: 600; }
 #tip .own { color: var(--muted); word-break: break-all; }
+#tip .ev { color: var(--muted); font-size: 0.72rem; display: block; margin-top: 4px; }
 .groups { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -67,13 +68,13 @@ td.mini { width: 30%; min-width: 120px; }
     <h1>Paper Mario: The Thousand-Year Door <small>Nintendo Switch · v1.0.0</small></h1>
     <div class="meta">commit <span id="commit"></span> · <span id="gen"></span></div>
   </header>
-  <nav class="tabs" id="tabs" aria-label="Region"></nav>
+  <nav class="tabs" id="tabs" aria-label="Area"></nav>
   <section class="bars" id="bars"></section>
   <div class="legend">
     <span><span class="sw" style="background:#30a454"></span>100% matching</span>
     <span style="display:inline-flex;align-items:center;gap:8px">1% <span class="grad"></span> 99%</span>
     <span><span class="sw" style="background:#3a4140"></span>not started</span>
-    <span>Each cell is a 64 KiB slice of main's code; size = code bytes. Hover a cell for details.</span>
+    <span id="cellnote">Each cell is a 64 KiB slice of main's code; size = code bytes. Hover a cell for details.</span>
   </div>
   <div id="map" role="img" aria-label="Treemap of main's code by match percent"></div>
   <p class="note">Matching means the function compiles byte for byte to the original instructions and every call and data reference it makes resolves to the same place. Percentages count code bytes, not functions. SDK and C++ library code is excluded.</p>
@@ -88,6 +89,9 @@ const pc = (a, b) => b ? 100 * a / b : 0;
 const hex = s => "0x" + (parseInt(s, 16) - 0x7100000000).toString(16).toUpperCase().padStart(6, "0");
 document.getElementById("commit").textContent = P.commit || "—";
 document.getElementById("gen").textContent = P.generated;
+const AREAS = P.areas || P.groups;
+if (P.mode === "units") document.getElementById("cellnote").textContent =
+  "Each cell is one unit (a recovered source file, see data/units.csv), grouped by area; size = code bytes. Hover a cell for details.";
 
 function color(p) {
   if (p >= 100) return "#30a454";
@@ -132,15 +136,18 @@ function renderBars() {
     bar("Functions named", s.named, 0, s.fn, `<b>${fmt(s.named)}</b> / ${fmt(s.fn)} functions`);
 }
 function renderTabs() {
-  const names = ["All", ...P.groups.map(g => g.g)];
+  const names = ["All", ...AREAS.map(g => g.g)];
   const el = document.getElementById("tabs");
   el.innerHTML = names.map(n => `<button type="button" aria-pressed="${n === current}" data-g="${n}">${n}</button>`).join("");
   el.querySelectorAll("button").forEach(b => b.onclick = () => { current = b.dataset.g; renderAll(); });
 }
 const tip = document.getElementById("tip");
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 function showTip(e, c) {
-  tip.innerHTML = `<b>${c.g}</b> · ${hex(c.a)}–${hex(c.e)}<br>${c.p.toFixed(2)}% matching (${fmt(c.o)} / ${fmt(c.s)} bytes)<br>` +
-    `functions ${c.fo} / ${c.fn} matching · ${c.named} named` + (c.own.length ? `<br><span class="own">${c.own.join(", ")}</span>` : "");
+  const title = c.u ? `<b>${esc(c.u)}</b>` : `<b>${esc(c.g)}</b>`;
+  tip.innerHTML = `${title} · ${hex(c.a)}–${hex(c.e)}<br>${c.p.toFixed(2)}% matching (${fmt(c.o)} / ${fmt(c.s)} bytes)<br>` +
+    `functions ${c.fo} / ${c.fn} matching · ${c.named} named` + (c.own.length ? `<br><span class="own">${esc(c.own.join(", "))}</span>` : "") +
+    (c.cf ? `<span class="ev">confidence ${esc(c.cf)} · ${esc(c.ev)}</span>` : "");
   tip.hidden = false;
   const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8);
   tip.style.left = x + "px"; tip.style.top = y + "px";
@@ -148,7 +155,7 @@ function showTip(e, c) {
 function renderMap() {
   const map = document.getElementById("map"); map.innerHTML = "";
   const W = map.clientWidth, H = map.clientHeight;
-  const groups = current === "All" ? P.groups : P.groups.filter(g => g.g === current);
+  const groups = current === "All" ? AREAS : AREAS.filter(g => g.g === current);
   squarify(groups.map(g => g.s), 0, 0, W, H).forEach(([gx, gy, gw, gh], i) => {
     const g = groups[i];
     const cs = P.cells.filter(c => c.g === g.g).sort((a, b) => b.s - a.s);
@@ -156,7 +163,7 @@ function renderMap() {
       const c = cs[j]; if (w < 0.5 || h < 0.5) return;
       const d = document.createElement("div"); d.className = "cell"; d.tabIndex = 0;
       d.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color(c.p)};color:${c.p <= 0 ? "#cfd6d2" : "#111"}`;
-      if (w > 64 && h > 26) d.textContent = hex(c.a) + (c.p > 0 ? ` ${c.p.toFixed(0)}%` : "");
+      if (w > 64 && h > 26) d.textContent = (c.u ? c.u.slice(c.u.indexOf("/") + 1) : hex(c.a)) + (c.p > 0 ? ` ${c.p.toFixed(0)}%` : "");
       d.onmousemove = e => showTip(e, c); d.onmouseleave = () => tip.hidden = true;
       d.onfocus = () => { const r = d.getBoundingClientRect(); showTip({ clientX: r.left, clientY: r.bottom }, c); };
       d.onblur = () => tip.hidden = true;
@@ -169,11 +176,11 @@ function renderMap() {
   });
 }
 function renderTable() {
-  const rows = P.groups.map(g => `<tr><td>${g.g}</td><td>${pc(g.o, g.s).toFixed(2)}%</td>
+  const rows = AREAS.map(g => `<tr><td>${esc(g.g)}</td><td>${pc(g.o, g.s).toFixed(2)}%</td>
     <td class="mini"><div class="track"><i class="d" style="width:${pc(g.o, g.s)}%"></i><i class="n" style="width:${pc(g.n, g.s)}%"></i></div></td>
     <td>${fmt(g.o)} / ${fmt(g.s)}</td><td>${fmt(g.fo)} / ${fmt(g.fn)}</td><td>${fmt(g.named)}</td></tr>`).join("");
   document.getElementById("gt").innerHTML =
-    `<thead><tr><th>Region</th><th>Code</th><th></th><th>Bytes</th><th>Functions</th><th>Named</th></tr></thead><tbody>${rows}</tbody>`;
+    `<thead><tr><th>${P.mode === "units" ? "Area" : "Region"}</th><th>Code</th><th></th><th>Bytes</th><th>Functions</th><th>Named</th></tr></thead><tbody>${rows}</tbody>`;
 }
 function renderAll() { renderTabs(); renderBars(); renderMap(); renderTable(); }
 renderAll();

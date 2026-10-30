@@ -127,9 +127,7 @@ public:
 	int  GetSizeOnStackDWords()  const;
 	int  GetSizeInMemoryBytes()  const;
 	int  GetSizeInMemoryDWords() const;
-#ifdef WIP_16BYTE_ALIGN
-	int  GetAlignment()          const;
-#endif
+	int  GetAlignment()          const; // TTYD: compiled in the game's build without WIP_16BYTE_ALIGN
 
 	void SetTokenType(eTokenType tt)         {tokenType = tt;}
 	void SetTypeInfo(asCTypeInfo *ti)       {typeInfo = ti;}
