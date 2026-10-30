@@ -1,0 +1,181 @@
+<title>TTYD Switch Progress</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column, summary bars on top, full-width treemap of main's code below, region table last */
+:root {
+  --bg: #f6f7f5; --panel: #ffffff; --fg: #1b1f1c; --muted: #5d665f; --line: #dde2dc;
+  --done: #2f8f4e; --near: #e0b84a; --track: #e6eae5; --accent: #2f8f4e;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121513; --panel: #1a1e1b; --fg: #e7ebe7; --muted: #9aa49c; --line: #2b322d;
+  --done: #3fae63; --near: #c99d2e; --track: #262c27; --accent: #5cc77e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121513; --panel: #1a1e1b; --fg: #e7ebe7; --muted: #9aa49c; --line: #2b322d;
+  --done: #3fae63; --near: #c99d2e; --track: #262c27; --accent: #5cc77e; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; }
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h1 small { font-weight: 400; color: var(--muted); font-size: 0.95rem; margin-left: 6px; }
+.meta { color: var(--muted); font-family: var(--mono); font-size: 0.8rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button { font: 500 0.85rem var(--sans); border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 28px; }
+.bar { display: grid; gap: 6px; min-width: 0; }
+.bar .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bar .lbl { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.bar .pct { font-family: var(--mono); font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.track { height: 10px; background: var(--track); border-radius: 3px; overflow: hidden; display: flex; }
+.track i { display: block; height: 100%; min-width: 0; }
+.track .d { background: var(--done); } .track .n { background: var(--near); }
+.bar .sub { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar .sub b { color: var(--fg); font-weight: 500; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.8rem; color: var(--muted); }
+.legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 6px; }
+.grad { width: 140px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, hsl(0 62% 52%), hsl(30 75% 55%), hsl(55 70% 52%), hsl(85 50% 50%)); }
+#map { position: relative; width: 100%; height: 68vh; min-height: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.grp { position: absolute; box-sizing: border-box; border: 2px solid var(--bg); pointer-events: none; }
+.grp > span { position: absolute; left: 3px; top: 1px; font: 600 0.7rem var(--sans); color: #111; z-index: 2;
+  background: rgba(255,255,255,0.78); padding: 0 4px; border-radius: 2px; white-space: nowrap; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; }
+.cell { position: absolute; box-sizing: border-box; border: 1px solid rgba(0,0,0,0.25); overflow: hidden;
+  font: 0.62rem var(--mono); padding: 1px 2px; line-height: 1.2; cursor: default; }
+.cell:hover, .cell:focus-visible { outline: 2px solid var(--fg); z-index: 3; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 8px 10px; font: 0.8rem var(--mono); box-shadow: 0 6px 18px rgba(0,0,0,0.18); max-width: min(380px, 90vw); }
+#tip b { font-family: var(--sans); font-weight: 600; }
+#tip .own { color: var(--muted); word-break: break-all; }
+.groups { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; }
+td.mini { width: 30%; min-width: 120px; }
+.note { font-size: 0.85rem; color: var(--muted); max-width: 72ch; margin: 0; }
+@media (max-width: 600px) { #map { height: 60vh; } }
+@media (prefers-reduced-motion: no-preference) { .track i { transition: width .3s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Paper Mario: The Thousand-Year Door <small>Nintendo Switch · v1.0.0</small></h1>
+    <div class="meta">commit <span id="commit"></span> · <span id="gen"></span></div>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Region"></nav>
+  <section class="bars" id="bars"></section>
+  <div class="legend">
+    <span><span class="sw" style="background:#30a454"></span>100% matching</span>
+    <span style="display:inline-flex;align-items:center;gap:8px">1% <span class="grad"></span> 99%</span>
+    <span><span class="sw" style="background:#3a4140"></span>not started</span>
+    <span>Each cell is a 64 KiB slice of main's code; size = code bytes. Hover a cell for details.</span>
+  </div>
+  <div id="map" role="img" aria-label="Treemap of main's code by match percent"></div>
+  <p class="note">Matching means the function compiles byte for byte to the original instructions and every call and data reference it makes resolves to the same place. Percentages count code bytes, not functions. SDK and C++ library code is excluded.</p>
+  <div class="groups"><table id="gt"></table></div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const P = __DATA__;
+const fmt = n => n.toLocaleString("en-US");
+const pc = (a, b) => b ? 100 * a / b : 0;
+const hex = s => "0x" + (parseInt(s, 16) - 0x7100000000).toString(16).toUpperCase().padStart(6, "0");
+document.getElementById("commit").textContent = P.commit || "—";
+document.getElementById("gen").textContent = P.generated;
+
+function color(p) {
+  if (p >= 100) return "#30a454";
+  if (p <= 0) return "#3a4140";
+  const t = Math.min(99.99, p) / 100;
+  return `hsl(${t * 85} ${62 + 13 * Math.sin(t * Math.PI)}% ${52 + 3 * Math.sin(t * Math.PI)}%)`;
+}
+
+function squarify(values, x, y, w, h) {
+  const out = []; const total = values.reduce((a, b) => a + b, 0);
+  if (total <= 0 || w <= 0 || h <= 0) return values.map(() => [x, y, 0, 0]);
+  const scale = w * h / total; const rest = values.map(v => v * scale); let row = [];
+  const worst = (r, l) => { const s = r.reduce((a, b) => a + b, 0); return Math.max(l * l * Math.max(...r) / (s * s), s * s / (l * l * Math.min(...r))); };
+  const lay = () => { const s = row.reduce((a, b) => a + b, 0);
+    if (w >= h) { const cw = s / h; let cy = y; for (const a of row) { const ch = a / cw; out.push([x, cy, cw, ch]); cy += ch; } x += cw; w -= cw; }
+    else { const ch = s / w; let cx = x; for (const a of row) { const cw = a / ch; out.push([cx, y, cw, ch]); cx += cw; } y += ch; h -= ch; } };
+  let i = 0;
+  while (i < rest.length) { const l = Math.min(w, h);
+    if (!row.length || worst(row.concat(rest[i]), l) <= worst(row, l)) { row.push(rest[i]); i++; } else { lay(); row = []; } }
+  if (row.length) lay();
+  return out;
+}
+
+let current = "All";
+function stats(cells) {
+  const s = { s: 0, o: 0, n: 0, fn: 0, fo: 0, named: 0 };
+  for (const c of cells) for (const k in s) s[k] += c[k];
+  return s;
+}
+function bar(label, done, near, total, sub) {
+  const d = pc(done, total), n = pc(near, total);
+  return `<div class="bar"><div class="top"><span class="lbl">${label}</span><span class="pct">${d.toFixed(2)}%</span></div>
+    <div class="track"><i class="d" style="width:${d}%"></i><i class="n" style="width:${n}%"></i></div>
+    <div class="sub">${sub}</div></div>`;
+}
+function renderBars() {
+  const cells = current === "All" ? P.cells : P.cells.filter(c => c.g === current);
+  const s = stats(cells);
+  document.getElementById("bars").innerHTML =
+    bar("Code matching", s.o, s.n, s.s, `<b>${fmt(s.o)}</b> / ${fmt(s.s)} bytes` + (s.n ? ` · ${fmt(s.n)} near` : "")) +
+    bar("Functions matching", s.fo, 0, s.fn, `<b>${fmt(s.fo)}</b> / ${fmt(s.fn)} functions`) +
+    bar("Functions named", s.named, 0, s.fn, `<b>${fmt(s.named)}</b> / ${fmt(s.fn)} functions`);
+}
+function renderTabs() {
+  const names = ["All", ...P.groups.map(g => g.g)];
+  const el = document.getElementById("tabs");
+  el.innerHTML = names.map(n => `<button type="button" aria-pressed="${n === current}" data-g="${n}">${n}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { current = b.dataset.g; renderAll(); });
+}
+const tip = document.getElementById("tip");
+function showTip(e, c) {
+  tip.innerHTML = `<b>${c.g}</b> · ${hex(c.a)}–${hex(c.e)}<br>${c.p.toFixed(2)}% matching (${fmt(c.o)} / ${fmt(c.s)} bytes)<br>` +
+    `functions ${c.fo} / ${c.fn} matching · ${c.named} named` + (c.own.length ? `<br><span class="own">${c.own.join(", ")}</span>` : "");
+  tip.hidden = false;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function renderMap() {
+  const map = document.getElementById("map"); map.innerHTML = "";
+  const W = map.clientWidth, H = map.clientHeight;
+  const groups = current === "All" ? P.groups : P.groups.filter(g => g.g === current);
+  squarify(groups.map(g => g.s), 0, 0, W, H).forEach(([gx, gy, gw, gh], i) => {
+    const g = groups[i];
+    const cs = P.cells.filter(c => c.g === g.g).sort((a, b) => b.s - a.s);
+    squarify(cs.map(c => c.s), gx + 1, gy + 1, gw - 2, gh - 2).forEach(([x, y, w, h], j) => {
+      const c = cs[j]; if (w < 0.5 || h < 0.5) return;
+      const d = document.createElement("div"); d.className = "cell"; d.tabIndex = 0;
+      d.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color(c.p)};color:${c.p <= 0 ? "#cfd6d2" : "#111"}`;
+      if (w > 64 && h > 26) d.textContent = hex(c.a) + (c.p > 0 ? ` ${c.p.toFixed(0)}%` : "");
+      d.onmousemove = e => showTip(e, c); d.onmouseleave = () => tip.hidden = true;
+      d.onfocus = () => { const r = d.getBoundingClientRect(); showTip({ clientX: r.left, clientY: r.bottom }, c); };
+      d.onblur = () => tip.hidden = true;
+      map.appendChild(d);
+    });
+    const box = document.createElement("div"); box.className = "grp";
+    box.style.cssText = `left:${gx}px;top:${gy}px;width:${gw}px;height:${gh}px`;
+    if (gw > 70 && gh > 18) { const s = document.createElement("span"); s.textContent = `${g.g} ${pc(g.o, g.s).toFixed(1)}%`; box.appendChild(s); }
+    map.appendChild(box);
+  });
+}
+function renderTable() {
+  const rows = P.groups.map(g => `<tr><td>${g.g}</td><td>${pc(g.o, g.s).toFixed(2)}%</td>
+    <td class="mini"><div class="track"><i class="d" style="width:${pc(g.o, g.s)}%"></i><i class="n" style="width:${pc(g.n, g.s)}%"></i></div></td>
+    <td>${fmt(g.o)} / ${fmt(g.s)}</td><td>${fmt(g.fo)} / ${fmt(g.fn)}</td><td>${fmt(g.named)}</td></tr>`).join("");
+  document.getElementById("gt").innerHTML =
+    `<thead><tr><th>Region</th><th>Code</th><th></th><th>Bytes</th><th>Functions</th><th>Named</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function renderAll() { renderTabs(); renderBars(); renderMap(); renderTable(); }
+renderAll();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderMap, 120); });
+</script>

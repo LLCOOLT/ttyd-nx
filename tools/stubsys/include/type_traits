@@ -1,0 +1,17 @@
+#pragma once
+namespace std {
+template <class T> struct is_default_constructible;
+template <class T> struct is_trivially_default_constructible;
+template <class T> struct is_destructible;
+template <class T> struct is_trivially_destructible;
+template <class T> struct is_copy_assignable;
+template <class T> struct is_trivially_copy_assignable;
+template <class T> struct is_copy_constructible;
+template <class T> struct is_trivially_copy_constructible;
+template <class T> struct is_floating_point;
+template <class T> struct is_integral;
+template <class T> struct is_pointer;
+template <class T> struct is_enum;
+template <class T> struct is_class;
+template <class T> struct is_array;
+}

@@ -1,0 +1,4 @@
+// Adds the site configuration to libc++ 13's <__config> (see __config_site).
+// This directory must come before the libc++ include directory on the include path.
+#include "__config_site"
+#include_next <__config>

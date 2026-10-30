@@ -1,0 +1,18 @@
+// libc++ site configuration for the game's target (NintendoSDK 15.3.2, AArch64).
+// libc++ 13 as shipped with Zig 0.9.1 has no __config_site of its own; tools/libcxx/__config
+// includes this file before the real <__config>. Evidence.
+#ifndef TTYD_LIBCXX_CONFIG_SITE
+#define TTYD_LIBCXX_CONFIG_SITE
+
+#define _LIBCPP_ABI_VERSION 1
+#define _LIBCPP_ABI_NAMESPACE __1
+// The SDK's C library is musl based (main imports __nnmusl_init_dso).
+#define _LIBCPP_HAS_MUSL_LIBC
+// main imports pthread_mutex_lock, pthread_cond_broadcast, pthread_getspecific, ...
+#define _LIBCPP_HAS_THREAD_API_PTHREAD
+#define _LIBCPP_HAS_NO_VENDOR_AVAILABILITY_ANNOTATIONS
+// Hidden helpers such as basic_string::__throw_length_error have internal linkage: main has a
+// separate 12-byte copy of each in every unit that uses them, and calls them instead of inlining.
+#define _LIBCPP_HIDE_FROM_ABI_PER_TU 1
+
+#endif

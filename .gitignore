@@ -1,0 +1,41 @@
+# User-supplied files: never commit
+*.keys
+*.xci
+*.nsp
+*.nca
+*.nso
+*.nro
+*.elf
+*.bin
+orig/
+
+# Editor folders and caches
+.idea/
+.vs/
+.cache/
+
+# Local environment and build output
+.venv/
+build/
+__pycache__/
+compilers/
+third_party/dl/
+# Generated
+build.ninja
+compile_commands.json
+.ninja_*
+
+# Compiler temporaries, wherever a tool leaves them
+*.bc
+*.lto.o
+*.lto.o.*
+
+# Scratch files
+/scratch/
+/*.log
+/*.tsv
+/*.txt
+!/requirements.txt
+*.tmp
+*.bak
+*~
