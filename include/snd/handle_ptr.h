@@ -33,6 +33,12 @@ class Handle {
 public:
     Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {}
     Handle(const Handle& handle) : m_Serial(handle.m_Serial), m_Index(handle.m_Index) {}
+    // A handle to `ptr`, empty for null.
+    explicit Handle(const HandlePtr* ptr) : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {
+        if (ptr != nullptr) {
+            Set(ptr);
+        }
+    }
     Handle& operator=(const Handle& handle) {
         m_Serial = handle.m_Serial;
         m_Index = handle.m_Index;
@@ -51,6 +57,12 @@ public:
     void Set(const HandlePtr* ptr);
     // The object, or null if it is gone (0x710002c6a8).
     HandlePtr* GetPtr();
+    // The object as a `T` (a class with HandlePtr as a base), or null if it is gone.
+    template <typename T>
+    T* Get() {
+        HandlePtr* ptr = GetPtr();
+        return ptr != nullptr ? static_cast<T*>(ptr) : nullptr;
+    }
 
 private:
     u64 m_Serial;

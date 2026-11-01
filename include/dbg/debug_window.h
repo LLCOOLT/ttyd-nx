@@ -7,8 +7,13 @@
 // The members are defined with the natives in src/script/dbg.cpp, which does not decompile them
 // yet.
 
+#include <functional>
+#include <list>
+#include <string>
+
 #include "../add_on/scriptany/scriptany.h"
 #include "angelscript.h"
+#include "as/handle.h"
 #include "as/string.h"
 #include "math/vector.h"
 #include "nn/util/util_Color.h"
@@ -92,11 +97,61 @@ class SetPtrVec3;
 class SetConstPtrVec3;
 }  // namespace Callback
 
+// What a registered script callback is for (ScriptCallback::m_Kind).
+enum CallbackKind {
+    CALLBACK_WATCH = 1,       // AddWatch: the value shown
+    CALLBACK_USAGE = 2,       // AddUsage: the value used
+    CALLBACK_USAGE_MAX = 3,   // AddUsage: its maximum
+    CALLBACK_EDIT_GET = 4,    // AddEdit: reads the value
+    CALLBACK_EDIT_SET = 5,    // AddEdit: writes it
+    CALLBACK_COLOR_GET = 8,   // AddFColorEdit: reads the colour
+    CALLBACK_COLOR_SET = 9,   // AddFColorEdit: writes it
+    CALLBACK_EDITABLE = 10,   // AddFColorEdit: whether the colour can be edited
+};
+
+// A script function a menu entry calls (0x50 bytes from the debug heap), kept in its window's
+// callback list.
+struct ScriptCallback {
+    asIScriptFunction* m_Func;
+    CScriptAny* m_Arg;
+    u8 pad_10[0x18 - 0x10];
+    // The entry's name.
+    as::string m_Name;
+    s32 m_Kind;
+    as::ScriptHandle m_Script;
+};
+
+// The script function behind a callback parameter (the funcdef types are AngelScript functions).
+template <class T>
+inline asIScriptFunction* AsFunction(T* callback) {
+    return reinterpret_cast<asIScriptFunction*>(callback);
+}
+
+// The value a getter function returns, run in `script`: G is the script's return type, a value
+// or a pointer to one.
+template <class T, class G>
+T CallGetter(asIScriptFunction* getter, const as::ScriptHandle& script);
+// Passes `value` to a setter function, run in `script`: S is the script's parameter type.
+template <class T, class S>
+void CallSetter(asIScriptFunction* setter, const as::ScriptHandle& script, const T& value);
+
+// A usage entry (a value and its maximum, shown with `fmt` when it is not empty) under `path` +
+// `name`.
+void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt,
+               const std::function<s32()>& getter, const std::function<s32()>& max_getter,
+               ui::ColorType displayColorType);
+// A watch entry showing the getter's value under `path` + `name`.
+template <class T>
+void _AddWatch(const as::string& path, const as::string& name, const std::function<T()>& getter,
+               ui::ColorType displayColorType);
+
 // FAKE: hidden visibility stands in for the members' definitions in src/script/dbg.cpp, which are
 // not decompiled yet: the registration takes their addresses with adrp/add, as from the file
 // that defines them.
 class __attribute__((visibility("hidden"))) DebugWindow {
 public:
+    typedef std::list<ScriptCallback*>::iterator CallbackIterator;
+
     // The script's root window, and no window (script properties of dbg::DebugWindow).
     static const u32 ScriptRootWindowID;
     static const u32 InvalidWindowID;
@@ -388,11 +443,78 @@ public:
     u32 GenerateWindowID();
     bool IsScriptRoot() const;
 
+    // Registers `func` for the entry `name` (an entry's callback of the same kind is replaced).
+    CallbackIterator AddCallback(const as::string& name, s32 kind, asIScriptFunction* func, CScriptAny* arg,
+                                 ui::ColorType displayColorType);
+    // The script root window this window belongs to (itself for a root).
+    DebugWindow* GetScriptRoot() {
+        DebugWindow* window = this;
+        while (window->m_WindowId != ScriptRootWindowID) {
+            window = window->m_ParentDebugWindow;
+        }
+        return window;
+    }
+
+    // The entries behind the script callback overloads: T is the value type, G and S the getter's
+    // and setter's script types (the value, or a pointer to it).
+    template <class T>
+    void AddWatch(const as::string& button_name, const std::function<T()>& getter, ui::ColorType displayColorType);
+    template <class T, class G>
+    void AddWatchCore(const as::string& button_name, asIScriptFunction* getter, ui::ColorType displayColorType);
+    template <class G, class M>
+    void AddUsageCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* max_getter,
+                      ui::ColorType displayColorType);
+    template <class G, class M>
+    void AddUsageCore(const as::string& button_name, const as::string& fmt, asIScriptFunction* getter,
+                      asIScriptFunction* max_getter, ui::ColorType displayColorType);
+    template <class T, class G, class S>
+    void AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
+                     ui::ColorType displayColorType);
+    template <class T, class G, class S>
+    void AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter, T min,
+                     T max, ui::ColorType displayColorType);
+    template <class T, class G, class S>
+    void AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
+                           ui::ColorType displayColorType, asIScriptFunction* editableChecker);
+    template <class T, class G, class S>
+    void AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
+                           ui::ColorType displayColorType, bool& is_editable);
+
+    void AddUsage(const as::string& button_name, const std::function<s32()>& getter,
+                  const std::function<s32()>& max_getter, ui::ColorType displayColorType);
+    void AddUsage(const as::string& button_name, const as::string& fmt, const std::function<s32()>& getter,
+                  const std::function<s32()>& max_getter, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<bool()>& getter,
+                 const std::function<void(const bool&)>& setter, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<s32()>& getter,
+                 const std::function<void(const s32&)>& setter, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<f32()>& getter,
+                 const std::function<void(const f32&)>& setter, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                 const std::function<void(const math::Vec3&)>& setter, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<s32()>& getter,
+                 const std::function<void(const s32&)>& setter, s32 min, s32 max, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<f32()>& getter,
+                 const std::function<void(const f32&)>& setter, f32 min, f32 max, ui::ColorType displayColorType);
+    void AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                 const std::function<void(const math::Vec3&)>& setter, math::Vec3 min, math::Vec3 max,
+                 ui::ColorType displayColorType);
+    void AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                       const std::function<void(const math::Vec3&)>& setter, ui::ColorType displayColorType,
+                       bool& is_editable);
+    void AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                       const std::function<void(const math::Vec3&)>& setter, ui::ColorType displayColorType,
+                       asIScriptFunction* editableChecker);
+
     bool m_IsDeleted;
     u32 m_WindowId;
-    u8 pad_8[0x30 - 0x8];
+    u8 pad_8[0x10 - 0x8];
+    // The script that created the window (callbacks run in their root window's script).
+    as::ScriptHandle m_Script;
+    u8 pad_28[0x30 - 0x28];
     DebugWindow* m_ParentDebugWindow;
-    u8 pad_38[0x68 - 0x38];
+    u8 pad_38[0x50 - 0x38];
+    std::list<ScriptCallback*> m_Callbacks;
     as::string m_WindowName;
     // The window name with '/' replaced by '_'.
     as::string m_PathName;

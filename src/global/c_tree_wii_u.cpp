@@ -63,7 +63,6 @@ void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
     }
 }
 
-#if COLLISION_HAS_VEC3
 
 // nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0.
 static inline void LoadVector(nn::util::Vector3fType* out, const CTreeWiiU::FileVector& source) {
@@ -141,4 +140,3 @@ void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s
     } while (i != childCount);
 }
 
-#endif

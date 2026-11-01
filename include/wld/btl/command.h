@@ -19,6 +19,9 @@ struct CommandParty {
 
 class CommandWork {
 public:
+    // Sorts the order the units act in this phase (0x71006bac0c); the natives pass -1.
+    void sortPhaseMoveTable(s32 unit);
+
     // The menu step the command selection is in.
     s32 m_State;
     // COMMAND_FLAG_*

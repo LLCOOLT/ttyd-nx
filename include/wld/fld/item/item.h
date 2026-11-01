@@ -16,6 +16,13 @@ class Item : public chr::Chr {
 public:
     // Its node has wld::item::ItemBase's between it and Chr's.
     static const chr::ChrType* GetStaticType();
+
+    void getItemManual();  // 0x7100459c70
+
+    u8 pad_f20[0xfbc - 0xf20];
+    bool m_GetItem;         // 0xfbc (item::IsGetItem)
+    u8 pad_fbd[0x1089 - 0xfbd];
+    bool m_CheckWaitFall;   // 0x1089 (item::SetCheckWaitFall)
 };
 
 }  // namespace item

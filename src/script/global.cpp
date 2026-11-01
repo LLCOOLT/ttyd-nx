@@ -5,6 +5,9 @@
 // data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
 // adrp/add, as from this file.
 
+#include <stdio.h>
+#include <string.h>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
@@ -17,10 +20,35 @@
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
-// The timer the base frame counts read: the one under the fixed-rate root.
+// The sys::time timers the frame counts read: the one under the fixed-rate root, and the field's
+// and the battle's under it.
 static const s32 BASE_TIMER = 1;
+static const s32 FIELD_TIMER = 2;
+static const s32 BATTLE_TIMER = 3;
 
-HIDDEN void next_frame();
+// The frames of game time per frame of the timer a context's frame waits and frame counts run on:
+// its own, or the base timer.
+static f32 GetFrameRate(as::Context* context) {
+    return context->m_Timer != nullptr ? context->m_Timer->m_Rate
+                                       : sys::time::g_TimeManager->m_Timers[BASE_TIMER].m_Rate;
+}
+
+// Waits for the next frame; a stopped timer (no time passes) keeps the script waiting.
+static void next_frame() {
+    f32 rate = GetFrameRate(as::Context::running());
+    as::Context* context = as::Context::running();
+    if (!(rate > 0.0f)) {
+        context->wait();
+        return;
+    }
+    bool first = context->isFirstCall();
+    as::Context* current = as::Context::current();
+    if (first) {
+        current->wait();
+    } else {
+        current->done();
+    }
+}
 
 HIDDEN void wait_frame(f32 frame);
 
@@ -42,17 +70,47 @@ static f32 get_base_msec_count() {
     return sys::time::g_TimeManager->m_Timers[BASE_TIMER].m_Rate * (1000.0f / 60.0f);
 }
 
-HIDDEN f32 get_field_frame_count();
+static f32 get_field_frame_count() {
+    as::Context::current()->done();
+    if (as::Context::running()->m_Timer == nullptr) {
+        return sys::time::g_TimeManager->m_Timers[FIELD_TIMER].m_Rate;
+    }
+    return GetFrameRate(as::Context::running());
+}
 
-HIDDEN f32 get_field_msec_count();
+static f32 get_field_msec_count() {
+    as::Context::current()->done();
+    if (as::Context::running()->m_Timer == nullptr) {
+        return sys::time::g_TimeManager->m_Timers[FIELD_TIMER].m_Rate * (1000.0f / 60.0f);
+    }
+    return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
+}
 
-HIDDEN f32 get_battle_frame_count();
+static f32 get_battle_frame_count() {
+    as::Context::current()->done();
+    if (as::Context::running()->m_Timer == nullptr) {
+        return sys::time::g_TimeManager->m_Timers[BATTLE_TIMER].m_Rate;
+    }
+    return GetFrameRate(as::Context::running());
+}
 
-HIDDEN f32 get_battle_msec_count();
+static f32 get_battle_msec_count() {
+    as::Context::current()->done();
+    if (as::Context::running()->m_Timer == nullptr) {
+        return sys::time::g_TimeManager->m_Timers[BATTLE_TIMER].m_Rate * (1000.0f / 60.0f);
+    }
+    return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
+}
 
-HIDDEN f32 get_frame_count();
+static f32 get_frame_count() {
+    as::Context::current()->done();
+    return GetFrameRate(as::Context::running());
+}
 
-HIDDEN f32 get_msec_count();
+static f32 get_msec_count() {
+    as::Context::current()->done();
+    return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
+}
 
 // The debug output natives print nothing in the release build.
 static void put_msg(const as::string& str) {}
@@ -79,57 +137,230 @@ static void assert(bool exp) {}
 
 HIDDEN void assertmsg(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
 
-HIDDEN as::Variable& lw(s32 no);
+static as::Variable& lw(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no];
+}
 
-HIDDEN s32& lw_int(s32 no);
+static s32& lw_int(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refInt();
+}
 
-HIDDEN u32& lw_hex(s32 no);
+static u32& lw_hex(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refHex();
+}
 
-HIDDEN f32& lw_float(s32 no);
+static f32& lw_float(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refFloat();
+}
 
-HIDDEN as::string& lw_string(s32 no);
+static as::string& lw_string(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refString();
+}
 
-HIDDEN void lw_string_set(s32 no, const as::string& str);
+static void lw_string_set(s32 no, const as::string& str) {
+    as::Context::current()->done();
+    as::Context::current()->m_LocalWork[no].refString() = str;
+}
 
-HIDDEN bool& lw_bool(s32 no);
+static bool& lw_bool(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refBool();
+}
 
-HIDDEN CScriptAny* lw_any(s32 no);
+static CScriptAny* lw_any(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_LocalWork[no].refAny();
+}
 
-HIDDEN as::Variable& slw(s32 no);
+static as::Variable& slw(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no];
+}
 
-HIDDEN s32& slw_int(s32 no);
+static s32& slw_int(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no].refInt();
+}
 
-HIDDEN u32& slw_hex(s32 no);
+static u32& slw_hex(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no].refHex();
+}
 
-HIDDEN f32& slw_float(s32 no);
+static f32& slw_float(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no].refFloat();
+}
 
-HIDDEN as::string& slw_string(s32 no);
+static as::string& slw_string(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no].refString();
+}
 
-HIDDEN void slw_string_set(s32 no, const as::string& str);
+static void slw_string_set(s32 no, const as::string& str) {
+    as::Context::current()->done();
+    as::Context::current()->m_Script.get()->m_SharedWork[no].refString() = str;
+}
 
-HIDDEN bool& slw_bool(s32 no);
+static bool& slw_bool(s32 no) {
+    as::Context::current()->done();
+    return as::Context::current()->m_Script.get()->m_SharedWork[no].refBool();
+}
 
-HIDDEN void stop(as::ContextHandle handle);
+static void stop(as::ContextHandle handle) {
+    as::g_Manager->stopContext(handle, true);
+    as::Context::current()->done();
+}
 
-HIDDEN void pause(as::ContextHandle handle);
+static void pause(as::ContextHandle handle) {
+    as::Context* context = handle.operator->();
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        context->m_PauseCount++;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void resume(as::ContextHandle handle);
+static void resume(as::ContextHandle handle) {
+    as::Context* context = handle.operator->();
+    if (context->m_State == as::Context::STATE_RUNNING && context->m_PauseCount != 0) {
+        context->m_PauseCount--;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void stop_with_all_child(as::ContextHandle handle);
+static void stop_with_all_child(as::ContextHandle handle) {
+    as::g_Manager->stopContextTree(handle, true);
+    as::Context::current()->done();
+}
 
-HIDDEN void stop_my_all_child();
+static void stop_my_all_child() {
+    as::g_Manager->stopChildren(as::ContextHandle(as::Context::current()), true);
+    as::Context::current()->done();
+}
 
-HIDDEN void wait(as::ContextHandle handle);
+static void wait(as::ContextHandle handle) {
+    as::Context* context = handle.get();
+    bool running = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+    as::Context* current = as::Context::current();
+    if (running) {
+        current->wait();
+    } else {
+        current->done();
+    }
+}
 
-HIDDEN bool busy(as::ContextHandle handle);
+static bool busy(as::ContextHandle handle) {
+    as::Context* context = handle.get();
+    bool running = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+    as::Context::current()->done();
+    return running;
+}
 
-HIDDEN void clear_my_parent();
+static void clear_my_parent() {
+    as::Context::running()->m_Parent.reset();
+    as::Context::current()->done();
+}
 
-HIDDEN void clear_parent(as::ContextHandle handle);
+static void clear_parent(as::ContextHandle handle) {
+    as::Context* context = handle.get();
+    if (context != nullptr && context->m_Parent.get() != nullptr) {
+        context->m_Parent.reset();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool search_function(const as::string& func);
+// The script of the function the calling context runs.
+static as::Script* CallerScript(as::Manager* manager) {
+    return static_cast<as::Script*>(manager->getRunningContext()->m_Module->GetCustomPointer());
+}
 
-HIDDEN as::ContextHandle run(const as::ScriptHandle& script, const as::string& func);
+// Whether a function `void func(void)` exists: in the calling function's script first, then in
+// every loaded script.
+static bool search_function(const as::string& func) {
+    const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
+    as::ScriptHandle script = as::g_Manager->findScript(name);
+    char decl[256];
+    sprintf(decl, "void %s(void)", func.c_str());
+    if (script.get() != nullptr) {
+        as::Manager* manager = as::g_Manager;
+        as::Script* caller = CallerScript(manager);
+        if (manager->findFunction(script.get(), decl, caller, false) != nullptr) {
+            return true;
+        }
+    }
+    for (as::Script* s = as::ScriptHandle(as::g_Manager->m_Scripts).get(); s != nullptr;
+         s = s->m_Next) {
+        if (as::g_Manager->findFunction(as::ScriptHandle(s).get(), decl, nullptr, false) != nullptr) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A context started by run() or post_run() takes over the starting context's characters, its
+// inherited values and its local work variables, and becomes its child.
+static void InheritContext(as::ContextHandle& handle) {
+    as::Context* parent = as::Context::running();
+    as::Context* child = handle.operator->();
+    child->m_Gmap = parent->m_Gmap;
+    child->m_Player = parent->m_Player;
+    child->m_Npc = parent->m_Npc;
+    child->m_Party = parent->m_Party;
+    child->m_Mobj = parent->m_Mobj;
+    child->m_Item = parent->m_Item;
+    child->m_BattleUnitId = parent->m_BattleUnitId;
+    child->m_InheritWork[0].setVariable(parent->m_InheritWork[0]);
+    child->m_InheritWork[1].setVariable(parent->m_InheritWork[1]);
+    child->m_InheritData = parent->m_InheritData;
+    handle.get()->m_LocalWork[0].setVariable(as::Context::current()->m_LocalWork[0]);
+    handle.get()->m_LocalWork[1].setVariable(as::Context::current()->m_LocalWork[1]);
+    handle.get()->m_LocalWork[2].setVariable(as::Context::current()->m_LocalWork[2]);
+    handle.get()->m_LocalWork[3].setVariable(as::Context::current()->m_LocalWork[3]);
+    handle.get()->m_LocalWork[4].setVariable(as::Context::current()->m_LocalWork[4]);
+    handle.get()->m_LocalWork[5].setVariable(as::Context::current()->m_LocalWork[5]);
+    handle.get()->m_LocalWork[6].setVariable(as::Context::current()->m_LocalWork[6]);
+    handle.get()->m_LocalWork[7].setVariable(as::Context::current()->m_LocalWork[7]);
+    handle.get()->m_LocalWork[8].setVariable(as::Context::current()->m_LocalWork[8]);
+    handle.get()->m_LocalWork[9].setVariable(as::Context::current()->m_LocalWork[9]);
+    handle.get()->m_LocalWork[10].setVariable(as::Context::current()->m_LocalWork[10]);
+    handle.get()->m_LocalWork[11].setVariable(as::Context::current()->m_LocalWork[11]);
+    handle.get()->m_LocalWork[12].setVariable(as::Context::current()->m_LocalWork[12]);
+    handle.get()->m_LocalWork[13].setVariable(as::Context::current()->m_LocalWork[13]);
+    handle.get()->m_LocalWork[14].setVariable(as::Context::current()->m_LocalWork[14]);
+    handle.get()->m_LocalWork[15].setVariable(as::Context::current()->m_LocalWork[15]);
+    handle.get()->m_Parent = as::ContextHandle(as::Context::current());
+    handle->m_Flags |= as::Context::FLAG_CHILD;
+    handle->m_Flags |= as::Context::FLAG_INHERITED;
+}
+
+static as::ContextHandle run(const as::ScriptHandle& script, const as::string& func) {
+    as::ScriptHandle target(script.get());
+    as::ContextHandle handle;
+    char decl[256];
+    sprintf(decl, "void %s(void)", func.c_str());
+    as::Manager* manager = as::g_Manager;
+    as::Script* caller = CallerScript(manager);
+    if (manager->findFunction(target.get(), decl, caller, false) == nullptr) {
+        // Not in that script: the one the calling function belongs to.
+        const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
+        target = as::g_Manager->findScript(name);
+    }
+    if (as::Script* s = target.get()) {
+        handle = as::g_Manager->createContext(s->m_Name, target, decl,
+                                              as::Context::running()->m_Priority,
+                                              as::Context::running()->m_RunCtrl, 2);
+        if (handle.get() != nullptr) {
+            InheritContext(handle);
+        }
+    }
+    as::Context::current()->done();
+    return handle;
+}
 
 HIDDEN as::ContextHandle run(const as::ScriptHandle& script, const as::string& func, CScriptAny* arg);
 
@@ -155,15 +386,42 @@ HIDDEN as::ContextHandle post_run_brother(const as::string& func);
 
 HIDDEN as::ContextHandle post_run_brother(const as::string& func, CScriptAny* arg);
 
-HIDDEN void exit(const as::string& func);
+// Sets the function the context runs when it is stopped; the first one set stays.
+static void exit(const as::string& func) {
+    char decl[256];
+    sprintf(decl, "void %s(void)", func.c_str());
+    char* exitFunc = as::Context::current()->m_ExitFunc;
+    if (exitFunc[0] == '\0') {
+        strcpy(exitFunc, decl);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void exit(const as::string& func, CScriptAny* arg);
+static void exit(const as::string& func, CScriptAny* arg) {
+    char decl[256];
+    sprintf(decl, "void %s(any@ arg)", func.c_str());
+    as::Context* context = as::Context::current();
+    if (context->m_ExitFunc[0] == '\0') {
+        strcpy(context->m_ExitFunc, decl);
+        context->m_ExitArg.setAny(*arg);
+    }
+    arg->Release();
+    as::Context::current()->done();
+}
 
-HIDDEN void exit_on();
+static void exit_on() {
+    as::Context::running()->m_Flags |= as::Context::FLAG_EXIT;
+    as::Context::current()->done();
+}
 
-HIDDEN void exit_off();
+static void exit_off() {
+    as::Context::current()->m_Flags &= ~as::Context::FLAG_EXIT;
+    as::Context::current()->done();
+}
 
-HIDDEN void inline_start(as::ContextHandle& handle);
+static void inline_start(as::ContextHandle& handle) {
+    as::Context::current()->done();
+}
 
 static void inline_start(as::Variable& handle) {
     as::Context::current()->done();
@@ -173,9 +431,13 @@ static void inline_start() {
     as::Context::current()->done();
 }
 
-HIDDEN void inline_end();
+static void inline_end() {
+    as::Context::current()->abort();
+}
 
-HIDDEN void shared_inline_start(as::ContextHandle& handle);
+static void shared_inline_start(as::ContextHandle& handle) {
+    as::Context::current()->done();
+}
 
 static void shared_inline_start(as::Variable& handle) {
     as::Context::current()->done();
@@ -185,9 +447,13 @@ static void shared_inline_start() {
     as::Context::current()->done();
 }
 
-HIDDEN void shared_inline_end();
+static void shared_inline_end() {
+    as::Context::current()->abort();
+}
 
-HIDDEN void brother_start(as::ContextHandle& handle);
+static void brother_start(as::ContextHandle& handle) {
+    as::Context::current()->done();
+}
 
 static void brother_start(as::Variable& handle) {
     as::Context::current()->done();
@@ -197,9 +463,13 @@ static void brother_start() {
     as::Context::current()->done();
 }
 
-HIDDEN void brother_end();
+static void brother_end() {
+    as::Context::current()->abort();
+}
 
-HIDDEN void shared_brother_start(as::ContextHandle& handle);
+static void shared_brother_start(as::ContextHandle& handle) {
+    as::Context::current()->done();
+}
 
 static void shared_brother_start(as::Variable& handle) {
     as::Context::current()->done();
@@ -209,29 +479,94 @@ static void shared_brother_start() {
     as::Context::current()->done();
 }
 
-HIDDEN void shared_brother_end();
+static void shared_brother_end() {
+    as::Context::current()->abort();
+}
 
 static void exit_start() {
     as::Context::current()->done();
 }
 
-HIDDEN void exit_end();
+static void exit_end() {
+    as::Context::current()->abort();
+}
 
-HIDDEN s32 run_ctrl(s32 flg);
+static s32 run_ctrl(s32 flg) {
+    s32 old = as::Context::current()->m_RunCtrl;
+    as::Context* context = as::Context::current();
+    if ((context->m_Flags & as::Context::FLAG_FIXED_RUN_CTRL) == 0) {
+        context->m_RunCtrl = flg;
+    }
+    as::Context::current()->done();
+    return old;
+}
 
-HIDDEN void update_run_ctrl();
+static void update_run_ctrl() {
+    as::Context::current()->m_FrameRunCtrl = as::g_Manager->m_FrameRunCtrl;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void fixed_run_ctrl();
+static void fixed_run_ctrl() {
+    as::Context::current()->m_Flags |= as::Context::FLAG_FIXED_RUN_CTRL;
+    as::Context::current()->done();
+}
 
-HIDDEN void start_timer(f32 msec);
+static void start_timer(f32 msec) {
+    as::Context::current()->m_TimerWork.setFloat(msec);
+    as::Context::current()->done();
+}
 
-HIDDEN bool wait_timer();
+static bool wait_timer() {
+    f32 rate = GetFrameRate(as::Context::running());
+    as::Context::current()->m_TimerWork.refFloat() -= rate * (1000.0f / 60.0f);
+    f32 left = as::Context::current()->m_TimerWork.getFloat();
+    as::Context::current()->end(left <= 0.0f ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
+    return !(left <= 0.0f);
+}
 
-HIDDEN void enable_thread_build();
+// Building scripts on their own thread can only be switched while no build runs; the natives
+// wait until then.
+static void enable_thread_build() {
+    as::Manager* manager = as::g_Manager;
+    bool ok = true;
+    if (!manager->m_ThreadBuild) {
+        if (manager->m_Building) {
+            ok = false;
+        } else {
+            manager->m_ThreadBuild = true;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (ok) {
+        context->done();
+    } else {
+        context->wait();
+    }
+}
 
-HIDDEN void disable_thread_build();
+static void disable_thread_build() {
+    as::Manager* manager = as::g_Manager;
+    bool ok = true;
+    if (manager->m_ThreadBuild) {
+        if (manager->m_Building) {
+            ok = false;
+        } else {
+            manager->m_ThreadBuild = false;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (ok) {
+        context->done();
+    } else {
+        context->wait();
+    }
+}
 
-HIDDEN void set_skip_counter(u32 mask, u32 counter);
+static void set_skip_counter(u32 mask, u32 counter) {
+    as::Context::running()->m_SkipMask = mask;
+    as::Context::current()->m_SkipCounter = counter;
+    as::Context::current()->done();
+}
 
 static bool is_system_flag_menu() {
     as::Context::current()->done();
@@ -243,25 +578,77 @@ static bool is_system_flag_itemget() {
     return (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) != 0;
 }
 
-HIDDEN s64 get_current_tick();
+static s64 get_current_tick() {
+    s64 tick = as::g_Proxy->GetTick();
+    as::Context::current()->done();
+    return tick;
+}
 
-HIDDEN s32 convert_tick_to_msec(s64 tick);
+static s32 convert_tick_to_msec(s64 tick) {
+    s32 msec = as::g_Proxy->GetMilliSeconds(tick);
+    as::Context::current()->done();
+    return msec;
+}
 
-HIDDEN void enable_multi_thread();
+static void enable_multi_thread() {
+    as::Context::current()->m_Flags |= as::Context::FLAG_MULTI_THREAD;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void disable_multi_thread();
+static void disable_multi_thread() {
+    as::Context::current()->m_Flags &= ~as::Context::FLAG_MULTI_THREAD;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void enable_line_debug();
+static void enable_line_debug() {
+    as::Context::current()->m_Flags |= as::Context::FLAG_LINE_DEBUG;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void disable_line_debug();
+static void disable_line_debug() {
+    as::Context::current()->m_Flags &= ~as::Context::FLAG_LINE_DEBUG;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void halt(bool& value);
+// The script passes its variable by reference (`halt(bool& value)`), which AngelScript hands over
+// as a pointer: the native only tests that one was given, so the script stays here for good.
+static void halt(bool* value) {
+    as::Context* context = as::Context::current();
+    if (value != nullptr) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
 
-HIDDEN void halt(s32& value);
+static void halt(s32* value) {
+    as::Context* context = as::Context::current();
+    if (value != nullptr) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
 
-HIDDEN void global_search_on();
+static void global_search_on() {
+    as::Manager* manager = as::g_Manager;
+    as::Context* context = manager->getCurrentContext();
+    for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+        script->m_SearchChanged = true;
+    }
+    manager->setGlobalSearch(context->m_Script.get(), true);
+    as::Context::current()->done();
+}
 
-HIDDEN void global_search_off();
+static void global_search_off() {
+    as::Manager* manager = as::g_Manager;
+    as::Context* context = manager->getCurrentContext();
+    for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+        script->m_SearchChanged = true;
+    }
+    manager->setGlobalSearch(context->m_Script.get(), false);
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterGlobalFunction s_next_frame("", asFUNCTION(next_frame), "void next_frame()");
@@ -364,7 +751,7 @@ static as::RegisterGlobalFunction s_enable_multi_thread("", asFUNCTION(enable_mu
 static as::RegisterGlobalFunction s_disable_multi_thread("", asFUNCTION(disable_multi_thread), "void disable_multi_thread()");
 static as::RegisterGlobalFunction s_enable_line_debug("", asFUNCTION(enable_line_debug), "void enable_line_debug()");
 static as::RegisterGlobalFunction s_disable_line_debug("", asFUNCTION(disable_line_debug), "void disable_line_debug()");
-static as::RegisterGlobalFunction s_halt("", asFUNCTIONPR(halt, (bool&), void), "void halt(bool& value)");
-static as::RegisterGlobalFunction s_halt2("", asFUNCTIONPR(halt, (s32&), void), "void halt(int& value)");
+static as::RegisterGlobalFunction s_halt("", asFUNCTIONPR(halt, (bool*), void), "void halt(bool& value)");
+static as::RegisterGlobalFunction s_halt2("", asFUNCTIONPR(halt, (s32*), void), "void halt(int& value)");
 static as::RegisterGlobalFunction s_global_search_on("", asFUNCTION(global_search_on), "void global_search_on()");
 static as::RegisterGlobalFunction s_global_search_off("", asFUNCTION(global_search_off), "void global_search_off()");

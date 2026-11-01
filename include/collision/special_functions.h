@@ -1,0 +1,44 @@
+#pragma once
+
+// util::type_traits::SpecialFunctions: a type's special member functions behind a vtable, so that
+// a buffer can hold any one of several types (RTTI: SpecialFunctions and
+// SpecialFunctionsTemplate<T>). The collision objects keep their shape this way; every instance in
+// main is a collision type (the shapes, collision::SMesh, user::HammerShape). Each type has one
+// constant instance, reached through the GOT from every file.
+
+#include <new>
+#include <utility>
+
+namespace util {
+namespace type_traits {
+
+class SpecialFunctions {
+public:
+    virtual void CopyConstruct(void* dst, const void* src) const = 0;
+    virtual void MoveConstruct(void* dst, void* src) const = 0;
+    virtual void CopyAssign(void* dst, const void* src) const = 0;
+    virtual void MoveAssign(void* dst, void* src) const = 0;
+    virtual void Destruct(void* p) const = 0;
+};
+
+template <class T>
+class SpecialFunctionsTemplate : public SpecialFunctions {
+public:
+    virtual void CopyConstruct(void* dst, const void* src) const { new (dst) T(*static_cast<const T*>(src)); }
+    virtual void MoveConstruct(void* dst, void* src) const { new (dst) T(std::move(*static_cast<T*>(src))); }
+    virtual void CopyAssign(void* dst, const void* src) const {
+        *static_cast<T*>(dst) = *static_cast<const T*>(src);
+    }
+    virtual void MoveAssign(void* dst, void* src) const {
+        *static_cast<T*>(dst) = std::move(*static_cast<T*>(src));
+    }
+    virtual void Destruct(void* p) const { static_cast<T*>(p)->~T(); }
+
+    static const SpecialFunctionsTemplate s_Instance;
+};
+
+template <class T>
+const SpecialFunctionsTemplate<T> SpecialFunctionsTemplate<T>::s_Instance;
+
+}  // namespace type_traits
+}  // namespace util

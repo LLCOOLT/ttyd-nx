@@ -14,6 +14,7 @@
 namespace gfx {
 
 class Manager;
+class ParamArchive;
 
 // The part of an object that the manager's delayed deletion refers to.
 class DelayDelete {
@@ -53,9 +54,23 @@ public:
     // Called by the renderer instead of draw for an object not shown whose m_SkipsHidden is
     // clear (slot 11, empty in the base; provisional name).
     virtual void drawHidden(CommandBuffer& buffer) {}
+    // Slot 12: empty, overridden by no class, and not called by the renderer.
+    virtual void reserved() {}
+    // An event the renderer passes to every object (0x710034d214), with its argument; true when
+    // the object handled it (slot 13).
+    virtual bool onEvent(s32 event, const void* arg) { return false; }
+    // Reads or writes the object's parameters through `archive` (slot 14).
+    virtual void exchangeParams(ParamArchive& archive) {}
 
     // Records drawMain into the next of the object's command buffers, as a task (0x710035823c).
     void makeDrawTask();
+
+    // Hide flag 1: the "visible" parameter is off.
+    static const u32 HIDE_BY_PARAMS = 1 << 1;
+    bool isHiddenByParams() const { return (m_HideFlags & HIDE_BY_PARAMS) != 0; }
+    void setHiddenByParams(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_PARAMS) | (hidden << 1); }
+    // Exchanges the "visible" parameter as hide flag 1; true when the object is visible.
+    bool exchangeVisible(ParamArchive& archive);
 
     // Queues every task that holds a function.
     void startTasks() {
@@ -70,8 +85,7 @@ public:
 
     char m_Name[0x40];   // 0x10: "<noname>" until named
     Manager* m_Manager;  // 0x50
-    // Reasons to hide the object, bits 0-2 (bit 1: not visible); the renderer shows only
-    // objects with none set.
+    // Reasons to hide the object, bits 0-2; the renderer shows only objects with none set.
     u32 m_HideFlags = 0;            // 0x58
     bool m_IsVisible = true;        // 0x5c: "visible" in the debug menu
     bool m_IsShown = false;         // 0x5d: no hide flag set, refreshed by the renderer each frame

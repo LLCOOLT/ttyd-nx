@@ -111,7 +111,7 @@ static void puni_parent(s32 num) {
     count->refInt()++;
     puni.m_Side = side;
     puni.m_SubMode = 0;
-    puni.m_Flags |= mri::PUNI_FLAG_ROUTE;
+    puni.m_Flags |= mri::PUNI_FLAG_Option;
     puni.m_Mode = 0x21;
     puni.m_AnimTime = 1000;
     puni.m_StateFunc = WalkRoute;

@@ -2,95 +2,95 @@
 // minigame restrictions, and the ability results.
 
 #include "as/context.h"
+#include "as/handle.h"
 #include "as/register.h"
 #include "wld/fld/player/manager.h"
 
 using namespace wld::fld::player;
 
-// FAKE: kept alive until the registration records are decompiled.
-#define NATIVE __attribute__((used)) static
+#define HIDDEN __attribute__((visibility("hidden")))
 
-NATIVE bool IsPlaneMode() {
+static bool IsPlaneMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     State* state = mario->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == STATE_PLANE_MODE;
 }
 
-NATIVE bool IsPlaneModeAll() {
+static bool IsPlaneModeAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->isPlaneModeAll();
 }
 
-NATIVE bool IsSlitMode() {
+static bool IsSlitMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_Pera->m_Type == wld::chr::PERA_SLIT;
 }
 
-NATIVE bool IsRollMode() {
+static bool IsRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_Pera->m_Type == wld::chr::PERA_ROLL;
 }
 
-NATIVE bool IsRollModeStart() {
+static bool IsRollModeStart() {
     Player* mario = GetMario();
     as::Context::current()->done();
     State* state = mario->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == STATE_ROLL_MODE_START;
 }
 
-NATIVE bool IsRollModeEnd() {
+static bool IsRollModeEnd() {
     Player* mario = GetMario();
     as::Context::current()->done();
     State* state = mario->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == STATE_ROLL_MODE_END;
 }
 
-NATIVE bool IsJabaraJumpAll() {
+static bool IsJabaraJumpAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->isJabaraJumpAll();
 }
 
-NATIVE void SetLectureModeForPlaneMode() {
+static void SetLectureModeForPlaneMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PLANE_MODE;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForPlaneMode2() {
+static void SetLectureModeForPlaneMode2() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PLANE_MODE_2;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForPlaneMode3() {
+static void SetLectureModeForPlaneMode3() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PLANE_MODE_3;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForSlitMode() {
+static void SetLectureModeForSlitMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_SLIT_MODE;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForHipAttack() {
+static void SetLectureModeForHipAttack() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_HIP_ATTACK;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForKaitenHammer() {
+static void SetLectureModeForKaitenHammer() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_KAITEN_HAMMER;
@@ -99,19 +99,19 @@ NATIVE void SetLectureModeForKaitenHammer() {
     mario->m_LectureMode = true;
 }
 
-NATIVE s32 GetRollModeChargeLevel() {
+static s32 GetRollModeChargeLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_StateManager->m_RollCharge / 360.0f;
 }
 
-NATIVE s32 GetRollModeChargeRawLevel() {
+static s32 GetRollModeChargeRawLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_StateManager->m_RollCharge;
 }
 
-NATIVE void SetLectureModeForRollMode() {
+static void SetLectureModeForRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_ROLL_MODE;
@@ -120,14 +120,14 @@ NATIVE void SetLectureModeForRollMode() {
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForRollMode2() {
+static void SetLectureModeForRollMode2() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_ROLL_MODE_2;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForJabaraJump() {
+static void SetLectureModeForJabaraJump() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_JABARA_JUMP;
@@ -136,35 +136,35 @@ NATIVE void SetLectureModeForJabaraJump() {
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForShipMode() {
+static void SetLectureModeForShipMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_SHIP_MODE;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForShipMode2() {
+static void SetLectureModeForShipMode2() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_SHIP_MODE_2;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForPartyAbility() {
+static void SetLectureModeForPartyAbility() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PARTY_ABILITY;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForPartyAbilityKeep() {
+static void SetLectureModeForPartyAbilityKeep() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PARTY_ABILITY_KEEP;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForPartyAbilityKeepAndMove() {
+static void SetLectureModeForPartyAbilityKeepAndMove() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_PARTY_ABILITY_KEEP_AND_MOVE;
@@ -173,21 +173,21 @@ NATIVE void SetLectureModeForPartyAbilityKeepAndMove() {
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForYoshi() {
+static void SetLectureModeForYoshi() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = LECTURE_YOSHI;
     mario->m_LectureMode = true;
 }
 
-NATIVE void SetLectureModeForStop(bool set) {
+static void SetLectureModeForStop(bool set) {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = set ? LECTURE_STOP : 0;
     mario->m_LectureMode = true;
 }
 
-NATIVE void ClearSucceededFlag() {
+static void ClearSucceededFlag() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_SucceededHipAttack = false;
@@ -198,43 +198,43 @@ NATIVE void ClearSucceededFlag() {
     mario->m_SucceededPartyAbility = false;
 }
 
-NATIVE bool IsSucceededHipAttack() {
+static bool IsSucceededHipAttack() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_SucceededHipAttack;
 }
 
-NATIVE bool IsSucceededHipAttackNow() {
+static bool IsSucceededHipAttackNow() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_SucceededHipAttackNow;
 }
 
-NATIVE bool IsFailedHipAttack() {
+static bool IsFailedHipAttack() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_FailedHipAttack;
 }
 
-NATIVE bool IsSucceededKaitenHammer() {
+static bool IsSucceededKaitenHammer() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_SucceededKaitenHammer;
 }
 
-NATIVE bool IsSucceededJabaraJump() {
+static bool IsSucceededJabaraJump() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_SucceededJabaraJump;
 }
 
-NATIVE bool IsSucceededPartyAbility() {
+static bool IsSucceededPartyAbility() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_SucceededPartyAbility;
 }
 
-NATIVE void UnsetLectureMode() {
+static void UnsetLectureMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_LectureMask = 0;
@@ -243,14 +243,14 @@ NATIVE void UnsetLectureMode() {
     mario->m_LectureMode = false;
 }
 
-NATIVE void SetMinigameModeForPlaneMode() {
+static void SetMinigameModeForPlaneMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= MINIGAME_PLANE_MODE;
     mario->m_MinigameMode = true;
 }
 
-NATIVE void SetMinigameModeForSlitMode() {
+static void SetMinigameModeForSlitMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= MINIGAME_SLIT_MODE;
@@ -258,7 +258,7 @@ NATIVE void SetMinigameModeForSlitMode() {
     mario->m_MinigameMode = true;
 }
 
-NATIVE void SetMinigameModeForRollMode() {
+static void SetMinigameModeForRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= MINIGAME_ROLL_MODE;
@@ -266,14 +266,14 @@ NATIVE void SetMinigameModeForRollMode() {
     mario->m_MinigameRollMode = true;
 }
 
-NATIVE void SetMinigameModeForShipMode() {
+static void SetMinigameModeForShipMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= MINIGAME_SHIP_MODE;
     mario->m_MinigameMode = true;
 }
 
-NATIVE void UnsetMinigameMode() {
+static void UnsetMinigameMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask = 0;
@@ -282,32 +282,116 @@ NATIVE void UnsetMinigameMode() {
     mario->m_MinigameSlitMode = false;
 }
 
-NATIVE void EraseEffectForPlaceShip() {
+static void EraseEffectForPlaceShip() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_EraseEffectForPlaceShip = true;
 }
 
-NATIVE void SetIraiModeForHammerOnly() {
+static void SetIraiModeForHammerOnly() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= IRAI_HAMMER_ONLY;
 }
 
-NATIVE void UnsetIraiMode() {
+static void UnsetIraiMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask = 0;
 }
 
-NATIVE void SetLockerModeForOpenOnly() {
+static void SetLockerModeForOpenOnly() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask |= LOCKER_OPEN_ONLY;
 }
 
-NATIVE void UnetLockerMode() {
+static void UnetLockerMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_ModeMask = 0;
 }
+
+// FAKE: natives not decompiled yet, declared for their registration records.
+HIDDEN bool IsSlitModeAll();
+HIDDEN bool isSlitModeOnly();
+HIDDEN bool IsRollModeAll();
+HIDDEN f32 GetPlaneModeRotate();
+HIDDEN void FixPlaneModeRotate(f32);
+HIDDEN void UnfixPlaneModeRotate();
+HIDDEN void SetPlaneModeStop(bool);
+HIDDEN void StartPlaneModeLoopSound();
+HIDDEN void StopPlaneModeLoopSound();
+HIDDEN void StartShipModeLoopSound();
+HIDDEN void StopShipModeLoopSound();
+HIDDEN s32 GetKaitenHammerChargeLevel();
+HIDDEN s32 GetJabaraJumpChargeLevel();
+HIDDEN bool IsKaitenHammerChargeState();
+HIDDEN bool IsJabaraJumpChargeState();
+HIDDEN bool IsAccessYShipCancel();
+HIDDEN void EraseEffectForShipModeGame();
+HIDDEN void DisablePaperModeBgmControl();
+HIDDEN void EnablePaperModeBgmControl();
+
+static as::RegisterGlobalFunction s_IsPlaneMode("player", asFUNCTION(IsPlaneMode), "bool IsPlaneMode(void)");
+static as::RegisterGlobalFunction s_IsPlaneModeAll("player", asFUNCTION(IsPlaneModeAll), "bool IsPlaneModeAll(void)");
+static as::RegisterGlobalFunction s_IsSlitMode("player", asFUNCTION(IsSlitMode), "bool IsSlitMode(void)");
+static as::RegisterGlobalFunction s_IsSlitModeAll("player", asFUNCTION(IsSlitModeAll), "bool IsSlitModeAll(void)");
+static as::RegisterGlobalFunction s_isSlitModeOnly("player", asFUNCTION(isSlitModeOnly), "bool isSlitModeOnly(void)");
+static as::RegisterGlobalFunction s_IsRollMode("player", asFUNCTION(IsRollMode), "bool IsRollMode(void)");
+static as::RegisterGlobalFunction s_IsRollModeAll("player", asFUNCTION(IsRollModeAll), "bool IsRollModeAll(void)");
+static as::RegisterGlobalFunction s_IsRollModeStart("player", asFUNCTION(IsRollModeStart), "bool IsRollModeStart(void)");
+static as::RegisterGlobalFunction s_IsRollModeEnd("player", asFUNCTION(IsRollModeEnd), "bool IsRollModeEnd(void)");
+static as::RegisterGlobalFunction s_IsJabaraJumpAll("player", asFUNCTION(IsJabaraJumpAll), "bool IsJabaraJumpAll(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPlaneMode("player", asFUNCTION(SetLectureModeForPlaneMode), "void SetLectureModeForPlaneMode(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPlaneMode2("player", asFUNCTION(SetLectureModeForPlaneMode2), "void SetLectureModeForPlaneMode2(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPlaneMode3("player", asFUNCTION(SetLectureModeForPlaneMode3), "void SetLectureModeForPlaneMode3(void)");
+static as::RegisterGlobalFunction s_GetPlaneModeRotate("player", asFUNCTION(GetPlaneModeRotate), "float GetPlaneModeRotate(void)");
+static as::RegisterGlobalFunction s_FixPlaneModeRotate("player", asFUNCTION(FixPlaneModeRotate), "void FixPlaneModeRotate(float rotate)");
+static as::RegisterGlobalFunction s_UnfixPlaneModeRotate("player", asFUNCTION(UnfixPlaneModeRotate), "void UnfixPlaneModeRotate(void)");
+static as::RegisterGlobalFunction s_SetPlaneModeStop("player", asFUNCTION(SetPlaneModeStop), "void SetPlaneModeStop(bool stop)");
+static as::RegisterGlobalFunction s_StartPlaneModeLoopSound("player", asFUNCTION(StartPlaneModeLoopSound), "void StartPlaneModeLoopSound(void)");
+static as::RegisterGlobalFunction s_StopPlaneModeLoopSound("player", asFUNCTION(StopPlaneModeLoopSound), "void StopPlaneModeLoopSound(void)");
+static as::RegisterGlobalFunction s_StartShipModeLoopSound("player", asFUNCTION(StartShipModeLoopSound), "void StartShipModeLoopSound(void)");
+static as::RegisterGlobalFunction s_StopShipModeLoopSound("player", asFUNCTION(StopShipModeLoopSound), "void StopShipModeLoopSound(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForSlitMode("player", asFUNCTION(SetLectureModeForSlitMode), "void SetLectureModeForSlitMode(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForHipAttack("player", asFUNCTION(SetLectureModeForHipAttack), "void SetLectureModeForHipAttack(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForKaitenHammer("player", asFUNCTION(SetLectureModeForKaitenHammer), "void SetLectureModeForKaitenHammer(void)");
+static as::RegisterGlobalFunction s_GetKaitenHammerChargeLevel("player", asFUNCTION(GetKaitenHammerChargeLevel), "int GetKaitenHammerChargeLevel(void)");
+static as::RegisterGlobalFunction s_GetJabaraJumpChargeLevel("player", asFUNCTION(GetJabaraJumpChargeLevel), "int GetJabaraJumpChargeLevel(void)");
+static as::RegisterGlobalFunction s_IsKaitenHammerChargeState("player", asFUNCTION(IsKaitenHammerChargeState), "bool IsKaitenHammerChargeState(void)");
+static as::RegisterGlobalFunction s_IsJabaraJumpChargeState("player", asFUNCTION(IsJabaraJumpChargeState), "bool IsJabaraJumpChargeState(void)");
+static as::RegisterGlobalFunction s_GetRollModeChargeLevel("player", asFUNCTION(GetRollModeChargeLevel), "int GetRollModeChargeLevel(void)");
+static as::RegisterGlobalFunction s_GetRollModeChargeRawLevel("player", asFUNCTION(GetRollModeChargeRawLevel), "int GetRollModeChargeRawLevel(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForRollMode("player", asFUNCTION(SetLectureModeForRollMode), "void SetLectureModeForRollMode(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForRollMode2("player", asFUNCTION(SetLectureModeForRollMode2), "void SetLectureModeForRollMode2(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForJabaraJump("player", asFUNCTION(SetLectureModeForJabaraJump), "void SetLectureModeForJabaraJump(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForShipMode("player", asFUNCTION(SetLectureModeForShipMode), "void SetLectureModeForShipMode(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForShipMode2("player", asFUNCTION(SetLectureModeForShipMode2), "void SetLectureModeForShipMode2(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPartyAbility("player", asFUNCTION(SetLectureModeForPartyAbility), "void SetLectureModeForPartyAbility(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPartyAbilityKeep("player", asFUNCTION(SetLectureModeForPartyAbilityKeep), "void SetLectureModeForPartyAbilityKeep(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForPartyAbilityKeepAndMove("player", asFUNCTION(SetLectureModeForPartyAbilityKeepAndMove), "void SetLectureModeForPartyAbilityKeepAndMove(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForYoshi("player", asFUNCTION(SetLectureModeForYoshi), "void SetLectureModeForYoshi(void)");
+static as::RegisterGlobalFunction s_SetLectureModeForStop("player", asFUNCTION(SetLectureModeForStop), "void SetLectureModeForStop(bool set)");
+static as::RegisterGlobalFunction s_ClearSucceededFlag("player", asFUNCTION(ClearSucceededFlag), "void ClearSucceededFlag(void)");
+static as::RegisterGlobalFunction s_IsSucceededHipAttack("player", asFUNCTION(IsSucceededHipAttack), "bool IsSucceededHipAttack(void)");
+static as::RegisterGlobalFunction s_IsSucceededHipAttackNow("player", asFUNCTION(IsSucceededHipAttackNow), "bool IsSucceededHipAttackNow(void)");
+static as::RegisterGlobalFunction s_IsFailedHipAttack("player", asFUNCTION(IsFailedHipAttack), "bool IsFailedHipAttack(void)");
+static as::RegisterGlobalFunction s_IsSucceededKaitenHammer("player", asFUNCTION(IsSucceededKaitenHammer), "bool IsSucceededKaitenHammer(void)");
+static as::RegisterGlobalFunction s_IsSucceededJabaraJump("player", asFUNCTION(IsSucceededJabaraJump), "bool IsSucceededJabaraJump(void)");
+static as::RegisterGlobalFunction s_IsSucceededPartyAbility("player", asFUNCTION(IsSucceededPartyAbility), "bool IsSucceededPartyAbility(void)");
+static as::RegisterGlobalFunction s_IsAccessYShipCancel("player", asFUNCTION(IsAccessYShipCancel), "bool IsAccessYShipCancel(void)");
+static as::RegisterGlobalFunction s_UnsetLectureMode("player", asFUNCTION(UnsetLectureMode), "void UnsetLectureMode(void)");
+static as::RegisterGlobalFunction s_SetMinigameModeForPlaneMode("player", asFUNCTION(SetMinigameModeForPlaneMode), "void SetMinigameModeForPlaneMode(void)");
+static as::RegisterGlobalFunction s_SetMinigameModeForSlitMode("player", asFUNCTION(SetMinigameModeForSlitMode), "void SetMinigameModeForSlitMode(void)");
+static as::RegisterGlobalFunction s_SetMinigameModeForRollMode("player", asFUNCTION(SetMinigameModeForRollMode), "void SetMinigameModeForRollMode(void)");
+static as::RegisterGlobalFunction s_SetMinigameModeForShipMode("player", asFUNCTION(SetMinigameModeForShipMode), "void SetMinigameModeForShipMode(void)");
+static as::RegisterGlobalFunction s_UnsetMinigameMode("player", asFUNCTION(UnsetMinigameMode), "void UnsetMinigameMode(void)");
+static as::RegisterGlobalFunction s_EraseEffectForPlaceShip("player", asFUNCTION(EraseEffectForPlaceShip), "void EraseEffectForPlaceShip(void)");
+static as::RegisterGlobalFunction s_EraseEffectForShipModeGame("player", asFUNCTION(EraseEffectForShipModeGame), "void EraseEffectForShipModeGame(void)");
+static as::RegisterGlobalFunction s_SetIraiModeForHammerOnly("player", asFUNCTION(SetIraiModeForHammerOnly), "void SetIraiModeForHammerOnly(void)");
+static as::RegisterGlobalFunction s_UnsetIraiMode("player", asFUNCTION(UnsetIraiMode), "void UnsetIraiMode(void)");
+static as::RegisterGlobalFunction s_SetLockerModeForOpenOnly("player", asFUNCTION(SetLockerModeForOpenOnly), "void SetLockerModeForOpenOnly(void)");
+static as::RegisterGlobalFunction s_UnetLockerMode("player", asFUNCTION(UnetLockerMode), "void UnetLockerMode(void)");
+static as::RegisterGlobalFunction s_DisablePaperModeBgmControl("player", asFUNCTION(DisablePaperModeBgmControl), "void DisablePaperModeBgmControl(void)");
+static as::RegisterGlobalFunction s_EnablePaperModeBgmControl("player", asFUNCTION(EnablePaperModeBgmControl), "void EnablePaperModeBgmControl(void)");

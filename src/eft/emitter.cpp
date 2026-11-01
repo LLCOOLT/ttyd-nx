@@ -1,5 +1,7 @@
 #include "eft/emitter.h"
 
+#include "nn/g3d/g3d_AnimObj.h"
+
 namespace eft {
 
 void Emitter::draw() {}

@@ -5,12 +5,20 @@
 // factory the sound library starts effects with (eft::EffectSignal, eft::EffectTarget). Class
 // names come from the RTTI; method and member names are invented (NAME_PROVENANCE.md).
 
-#include "eft/detail/snd.h"
+#include "snd/handle_ptr.h"
+#include "snd/manager.h"
+#include "snd/sound_signal.h"
+#include "snd/sound_signal_target.h"
 #include "eft/handle.h"
 #include "nn/vfx/vfx_Emitter.h"
 #include "types.h"
 
 namespace eft {
+
+// The sound signal a handle names, or null.
+inline snd::SoundSignal* GetSoundSignal(snd::Handle& handle) {
+    return static_cast<snd::SoundSignal*>(handle.GetPtr());
+}
 
 class Effect;
 class Manager;
@@ -31,6 +39,11 @@ public:
 
 class SoundSignalTarget : public snd::SoundSignalTarget {
 public:
+    // Creates the sound signal that follows the effect.
+    explicit SoundSignalTarget(Effect* effect)
+        : m_Effect(effect), m_Position(0.0f, -10000.0f, 0.0f), m_IsActive(false) {
+        m_Signal = snd::g_Manager->CreateSoundSignal();
+    }
     ~SoundSignalTarget() override;                // 0x71003bb104
     bool isAlive() override;                      // 0x71003bb190
     bool isEnd() override;                        // 0x71003bb1a4
@@ -48,7 +61,7 @@ public:
     void destroyEffectEmitter(snd::SoundSignalEffectEmitter* emitter) override;     // 0x71003bb3c8
 
     Effect* m_Effect;
-    snd::ObjHandle m_Signal;  // the snd::SoundSignal that follows this effect
+    snd::Handle m_Signal;  // the snd::SoundSignal that follows this effect
     snd::fnd::Vec3 m_Position;
     bool m_IsActive;
 };

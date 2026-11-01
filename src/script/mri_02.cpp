@@ -46,12 +46,12 @@ static void moveSwitch() {
             work->m_BaseY = mobj->m_Position.get_y();
             if (pouch::g_Switch->getGswf("GSWF_MRI_02_BALL")) {
                 s32 count = 0;
-                for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+                for (s32 i = 1; i <= mri::MIKATA_END; i++) {
                     if (i == 3) {
                         continue;
                     }
                     u32 flags = mri::g_Punis[i].m_Flags;
-                    if (flags & mri::PUNI_FLAG_ACTIVE) {
+                    if (flags & mri::PUNI_FLAG_Active) {
                         count += flags & 1;
                         if (count == 10) {
                             break;

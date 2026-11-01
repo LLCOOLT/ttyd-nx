@@ -6,8 +6,10 @@
 // that main reaches directly from other units are declared hidden.
 
 #include <arm_neon.h>
+#include <string>
 
 #include "math/vector.h"
+#include "nn/mem/mem_StandardAllocator.h"
 #include "nn/settings/settings_Language.h"
 #include "sys/time/manager.h"
 #include "types.h"
@@ -152,6 +154,47 @@ extern Manager* g_Manager;
 #include "ui/manager.h"
 
 // ---- maps: classes of other areas that the map and miscellaneous natives use ----------------
+
+// The allocator the map scripts' natives take their work from (0x710254cb90). Hidden: main reaches
+// it directly from the natives.
+extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_ScriptAllocator;
+
+// The value from `start` to `end` at `time` of `duration` on curve `type` (0 is linear), looping
+// when `loop` is set (0x71003fdf70).
+f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop);
+
+// The field's map links (RTTI wld::fld::maplink::Manager, wld::fld::maplink::LinkNode): the doors,
+// pipes and exits of the map. Only what the natives use is mapped.
+namespace wld {
+namespace fld {
+namespace maplink {
+
+class LinkNode {
+public:
+    // The link's name, or null when it has none.
+    const char* nameOrNull() const {
+        const char* name = m_Name.c_str();
+        return *name != 0 ? name : nullptr;
+    }
+
+    u8 pad_0[0x10];
+    std::string m_Name;
+    u8 pad_28[0x78 - 0x28];
+    std::string m_Kind;
+    u8 pad_90[0xe0 - 0x90];
+    std::string m_Dir;
+};
+
+class Manager {
+public:
+    u8 pad_0[0x18];
+    LinkNode* m_Links[0x80];
+    size_t m_Count;
+};
+
+}  // namespace maplink
+}  // namespace fld
+}  // namespace wld
 
 
 // The collision test of a segment against the field's collision (0x7100212f34, beside the

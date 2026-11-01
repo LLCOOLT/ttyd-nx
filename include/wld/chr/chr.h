@@ -97,6 +97,10 @@ struct HitShape {
     struct Part {
         u8 pad_0[0x20];
         bool enabled;  // 0x20
+        u8 pad_21[0xa4 - 0x21];
+        // What the part reacts to: all bits clear or set (npc::SetSwingHammerHit), bit 0 the
+        // player's push (npc::SetHitShapeNoPushForPlayer).
+        u32 reaction;  // 0xa4
     };
 
     // The shape called `name` (0x71008cb710).
@@ -130,6 +134,10 @@ enum PlayerActionCount {
 
 // Bits of Chr::m_StatusFlags (script constants chr::STATUS_*).
 const s32 STATUS_GROUND = 0x1;
+const s32 STATUS_JUMP = 0x2;
+const s32 STATUS_FALL = 0x4;
+// The bits of the ground, jump and fall state (chr::SetFlgJump keeps one of them).
+const s32 STATUS_AIR_MASK = STATUS_GROUND | STATUS_JUMP | STATUS_FALL;
 const s32 STATUS_NO_HIP_ATTACK = 0x400;
 const s32 STATUS_NO_CTRL = 0x40000;
 
@@ -148,8 +156,12 @@ enum PeraType {
 };
 
 // Bits of Chr::m_StyleFlags.
+const u32 STYLE_SPEEDUP = 0x40;        // chr::EnableSpeedup
+const u32 STYLE_SLOWDOWN = 0x80;       // chr::EnableSlowdown
+const u32 STYLE_BACKGROUND = 0x100;    // chr::EnableBackGroundMode
 const u32 STYLE_YOSHI_RIDE = 0x1000;   // player::BeginYoshiRide
 const u32 STYLE_BARREL_LIFT = 0x2000;  // player::BeginBarrelLift
+const u32 STYLE_DOT = 0x4000;          // chr::EnableDotMode
 
 // Bits of Chr::m_HitCheckFlags (script constants chr::CHECK_FLG_*).
 const u32 CHECK_FLG_PLAYER_ACCESS = 0x4;       // npc::EnableTalk, DisableTalk

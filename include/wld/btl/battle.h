@@ -3,6 +3,8 @@
 // The battle in progress: the work object the battle code keeps behind wld::btl::g_BattleWork
 // (no RTTI), with the table of battle units, and the lookup every btl native starts with.
 
+#include <string>
+
 #include "as/context.h"
 #include "types.h"
 #include "wld/btl/unit/btlunit.h"
@@ -30,10 +32,32 @@ class MobjHandle;
 
 const s32 UNIT_MAX = 64;
 
+// The BattleWork::m_BattleFlags bit that IsACMasterMode tests (no script constant).
+const u32 BATTLE_FLAG_AC_MASTER = 0x200000;
+// The BattleWork::m_BattleFlags bit that GuardOn and GuardOff set and clear.
+const u32 BATTLE_FLAG_GUARD = 4;
+
 // What the battle keeps for each side (BattleWork::m_Alliances, indexed by BTL_BELONG_*).
 struct BattleAlliance {
     s32 m_FaceDirection;  // the direction the side's units face by default
     u8 pad_4[0xc - 0x4];
+};
+
+// BattleSetData::m_Flags.
+const u32 BATTLESET_FLAG_USE_ITEM_OFFSET_POSITION = 0x400;
+const u32 BATTLESET_FLAG_OBJECT_FALL_TUB_UNDEFAULT = 0x800;
+const u32 BATTLESET_FLAG_BOSS = 0x20000000;
+
+// The setup of the battle being fought (FieldBattleInfo::m_SetData).
+struct BattleSetData {
+    u8 pad_0[0x48];
+    // BATTLESET_FLAG_*
+    u32 m_Flags;
+    u8 pad_4c[0x90 - 0x4c];
+    // The items each party member holds and had stolen ("ITEM_NULL" for none), by party number.
+    std::string m_PossessionItem[8];
+    u8 pad_150[0x250 - 0x150];
+    std::string m_StolenItem[8];
 };
 
 // What the field passed to the battle (BattleWork::m_FieldBattleInfo). Only the members the
@@ -41,7 +65,9 @@ struct BattleAlliance {
 struct FieldBattleInfo {
     u8 pad_0[0x20];
     s32 m_FirstAttack;  // nonzero: the battle starts with a first strike
-    u8 pad_24[0x48c - 0x24];
+    u8 pad_24[0x28 - 0x24];
+    BattleSetData* m_SetData;
+    u8 pad_30[0x48c - 0x30];
     s32 m_StoredCoin;
 };
 
@@ -53,6 +79,21 @@ public:
             return m_Units[id];
         }
         return nullptr;
+    }
+
+    // Switches the partner to the one chosen in the command menu; the new partner's unit, or null
+    // (0x710044ba5c).
+    unit::BTLUNIT* changeParty();
+
+    // The index of the first unit of side `belong` and kind `kind`, or -1.
+    s32 findUnit(s32 belong, s32 kind) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            unit::BTLUNIT* unit = m_Units[i];
+            if (unit != nullptr && unit->m_Belong == belong && unit->m_KindId == kind) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     // Mario: the player's unit of KIND_ID_MARIO.
@@ -78,7 +119,10 @@ public:
         return nullptr;
     }
 
-    u8 pad_0[0x4 - 0x0];
+    u8 pad_0[0x2 - 0x0];
+    // The field's music keeps playing in the battle (btl::SetContinueFieldBGM).
+    bool m_ContinueFieldBGM;
+    u8 pad_3[0x4 - 0x3];
     s32 m_Turn;
     u8 pad_8[0x14 - 0x8];
     BattleAlliance m_Alliances[3];
@@ -106,9 +150,15 @@ public:
     u8 pad_1d54[0x1da0 - 0x1d54];
     s32 m_SuccessCountAC;
     s32 m_FailedCountAC;
-    u8 pad_1da8[0x254c - 0x1da8];
+    u8 pad_1da8[0x2548 - 0x1da8];
+    // Nonzero when the action command of Frankly's lecture succeeded (CheckSacFrankliACResult).
+    s32 m_SacFrankliACResult;
     u32 m_LectureFlags;
-    u8 pad_2550[0x2560 - 0x2550];
+    u8 pad_2550[0x2554 - 0x2550];
+    // The action-command master mode (BTLLECTURE_AC_MASTER_MODE_*) and the action chosen in it.
+    s32 m_ACMasterSelectAction;
+    s32 m_ACMasterMode;
+    u8 pad_255c[0x2560 - 0x255c];
     f32 m_GameSpeed;
     u8 pad_2564[0x2568 - 0x2564];
     CommandWork* m_Command;
@@ -126,9 +176,15 @@ extern BattleWork* g_BattleWork;
 // resolved for the script running in `context` (0x7100451730).
 s32 BattleTransID(as::Context* context, s64 id);
 
+// Moves `pos` by `distance` on the XZ plane in direction `angle` (degrees, 0 along -Z, 90 along
+// +X; 0x7100450c50).
+void MovePos(f32 distance, f32 angle, math::Vec3& pos);
+
 // Declares the attacks of every unit for the unit with index `index` (0x710046b570), and ends
 // them (0x710046b860).
 void BattleAttackDeclareAll(s32 index);
+// Declares an attack on the part `parts` of the unit with index `*unit` (0x710046b3a0).
+void BattleAttackDeclare(s32* unit, s32* parts);
 void BattleAttackEndAll(s32 index);
 
 // The unit the script running in `context` means by `id`, or null.

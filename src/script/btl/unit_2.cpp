@@ -6,6 +6,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/constants.h"
 
@@ -13,7 +14,21 @@ using namespace wld::btl;
 using namespace wld::btl::unit;
 
 // A coordinate argument that keeps the current value.
+static const s32 KEEP = -250000000;
 static const f32 KEEP_F = -250000000.0f;
+
+// Sets the components of `v` that are not KEEP_F.
+static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
+    if (x != KEEP_F) {
+        v.set_x(x);
+    }
+    if (y != KEEP_F) {
+        v.set_y(y);
+    }
+    if (z != KEEP_F) {
+        v.set_z(z);
+    }
+}
 
 // The part `parts` of the unit a script means by `id`, or null.
 static inline UNITPARTS* GetParts(s32 id, s32 parts) {
@@ -22,6 +37,80 @@ static inline UNITPARTS* GetParts(s32 id, s32 parts) {
         return unit->getParts(parts);
     }
     return nullptr;
+}
+
+// Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
+// blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
+static inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion) {
+    strcpy(p->m_PoseName, pose);
+    p->m_Unit->m_AnimeAutoBlend = false;
+    p->m_Unit->m_AnimeAutoBlendCount = 0;
+    p->m_PoseBlend = blend;
+    p->m_PoseSpeedRate = 1.0f;
+    p->m_PoseFrameRate = 1.0f;
+    if (!keepMotion) {
+        p->m_MotionSpeed = 1.0f;
+        p->m_MotionFrame = 0.0f;
+    }
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
+}
+
+// The pose of type `type` in the part's table, or else its fallback: the normal status pose for
+// a status, POSETYPE_DMG_DEFAULT for a damage pose, POSETYPE_DEFAULT for the others.
+static inline const char* FindPose(UNITPARTS* p, s32 type) {
+    s32 fallback;
+    if (type < POSETYPE_DMG_START) {
+        fallback = STATUS_NORMAL;
+    } else if (type <= POSETYPE_DMG_DEFAULT) {
+        fallback = POSETYPE_DMG_DEFAULT;
+    } else if (type <= POSETYPE_DEFAULT) {
+        fallback = POSETYPE_DEFAULT;
+    } else {
+        return nullptr;
+    }
+    const PoseTableEntry* entry = p->m_PoseTable;
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    for (; entry->m_Type <= POSETYPE_DEFAULT; entry++) {
+        if (entry->m_Type == type || entry->m_Type == fallback) {
+            return entry->m_Pose;
+        }
+    }
+    return nullptr;
+}
+
+// FindPose without the checks: the type is known to be in range and the table to hold it or
+// its fallback.
+static inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
+    s32 fallback = type <= STATUS_NORMAL ? STATUS_NORMAL : (type <= POSETYPE_DMG_DEFAULT ? POSETYPE_DMG_DEFAULT : POSETYPE_DEFAULT);
+    const PoseTableEntry* entry = p->m_PoseTable;
+    while (entry->m_Type != type && entry->m_Type != fallback) {
+        entry++;
+    }
+    return entry->m_Pose;
+}
+
+// ChangePose for a pose type: damage poses add bit 3, the fire damage poses bit 4.
+static inline void ChangePoseType(UNITPARTS* p, s32 type, f32 blend, u32 flags, bool keepMotion) {
+    const char* pose = keepMotion ? FindPoseUnchecked(p, type) : FindPose(p, type);
+    if (keepMotion || pose != nullptr) {
+        bool damage = type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT;
+        strcpy(p->m_PoseName, pose);
+        p->m_Unit->m_AnimeAutoBlend = false;
+        p->m_Unit->m_AnimeAutoBlendCount = 0;
+        p->m_PoseBlend = blend;
+        p->m_PoseSpeedRate = 1.0f;
+        p->m_PoseFrameRate = 1.0f;
+        if (!keepMotion) {
+            p->m_MotionSpeed = 1.0f;
+            p->m_MotionFrame = 0.0f;
+        }
+        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | (damage ? flags | 8 : flags);
+        if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
+            p->m_AnimeFlags |= 0x10;
+        }
+    }
 }
 
 static bool CheckPartsAttribute(s32 id, s32 parts, s32 attr) {
@@ -266,6 +355,147 @@ static f32 GetPartsWidth(s32 id, s32 parts) {
     return width;
 }
 
+static void SetPartsWork(s32 id, s32 parts, s32 no, s32 value) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->m_PartsWork[no].m_Type = UNITWORK_INT;
+        p->m_PartsWork[no].m_Value.i = value;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddPartsWork(s32 id, s32 parts, s32 no, s32 value) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (p->m_PartsWork[no].m_Type == UNITWORK_INT) {
+            p->m_PartsWork[no].m_Value.i += value;
+        } else if (p->m_PartsWork[no].m_Type == UNITWORK_FLOAT) {
+            p->m_PartsWork[no].m_Value.f += value;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static f32 GetPartsWorkFloat(s32 id, s32 parts, s32 no) {
+    UNITPARTS* p = GetParts(id, parts);
+    f32 value = 0.0f;
+    if (p != nullptr) {
+        if (p->m_PartsWork[no].m_Type == UNITWORK_FLOAT) {
+            value = p->m_PartsWork[no].m_Value.f;
+        } else if (p->m_PartsWork[no].m_Type == UNITWORK_INT) {
+            value = p->m_PartsWork[no].m_Value.i;
+        }
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+
+static void SetPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->m_PartsWork[no].m_Type = UNITWORK_FLOAT;
+        p->m_PartsWork[no].m_Value.f = value;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (p->m_PartsWork[no].m_Type == UNITWORK_INT) {
+            p->m_PartsWork[no].m_Value.i += static_cast<s32>(value);
+        } else if (p->m_PartsWork[no].m_Type == UNITWORK_FLOAT) {
+            p->m_PartsWork[no].m_Value.f += value;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetPartsWorkString(s32 id, s32 parts, s32 no, const as::string& value) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* str = value.c_str();
+        p->m_PartsWork[no].m_Type = UNITWORK_STRING;
+        p->m_PartsWork[no].m_Value.str = str;
+    }
+    as::Context::current()->done();
+}
+
+static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePose(p, pose.c_str(), 0.0f, 3, false);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 blend) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePose(p, pose.c_str(), blend, 0x403, false);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePose(p, pose.c_str(), 0.0f, 0x203, true);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 blend) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePose(p, pose.c_str(), blend, 0x603, true);
+    }
+    as::Context::current()->done();
+}
+
+static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePoseType(p, type, 0.0f, 3, false);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePoseType(p, type, blend, 0x403, false);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePoseType(p, type, 0.0f, 0x203, true);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AnimeChangePoseTypeForceBlend(s32 id, s32 parts, s32 type, f32 blend) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ChangePoseType(p, type, blend, 0x603, true);
+    }
+    as::Context::current()->done();
+}
+
 static void SetTalkBodyId(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -380,6 +610,76 @@ static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
     z = vz;                                   \
     as::Context::current()->done();
 
+static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
+    UNITPARTS* p = GetParts(id, parts);
+    f32 px = 0.0f;
+    f32 py = 0.0f;
+    f32 pz = 0.0f;
+    if (p != nullptr) {
+        if (p->m_Attribute & PARTSATTR_Independence) {
+            px = p->m_Position.get_x();
+            py = p->m_Position.get_y();
+            pz = p->m_Position.get_z();
+        } else {
+            BTLUNIT* unit = p->m_Unit;
+            f32 ox = p->m_OffsetPos.get_x();
+            f32 oy = p->m_OffsetPos.get_y();
+            f32 oz = p->m_OffsetPos.get_z();
+            px = unit->m_Position.get_x() + ox * unit->m_FaceDirection;
+            py = unit->m_Position.get_y() + oy;
+            pz = unit->m_Position.get_z() + oz;
+        }
+    }
+    x = px;
+    y = py;
+    z = pz;
+    as::Context::current()->done();
+}
+
+
+static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            if (p->m_Attribute & PARTSATTR_Independence) {
+                f32 px = p->m_Position.get_x();
+                f32 py = p->m_Position.get_y();
+                f32 pz = p->m_Position.get_z();
+                if (static_cast<s32>(x) != KEEP) {
+                    px = x;
+                }
+                if (static_cast<s32>(y) != KEEP) {
+                    py = y;
+                }
+                if (static_cast<s32>(z) != KEEP) {
+                    pz = z;
+                }
+                p->m_Position = math::Vec3(px, py, pz);
+            } else {
+                SetKeep(p->m_OffsetPos, x - unit->m_Position.get_x(), y - unit->m_Position.get_y(),
+                        z - unit->m_Position.get_z());
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const math::Vec3& from = (p->m_Attribute & PARTSATTR_Independence) ? p->m_Position : p->m_OffsetPos;
+        math::Vec3 pos(from.get_x() + x, from.get_y() + y, from.get_z() + z);
+        if (p->m_Attribute & PARTSATTR_Independence) {
+            p->m_Position = pos;
+        } else {
+            p->m_OffsetPos = pos;
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void GetPartsHomePosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_HomePosition)
 }
@@ -478,6 +778,88 @@ static void GetPartsScale(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_Scale)
 }
 
+static void SetPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        f32 sx = p->m_Scale.get_x();
+        f32 sy = p->m_Scale.get_y();
+        f32 sz = p->m_Scale.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            sx = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            sy = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            sz = z;
+        }
+        if (sx != KEEP_F) {
+            p->m_Scale.set_x(sx);
+        }
+        if (sy != KEEP_F) {
+            p->m_Scale.set_y(sy);
+        }
+        if (sz != KEEP_F) {
+            p->m_Scale.set_z(sz);
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (x != KEEP_F) {
+            p->m_Scale.set_x(p->m_Scale.get_x() + x);
+        }
+        if (y != KEEP_F) {
+            p->m_Scale.set_y(p->m_Scale.get_y() + y);
+        }
+        if (z != KEEP_F) {
+            p->m_Scale.set_z(p->m_Scale.get_z() + z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void PartsRotDir(s32 id, s32 parts, f32 rot) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr && p->m_Model.get() != nullptr) {
+        p->m_RotDir = math::CorrectDeg(p->m_RotDir + rot);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetPartsRotDir(s32 id, s32 parts, f32 rot) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr && p->m_Model.get() != nullptr) {
+        p->m_RotDir = math::CorrectDeg(rot);
+    }
+    as::Context::current()->done();
+}
+
+
+static f32 GetPartsRotDir(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    f32 rot = 0.0f;
+    if (p != nullptr && p->m_Model.get() != nullptr) {
+        rot = p->m_RotDir;
+    }
+    as::Context::current()->done();
+    return rot;
+}
+
+
+static void ResetPartsRotDir(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr && p->m_Model.get() != nullptr) {
+        p->m_RotDir = 0.0f;
+    }
+    as::Context::current()->done();
+}
+
 static void GetPartsOffsetPos(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -532,6 +914,23 @@ static void GetPartsDispOffset(s32 id, s32 parts, f32& x, f32& y, f32& z) {
         x = vx;
         y = vy;
         z = vz;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (x != KEEP_F) {
+            p->m_DispOffset.set_x(p->m_DispOffset.get_x() + x);
+        }
+        if (y != KEEP_F) {
+            p->m_DispOffset.set_y(p->m_DispOffset.get_y() + y);
+        }
+        if (z != KEEP_F) {
+            p->m_DispOffset.set_z(p->m_DispOffset.get_z() + z);
+        }
     }
     as::Context::current()->done();
 }
@@ -656,6 +1055,46 @@ static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se1, const as
     as::Context::current()->done();
 }
 
+static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* name = se.c_str();
+        if (name != nullptr && name[0] != '\0') {
+            p->m_JumpSound = strcpy(p->m_JumpSoundName, name);
+        } else {
+            p->m_JumpSoundName[0] = '\0';
+            p->m_JumpSound = nullptr;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetPartsLandSound(s32 id, s32 parts, const as::string& se) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* name = se.c_str();
+        if (name != nullptr && name[0] != '\0') {
+            p->m_LandSound = strcpy(p->m_LandSoundName, name);
+        } else {
+            p->m_LandSoundName[0] = '\0';
+            p->m_LandSound = nullptr;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static as::string GetPartsLandSound(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    as::string se("");
+    if (p != nullptr) {
+        se = p->getLandSound();
+    }
+    as::Context::current()->done();
+    return se;
+}
+
 static void EnableSoundSignal(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -724,24 +1163,10 @@ __attribute__((visibility("hidden"))) void ChangeDefenceAttr(s32, s32, const as:
 __attribute__((visibility("hidden"))) void ChangeDefenceAttrFromPartsData(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void ChangeDefenceAttrFromPartsData(s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) as::Variable GetPartsWork(s32, s32, s32);
-__attribute__((visibility("hidden"))) void SetPartsWork(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void AddPartsWork(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) f32 GetPartsWorkFloat(s32, s32, s32);
-__attribute__((visibility("hidden"))) void SetPartsWorkFloat(s32, s32, s32, f32);
-__attribute__((visibility("hidden"))) void AddPartsWorkFloat(s32, s32, s32, f32);
-__attribute__((visibility("hidden"))) void SetPartsWorkString(s32, s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) as::Variable GetPartsWorkString(s32, s32, s32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle GetPartsWorkVoiceHandle(s32, s32, s32);
 __attribute__((visibility("hidden"))) void SetPartsWorkVoiceHandle(s32, s32, s32, const snd::VoiceHandle&);
-__attribute__((visibility("hidden"))) void AnimeChangePose(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void AnimeChangePoseCh(s32, s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void AnimeChangePoseBlend(s32, s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void AnimeChangePoseForce(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void AnimeChangePoseForce(s32, s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void AnimeChangePoseType(s32, s32, s32);
-__attribute__((visibility("hidden"))) void AnimeChangePoseTypeBlend(s32, s32, s32, f32);
-__attribute__((visibility("hidden"))) void AnimeChangePoseTypeForce(s32, s32, s32);
-__attribute__((visibility("hidden"))) void AnimeChangePoseTypeForceBlend(s32, s32, s32, f32);
 __attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&, f32);
 __attribute__((visibility("hidden"))) void AnimeDeletePoseCh(s32, s32, s32);
@@ -760,17 +1185,7 @@ __attribute__((visibility("hidden"))) bool AnimeCmpNameCurrent(s32, s32, as::str
 __attribute__((visibility("hidden"))) void SetPoseSoundTable(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) s32 AnimeGetLocalFrame(s32, s32);
 __attribute__((visibility("hidden"))) void SetGfxCharge(s32, s32, bool);
-__attribute__((visibility("hidden"))) void GetPartsPosition(s32, s32, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetPartsPosition(s32, s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void AddPartsPosition(s32, s32, f32, f32, f32);
 __attribute__((visibility("hidden"))) void AddPartsRotate(s32, s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void SetPartsScale(s32, s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void AddPartsScale(s32, s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void PartsRotDir(s32, s32, f32);
-__attribute__((visibility("hidden"))) void SetPartsRotDir(s32, s32, f32);
-__attribute__((visibility("hidden"))) f32 GetPartsRotDir(s32, s32);
-__attribute__((visibility("hidden"))) void ResetPartsRotDir(s32, s32);
-__attribute__((visibility("hidden"))) void AddPartsDispOffset(s32, s32, f32, f32, f32);
 __attribute__((visibility("hidden"))) void PartsMoveDirectionAdd(s32, s32, f32&, f32);
 __attribute__((visibility("hidden"))) void PartsMoveDirectionSub(s32, s32, f32&, f32);
 __attribute__((visibility("hidden"))) bool CheckDefinePoseType(s32, s32, s32);
@@ -798,9 +1213,6 @@ __attribute__((visibility("hidden"))) void SetBakeFade(s32, s32, const as::strin
 __attribute__((visibility("hidden"))) void SetBakeFadeSrcTextureForBattle(s32, s32, const as::string&, const as::string&);
 __attribute__((visibility("hidden"))) void SetBakeFadeDstTextureForBattle(s32, s32, const as::string&, const as::string&);
 __attribute__((visibility("hidden"))) void SetDetailTextureForBattle(s32, s32, const as::string&, const as::string&);
-__attribute__((visibility("hidden"))) void SetPartsJumpSound(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetPartsLandSound(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) as::string GetPartsLandSound(s32, s32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void StopSoundSignal(s32, s32, f32);
 __attribute__((visibility("hidden"))) void SetSoundSignalAddName(s32, s32, const as::string&);

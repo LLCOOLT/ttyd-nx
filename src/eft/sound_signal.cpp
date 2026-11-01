@@ -4,6 +4,8 @@
 
 #include "eft/effect.h"
 #include "eft/emitter.h"
+#include "snd/name.h"
+#include "snd/proxy.h"
 
 namespace eft {
 
@@ -42,14 +44,14 @@ snd::fnd::Vec3 SoundSignalEffectEmitter::getPosition() {
 }
 
 SoundSignalTarget::~SoundSignalTarget() {
-    snd::SoundSignal::destroy(static_cast<snd::SoundSignal*>(m_Signal.get()));
+    snd::SoundSignal::Destroy(GetSoundSignal(m_Signal));
 }
 
 bool SoundSignalTarget::isAlive() { return m_Effect->m_Id != 0; }
 
 bool SoundSignalTarget::isEnd() {
     Effect* effect = m_Effect;
-    if (!effect->m_IsEntered && !effect->m_IsCalculated) {
+    if (!effect->m_IsVisible && !effect->m_IsGroupVisible) {
         return false;
     }
     for (u32 i = 0; i < effect->m_EmitterCount; i++) {
@@ -74,13 +76,13 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
                         m_Position.y = bind->m_BonePosition[1];
                         m_Position.z = bind->m_BonePosition[2];
                     } else {
-                        float32x4_t pos = emitter->m_WorldMatrix[3];
+                        float32x4_t pos = emitter->m_WorldMatrix._m.val[3];
                         m_Position.x = pos[0];
                         m_Position.y = pos[1];
                         m_Position.z = pos[2];
                     }
                 } else {
-                    float32x4_t pos = emitter->m_WorldMatrix[3];
+                    float32x4_t pos = emitter->m_WorldMatrix._m.val[3];
                     m_Position.x = pos[0];
                     m_Position.y = pos[1];
                     m_Position.z = pos[2];
@@ -115,13 +117,13 @@ snd::SoundSignalEffectEmitter* SoundSignalTarget::createEffectEmitter(const char
             }
         }
     }
-    return new (snd::g_Allocator->Alloc(sizeof(SoundSignalEffectEmitter), 0x20))
+    return new (snd::Alloc(sizeof(SoundSignalEffectEmitter), snd::ALLOC_ALIGNMENT))
         SoundSignalEffectEmitter(found);
 }
 
 void SoundSignalTarget::destroyEffectEmitter(snd::SoundSignalEffectEmitter* emitter) {
     emitter->~SoundSignalEffectEmitter();
-    snd::g_Allocator->Free(emitter);
+    snd::Free(emitter);
 }
 
 bool SoundSignalTarget::isEffect() { return true; }

@@ -4,6 +4,8 @@
 // each audience member and the items they throw. Members are named after the btl::audience
 // natives that read and write them.
 
+#include "as/context.h"
+#include "as/handle.h"
 #include "math/vector.h"
 #include "types.h"
 
@@ -62,7 +64,9 @@ struct AudienceMember {
     s32 m_ShellTurn;
     u8 pad_1b4[0x1dc - 0x1b4];
     s32 m_PakkunDstNo;
-    u8 pad_1e0[0x234 - 0x1e0];
+    // The script the member runs.
+    as::ContextHandle m_Event;
+    u8 pad_1f8[0x234 - 0x1f8];
     f32 m_MoveSpeed;
     f32 m_FallAccel;
     f32 m_JumpSpeed;
@@ -81,6 +85,52 @@ struct AudienceItem {
 
 class AudienceWork {
 public:
+    // The audience's sound effects (0x71006d76cc and on); the natives' frame arguments are not
+    // passed on.
+    // Moves the audience count towards `num` more members, `exNum` of them extra (0x71006d03cc).
+    void addTargetNum(f32 num, f32 exNum);
+    // Makes the audience cheer (0x71006e0fcc; the arguments are not mapped yet): Joy passes
+    // (100, 0, 0, 0), JoySacLecture (70, 30, 0, 2).
+    void joy(s32 rate, s32 subRate, s32 param, s32 kind);
+    // The cheer that ends a battle (0x71006e0ebc); JoyEnding passes 3.
+    void joyEnding(s32 kind);
+    // The bingo slot sound for `num` (0x71006dca44).
+    void soundBingoOut(f32 num, s32 kind);
+    // Adds `num` to the audience count (0x71006d3d84).
+    void addNum(s32 num);
+    // Gives audience member `no` the status `status` (0x71006d0688).
+    void changeStatus(s32 no, s32 status);
+    // Clears what audience member `no` is doing after it left (0x71006d2b08).
+    void resetMember(s32 no);
+    // Takes member `no` (and the seat after it, for a large member) out of the audience.
+    void removeMember(s32 no) {
+        AudienceMember* member = &m_Members[no];
+        if (member->m_Flags & 0x80) {
+            member[1].m_Flags = 0;
+        }
+        member->m_Flags = 0;
+        resetMember(no);
+    }
+    // Makes member `no` drop an object of kind `type` (0x71006d5c30).
+    void fallObject(s32 no, s32 type);
+    // A player unit (0x71006ce880; the natives pass 0) or an enemy (0x71006ceb18) for a member to
+    // target.
+    unit::BTLUNIT* findTargetPlayer(s32 kind);
+    unit::BTLUNIT* findTargetEnemy();
+    // The member a Piranha Plant member `no` eats (0x71006d2448).
+    s32 detectPakkunEatTarget(s32 no);
+    void soundEnter();
+    void soundCheer();
+    void soundBooing();
+    void soundEscape();
+    void soundSurprise();
+    void soundGreatCheers();
+    void soundGreatCheersEx();
+    void soundSpecial();
+    void soundCrisis();
+    void soundNoizeStop(f32 fade);
+    void soundFever(s32 kind);
+
     u32 m_BaseFlags;
     u8 pad_4[0x450 - 0x4];
     AudienceMember m_Members[AUDIENCE_MAX];

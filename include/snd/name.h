@@ -24,13 +24,22 @@ private:
     fnd::UniquePtr<char> m_Name;
 };
 
+class Manager;
+
 class Obj : public Name {
 public:
-    Obj(void* owner, const char* name);
+    Obj(Manager* owner, const char* name);
+    // (0x7100040a5c)
     ~Obj() override;
 
-private:
-    void* m_Owner;
+    // Gives the object back to the manager that made it.
+    virtual void Release() = 0;
+    // Called once a frame.
+    virtual void Update() = 0;
+    virtual void Finalize() {}
+
+protected:
+    Manager* m_Owner;
 };
 
 }  // namespace snd

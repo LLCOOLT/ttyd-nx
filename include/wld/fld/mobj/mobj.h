@@ -3,6 +3,7 @@
 // A map object (RTTI wld::fld::mobj::Mobj, derived from wld::mobj::MobjBase, a character;
 // constructor 0x71004379d8). Only what the natives use is mapped.
 
+#include "math/vector.h"
 #include "types.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
@@ -16,6 +17,9 @@ class Mobj : public chr::Chr {
 public:
     // Its node has wld::mobj::MobjBase's between it and Chr's.
     static const chr::ChrType* GetStaticType();
+
+    // The position of the item locator `index` (0x71004422b0).
+    math::Vec3 getItemLct(s32 index);
 };
 
 }  // namespace mobj

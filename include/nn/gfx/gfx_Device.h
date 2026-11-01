@@ -1,8 +1,8 @@
 #pragma once
 
-// nn::gfx devices from the NintendoSDK (NVN build). The first member is the NVN device pointer.
-// The size is not known; the game's gfx::Manager embeds the device at offset 0 and keeps its next
-// known member at 0x3040.
+// nn::gfx devices from the NintendoSDK (NVN build): the state, the NVN device pointer, the NVN
+// device (0x3000 bytes) and the user pointer. The game's gfx::Manager embeds the device at offset
+// 0 and keeps its own members from 0x3018 on.
 
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
@@ -13,7 +13,7 @@ namespace gfx {
 template <class TTarget>
 class TDevice {
 private:
-    u8 m_Storage[0x3040];
+    u8 m_Storage[0x3018];
 };
 
 typedef TDevice<DefaultApi> Device;

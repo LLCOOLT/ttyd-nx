@@ -80,6 +80,19 @@ public:
         return m_Value.hex;
     }
 
+    f32 getFloat() const {
+        if (m_Type == TYPE_INT) {
+            return static_cast<f32>(m_Value.i);
+        }
+        if (m_Type == TYPE_HEX) {
+            return static_cast<f32>(m_Value.hex);
+        }
+        if (m_Type == TYPE_BOOL) {
+            return static_cast<f32>(m_Value.boolean);
+        }
+        return m_Value.f;
+    }
+
     void* getPointer() const { return m_Value.pointer; }
 
     bool isPointer() const { return m_Type == TYPE_POINTER; }
@@ -103,6 +116,18 @@ public:
         clear();
         m_Value.i = value;
         m_Type = TYPE_INT;
+    }
+
+    // Copies another variable's value (an owned string or `any` is copied too; 0x71002a58c4).
+    void setVariable(const Variable& variable);
+
+    // Holds a copy of `any` (0x71002087b8). Not decompiled yet.
+    void setAny(const CScriptAny& any);
+
+    void setFloat(f32 value) {
+        clear();
+        m_Value.f = value;
+        m_Type = TYPE_FLOAT;
     }
 
     void setPointer(void* pointer) {

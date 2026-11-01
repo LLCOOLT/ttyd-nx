@@ -16,11 +16,16 @@ public:
     void Play(const char* flag_name, bool resume);
     // Stops it over `fade` milliseconds (0x71007eaaf8).
     void Stop(f32 fade);
+    // Sets the volume of the battle music (0x71007eaee0).
+    void SetVolume(f32 vol, f32 fade);
 
     u8 pad_08[0x270 - 0x08];
     // The voices of the playing track.
     Handle m_Voice;
     Handle m_SubVoice;
+    u8 pad_290[0x2af - 0x290];
+    // Whether the normal battle music plays (the btl native IsNormalBGM).
+    bool m_NormalBGM;
 };
 
 // The battle music, created with the sound manager (0x71025dbb90). Defined with snd::GogoS, whose

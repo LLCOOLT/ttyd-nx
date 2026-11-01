@@ -32,8 +32,8 @@ static void yuka_fall_check(f32 move_y) {
         }
     }
     mri::Puni* punis = mri::g_Punis;
-    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
-        if (punis[i].m_Flags & mri::PUNI_FLAG_ACTIVE) {
+    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
+        if (punis[i].m_Flags & mri::PUNI_FLAG_Active) {
             punis[i].m_Pos.set_y(height);
         }
     }

@@ -1,9 +1,12 @@
 // The script namespace `btl::stage`: natives that read and change the battle stage and the
 // objects on it (wld::btl::StageData, wld::btl::StageWork).
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/stage/constants.h"
 
@@ -56,6 +59,14 @@ static void SetNozzleDir(s32 no, s32 dir) {
     as::Context::current()->done();
 }
 
+static void ClearNozzleTurnEvent(s32 no) {
+    as::ContextHandle& handle = g_BattleWork->m_StageWork->m_NozzleTurnEvent[no];
+    handle.m_Index = as::HandlePtr::INVALID_INDEX;
+    handle.m_Serial = 0;
+    handle.m_Ptr = nullptr;
+    as::Context::current()->done();
+}
+
 static s32 GetNozzleType() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
@@ -64,6 +75,18 @@ static s32 GetNozzleType() {
 
 static void NozzleDoneCountUp() {
     g_BattleWork->m_StageWork->m_NozzleDoneCount++;
+    as::Context::current()->done();
+}
+
+
+static void _fall_frame_clear() {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    StageObject* object = stage->m_Objects;
+    while (object->m_Id == 0 || strcmp(object->m_FixData->m_Name, "if_body") != 0) {
+        object++;
+    }
+    object->m_Flags |= STAGE_OBJECT_FLAG_HIDE;
+    stage->m_FallFrameEvent.reset();
     as::Context::current()->done();
 }
 
@@ -93,6 +116,18 @@ static void SetFogTurnCountP(s32 turn) {
 static void SetFogTurnCountE(s32 turn) {
     g_BattleWork->m_StageWork->m_FogTurnCountE = turn;
     as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void _object_fall_count(s32 targetType) {
+    as::Context::current()->done();
+}
+
+
+static bool _object_fall_tub_undefault() {
+    u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
+    as::Context::current()->done();
+    return (flags & BATTLESET_FLAG_OBJECT_FALL_TUB_UNDEFAULT) != 0;
 }
 
 static bool CheckObject(s32 index) {
@@ -249,6 +284,12 @@ static bool GetObjectFixDataNoSlide(s32 index) {
     return stage->m_Objects[index].m_FixData->m_NoSlide;
 }
 
+
+// Does nothing in this version.
+static void SetObjectAlpha(s32 index, f32 alpha) {
+    as::Context::current()->done();
+}
+
 static void ShowObject(s32 index) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     as::Context::current()->done();
@@ -276,6 +317,60 @@ static void SetFlagIronFrame(bool flag) {
     as::Context::current()->done();
 }
 
+
+static as::ContextHandle NozzleDirTurnCheck(s32 nozzle) {
+    // The nozzles turn only on stages that have them, and not in the audience area or the
+    // action-command master mode.
+    if (pouch::g_PouchData->batStageSet >= 1 &&
+        !(g_BattleWork->m_BattleFlags & (BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA | BATTLE_FLAG_AC_MASTER))) {
+        switch (nozzle) {
+        case 0:
+            StageNozzleTurn(0);
+            break;
+        case 1:
+            StageNozzleTurn(1);
+            break;
+        case 2:
+            StageNozzleTurn(0);
+            StageNozzleTurn(1);
+            break;
+        }
+    }
+    as::Context::current()->done();
+    return as::ContextHandle(g_BattleWork->m_StageWork->m_NozzleTurnEvent[2].get());
+}
+
+static bool IsNozzleDirTopCheck(s32 nozzle) {
+    BattleWork* wp = g_BattleWork;
+    bool top;
+    s32 dir;
+    switch (nozzle) {
+    case 0:
+        dir = wp->m_StageWork->m_NozzleDir[0];
+        break;
+    case 1:
+        dir = wp->m_StageWork->m_NozzleDir[1];
+        break;
+    case 2:
+        // Both nozzles.
+        dir = wp->m_StageWork->m_NozzleDir[1] | wp->m_StageWork->m_NozzleDir[0];
+        break;
+    default:
+        top = false;
+        goto done;
+    }
+    top = dir == 0;
+done:
+    as::Context::current()->done();
+    return top;
+}
+
+static as::ContextHandle ObjectFallCheck() {
+    as::ContextHandle handle = g_BattleWork->m_StageWork->objectFallCheck();
+    as::Context::current()->done();
+    return as::ContextHandle(handle.get());
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -289,12 +384,10 @@ __attribute__((visibility("hidden"))) as::string _nozzle_work_get_weapon_address
 __attribute__((visibility("hidden"))) void _nozzle_work_attack_set();
 __attribute__((visibility("hidden"))) void _nozzle_work_wait(bool);
 __attribute__((visibility("hidden"))) s32 GetNozzleNo();
-__attribute__((visibility("hidden"))) void ClearNozzleTurnEvent(s32);
 __attribute__((visibility("hidden"))) void _nozzle_turn_wait();
 __attribute__((visibility("hidden"))) void _fall_frame_wait();
 __attribute__((visibility("hidden"))) void _fall_frame_wait_unit_ready();
 __attribute__((visibility("hidden"))) as::string _fall_frame_get_weapon();
-__attribute__((visibility("hidden"))) void _fall_frame_clear();
 __attribute__((visibility("hidden"))) as::string _fog_work_get_weapon_address();
 __attribute__((visibility("hidden"))) void _fog_work_attack_set();
 __attribute__((visibility("hidden"))) void _fog_work_wait();
@@ -302,14 +395,12 @@ __attribute__((visibility("hidden"))) void _object_fall_wait();
 __attribute__((visibility("hidden"))) s32 _object_fall_lots_type();
 __attribute__((visibility("hidden"))) bool _object_fall_choice_targe(s32, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 _object_fall_check_easy(s32, s32, s32&);
-__attribute__((visibility("hidden"))) void _object_fall_count(s32);
 __attribute__((visibility("hidden"))) as::string _object_fall_get_weapon(s32);
 __attribute__((visibility("hidden"))) bool _object_fall_setup_weapon(const as::string&, s32, s32, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 _object_fall_precheck(const as::string&, s32, bool, bool, s32, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack(const as::string&, s32, s32, s32, bool, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack_statue(const as::string&, s32, bool, bool, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack_meteo(const as::string&, s32, bool, s32);
-__attribute__((visibility("hidden"))) bool _object_fall_tub_undefault();
 __attribute__((visibility("hidden"))) void DispellFog();
 __attribute__((visibility("hidden"))) void DispellFogFromBomb(const math::Vec3&);
 __attribute__((visibility("hidden"))) void DispellFogFromBomb(f32, f32, f32);
@@ -337,7 +428,6 @@ __attribute__((visibility("hidden"))) as::string GetObjectAnimeName(s32, s32);
 __attribute__((visibility("hidden"))) void ChangeObjectLightAnime(s32, const as::string&);
 __attribute__((visibility("hidden"))) void WaitObjectLoopedLightAnime(s32);
 __attribute__((visibility("hidden"))) void WaitReadyObject(s32);
-__attribute__((visibility("hidden"))) void SetObjectAlpha(s32, f32);
 __attribute__((visibility("hidden"))) void SetBakeFade(s32, const as::string&, f32);
 __attribute__((visibility("hidden"))) void CreateLocatorObject(s32, const as::string&);
 __attribute__((visibility("hidden"))) void EnableDistortionFilter();
@@ -346,9 +436,6 @@ __attribute__((visibility("hidden"))) void GetPositionIronFrame(f32&, f32&, f32&
 __attribute__((visibility("hidden"))) void SetPositionIronFrame(f32, f32, f32);
 __attribute__((visibility("hidden"))) void GetPositionIronFrameWire(f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void SetPositionIronFrameWire(f32, f32, f32);
-__attribute__((visibility("hidden"))) as::ContextHandle NozzleDirTurnCheck(s32);
-__attribute__((visibility("hidden"))) bool IsNozzleDirTopCheck(s32);
-__attribute__((visibility("hidden"))) as::ContextHandle ObjectFallCheck();
 __attribute__((visibility("hidden"))) void SetObjectDrawTranslucent(s32);
 __attribute__((visibility("hidden"))) void SetObjectModelFadeModeToOriginalOpacity(s32);
 __attribute__((visibility("hidden"))) wld::btl::mobj::MobjHandle GetObjectMobj(s32);

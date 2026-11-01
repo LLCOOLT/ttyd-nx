@@ -21,7 +21,8 @@ class BattleCamera {
 public:
     // CAMERA_FLAG_*
     u32 m_Flags;
-    u8 pad_4[0x8 - 0x4];
+    // Cleared when the mode is set.
+    s32 m_ModeStep;
     // Requests with a lower priority are ignored.
     s32 m_PriLimit;
     s32 m_Mode;
@@ -49,11 +50,15 @@ public:
     f32 m_ShakeW1;
     f32 m_ShakeH0;
     f32 m_ShakeH1;
-    u8 pad_188[0x195 - 0x188];
+    u8 pad_188[0x194 - 0x188];
+    // Set when the mode is set: the camera jumps to the new mode's position.
+    bool m_ModeReset;
     bool m_Limit;
     u8 pad_196[0x1a8 - 0x196];
     f32 m_ViewR;
-    u8 pad_1ac[0x1b8 - 0x1ac];
+    u8 pad_1ac[0x1b0 - 0x1ac];
+    s32 m_ModeCount;
+    u8 pad_1b4[0x1b8 - 0x1b4];
 };
 
 }  // namespace btl

@@ -1,0 +1,115 @@
+// The script namespace `muj_00`.
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "math/vector.h"
+#include "script/game.h"
+
+// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
+// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
+// their addresses with adrp/add as from the file that defines them.
+#define HIDDEN __attribute__((visibility("hidden")))
+
+namespace muj_00_native {
+HIDDEN void nannpc_mode_setup();
+HIDDEN void muj_00_suifu_random_sub();
+HIDDEN void muj_00_suifu_random_loop();
+HIDDEN void suifu_kyorokyoro_start();
+HIDDEN void suifu_kyorokyoro_end();
+HIDDEN void suifu_set_anime();
+HIDDEN void suifu_set_anime_lag();
+HIDDEN void nannpc_change_anime_dai3_fall();
+HIDDEN void nannpc_change_anime_suifu_glad();
+HIDDEN void nannpc_main_func();
+HIDDEN void nannpc_adjus_elmost_init();
+HIDDEN void tobikakaru_init();
+HIDDEN void tobikakaru_end();
+HIDDEN void tobikakaru_avoid_camera_on();
+}  // namespace muj_00_native
+
+using namespace muj_00_native;
+
+namespace muj_00 {
+
+// The state of the crowd of NPCs on the ship deck. Hidden: the crowd's update, not decompiled yet,
+// is in this file in main.
+extern __attribute__((visibility("hidden"))) s32 g_ActionMode;     // 0x710260b480
+extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0x710260b908: 0 afford, 1 fighting, 2 loser
+// The motion sequences that replace the minions' and the sailors' own (null: their default).
+extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride;   // 0x710260b8a8
+extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride;  // 0x710260b848
+extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;   // 0x710260b44c
+
+}  // namespace muj_00
+
+static void nannpc_set_action_mode(s32 action_mode) { muj_00::g_ActionMode = action_mode; }
+
+static s32 nannpc_get_action_mode() { return muj_00::g_ActionMode; }
+
+static void nannpc_set_dai3_anime_afford() { muj_00::g_Dai3Anime = 0; }
+
+static void nannpc_set_dai3_anime_fighting() { muj_00::g_Dai3Anime = 1; }
+
+static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
+
+static void nannpc_change_anime_dai3_default(s32 phase) {
+    if (phase == 1) {
+        muj_00::g_Dai3AnimeOverride = nullptr;
+    }
+    as::Context::current()->done();
+}
+
+static void nannpc_change_anime_suifu_default(s32 phase) {
+    if (phase == 1) {
+        muj_00::g_SuifuAnimeOverride = nullptr;
+    }
+    as::Context::current()->done();
+}
+
+static void tobikakaru_avoid_camera_off() { muj_00::g_AvoidCamera = false; }
+
+const s32 NanNpcActionMode_Default = 0;  // 0x7100d4fd94
+const s32 NanNpcActionMode_LookShip = 1;  // 0x7100d4fd98
+const s32 NanNpcActionMode_Attack = 2;  // 0x7100d4fd9c
+const s32 NanNpcActionMode_Event = 3;  // 0x7100d4fda0
+const s32 NanNpcActionMode_num = 4;  // 0x7100d4fda4
+const s32 NanNpcPhase_None = 0;  // 0x7100d4fda8
+const s32 NanNpcPhase_Ground = 1;  // 0x7100d4fdac
+const s32 NanNpcPhase_Floating = 2;  // 0x7100d4fdb0
+const s32 NanNpcPhase_Sail = 3;  // 0x7100d4fdb4
+const s32 NanNpcPhase_num = 4;  // 0x7100d4fdb8
+
+// The script API of namespace `muj_00`.
+static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
+static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
+static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
+static as::RegisterGlobalProperty s_NanNpcActionMode_Event("muj_00", "const as_s32 NanNpcActionMode_Event", &NanNpcActionMode_Event);
+static as::RegisterGlobalProperty s_NanNpcActionMode_num("muj_00", "const as_s32 NanNpcActionMode_num", &NanNpcActionMode_num);
+static as::RegisterGlobalProperty s_NanNpcPhase_None("muj_00", "const as_s32 NanNpcPhase_None", &NanNpcPhase_None);
+static as::RegisterGlobalProperty s_NanNpcPhase_Ground("muj_00", "const as_s32 NanNpcPhase_Ground", &NanNpcPhase_Ground);
+static as::RegisterGlobalProperty s_NanNpcPhase_Floating("muj_00", "const as_s32 NanNpcPhase_Floating", &NanNpcPhase_Floating);
+static as::RegisterGlobalProperty s_NanNpcPhase_Sail("muj_00", "const as_s32 NanNpcPhase_Sail", &NanNpcPhase_Sail);
+static as::RegisterGlobalProperty s_NanNpcPhase_num("muj_00", "const as_s32 NanNpcPhase_num", &NanNpcPhase_num);
+static as::RegisterGlobalFunction s_nannpc_mode_setup("muj_00", asFUNCTION(nannpc_mode_setup), "void nannpc_mode_setup()");
+static as::RegisterGlobalFunction s_muj_00_suifu_random_sub("muj_00", asFUNCTION(muj_00_suifu_random_sub), "void muj_00_suifu_random_sub()");
+static as::RegisterGlobalFunction s_muj_00_suifu_random_loop("muj_00", asFUNCTION(muj_00_suifu_random_loop), "void muj_00_suifu_random_loop()");
+static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(suifu_kyorokyoro_start), "void suifu_kyorokyoro_start(int nAnime)");
+static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
+static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
+static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
+static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
+static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_fighting("muj_00", asFUNCTION(nannpc_set_dai3_anime_fighting), "void nannpc_set_dai3_anime_fighting()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_loser("muj_00", asFUNCTION(nannpc_set_dai3_anime_loser), "void nannpc_set_dai3_anime_loser()");
+static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_fall("muj_00", asFUNCTION(nannpc_change_anime_dai3_fall), "void nannpc_change_anime_dai3_fall(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_default("muj_00", asFUNCTION(nannpc_change_anime_dai3_default), "void nannpc_change_anime_dai3_default(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_glad("muj_00", asFUNCTION(nannpc_change_anime_suifu_glad), "void nannpc_change_anime_suifu_glad(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_default("muj_00", asFUNCTION(nannpc_change_anime_suifu_default), "void nannpc_change_anime_suifu_default(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_main_func("muj_00", asFUNCTION(nannpc_main_func), "void nannpc_main_func(array<f32>& nannpc_array, s32 nannpc_array_len)");
+static as::RegisterGlobalFunction s_nannpc_adjus_elmost_init("muj_00", asFUNCTION(nannpc_adjus_elmost_init), "void nannpc_adjus_elmost_init(f32 adjustRate)");
+static as::RegisterGlobalFunction s_tobikakaru_init("muj_00", asFUNCTION(tobikakaru_init), "void tobikakaru_init(array<f32>& nannpc_array2, s32 nannpc_array_len)");
+static as::RegisterGlobalFunction s_tobikakaru_end("muj_00", asFUNCTION(tobikakaru_end), "void tobikakaru_end()");
+static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_on("muj_00", asFUNCTION(tobikakaru_avoid_camera_on), "void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius)");
+static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_off("muj_00", asFUNCTION(tobikakaru_avoid_camera_off), "void tobikakaru_avoid_camera_off()");

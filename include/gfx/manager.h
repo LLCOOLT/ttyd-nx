@@ -17,6 +17,7 @@ namespace gfx {
 
 class CommandBuffer;
 class DelayDelete;
+struct GpuMemory;
 
 // The textures the game's resource archives provide (the manager keeps one at 0x5a78). Not
 // mapped yet; the name is invented.
@@ -24,6 +25,22 @@ class TextureLibrary {
 public:
     // The descriptor slot of texture `name` in group `group`, invalid if none (0x710024bf2c).
     nn::gfx::DescriptorSlot findTexture(s32 group, const char* name);
+};
+
+// What draws the render objects (the manager keeps one at 0x5a88; 0x710034d214 passes an event to
+// every object). Only the settings the render objects' parameters write are mapped; the name is
+// invented.
+class Renderer {
+public:
+    void setUsesNormalOffset(bool uses) { m_UsesNormalOffset = uses; }
+    void setAppliedType(s32 type) { m_AppliedType = type; }
+    void setSilhouetteType(s32 type) { m_SilhouetteType = type; }
+
+    u8 pad_0[0x380];
+    // The shadow receiver's "normalOffset", "appliedType" and "silhouetteType".
+    bool m_UsesNormalOffset;   // 0x380
+    s32 m_AppliedType;         // 0x384
+    s32 m_SilhouetteType;      // 0x388
 };
 
 class Manager {
@@ -79,12 +96,16 @@ public:
     nn::gfx::DescriptorSlot registerSampler(const nn::gfx::Sampler* sampler);
 
     nn::gfx::Device m_Device;  // 0x0000
-    u8 pad_3040[0x3088 - 0x3040];
+    // The GPU memory the render objects' constant buffers are carved from.
+    GpuMemory* m_BufferMemory;  // 0x3018
+    u8 pad_3020[0x3088 - 0x3020];
     s32 m_Width;   // 0x3088: of the screen the render objects draw to
     s32 m_Height;  // 0x308c
     u8 pad_3090[0x5a78 - 0x3090];
     TextureLibrary* m_TextureLibrary;  // 0x5a78
-    u8 pad_5a80[0x7408 - 0x5a80];
+    u8 pad_5a80[0x5a88 - 0x5a80];
+    Renderer* m_Renderer;              // 0x5a88
+    u8 pad_5a90[0x7408 - 0x5a90];
     std::vector<CommandBuffer*> m_CommandBuffers;  // 0x7408: every command buffer created
     // The delayed work and the count of works queued.
     struct DelayQueue {

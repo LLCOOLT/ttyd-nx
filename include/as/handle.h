@@ -52,6 +52,11 @@ public:
         }
     }
 
+    // Copies the slot and serial; the cached pointer is looked up again. Defined out of line
+    // (src/as/handle/handle.cpp): callers inline it only at link time, after their own
+    // optimisation, so they reload the handle after every call.
+    Handle& operator=(const Handle& handle);
+
     void reset() {
         m_Serial = 0;
         m_Index = HandlePtr::INVALID_INDEX;

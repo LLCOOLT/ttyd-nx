@@ -35,6 +35,25 @@ static void GuardFlagOff(s32 flag) {
     as::Context::current()->done();
 }
 
+static void HelpDispOn() {
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_SHOWN;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+
+static void HelpDispOff() {
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+        g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+        g_ACHelpDisp.m_Closing = true;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
 static void Start2() {
     g_BattleWork->m_AC->m_Timer = 100;
     as::Context::current()->done();
@@ -185,8 +204,6 @@ __attribute__((visibility("hidden"))) f32 GetGuardSuccessFrame();
 __attribute__((visibility("hidden"))) f32 GetCounterSuccessFrame();
 __attribute__((visibility("hidden"))) void HelpSet(const as::string&);
 __attribute__((visibility("hidden"))) void HelpClear();
-__attribute__((visibility("hidden"))) void HelpDispOn();
-__attribute__((visibility("hidden"))) void HelpDispOff();
 __attribute__((visibility("hidden"))) void Setup(s32, s32, s32, f32, const as::string&);
 __attribute__((visibility("hidden"))) void Start(bool);
 __attribute__((visibility("hidden"))) void Stop();

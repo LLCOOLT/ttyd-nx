@@ -7,6 +7,11 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/weapon/constants.h"
 
+static s32 GetWeaponPower(const as::string& weapon) {
+    as::Context::current()->done();
+    return 0;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -21,7 +26,6 @@ __attribute__((visibility("hidden"))) bool CheckWeaponJumpAttack(const as::strin
 __attribute__((visibility("hidden"))) bool CheckWeaponHammerAttack(const as::string&);
 __attribute__((visibility("hidden"))) bool CheckWeaponCost(s32, const as::string&);
 __attribute__((visibility("hidden"))) void PayWeaponCost(s32, const as::string&);
-__attribute__((visibility("hidden"))) s32 GetWeaponPower(const as::string&);
 __attribute__((visibility("hidden"))) s32 GetWeaponRawPower(const as::string&, s32);
 __attribute__((visibility("hidden"))) s32 GetWeaponActionLv(const as::string&);
 __attribute__((visibility("hidden"))) void GetACParam(const as::string&, s32, s32, s32&);

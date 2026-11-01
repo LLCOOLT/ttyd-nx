@@ -9,6 +9,7 @@
 
 #include <string>
 
+#include "fs/file.h"
 #include "sys/proc/proc.h"
 #include "types.h"
 
@@ -35,11 +36,41 @@ struct FadeParam {
 // The fade::Manager: the fade running on each channel.
 class Manager {
 public:
-    Fade* m_Fades[1];  // indexed by channel
+    // The channels (the script's fade::CH_Field ... CH_Event).
+    static const u32 CHANNEL_COUNT = 6;
+
+    // True when channel `ch` runs no fade, or one that ended and is not waiting.
+    bool isBright(u32 ch) const;
+    // isBright for every channel (0x710022fecc; the script's isBright()).
+    bool isBright() const;
+    // Ends the fade of channel `ch` and its sub-process at once (0x710022f75c).
+    void clear(u32 ch);
+    // Queues the fade `name` of `msec` to run next on channel `ch`; the field channel's is also
+    // kept in the pouch (0x710022f564; the script's NextRun).
+    void setNextRun(s32 ch, const char* name, s32 msec);
+
+    Fade* m_Fades[CHANNEL_COUNT];  // 0x00
+    u8 pad_30[0x50 - 0x30];
+    bool m_HasNextRun;          // 0x50
+    s32 m_NextRunChannel;       // 0x54
+    std::string m_NextRunName;  // 0x58
+    s32 m_NextRunMsec;          // 0x70
 };
 
 // The manager in use (0x7102525060).
 extern Manager* g_Manager;
+
+// The "now loading" process: shows the loading-screen model (contents:/ui/cmn/Info_Load.bfres)
+// while a channel waits (created by 0x710022f7e0).
+class NowLoading : public sys::proc::Proc {
+public:
+    ~NowLoading() override;   // 0x710022fb88
+    bool exec() override;     // 0x710022fc7c
+
+    FadeObj* m_Obj;           // 0x58: the model shown
+    fs::File* m_File;         // 0x60: its resource file
+    u8 pad_68[0x70 - 0x68];
+};
 
 class FadeSub : public sys::proc::Proc {
 public:
@@ -57,6 +88,7 @@ public:
 
 class FadeSubColor : public FadeSub {
 public:
+    ~FadeSubColor() override;               // 0x7100230618
     bool exec() override;                   // 0x71002306e4
     bool isEnd() override;                  // 0x71002308b0
     void* getParam() override;              // 0x71002308b8
@@ -113,6 +145,7 @@ public:
 
 class Fade : public sys::proc::Proc {
 public:
+    ~Fade() override;                       // 0x7100230590
     virtual bool isEnd() = 0;
     virtual FadeSub* getSub() = 0;
     virtual f32 getTime() = 0;
@@ -127,6 +160,7 @@ public:
 
 class FadeStandard : public Fade {
 public:
+    ~FadeStandard() override;               // 0x71002300d8
     bool exec() override;                   // 0x710023025c
     bool isEnd() override;                  // 0x71002302c0
     FadeSub* getSub() override;             // 0x71002303b0
@@ -138,5 +172,10 @@ public:
     FadeSub* m_Sub;          // 0x78
     std::string m_SubName;   // 0x80
 };
+
+inline bool Manager::isBright(u32 ch) const {
+    Fade* fade = m_Fades[ch];
+    return fade == nullptr || (fade->m_IsWaiting == 0 && fade->isEnd());
+}
 
 }  // namespace fade

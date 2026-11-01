@@ -7,6 +7,38 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/sac/constants.h"
 
+using namespace wld::btl;
+
+// Does nothing in this version.
+static void sac_wao() {
+    as::Context::current()->done();
+}
+
+
+static void sac_ac_help_on() {
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_SHOWN;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+
+static void sac_ac_help_off() {
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+        g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+        g_ACHelpDisp.m_Closing = true;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void bakuGameBombEntry() {
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -18,9 +50,6 @@ __attribute__((visibility("hidden"))) void sac_bomzou_hide();
 __attribute__((visibility("hidden"))) void sac_bomzou_show();
 __attribute__((visibility("hidden"))) void sac_tankobu_hide();
 __attribute__((visibility("hidden"))) void sac_tankobu_show();
-__attribute__((visibility("hidden"))) void sac_wao();
-__attribute__((visibility("hidden"))) void sac_ac_help_on();
-__attribute__((visibility("hidden"))) void sac_ac_help_off();
 __attribute__((visibility("hidden"))) void sac_cheer(s32);
 __attribute__((visibility("hidden"))) void sac_cheer_end();
 __attribute__((visibility("hidden"))) void sac_handbeat();
@@ -36,7 +65,6 @@ __attribute__((visibility("hidden"))) void recover_cmd_disable_genki();
 __attribute__((visibility("hidden"))) void init_bakugame();
 __attribute__((visibility("hidden"))) void main_star();
 __attribute__((visibility("hidden"))) void star_stone_appear();
-__attribute__((visibility("hidden"))) void bakuGameBombEntry();
 __attribute__((visibility("hidden"))) void bakuGameMain(s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) void end_bakugame();
 __attribute__((visibility("hidden"))) void bakuGameHeihoReturn();

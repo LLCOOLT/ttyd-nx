@@ -1,0 +1,93 @@
+#pragma once
+
+// The effect data tables: each effect's entry (eft::data::s_data in the effect data file, found by
+// symbol name with s_dataCount, s_category and s_categoryCount) and the table object the manager
+// reads them through. The symbol names are from the data file; the struct and member names are
+// invented (NAME_PROVENANCE.md).
+
+#include <string.h>
+
+#include <string>
+#include <unordered_map>
+
+#include "types.h"
+
+namespace fs {
+class ElfFile;
+}
+
+namespace eft {
+
+// One effect's entry in eft::data::s_data, sorted by name (0x98 bytes).
+struct EffectData {
+    // The kinds of draw object an effect is drawn with (m_DrawType).
+    enum DrawType : u8 {
+        DRAW_TYPE_0,
+        DRAW_TYPE_1,
+        DRAW_TYPE_2,
+    };
+
+    const char* m_Name;  // 0x00: the label the effect is entered by
+    u8 pad_08[0x48 - 0x8];
+    // Whether the effect needs resource file `index`.
+    bool needsResource(u32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
+
+    u64 m_Resources[2];  // 0x48: the resource files it needs, one bit per index
+    u8 pad_58[0x68 - 0x58];
+    u8 : 5;
+    u8 m_BindFlags : 3;  // 0x68: how an effect entered on a model follows its bone
+    DrawType m_DrawType;  // 0x69
+    u8 pad_6a[0x6c - 0x6a];
+    f32 m_Scale;  // 0x6c: 1 in the default entry
+    u8 pad_70[0x98 - 0x70];
+};
+
+// The entry used for a label the table does not have (0x7100eee9c8).
+extern EffectData g_DefaultEffectData;
+
+// The tables of the loaded effect data file (the object at eft::Manager + 0x78).
+class DataTable {
+public:
+    // Reads the tables from the data file once it is ready; true when it did (0x7100928da0).
+    bool load();
+
+    // The entry called `name`, or `notFound` (a binary search: the table is sorted by name).
+    const EffectData* search(const char* name, const EffectData* notFound) const;
+    // The entry called `name`, or null.
+    const EffectData* find(const char* name) const { return search(name, nullptr); }
+    // The entry called `name`, or g_DefaultEffectData.
+    const EffectData* get(const char* name) const { return search(name, &g_DefaultEffectData); }
+
+    fs::ElfFile* m_File;        // 0x00: the effect data file
+    const EffectData* m_Data;   // 0x08: eft::data::s_data
+    u32 m_DataCount;            // 0x10: eft::data::s_dataCount
+    u8 pad_14[0x18 - 0x14];
+    const void* m_Categories;   // 0x18: eft::data::s_category
+    u32 m_CategoryCount;        // 0x20: eft::data::s_categoryCount
+    // Entries already looked up by name; emptied when the tables are read again.
+    std::unordered_map<std::string, const EffectData*> m_Cache;  // 0x28
+};
+
+inline const EffectData* DataTable::search(const char* name, const EffectData* notFound) const {
+    if (m_Data != nullptr && name != nullptr && name[0] != '\0') {
+        u32 hi = m_DataCount;
+        u32 lo = 0;
+        if (hi != 0) {
+            for (;;) {
+                u32 mid = (lo + hi) >> 1;
+                s32 cmp = strcmp(m_Data[mid].m_Name, name);
+                if (cmp == 0) {
+                    return &m_Data[mid];
+                }
+                hi = cmp < 0 ? hi : mid;
+                lo = cmp < 0 ? mid + 1 : lo;
+                if (lo == hi) {
+                    break;
+                }
+            }
+        }
+    }
+    return notFound;
+}
+
+}  // namespace eft

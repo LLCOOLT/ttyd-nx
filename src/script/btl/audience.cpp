@@ -8,6 +8,199 @@
 #include "wld/btl/audience/constants.h"
 
 using namespace wld::btl;
+using namespace wld::btl::audience;
+
+// Shares of the base audience count, one unit in the last place below 5%, 10% and 20% as the
+// game stores them.
+// The as::Context flag bit that follows a member's BATTLE_AUDIENCE_FLAG_EVTCTRL.
+static const u16 CONTEXT_FLAG_EVTCTRL = 4;
+
+static const f32 AUDIENCE_RATE_5 = 0.049999997f;
+static const f32 AUDIENCE_RATE_10 = 0.099999994f;
+static const f32 AUDIENCE_RATE_20 = 0.19999999f;
+
+static void GetAttackAudienceInfo(s32& no, f32& x, f32& y, f32& z) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    s32 attackNo = audience->m_AttackAudienceNo;
+    f32 ax = audience->m_AttackAudienceX;
+    f32 ay = audience->m_AttackAudienceY;
+    f32 az = audience->m_AttackAudienceZ;
+    no = attackNo;
+    x = ax;
+    y = ay;
+    z = az;
+    as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void AcrobatNoTry() {
+    as::Context::current()->done();
+}
+
+
+// Does nothing in this version.
+static void RecoveryAP() {
+    as::Context::current()->done();
+}
+
+
+
+static void FallObjectAudience(s32 no, s32 type) {
+    g_BattleWork->m_Audience->fallObject(no, type);
+    as::Context::current()->done();
+}
+
+static void FallObjectStage() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->addTargetNum(audience->m_BaseNum * AUDIENCE_RATE_5, 0.0f);
+    as::Context::current()->done();
+}
+
+static void SoundEnter() {
+    g_BattleWork->m_Audience->soundEnter();
+    as::Context::current()->done();
+}
+
+
+static void SoundCheer(s32 play_frame, s32 fade_frame) {
+    g_BattleWork->m_Audience->soundCheer();
+    as::Context::current()->done();
+}
+
+
+static void SoundCheer() {
+    g_BattleWork->m_Audience->soundCheer();
+    as::Context::current()->done();
+}
+
+
+static void SoundBooing() {
+    g_BattleWork->m_Audience->soundBooing();
+    as::Context::current()->done();
+}
+
+
+static void SoundEscape() {
+    g_BattleWork->m_Audience->soundEscape();
+    as::Context::current()->done();
+}
+
+
+static void SoundSurprise() {
+    g_BattleWork->m_Audience->soundSurprise();
+    as::Context::current()->done();
+}
+
+
+static void SoundBingoOut(s32 num) {
+    g_BattleWork->m_Audience->soundBingoOut(num, 0);
+    as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void SoundSleep(s32 no) {
+    as::Context::current()->done();
+}
+
+
+// Does nothing in this version.
+static void SoundZZZ(s32 no) {
+    as::Context::current()->done();
+}
+
+
+
+
+static void SoundFever() {
+    g_BattleWork->m_Audience->soundFever(0);
+    as::Context::current()->done();
+}
+
+static void SoundCheers() {
+    g_BattleWork->m_Audience->soundCheer();
+    as::Context::current()->done();
+}
+
+
+static void SoundGreatCheers() {
+    g_BattleWork->m_Audience->soundGreatCheers();
+    as::Context::current()->done();
+}
+
+
+static void SoundGreatCheersEx() {
+    g_BattleWork->m_Audience->soundGreatCheersEx();
+    as::Context::current()->done();
+}
+
+
+static void SoundSpecial(s32 play_frame, s32 fade_frame) {
+    g_BattleWork->m_Audience->soundSpecial();
+    as::Context::current()->done();
+}
+
+
+static void SoundSpecial() {
+    g_BattleWork->m_Audience->soundSpecial();
+    as::Context::current()->done();
+}
+
+
+static void SoundCrisis() {
+    g_BattleWork->m_Audience->soundCrisis();
+    as::Context::current()->done();
+}
+
+
+static void SoundNoizeStopFade(f32 fade) {
+    g_BattleWork->m_Audience->soundNoizeStop(fade);
+    as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void CaseEscape() {
+    as::Context::current()->done();
+}
+
+
+static void CaseEscapeGood() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->addTargetNum(audience->m_BaseNum * -AUDIENCE_RATE_10, 0.0f);
+    audience->soundEscape();
+    as::Context::current()->done();
+}
+
+
+static void CaseEscapeBad() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->addTargetNum(audience->m_BaseNum * -AUDIENCE_RATE_20, 0.0f);
+    as::Context::current()->done();
+}
+
+
+static void CaseHaikeiSet() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->addTargetNum(audience->m_BaseNum * AUDIENCE_RATE_5, 0.0f);
+    as::Context::current()->done();
+}
+
+
+static s32 _get_present_target_id() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_PresentTargetId;
+}
+
+
+static void Delete(s32 no) {
+    g_BattleWork->m_Audience->removeMember(no);
+    as::Context::current()->done();
+}
+
+
+static void Remove(s32 no) {
+    g_BattleWork->m_Audience->removeMember(no);
+    as::Context::current()->done();
+}
 
 static bool CheckFlag(s32 no, s32 flag) {
     u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
@@ -15,23 +208,57 @@ static bool CheckFlag(s32 no, s32 flag) {
     return (flags & flag) != 0;
 }
 
-static void OnFlagAll(s32 flag) {
+
+static void OnFlag(s32 no, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        u32& flags = audience->m_Members[i].m_Flags;
-        if (flags & 1) {
-            flags |= flag;
+    audience->m_Members[no].m_Flags |= flag;
+    if (flag & BATTLE_AUDIENCE_FLAG_EVTCTRL) {
+        as::Context* context = audience->m_Members[no].m_Event.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            context->m_Flags |= CONTEXT_FLAG_EVTCTRL;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void OffFlag(s32 no, s32 flag) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->m_Members[no].m_Flags &= ~flag;
+    if (flag & BATTLE_AUDIENCE_FLAG_EVTCTRL) {
+        as::Context* context = audience->m_Members[no].m_Event.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            context->m_Flags &= ~CONTEXT_FLAG_EVTCTRL;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetFlag(s32 no, s32 flag) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    if (flag != 0) {
+        audience->m_Members[no].m_Flags = flag;
+    } else {
+        audience->removeMember(no);
+    }
+    as::Context::current()->done();
+}
+
+static void OnFlagAll(s32 flag) {
+    AudienceMember* member = g_BattleWork->m_Audience->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if (member->m_Flags & BATTLE_AUDIENCE_FLAG_ENABLE) {
+            member->m_Flags |= flag;
         }
     }
     as::Context::current()->done();
 }
 
 static void OffFlagAll(s32 flag) {
-    AudienceWork* audience = g_BattleWork->m_Audience;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        u32& flags = audience->m_Members[i].m_Flags;
-        if (flags & 1) {
-            flags &= ~flag;
+    AudienceMember* member = g_BattleWork->m_Audience->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if (member->m_Flags & BATTLE_AUDIENCE_FLAG_ENABLE) {
+            member->m_Flags &= ~flag;
         }
     }
     as::Context::current()->done();
@@ -402,6 +629,70 @@ static void DisableSoundSignal(s32 no) {
     as::Context::current()->done();
 }
 
+
+static void Joy() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->joy(100, 0, 0, 0);
+    audience->soundCheer();
+    as::Context::current()->done();
+}
+
+
+static void JoySacLecture() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->joy(70, 30, 0, 2);
+    audience->soundCheer();
+    as::Context::current()->done();
+}
+
+static void AddNum(s32 num) {
+    g_BattleWork->m_Audience->addNum(num);
+    as::Context::current()->done();
+}
+
+
+static void SubNum(s32 num) {
+    g_BattleWork->m_Audience->addNum(-num);
+    as::Context::current()->done();
+}
+
+static void AddTargetNum(f32 num, f32 ex_num) {
+    g_BattleWork->m_Audience->addTargetNum(num, ex_num);
+    as::Context::current()->done();
+}
+
+
+static void JoyEnding() {
+    g_BattleWork->m_Audience->joyEnding(3);
+    as::Context::current()->done();
+}
+
+
+
+static void DetectTargetPlayer(s32 no) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->findTargetPlayer(0);
+    g_BattleWork->m_Audience->m_Members[no].m_Target = target;
+    as::Context::current()->done();
+}
+
+
+static void DetectTargetEnemy(s32 no) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->findTargetEnemy();
+    g_BattleWork->m_Audience->m_Members[no].m_Target = target;
+    as::Context::current()->done();
+}
+
+
+static s32 DetectPakkunEatTarget(s32 no) {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->detectPakkunEatTarget(no);
+}
+
+static void ChangeStatus(s32 no, s32 status) {
+    g_BattleWork->m_Audience->changeStatus(no, status);
+    as::Context::current()->done();
+}
+
 static s32 GetStatus(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
@@ -487,6 +778,12 @@ static s32 GetAudienceMax() {
     return g_BattleWork->m_Audience->m_Max;
 }
 
+
+static s32 GetBattleAudienceBaseNum() {
+    as::Context::current()->done();
+    return AUDIENCE_MAX;
+}
+
 static void SetWorkFrame(s32 no, f32 frame) {
     g_BattleWork->m_Audience->m_Members[no].m_WorkFrame = frame;
     as::Context::current()->done();
@@ -510,6 +807,24 @@ static f32 GetWorkCount(s32 no) {
 static bool IsLevelUpFever() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_LevelUpFever;
+}
+
+
+// A member that is there and not hidden or crossed out.
+static bool IsExist(s32 no) {
+    as::Context::current()->done();
+    u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
+    return (flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+           BATTLE_AUDIENCE_FLAG_ENABLE;
+}
+
+
+// The same, and not under event control.
+static bool GetSysCtrl(s32 no) {
+    as::Context::current()->done();
+    u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
+    return (flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU | BATTLE_AUDIENCE_FLAG_EVTCTRL |
+                     BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
 static s32 GetItemOnIndex(s32 no) {
@@ -539,6 +854,58 @@ static void DisableOutOfScreenCtrl(s32 no) {
     as::Context::current()->done();
 }
 
+
+static void ResetItemFlag(s32 index) {
+    g_BattleWork->m_Audience->m_Items[index].m_Flags = 0;
+    as::Context::current()->done();
+}
+
+
+static bool CheckItemFlag(s32 index, s32 flag) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return (audience->m_Items[index].m_Flags & flag) != 0;
+}
+
+
+static void OnItemFlag(s32 index, s32 flag) {
+    g_BattleWork->m_Audience->m_Items[index].m_Flags |= flag;
+    as::Context::current()->done();
+}
+
+
+static void OffItemFlag(s32 index, s32 flag) {
+    g_BattleWork->m_Audience->m_Items[index].m_Flags &= ~flag;
+    as::Context::current()->done();
+}
+
+
+static f32 GetItemCount(s32 index) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Items[index].m_Count;
+}
+
+
+static void SetItemCount(s32 index, f32 count) {
+    g_BattleWork->m_Audience->m_Items[index].m_Count = count;
+    as::Context::current()->done();
+}
+
+
+static as::string GetItemNo(s32 index) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Items[index].m_ItemNo;
+}
+
+
+static s32 GetItemSeq(s32 index) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Items[index].m_Seq;
+}
+
 static void SetMoveSpeed(s32 no, f32 spd) {
     g_BattleWork->m_Audience->m_Members[no].m_MoveSpeed = spd;
     as::Context::current()->done();
@@ -558,63 +925,31 @@ static void SetFallAccel(s32 no, f32 spd) {
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) bool ItemOn(s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) void GetAttackAudienceInfo(s32&, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void AttackAudience(s32, s32);
 __attribute__((visibility("hidden"))) void DeclareACResult(const as::string&, s32);
 __attribute__((visibility("hidden"))) void DeclareAcrobatSuccess(const as::string&);
 __attribute__((visibility("hidden"))) void DeclareAcrobatSuccessOffset(const as::string&, f32, f32, f32);
 __attribute__((visibility("hidden"))) void DeclareAcrobatMiss(const as::string&);
-__attribute__((visibility("hidden"))) void AcrobatNoTry();
-__attribute__((visibility("hidden"))) void RecoveryAP();
 __attribute__((visibility("hidden"))) void Appeal(s32);
-__attribute__((visibility("hidden"))) void FallObjectAudience(s32, s32);
-__attribute__((visibility("hidden"))) void FallObjectStage();
 __attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32, f32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&, f32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlayAddAttr(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SoundEnter();
 __attribute__((visibility("hidden"))) void SoundEnterStop();
-__attribute__((visibility("hidden"))) void SoundCheer(s32, s32);
-__attribute__((visibility("hidden"))) void SoundCheer();
-__attribute__((visibility("hidden"))) void SoundBooing();
-__attribute__((visibility("hidden"))) void SoundEscape();
-__attribute__((visibility("hidden"))) void SoundSurprise();
-__attribute__((visibility("hidden"))) void SoundBingoOut(s32);
-__attribute__((visibility("hidden"))) void SoundSleep(s32);
-__attribute__((visibility("hidden"))) void SoundZZZ(s32);
 __attribute__((visibility("hidden"))) void SoundBingoStop();
-__attribute__((visibility("hidden"))) void SoundFever();
 __attribute__((visibility("hidden"))) void SoundFeverStop();
 __attribute__((visibility("hidden"))) void SoundFeverSilent(f32, f32);
-__attribute__((visibility("hidden"))) void SoundCheers();
-__attribute__((visibility("hidden"))) void SoundGreatCheers();
-__attribute__((visibility("hidden"))) void SoundGreatCheersEx();
-__attribute__((visibility("hidden"))) void SoundSpecial(s32, s32);
-__attribute__((visibility("hidden"))) void SoundSpecial();
-__attribute__((visibility("hidden"))) void SoundCrisis();
-__attribute__((visibility("hidden"))) void SoundNoizeStopFade(f32);
-__attribute__((visibility("hidden"))) void CaseEscape();
-__attribute__((visibility("hidden"))) void CaseEscapeGood();
-__attribute__((visibility("hidden"))) void CaseEscapeBad();
-__attribute__((visibility("hidden"))) void CaseHaikeiSet();
 __attribute__((visibility("hidden"))) s32 CheckItemType();
 __attribute__((visibility("hidden"))) as::string _delete_present_item();
 __attribute__((visibility("hidden"))) void _damage(const as::string&);
-__attribute__((visibility("hidden"))) s32 _get_present_target_id();
 __attribute__((visibility("hidden"))) as::string _get_present_item();
 __attribute__((visibility("hidden"))) void _get_item_announce();
 __attribute__((visibility("hidden"))) void _wait_other_announce();
 __attribute__((visibility("hidden"))) void Entry(s32, s32);
 __attribute__((visibility("hidden"))) void EntryAndWait(s32, s32);
-__attribute__((visibility("hidden"))) void Delete(s32);
-__attribute__((visibility("hidden"))) void Remove(s32);
 __attribute__((visibility("hidden"))) void EntryForce(s32, s32);
 __attribute__((visibility("hidden"))) void EntryForcEnter(s32, s32);
-__attribute__((visibility("hidden"))) void OnFlag(s32, s32);
-__attribute__((visibility("hidden"))) void OffFlag(s32, s32);
-__attribute__((visibility("hidden"))) void SetFlag(s32, s32);
 __attribute__((visibility("hidden"))) void SetAnimPose(s32, s32, bool);
 __attribute__((visibility("hidden"))) void SetAnimPose(s32, const as::string&);
 __attribute__((visibility("hidden"))) bool IsAnimEnd(s32);
@@ -626,41 +961,20 @@ __attribute__((visibility("hidden"))) void MovePositionFrame(s32, f32, f32, f32,
 __attribute__((visibility("hidden"))) void MovePositionSpeed(s32, f32, f32, f32, f32);
 __attribute__((visibility("hidden"))) void NumUpDownInEvent(f32);
 __attribute__((visibility("hidden"))) void ActCheer();
-__attribute__((visibility("hidden"))) void Joy();
-__attribute__((visibility("hidden"))) void JoySacLecture();
-__attribute__((visibility("hidden"))) void AddNum(s32);
-__attribute__((visibility("hidden"))) void SubNum(s32);
-__attribute__((visibility("hidden"))) void AddTargetNum(f32, f32);
 __attribute__((visibility("hidden"))) void RefleshSleepNaturalAll(s32);
 __attribute__((visibility("hidden"))) void AbnormalNaturalAll(s32);
 __attribute__((visibility("hidden"))) void SmallJumpAll();
-__attribute__((visibility("hidden"))) void JoyEnding();
-__attribute__((visibility("hidden"))) void DetectTargetPlayer(s32);
-__attribute__((visibility("hidden"))) void DetectTargetEnemy(s32);
 __attribute__((visibility("hidden"))) bool DetectTargetPlayerEx(s32);
 __attribute__((visibility("hidden"))) bool DetectTargetEnemyEx(s32);
 __attribute__((visibility("hidden"))) void GetTargetHitPosition(s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void GetTargetStatus(s32, s32, s32&, s32&);
 __attribute__((visibility("hidden"))) bool CheckTargetShadowGuard(s32);
 __attribute__((visibility("hidden"))) void CheckDamageTeresaTrans(s32, as::string, as::string);
-__attribute__((visibility("hidden"))) s32 DetectPakkunEatTarget(s32);
 __attribute__((visibility("hidden"))) void MovePakkunToTarget(s32);
-__attribute__((visibility("hidden"))) void ChangeStatus(s32, s32);
 __attribute__((visibility("hidden"))) bool IsEscapeChangeOK(s32);
-__attribute__((visibility("hidden"))) s32 GetBattleAudienceBaseNum();
 __attribute__((visibility("hidden"))) bool CheckThrowItemIsTrash();
 __attribute__((visibility("hidden"))) s32 GetAudienceNoFromOffset(s32, s32, s32);
-__attribute__((visibility("hidden"))) bool IsExist(s32);
 __attribute__((visibility("hidden"))) void PuniAllEscape();
-__attribute__((visibility("hidden"))) bool GetSysCtrl(s32);
-__attribute__((visibility("hidden"))) void ResetItemFlag(s32);
-__attribute__((visibility("hidden"))) bool CheckItemFlag(s32, s32);
-__attribute__((visibility("hidden"))) void OnItemFlag(s32, s32);
-__attribute__((visibility("hidden"))) void OffItemFlag(s32, s32);
-__attribute__((visibility("hidden"))) f32 GetItemCount(s32);
-__attribute__((visibility("hidden"))) void SetItemCount(s32, f32);
-__attribute__((visibility("hidden"))) as::string GetItemNo(s32);
-__attribute__((visibility("hidden"))) s32 GetItemSeq(s32);
 __attribute__((visibility("hidden"))) void PartyCarryOut();
 __attribute__((visibility("hidden"))) void PartyCarryIn();
 __attribute__((visibility("hidden"))) void JumpPosition(s32, f32, f32, f32, f32);

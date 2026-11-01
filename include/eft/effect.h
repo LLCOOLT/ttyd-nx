@@ -7,11 +7,27 @@
 #include <string>
 
 #include "nn/util/util_IntrusiveList.h"
+#include "nn/util/util_Vector.h"
 #include "types.h"
+
+namespace gfx {
+template <class T>
+class Handle;
+namespace models {
+class DefaultObj;
+}
+}  // namespace gfx
+
+namespace wld {
+namespace chr {
+class ChrHandle;
+}
+}  // namespace wld
 
 namespace eft {
 
 class Emitter;
+struct EffectData;
 class SoundSignalTarget;
 
 class Effect : public nn::util::IntrusiveListBaseNode<Effect> {
@@ -19,19 +35,55 @@ public:
     static const s32 EMITTER_MAX = 4;
     static const s32 NAME_LENGTH = 0x40;
 
-    static const s32 DRAW_PRIORITY_DEFAULT = 16;
+    // The system flags that pause an effect by default (sys::SYSTEM_FLAG_MENU).
+    static const u32 PAUSE_FLAGS_DEFAULT = 0x10;
+
+    // The state of a new effect; m_Id, m_Category and m_Data are set by the manager first, and
+    // initialize gives it its sound signal target.
+    Effect() {
+        m_KeepEmpty = false;
+        m_IsEmpty = false;
+        m_IsVisible = true;
+        m_IsGroupVisible = true;
+        m_EmitterCount = 0;
+        m_PauseFlags = PAUSE_FLAGS_DEFAULT;
+        m_IsSuspended = false;
+        m_IsSkip = false;
+        m_Name[0] = '\0';
+    }
+
+    // Resets the effect and creates its emitters with `drawObj`, at the origin (0x710092c320) or
+    // at `pos` (0x710092c9e0).
+    void initialize(void* drawObj);
+    void initialize(void* drawObj, const nn::util::Vector3fType& pos,
+                    const nn::util::Vector3fType& rot, f32 scale, bool flag);
+    // The same on the bone `bone` of a model (0x710092cea0) or of a character's model
+    // (0x710092d5c0), offset by `offset`.
+    void initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model, const char* bone,
+                    const nn::util::Vector3fType& offset, f32 scale);
+    void initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
+                    const nn::util::Vector3fType& offset, f32 scale);
+    // Creates the effect's vfx or model emitter (0x710092c488) and its second emitter
+    // (0x710092c7cc) with `drawObj`.
+    Emitter* createEmitter(void* drawObj);
+    Emitter* createSubEmitter(void* drawObj);
 
     // 0x00: the node in its category's list of effects
     // Changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).
+
     s32 m_Id;  // 0x10
     u32 m_Category;  // 0x14
-    const void* m_Data;  // 0x18: the effect's entry in the data tables
-    u8 pad_20[0x22 - 0x20];
-    bool m_IsEntered;  // 0x22
-    bool m_IsCalculated;  // 0x23
-    u8 pad_24[0x28 - 0x24];
+    const EffectData* m_Data;  // 0x18: the effect's entry in the data tables
+    // Kept when its last emitter is gone (otherwise m_IsEmpty has the manager kill it).
+    bool m_KeepEmpty;  // 0x20
+    bool m_IsEmpty;  // 0x21: every emitter is gone
+    bool m_IsVisible;  // 0x22 (script eft::SetVisible)
+    bool m_IsGroupVisible;  // 0x23 (script eft::ShowGroup, HideGroup)
+    bool m_IsSuspended;  // 0x24: its category is suspended
+    bool m_IsSkip;  // 0x25
+    u8 pad_26[0x28 - 0x26];
     s32 m_EmitterCount;  // 0x28
-    s32 m_DrawPriority;  // 0x2c
+    u32 m_PauseFlags;  // 0x2c: the system flags that pause it
     Emitter* m_Emitters[EMITTER_MAX];  // 0x30
     union {
         char m_Name[NAME_LENGTH];  // 0x50

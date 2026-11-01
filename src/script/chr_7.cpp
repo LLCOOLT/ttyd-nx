@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "as/context.h"
+#include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "eft/manager.h"
@@ -14,36 +15,35 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// FAKE: kept alive until the registration records are decompiled.
-#define NATIVE __attribute__((used)) static
+#define HIDDEN __attribute__((visibility("hidden")))
 
-NATIVE void SetBalloonOffset(ChrHandle handle, math::Vec3 offset) {
+static void SetBalloonOffset(ChrHandle handle, math::Vec3 offset) {
     math::Vec3 balloonOffset = offset;
     handle->m_TalkableIconOffset = balloonOffset;
     as::Context::current()->done();
 }
 
-NATIVE void SetVolumeFootstepSE(ChrHandle handle, f32 vol) {
+static void SetVolumeFootstepSE(ChrHandle handle, f32 vol) {
     handle->m_FootstepSEVolume = vol;
     as::Context::current()->done();
 }
 
-NATIVE f32 GetVolumeFootstepSE(ChrHandle handle) {
+static f32 GetVolumeFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSEVolume;
 }
 
-NATIVE void SetLpfFootstepSE(ChrHandle handle, f32 lpf) {
+static void SetLpfFootstepSE(ChrHandle handle, f32 lpf) {
     handle->m_FootstepSELpf = lpf;
     as::Context::current()->done();
 }
 
-NATIVE f32 GetLpfFootstepSE(ChrHandle handle) {
+static f32 GetLpfFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSELpf;
 }
 
-NATIVE void EnableSE(ChrHandle handle) {
+static void EnableSE(ChrHandle handle) {
     handle->m_SE = true;
     handle->m_FootstepSE = true;
     handle->m_FootstepSESub = true;
@@ -52,7 +52,7 @@ NATIVE void EnableSE(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-NATIVE void DisableSE(ChrHandle handle) {
+static void DisableSE(ChrHandle handle) {
     handle->m_SE = false;
     handle->m_FootstepSE = false;
     handle->m_FootstepSESub = false;
@@ -61,7 +61,7 @@ NATIVE void DisableSE(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-NATIVE void EnableEffect(ChrHandle handle) {
+static void EnableEffect(ChrHandle handle) {
     handle->m_FootstepEffect = true;
     handle->m_LandingEffect = true;
     handle->m_JumpEffect = true;
@@ -69,7 +69,7 @@ NATIVE void EnableEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-NATIVE void DisableEffect(ChrHandle handle) {
+static void DisableEffect(ChrHandle handle) {
     handle->m_FootstepEffect = false;
     handle->m_LandingEffect = false;
     handle->m_JumpEffect = false;
@@ -77,201 +77,201 @@ NATIVE void DisableEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-NATIVE void EnableMainLoopEffect(ChrHandle handle) {
+static void EnableMainLoopEffect(ChrHandle handle) {
     handle->m_MainLoopEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableMainLoopEffect(ChrHandle handle) {
+static void DisableMainLoopEffect(ChrHandle handle) {
     handle->m_MainLoopEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledFootstepSE(ChrHandle handle) {
+static bool IsEnabledFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSE;
 }
 
-NATIVE void EnableFootstepSE(ChrHandle handle) {
+static void EnableFootstepSE(ChrHandle handle) {
     handle->m_FootstepSE = true;
     handle->m_FootstepSESub = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableFootstepSE(ChrHandle handle) {
+static void DisableFootstepSE(ChrHandle handle) {
     handle->m_FootstepSE = false;
     handle->m_FootstepSESub = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledFootstepEffect(ChrHandle handle) {
+static bool IsEnabledFootstepEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepEffect;
 }
 
-NATIVE void EnableFootstepEffect(ChrHandle handle) {
+static void EnableFootstepEffect(ChrHandle handle) {
     handle->m_FootstepEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableFootstepEffect(ChrHandle handle) {
+static void DisableFootstepEffect(ChrHandle handle) {
     handle->m_FootstepEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledLandingSE(ChrHandle handle) {
+static bool IsEnabledLandingSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LandingSE;
 }
 
-NATIVE void EnableLandingSE(ChrHandle handle) {
+static void EnableLandingSE(ChrHandle handle) {
     handle->m_LandingSE = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableLandingSE(ChrHandle handle) {
+static void DisableLandingSE(ChrHandle handle) {
     handle->m_LandingSE = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledLandingEffect(ChrHandle handle) {
+static bool IsEnabledLandingEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LandingEffect;
 }
 
-NATIVE void EnableLandingEffect(ChrHandle handle) {
+static void EnableLandingEffect(ChrHandle handle) {
     handle->m_LandingEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableLandingEffect(ChrHandle handle) {
+static void DisableLandingEffect(ChrHandle handle) {
     handle->m_LandingEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledJumpSE(ChrHandle handle) {
+static bool IsEnabledJumpSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_JumpSE;
 }
 
-NATIVE void EnableJumpSE(ChrHandle handle) {
+static void EnableJumpSE(ChrHandle handle) {
     handle->m_JumpSE = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableJumpSE(ChrHandle handle) {
+static void DisableJumpSE(ChrHandle handle) {
     handle->m_JumpSE = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledJumpEffect(ChrHandle handle) {
+static bool IsEnabledJumpEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_JumpEffect;
 }
 
-NATIVE void EnableJumpEffect(ChrHandle handle) {
+static void EnableJumpEffect(ChrHandle handle) {
     handle->m_JumpEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableJumpEffect(ChrHandle handle) {
+static void DisableJumpEffect(ChrHandle handle) {
     handle->m_JumpEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledInSE(ChrHandle handle) {
+static bool IsEnabledInSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_InSE;
 }
 
-NATIVE void EnableInSE(ChrHandle handle) {
+static void EnableInSE(ChrHandle handle) {
     handle->m_InSE = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableInSE(ChrHandle handle) {
+static void DisableInSE(ChrHandle handle) {
     handle->m_InSE = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledInEffect(ChrHandle handle) {
+static bool IsEnabledInEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_InEffect;
 }
 
-NATIVE void EnableInEffect(ChrHandle handle) {
+static void EnableInEffect(ChrHandle handle) {
     handle->m_InEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableInEffect(ChrHandle handle) {
+static void DisableInEffect(ChrHandle handle) {
     handle->m_InEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledOutSE(ChrHandle handle) {
+static bool IsEnabledOutSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_OutSE;
 }
 
-NATIVE void EnableOutSE(ChrHandle handle) {
+static void EnableOutSE(ChrHandle handle) {
     handle->m_OutSE = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableOutSE(ChrHandle handle) {
+static void DisableOutSE(ChrHandle handle) {
     handle->m_OutSE = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledOutEffect(ChrHandle handle) {
+static bool IsEnabledOutEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_OutEffect;
 }
 
-NATIVE void EnableOutEffect(ChrHandle handle) {
+static void EnableOutEffect(ChrHandle handle) {
     handle->m_OutEffect = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableOutEffect(ChrHandle handle) {
+static void DisableOutEffect(ChrHandle handle) {
     handle->m_OutEffect = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledLoopSE(ChrHandle handle) {
+static bool IsEnabledLoopSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LoopSE;
 }
 
-NATIVE void EnableLoopSE(ChrHandle handle) {
+static void EnableLoopSE(ChrHandle handle) {
     handle->m_LoopSE = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableLoopSE(ChrHandle handle) {
+static void DisableLoopSE(ChrHandle handle) {
     handle->m_LoopSE = false;
     as::Context::current()->done();
 }
 
-NATIVE bool IsEnabledLoopEffect(ChrHandle handle) {
+static bool IsEnabledLoopEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LoopEffect;
 }
 
-NATIVE void EnableLoopEffect(ChrHandle handle) {
+static void EnableLoopEffect(ChrHandle handle) {
     handle->m_LoopEffect = true;
     handle->m_LoopEffectSub = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableLoopEffect(ChrHandle handle) {
+static void DisableLoopEffect(ChrHandle handle) {
     handle->m_LoopEffect = false;
     handle->m_LoopEffectSub = false;
     as::Context::current()->done();
 }
 
-NATIVE void SetLandingSE(ChrHandle handle, as::string label) {
+static void SetLandingSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         std::strcpy(chr->m_LandingSELabel, name);
@@ -279,7 +279,7 @@ NATIVE void SetLandingSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetInSE(ChrHandle handle, as::string label) {
+static void SetInSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_InSELabel = name;
@@ -287,7 +287,7 @@ NATIVE void SetInSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetOutSE(ChrHandle handle, as::string label) {
+static void SetOutSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_OutSELabel = name;
@@ -295,7 +295,7 @@ NATIVE void SetOutSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetLoopSE(ChrHandle handle, as::string label) {
+static void SetLoopSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_LoopSELabel = name;
@@ -303,7 +303,7 @@ NATIVE void SetLoopSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetLandingEffect(ChrHandle handle, as::string label) {
+static void SetLandingEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         std::strcpy(chr->m_LandingEffectLabel, name);
@@ -311,7 +311,7 @@ NATIVE void SetLandingEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetInEffect(ChrHandle handle, as::string label) {
+static void SetInEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_InEffectLabel = name;
@@ -319,7 +319,7 @@ NATIVE void SetInEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetOutEffect(ChrHandle handle, as::string label) {
+static void SetOutEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_OutEffectLabel = name;
@@ -327,7 +327,7 @@ NATIVE void SetOutEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetLoopEffect(ChrHandle handle, as::string label) {
+static void SetLoopEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_LoopEffectLabel = name;
@@ -335,7 +335,7 @@ NATIVE void SetLoopEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetLoopStopEffect(ChrHandle handle, as::string label) {
+static void SetLoopStopEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
         chr->m_LoopStopEffectLabel = name;
@@ -343,23 +343,23 @@ NATIVE void SetLoopStopEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
-NATIVE void SetEffectLctName(ChrHandle handle, as::string name) {
+static void SetEffectLctName(ChrHandle handle, as::string name) {
     Chr* chr = handle.get();
     chr->m_EffectLctName = name.c_str();
     as::Context::current()->done();
 }
 
-NATIVE as::string GetHammerSE(ChrHandle handle) {
+static as::string GetHammerSE(ChrHandle handle) {
     as::Context::current()->done();
     return as::string(handle.get()->m_HammerSELabel);
 }
 
-NATIVE void EnableBomBreath(ChrHandle handle) {
+static void EnableBomBreath(ChrHandle handle) {
     handle->m_BomBreath = true;
     as::Context::current()->done();
 }
 
-NATIVE void DisableBomBreath(ChrHandle handle) {
+static void DisableBomBreath(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_BomBreath = false;
     if (chr->m_BomBreathEffect.isValid()) {
@@ -367,3 +367,94 @@ NATIVE void DisableBomBreath(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+
+// FAKE: natives not decompiled yet, declared for their registration records.
+HIDDEN void Bikkuri(ChrHandle, bool);
+HIDDEN void BikkuriShort(ChrHandle, bool);
+HIDDEN void BikkuriEx(ChrHandle, f32, bool);
+HIDDEN void BikkuriUpdiseDown(ChrHandle, bool);
+HIDDEN void BikkuriShortUpsideDown(ChrHandle, bool);
+HIDDEN void BikkuriDeferred(ChrHandle, bool);
+HIDDEN void BikkuriFront(ChrHandle, bool);
+HIDDEN void Hatena(ChrHandle, bool);
+HIDDEN void HatenaShort(ChrHandle, bool);
+HIDDEN void HatenaUpsideDown(ChrHandle, bool);
+HIDDEN void HatenaShortUpsideDown(ChrHandle, bool);
+HIDDEN void DirectBikkuriWait(const math::Vec3&, bool);
+HIDDEN void DirectBikkuriShortWait(const math::Vec3&, bool);
+HIDDEN void DirectHatenaWait(const math::Vec3&, bool);
+
+static as::RegisterGlobalFunction s_SetBalloonOffset("chr", asFUNCTION(SetBalloonOffset), "void SetBalloonOffset(Handle handle, math::Vec3 offset)");
+static as::RegisterGlobalFunction s_Bikkuri("chr", asFUNCTION(Bikkuri), "void Bikkuri(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriShort("chr", asFUNCTION(BikkuriShort), "void BikkuriShort(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriEx("chr", asFUNCTION(BikkuriEx), "void BikkuriEx(Handle handle, float frame, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriUpdiseDown("chr", asFUNCTION(BikkuriUpdiseDown), "void BikkuriUpdiseDown(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriShortUpsideDown("chr", asFUNCTION(BikkuriShortUpsideDown), "void BikkuriShortUpsideDown(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriDeferred("chr", asFUNCTION(BikkuriDeferred), "void BikkuriDeferred(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_BikkuriFront("chr", asFUNCTION(BikkuriFront), "void BikkuriFront(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_Hatena("chr", asFUNCTION(Hatena), "void Hatena(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_HatenaShort("chr", asFUNCTION(HatenaShort), "void HatenaShort(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_HatenaUpsideDown("chr", asFUNCTION(HatenaUpsideDown), "void HatenaUpsideDown(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_HatenaShortUpsideDown("chr", asFUNCTION(HatenaShortUpsideDown), "void HatenaShortUpsideDown(Handle handle, bool no_sound = false)");
+static as::RegisterGlobalFunction s_DirectBikkuriWait("chr", asFUNCTION(DirectBikkuriWait), "void DirectBikkuriWait(const math::Vec3& pos, bool no_sound = false)");
+static as::RegisterGlobalFunction s_DirectBikkuriShortWait("chr", asFUNCTION(DirectBikkuriShortWait), "void DirectBikkuriShortWait(const math::Vec3& pos, bool no_sound = false)");
+static as::RegisterGlobalFunction s_DirectHatenaWait("chr", asFUNCTION(DirectHatenaWait), "void DirectHatenaWait(const math::Vec3& pos, bool no_sound = false)");
+static as::RegisterGlobalFunction s_SetVolumeFootstepSE("chr", asFUNCTION(SetVolumeFootstepSE), "void SetVolumeFootstepSE(Handle handle, float vol)");
+static as::RegisterGlobalFunction s_GetVolumeFootstepSE("chr", asFUNCTION(GetVolumeFootstepSE), "as_f32 GetVolumeFootstepSE(Handle handle)");
+static as::RegisterGlobalFunction s_SetLpfFootstepSE("chr", asFUNCTION(SetLpfFootstepSE), "void SetLpfFootstepSE(Handle handle, float lpf)");
+static as::RegisterGlobalFunction s_GetLpfFootstepSE("chr", asFUNCTION(GetLpfFootstepSE), "as_f32 GetLpfFootstepSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableSE("chr", asFUNCTION(EnableSE), "void EnableSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableSE("chr", asFUNCTION(DisableSE), "void DisableSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableEffect("chr", asFUNCTION(EnableEffect), "void EnableEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableEffect("chr", asFUNCTION(DisableEffect), "void DisableEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableMainLoopEffect("chr", asFUNCTION(EnableMainLoopEffect), "void EnableMainLoopEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableMainLoopEffect("chr", asFUNCTION(DisableMainLoopEffect), "void DisableMainLoopEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledFootstepSE("chr", asFUNCTION(IsEnabledFootstepSE), "bool IsEnabledFootstepSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableFootstepSE("chr", asFUNCTION(EnableFootstepSE), "void EnableFootstepSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableFootstepSE("chr", asFUNCTION(DisableFootstepSE), "void DisableFootstepSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledFootstepEffect("chr", asFUNCTION(IsEnabledFootstepEffect), "bool IsEnabledFootstepEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableFootstepEffect("chr", asFUNCTION(EnableFootstepEffect), "void EnableFootstepEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableFootstepEffect("chr", asFUNCTION(DisableFootstepEffect), "void DisableFootstepEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledLandingSE("chr", asFUNCTION(IsEnabledLandingSE), "bool IsEnabledLandingSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableLandingSE("chr", asFUNCTION(EnableLandingSE), "void EnableLandingSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableLandingSE("chr", asFUNCTION(DisableLandingSE), "void DisableLandingSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledLandingEffect("chr", asFUNCTION(IsEnabledLandingEffect), "bool IsEnabledLandingEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableLandingEffect("chr", asFUNCTION(EnableLandingEffect), "void EnableLandingEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableLandingEffect("chr", asFUNCTION(DisableLandingEffect), "void DisableLandingEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledJumpSE("chr", asFUNCTION(IsEnabledJumpSE), "bool IsEnabledJumpSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableJumpSE("chr", asFUNCTION(EnableJumpSE), "void EnableJumpSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableJumpSE("chr", asFUNCTION(DisableJumpSE), "void DisableJumpSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledJumpEffect("chr", asFUNCTION(IsEnabledJumpEffect), "bool IsEnabledJumpEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableJumpEffect("chr", asFUNCTION(EnableJumpEffect), "void EnableJumpEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableJumpEffect("chr", asFUNCTION(DisableJumpEffect), "void DisableJumpEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledInSE("chr", asFUNCTION(IsEnabledInSE), "bool IsEnabledInSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableInSE("chr", asFUNCTION(EnableInSE), "void EnableInSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableInSE("chr", asFUNCTION(DisableInSE), "void DisableInSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledInEffect("chr", asFUNCTION(IsEnabledInEffect), "bool IsEnabledInEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableInEffect("chr", asFUNCTION(EnableInEffect), "void EnableInEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableInEffect("chr", asFUNCTION(DisableInEffect), "void DisableInEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledOutSE("chr", asFUNCTION(IsEnabledOutSE), "bool IsEnabledOutSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableOutSE("chr", asFUNCTION(EnableOutSE), "void EnableOutSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableOutSE("chr", asFUNCTION(DisableOutSE), "void DisableOutSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledOutEffect("chr", asFUNCTION(IsEnabledOutEffect), "bool IsEnabledOutEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableOutEffect("chr", asFUNCTION(EnableOutEffect), "void EnableOutEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableOutEffect("chr", asFUNCTION(DisableOutEffect), "void DisableOutEffect(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledLoopSE("chr", asFUNCTION(IsEnabledLoopSE), "bool IsEnabledLoopSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableLoopSE("chr", asFUNCTION(EnableLoopSE), "void EnableLoopSE(Handle handle)");
+static as::RegisterGlobalFunction s_DisableLoopSE("chr", asFUNCTION(DisableLoopSE), "void DisableLoopSE(Handle handle)");
+static as::RegisterGlobalFunction s_IsEnabledLoopEffect("chr", asFUNCTION(IsEnabledLoopEffect), "bool IsEnabledLoopEffect(Handle handle)");
+static as::RegisterGlobalFunction s_EnableLoopEffect("chr", asFUNCTION(EnableLoopEffect), "void EnableLoopEffect(Handle handle)");
+static as::RegisterGlobalFunction s_DisableLoopEffect("chr", asFUNCTION(DisableLoopEffect), "void DisableLoopEffect(Handle handle)");
+static as::RegisterGlobalFunction s_SetLandingSE("chr", asFUNCTION(SetLandingSE), "void SetLandingSE(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetInSE("chr", asFUNCTION(SetInSE), "void SetInSE(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetOutSE("chr", asFUNCTION(SetOutSE), "void SetOutSE(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetLoopSE("chr", asFUNCTION(SetLoopSE), "void SetLoopSE(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetLandingEffect("chr", asFUNCTION(SetLandingEffect), "void SetLandingEffect(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetInEffect("chr", asFUNCTION(SetInEffect), "void SetInEffect(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetOutEffect("chr", asFUNCTION(SetOutEffect), "void SetOutEffect(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetLoopEffect("chr", asFUNCTION(SetLoopEffect), "void SetLoopEffect(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetLoopStopEffect("chr", asFUNCTION(SetLoopStopEffect), "void SetLoopStopEffect(Handle handle, string label)");
+static as::RegisterGlobalFunction s_SetEffectLctName("chr", asFUNCTION(SetEffectLctName), "void SetEffectLctName(Handle handle, string name)");
+static as::RegisterGlobalFunction s_GetHammerSE("chr", asFUNCTION(GetHammerSE), "string GetHammerSE(Handle handle)");
+static as::RegisterGlobalFunction s_EnableBomBreath("chr", asFUNCTION(EnableBomBreath), "void EnableBomBreath(Handle handle)");
+static as::RegisterGlobalFunction s_DisableBomBreath("chr", asFUNCTION(DisableBomBreath), "void DisableBomBreath(Handle handle)");

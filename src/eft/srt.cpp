@@ -9,4 +9,6 @@ Srt::~Srt() {
 
 SrtBind::~SrtBind() {}
 
+void SrtBind::finalize() {}
+
 }  // namespace eft

@@ -108,6 +108,29 @@ public:
 };
 
 // One place of a yuu minigame's ranking (getRanking, setRanking).
+// The count-down of the sub natives (StartCountDown ... GetCountDownMsec).
+struct CountDown {
+    u16 flags;  // COUNTDOWN_*
+    u8 pad_2[0x8 - 0x2];
+    u64 elapsed;    // os ticks counted so far
+    u64 startTime;  // PouchData::fieldTime when it started
+    s32 msec;       // the length
+    s32 msec2;
+    f32 maxAngle;
+    f32 minAngle;
+    u64 lastTick;
+    f32 angle;
+    f32 scale;
+    s32 state;  // 2: EndCountDown asked to end it
+    s32 result;
+};
+
+// flags of a CountDown.
+const u16 COUNTDOWN_RUNNING = 1;
+const u16 COUNTDOWN_ENDED = 2;
+const u16 COUNTDOWN_STOPPED = 8;
+const u16 COUNTDOWN_PAUSED = 0x10;
+
 struct YuuRanking {
     s32 rank;
     f32 record;
@@ -202,7 +225,7 @@ struct PouchData {
     u8 pad_26[0x2c - 0x26];
     f32 audienceCount;
     s16 batStageSet;
-    u8 pad_32[2];
+    s16 level;  // Mario's level
     // One bit per crystal star (GetStarStone).
     u16 starStones;
     s16 maxHpBase;
@@ -214,7 +237,9 @@ struct PouchData {
     u8 hammerLv;
     s16 starPiece;
     s16 superCoin;
-    u8 pad_46[0x50 - 0x46];
+    // The record of consecutive jumps (btl RecordRenzokuJumpCount).
+    s16 renzokuJumpRecord;
+    u8 pad_48[0x50 - 0x48];
     std::string keyItems[KEY_ITEM_COUNT];
     std::string haveItems[HAVE_ITEM_COUNT];
     std::string keepItems[KEEP_ITEM_COUNT];
@@ -231,16 +256,25 @@ struct PouchData {
     s32 followingParty;
     s32 exParty;
     s32 followerPartyId;
-    u8 pad_47f4[0x4800 - 0x47f4];
+    // The koopa minigame (koopa::GetCoin, GetScore).
+    u8 koopaCoin;
+    u8 pad_47f5[0x47f8 - 0x47f5];
+    u32 koopaScore;
+    u8 pad_47fc[0x4800 - 0x47fc];
     std::string stageName;
     std::string courseName;
     std::string mapName;
     std::string beroName;
     u8 pad_4860[3];
     bool kagemarioMode;
-    u8 pad_4864[0x48a8 - 0x4864];
+    u8 pad_4864[0x4868 - 0x4864];
+    CountDown countDown;
     lottery::Lottery lottery;
-    u8 pad_48e8[0x4970 - 0x48e8];
+    u8 pad_48e8[0x4940 - 0x48e8];
+    // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
+    std::string nextRunName;
+    s32 nextRunMsec;
+    u8 pad_495c[0x4970 - 0x495c];
     std::string configGswEvent;
     bool configJoinChuchurina;
     bool configJoinYoshi;
@@ -254,7 +288,9 @@ struct PouchData {
     s32 titleSeq;
     bool gameoverIsLeft;
     bool gameoverIsSkip;
-    u8 pad_49ae[0x4a34 - 0x49ae];
+    u8 pad_49ae[0x49b4 - 0x49ae];
+    s32 vCount;  // btl GetVCount
+    u8 pad_49b8[0x4a34 - 0x49b8];
     u8 startMode;
     u8 pad_4a35[0x4a38 - 0x4a35];
     BoundingShapePositions boundingShapes;
@@ -264,10 +300,14 @@ struct PouchData {
     u64 fieldTime;
     u8 pad_4a70[0x4a78 - 0x4a70];
     f32 fieldTimeStep;
-    u8 pad_4a7c[0x4b50 - 0x4a7c];
+    u8 pad_4a7c[0x4b24 - 0x4a7c];
+    s32 cameraShake;  // the battle camera's shake
+    u8 pad_4b28[0x4b50 - 0x4b28];
     // The kind of the last encounter (btl::GetEncountType).
     s32 encountType;
-    u8 pad_4b54[0x4ff4 - 0x4b54];
+    u8 pad_4b54[0x4fe8 - 0x4b54];
+    s32 battleResult;  // btl GetResult
+    u8 pad_4fec[0x4ff4 - 0x4fec];
     // The kept result of a battle rule (btl::GetBattleRuleKeepResult).
     s32 battleRuleKeepResult;
     u8 pad_4ff8[0x5039 - 0x4ff8];
@@ -287,7 +327,10 @@ struct PouchData {
     s32 yuu02PlayCount;
     u8 pad_568c[0x5690 - 0x568c];
     YuuRanking yuu02Ranking[YUU_RANKING_COUNT];
-    u8 pad_5758[0x5858 - 0x5758];
+    s32 yuu03PlayCount;
+    u8 pad_575c[0x5760 - 0x575c];
+    YuuRanking yuu03Ranking[YUU_RANKING_COUNT];
+    u8 pad_5828[0x5858 - 0x5828];
 };
 static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
 static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");

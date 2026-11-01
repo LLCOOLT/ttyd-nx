@@ -14,6 +14,26 @@ static void SetPriLimit(s32 prilimit) {
     as::Context::current()->done();
 }
 
+static void SetMode(s32 mode, s32 pri) {
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        camera->m_Mode = mode;
+        camera->m_Zoom = 0.0f;
+        camera->m_MoveSpeedLv = 1;
+        camera->m_ModeCount = 0;
+        camera->m_ZoomSpeedLv = 1;
+        camera->m_ModeReset = true;
+        camera->m_Limit = false;
+        camera->m_PosOffset = math::Vec3();
+        // A request above the lowest priority keeps the axis locks.
+        u32 flags = camera->m_Flags;
+        u32 unlocked = flags & ~(CAMERA_FLAG_NO_MOVE_X | CAMERA_FLAG_NO_MOVE_Y | CAMERA_FLAG_NO_MOVE_Z | CAMERA_FLAG_POS_OFFSET);
+        camera->m_Flags = (camera->m_PriLimit > 0 ? flags : unlocked) & ~CAMERA_FLAG_POS_OFFSET;
+        camera->m_ModeStep = 0;
+    }
+    as::Context::current()->done();
+}
+
 static void SetMoveSpeedLv(s32 lv, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -140,7 +160,6 @@ static void SetDirectListenerPos(const math::Vec3& pos) {
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SetMode(s32, s32);
 __attribute__((visibility("hidden"))) void SetHomingUnit(s32, s32, s32);
 __attribute__((visibility("hidden"))) void SetHomingUnitParts(s32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void SetHomingUnitAudience(s32, s32, s32, s32);

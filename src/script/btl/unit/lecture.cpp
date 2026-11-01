@@ -1,5 +1,5 @@
-// The script namespace `btl::unit::lecture`: natives for the tutorial battle unit. None of them is decompiled yet; this
-// file holds the namespace's registration records.
+// The script namespace `btl::unit::lecture`: natives for the lectures (tutorial battles) and the
+// action-command master mode.
 
 #include "as/context.h"
 #include "as/register.h"
@@ -7,15 +7,45 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/lecture/constants.h"
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SetACMasterSelectAction(s32);
-__attribute__((visibility("hidden"))) s32 GetACMasterSelectAction();
-__attribute__((visibility("hidden"))) void SetACMasterMode(s32);
-__attribute__((visibility("hidden"))) s32 GetACMasterMode();
-__attribute__((visibility("hidden"))) bool IsACMasterMode();
-__attribute__((visibility("hidden"))) bool CheckSacFrankliACResult();
+using namespace wld::btl;
+
+static void SetACMasterSelectAction(s32 mode) {
+    g_BattleWork->m_ACMasterSelectAction = mode;
+    as::Context::current()->done();
+}
+
+
+static s32 GetACMasterSelectAction() {
+    as::Context::current()->done();
+    return g_BattleWork->m_ACMasterSelectAction;
+}
+
+
+// Sets the selected action, not the mode, in this version.
+static void SetACMasterMode(s32 mode) {
+    g_BattleWork->m_ACMasterSelectAction = mode;
+    as::Context::current()->done();
+}
+
+
+static s32 GetACMasterMode() {
+    as::Context::current()->done();
+    return g_BattleWork->m_ACMasterMode;
+}
+
+
+static bool IsACMasterMode() {
+    u32 flags = g_BattleWork->m_BattleFlags;
+    as::Context::current()->done();
+    return (flags & BATTLE_FLAG_AC_MASTER) != 0;
+}
+
+
+static bool CheckSacFrankliACResult() {
+    s32 result = g_BattleWork->m_SacFrankliACResult;
+    as::Context::current()->done();
+    return result != 0;
+}
 
 static as::RegisterNamespace s_Namespace("btl::unit::lecture");
 static as::RegisterGlobalProperty s_BTLLECTURE_AC_MASTER_MODE_NONE("btl::unit::lecture", "as_s32 BTLLECTURE_AC_MASTER_MODE_NONE", &wld::btl::unit::lecture::BTLLECTURE_AC_MASTER_MODE_NONE);

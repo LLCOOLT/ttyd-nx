@@ -7,6 +7,7 @@
 #include "snd/custom_bgm.h"
 #include "snd/gogo_s.h"
 #include "snd/snd.h"
+#include "snd/voice.h"
 #include "../add_on/scriptarray/scriptarray.h"
 
 static void CleanStack() {
@@ -409,11 +410,10 @@ static void PlayMusicBox(const as::string& id, f32 fade) {
     as::Context::current()->done();
 }
 
-// FAKE: StopMusicBox, PauseBattle and ResumePauseBattle call virtual members of snd::Voice, which
-// is not declared yet. They are declared hidden, and data/lto_symbols.txt gives them stand-ins, so
-// that the registration below takes their addresses with adrp/add as it does the file-local
-// natives. Make them `static` and drop the lto_symbols lines once they are written.
-__attribute__((visibility("hidden"))) void StopMusicBox(f32 fade);
+static void StopMusicBox(f32 fade) {
+    snd::g_GogoS->m_BGM->StopMusicBox(fade);
+    as::Context::current()->done();
+}
 
 static void PlayBattle(const as::string& flag_name) {
     const char* name = flag_name.c_str();
@@ -426,8 +426,27 @@ static void StopBattle(f32 fade) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void PauseBattle(f32 fade);
-__attribute__((visibility("hidden"))) void ResumePauseBattle(f32 fade);
+static void PauseBattle(f32 fade) {
+    snd::Battle* battle = snd::g_Battle;
+    if (battle->m_Voice.isValid()) {
+        battle->m_Voice.Get<snd::Voice>()->Pause(fade, false);
+    }
+    if (battle->m_SubVoice.isValid()) {
+        battle->m_SubVoice.Get<snd::Voice>()->Pause(fade, false);
+    }
+    as::Context::current()->done();
+}
+
+static void ResumePauseBattle(f32 fade) {
+    snd::Battle* battle = snd::g_Battle;
+    if (battle->m_Voice.isValid()) {
+        battle->m_Voice.Get<snd::Voice>()->ResumePause(fade);
+    }
+    if (battle->m_SubVoice.isValid()) {
+        battle->m_SubVoice.Get<snd::Voice>()->ResumePause(fade);
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterNamespace s_Namespace("snd::bgm");
 static as::RegisterGlobalFunction s_CleanStack("snd::bgm", asFUNCTION(CleanStack), "void CleanStack()");

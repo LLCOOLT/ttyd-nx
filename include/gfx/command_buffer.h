@@ -17,10 +17,17 @@ enum ModelShaderType : s32;
 
 // A block of GPU memory carved from a memory pool.
 struct GpuMemory {
+    // Takes `size` bytes at the next offset aligned to `alignment`; returns the offset.
+    ptrdiff_t allocate(size_t alignment, size_t size) {
+        ptrdiff_t offset = (m_Offset + alignment - 1) & -alignment;
+        m_Offset = offset + size;
+        return offset;
+    }
+
     u8 pad_00[0x30];
     size_t m_Size;                    // 0x30
     nn::gfx::MemoryPool m_Pool;       // 0x38
-    ptrdiff_t m_Offset;               // 0x160: where the block starts in the pool
+    ptrdiff_t m_Offset;               // 0x160: the end of what has been taken from the pool
 };
 
 class Manager;

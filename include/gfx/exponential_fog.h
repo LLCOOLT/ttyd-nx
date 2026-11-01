@@ -7,10 +7,56 @@
 #include <arm_neon.h>
 
 #include "gfx/render_obj.h"
+#include "gfx/screen_space_obj.h"
 #include "gfx/uniform_buffer.h"
+#include "nn/util/util_Vector.h"
 #include "types.h"
 
 namespace gfx {
+
+// The screen-space fog (parameter set "expfog"; the member names follow its parameters). Only
+// the event and parameter slots are decompiled so far.
+class ExponentialFog : public ScreenSpaceObj {
+public:
+    ExponentialFog(Manager& manager);  // 0x710038719c
+
+    // Handles no event (0x7100387ed8).
+    bool onEvent(s32 event, const void* arg) override { return false; }
+    // The "expfog" parameters (0x7100387ee0); with "visible" off the others are left alone.
+    void exchangeParams(ParamArchive& archive) override;
+
+    // The fog parameters, as the shaders' constant buffer holds them.
+    struct Params {
+        f32 m_DistFogStart;            // 0x00
+        f32 m_DistFogEnd;              // 0x04
+        f32 m_DistFogExp;              // 0x08
+        u8 pad_0c[0x10 - 0x0c];
+        f32 m_HeightFogStart;          // 0x10
+        f32 m_HeightFogEnd;            // 0x14
+        f32 m_HeightFogExp;            // 0x18
+        u8 pad_1c[0x20 - 0x1c];
+        f32 m_HeightFogFarZClip;       // 0x20
+        s32 m_HeightFogStartType;      // 0x24
+        s32 m_Blend;                   // 0x28
+        f32 m_Intensity;               // 0x2c
+        nn::util::Vector3fType m_Color;  // 0x30
+        f32 m_HeightFogAzimuth;        // 0x40
+        f32 m_HeightFogAltitude;       // 0x44
+    };
+
+    u8 pad_614[0x620 - 0x614];
+    Params m_Params;               // 0x620
+    u8 pad_670[0x810 - 0x670];
+    bool m_DistFogEnable;          // 0x810
+    bool m_HeightFogEnable;        // 0x811: "heightEnable"
+};
+
+// The fog the events drive (RTTI; its parameters are not exchanged).
+class EventFog : public ExponentialFog {
+public:
+    // Exchanges nothing (0x71003882c4).
+    void exchangeParams(ParamArchive& archive) override;
+};
 
 class ExponentialFogParamsObj : public RenderObj {
 public:

@@ -2,10 +2,15 @@
 // (wld::btl::unit::BTLUNIT).
 
 #include <algorithm>
+#include <cmath>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "wld/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/constants.h"
 
@@ -15,6 +20,26 @@ using namespace wld::btl::unit;
 // A coordinate argument that keeps the current value.
 static const s32 KEEP = -250000000;
 static const f32 KEEP_F = -250000000.0f;
+
+// Empties a context handle (the slot first, as::Handle::reset stores the serial first).
+static inline void ClearHandle(as::ContextHandle& handle) {
+    handle.m_Index = as::HandlePtr::INVALID_INDEX;
+    handle.m_Serial = 0;
+    handle.m_Ptr = nullptr;
+}
+
+// Sets the components of `v` that are not KEEP_F.
+static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
+    if (x != KEEP_F) {
+        v.set_x(x);
+    }
+    if (y != KEEP_F) {
+        v.set_y(y);
+    }
+    if (z != KEEP_F) {
+        v.set_z(z);
+    }
+}
 
 static void DebugAddAttackKind(s32 id, const as::string& kind) {
     as::Context::current()->done();
@@ -140,6 +165,33 @@ static s32 GetPartnerId(s32 id) {
     return partner;
 }
 
+static s32 GetMarioId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 mario = BTLID_INVALID;
+    if (unit != nullptr) {
+        s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_MARIO);
+        if (index >= 0 && index < UNIT_MAX) {
+            mario = index;
+        }
+    }
+    as::Context::current()->done();
+    return mario;
+}
+
+
+static s32 GetPartyId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 party = BTLID_INVALID;
+    if (unit != nullptr) {
+        s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_PARTY);
+        if (index >= 0 && index < UNIT_MAX) {
+            party = index;
+        }
+    }
+    as::Context::current()->done();
+    return party;
+}
+
 static void SetRank(s32 id, s32 rank) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -179,6 +231,19 @@ static s32 GetProtectId(s32 id) {
     }
     as::Context::current()->done();
     return protect;
+}
+
+static s32 GetGuardKouraId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 koura;
+    BTLUNIT* guard;
+    if (unit != nullptr && (guard = unit->getGuardKoura()) != nullptr) {
+        koura = guard->m_Id;
+    } else {
+        koura = BTLID_INVALID;
+    }
+    as::Context::current()->done();
+    return koura;
 }
 
 static s32 GetBodyId(s32 id) {
@@ -390,6 +455,19 @@ static void SetMaxFP(s32 id, s32 fp) {
     as::Context::current()->done();
 }
 
+
+static s32 GetDamagePartsId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 parts;
+    if (unit != nullptr && unit->m_DamageParts != nullptr) {
+        parts = unit->m_DamageParts->getId();
+    } else {
+        parts = 0;
+    }
+    as::Context::current()->done();
+    return parts;
+}
+
 static s32 GetHpDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -455,6 +533,14 @@ static s32 GetTotalFpRealDamage(s32 id) {
     return 2;
 }
 
+static void RecoverHP(s32 id, s32 hp) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->recoverHp(hp);
+    }
+    as::Context::current()->done();
+}
+
 static s32 _get_heart_suitoru_point(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 point;
@@ -477,6 +563,24 @@ static s32 _get_flower_suitoru_point(s32 id) {
     }
     as::Context::current()->done();
     return point;
+}
+
+
+static s32 GetCoin(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 coin;
+    if (unit != nullptr) {
+        coin = unit->m_UnitData->m_CoinBase;
+        for (u32 i = 0; i < unit->m_UnitData->m_CoinRolls; i++) {
+            if (math::Randi(0, 99) < unit->m_UnitData->m_CoinRate) {
+                coin++;
+            }
+        }
+    } else {
+        coin = 0;
+    }
+    as::Context::current()->done();
+    return coin;
 }
 
 static bool GetACPossibility(s32 id) {
@@ -559,6 +663,130 @@ static void GetHPGaugeOffset(s32 id, f32& x, f32& y) {
     as::Context::current()->done();
 }
 
+static s32 GetUnitWorkInt(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 value;
+    if (unit != nullptr && unit->m_UnitWork[no].m_Type == UNITWORK_INT) {
+        value = unit->m_UnitWork[no].m_Value.i;
+    } else {
+        value = 0;
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+
+static void SetUnitWork(s32 id, s32 no, s32 value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWork[no].m_Type = UNITWORK_INT;
+        unit->m_UnitWork[no].m_Value.i = value;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddUnitWork(s32 id, s32 no, s32 value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_UnitWork[no].m_Type == UNITWORK_INT) {
+            unit->m_UnitWork[no].m_Value.i += value;
+        } else if (unit->m_UnitWork[no].m_Type == UNITWORK_FLOAT) {
+            unit->m_UnitWork[no].m_Value.f += value;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static f32 GetUnitWorkFloat(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 value = 0.0f;
+    if (unit != nullptr) {
+        if (unit->m_UnitWork[no].m_Type == UNITWORK_FLOAT) {
+            value = unit->m_UnitWork[no].m_Value.f;
+        } else if (unit->m_UnitWork[no].m_Type == UNITWORK_INT) {
+            value = unit->m_UnitWork[no].m_Value.i;
+        }
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+
+static void SetUnitWorkFloat(s32 id, s32 no, f32 value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWork[no].m_Type = UNITWORK_FLOAT;
+        unit->m_UnitWork[no].m_Value.f = value;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddUnitWorkFloat(s32 id, s32 no, f32 value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_UnitWork[no].m_Type == UNITWORK_INT) {
+            unit->m_UnitWork[no].m_Value.i += static_cast<s32>(value);
+        } else if (unit->m_UnitWork[no].m_Type == UNITWORK_FLOAT) {
+            unit->m_UnitWork[no].m_Value.f += value;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static as::string GetUnitWorkString(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string value;
+    if (unit != nullptr) {
+        UnitWork& work = unit->m_UnitWork[no];
+        if (work.m_Type == UNITWORK_POINTER) {
+            value = static_cast<const char*>(work.m_Value.pointer);
+        } else if (work.m_Type == UNITWORK_INT) {
+            value = reinterpret_cast<const char*>(work.m_Value.i);
+        } else if (work.m_Type == UNITWORK_STRING) {
+            value = work.m_Value.str;
+        } else {
+            value = static_cast<const char*>(nullptr);
+        }
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+
+static void SetUnitWorkString(s32 id, s32 no, const as::string& value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        const char* str = value.c_str();
+        unit->m_UnitWork[no].m_Type = UNITWORK_STRING;
+        unit->m_UnitWork[no].m_Value.str = str;
+    }
+    as::Context::current()->done();
+}
+
+
+static math::Vec3 GetUnitWorkVec3(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    math::Vec3 value;
+    if (unit != nullptr) {
+        value = unit->m_UnitWorkVec3[no];
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+
+static void SetUnitWorkVec3(s32 id, s32 no, const math::Vec3& value) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWorkVec3[no] = value;
+    }
+    as::Context::current()->done();
+}
+
 static s32 GetOverTurnCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
@@ -585,6 +813,229 @@ static void AddOverTurnCount(s32 id, s32 turn) {
         unit->m_OverTurnCount += static_cast<s8>(turn);
     }
     as::Context::current()->done();
+}
+
+static void SetEventDamage(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_DamageEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventWait(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_WaitEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventEntry(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_EntryEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventPhase(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_PhaseEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventUnisonPhase(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnisonPhaseEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventAttack(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_AttackEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetEventConfusion(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_ConfusionEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+
+
+static void SetEventCeilFall(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (func != "") {
+            unit->m_CeilFallEvent.set(func);
+        } else {
+            unit->m_CeilFallEvent.m_Func.m_Type = UNITWORK_INT;
+            unit->m_CeilFallEvent.m_Func.m_Value.i = 0;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetEventActEnd(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_ActEndEvent.set(func);
+    }
+    as::Context::current()->done();
+}
+
+static void StartWaitEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && unit->m_Hp >= 1 && !(unit->m_UnitFlags & UNITFLAG_Broken)) {
+        unit->startWaitEvent();
+    }
+    as::Context::current()->done();
+}
+
+static void StopWaitEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        as::Context* context = unit->m_WaitEventContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            as::ContextHandle handle(context);
+            as::g_Manager->stopContext(handle, true);
+            ClearHandle(unit->m_WaitEventContext);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckWaitEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool running = unit != nullptr && IsEventRunning(unit->m_WaitEventContext);
+    as::Context::current()->done();
+    return running;
+}
+
+
+
+
+static void StartWaitSubEvent(s32 id, const as::string& func) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->startWaitSubEvent(func.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void StopWaitSubEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        as::Context* context = unit->m_WaitEventContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            as::ContextHandle handle(unit->m_WaitSubEventContext.get());
+            as::g_Manager->stopContext(handle, true);
+            ClearHandle(unit->m_WaitSubEventContext);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckWaitSubEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool running = unit != nullptr && IsEventRunning(unit->m_WaitSubEventContext);
+    as::Context::current()->done();
+    return running;
+}
+
+
+static void WaitWaitSubEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && IsEventRunning(unit->m_WaitSubEventContext)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+static void WaitEntryEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && IsEventRunning(unit->m_EntryEventContext)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+
+
+static bool CheckEntryEvent(s32 id) {
+    // The index is not translated (BTLID_* values give no unit).
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
+    bool running = unit != nullptr && IsEventRunning(unit->m_EntryEventContext);
+    as::Context::current()->done();
+    return running;
+}
+
+static void WaitAttackEnd(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && IsEventRunning(unit->m_AttackEventContext)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckDamageEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool running = unit != nullptr && IsEventRunning(unit->m_DamageEventContext);
+    as::Context::current()->done();
+    return running;
+}
+
+
+
+static void WaitDamageEnd(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && IsEventRunning(unit->m_DamageEventContext)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+
+static void WaitAttackDamageEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (IsEventRunning(unit->m_AttackEventContext)) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (IsEventRunning(unit->m_DamageEventContext)) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckAttackEvent(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool running = unit != nullptr && IsEventRunning(unit->m_AttackEventContext);
+    as::Context::current()->done();
+    return running;
 }
 
 static void HpGaugeFlagOn(s32 id, s32 flag) {
@@ -865,6 +1316,28 @@ static void GetBaseRotate(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+static void SetBaseRotate(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 rx = unit->m_BaseRotate.get_x();
+        f32 ry = unit->m_BaseRotate.get_y();
+        f32 rz = unit->m_BaseRotate.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            rx = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            ry = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            rz = z;
+        }
+        unit->m_BaseRotate.set_x(ReviseAngle(rx));
+        unit->m_BaseRotate.set_y(ReviseAngle(ry));
+        unit->m_BaseRotate.set_z(ReviseAngle(rz));
+    }
+    as::Context::current()->done();
+}
+
 static void GetRotate(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 rx = 0.0f;
@@ -881,6 +1354,74 @@ static void GetRotate(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+static void SetRotate(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 rx = unit->m_Rotate.get_x();
+        f32 ry = unit->m_Rotate.get_y();
+        f32 rz = unit->m_Rotate.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            rx = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            ry = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            rz = z;
+        }
+        unit->setRotate(rx, ry, rz);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetRotX(s32 id, f32 x) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setRotate(x, unit->m_Rotate.get_y(), unit->m_Rotate.get_z());
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetRotY(s32 id, f32 y) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setRotate(unit->m_Rotate.get_x(), y, unit->m_Rotate.get_z());
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetRotZ(s32 id, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setRotate(unit->m_Rotate.get_x(), unit->m_Rotate.get_y(), z);
+    }
+    as::Context::current()->done();
+}
+
+
+static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        math::Vec3& rot = unit->m_Rotate;
+        rot.set_x(ReviseAngle(rot.get_x() + x));
+        if (rot.get_x() >= 360.0f) {
+            rot.set_x(0.0f);
+        }
+        rot.set_y(ReviseAngle(rot.get_y() + y));
+        if (rot.get_y() >= 360.0f) {
+            rot.set_y(0.0f);
+        }
+        rot.set_z(ReviseAngle(rot.get_z() + z));
+        if (rot.get_z() >= 360.0f) {
+            rot.set_z(0.0f);
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void GetRotateOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 rx = 0.0f;
@@ -894,6 +1435,27 @@ static void GetRotateOffset(s32 id, f32& x, f32& y, f32& z) {
     x = rx;
     y = ry;
     z = rz;
+    as::Context::current()->done();
+}
+
+static void SetRotateOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        // The kept components come from the rotation, not the offset.
+        f32 ox = unit->m_Rotate.get_x();
+        f32 oy = unit->m_Rotate.get_y();
+        f32 oz = unit->m_Rotate.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            ox = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            oy = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            oz = z;
+        }
+        SetKeep(unit->m_RotateOffset, ox, oy, oz);
+    }
     as::Context::current()->done();
 }
 
@@ -966,6 +1528,27 @@ static void GetScale(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+
+static void SetScale(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 sx = unit->m_Scale.get_x();
+        f32 sy = unit->m_Scale.get_y();
+        f32 sz = unit->m_Scale.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            sx = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            sy = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            sz = z;
+        }
+        SetKeep(unit->m_Scale, sx, sy, sz);
+    }
+    as::Context::current()->done();
+}
+
 static void AddScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -978,6 +1561,43 @@ static void AddScale(s32 id, f32 x, f32 y, f32 z) {
         if (z != KEEP_F) {
             unit->m_Scale.set_z(unit->m_Scale.get_z() + z);
         }
+    }
+    as::Context::current()->done();
+}
+
+static void RotDir(s32 id, f32 rot) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
+        unit->m_RotDir = math::CorrectDeg(unit->m_RotDir + rot);
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetRotDir(s32 id, f32 rot) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
+        unit->m_RotDir = math::CorrectDeg(rot);
+    }
+    as::Context::current()->done();
+}
+
+
+static f32 GetRotDir(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 rot = 0.0f;
+    if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
+        rot = unit->m_RotDir;
+    }
+    as::Context::current()->done();
+    return rot;
+}
+
+
+static void ResetRotDir(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
+        unit->m_RotDir = 0.0f;
     }
     as::Context::current()->done();
 }
@@ -1517,6 +2137,34 @@ static void FaceDirectionSub(s32 id, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
+
+static void MoveDirectionAdd(s32 id, f32& val, f32 param) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_MoveDirection != 0) {
+            param = unit->m_MoveDirection * param;
+        } else {
+            param = unit->m_FaceDirection * param;
+        }
+    }
+    val += param;
+    as::Context::current()->done();
+}
+
+
+static void MoveDirectionSub(s32 id, f32& val, f32 param) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_MoveDirection != 0) {
+            param = unit->m_MoveDirection * param;
+        } else {
+            param = unit->m_FaceDirection * param;
+        }
+    }
+    val -= param;
+    as::Context::current()->done();
+}
+
 static void SetMoveSpeed(s32 id, f32 speed) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1753,21 +2401,171 @@ static void SetJumpSound(s32 id, const as::string& se1, const as::string& se2) {
     as::Context::current()->done();
 }
 
+static void SetJumpSound(s32 id, const as::string& se) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        const char* name = se.c_str();
+        if (name != nullptr && name[0] != '\0') {
+            unit->m_JumpSound = strcpy(unit->m_JumpSoundName, name);
+        } else {
+            unit->m_JumpSoundName[0] = '\0';
+            unit->m_JumpSound = nullptr;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetLandSound(s32 id, const as::string& se) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        const char* name = se.c_str();
+        if (name != nullptr && name[0] != '\0') {
+            unit->m_LandSound = strcpy(unit->m_LandSoundName, name);
+        } else {
+            unit->m_LandSoundName[0] = '\0';
+            unit->m_LandSound = nullptr;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static as::string GetLandSound(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string se("");
+    if (unit != nullptr) {
+        se = unit->getLandSound();
+    }
+    as::Context::current()->done();
+    return se;
+}
+
+
+static as::string GetDeadSound(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string se("");
+    if (unit != nullptr) {
+        se = unit->getDeadSound();
+    }
+    as::Context::current()->done();
+    return se;
+}
+
 static void SetMoveSoundCurrentData(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c,
                                     s32 d, s32 e) {
     as::Context::current()->done();
 }
 
+
+static void SetTalkSound(s32 id, const as::string& se) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        const char* name = se.c_str();
+        if (name != nullptr && name[0] != '\0') {
+            strcpy(unit->m_TalkSound, name);
+        } else {
+            unit->m_TalkSound[0] = '\0';
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static as::string GetTalkSound(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string se("");
+    if (unit != nullptr) {
+        se = unit->getTalkSound();
+    }
+    as::Context::current()->done();
+    return se;
+}
+
+static void MovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode, s32 se_type) {
+    BTLUNIT* unit = GetUnit(id);
+    as::Context* context = as::Context::current();
+    if (unit == nullptr) {
+        context->done();
+        return;
+    }
+    if (context->isFirstCall()) {
+        unit->m_MoveFrame = count;
+        unit->m_MoveMode = MOVEMODE_MOVE;
+        math::Vec3 pos = unit->m_Position;
+        SetKeep(unit->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+        SetKeep(unit->m_MoveTargetPosition, ex, ey, ez);
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pos.get_z();
+        unit->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
+        unit->m_MoveDistance = distance;
+        if (dx > 0.0f) {
+            unit->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            unit->m_MoveDirection = -1;
+        }
+        if (unit->m_MoveFrame == 0.0f) {
+            f32 speed = unit->m_MoveSpeed;
+            s32 frames = static_cast<s32>(distance / speed);
+            f32 frame = frames == 0 ? 1.0f : static_cast<f32>(frames);
+            unit->m_MoveFrame = frame;
+            unit->m_MoveSpeed = speed + (distance - speed * frame) / frame;
+        } else {
+            unit->m_MoveSpeed = distance / unit->m_MoveFrame;
+        }
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            MovePos(unit->m_MoveSpeed * t, unit->m_MoveAngle, unit->m_MovePosition);
+            unit->m_Position = unit->m_MovePosition;
+            unit->m_MoveFrame -= t;
+            if (unit->m_MoveFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
+    }
+    if (unit->m_MoveFrame <= 0.0f) {
+        unit->m_Position = unit->m_MoveTargetPosition;
+        UNITPARTS* body = unit->findBodyParts();
+        if (body != nullptr) {
+            body->m_PoseSpeedRate = 1.0f;
+        }
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+        return;
+    }
+    if (se_mode == -3) {
+        f32 speed = unit->m_MoveSpeed;
+        UNITPARTS* body = unit->findBodyParts();
+        if (body != nullptr) {
+            body->m_PoseSpeedRate = speed * 0.5f;
+        }
+    }
+    as::Context::running()->wait();
+}
+
 static void JumpSetting(s32 id, f32 count, f32 speed, f32 fallacc) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        unit->m_JumpFrame = count;
+        unit->m_MoveFrame = count;
         unit->m_MoveSpeed = speed;
         unit->m_FallAccel = fallacc;
     }
     as::Context::current()->done();
 }
 
+
+
+static void AttackDeclare(s32 id, s32& t_unit, s32& t_parts) {
+    as::Context* context = as::Context::current();
+    BattleTransID(context, id);
+    t_unit = BattleTransID(context, t_unit);
+    BattleAttackDeclare(&t_unit, &t_parts);
+    as::Context::current()->done();
+}
 
 static void AttackDeclareAll(s32 id) {
     BattleAttackDeclareAll(BattleTransID(as::Context::current(), id));
@@ -1798,6 +2596,22 @@ static s32 GetStatusTurn(s32 id, u32 status) {
     return turn;
 }
 
+
+static bool CheckStatus(s32 id, u32 status) {
+    BTLUNIT* unit = GetUnit(id);
+    bool result = false;
+    if (unit != nullptr) {
+        s32 turn;
+        s32 power;
+        unit->getStatus(status, &turn, &power);
+        if (turn != 0 || (status == STATUS_BIRIBIRI && unit->m_BadgeBiribiri != 0)) {
+            result = true;
+        }
+    }
+    as::Context::current()->done();
+    return result;
+}
+
 static void ClearStatus(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1814,6 +2628,62 @@ static void ClearAllStatus(s32 id) {
     as::Context::current()->done();
 }
 
+
+static bool CheckActStatus(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool result;
+    if (unit != nullptr) {
+        result = unit->canAct();
+    } else {
+        result = false;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+
+static bool CheckPrevStatus(s32 id, u32 status) {
+    BTLUNIT* unit = GetUnit(id);
+    bool result = false;
+    if (unit != nullptr) {
+        s32 turn;
+        s32 power;
+        unit->getPrevStatus(status, &turn, &power);
+        if (turn != 0 || (status == STATUS_BIRIBIRI && unit->m_BadgeBiribiri != 0)) {
+            result = true;
+        }
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+static void StopDataEventChild(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        as::ContextHandle handle(unit->m_DataEventChildContext.get());
+        as::g_Manager->stopContext(handle, true);
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckDataOfDataTable(s32 id, s32 index) {
+    BTLUNIT* unit = GetUnit(id);
+    bool found = false;
+    if (unit != nullptr) {
+        const DataTableEntry* entry = unit->m_DataTable;
+        if (entry != nullptr) {
+            for (; entry->m_Index != 0; entry++) {
+                found = entry->m_Index == index;
+                if (found) {
+                    break;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+    return found;
+}
+
 static void PhaseEventStartDeclare(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1822,35 +2692,102 @@ static void PhaseEventStartDeclare(s32 id) {
     as::Context::current()->done();
 }
 
+static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode) {
+    BTLUNIT* unit = GetUnit(id);
+    as::Context* context = as::Context::current();
+    if (unit == nullptr) {
+        context->done();
+        return;
+    }
+    if (context->isFirstCall()) {
+        unit->m_MoveMode = MOVEMODE_MOVE;
+        if (count != 0.0f) {
+            unit->m_MoveFrame = count;
+        }
+        SetKeep(unit->m_MoveTargetPosition, ex, ey, ez);
+        math::Vec3 pos = unit->m_Position;
+        SetKeep(unit->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pos.get_z();
+        unit->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
+        if (dx > 0.0f) {
+            unit->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            unit->m_MoveDirection = -1;
+        }
+        f32 frame = unit->m_MoveFrame;
+        f32 speed;
+        f32 moved;
+        if (frame != 0.0f) {
+            speed = distance / frame;
+            unit->m_MoveSpeed = speed;
+            moved = frame * speed;
+        } else {
+            speed = unit->m_MoveSpeed;
+            frame = static_cast<s32>(distance / speed);
+            unit->m_MoveFrame = frame;
+            moved = speed * frame;
+        }
+        f32 rest = distance - moved;
+        unit->m_MoveDistance = rest;
+        if (frame == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        unit->m_MoveSpeed = speed + rest / frame;
+        unit->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * unit->m_FallAccel * 0.5f;
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + t * unit->m_JumpSpeed);
+            unit->m_JumpSpeed -= t * unit->m_FallAccel;
+            if (unit->m_JumpSpeed < 0.0f &&
+                unit->m_MovePosition.get_y() < unit->m_MoveTargetPosition.get_y()) {
+                unit->m_MovePosition.set_y(unit->m_MoveTargetPosition.get_y());
+            }
+            MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
+            unit->m_Position = unit->m_MovePosition;
+            unit->m_MoveFrame -= t;
+            if (unit->m_MoveFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
+    }
+    if (unit->m_MoveFrame > 0.0f) {
+        as::Context::running()->wait();
+        return;
+    }
+    unit->m_Position = unit->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+static bool CheckShadowGuard(s32 id) {
+    u32 index = BattleTransID(as::Context::current(), id);
+    BTLUNIT* unit = g_BattleWork->m_Units[index];
+    bool guard = unit->isShadowGuard();
+    as::Context::current()->done();
+    return guard;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void SetSaveUnitAction(s32);
 __attribute__((visibility("hidden"))) s32 GetRenzokuJumpCountMax(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetMarioId(s32);
-__attribute__((visibility("hidden"))) s32 GetPartyId(s32);
-__attribute__((visibility("hidden"))) s32 GetGuardKouraId(s32);
 __attribute__((visibility("hidden"))) void AfterReactionEntry(s32, s32);
 __attribute__((visibility("hidden"))) void ChangeDataTable(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ChangeRegist(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ReplaceParts(s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) s32 GetDamagePartsId(s32);
-__attribute__((visibility("hidden"))) void RecoverHP(s32, s32);
 __attribute__((visibility("hidden"))) void RecoverFP(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetCoin(s32);
 __attribute__((visibility("hidden"))) s32 GetExp(s32);
 __attribute__((visibility("hidden"))) as::string GetBackItem(s32);
 __attribute__((visibility("hidden"))) void CopyStatus(s32, s32);
 __attribute__((visibility("hidden"))) void CopyDekaMiniStatus(s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetUnitWork(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetUnitWorkInt(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWork(s32, s32, s32);
-__attribute__((visibility("hidden"))) void AddUnitWork(s32, s32, s32);
-__attribute__((visibility("hidden"))) f32 GetUnitWorkFloat(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkFloat(s32, s32, f32);
-__attribute__((visibility("hidden"))) void AddUnitWorkFloat(s32, s32, f32);
-__attribute__((visibility("hidden"))) as::string GetUnitWorkString(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkString(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle GetUnitWorkVoiceHandle(s32, s32);
 __attribute__((visibility("hidden"))) void SetUnitWorkVoiceHandle(s32, s32, const snd::VoiceHandle&);
 __attribute__((visibility("hidden"))) wld::btl::item::ItemHandle GetUnitWorkItemHandle(s32, s32);
@@ -1859,71 +2796,26 @@ __attribute__((visibility("hidden"))) wld::btl::effect::EffectHandle GetUnitWork
 __attribute__((visibility("hidden"))) void SetUnitWorkEffectHandle(s32, s32, const wld::btl::effect::EffectHandle&);
 __attribute__((visibility("hidden"))) eft::Handle GetUnitWorkEftHandle(s32, s32);
 __attribute__((visibility("hidden"))) void SetUnitWorkEftHandle(s32, s32, const eft::Handle&);
-__attribute__((visibility("hidden"))) math::Vec3 GetUnitWorkVec3(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkVec3(s32, s32, const math::Vec3&);
-__attribute__((visibility("hidden"))) void SetEventDamage(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventWait(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventEntry(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventPhase(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventUnisonPhase(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventAttack(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventConfusion(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventCeilFall(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetEventActEnd(s32, const as::string&);
-__attribute__((visibility("hidden"))) void StartWaitEvent(s32);
-__attribute__((visibility("hidden"))) void StopWaitEvent(s32);
-__attribute__((visibility("hidden"))) bool CheckWaitEvent(s32);
-__attribute__((visibility("hidden"))) void StartWaitSubEvent(s32, const as::string&);
-__attribute__((visibility("hidden"))) void StopWaitSubEvent(s32);
-__attribute__((visibility("hidden"))) bool CheckWaitSubEvent(s32);
-__attribute__((visibility("hidden"))) void WaitWaitSubEvent(s32);
-__attribute__((visibility("hidden"))) void WaitEntryEvent(s32);
-__attribute__((visibility("hidden"))) bool CheckEntryEvent(s32);
-__attribute__((visibility("hidden"))) void WaitAttackEnd(s32);
-__attribute__((visibility("hidden"))) bool CheckDamageEvent(s32);
-__attribute__((visibility("hidden"))) void WaitDamageEnd(s32);
-__attribute__((visibility("hidden"))) void WaitAttackDamageEvent(s32);
-__attribute__((visibility("hidden"))) bool CheckAttackEvent(s32);
 __attribute__((visibility("hidden"))) bool CheckGuardMotionEnable(s32);
 __attribute__((visibility("hidden"))) void SetPosOffsetFromPartsData(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void GetHitHomePosition(s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void GetHitPosition(s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) void SetBaseRotate(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void SetRotate(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void SetRotX(s32, f32);
-__attribute__((visibility("hidden"))) void SetRotY(s32, f32);
-__attribute__((visibility("hidden"))) void SetRotZ(s32, f32);
-__attribute__((visibility("hidden"))) void AddRotate(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void SetRotateOffset(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void SetScale(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void RotDir(s32, f32);
-__attribute__((visibility("hidden"))) void SetRotDir(s32, f32);
-__attribute__((visibility("hidden"))) f32 GetRotDir(s32);
-__attribute__((visibility("hidden"))) void ResetRotDir(s32);
 __attribute__((visibility("hidden"))) void SetVivianTailEnable(s32, bool);
 __attribute__((visibility("hidden"))) void SetVivianTailPosY(s32, f32);
 __attribute__((visibility("hidden"))) void SetVivianTailFixPos(s32, const math::Vec3&);
 __attribute__((visibility("hidden"))) void SetVivianTailAutoPosY(s32);
 __attribute__((visibility("hidden"))) void ResetVivianTailFixPos(s32);
-__attribute__((visibility("hidden"))) void AttackDeclare(s32, s32&, s32&);
 __attribute__((visibility("hidden"))) void StartAvoid(s32, s32);
 __attribute__((visibility("hidden"))) void RunHitEventDirect(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void DamageDirect(s32, s32, s32, s32, s32, bool);
-__attribute__((visibility("hidden"))) bool CheckStatus(s32, u32);
-__attribute__((visibility("hidden"))) bool CheckActStatus(s32);
-__attribute__((visibility("hidden"))) bool CheckPrevStatus(s32, u32);
 __attribute__((visibility("hidden"))) void RunDataEventChild(s32, s32);
-__attribute__((visibility("hidden"))) void StopDataEventChild(s32);
 __attribute__((visibility("hidden"))) void RunDataEvent(s32, s32);
-__attribute__((visibility("hidden"))) bool CheckDataOfDataTable(s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetDataFromDataTable(s32, s32);
 __attribute__((visibility("hidden"))) void GetAndRunConfuseActEvent(s32);
 __attribute__((visibility("hidden"))) s32 GetPartyLv(s32);
 __attribute__((visibility("hidden"))) f32 CalculateFaceDirection(s32, s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void MoveDirectionAdd(s32, f32&, f32);
-__attribute__((visibility("hidden"))) void MoveDirectionSub(s32, f32&, f32);
 __attribute__((visibility("hidden"))) void ConsumeItemReserve(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ConsumeItem(s32);
 __attribute__((visibility("hidden"))) as::string PickupItem(s32);
@@ -1934,23 +2826,14 @@ __attribute__((visibility("hidden"))) void EnemyItemUse(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySEInside(s32, const as::string&);
 __attribute__((visibility("hidden"))) void StopSE(s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void SetJumpSound(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetLandSound(s32, const as::string&);
-__attribute__((visibility("hidden"))) as::string GetLandSound(s32);
-__attribute__((visibility("hidden"))) as::string GetDeadSound(s32);
-__attribute__((visibility("hidden"))) void SetTalkSound(s32, const as::string&);
-__attribute__((visibility("hidden"))) as::string GetTalkSound(s32);
 __attribute__((visibility("hidden"))) f32 GetMoveFrame(s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void MovePosition(s32, f32, f32, f32, f32, s32, s32);
 __attribute__((visibility("hidden"))) void EllipseMovePosition(s32, f32, f32, f32, f32, f32, s32);
-__attribute__((visibility("hidden"))) void JumpPosition(s32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) void JumpContinue(s32);
 __attribute__((visibility("hidden"))) void FallPosition(s32, f32, f32, f32, f32);
 __attribute__((visibility("hidden"))) void DivePosition(s32, f32, f32, f32, f32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void GetTakeoffPosition(s32, s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void SetKageMode(s32);
 __attribute__((visibility("hidden"))) void SetPartsKageMode(s32, s32);
-__attribute__((visibility("hidden"))) bool CheckShadowGuard(s32);
 __attribute__((visibility("hidden"))) s32 GetDetectId();
 __attribute__((visibility("hidden"))) s32 GetDetectPartsId();
 __attribute__((visibility("hidden"))) void GetDetectNext(s32&, s32&);

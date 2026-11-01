@@ -43,7 +43,7 @@ private:
     u8 m_DepthPassOperation;    // 0x02
     u8 m_ComparisonFunction;    // 0x03
     u8 m_StencilRef;            // 0x04
-    u8 m_Reserved5[3];
+    u8 m_Reserved5[11];
 };
 
 class DepthStencilStateInfo {
@@ -77,8 +77,8 @@ private:
     u16 m_Flag;                    // 0x04
     u8 m_Reserved6[2];
     StencilStateInfo m_FrontStencil;  // 0x08
-    StencilStateInfo m_BackStencil;   // 0x10
-    u8 m_Reserved18[0x40 - 0x18];  // the depth bounds and reserved space, not mapped
+    StencilStateInfo m_BackStencil;   // 0x18
+    u8 m_Reserved28[0x40 - 0x28];  // the depth bounds and reserved space, not mapped
 };
 
 template <class TTarget>

@@ -57,12 +57,12 @@ static void WinJump(Puni* puni) {
 
 // Hides every jabbi that is out.
 static void TogeEnterInit() {
-    for (s32 i = mri::PUNI_ENEMY_FIRST; i < mri::PUNI_ENEMY_FIRST + mri::PUNI_ENEMY_COUNT; i++) {
+    for (s32 i = mri::TEKI_NUM; i <= mri::TEKI_END; i++) {
         Puni& toge = mri::g_Punis[i];
-        if (toge.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+        if (toge.m_Flags & mri::PUNI_FLAG_Active) {
             toge.m_Mode = 0x21;
             toge.m_Anim = 0;
-            toge.m_Flags &= ~mri::PUNI_FLAG_ROUTE;
+            toge.m_Flags &= ~mri::PUNI_FLAG_Option;
             toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
     }
@@ -81,20 +81,20 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_Pos = at;
     leader.m_Side = leader.m_Random;
     leader.m_Anim = 2;
-    leader.m_Flags |= mri::PUNI_FLAG_RETSU;
+    leader.m_Flags |= mri::PUNI_FLAG_Parent;
     for (s16 i = start; i <= end; i++) {
         Puni& child = mri::g_Punis[i];
         child.m_Anim = 2;
         child.m_StateFunc = FollowLeader;
         child.m_MoveFunc = TurnInLine;
         child.m_Pos = at;
-        child.m_Flags |= mri::PUNI_FLAG_RETSU;
+        child.m_Flags |= mri::PUNI_FLAG_Parent;
         s16 order = 10000;
         Puni* last = nullptr;
-        for (s32 j = mri::PUNI_ENEMY_FIRST; j < mri::PUNI_ENEMY_FIRST + mri::PUNI_ENEMY_COUNT; j++) {
+        for (s32 j = mri::TEKI_NUM; j <= mri::TEKI_END; j++) {
             Puni& toge = mri::g_Punis[j];
-            if ((toge.m_Flags & (mri::PUNI_FLAG_RETSU | mri::PUNI_FLAG_ACTIVE)) ==
-                    (mri::PUNI_FLAG_RETSU | mri::PUNI_FLAG_ACTIVE) &&
+            if ((toge.m_Flags & (mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active)) ==
+                    (mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active) &&
                 toge.m_Side == parentIndex && toge.m_Follower == nullptr && &toge != &child &&
                 toge.m_Order < order) {
                 order = toge.m_Order + 1;
@@ -117,22 +117,22 @@ static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
     leader.m_Anim = 0;
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
-    leader.m_Flags &= ~mri::PUNI_FLAG_RETSU;
+    leader.m_Flags &= ~mri::PUNI_FLAG_Parent;
     for (s32 i = child_start; i <= child_end; i++) {
         Puni& child = mri::g_Punis[i];
         child.m_Anim = 0;
         child.m_StateFunc = nullptr;
         child.m_MoveFunc = nullptr;
-        child.m_Flags &= ~mri::PUNI_FLAG_RETSU;
+        child.m_Flags &= ~mri::PUNI_FLAG_Parent;
     }
     as::Context::current()->done();
 }
 
 // Heals the punis; those still standing take the victory pose.
 static void PuniWinInit() {
-    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             if (puni.m_Hp > 0) {
                 puni.m_Mode = 7;
                 puni.m_SubMode = 2;
@@ -142,7 +142,7 @@ static void PuniWinInit() {
             puni.m_Roll = 0.0f;
             puni.m_RollScale = 0.0f;
             puni.m_RollSpeed = 0.0f;
-            puni.m_Flags2 &= ~mri::PUNI_FLAG2_WIN;
+            puni.m_Flags2 &= ~mri::PUNI_FLAG2_HPUP;
         }
     }
     as::Context::current()->done();
@@ -156,14 +156,14 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     system->m_WinStartSpeed = 0.1f;
     system->m_WinEnd = end;
     system->m_WinEndSpeed = 0.1f;
-    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             mri::ResetPuni(&puni);
             puni.m_Anim = 3;
             puni.m_SubMode = 0;
-            if (puni.m_Flags & mri::PUNI_FLAG_WIN_JUMP) {
-                puni.m_Flags &= ~mri::PUNI_FLAG_WIN_JUMP;
+            if (puni.m_Flags & mri::PUNI_FLAG_Dead) {
+                puni.m_Flags &= ~mri::PUNI_FLAG_Dead;
                 puni.m_StateFunc = WinJump;
                 puni.m_MoveFunc = mri::MovePuniDefault;
                 puni.m_Mode = 0x21;
@@ -178,9 +178,9 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
 // The punis gather around `start` and set off for `end`.
 static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
     mri::g_PuniSystem->m_Attack = 0;
-    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             mri::ResetPuni(&puni);
             f32 x;
             f32 z;

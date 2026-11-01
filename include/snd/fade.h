@@ -72,17 +72,120 @@ public:
         u32 m_CurrentCurve;
     };
 
+    // An attack-hold-decay-sustain-release envelope. The data part (times in milliseconds) is
+    // what the fade data gives; Start turns it into frames.
+    class CtrlTypeAHDSR : public CtrlBase {
+    public:
+        enum State {
+            STATE_START,
+            STATE_ATTACK,
+            STATE_HOLD,
+            STATE_DECAY,
+            STATE_SUSTAIN,
+            STATE_RELEASE,
+            // Set by the voices: stopped without a release, and finished.
+            STATE_STOPPED,
+            STATE_DONE,
+        };
+
+        // (0x7100098cd0)
+        CtrlTypeAHDSR();
+
+        bool Update(f32 frames) override;
+        void SetValue(f32 value) override {}
+        void Start(f32 target) override;
+
+        // Sets the envelope in milliseconds (0x7100098f20) and the release time alone
+        // (0x7100098fe8).
+        void Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release);
+        void SetRelease(f32 release);
+        // Takes the release time and curve of `fade`'s time controller: always if `force`, else
+        // when it is longer than the envelope's (0x7100099030).
+        void SetRelease(const Fade& fade, bool force);
+
+        f32 m_DataAttack;
+        u32 m_DataAttackCurve;
+        f32 m_DataHold;
+        f32 m_DataDecay;
+        u32 m_DataDecayCurve;
+        f32 m_DataSustain;
+        f32 m_DataRelease;
+        u32 m_DataReleaseCurve;
+        bool m_UseData;
+        State m_State;
+        f32 m_AttackElapsed;
+        f32 m_HoldElapsed;
+        f32 m_DecayElapsed;
+        f32 m_Sustain;
+        f32 m_ReleaseElapsed;
+        f32 m_Attack;
+        f32 m_Hold;
+        f32 m_Decay;
+        f32 m_Release;
+        f32 m_From;
+        u32 m_AttackCurve;
+        u32 m_DecayCurve;
+        u32 m_ReleaseCurve;
+    };
+
+    // Up to eight points, each reached from the one before over its time.
+    class CtrlTypePoint : public CtrlBase {
+    public:
+        static const s32 POINT_COUNT = 8;
+
+        struct Point {
+            f32 value;
+            f32 time;
+            u32 curve;
+        };
+
+        CtrlTypePoint() : m_From(0.0f), m_To(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_Curve(0), m_Index(-1) {
+            m_Value = 0.0f;
+            for (s32 i = 0; i < POINT_COUNT; i++) {
+                m_Points[i].value = 0.0f;
+                m_Points[i].time = 0.0f;
+                m_Points[i].curve = 0;
+            }
+            m_UseData = false;
+        }
+
+        bool Update(f32 frames) override;
+        void SetValue(f32 value) override {
+            m_Value = value;
+            m_From = value;
+        }
+        void Start(f32 target) override;
+
+        Point m_Points[POINT_COUNT];
+        bool m_UseData;
+        f32 m_From;
+        f32 m_To;
+        f32 m_Elapsed;
+        f32 m_Duration;
+        u32 m_Curve;
+        // The point being moved to, -1 when done.
+        s32 m_Index;
+    };
+
     explicit Fade(f32 time);
     explicit Fade(s32 time);
     Fade(f32 value, f32 time);
     // The fade of the fade data called `name` (snd::data::GetFadeData) (0x7100098450).
     explicit Fade(const char* name);
+    // (0x7100098744)
+    Fade(const Fade& fade);
     virtual ~Fade();
+
+    // Takes `fade`'s kind of controller and its settings (0x7100098780). The plain assignment
+    // copies the members as they are.
+    void Assign(const Fade& fade);
 
     virtual void Update(f32 frames);
 
     // The current value, 0 without a controller (0x7100098a50).
     f32 GetValue() const;
+    // Moves from the current value to `target` the way `fade` does (0x7100098a6c).
+    void Set(f32 target, const Fade& fade);
 
 private:
     union Storage {
@@ -90,10 +193,21 @@ private:
         u64 align;
     };
 
+    // Builds the controller of the fade data called `name` (0x710009848c).
+    void Load(const char* name);
+
+    // The controller as a `T`, if it is of kind `type`.
+    template <typename T>
+    T* GetCtrl(Type type) const {
+        return m_Type == type ? static_cast<T*>(m_Ctrl) : nullptr;
+    }
+
     Storage m_Storage;
     CtrlBase* m_Ctrl;
     Type m_Type;
     bool m_Active;
+
+    friend class CtrlTypeAHDSR;
 };
 
 }  // namespace snd

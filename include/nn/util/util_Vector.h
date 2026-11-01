@@ -372,15 +372,12 @@ inline float32x4_t QuaternionFromMatrix(float32x4x4_t m) {
 inline void MatrixTranspose4x3(float32x4x4_t* pOut, float32x4_t r0, float32x4_t r1, float32x4_t r2) {
     float32x4x2_t xz = vzipq_f32(r0, r2);
     float32x4x2_t yw = vzipq_f32(r1, vdupq_n_f32(0.0f));
-    float* out = reinterpret_cast<float*>(pOut->val);
-    float32x2x2_t row0 = {{vget_low_f32(xz.val[0]), vget_low_f32(yw.val[0])}};
-    float32x2x2_t row1 = {{vget_high_f32(xz.val[0]), vget_high_f32(yw.val[0])}};
-    float32x2x2_t row2 = {{vget_low_f32(xz.val[1]), vget_low_f32(yw.val[1])}};
-    float32x2x2_t row3 = {{vget_high_f32(xz.val[1]), vget_high_f32(yw.val[1])}};
-    vst2_f32(out, row0);
-    vst2_f32(out + 4, row1);
-    vst2_f32(out + 8, row2);
-    vst2_f32(out + 12, row3);
+    float32x4x2_t rows01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t rows23 = vzipq_f32(xz.val[1], yw.val[1]);
+    pOut->val[0] = rows01.val[0];
+    pOut->val[1] = rows01.val[1];
+    pOut->val[2] = rows23.val[0];
+    pOut->val[3] = rows23.val[1];
 }
 
 inline float32x4x4_t MatrixTranspose4x4(const float32x4x4_t& m) {

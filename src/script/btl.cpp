@@ -1,17 +1,42 @@
 // The script namespace `btl`: natives that read and change the battle in progress
 // (wld::btl::BattleWork).
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "pouch/pouch.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/handle.h"
 #include "wld/btl/constants.h"
 
 using namespace wld::btl;
 using wld::btl::unit::BTLUNIT;
 
-// The BattleWork::m_BattleFlags bit that IsACMasterMode tests (no script constant).
-static const u32 BATTLE_FLAG_AC_MASTER = 0x200000;
+// The colour levels of the player's units: full, and dimmed for one that has no move left while
+// the other has.
+static const f32 MOVE_COLOR_LV_FULL = 255.0f;
+static const f32 MOVE_COLOR_LV_DIM = 96.0f;
+
+static s32 GetBattleRuleKeepResult() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    as::Context::current()->done();
+    return pouch->battleRuleKeepResult;
+}
+
+
+static s32 GetEncountType() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    as::Context::current()->done();
+    return pouch->encountType;
+}
+
+
+static void DisableMajinaiCoinUp() {
+    pouch::g_PouchData->majinaiCoinUpDisabled = true;
+    as::Context::current()->done();
+}
 
 static void GuardMoveEnd() {
     as::Context::current()->done();
@@ -19,6 +44,35 @@ static void GuardMoveEnd() {
 
 static void WaitGuardMove() {
     as::Context::current()->done();
+}
+
+static void WaitAttackEnd() {
+    BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    if (unit != nullptr) {
+        as::Context* context = unit->m_AttackEventContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            as::Context::running()->wait();
+            return;
+        }
+        unit->m_AttackEventContext.reset();
+    }
+    as::Context::current()->done();
+}
+
+
+static bool WaitAttackEndCheck() {
+    BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    bool ended = true;
+    if (unit != nullptr) {
+        as::Context* context = unit->m_AttackEventContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            ended = false;
+        } else {
+            unit->m_AttackEventContext.reset();
+        }
+    }
+    as::Context::current()->done();
+    return ended;
 }
 
 static s32 GetAttackUnit() {
@@ -53,6 +107,23 @@ static f32 FtoF(f32 frame) {
     return static_cast<s32>(frame * 1000.0f / 60.0f) * 60 / 1000;
 }
 
+static void KillUnit(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Hp = 0;
+        unit->clearAllStatus();
+        if (flag & UNITKILL_SET_UNDEAD) {
+            unit->m_Attribute |= unit::UNITATTR_Corpse;
+        } else {
+            unit->m_KoTurn = 1;
+            if (!(flag & UNITKILL_SET_DEADFLAG_ONLY)) {
+                unit->m_UnitFlags |= unit::UNITFLAG_Broken;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void StoreCoin(s32 coin) {
     g_BattleWork->m_FieldBattleInfo->m_StoredCoin += coin;
     as::Context::current()->done();
@@ -76,6 +147,11 @@ static void OnBattleFlag(s32 flag) {
 
 static void OffBattleFlag(s32 flag) {
     g_BattleWork->m_BattleFlags &= ~flag;
+    as::Context::current()->done();
+}
+
+static void SortPhaseMoveTable() {
+    g_BattleWork->m_Command->sortPhaseMoveTable(-1);
     as::Context::current()->done();
 }
 
@@ -109,8 +185,127 @@ static void ResetMoveColorLvAll() {
     as::Context::current()->done();
 }
 
+
+static s32 ChangeParty() {
+    BTLUNIT* party = g_BattleWork->changeParty();
+    s32 id;
+    if (party != nullptr) {
+        id = party->m_Id;
+    } else {
+        id = unit::BTLID_INVALID;
+    }
+    as::Context::current()->done();
+    return id;
+}
+
+static void _btl_escape_reset_move_color_lv_player_unit_all() {
+    BattleWork* wp = g_BattleWork;
+    BTLUNIT* mario = wp->getMario();
+    if (mario != nullptr) {
+        mario->m_MoveColorLvTarget = MOVE_COLOR_LV_FULL;
+    }
+    BTLUNIT* party = wp->getParty();
+    if (party != nullptr) {
+        party->m_MoveColorLvTarget = MOVE_COLOR_LV_FULL;
+    }
+    as::Context::current()->done();
+}
+
+
+static void _btl_monosiri_set_move_color_lv_player_unit_all() {
+    BattleWork* wp = g_BattleWork;
+    BTLUNIT* mario = wp->getMario();
+    if (mario != nullptr) {
+        mario->m_MoveColorLvTarget = MOVE_COLOR_LV_DIM;
+    }
+    BTLUNIT* party = wp->getParty();
+    if (party != nullptr) {
+        party->m_MoveColorLvTarget = MOVE_COLOR_LV_DIM;
+    }
+    as::Context::current()->done();
+}
+
+
+static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
+    BattleWork* wp = g_BattleWork;
+    BTLUNIT* mario = wp->getMario();
+    if (mario != nullptr) {
+        mario->m_MoveColorLvTarget = mario->m_MoveCount == 0 ? MOVE_COLOR_LV_DIM : MOVE_COLOR_LV_FULL;
+    }
+    BTLUNIT* party = wp->getParty();
+    if (party != nullptr) {
+        party->m_MoveColorLvTarget = party->m_MoveCount == 0 ? MOVE_COLOR_LV_DIM : MOVE_COLOR_LV_FULL;
+    }
+    as::Context::current()->done();
+}
+
+
+static void _btl_reset_move_color_lv_player_unit_all() {
+    BattleWork* wp = g_BattleWork;
+    BTLUNIT* mario = wp->getMario();
+    BTLUNIT* party = wp->getParty();
+    if (mario != nullptr) {
+        if (mario->m_MoveCount == 0 && party != nullptr && party->m_MoveCount != 0) {
+            mario->m_MoveColorLvTarget = MOVE_COLOR_LV_DIM;
+        } else {
+            mario->m_MoveColorLvTarget = MOVE_COLOR_LV_FULL;
+        }
+    }
+    if (party != nullptr) {
+        if (party->m_MoveCount != 0) {
+            party->m_MoveColorLvTarget = MOVE_COLOR_LV_FULL;
+        } else if (mario != nullptr && mario->m_MoveCount != 0) {
+            party->m_MoveColorLvTarget = MOVE_COLOR_LV_DIM;
+        } else {
+            // The level itself, not the target, in this case.
+            party->m_MoveColorLv = MOVE_COLOR_LV_FULL;
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void SetLectureUnitId(s32 id) {
     g_BattleWork->m_LectureUnitId = id;
+    as::Context::current()->done();
+}
+
+// Does nothing in this version.
+static void PadAutoPlaySetButton(s32 key) {
+    as::Context::current()->done();
+}
+
+
+// Does nothing in this version.
+static void PadAutoPlaySetStickX(s32 val) {
+    as::Context::current()->done();
+}
+
+
+// Does nothing in this version.
+static void PadAutoPlaySetStickY(s32 val) {
+    as::Context::current()->done();
+}
+
+static void GuardOn() {
+    BattleWork* wp = g_BattleWork;
+    wp->m_BattleFlags |= BATTLE_FLAG_GUARD;
+    ACWork* ac = wp->m_AC;
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    as::Context::current()->done();
+}
+
+
+static void GuardOff() {
+    BattleWork* wp = g_BattleWork;
+    wp->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
+    ACWork* ac = wp->m_AC;
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
     as::Context::current()->done();
 }
 
@@ -126,6 +321,20 @@ static bool IsACMasterMode() {
     return (flags & BATTLE_FLAG_AC_MASTER) != 0;
 }
 
+
+static bool IsBossBattle() {
+    u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
+    as::Context::current()->done();
+    return (flags & BATTLESET_FLAG_BOSS) != 0;
+}
+
+
+static bool IsUseItemOffsetPosition() {
+    u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
+    as::Context::current()->done();
+    return (flags & BATTLESET_FLAG_USE_ITEM_OFFSET_POSITION) != 0;
+}
+
 static f32 GetGameSpeed() {
     as::Context::current()->done();
     return g_BattleWork->m_GameSpeed;
@@ -139,6 +348,29 @@ static void SetGameSpeed(f32 speed) {
 static bool IsStageQuakeFloot() {
     as::Context::current()->done();
     return false;
+}
+
+static s32 GetHammerLv() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->getHammerLv();
+}
+
+
+static s32 GetBootsLv() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->getBootsLv();
+}
+
+
+static bool MajinaiPowerupCheck() {
+    bool powerup;
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+        powerup = false;
+    } else {
+        powerup = pouch::g_PouchData->majinaiUsed == 1;
+    }
+    as::Context::current()->done();
+    return powerup;
 }
 
 static s32 GetSuccessCountAC() {
@@ -197,6 +429,19 @@ static void SetPartySpItemUseCount(u32 count) {
     as::Context::current()->done();
 }
 
+static void ClearPossessionItemAndStolenItem(s32 party_no) {
+    BattleSetData* data = g_BattleWork->m_FieldBattleInfo->m_SetData;
+    data->m_PossessionItem[party_no] = "ITEM_NULL";
+    data->m_StolenItem[party_no] = "ITEM_NULL";
+    as::Context::current()->done();
+}
+
+
+static void ClearPossessionItem(s32 party_no) {
+    g_BattleWork->m_FieldBattleInfo->m_SetData->m_PossessionItem[party_no] = "ITEM_NULL";
+    as::Context::current()->done();
+}
+
 static void OnLectureFlag(s32 flag) {
     g_BattleWork->m_LectureFlags |= flag;
     as::Context::current()->done();
@@ -207,16 +452,49 @@ static void OffLectureFlag(s32 flag) {
     as::Context::current()->done();
 }
 
+
+static bool IsContinueFieldBGM() {
+    as::Context::current()->done();
+    return g_BattleWork->m_ContinueFieldBGM;
+}
+
+
+static void SetContinueFieldBGM(bool v) {
+    g_BattleWork->m_ContinueFieldBGM = v;
+    as::Context::current()->done();
+}
+
 static void DisableBattleNoInterrupt() {
     g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_NO_INTERRUPT;
     as::Context::current()->done();
 }
 
+// FAKE: the script constructors and destructors of the handle types, not decompiled yet;
+// hidden declarations with `direct` stand-ins as for the natives below.
+__attribute__((visibility("hidden"))) void ConstructItemHandle(item::ItemHandle* self);
+__attribute__((visibility("hidden"))) void CopyConstructItemHandle(const item::ItemHandle& other, item::ItemHandle* self);
+__attribute__((visibility("hidden"))) void ConstructItemHandle(const as::string& name, item::ItemHandle* self);
+__attribute__((visibility("hidden"))) void DestructItemHandle(item::ItemHandle* self);
+__attribute__((visibility("hidden"))) void ConstructMobjHandle(mobj::MobjHandle* self);
+__attribute__((visibility("hidden"))) void CopyConstructMobjHandle(const mobj::MobjHandle& other, mobj::MobjHandle* self);
+__attribute__((visibility("hidden"))) void ConstructMobjHandle(const as::string& name, mobj::MobjHandle* self);
+__attribute__((visibility("hidden"))) void DestructMobjHandle(mobj::MobjHandle* self);
+__attribute__((visibility("hidden"))) void ConstructEffectHandle(effect::EffectHandle* self);
+__attribute__((visibility("hidden"))) void CopyConstructEffectHandle(const effect::EffectHandle& other, effect::EffectHandle* self);
+__attribute__((visibility("hidden"))) void ConstructEffectHandle(const as::string& name, effect::EffectHandle* self);
+__attribute__((visibility("hidden"))) void DestructEffectHandle(effect::EffectHandle* self);
+__attribute__((visibility("hidden"))) void ConstructModelHandle(unit::ModelHandle* self);
+__attribute__((visibility("hidden"))) void CopyConstructModelHandle(const unit::ModelHandle& other, unit::ModelHandle* self);
+__attribute__((visibility("hidden"))) void ConstructModelHandle(const as::string& name, unit::ModelHandle* self);
+__attribute__((visibility("hidden"))) void DestructModelHandle(unit::ModelHandle* self);
+__attribute__((visibility("hidden"))) void ConstructUIHandle(wld::btl::ui::UIHandle* self);
+__attribute__((visibility("hidden"))) void CopyConstructUIHandle(const wld::btl::ui::UIHandle& other, wld::btl::ui::UIHandle* self);
+__attribute__((visibility("hidden"))) void DestructUIHandle(wld::btl::ui::UIHandle* self);
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void SetBattleRule(npc::Handle, s32, s32, s32);
-__attribute__((visibility("hidden"))) s32 GetBattleRuleKeepResult();
 __attribute__((visibility("hidden"))) void Start(npc::Handle, bool, bool);
 __attribute__((visibility("hidden"))) void StartEx(npc::Handle, bool, s32, s32, s32, bool);
 __attribute__((visibility("hidden"))) void Wait(party::Handle&);
@@ -225,54 +503,29 @@ __attribute__((visibility("hidden"))) bool CallBattle(npc::Handle, s32, s32, s32
 __attribute__((visibility("hidden"))) void ExitCallBattle(npc::Handle);
 __attribute__((visibility("hidden"))) void Drop(npc::Handle);
 __attribute__((visibility("hidden"))) s32 GetResult();
-__attribute__((visibility("hidden"))) s32 GetEncountType();
-__attribute__((visibility("hidden"))) void DisableMajinaiCoinUp();
-__attribute__((visibility("hidden"))) void WaitAttackEnd();
-__attribute__((visibility("hidden"))) bool WaitAttackEndCheck();
-__attribute__((visibility("hidden"))) void KillUnit(s32, s32);
-__attribute__((visibility("hidden"))) void SortPhaseMoveTable();
 __attribute__((visibility("hidden"))) void InviteApInfoReport();
 __attribute__((visibility("hidden"))) void GetFirstAttackTarget(s32&, s32&);
 __attribute__((visibility("hidden"))) void GetItemRecoverParam(const as::string&, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 DrawLots(s32, s32, s32, s32, s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) s32 ChangeParty();
 __attribute__((visibility("hidden"))) void UpdateBadgeParty(s32);
 __attribute__((visibility("hidden"))) bool _check_pose_stay();
-__attribute__((visibility("hidden"))) void _btl_escape_reset_move_color_lv_player_unit_all();
-__attribute__((visibility("hidden"))) void _btl_monosiri_set_move_color_lv_player_unit_all();
-__attribute__((visibility("hidden"))) void _btl_monosiri_reset_move_color_lv_player_unit_all();
-__attribute__((visibility("hidden"))) void _btl_reset_move_color_lv_player_unit_all();
 __attribute__((visibility("hidden"))) void InterruptStop(s32);
 __attribute__((visibility("hidden"))) s32 CheckSpace(f32, f32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) s32 SpawnUnit(const as::string&, s32);
 __attribute__((visibility("hidden"))) bool PadCHeckTrigger(s32, s32);
 __attribute__((visibility("hidden"))) bool PadCHeckNow(s32, s32);
-__attribute__((visibility("hidden"))) void PadAutoPlaySetButton(s32);
-__attribute__((visibility("hidden"))) void PadAutoPlaySetStickX(s32);
-__attribute__((visibility("hidden"))) void PadAutoPlaySetStickY(s32);
 __attribute__((visibility("hidden"))) s32 GetParameterInt(const as::string&, s32);
 __attribute__((visibility("hidden"))) f32 GetParameterFloat(const as::string&, s32);
 __attribute__((visibility("hidden"))) as::string GetParameterString(const as::string&, s32);
-__attribute__((visibility("hidden"))) void GuardOn();
-__attribute__((visibility("hidden"))) void GuardOff();
 __attribute__((visibility("hidden"))) s32 _get_escape_rate();
 __attribute__((visibility("hidden"))) void MissEscape();
 __attribute__((visibility("hidden"))) void SuccessEscape();
-__attribute__((visibility("hidden"))) bool IsBossBattle();
-__attribute__((visibility("hidden"))) bool IsUseItemOffsetPosition();
-__attribute__((visibility("hidden"))) s32 GetHammerLv();
-__attribute__((visibility("hidden"))) s32 GetBootsLv();
 __attribute__((visibility("hidden"))) s32 GetMarioLv();
 __attribute__((visibility("hidden"))) void RecordRenzokuJumpCount(s32);
-__attribute__((visibility("hidden"))) bool MajinaiPowerupCheck();
 __attribute__((visibility("hidden"))) void MajinaiPowerupDone();
 __attribute__((visibility("hidden"))) void MajinaiDefenseupDone();
 __attribute__((visibility("hidden"))) bool GetItem(const as::string&);
-__attribute__((visibility("hidden"))) void ClearPossessionItemAndStolenItem(s32);
-__attribute__((visibility("hidden"))) void ClearPossessionItem(s32);
 __attribute__((visibility("hidden"))) u32 GetVCount();
-__attribute__((visibility("hidden"))) bool IsContinueFieldBGM();
-__attribute__((visibility("hidden"))) void SetContinueFieldBGM(bool);
 __attribute__((visibility("hidden"))) void SetVolumeBGM(f32, f32);
 __attribute__((visibility("hidden"))) void SetLpfBGM(f32, f32);
 __attribute__((visibility("hidden"))) bool IsNormalBGM();
@@ -744,6 +997,35 @@ static as::RegisterGlobalProperty s_BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG("btl"
 static as::RegisterGlobalProperty s_Same("btl", "as_s32 Same", &wld::btl::Same);
 static as::RegisterGlobalProperty s_BTLUNIT_MAX("btl", "as_s32 BTLUNIT_MAX", &wld::btl::BTLUNIT_MAX);
 static as::RegisterGlobalProperty s_BTLOBJECT_MAX("btl", "as_s32 BTLOBJECT_MAX", &wld::btl::BTLOBJECT_MAX);
+static as::RegisterObjectType s_TypeItemHandle("btl", "ItemHandle", sizeof(item::ItemHandle), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_ItemHandleConstruct("btl", "ItemHandle", asFUNCTIONPR(ConstructItemHandle, (item::ItemHandle*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ItemHandleConstruct2("btl", "ItemHandle", asFUNCTION(CopyConstructItemHandle), "void f(const ItemHandle&)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ItemHandleConstruct3("btl", "ItemHandle", asFUNCTIONPR(ConstructItemHandle, (const as::string&, item::ItemHandle*), void), "void f(const string& name)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ItemHandleDestruct("btl", "ItemHandle", asFUNCTION(DestructItemHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectMethod s_ItemHandle_opAssign("btl", "ItemHandle", asMETHOD(item::ItemHandle, operator=), "ItemHandle &opAssign(const ItemHandle&)", asCALL_THISCALL);
+static as::RegisterObjectType s_TypeMobjHandle("btl", "MobjHandle", sizeof(mobj::MobjHandle), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_MobjHandleConstruct("btl", "MobjHandle", asFUNCTIONPR(ConstructMobjHandle, (mobj::MobjHandle*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_MobjHandleConstruct2("btl", "MobjHandle", asFUNCTION(CopyConstructMobjHandle), "void f(const MobjHandle&)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_MobjHandleConstruct3("btl", "MobjHandle", asFUNCTIONPR(ConstructMobjHandle, (const as::string&, mobj::MobjHandle*), void), "void f(const string& name)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_MobjHandleDestruct("btl", "MobjHandle", asFUNCTION(DestructMobjHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectMethod s_MobjHandle_opAssign("btl", "MobjHandle", asMETHOD(mobj::MobjHandle, operator=), "MobjHandle &opAssign(const MobjHandle&)", asCALL_THISCALL);
+static as::RegisterObjectType s_TypeEffectHandle("btl", "EffectHandle", sizeof(effect::EffectHandle), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_EffectHandleConstruct("btl", "EffectHandle", asFUNCTIONPR(ConstructEffectHandle, (effect::EffectHandle*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_EffectHandleConstruct2("btl", "EffectHandle", asFUNCTION(CopyConstructEffectHandle), "void f(const EffectHandle&)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_EffectHandleConstruct3("btl", "EffectHandle", asFUNCTIONPR(ConstructEffectHandle, (const as::string&, effect::EffectHandle*), void), "void f(const string& name)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_EffectHandleDestruct("btl", "EffectHandle", asFUNCTION(DestructEffectHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectMethod s_EffectHandle_opAssign("btl", "EffectHandle", asMETHOD(effect::EffectHandle, operator=), "EffectHandle &opAssign(const EffectHandle&)", asCALL_THISCALL);
+static as::RegisterObjectType s_TypeModelHandle("btl", "ModelHandle", sizeof(unit::ModelHandle), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_ModelHandleConstruct("btl", "ModelHandle", asFUNCTIONPR(ConstructModelHandle, (unit::ModelHandle*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ModelHandleConstruct2("btl", "ModelHandle", asFUNCTION(CopyConstructModelHandle), "void f(const ModelHandle&)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ModelHandleConstruct3("btl", "ModelHandle", asFUNCTIONPR(ConstructModelHandle, (const as::string&, unit::ModelHandle*), void), "void f(const string& name)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_ModelHandleDestruct("btl", "ModelHandle", asFUNCTION(DestructModelHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectMethod s_ModelHandle_opAssign("btl", "ModelHandle", asMETHOD(unit::ModelHandle, operator=), "ModelHandle &opAssign(const ModelHandle&)", asCALL_THISCALL);
+static as::RegisterObjectType s_TypeUIHandle("btl", "UIHandle", sizeof(wld::btl::ui::UIHandle), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
+static as::RegisterObjectBehaviour s_UIHandleConstruct("btl", "UIHandle", asFUNCTIONPR(ConstructUIHandle, (wld::btl::ui::UIHandle*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_UIHandleConstruct2("btl", "UIHandle", asFUNCTION(CopyConstructUIHandle), "void f(const UIHandle&)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectBehaviour s_UIHandleDestruct("btl", "UIHandle", asFUNCTION(DestructUIHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);
+static as::RegisterObjectMethod s_UIHandle_opAssign("btl", "UIHandle", asMETHOD(wld::btl::ui::UIHandle, operator=), "UIHandle &opAssign(const UIHandle&)", asCALL_THISCALL);
 static as::RegisterGlobalFunction s_SetBattleRule("btl", asFUNCTION(SetBattleRule), "void SetBattleRule(npc::Handle handle, int type, int param0, int param1)");
 static as::RegisterGlobalFunction s_GetBattleRuleKeepResult("btl", asFUNCTION(GetBattleRuleKeepResult), "as_s32 GetBattleRuleKeepResult()");
 static as::RegisterGlobalFunction s_Start("btl", asFUNCTION(Start), "void Start(npc::Handle handle, bool is_dead, bool disable_majina_coin_up)");

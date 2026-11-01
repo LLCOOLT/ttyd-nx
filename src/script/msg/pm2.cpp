@@ -6,6 +6,7 @@
 
 #include <string>
 #include <vector>
+#include <string.h>
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -14,7 +15,9 @@
 #include "as/variable.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
+#include "ui/hud/selector.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -182,21 +185,59 @@ HIDDEN s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
 
 HIDDEN void Continue();
 
-HIDDEN void Close(const as::string& msg);
+static void Close(const as::string& msg) {
+    bool first = as::Context::running()->isFirstCall();
+    const char* name = msg.c_str();
+    if (first) {
+        ui::hud::CloseMessage(name);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool IsClose(const as::string& msg);
+static bool IsClose(const as::string& msg) {
+    bool closed = ui::hud::IsMessageClosed(msg.c_str());
+    as::Context::current()->done();
+    return closed;
+}
 
 HIDDEN void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay);
 
-HIDDEN void PrintParty(const as::string& msg);
+static void PrintParty(const as::string& msg) {
+    PrintParty(msg, "会話", "静止");
+}
 
 HIDDEN void PrintPartyCallback(const as::string& msg, const as::string& callbackFunc);
 
-HIDDEN void PrintAddPartyAuto(const as::string& msg);
+// The suffix of the following party member's messages, by party id (0x7100edc0c8).
+// FAKE: used. Otherwise link-time optimisation sees the table is never written and turns it into
+// one of relative offsets; the game indexes absolute pointers.
+__attribute__((used)) static const char* s_PartyMessageSuffix[] = {
+    "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
+};
 
-HIDDEN void PrintPartyAuto(const as::string& msg, const as::string& talk, const as::string& stay);
+// The message of the following party member (msg + its suffix) is built here (0x71025b0b7c).
+static char s_PartyMessage[0x100];
 
-HIDDEN void PrintPartyAuto(const as::string& msg);
+// The following party member's version of a message.
+static as::string PartyMessage(const as::string& msg) {
+    return msg + s_PartyMessageSuffix[pouch::g_PouchData->followingParty];
+}
+
+static void PrintAddPartyAuto(const as::string& msg) {
+    PrintAdd(PartyMessage(msg));
+}
+
+static void PrintPartyAuto(const as::string& msg, const as::string& talk, const as::string& stay) {
+    const char* text = msg.c_str();
+    s32 party = pouch::g_PouchData->followingParty;
+    strcpy(s_PartyMessage, text);
+    strcat(s_PartyMessage, s_PartyMessageSuffix[party]);
+    PrintParty(as::string(s_PartyMessage), talk, stay);
+}
+
+static void PrintPartyAuto(const as::string& msg) {
+    PrintPartyAuto(msg, "会話", "静止");
+}
 
 HIDDEN void PrintExParty(const as::string& msg);
 

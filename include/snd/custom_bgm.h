@@ -18,6 +18,9 @@ public:
     void ResumeForMusicBox(f32 fade);
     // Plays the music box `id` (0x710084abf0).
     void PlayMusicBox(const char* id, f32 fade);
+    // Stops the music box over `fade` milliseconds (inlined into its one caller, the StopMusicBox
+    // native).
+    void StopMusicBox(f32 fade);
 
     u8 pad_28[0x30 - 0x28];
     // The train music: its source, the distance at which it is quietest, the volume and the

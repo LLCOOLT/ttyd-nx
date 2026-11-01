@@ -33,6 +33,1110 @@ static std::list<DebugWindow*> s_EntryButtons;
 const u32 DebugWindow::ScriptRootWindowID = 0;
 const u32 DebugWindow::InvalidWindowID = 0xffffffff;
 
+// The release build keeps only the entries' paths: each entry builds its path and drops it.
+static void AddEntry(const char* path) {
+    std::string entry(path);
+}
+
+template <class T>
+void _AddWatch(const as::string& path, const as::string& name, const std::function<T()>& getter,
+               ui::ColorType displayColorType) {
+    AddEntry((path + name).c_str());
+}
+
+// A usage entry also takes the format its value is shown with; the release build reads it and drops
+// it.
+static void AddUsageEntry(const char* path, const as::string& fmt) {
+    std::string entry(path);
+    fmt.c_str();
+}
+
+void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt,
+               const std::function<s32()>& getter, const std::function<s32()>& max_getter,
+               ui::ColorType displayColorType) {
+    if (fmt != "") {
+        AddUsageEntry((path + name).c_str(), fmt);
+    } else {
+        AddEntry((path + name).c_str());
+    }
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const std::function<s32()>& getter,
+                           const std::function<s32()>& max_getter, ui::ColorType displayColorType) {
+    _AddUsage(GetButtonPath(""), button_name, "", getter, max_getter, displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, const std::function<s32()>& getter,
+                           const std::function<s32()>& max_getter, ui::ColorType displayColorType) {
+    _AddUsage(GetButtonPath(""), button_name, fmt, getter, max_getter, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<bool()>& getter,
+                          const std::function<void(const bool&)>& setter, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<s32()>& getter,
+                          const std::function<void(const s32&)>& setter, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<f32()>& getter,
+                          const std::function<void(const f32&)>& setter, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                          const std::function<void(const math::Vec3&)>& setter, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<s32()>& getter,
+                          const std::function<void(const s32&)>& setter, s32 min, s32 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<f32()>& getter,
+                          const std::function<void(const f32&)>& setter, f32 min, f32 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                          const std::function<void(const math::Vec3&)>& setter, math::Vec3 min, math::Vec3 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                                const std::function<void(const math::Vec3&)>& setter,
+                                ui::ColorType displayColorType, bool& is_editable) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                                const std::function<void(const math::Vec3&)>& setter,
+                                ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+// The entries behind the script callback overloads. Each registers the script functions in the
+// window's callback list and passes lambdas that run them, in the script of the window's root,
+// to the entry of the value type.
+
+// A watch entry for a value read through `getter`.
+template <class T>
+inline void DebugWindow::AddWatch(const as::string& button_name, const std::function<T()>& getter,
+                                  ui::ColorType displayColorType) {
+    _AddWatch<T>(GetButtonPath(""), button_name, getter, displayColorType);
+}
+
+template <class T, class G>
+void DebugWindow::AddWatchCore(const as::string& button_name, asIScriptFunction* getter,
+                               ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_WATCH, getter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddWatch(button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
+             displayColorType);
+    getter->Release();
+}
+
+template <class G, class M>
+void DebugWindow::AddUsageCore(const as::string& button_name, asIScriptFunction* getter,
+                               asIScriptFunction* max_getter, ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_USAGE, getter, nullptr, displayColorType);
+    CallbackIterator getMax = AddCallback(button_name, CALLBACK_USAGE_MAX, max_getter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddUsage(
+        button_name, [get, script]() -> s32 { return CallGetter<s32, G>((*get)->m_Func, *script); },
+        [getMax, script]() -> s32 { return CallGetter<s32, M>((*getMax)->m_Func, *script); }, displayColorType);
+    getter->Release();
+    max_getter->Release();
+}
+
+template <class G, class M>
+void DebugWindow::AddUsageCore(const as::string& button_name, const as::string& fmt, asIScriptFunction* getter,
+                               asIScriptFunction* max_getter, ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_USAGE, getter, nullptr, displayColorType);
+    CallbackIterator getMax = AddCallback(button_name, CALLBACK_USAGE_MAX, max_getter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddUsage(
+        button_name, fmt, [get, script]() -> s32 { return CallGetter<s32, G>((*get)->m_Func, *script); },
+        [getMax, script]() -> s32 { return CallGetter<s32, M>((*getMax)->m_Func, *script); }, displayColorType);
+    getter->Release();
+    max_getter->Release();
+}
+
+template <class T, class G, class S>
+void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
+                              ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_EDIT_GET, getter, nullptr, displayColorType);
+    CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddEdit(
+        button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
+        std::function<void(const T&)>([set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }), displayColorType);
+    getter->Release();
+    setter->Release();
+}
+
+template <class T, class G, class S>
+void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
+                              T min, T max, ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_EDIT_GET, getter, nullptr, displayColorType);
+    CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddEdit(
+        button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
+        std::function<void(const T&)>([set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }), min, max,
+        displayColorType);
+    getter->Release();
+    setter->Release();
+}
+
+template <class T, class G, class S>
+void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter,
+                                    asIScriptFunction* setter, ui::ColorType displayColorType,
+                                    asIScriptFunction* editableChecker) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_COLOR_GET, getter, nullptr, displayColorType);
+    CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddFColorEdit(
+        button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
+        [set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
+        editableChecker);
+    getter->Release();
+    setter->Release();
+}
+
+template <class T, class G, class S>
+void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter,
+                                    asIScriptFunction* setter, ui::ColorType displayColorType, bool& is_editable) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_COLOR_GET, getter, nullptr, displayColorType);
+    CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddFColorEdit(
+        button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
+        [set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
+        is_editable);
+    getter->Release();
+    setter->Release();
+}
+
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetBool* getter, ui::ColorType displayColorType) {
+    AddWatchCore<bool, bool>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstBool* getter, ui::ColorType displayColorType) {
+    AddWatchCore<bool, bool>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetPtrBool* getter, ui::ColorType displayColorType) {
+    AddWatchCore<bool, bool*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrBool* getter, ui::ColorType displayColorType) {
+    AddWatchCore<bool, bool*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetS32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<int, int>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstS32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<int, int>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetPtrS32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<int, int*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrS32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<int, int*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetF32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<f32, f32>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstF32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<f32, f32>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetPtrF32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<f32, f32*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrF32* getter, ui::ColorType displayColorType) {
+    AddWatchCore<f32, f32*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetVec3* getter, ui::ColorType displayColorType) {
+    AddWatchCore<math::Vec3, math::Vec3>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstVec3* getter, ui::ColorType displayColorType) {
+    AddWatchCore<math::Vec3, math::Vec3>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetPtrVec3* getter, ui::ColorType displayColorType) {
+    AddWatchCore<math::Vec3, math::Vec3*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrVec3* getter, ui::ColorType displayColorType) {
+    AddWatchCore<math::Vec3, math::Vec3*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetString* getter, ui::ColorType displayColorType) {
+    AddWatchCore<std::string, as::string>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstString* getter, ui::ColorType displayColorType) {
+    AddWatchCore<std::string, as::string>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetPtrString* getter, ui::ColorType displayColorType) {
+    AddWatchCore<std::string, as::string*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrString* getter, ui::ColorType displayColorType) {
+    AddWatchCore<std::string, as::string*>(button_name, AsFunction(getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetPtrS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetPtrS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetPtrS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetPtrS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetPtrS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetPtrS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetPtrS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetPtrS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType) {
+    AddUsageCore<int*, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetBool* getter, Callback::SetBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetBool* getter, Callback::SetConstBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetBool* getter, Callback::SetPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetBool* getter, Callback::SetConstPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstBool* getter, Callback::SetBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstBool* getter, Callback::SetConstBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstBool* getter, Callback::SetPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstBool* getter, Callback::SetConstPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrBool* getter, Callback::SetBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrBool* getter, Callback::SetConstBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrBool* getter, Callback::SetPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrBool* getter, Callback::SetConstPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrBool* getter, Callback::SetBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrBool* getter, Callback::SetConstBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrBool* getter, Callback::SetPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrBool* getter, Callback::SetConstPtrBool* setter, ui::ColorType displayColorType) {
+    AddEditCore<bool, bool*, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetConstF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetConstPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetConstF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetConstPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetConstF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetConstPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetConstF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetConstPtrF32* setter, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetConstS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetConstPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetConstS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstS32* getter, Callback::SetConstPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetConstS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrS32* getter, Callback::SetConstPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetConstS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS32* getter, Callback::SetConstPtrS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
+    AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetConstF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetConstPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetConstF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstF32* getter, Callback::SetConstPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetConstF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrF32* getter, Callback::SetConstPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetConstF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF32* getter, Callback::SetConstPtrF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
+    AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
+    AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, bool& is_editable) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, is_editable);
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetConstPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstVec3* getter, Callback::SetConstPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetPtrVec3* getter, Callback::SetConstPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, AsFunction(editableChecker));
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, Callback::GetBool* editableChecker) {
+    AddFColorEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
+}
+
 namespace Spot {
 
 // Script constants dbg::Spot::SpotMode_*.
@@ -542,12 +1646,12 @@ static void PressButtonA(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonA() {
@@ -565,12 +1669,12 @@ static void PressButtonB(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonB() {
@@ -588,12 +1692,12 @@ static void PressButtonX(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonX() {
@@ -611,12 +1715,12 @@ static void PressButtonY(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonY() {
@@ -634,12 +1738,12 @@ static void PressButtonL(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonL() {
@@ -657,12 +1761,12 @@ static void PressButtonR(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonR() {
@@ -680,12 +1784,12 @@ static void PressButtonZL(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonZL() {
@@ -703,12 +1807,12 @@ static void PressButtonZR(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonZR() {
@@ -726,12 +1830,12 @@ static void PressButtonMinus(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonMinus() {
@@ -749,12 +1853,12 @@ static void PressButtonPlus(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonPlus() {
@@ -772,12 +1876,12 @@ static void PressButtonUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonUp() {
@@ -795,12 +1899,12 @@ static void PressButtonDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonDown() {
@@ -818,12 +1922,12 @@ static void PressButtonLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonLeft() {
@@ -841,12 +1945,12 @@ static void PressButtonRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonRight() {
@@ -864,12 +1968,12 @@ static void PressButtonLsUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonLsUp() {
@@ -887,12 +1991,12 @@ static void PressButtonLsDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonLsDown() {
@@ -910,12 +2014,12 @@ static void PressButtonLsLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonLsLeft() {
@@ -933,12 +2037,12 @@ static void PressButtonLsRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonLsRight() {
@@ -956,12 +2060,12 @@ static void PressButtonRsUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonRsUp() {
@@ -979,12 +2083,12 @@ static void PressButtonRsDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonRsDown() {
@@ -1002,12 +2106,12 @@ static void PressButtonRsLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonRsLeft() {
@@ -1025,12 +2129,12 @@ static void PressButtonRsRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseButtonRsRight() {
@@ -1048,12 +2152,12 @@ static void PressDbgButtonA(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonA() {
@@ -1071,12 +2175,12 @@ static void PressDbgButtonB(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonB() {
@@ -1094,12 +2198,12 @@ static void PressDbgButtonX(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonX() {
@@ -1117,12 +2221,12 @@ static void PressDbgButtonY(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonY() {
@@ -1140,12 +2244,12 @@ static void PressDbgButtonL(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonL() {
@@ -1163,12 +2267,12 @@ static void PressDbgButtonR(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonR() {
@@ -1186,12 +2290,12 @@ static void PressDbgButtonZL(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonZL() {
@@ -1209,12 +2313,12 @@ static void PressDbgButtonZR(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonZR() {
@@ -1232,12 +2336,12 @@ static void PressDbgButtonSelect(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonSelect() {
@@ -1255,12 +2359,12 @@ static void PressDbgButtonStart(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonStart() {
@@ -1278,12 +2382,12 @@ static void PressDbgButtonUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonUp() {
@@ -1301,12 +2405,12 @@ static void PressDbgButtonDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonDown() {
@@ -1324,12 +2428,12 @@ static void PressDbgButtonLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonLeft() {
@@ -1347,12 +2451,12 @@ static void PressDbgButtonRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonRight() {
@@ -1370,12 +2474,12 @@ static void PressDbgButtonLsUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonLsUp() {
@@ -1393,12 +2497,12 @@ static void PressDbgButtonLsDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonLsDown() {
@@ -1416,12 +2520,12 @@ static void PressDbgButtonLsLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonLsLeft() {
@@ -1439,12 +2543,12 @@ static void PressDbgButtonLsRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonLsRight() {
@@ -1462,12 +2566,12 @@ static void PressDbgButtonRsUp(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonRsUp() {
@@ -1485,12 +2589,12 @@ static void PressDbgButtonRsDown(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonRsDown() {
@@ -1508,12 +2612,12 @@ static void PressDbgButtonRsLeft(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonRsLeft() {
@@ -1531,12 +2635,12 @@ static void PressDbgButtonRsRight(s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ReleaseDbgButtonRsRight() {
@@ -1558,12 +2662,12 @@ static void Stick(f32 x, f32 y, s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void DbgStick(f32 x, f32 y, s32 tick) {
@@ -1573,12 +2677,12 @@ static void DbgStick(f32 x, f32 y, s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void RightStick(f32 x, f32 y) {
@@ -1596,12 +2700,12 @@ static void RightStick(f32 x, f32 y, s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void DbgRightStick(f32 x, f32 y, s32 tick) {
@@ -1611,12 +2715,12 @@ static void DbgRightStick(f32 x, f32 y, s32 tick) {
         return;
     }
     s32 rest = as::Context::current()->m_NativeWork.getInt() - 1;
-    if (rest < 0) {
-        as::Context::current()->done();
+    if (rest >= 0) {
+        as::Context::current()->m_NativeWork.setInt(rest);
+        as::Context::running()->wait();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(rest);
-    as::Context::running()->wait();
+    as::Context::current()->done();
 }
 
 static void ClearInput() {

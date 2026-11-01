@@ -10,6 +10,7 @@
 
 namespace snd {
 
+class Battle;
 class CustomBGM;
 
 namespace fx {
@@ -99,7 +100,10 @@ public:
     CustomBGM* m_BGM;
     u8 pad_10[0x220 - 0x10];
     f32 m_MasterVolume;
-    u8 pad_224[0x25c - 0x224];
+    u8 pad_224[0x240 - 0x224];
+    // The battle music player (the object snd::g_Battle points to).
+    Battle* m_Battle;
+    u8 pad_248[0x25c - 0x248];
     Silent m_SilentTalkField;
     u8 pad_284[0x286 - 0x284];
     // Talking leaves the music alone.

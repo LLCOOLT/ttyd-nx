@@ -5,7 +5,7 @@
 // is its only concrete form. eft::ModelEmitter shows a model instead. Class names come from the
 // RTTI; method and member names are invented (NAME_PROVENANCE.md).
 
-#include "eft/detail/gfx.h"
+#include "gfx/models/effect_model_obj.h"
 #include "eft/srt.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/vfx/vfx_Emitter.h"
@@ -39,9 +39,10 @@ public:
     Effect* m_Effect;  // 0xb8
     u8 pad_c0[0xc8 - 0xc0];
     u32 m_Category;  // 0xc8
-    u8 pad_cc[0xcd - 0xcc];
+    bool m_IsSuspended;  // 0xcc: its category is suspended (kept when it resumes)
     bool m_IsFinished;  // 0xcd
-    u8 pad_ce[0xd0 - 0xce];
+    bool m_IsSkip;  // 0xce
+    u8 pad_cf[0xd0 - 0xcf];
     s16 m_Index;  // 0xd0: the slot in the effect's m_Emitters, -1 once detached
     u8 pad_d2[0x104 - 0xd2];
     f32 m_CalcSpeed;  // 0x104: 0 while paused

@@ -2,12 +2,36 @@
 
 #include <cmath>
 
-// The hit tests are built on math::Vec3's NEON operations, so they are compiled once
-// include/math/vector.h is present.
-#if COLLISION_HAS_VEC3
-
 namespace collision {
 namespace shape {
+
+// The point `p` in the box's local frame: the rotation part of `matrix`, transposed, applied to
+// `p - center`.
+static inline math::Vec3 ToBoxSpace(const math::Mtx43& matrix, const math::Vec3& center, const math::Vec3& p) {
+    math::Vec3 d = p - center;
+    math::Mtx43 inverse = matrix;
+    inverse.Transpose();
+    return inverse.Transform(d);
+}
+
+// Whether `p` lies in the elliptic cylinder with the frame `matrix`, the radii `radiusX` and
+// `radiusZ` and the height `height`.
+static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 radiusZ, f32 height,
+                                   const math::Vec3& p) {
+    math::Mtx43 inverse = matrix;
+    math::Vec3 center;
+    center = math::Vec3(matrix._m.val[3]);
+    inverse.Transpose();
+    math::Vec3 d = inverse.Transform(p - center) + center - math::Vec3(matrix._m.val[3]);
+    f32 x = radiusZ / radiusX * d.get_x();
+    if (!(x * x + d.get_z() * d.get_z() < radiusZ * radiusZ)) {
+        return false;
+    }
+    if (d.get_y() >= 0.0f && d.get_y() <= height) {
+        return true;
+    }
+    return false;
+}
 
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
@@ -26,30 +50,6 @@ bool IsHit(const AABB& a, const Point& b) {
         return false;
     }
     if (d.get_y() > a.extent.get_y() || d.get_y() < -a.extent.get_y()) {
-        return false;
-    }
-    return true;
-}
-
-bool IsHit(const Segment& a, const Segment& b) { return false; }
-
-bool IsHit(const Segment& a, const Ellipse& b) { return false; }
-
-bool IsHit(const Sphere& a, const Sphere& b) {
-    f32 lengthSquared = (b.center - a.center).LengthSquared();
-    f32 radius = a.radius + b.radius;
-    return lengthSquared < radius * radius;
-}
-
-bool IsHit(const AABB& a, const AABB& b) {
-    math::Vec3 d = a.center - b.center;
-    if (std::fabs(d.get_x()) > (a.extent + b.extent).get_x()) {
-        return false;
-    }
-    if (std::fabs(d.get_y()) > (a.extent + b.extent).get_y()) {
-        return false;
-    }
-    if (std::fabs(d.get_z()) > (a.extent + b.extent).get_z()) {
         return false;
     }
     return true;
@@ -87,51 +87,196 @@ bool IsHit(const YAOBB& a, const Point& b) {
     return true;
 }
 
+bool IsHit(const OBB& a, const Point& b) {
+    math::Vec3 extent = a.extent;
+    math::Vec3 d = ToBoxSpace(a.matrix, a.GetCenter(), b.pos);
+    if (d.get_z() > extent.get_z() || d.get_z() < -extent.get_z()) {
+        return false;
+    }
+    if (d.get_x() > extent.get_x() || d.get_x() < -extent.get_x()) {
+        return false;
+    }
+    if (d.get_y() > extent.get_y() || d.get_y() < -extent.get_y()) {
+        return false;
+    }
+    return true;
+}
+
+bool IsHit(const Ellipse& a, const Point& b) { return HitEllipsePoint(a.matrix, a.radiusX, a.radiusZ, a.height, b.pos); }
+
+bool IsHit(const Segment& a, const Segment& b) { return false; }
+
 bool IsHit(const Segment& a, const Sphere& b) { return HitSegmentSphere(a.start, a.end, b.center, b.radius); }
+
+bool IsHit(const Segment& a, const AABB& b) {
+    math::Vec3 sum = a.start + a.end;
+    math::Vec3 mid(sum.get_x() * 0.5f, sum.get_y() * 0.5f, sum.get_z() * 0.5f);
+    math::Vec3 half = a.end - mid;
+    math::Vec3 d = mid - b.center;
+    f32 hx = std::fabs(half.get_x());
+    if (std::fabs(d.get_x()) > b.extent.get_x() + hx) {
+        return false;
+    }
+    f32 hy = std::fabs(half.get_y());
+    if (std::fabs(d.get_y()) > b.extent.get_y() + hy) {
+        return false;
+    }
+    f32 hz = std::fabs(half.get_z());
+    if (std::fabs(d.get_z()) > b.extent.get_z() + hz) {
+        return false;
+    }
+    hx += 1.0e-6f;
+    hy += 1.0e-6f;
+    hz += 1.0e-6f;
+    if (std::fabs(d.get_y() * half.get_z() - d.get_z() * half.get_y()) >
+        b.extent.get_y() * hz + b.extent.get_z() * hy) {
+        return false;
+    }
+    if (std::fabs(d.get_z() * half.get_x() - d.get_x() * half.get_z()) >
+        b.extent.get_x() * hz + b.extent.get_z() * hx) {
+        return false;
+    }
+    if (std::fabs(d.get_x() * half.get_y() - d.get_y() * half.get_x()) >
+        b.extent.get_x() * hy + b.extent.get_y() * hx) {
+        return false;
+    }
+    return true;
+}
 
 bool IsHit(const Segment& a, const AACylinder& b) {
     return HitSegmentCylinder(a.start, a.end, b.center, b.radius, b.height);
 }
 
 bool IsHit(const Segment& a, const YAOBB& b) {
+    // FAKE: binding `end` and copying the extent by its vector give main's register and stack order.
+    const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
-    return HitSegmentBox(a.start, a.end, b.extent, center, b.axis);
+    return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
 }
 
 bool IsHit(const Segment& a, const OBB& b) {
+    // FAKE: as above.
+    const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
-    return HitSegmentBox(a.start, a.end, b.extent, center, b.axis);
+    return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
+}
+
+bool IsHit(const Segment& a, const Ellipse& b) { return false; }
+
+bool IsHit(const Sphere& a, const Sphere& b) {
+    f32 lengthSquared = (b.center - a.center).LengthSquared();
+    f32 radius = a.radius + b.radius;
+    return lengthSquared < radius * radius;
 }
 
 bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.radius, b.center, b.extent); }
 
+bool IsHit(const Sphere& a, const AACylinder& b) {
+    const math::Vec3& center = b.center;
+    f32 top = center.get_y() + b.height;
+    math::Vec3 d;
+    if (a.center.get_y() > top) {
+        d = a.center - math::Vec3(center.get_x(), top, center.get_z());
+    } else {
+        math::Vec3 diff = a.center - center;
+        d = diff;
+        if (!(a.center.get_y() < center.get_y())) {
+            d.set_y(0.0f);
+        }
+        d.set_z(diff.get_z());
+    }
+    f32 radius = a.radius;
+    if (!(radius > 0.0f)) {
+        return false;
+    }
+    if (std::fabs(d.get_y()) > radius) {
+        return false;
+    }
+    if (d.get_y() != 0.0f) {
+        radius = std::sqrt(radius * radius - d.get_y() * d.get_y());
+    }
+    d.set_y(0.0f);
+    f32 sum = b.radius + radius;
+    return d.LengthSquared() <= sum * sum;
+}
+
 bool IsHit(const Sphere& a, const YAOBB& b) {
     math::Vec3 center = b.GetCenter();
-    return HitSphereBox(a.center, a.radius, b.extent, center, b.axis);
+    return HitSphereBox(a.center, a.radius, b.extent, center, b.matrix);
 }
 
 bool IsHit(const Sphere& a, const OBB& b) {
     math::Vec3 center = b.GetCenter();
-    return HitSphereBox(a.center, a.radius, b.extent, center, b.axis);
+    return HitSphereBox(a.center, a.radius, b.extent, center, b.matrix);
+}
+
+bool IsHit(const Sphere& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
+
+bool IsHit(const AABB& a, const AABB& b) {
+    math::Vec3 d = a.center - b.center;
+    if (std::fabs(d.get_x()) > (a.extent + b.extent).get_x()) {
+        return false;
+    }
+    if (std::fabs(d.get_y()) > (a.extent + b.extent).get_y()) {
+        return false;
+    }
+    if (std::fabs(d.get_z()) > (a.extent + b.extent).get_z()) {
+        return false;
+    }
+    return true;
 }
 
 bool IsHit(const AABB& a, const AACylinder& b) {
     return HitCylinderAABB(b.center, b.radius, b.height, a.center, a.extent);
 }
 
+bool IsHit(const AABB& a, const YAOBB& b) {
+    // FAKE: binding `center` first gives main's register order.
+    const math::Vec3& center = a.center;
+    math::Mtx43 rotation;
+    math::Vec3 boxCenter = b.GetCenter();
+    rotation = math::Mtx43::Identity();
+    return HitBoxBox(b.extent, boxCenter, b.matrix, a.extent, center, rotation);
+}
+
+bool IsHit(const AABB& a, const OBB& b) {
+    // FAKE: as above.
+    const math::Vec3& center = a.center;
+    math::Mtx43 rotation;
+    math::Vec3 boxCenter = b.GetCenter();
+    rotation = math::Mtx43::Identity();
+    return HitBoxBox(b.extent, boxCenter, b.matrix, a.extent, center, rotation);
+}
+
+bool IsHit(const AABB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
+
 bool IsHit(const AACylinder& a, const AACylinder& b) {
     return HitCylinderCylinder(a.center, a.radius, a.height, b.center, b.radius, b.height);
 }
 
-bool IsHit(const AACylinder& a, const YAOBB& b) { return HitCylinderYAOBB(a.center, a.radius, a.height, b.axis, b.extent); }
+bool IsHit(const AACylinder& a, const YAOBB& b) { return HitCylinderYAOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
 
-bool IsHit(const AACylinder& a, const OBB& b) { return HitCylinderOBB(a.center, a.radius, a.height, b.axis, b.extent); }
+bool IsHit(const AACylinder& a, const OBB& b) { return HitCylinderOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
 
-bool IsHit(const YAOBB& a, const YAOBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.axis, b.extent, b.GetCenter(), b.axis); }
+bool IsHit(const AACylinder& a, const Ellipse& b) {
+    math::Vec3 top = a.center;
+    top.set_y(a.center.get_y() + a.height);
+    return HitEllipsePoint(b.matrix, b.radiusX + a.radius, a.radius + b.radiusZ, a.height + b.height, top);
+}
 
-bool IsHit(const YAOBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.axis, b.extent, b.GetCenter(), b.axis); }
+bool IsHit(const YAOBB& a, const YAOBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
 
-bool IsHit(const OBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.axis, b.extent, b.GetCenter(), b.axis); }
+bool IsHit(const YAOBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
+
+bool IsHit(const YAOBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
+
+bool IsHit(const OBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
+
+bool IsHit(const OBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
+
+bool IsHit(const Ellipse& a, const Ellipse& b) {
+    return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, math::Vec3(a.matrix._m.val[3]));
+}
 
 bool CalcPush(const AABB& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderAABB(b.center, b.radius, b.height, a.center, a.extent, push);
@@ -154,17 +299,8 @@ bool CalcPush(const AACylinder& a, const YAOBB& b, math::Vec3& push) {
 }
 
 bool CalcPush(const YAOBB& a, const AACylinder& b, math::Vec3& push) {
-    return CalcPushCylinderYAOBB(b.center, b.radius, b.height, a.axis, a.extent, push);
+    return CalcPushCylinderYAOBB(b.center, b.radius, b.height, a.matrix, a.extent, push);
 }
-
-}  // namespace shape
-}  // namespace collision
-
-#endif
-
-
-namespace collision {
-namespace shape {
 
 void RegisterHitTests(util::TypeDispatcher<bool>& dispatcher) {
     dispatcher.addfunc_both<Sphere, Point>(IsHit);

@@ -5,12 +5,20 @@
 // start-up binds to it (std::__bind<void (eft::Manager::*)(), eft::Manager*>); method and member
 // names are invented (NAME_PROVENANCE.md).
 
+#include <memory>
+#include <string>
 #include <vector>
 
+#include "eft/data.h"
 #include "eft/effect.h"
 #include "eft/emitter.h"
+#include "eft/handle.h"
+#include "eft/resource.h"
+#include "gfx/handle.h"
+#include "nn/util/util_Vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
+#include "wld/chr/handle.h"
 
 namespace eft {
 
@@ -19,23 +27,86 @@ typedef nn::util::IntrusiveList<Emitter, nn::util::IntrusiveListBaseNodeTraits<E
     EmitterList;
 
 // One loaded group of effect data, with the effects and emitters created from it.
+// While a newer category is pushed, the older one is suspended with its effects and emitters.
 struct Category {
-    u8 pad_00[0x20];
+    Category(void* drawObj0, void* drawObj1, void* drawObj2)
+        : m_IsSuspended(false), m_DrawObjs{drawObj0, drawObj1, drawObj2} {}
+    ~Category();
+
+    // Destroys every effect and emitter of the category.
+    void clear();
+    // Resumes a suspended category, destroying the emitters created since, or destroys
+    // everything in an active one (0x71009380b8).
+    void reset();
+    // Suspends the category, its effects and their emitters.
+    void suspend() {
+        m_IsSuspended = true;
+        for (Effect& effect : m_Effects) {
+            effect.m_IsSuspended = true;
+            for (u32 i = 0; i < effect.m_EmitterCount; i++) {
+                if (effect.m_Emitters[i] != nullptr) {
+                    effect.m_Emitters[i]->m_IsSuspended = true;
+                }
+            }
+        }
+    }
+
+    bool m_IsSuspended;  // 0x00
+    u8 pad_01[0x8 - 0x1];
+    // The draw objects its effects are drawn with, one per EffectData::DrawType.
+    void* m_DrawObjs[3];  // 0x08
     EffectList m_Effects;    // 0x20
     EmitterList m_Emitters;  // 0x30
 };
 
 class Manager {
 public:
+    // Starts the effect `label` (0x710022c978), or at `pos`, rotated by `rot` (0x710022ccc4); an
+    // empty handle when every effect is in use.
+    Handle entry(const char* label);
+    Handle entry(const char* label, const nn::util::Vector3fType& pos,
+                 const nn::util::Vector3fType& rot, f32 scale, bool flag);
+    // entry() with the variant of `label` for the current map (label_<map>) or course
+    // (label_<course>) when the data has one (0x710022d27c; the script's EntryByMap).
+    Handle entryByMap(const char* label, const nn::util::Vector3fType& pos,
+                      const nn::util::Vector3fType& rot, f32 scale, bool flag);
+    // Starts the effect `label` on the bone `bone` of a model (0x710022d0a0) or of a character's
+    // model (0x710022cec0), offset by `offset`.
+    Handle entry(const char* label, const gfx::Handle<gfx::models::DefaultObj>& model,
+                 const char* bone, const nn::util::Vector3fType& offset, f32 scale);
+    Handle entry(const char* label, const wld::chr::ChrHandle& chr, const char* bone,
+                 const nn::util::Vector3fType& offset, f32 scale);
     // Detaches the effect's emitters and lets them fade out, then frees the effect (0x710022d540).
     void fadeEffect(Effect* effect);
     // Destroys the effect's emitters at once, then frees the effect (0x710022d650).
     void killEffect(Effect* effect);
+    // Suspends the last category and adds a new one drawn with the given draw objects
+    // (0x710022c3f4).
+    void pushCategory(void* drawObj0, void* drawObj1, void* drawObj2);
+    // Resets the last two categories and removes the last one (0x710022c694).
+    void popCategory();
+    // Show or hide every effect of the group `groupId`, or every effect of the other groups
+    // (0x710022d7dc, 0x710022d968, 0x710022dae8, 0x710022dc74).
+    void showGroup(const std::string& groupId);
+    void hideGroup(const std::string& groupId);
+    void showOtherGroup(const std::string& groupId);
+    void hideOtherGroup(const std::string& groupId);
 
-    u8 pad_000[0x100];
+    u8 pad_000[0x70];
+    ResourceManager* m_Resources;  // 0x70
+    DataTable* m_DataTable;        // 0x78
+    u8 pad_080[0xf1 - 0x80];
+    bool m_IsSkip;  // 0xf1: given to each new effect (script eft::SetSkip)
+    u8 pad_0f2[0xf4 - 0xf2];
+    s32 m_LastId;   // 0xf4: the id of the last effect entered
+    u8 pad_0f8[0x100 - 0xf8];
     Effect* m_FreeEffects;  // 0x100
-    std::vector<Category*> m_Categories;  // 0x108
+    std::vector<std::unique_ptr<Category> > m_Categories;  // 0x108
 };
+
+// Requests the resource files the effect `label` needs, unless they are all loaded already
+// (0x710022cb40).
+void RequestResources(const char* label);
 
 // The manager in use (0x7102525070).
 extern Manager* g_Manager;

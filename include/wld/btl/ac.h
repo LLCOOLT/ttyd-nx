@@ -15,6 +15,24 @@ const u32 AC_DISP_FLAG_OFF = 2;
 const s32 AC_RESULT_MISS = 0;
 const s32 AC_RESULT_SUCCESS = 2;
 
+// The action command's help display (HelpDispOn/HelpDispOff): the state it moves to and the
+// speed of the move.
+struct ACHelpDisp {
+    // ACHELP_STATE_*
+    s32 m_State;
+    u8 pad_4[0x5 - 0x4];
+    bool m_Closing;
+    u8 pad_6[0x8 - 0x6];
+    f32 m_Speed;
+};
+
+// ACHelpDisp::m_State.
+const s32 ACHELP_STATE_HIDDEN = 0;
+const s32 ACHELP_STATE_SHOWN = 3;
+
+// The help display (0x71025c1848), defined with the btl::ac natives' file in main.
+extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
+
 class ACWork {
 public:
     u8 pad_0[0x10 - 0x0];
@@ -34,7 +52,13 @@ public:
     s32 m_Params[10];
     s32 m_OutputParams[8];
     s32 m_GaugeParams[4];
-    u8 pad_bc[0xaf6 - 0xbc];
+    u8 pad_bc[0xc4 - 0xbc];
+    // The guard's input record, cleared by GuardOn and GuardOff.
+    u8 m_GuardInput[0x5e8];
+    u8 pad_6ac[0x88c - 0x6ac];
+    s32 m_GuardInputCount;
+    u64 m_GuardInputTime;
+    u8 pad_898[0xaf6 - 0x898];
     bool m_GuardLectureMode;
     bool m_CounterLectureMode;
     bool m_GuardButtonMode;

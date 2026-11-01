@@ -1,6 +1,41 @@
 #include "fade/fade.h"
 
+#include "fs/manager.h"
+#include "pouch/pouch.h"
+
 namespace fade {
+
+bool Manager::isBright() const {
+    for (u32 ch = 0; ch < CHANNEL_COUNT; ch++) {
+        if (!isBright(ch)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Manager::clear(u32 ch) {
+    if (m_Fades[ch] != nullptr) {
+        if (m_Fades[ch]->getSub() != nullptr) {
+            sys::proc::g_Manager->kill(m_Fades[ch]->getSub(), false, false);
+        }
+        sys::proc::g_Manager->release(m_Fades[ch]);
+        m_Fades[ch] = nullptr;
+    }
+}
+
+void Manager::setNextRun(s32 ch, const char* name, s32 msec) {
+    m_NextRunChannel = ch;
+    m_HasNextRun = true;
+    m_NextRunName = std::string(name);
+    m_NextRunMsec = msec;
+    if (ch == 0) {
+        pouch::PouchData* data = pouch::g_PouchData;
+        const std::string nextRunName(name);
+        data->nextRunName = nextRunName;
+        data->nextRunMsec = msec;
+    }
+}
 
 bool FadeStandard::exec() {
     if (m_IsWaiting != 0) {
@@ -52,6 +87,21 @@ bool FadeStandard::isSkipping() {
 }
 
 void FadeStandard::setCenter(const f32* center) { m_Sub->setCenter(center); }
+
+NowLoading::~NowLoading() {
+    if (m_Obj != nullptr) {
+        m_Obj->destroy();
+    }
+    if (m_File != nullptr) {
+        m_File->m_Manager->release(m_File);
+    }
+}
+
+Fade::~Fade() {}
+
+FadeStandard::~FadeStandard() {}
+
+FadeSubColor::~FadeSubColor() { m_Obj->destroy(); }
 
 bool FadeSubColor::isEnd() { return m_IsEnd; }
 

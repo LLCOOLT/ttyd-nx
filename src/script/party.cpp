@@ -1,0 +1,382 @@
+// The script namespace `party`: the partners on the field (members, following, stops, actions).
+
+#include "as/context.h"
+#include "as/handle.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "math/vector.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/party/party.h"
+
+using wld::fld::party::PartyHandle;
+
+#define HIDDEN __attribute__((visibility("hidden")))
+
+// Script constants (registered by address).
+static const s32 PARTY_NONE = 0;
+static const s32 PARTY_CHRISTINE = 1;
+static const s32 PARTY_NOKOTARO = 2;
+static const s32 PARTY_BARREL = 3;
+static const s32 PARTY_YOSHI = 4;
+static const s32 PARTY_CLOUD = 5;
+static const s32 PARTY_VIVIAN = 6;
+static const s32 PARTY_CHUCHULINA = 7;
+static const s32 PARTY_MAX = 8;
+static const s32 EXPARTY_NONE = 8;
+static const s32 EXPARTY_EGG = 9;
+static const s32 EXPARTY_MARCO = 10;
+static const s32 EXPARTY_GUIDE = 11;
+static const s32 EXPARTY_FRANKLI = 12;
+static const s32 EXPARTY_TOUZOKUDAN_KOBUN = 13;
+static const s32 EXPARTY_CHRISTINE = 14;
+static const s32 EXPARTY_NOKOTARO = 15;
+static const s32 EXPARTY_BARREL = 16;
+static const s32 EXPARTY_YOSHI = 17;
+static const s32 EXPARTY_CLOUD = 18;
+static const s32 EXPARTY_VIVIAN = 19;
+static const s32 EXPARTY_CHUCHULINA = 20;
+static const s32 EXPARTY_MAX = 21;
+
+static void EnableStopFall(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StopFall = true;
+}
+
+static void DisableStopFall(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StopFall = false;
+}
+
+static void EnableStopResolve(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StopResolve = true;
+}
+
+static void DisableStopResolve(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StopResolve = false;
+}
+
+static void EnableStrongStopResolve(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StrongStopResolve = true;
+}
+
+static void DisableStrongStopResolve(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_StrongStopResolve = false;
+}
+
+static bool IsNearFollow(PartyHandle handle) {
+    as::Context::current()->done();
+    return handle->m_NearFollow;
+}
+
+static void DisableJump(PartyHandle handle) {
+    handle->m_JumpDisabled = true;
+    as::Context::current()->done();
+}
+
+static void EnableJump(PartyHandle handle) {
+    handle->m_JumpDisabled = false;
+    as::Context::current()->done();
+}
+
+static void ReleaseAbilityKeep(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_ReleaseAbilityKeep = false;
+}
+
+static void SwitchAction(PartyHandle handle, const as::string& func_name) {
+    handle.get()->switchAction(func_name.c_str());
+    as::Context::current()->done();
+}
+
+static void StopActionScript(PartyHandle handle) {
+    handle->stopActionScript();
+    as::Context::current()->done();
+}
+
+// FAKE: natives not decompiled yet, declared for their registration records.
+HIDDEN PartyHandle Entry(const as::string&);
+HIDDEN void AddParty(PartyHandle);
+HIDDEN void AddExParty(PartyHandle);
+HIDDEN bool CheckInParty(as::string);
+HIDDEN void RemoveParty(PartyHandle);
+HIDDEN void Delete(PartyHandle);
+HIDDEN math::Vec3 CalcHomePos(PartyHandle);
+HIDDEN math::Vec3 GetValidHomePos(PartyHandle);
+HIDDEN void SetValidHomePos(PartyHandle, const math::Vec3&);
+HIDDEN wld::chr::ChrHandle GetTargetChr(PartyHandle);
+HIDDEN void ResetLostLevel(PartyHandle);
+HIDDEN void ResetDestination(PartyHandle);
+HIDDEN void Stop(bool);
+HIDDEN void Stop(as::string, bool);
+HIDDEN void Stop(PartyHandle, bool);
+HIDDEN void Stop(PartyHandle, as::string, bool);
+HIDDEN void StopWait(bool, bool, bool);
+HIDDEN void StopWait(as::string, bool, bool, bool);
+HIDDEN void StopWait(PartyHandle, bool, bool, bool);
+HIDDEN void StopWait(PartyHandle, as::string, bool, bool, bool);
+HIDDEN void Restart();
+HIDDEN void Restart(as::string);
+HIDDEN void Restart(PartyHandle);
+HIDDEN void Restart(PartyHandle, as::string);
+HIDDEN bool IsStop();
+HIDDEN bool IsStop(PartyHandle);
+HIDDEN bool IsStopRequest(PartyHandle);
+HIDDEN PartyHandle GetAllFollowingPartyFromIndex(s32);
+HIDDEN PartyHandle GetParty(s32);
+HIDDEN s32 GetPartyNum();
+HIDDEN s32 GetAllFollowingPartyNum();
+HIDDEN void EnableStepEffectWhileStop(PartyHandle, bool);
+HIDDEN void SetAffect(PartyHandle, s32, s32);
+HIDDEN void ResetAction(PartyHandle);
+HIDDEN void StopHammerHitScript(PartyHandle);
+HIDDEN bool IsActioinBusy(PartyHandle);
+HIDDEN bool IsStay(PartyHandle);
+HIDDEN void SetCheckToHitMapLower(PartyHandle, bool);
+HIDDEN void SetCheckToHitMapUpper(PartyHandle, bool);
+HIDDEN void SetCheckToHitMapSide(PartyHandle, bool);
+HIDDEN void WarpFollow(PartyHandle);
+HIDDEN void MoveBehind(PartyHandle);
+HIDDEN void SetNearFollow(PartyHandle, bool);
+HIDDEN void JumpDir(PartyHandle, f32);
+HIDDEN void ChangeEffectSESet(PartyHandle, as::string);
+HIDDEN s32 GetPartyMemberType(PartyHandle);
+HIDDEN s32 GetPartyId(as::string);
+HIDDEN as::string GetPartyName(s32);
+HIDDEN as::string GetPartyNameLabel(s32);
+HIDDEN s32 GetExPartyId(as::string);
+HIDDEN as::string GetExPartyName(s32);
+HIDDEN PartyHandle GetFollowingPartyHandle();
+HIDDEN PartyHandle GetExPartyHandle(s32);
+HIDDEN PartyHandle GetExPartyHandle();
+HIDDEN void EnableBodyHitShape(PartyHandle);
+HIDDEN void DisableBodyHitShape(PartyHandle);
+HIDDEN void EnableAbilityHitShape(PartyHandle);
+HIDDEN void DisableAbilityHitShape(PartyHandle);
+HIDDEN void SetNokotaroHit(PartyHandle);
+HIDDEN void UnsetNokotaroHit(PartyHandle);
+HIDDEN wld::chr::ChrHandle GetKouraHitChr(PartyHandle);
+HIDDEN wld::fld::item::ItemHandle GetKouraHitItem(PartyHandle);
+HIDDEN PartyHandle ResetKouraHitChr(PartyHandle);
+HIDDEN void UseAbility(PartyHandle, bool);
+HIDDEN bool IsUsingAbility(PartyHandle);
+HIDDEN bool IsUsingAbility();
+HIDDEN bool IsUsingAbilityWithIndependentlyAction(PartyHandle);
+HIDDEN bool IsUsingIndependentlyAction();
+HIDDEN bool IsAbilityKeep(PartyHandle);
+HIDDEN as::string GetCurrentHint();
+HIDDEN void StartCloudWind();
+HIDDEN void StopCloudWind();
+HIDDEN f32 GetCloudWindTime();
+HIDDEN void SetCloudWindTime(f32);
+HIDDEN void AddCloudWindTime(f32);
+HIDDEN f32 GetCloudWindPower();
+HIDDEN f32 GetCloudaWindPower(const math::Vec3&);
+HIDDEN f32 GetCloudaWindPowerFix(const math::Vec3&);
+HIDDEN f32 GetCloudaWindDist();
+HIDDEN void CancelAction();
+HIDDEN void CancelActionWithIndependentlyAction();
+HIDDEN void ForceCancelAction();
+HIDDEN void DamageKnockBack(f32);
+HIDDEN void DamageYoko();
+HIDDEN void DamageToge();
+HIDDEN void DamageToge(math::Vec3);
+HIDDEN void DamageElectric();
+HIDDEN void DamageElectric(math::Vec3, math::Vec3);
+HIDDEN void DamageWaterDeep();
+HIDDEN void DamageWaterDeep(PartyHandle);
+HIDDEN void DamageFire();
+HIDDEN void CancelDamage();
+HIDDEN bool IsDispDebugArea();
+HIDDEN void ResetDestination();
+HIDDEN bool CheckDangerPos(const math::Vec3&);
+HIDDEN bool CheckNoRecoverPos(const math::Vec3&);
+HIDDEN bool isFall();
+HIDDEN bool IsDamageEvent();
+HIDDEN bool IsDamageEvent(PartyHandle);
+HIDDEN bool LvUpCheck();
+HIDDEN void VivianTailOn();
+HIDDEN void VivianTailOn(wld::chr::ChrHandle);
+HIDDEN void VivianTailOff();
+HIDDEN void VivianTailOff(wld::chr::ChrHandle);
+HIDDEN bool IsSlitModeStyle();
+HIDDEN bool IsPinchAnim();
+HIDDEN bool IsPinchAnim(PartyHandle);
+HIDDEN void EnableMoveSound(PartyHandle);
+HIDDEN void DisableMoveSound(PartyHandle);
+HIDDEN void ToNormalModeImmediate(PartyHandle);
+HIDDEN void ToNormalModeImmediateEx(PartyHandle, bool);
+HIDDEN void ToSlitModeImmediate(PartyHandle);
+HIDDEN bool IsNormalMode(PartyHandle);
+HIDDEN bool IsBusyHelloAndBye();
+HIDDEN void SetFollowOffsetPosition(PartyHandle, const math::Vec3&);
+HIDDEN void SetSubCommand(PartyHandle, const as::ContextHandle&);
+HIDDEN void SetDamageEvent(PartyHandle, const as::ContextHandle&);
+HIDDEN void EnableFollowTakingPlayer(PartyHandle);
+HIDDEN void DisableFollowTakingPlayer(PartyHandle);
+HIDDEN bool IsFloating(PartyHandle);
+HIDDEN void ResetFootCollision(PartyHandle);
+HIDDEN void Update_m_nowDir(PartyHandle);
+HIDDEN void ChangeSlitAnime(PartyHandle, const as::string&);
+
+static as::RegisterGlobalFunction s_Entry("party", asFUNCTION(Entry), "Handle Entry(const string& party_id)");
+static as::RegisterGlobalFunction s_AddParty("party", asFUNCTION(AddParty), "void AddParty(Handle handle)");
+static as::RegisterGlobalFunction s_AddExParty("party", asFUNCTION(AddExParty), "void AddExParty(Handle handle)");
+static as::RegisterGlobalFunction s_CheckInParty("party", asFUNCTION(CheckInParty), "bool CheckInParty(string name)");
+static as::RegisterGlobalFunction s_RemoveParty("party", asFUNCTION(RemoveParty), "void RemoveParty(Handle handle)");
+static as::RegisterGlobalFunction s_Delete("party", asFUNCTION(Delete), "void Delete(Handle handle)");
+static as::RegisterGlobalFunction s_CalcHomePos("party", asFUNCTION(CalcHomePos), "math::Vec3 CalcHomePos(Handle handle)");
+static as::RegisterGlobalFunction s_GetValidHomePos("party", asFUNCTION(GetValidHomePos), "math::Vec3 GetValidHomePos(Handle handle)");
+static as::RegisterGlobalFunction s_SetValidHomePos("party", asFUNCTION(SetValidHomePos), "void SetValidHomePos(Handle handle, const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_GetTargetChr("party", asFUNCTION(GetTargetChr), "chr::Handle GetTargetChr(Handle handle)");
+static as::RegisterGlobalFunction s_ResetLostLevel("party", asFUNCTION(ResetLostLevel), "void ResetLostLevel(Handle handle)");
+static as::RegisterGlobalFunction s_ResetDestination("party", asFUNCTIONPR(ResetDestination, (PartyHandle), void), "void ResetDestination(Handle handle)");
+static as::RegisterGlobalFunction s_EnableStopFall("party", asFUNCTION(EnableStopFall), "void EnableStopFall(Handle handle)");
+static as::RegisterGlobalFunction s_DisableStopFall("party", asFUNCTION(DisableStopFall), "void DisableStopFall(Handle handle)");
+static as::RegisterGlobalFunction s_EnableStopResolve("party", asFUNCTION(EnableStopResolve), "void EnableStopResolve(Handle handle)");
+static as::RegisterGlobalFunction s_DisableStopResolve("party", asFUNCTION(DisableStopResolve), "void DisableStopResolve(Handle handle)");
+static as::RegisterGlobalFunction s_EnableStrongStopResolve("party", asFUNCTION(EnableStrongStopResolve), "void EnableStrongStopResolve(Handle handle)");
+static as::RegisterGlobalFunction s_DisableStrongStopResolve("party", asFUNCTION(DisableStrongStopResolve), "void DisableStrongStopResolve(Handle handle)");
+static as::RegisterGlobalFunction s_Stop("party", asFUNCTIONPR(Stop, (bool), void), "void Stop(bool wait_ground = false)");
+static as::RegisterGlobalFunction s_Stop2("party", asFUNCTIONPR(Stop, (as::string, bool), void), "void Stop(string name, bool wait_ground = false)");
+static as::RegisterGlobalFunction s_Stop3("party", asFUNCTIONPR(Stop, (PartyHandle, bool), void), "void Stop(Handle handle, bool wait_ground = false)");
+static as::RegisterGlobalFunction s_Stop4("party", asFUNCTIONPR(Stop, (PartyHandle, as::string, bool), void), "void Stop(Handle handle, string name, bool wait_ground = false)");
+static as::RegisterGlobalFunction s_StopWait("party", asFUNCTIONPR(StopWait, (bool, bool, bool), void), "void StopWait(bool wait_ground = true, bool no_move = false, bool force_reset_follow = false)");
+static as::RegisterGlobalFunction s_StopWait2("party", asFUNCTIONPR(StopWait, (as::string, bool, bool, bool), void), "void StopWait(string name, bool wait_ground = true, bool no_move = false, bool force_reset_follow = false)");
+static as::RegisterGlobalFunction s_StopWait3("party", asFUNCTIONPR(StopWait, (PartyHandle, bool, bool, bool), void), "void StopWait(Handle handle, bool wait_ground = true, bool no_move = false, bool force_reset_follow = false)");
+static as::RegisterGlobalFunction s_StopWait4("party", asFUNCTIONPR(StopWait, (PartyHandle, as::string, bool, bool, bool), void), "void StopWait(Handle handle, string name, bool wait_ground = true, bool no_move = false, bool force_reset_follow = false)");
+static as::RegisterGlobalFunction s_Restart("party", asFUNCTIONPR(Restart, (), void), "void Restart()");
+static as::RegisterGlobalFunction s_Restart2("party", asFUNCTIONPR(Restart, (as::string), void), "void Restart(string name)");
+static as::RegisterGlobalFunction s_Restart3("party", asFUNCTIONPR(Restart, (PartyHandle), void), "void Restart(Handle handle)");
+static as::RegisterGlobalFunction s_Restart4("party", asFUNCTIONPR(Restart, (PartyHandle, as::string), void), "void Restart(Handle handle, string name)");
+static as::RegisterGlobalFunction s_IsStop("party", asFUNCTIONPR(IsStop, (), bool), "bool IsStop()");
+static as::RegisterGlobalFunction s_IsStop2("party", asFUNCTIONPR(IsStop, (PartyHandle), bool), "bool IsStop(Handle handle)");
+static as::RegisterGlobalFunction s_IsStopRequest("party", asFUNCTION(IsStopRequest), "bool IsStopRequest(Handle handle)");
+static as::RegisterGlobalFunction s_GetAllFollowingPartyFromIndex("party", asFUNCTION(GetAllFollowingPartyFromIndex), "Handle GetAllFollowingPartyFromIndex(int idx)");
+static as::RegisterGlobalFunction s_GetParty("party", asFUNCTION(GetParty), "Handle GetParty(int idx)");
+static as::RegisterGlobalFunction s_GetPartyNum("party", asFUNCTION(GetPartyNum), "s32 GetPartyNum()");
+static as::RegisterGlobalFunction s_GetAllFollowingPartyNum("party", asFUNCTION(GetAllFollowingPartyNum), "s32 GetAllFollowingPartyNum()");
+static as::RegisterGlobalFunction s_EnableStepEffectWhileStop("party", asFUNCTION(EnableStepEffectWhileStop), "void EnableStepEffectWhileStop(Handle handle, bool enable)");
+static as::RegisterGlobalFunction s_SetAffect("party", asFUNCTION(SetAffect), "void SetAffect(Handle handle, int affect_type, int msec)");
+static as::RegisterGlobalFunction s_SwitchAction("party", asFUNCTION(SwitchAction), "void SwitchAction(Handle handle, const string& func_name)");
+static as::RegisterGlobalFunction s_ResetAction("party", asFUNCTION(ResetAction), "void ResetAction(Handle handle)");
+static as::RegisterGlobalFunction s_StopActionScript("party", asFUNCTION(StopActionScript), "void StopActionScript(Handle handle)");
+static as::RegisterGlobalFunction s_StopHammerHitScript("party", asFUNCTION(StopHammerHitScript), "void StopHammerHitScript(Handle handle)");
+static as::RegisterGlobalFunction s_IsActioinBusy("party", asFUNCTION(IsActioinBusy), "bool IsActioinBusy(Handle handle)");
+static as::RegisterGlobalFunction s_IsStay("party", asFUNCTION(IsStay), "bool IsStay(Handle handle)");
+static as::RegisterGlobalFunction s_SetCheckToHitMapLower("party", asFUNCTION(SetCheckToHitMapLower), "void SetCheckToHitMapLower(Handle handle, bool enable)");
+static as::RegisterGlobalFunction s_SetCheckToHitMapUpper("party", asFUNCTION(SetCheckToHitMapUpper), "void SetCheckToHitMapUpper(Handle handle, bool enable)");
+static as::RegisterGlobalFunction s_SetCheckToHitMapSide("party", asFUNCTION(SetCheckToHitMapSide), "void SetCheckToHitMapSide(Handle handle, bool enable)");
+static as::RegisterGlobalFunction s_WarpFollow("party", asFUNCTION(WarpFollow), "void WarpFollow(Handle handle)");
+static as::RegisterGlobalFunction s_MoveBehind("party", asFUNCTION(MoveBehind), "void MoveBehind(Handle handle)");
+static as::RegisterGlobalFunction s_SetNearFollow("party", asFUNCTION(SetNearFollow), "void SetNearFollow(Handle handle, bool near)");
+static as::RegisterGlobalFunction s_IsNearFollow("party", asFUNCTION(IsNearFollow), "bool IsNearFollow(Handle handle)");
+static as::RegisterGlobalFunction s_JumpDir("party", asFUNCTION(JumpDir), "void JumpDir(Handle handle, f32 dir)");
+static as::RegisterGlobalFunction s_DisableJump("party", asFUNCTION(DisableJump), "void DisableJump(Handle handle)");
+static as::RegisterGlobalFunction s_EnableJump("party", asFUNCTION(EnableJump), "void EnableJump(Handle handle)");
+static as::RegisterGlobalFunction s_ChangeEffectSESet("party", asFUNCTION(ChangeEffectSESet), "void ChangeEffectSESet(Handle handle, string party_id)");
+static as::RegisterGlobalFunction s_GetPartyMemberType("party", asFUNCTION(GetPartyMemberType), "int GetPartyMemberType(Handle handle)");
+static as::RegisterGlobalProperty s_PARTY_NONE("party", "const as_s32 PARTY_NONE", &PARTY_NONE);
+static as::RegisterGlobalProperty s_PARTY_CHRISTINE("party", "const as_s32 PARTY_CHRISTINE", &PARTY_CHRISTINE);
+static as::RegisterGlobalProperty s_PARTY_NOKOTARO("party", "const as_s32 PARTY_NOKOTARO", &PARTY_NOKOTARO);
+static as::RegisterGlobalProperty s_PARTY_BARREL("party", "const as_s32 PARTY_BARREL", &PARTY_BARREL);
+static as::RegisterGlobalProperty s_PARTY_YOSHI("party", "const as_s32 PARTY_YOSHI", &PARTY_YOSHI);
+static as::RegisterGlobalProperty s_PARTY_CLOUD("party", "const as_s32 PARTY_CLOUD", &PARTY_CLOUD);
+static as::RegisterGlobalProperty s_PARTY_VIVIAN("party", "const as_s32 PARTY_VIVIAN", &PARTY_VIVIAN);
+static as::RegisterGlobalProperty s_PARTY_CHUCHULINA("party", "const as_s32 PARTY_CHUCHULINA", &PARTY_CHUCHULINA);
+static as::RegisterGlobalProperty s_PARTY_MAX("party", "const as_s32 PARTY_MAX", &PARTY_MAX);
+static as::RegisterGlobalProperty s_EXPARTY_NONE("party", "const as_s32 EXPARTY_NONE", &EXPARTY_NONE);
+static as::RegisterGlobalProperty s_EXPARTY_EGG("party", "const as_s32 EXPARTY_EGG", &EXPARTY_EGG);
+static as::RegisterGlobalProperty s_EXPARTY_MARCO("party", "const as_s32 EXPARTY_MARCO", &EXPARTY_MARCO);
+static as::RegisterGlobalProperty s_EXPARTY_GUIDE("party", "const as_s32 EXPARTY_GUIDE", &EXPARTY_GUIDE);
+static as::RegisterGlobalProperty s_EXPARTY_FRANKLI("party", "const as_s32 EXPARTY_FRANKLI", &EXPARTY_FRANKLI);
+static as::RegisterGlobalProperty s_EXPARTY_TOUZOKUDAN_KOBUN("party", "const as_s32 EXPARTY_TOUZOKUDAN_KOBUN", &EXPARTY_TOUZOKUDAN_KOBUN);
+static as::RegisterGlobalProperty s_EXPARTY_CHRISTINE("party", "const as_s32 EXPARTY_CHRISTINE", &EXPARTY_CHRISTINE);
+static as::RegisterGlobalProperty s_EXPARTY_NOKOTARO("party", "const as_s32 EXPARTY_NOKOTARO", &EXPARTY_NOKOTARO);
+static as::RegisterGlobalProperty s_EXPARTY_BARREL("party", "const as_s32 EXPARTY_BARREL", &EXPARTY_BARREL);
+static as::RegisterGlobalProperty s_EXPARTY_YOSHI("party", "const as_s32 EXPARTY_YOSHI", &EXPARTY_YOSHI);
+static as::RegisterGlobalProperty s_EXPARTY_CLOUD("party", "const as_s32 EXPARTY_CLOUD", &EXPARTY_CLOUD);
+static as::RegisterGlobalProperty s_EXPARTY_VIVIAN("party", "const as_s32 EXPARTY_VIVIAN", &EXPARTY_VIVIAN);
+static as::RegisterGlobalProperty s_EXPARTY_CHUCHULINA("party", "const as_s32 EXPARTY_CHUCHULINA", &EXPARTY_CHUCHULINA);
+static as::RegisterGlobalProperty s_EXPARTY_MAX("party", "const as_s32 EXPARTY_MAX", &EXPARTY_MAX);
+static as::RegisterGlobalFunction s_GetPartyId("party", asFUNCTION(GetPartyId), "as_s32 GetPartyId(string name)");
+static as::RegisterGlobalFunction s_GetPartyName("party", asFUNCTION(GetPartyName), "string GetPartyName(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPartyNameLabel("party", asFUNCTION(GetPartyNameLabel), "string GetPartyNameLabel(as_s32 id)");
+static as::RegisterGlobalFunction s_GetExPartyId("party", asFUNCTION(GetExPartyId), "as_s32 GetExPartyId(string name)");
+static as::RegisterGlobalFunction s_GetExPartyName("party", asFUNCTION(GetExPartyName), "string GetExPartyName(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFollowingPartyHandle("party", asFUNCTION(GetFollowingPartyHandle), "Handle GetFollowingPartyHandle()");
+static as::RegisterGlobalFunction s_GetExPartyHandle("party", asFUNCTIONPR(GetExPartyHandle, (s32), PartyHandle), "Handle GetExPartyHandle(int index)");
+static as::RegisterGlobalFunction s_GetExPartyHandle2("party", asFUNCTIONPR(GetExPartyHandle, (), PartyHandle), "Handle GetExPartyHandle()");
+static as::RegisterGlobalFunction s_EnableBodyHitShape("party", asFUNCTION(EnableBodyHitShape), "void EnableBodyHitShape(Handle handle)");
+static as::RegisterGlobalFunction s_DisableBodyHitShape("party", asFUNCTION(DisableBodyHitShape), "void DisableBodyHitShape(Handle handle)");
+static as::RegisterGlobalFunction s_EnableAbilityHitShape("party", asFUNCTION(EnableAbilityHitShape), "void EnableAbilityHitShape(Handle handle)");
+static as::RegisterGlobalFunction s_DisableAbilityHitShape("party", asFUNCTION(DisableAbilityHitShape), "void DisableAbilityHitShape(Handle handle)");
+static as::RegisterGlobalFunction s_SetNokotaroHit("party", asFUNCTION(SetNokotaroHit), "void SetNokotaroHit(Handle handle)");
+static as::RegisterGlobalFunction s_UnsetNokotaroHit("party", asFUNCTION(UnsetNokotaroHit), "void UnsetNokotaroHit(Handle handle)");
+static as::RegisterGlobalFunction s_GetKouraHitChr("party", asFUNCTION(GetKouraHitChr), "chr::Handle GetKouraHitChr(Handle handle)");
+static as::RegisterGlobalFunction s_GetKouraHitItem("party", asFUNCTION(GetKouraHitItem), "item::Handle GetKouraHitItem(Handle handle)");
+static as::RegisterGlobalFunction s_ResetKouraHitChr("party", asFUNCTION(ResetKouraHitChr), "Handle ResetKouraHitChr(Handle handle)");
+static as::RegisterGlobalFunction s_UseAbility("party", asFUNCTION(UseAbility), "void UseAbility(Handle handle, bool buttonKeep)");
+static as::RegisterGlobalFunction s_ReleaseAbilityKeep("party", asFUNCTION(ReleaseAbilityKeep), "void ReleaseAbilityKeep(Handle handle)");
+static as::RegisterGlobalFunction s_IsUsingAbility("party", asFUNCTIONPR(IsUsingAbility, (PartyHandle), bool), "bool IsUsingAbility(Handle handle)");
+static as::RegisterGlobalFunction s_IsUsingAbility2("party", asFUNCTIONPR(IsUsingAbility, (), bool), "bool IsUsingAbility()");
+static as::RegisterGlobalFunction s_IsUsingAbilityWithIndependentlyAction("party", asFUNCTION(IsUsingAbilityWithIndependentlyAction), "bool IsUsingAbilityWithIndependentlyAction(Handle handle)");
+static as::RegisterGlobalFunction s_IsUsingIndependentlyAction("party", asFUNCTION(IsUsingIndependentlyAction), "bool IsUsingIndependentlyAction()");
+static as::RegisterGlobalFunction s_IsAbilityKeep("party", asFUNCTION(IsAbilityKeep), "bool IsAbilityKeep(Handle handle)");
+static as::RegisterGlobalFunction s_GetCurrentHint("party", asFUNCTION(GetCurrentHint), "string GetCurrentHint(void)");
+static as::RegisterGlobalFunction s_StartCloudWind("party", asFUNCTION(StartCloudWind), "void StartCloudWind()");
+static as::RegisterGlobalFunction s_StopCloudWind("party", asFUNCTION(StopCloudWind), "void StopCloudWind()");
+static as::RegisterGlobalFunction s_GetCloudWindTime("party", asFUNCTION(GetCloudWindTime), "float GetCloudWindTime(void)");
+static as::RegisterGlobalFunction s_SetCloudWindTime("party", asFUNCTION(SetCloudWindTime), "void SetCloudWindTime(f32 time)");
+static as::RegisterGlobalFunction s_AddCloudWindTime("party", asFUNCTION(AddCloudWindTime), "void AddCloudWindTime(f32 time)");
+static as::RegisterGlobalFunction s_GetCloudWindPower("party", asFUNCTION(GetCloudWindPower), "float GetCloudWindPower(void)");
+static as::RegisterGlobalFunction s_GetCloudaWindPower("party", asFUNCTION(GetCloudaWindPower), "float GetCloudaWindPower(const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_GetCloudaWindPowerFix("party", asFUNCTION(GetCloudaWindPowerFix), "float GetCloudaWindPowerFix(const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_GetCloudaWindDist("party", asFUNCTION(GetCloudaWindDist), "float GetCloudaWindDist()");
+static as::RegisterGlobalFunction s_CancelAction("party", asFUNCTION(CancelAction), "void CancelAction()");
+static as::RegisterGlobalFunction s_CancelActionWithIndependentlyAction("party", asFUNCTION(CancelActionWithIndependentlyAction), "void CancelActionWithIndependentlyAction()");
+static as::RegisterGlobalFunction s_ForceCancelAction("party", asFUNCTION(ForceCancelAction), "void ForceCancelAction()");
+static as::RegisterGlobalFunction s_DamageKnockBack("party", asFUNCTION(DamageKnockBack), "void DamageKnockBack(float dir)");
+static as::RegisterGlobalFunction s_DamageYoko("party", asFUNCTION(DamageYoko), "void DamageYoko()");
+static as::RegisterGlobalFunction s_DamageToge("party", asFUNCTIONPR(DamageToge, (), void), "void DamageToge()");
+static as::RegisterGlobalFunction s_DamageToge2("party", asFUNCTIONPR(DamageToge, (math::Vec3), void), "void DamageToge(math::Vec3 return_pos)");
+static as::RegisterGlobalFunction s_DamageElectric("party", asFUNCTIONPR(DamageElectric, (), void), "void DamageElectric()");
+static as::RegisterGlobalFunction s_DamageElectric2("party", asFUNCTIONPR(DamageElectric, (math::Vec3, math::Vec3), void), "void DamageElectric(math::Vec3 return_pos0, math::Vec3 return_pos1)");
+static as::RegisterGlobalFunction s_DamageWaterDeep("party", asFUNCTIONPR(DamageWaterDeep, (), void), "void DamageWaterDeep()");
+static as::RegisterGlobalFunction s_DamageWaterDeep2("party", asFUNCTIONPR(DamageWaterDeep, (PartyHandle), void), "void DamageWaterDeep(Handle handle)");
+static as::RegisterGlobalFunction s_DamageFire("party", asFUNCTION(DamageFire), "void DamageFire()");
+static as::RegisterGlobalFunction s_CancelDamage("party", asFUNCTION(CancelDamage), "void CancelDamage()");
+static as::RegisterGlobalFunction s_IsDispDebugArea("party", asFUNCTION(IsDispDebugArea), "bool IsDispDebugArea()");
+static as::RegisterGlobalFunction s_ResetDestination2("party", asFUNCTIONPR(ResetDestination, (), void), "void ResetDestination()");
+static as::RegisterGlobalFunction s_CheckDangerPos("party", asFUNCTION(CheckDangerPos), "bool CheckDangerPos(const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_CheckNoRecoverPos("party", asFUNCTION(CheckNoRecoverPos), "bool CheckNoRecoverPos(const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_isFall("party", asFUNCTION(isFall), "bool isFall(void)");
+static as::RegisterGlobalFunction s_IsDamageEvent("party", asFUNCTIONPR(IsDamageEvent, (), bool), "bool IsDamageEvent(void)");
+static as::RegisterGlobalFunction s_IsDamageEvent2("party", asFUNCTIONPR(IsDamageEvent, (PartyHandle), bool), "bool IsDamageEvent(Handle handle)");
+static as::RegisterGlobalFunction s_LvUpCheck("party", asFUNCTION(LvUpCheck), "bool LvUpCheck()");
+static as::RegisterGlobalFunction s_VivianTailOn("party", asFUNCTIONPR(VivianTailOn, (), void), "void VivianTailOn()");
+static as::RegisterGlobalFunction s_VivianTailOn2("party", asFUNCTIONPR(VivianTailOn, (wld::chr::ChrHandle), void), "void VivianTailOn(chr::Handle handle)");
+static as::RegisterGlobalFunction s_VivianTailOff("party", asFUNCTIONPR(VivianTailOff, (), void), "void VivianTailOff()");
+static as::RegisterGlobalFunction s_VivianTailOff2("party", asFUNCTIONPR(VivianTailOff, (wld::chr::ChrHandle), void), "void VivianTailOff(chr::Handle handle)");
+static as::RegisterGlobalFunction s_IsSlitModeStyle("party", asFUNCTION(IsSlitModeStyle), "bool IsSlitModeStyle()");
+static as::RegisterGlobalFunction s_IsPinchAnim("party", asFUNCTIONPR(IsPinchAnim, (), bool), "bool IsPinchAnim()");
+static as::RegisterGlobalFunction s_IsPinchAnim2("party", asFUNCTIONPR(IsPinchAnim, (PartyHandle), bool), "bool IsPinchAnim(Handle handle)");
+static as::RegisterGlobalFunction s_EnableMoveSound("party", asFUNCTION(EnableMoveSound), "void EnableMoveSound(Handle handle)");
+static as::RegisterGlobalFunction s_DisableMoveSound("party", asFUNCTION(DisableMoveSound), "void DisableMoveSound(Handle handle)");
+static as::RegisterGlobalFunction s_ToNormalModeImmediate("party", asFUNCTION(ToNormalModeImmediate), "void ToNormalModeImmediate(Handle handle)");
+static as::RegisterGlobalFunction s_ToNormalModeImmediateEx("party", asFUNCTION(ToNormalModeImmediateEx), "void ToNormalModeImmediateEx(Handle handle, bool force_hello)");
+static as::RegisterGlobalFunction s_ToSlitModeImmediate("party", asFUNCTION(ToSlitModeImmediate), "void ToSlitModeImmediate(Handle handle)");
+static as::RegisterGlobalFunction s_IsNormalMode("party", asFUNCTION(IsNormalMode), "bool IsNormalMode(Handle handle)");
+static as::RegisterGlobalFunction s_IsBusyHelloAndBye("party", asFUNCTION(IsBusyHelloAndBye), "bool IsBusyHelloAndBye()");
+static as::RegisterGlobalFunction s_SetFollowOffsetPosition("party", asFUNCTION(SetFollowOffsetPosition), "void SetFollowOffsetPosition(Handle handle, const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_SetSubCommand("party", asFUNCTION(SetSubCommand), "void SetSubCommand(Handle handle, const as::ContextHandle& ch)");
+static as::RegisterGlobalFunction s_SetDamageEvent("party", asFUNCTION(SetDamageEvent), "void SetDamageEvent(Handle handle, const as::ContextHandle& ch)");
+static as::RegisterGlobalFunction s_EnableFollowTakingPlayer("party", asFUNCTION(EnableFollowTakingPlayer), "void EnableFollowTakingPlayer(Handle handle)");
+static as::RegisterGlobalFunction s_DisableFollowTakingPlayer("party", asFUNCTION(DisableFollowTakingPlayer), "void DisableFollowTakingPlayer(Handle handle)");
+static as::RegisterGlobalFunction s_IsFloating("party", asFUNCTION(IsFloating), "bool IsFloating(Handle handle)");
+static as::RegisterGlobalFunction s_ResetFootCollision("party", asFUNCTION(ResetFootCollision), "void ResetFootCollision(Handle handle)");
+static as::RegisterGlobalFunction s_Update_m_nowDir("party", asFUNCTION(Update_m_nowDir), "void Update_m_nowDir(Handle handle)");
+static as::RegisterGlobalFunction s_ChangeSlitAnime("party", asFUNCTION(ChangeSlitAnime), "void ChangeSlitAnime(Handle handle, const string& anime)");

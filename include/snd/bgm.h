@@ -38,6 +38,9 @@ public:
     void Stop(f32 fade, bool pop);
     void Mute(f32 fade);
     void ResumeMute(f32 fade);
+    // The mute a fanfare puts on the music while it plays (0x7100072438, 0x7100071288).
+    void MuteForFF(f32 fade);
+    void ResumeMuteForFF(f32 fade);
     void Pause(f32 fade);
     void ResumePause(f32 fade);
     void Pause2(f32 fade);

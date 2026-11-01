@@ -1,0 +1,19 @@
+#pragma once
+
+// snd::fx::FxDelay: the delay (class name from RTTI); snd::target::FxDelayNX is its back-end version.
+// Only the parts decompiled so far are declared.
+
+#include "snd/fx/fx_base.h"
+
+namespace snd {
+namespace fx {
+
+class FxDelay : public FxBase {
+public:
+    void Release() override;
+    void Update() override {}
+    SND_RUNTIME_TYPEINFO(FxBase)
+};
+
+}  // namespace fx
+}  // namespace snd

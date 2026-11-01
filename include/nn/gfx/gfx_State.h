@@ -16,6 +16,8 @@ namespace gfx {
 
 template <class TTarget>
 class TDevice;
+template <class TTarget>
+class TMemoryPool;
 
 enum FillMode {
     FillMode_Wireframe = 1,
@@ -108,12 +110,37 @@ private:
     u8 m_Storage[0x48];
 };
 
+enum GpuAccess {
+    GpuAccess_VertexBuffer = 1 << 2,
+    GpuAccess_IndexBuffer = 1 << 3,
+    GpuAccess_ConstantBuffer = 1 << 4,
+};
+
+class BufferInfo {
+public:
+    void SetDefault();  // 0x71001fdc24
+
+    void SetSize(size_t value) { m_Size = static_cast<u32>(value); }
+    void SetGpuAccessFlags(int value) { m_GpuAccessFlag = value; }
+    size_t GetSize() const { return m_Size; }
+
+private:
+    u32 m_Size;           // 0x00
+    u32 m_GpuAccessFlag;  // 0x04
+    u8 m_Reserved[8];
+};
+
 template <class TTarget>
 class TBuffer {
 public:
     TBuffer();   // 0x71001fe058
     ~TBuffer();  // 0x71001fe070
 
+    // The alignment a buffer described by `info` needs in a memory pool (0x71001fdf2c).
+    static size_t GetBufferAlignment(TDevice<TTarget>* device, const BufferInfo& info);
+
+    void Initialize(TDevice<TTarget>* device, const BufferInfo& info, TMemoryPool<TTarget>* memoryPool,
+                    ptrdiff_t memoryPoolOffset, size_t memoryPoolSize);  // 0x71001fe074
     void Finalize(TDevice<TTarget>* device);  // 0x71001fe154
     void* Map();                              // 0x71001fe18c
     void Unmap();                             // 0x71001fe1a0

@@ -7,6 +7,7 @@
 #include "script/game.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/unit/model.h"
 
 namespace wld {
 namespace btl {
@@ -22,6 +23,50 @@ enum {
     DEFENCE_MAX,
 };
 
+// The type tag of a UnitWork value.
+const s32 UNITWORK_INT = -10000000;
+const s32 UNITWORK_FLOAT = -230000000;
+const s32 UNITWORK_STRING = -260000000;
+const s32 UNITWORK_POINTER = -270000000;
+
+// The number of values of each kind a script can keep in a unit.
+const s32 UNIT_WORK_MAX = 16;
+
+// A value a script keeps in a unit (BTLUNIT::m_UnitWork), with its type tag.
+struct UnitWork {
+    s32 m_Type;  // UNITWORK_*
+    union {
+        s64 i;
+        f32 f;
+        const char* str;  // the script's string, not copied
+        void* pointer;
+    } m_Value;
+
+    // The value as an integer (0 for none).
+    s32 getInt() const {
+        switch (m_Type) {
+        case UNITWORK_POINTER:
+            return reinterpret_cast<s64>(m_Value.pointer);
+        case UNITWORK_STRING:
+            return reinterpret_cast<s64>(m_Value.str);
+        case UNITWORK_INT:
+            return m_Value.i;
+        case UNITWORK_FLOAT:
+            return m_Value.f;
+        default:
+            return 0;
+        }
+    }
+};
+
+class BTLUNIT;
+
+// One entry of a part's pose table (UNITPARTS::m_PoseTable).
+struct PoseTableEntry {
+    s32 m_Type;  // POSETYPE_*, or a STATUS_* for the status poses
+    const char* m_Pose;
+};
+
 class UNITPARTS : public HandlePtr {
 public:
     virtual ~UNITPARTS();
@@ -29,11 +74,16 @@ public:
     // The part's id, from its fixed data.
     s32 getId() const { return m_Data->m_Id; }
 
+    // The sound to play when the part lands, for the ground below it ("" for none; 0x7100721c04).
+    const char* getLandSound();
+
     UNITPARTS* m_Next;
     const data::UNITPARTSFIXDATA* m_Data;
     u8 pad_20[0x30 - 0x20];
     math::Vec3 m_HomePosition;
-    u8 pad_40[0x50 - 0x40];
+    // The world position of a PARTSATTR_Independence part; the others sit at m_OffsetPos from
+    // their unit (x mirrored by the unit's facing).
+    math::Vec3 m_Position;
     math::Vec3 m_OffsetPos;
     math::Vec3 m_DispOffset;
     math::Vec3 m_BaseRotate;
@@ -50,7 +100,17 @@ public:
     u8 pad_110[0x11c - 0x110];
     s32 m_MoveDirection;
     s32 m_FaceDirection;
-    u8 pad_124[0x400 - 0x124];
+    // The direction the part's model is turned, in degrees.
+    f32 m_RotDir;
+    u8 pad_128[0x160 - 0x128];
+    // The sounds of the part's jumps and landings: null, or the copies in the name buffers.
+    const char* m_JumpSound;
+    const char* m_LandSound;
+    char m_JumpSoundName[0x40];
+    char m_LandSoundName[0x40];
+    // Values the part's scripts keep (btl::unit::SetPartsWork and the like).
+    UnitWork m_PartsWork[UNIT_WORK_MAX];
+    u8 pad_2f0[0x400 - 0x2f0];
     math::Vec3 m_HitOffset;
     u8 pad_410[0x420 - 0x410];
     math::Vec3 m_HitCursorOffset;
@@ -64,13 +124,24 @@ public:
     // Indexed by DEFENCE_*.
     s32 m_Defence[DEFENCE_MAX];
     s32 m_DefenceAttr[DEFENCE_MAX];
-    u8 pad_470[0x4b8 - 0x470];
+    // The part's poses by POSETYPE_*, ended by an entry past POSETYPE_DEFAULT.
+    const PoseTableEntry* m_PoseTable;
+    // The pose to play (btl::unit::AnimeChangePose and the like).
+    char m_PoseName[0x40];
     u32 m_AnimeFlags;
-    u8 pad_4bc[0x4c4 - 0x4bc];
+    // Reset to 1 when a pose is changed.
+    f32 m_PoseSpeedRate;
+    f32 m_PoseFrameRate;
     f32 m_MotionSpeed;
     f32 m_MotionFrame;
     f32 m_PoseBlend;
-    u8 pad_4d0[0x9e3 - 0x4d0];
+    u8 pad_4d0[0x9a0 - 0x4d0];
+    // The part's model; empty while the part has none.
+    ModelHandle m_Model;
+    u8 pad_9c0[0x9d8 - 0x9c0];
+    // The unit the part belongs to.
+    BTLUNIT* m_Unit;
+    u8 pad_9e0[0x9e3 - 0x9e0];
     u8 m_Alpha;
     u8 m_Red;
     u8 m_Green;

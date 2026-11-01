@@ -52,6 +52,8 @@ public:
     void ResumePause(f32 fade);
     void Mute(f32 fade);
     void ResumeMute(f32 fade);
+    // Silences every playing group to `rate` (0x7100080368).
+    void Silent(f32 rate, f32 fade);
     void SetVolume(f32 vol, f32 fade);
     // The element `name` of the playing music (0x7100081134, 0x7100080fb8, 0x71000814f4,
     // 0x7100081640).

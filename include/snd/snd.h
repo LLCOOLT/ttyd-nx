@@ -188,6 +188,9 @@ namespace se {
 // Sound effects (0x7100025800-0x7100026ab0). Prepare loads the voice `name` with the replace
 // flag `flag_name` for a later Start; Play starts it at once; the Pos variants place it. The last
 // three parameters go into the play parameters unchanged; every caller passes the defaults.
+// The variant for an actor.
+VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, const Fade& fade, f32 dly, f32 vol,
+                 s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
 VoiceHandle Play(const char* name, const char* flag_name, const Fade& fade, f32 dly, f32 vol, s32 mode = 0,
                  u32 flags = 0x10001, s32 id = 0);
 VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, const Fade& fade, f32 dly,
@@ -218,6 +221,7 @@ void SetBiquad(Handle& handle, f32 pow, f32 fade);
 void SetLpf(Handle& handle, f32 pow, f32 fade);
 bool IsPrepared(Handle& handle);
 void SetPos(Handle& handle, const fnd::Vec3& pos);
+void SetPos(Handle& handle, f32 x, f32 y, f32 z);
 void GetPos(Handle& handle, fnd::Vec3& pos);
 f32 GetPlayTime(Handle& handle);
 
@@ -239,6 +243,10 @@ void ResumeMute(const char* name, f32 fade);
 void Pause(const char* name, f32 fade);
 void ResumePause(const char* name, f32 fade);
 void SetLPF(const char* name, f32 lpf, f32 fade);
+// The second low-pass stage and the low-pass value; no native calls them (0x71000272e0,
+// 0x7100027360).
+void SetLPFEx(const char* name, f32 lpf, f32 fade);
+f32 GetLPF(const char* name);
 void SetHPF(const char* name, f32 hpf, f32 fade);
 void SetSendAuxA(const char* name, f32 send, f32 fade);
 

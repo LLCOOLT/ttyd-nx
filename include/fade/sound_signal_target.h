@@ -1,9 +1,9 @@
 #pragma once
 
 // The sound signal target of a model fade: sounds follow the model being faded. The class name
-// comes from the RTTI; method names follow snd::SoundSignalTarget (eft/detail/snd.h).
+// comes from the RTTI; method names follow snd::SoundSignalTarget (snd/sound_signal_target.h).
 
-#include "eft/detail/snd.h"
+#include "snd/sound_signal_target.h"
 #include "types.h"
 
 namespace fade {

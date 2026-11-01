@@ -5,7 +5,8 @@
 // functions; their std::type_info is the key of the hit-test table (util::TypeDispatcher).
 
 #include "collision/type_dispatcher.h"
-#include "collision/vec3.h"
+#include "math/matrix.h"
+#include "math/vector.h"
 #include "types.h"
 
 namespace collision {
@@ -38,38 +39,38 @@ struct AACylinder {
     f32 height;
 };
 
-// Box rotated about the vertical axis only.
+// Box rotated about the vertical axis only: half extents, then the box's 4x3 matrix (its rotation,
+// and its centre as the translation).
 struct YAOBB {
-    // The centre is the translation row of the box's 4x3 matrix and is read as a whole row.
-    math::Vec3 GetCenter() const { return math::Vec3(center._v); }
+    // The centre is the translation row of the matrix and is read as a whole row.
+    math::Vec3 GetCenter() const { return math::Vec3(matrix._m.val[3]); }
 
     math::Vec3 extent;
-    math::Vec3 axis[3];
-    math::Vec3 center;
+    math::Mtx43 matrix;
 };
 
 // Box with any orientation.
 struct OBB {
-    // The centre is the translation row of the box's 4x3 matrix and is read as a whole row.
-    math::Vec3 GetCenter() const { return math::Vec3(center._v); }
+    // The centre is the translation row of the matrix and is read as a whole row.
+    math::Vec3 GetCenter() const { return math::Vec3(matrix._m.val[3]); }
 
     math::Vec3 extent;
-    math::Vec3 axis[3];
-    math::Vec3 center;
+    math::Mtx43 matrix;
 };
 
+// Elliptic cylinder: its 4x3 matrix (rotation, and the centre of its base as the translation), the
+// radii along its local x and z axes, and its height.
 struct Ellipse {
-    math::Vec3 axis[3];
-    math::Vec3 center;
+    math::Mtx43 matrix;
     f32 radiusX;
     f32 radiusZ;
     f32 height;
 };
 
-// The geometry the hit tests are built on (0x7100227c00-0x7100229d18, not decompiled yet). A box
-// is given by its half extents, its centre and its three axes.
-bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, math::Vec3 extent, math::Vec3 center,
-                   const math::Vec3* axis);  // 0x7100227c00
+// The geometry the hit tests are built on (0x7100227c00-0x7100229d18). A box is given by its half
+// extents, its centre and its matrix, of which the rotation part is used.
+bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, const math::Vec3& extent,
+                   const math::Vec3& center, const math::Mtx43& matrix);  // 0x7100227c00
 bool HitSegmentSphere(const math::Vec3& start, const math::Vec3& end, const math::Vec3& center,
                       const f32& radius);  // 0x7100227d80
 bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const math::Vec3& center, f32 radius,
@@ -78,18 +79,18 @@ bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const mat
                      const math::Vec3& extent);  // 0x7100228120
 bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                           const math::Vec3& extent, math::Vec3& push);  // 0x71002283d0
-bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3* axis,
+bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                       const math::Vec3& extent);  // 0x7100228760
-bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3* axis,
+bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                            const math::Vec3& extent, math::Vec3& push);  // 0x7100228960
-bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3* axis,
+bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                     const math::Vec3& extent);  // 0x7100228c90
-bool HitBoxBox(const math::Vec3& extentA, math::Vec3 centerA, const math::Vec3* axisA, const math::Vec3& extentB,
-               math::Vec3 centerB, const math::Vec3* axisB);  // 0x7100228f90
+bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math::Mtx43& matrixA,
+               const math::Vec3& extentB, const math::Vec3& centerB, const math::Mtx43& matrixB);  // 0x7100228f90
 bool HitSphereAABB(const math::Vec3& center, const f32& radius, const math::Vec3& boxCenter,
                    math::Vec3 extent);  // 0x7100229480
-bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, math::Vec3 boxCenter,
-                  const math::Vec3* axis);  // 0x71002296a0
+bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
+                  const math::Mtx43& matrix);  // 0x71002296a0
 bool HitCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 heightA, const math::Vec3& centerB, f32 radiusB,
                          f32 heightB);  // 0x7100229800
 bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 heightA, const math::Vec3& centerB,

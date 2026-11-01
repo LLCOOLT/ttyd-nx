@@ -7,6 +7,7 @@
 #include "math/vector.h"
 #include "types.h"
 #include "wld/chr/chr.h"
+#include "wld/fld/player/hammer.h"
 
 namespace wld {
 namespace fld {
@@ -187,7 +188,7 @@ public:
     SystemCtrl* m_SystemCtrl;       // 0x1008
     u8 pad_1010[0x1018 - 0x1010];
     Flags* m_Flags;                 // 0x1018
-    u8 pad_1020[0x1028 - 0x1020];
+    Hammer* m_Hammer;               // 0x1020
     StopWait* m_StopWait;           // 0x1028
     u8 pad_1030[0x1034 - 0x1030];
     s32 m_DamageType;               // 0x1034

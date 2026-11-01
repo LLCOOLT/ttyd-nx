@@ -6,6 +6,7 @@
 
 #include <functional>
 
+#include "gfx/finalizer.h"
 #include "gfx/manager.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
@@ -28,9 +29,11 @@ inline void FinalizeBlendState(nn::gfx::BlendState* state) {
     }
 }
 
-// Builds `state` from a depth test (less, with writes) changed by `setup`.
+// Builds `state` from a depth test (less, with writes) changed by `setup`; with a finalizer, also
+// hands the state to it.
 inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
-                                        const std::function<void(nn::gfx::DepthStencilStateInfo&)>& setup) {
+                                        const std::function<void(nn::gfx::DepthStencilStateInfo&)>& setup,
+                                        Finalizer* finalizer = nullptr) {
     nn::gfx::DepthStencilStateInfo info = {};
     info.SetDefault();
     info.SetDepthTestEnabled(true);
@@ -40,6 +43,9 @@ inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
         setup(info);
     }
     state->Initialize(&g_Manager->m_Device, info);
+    if (finalizer != nullptr) {
+        *finalizer += state;
+    }
 }
 
 }  // namespace util

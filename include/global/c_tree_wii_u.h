@@ -4,7 +4,7 @@
 // CTreeNode, COcTree, CTreeOT, CTreeWiiU). The tree is an octree, or a quadtree for flat data, read
 // from the map's collision file; each node lists the mesh faces inside it.
 
-#include "collision/vec3.h"
+#include "math/vector.h"
 #include "types.h"
 
 // A counted array of face indices.
@@ -100,7 +100,6 @@ public:
         FileNode nodes[1];
     };
 
-#if COLLISION_HAS_VEC3
     // A node while the tree is read.
     struct Node {
         Node() : center(), size(0.0f), word(0), childMask(0), faceCount(0) {}
@@ -117,7 +116,6 @@ public:
 
     // Fills `node` and its children from consecutive file nodes (0x710021e640).
     static void ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s32* nodeIndex);
-#endif
     // Fills the face lists of `node` and its children (0x710021e7c0).
     static void ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount);
 
