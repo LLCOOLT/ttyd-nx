@@ -6,16 +6,27 @@
 #include <functional>
 #include <vector>
 
-#include "gfx/frame_buffer.h"
-#include "gfx/uniform_buffer.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
 
 namespace gfx {
 
+class FrameBuffer;
+class UniformBuffer;
+
+namespace util {
+class Sampler;
+class TextureSet;
+}  // namespace util
+
 class Finalizer {
 public:
     ~Finalizer();  // 0x7100a7b450
+
+    // Runs the functions, last first, and forgets them. No copy of its own is left: the
+    // destructor and the owners' destructors inline it (theirs call this file's
+    // __throw_bad_function_call, 0x7100a7c7a0).
+    void finalize();
 
     void operator+=(nn::gfx::BlendState* state);         // 0x7100a7b5b8
     void operator+=(nn::gfx::DepthStencilState* state);  // 0x7100a7b7b4

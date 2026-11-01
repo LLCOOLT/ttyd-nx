@@ -8,9 +8,25 @@
 
 #include "gfx/manager.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
+#include "nn/gfx/gfx_State.h"
 
 namespace gfx {
 namespace util {
+
+// Builds `state` (one target description per render target, allocated from the manager's heap)
+// for blend mode `mode`, then lets `setup` change each target (0x71002510a0).
+void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount, u8 channelMask,
+                          bool independentBlend,
+                          const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup = nullptr);
+
+// Finalizes a blend state and frees the memory of its target descriptions.
+inline void FinalizeBlendState(nn::gfx::BlendState* state) {
+    void* memory = state->GetMemory();
+    state->Finalize(&g_Manager->m_Device);
+    if (memory != nullptr) {
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
+    }
+}
 
 // Builds `state` from a depth test (less, with writes) changed by `setup`.
 inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,

@@ -7,6 +7,7 @@
 #include <stddef.h>
 
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Nvn.h"
 #include "types.h"
 
 namespace gfx {
@@ -37,9 +38,13 @@ public:
         u64 m_Used[2];         // 0x30
     };
 
-    nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
+    ~CommandBuffer();  // 0x7100249aec
 
-    // Removes the buffer from the manager and frees it (0x7100249db8).
+    nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
+    NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
+
+    // Removes the buffer from the manager and frees it (0x7100249db8; LTO inlines it into the
+    // render objects' destructors, which then call the manager).
     void destroy();
 
     Manager* m_Manager;         // 0x00
@@ -48,7 +53,7 @@ public:
     s32 m_Current;              // 0x40
     u8 pad_44[0x48 - 0x44];
     nn::gfx::CommandBuffer m_Buffers[BUFFER_COUNT];  // 0x48
-    u8 pad_208[0x218 - 0x208];
+    NVNcommandBuffer* m_NvnBuffers[BUFFER_COUNT];     // 0x208: the NVN objects behind them
     Memory m_Memory[BUFFER_COUNT];  // 0x218
 };
 

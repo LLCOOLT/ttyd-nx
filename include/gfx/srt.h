@@ -7,12 +7,14 @@
 
 #include <arm_neon.h>
 
+#include "gfx/handle.h"
 #include "nn/util/util_Vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
 
 namespace gfx {
 
+class ModelObj;
 class Srt;
 
 // One step in rebuilding a transform's world matrix. An order either comes from the heap (and
@@ -69,6 +71,21 @@ public:
         : SrtOrder(owner), m_Mtx(nn::util::MatrixRowMajor4x3f::ConstantIdentity) {}
 
     nn::util::MatrixRowMajor4x3fType m_Mtx;  // 0x40
+};
+
+// An order that follows a bone of a model object. Only eft::SrtBind derives from it; its
+// construction (0x710093158c) puts a wld::chr::ChrHandle at 0x70, so this class ends there.
+class SrtOrderModelObjBind : public SrtOrder {
+public:
+    ~SrtOrderModelObjBind() override;  // 0x710024eeb8
+
+    Handle<ModelObj> m_Model;  // 0x40
+    s32 m_BoneIndex;           // 0x60: -1 follows the model's root
+    u8 pad_64[0x68 - 0x64];
+    u8 m_BindFlags : 3;        // 0x68: set by eft::Srt's bind (0x710093158c)
+    bool m_IsBound;            // 0x69
+    bool m_IsUpdated;          // 0x6a
+    u8 pad_6b[0x70 - 0x6b];
 };
 
 typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<SrtOrder> >

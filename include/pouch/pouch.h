@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "lottery/lottery.h"
 #include "types.h"
 
 namespace math {
@@ -105,6 +106,16 @@ public:
 
     std::vector<Entry> m_Entries;
 };
+
+// One place of a yuu minigame's ranking (getRanking, setRanking).
+struct YuuRanking {
+    s32 rank;
+    f32 record;
+    s32 monte;
+    u8 pad_c[0x10 - 0xc];
+    std::string date;
+};
+const s32 YUU_RANKING_COUNT = 5;
 
 struct PouchData {
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
@@ -227,7 +238,9 @@ struct PouchData {
     std::string beroName;
     u8 pad_4860[3];
     bool kagemarioMode;
-    u8 pad_4864[0x4970 - 0x4864];
+    u8 pad_4864[0x48a8 - 0x4864];
+    lottery::Lottery lottery;
+    u8 pad_48e8[0x4970 - 0x48e8];
     std::string configGswEvent;
     bool configJoinChuchurina;
     bool configJoinYoshi;
@@ -245,10 +258,36 @@ struct PouchData {
     u8 startMode;
     u8 pad_4a35[0x4a38 - 0x4a35];
     BoundingShapePositions boundingShapes;
-    u8 pad_4a50[0x54dc - 0x4a50];
+    u8 pad_4a50[0x4a68 - 0x4a50];
+    // The field clock (an os tick count) and its step per frame (the field scripts scale their
+    // movement by it).
+    u64 fieldTime;
+    u8 pad_4a70[0x4a78 - 0x4a70];
+    f32 fieldTimeStep;
+    u8 pad_4a7c[0x4b50 - 0x4a7c];
+    // The kind of the last encounter (btl::GetEncountType).
+    s32 encountType;
+    u8 pad_4b54[0x4ff4 - 0x4b54];
+    // The kept result of a battle rule (btl::GetBattleRuleKeepResult).
+    s32 battleRuleKeepResult;
+    u8 pad_4ff8[0x5039 - 0x4ff8];
+    // Set by btl::DisableMajinaiCoinUp.
+    bool majinaiCoinUpDisabled;
+    u8 pad_503a[0x54dc - 0x503a];
     s32 monteKeep;
     s32 monte;
-    u8 pad_54e4[0x5858 - 0x54e4];
+    u8 pad_54e4[0x54ec - 0x54e4];
+    // The records of the yuu minigames (yuu_00, yuu_01, yuu_02): how often each was played and
+    // its best results.
+    s32 yuu00PlayCount;
+    YuuRanking yuu00Ranking[YUU_RANKING_COUNT];
+    s32 yuu01PlayCount;
+    u8 pad_55bc[0x55c0 - 0x55bc];
+    YuuRanking yuu01Ranking[YUU_RANKING_COUNT];
+    s32 yuu02PlayCount;
+    u8 pad_568c[0x5690 - 0x568c];
+    YuuRanking yuu02Ranking[YUU_RANKING_COUNT];
+    u8 pad_5758[0x5858 - 0x5758];
 };
 static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
 static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");

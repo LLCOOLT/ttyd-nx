@@ -75,6 +75,8 @@ public:
     explicit Fade(f32 time);
     explicit Fade(s32 time);
     Fade(f32 value, f32 time);
+    // The fade of the fade data called `name` (snd::data::GetFadeData) (0x7100098450).
+    explicit Fade(const char* name);
     virtual ~Fade();
 
     virtual void Update(f32 frames);

@@ -79,6 +79,8 @@ struct StopWait {
 struct SystemCtrl {
     u8 pad_0[0x80];
     s32 type;  // SYSTEM_CTRL_*
+    u8 pad_84[0xe0 - 0x84];
+    math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
 };
 
 // Event and outside flags (the object at 0x1018; the class is not mapped).
@@ -104,6 +106,8 @@ struct PlayerStateManager {
 
 class Player : public chr::Chr {
 public:
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Player, chr::Chr>(); }
+
     void damageOnlyHP(s32 damage, bool hpLimit1);  // 0x7100535700
     f32 getWalkSpeed();                            // 0x7100535eec
     f32 getRunSpeed();                             // 0x71005391f8
@@ -222,3 +226,6 @@ public:
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
+
+// FAKE: see wld::chr::StaticChrType.
+extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::player::Player, wld::chr::Chr>();

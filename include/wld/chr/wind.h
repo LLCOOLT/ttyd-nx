@@ -1,0 +1,59 @@
+#pragma once
+
+// How the wind sways a character (the object at Chr + 0xc88, 0x50 bytes, created the first time
+// a `chr` wind native runs; the class name is not known). The sway follows a table of offsets
+// that the rotation type selects; the wind fades in and out over a time in milliseconds.
+
+#include "math/vector.h"
+#include "nn/util/util_Vector.h"
+#include "types.h"
+
+namespace wld {
+namespace chr {
+
+class Wind {
+public:
+    enum State {
+        STATE_ON = 0,
+        STATE_FADE_IN = 1,
+        STATE_FADE_OUT = 2,
+    };
+
+    explicit Wind(const char* rotType)
+        : m_Enabled(false), m_State(STATE_ON), m_Paused(false), m_Table(nullptr), m_TableSize(0),
+          m_Phase(0.0f) {
+        m_Offset = nn::util::Vector3fType();
+        m_RotScale = 1.0f;
+        m_RotSpeed = 1.0f;
+        m_FadeTime = 0.0f;
+        m_FadeMsec = 0.0f;
+        setRotType(rotType);
+    }
+
+    // Selects the offset table by name ("Chara", ...; 0x71004219b0).
+    void setRotType(const char* rotType);
+
+    // The offset of the current phase, scaled by the fade.
+    void updateOffset() {
+        if (m_Enabled && m_TableSize != 0) {
+            f32 fade = m_State != STATE_ON ? m_FadeTime / m_FadeMsec : 1.0f;
+            m_Offset = m_Table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
+        }
+    }
+
+    bool m_Enabled;   // 0x0
+    s32 m_State;      // 0x4
+    bool m_Paused;    // 0x8
+    const math::Vec3* m_Table;  // 0x10
+    s32 m_TableSize;  // 0x18
+    nn::util::Vector3fType m_Offset;  // 0x20
+    f32 m_Phase;      // 0x30: index into the table
+    f32 m_RotScale;   // 0x34
+    f32 m_RotSpeed;   // 0x38
+    f32 m_FadeTime;   // 0x3c
+    f32 m_FadeMsec;   // 0x40
+    u8 pad_44[0x50 - 0x44];
+};
+
+}  // namespace chr
+}  // namespace wld

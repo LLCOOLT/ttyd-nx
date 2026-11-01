@@ -14,9 +14,29 @@
 #include <functional>
 
 #include "angelscript.h"
+#include "as/handle.h"
 #include "as/manager.h"
+#include "as/script.h"
 #include "as/variable.h"
 #include "types.h"
+#include "util/handle.h"
+
+namespace wld {
+namespace fld {
+namespace npc {
+class Npc;
+}
+namespace party {
+class Party;
+}
+namespace mobj {
+class Mobj;
+}
+namespace item {
+class Item;
+}
+}  // namespace fld
+}  // namespace wld
 
 namespace as {
 
@@ -28,13 +48,9 @@ enum NativeResult {
     NATIVE_ABORT = 3,    // finished: abort the script
 };
 
-// A pointer that a handle table can invalidate: the slot index is kept at 0x8 (0x2000 for none).
-class HandlePtr {
-public:
-    virtual ~HandlePtr();
-
-    u32 m_HandleIndex;
-};
+// The number of local work variables of a context (the script's lw), and of the shared ones of
+// a script (slw).
+const s32 LOCAL_WORK_COUNT = 16;
 
 class Context : public HandlePtr {
 public:
@@ -59,13 +75,38 @@ public:
     // The native is not finished: AngelScript calls it again when the context resumes.
     void wait() { m_ScriptContext->SetCustomInt(NATIVE_WAIT); }
 
+    // What the context is doing (the script's wait() and busy() test STATE_RUNNING).
+    enum State {
+        STATE_NONE = 0,
+        STATE_RUNNING = 1,
+    };
+
     Manager* m_Manager;
     asIScriptContext* m_ScriptContext;
-    u8 pad_20[0x4d8 - 0x20];
+    u8 pad_20[0x34 - 0x20];
+    s32 m_State;
+    // The script the context runs: its shared work variables are the script's slw.
+    ScriptHandle m_Script;
+    u8 pad_50[0x1f8 - 0x50];
+    Variable m_LocalWork[LOCAL_WORK_COUNT];
+    u8 pad_478[0x4d8 - 0x478];
     // The work variable of the native being called: a native that waits keeps its state here
     // between NATIVE_WAIT calls (a frame count, a pointer to what it waits for).
     Variable m_NativeWork;
-    u8 pad_500[0xa30 - 0x500];
+    u8 pad_500[0x898 - 0x500];
+    // Nested pause requests (the script's pause() and resume()).
+    s32 m_PauseCount;
+    u8 pad_89c[0x910 - 0x89c];
+    // The characters the script belongs to (npc::GetHandle, party::GetHandle, mobj::GetHandle and
+    // item::GetHandle search among their names; the handles' classes are not known).
+    util::Handle<wld::fld::npc::Npc> m_Npc;        // 0x910
+    util::Handle<wld::fld::party::Party> m_Party;  // 0x930
+    util::Handle<wld::fld::mobj::Mobj> m_Mobj;     // 0x950
+    util::Handle<wld::fld::item::Item> m_Item;     // 0x970
+    u8 pad_990[0xa08 - 0x990];
+    // The context that started this one (run), cleared by clear_parent().
+    ContextHandle m_Parent;
+    u8 pad_a20[0xa30 - 0xa20];
     std::function<void()> m_AbortHandler;
     u8 pad_a60[0xa70 - 0xa60];
 };

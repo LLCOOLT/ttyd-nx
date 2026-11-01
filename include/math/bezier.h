@@ -44,6 +44,32 @@ extern const f32 DefaultBackRatio;
 extern const f32 DefaultElasticRatio;
 extern const s32 DefaultBounceNum;
 
+// The values a curve without control values runs between (the zero value and the unit X value),
+// and the distance it then divides by.
+template <typename T>
+struct CurveValue;
+
+template <>
+struct CurveValue<f32> {
+    static f32 Zero() { return 0.0f; }
+    static f32 UnitX() { return 1.0f; }
+    static f32 Distance(f32 start, f32 end) { return std::fabs(end - start); }
+};
+
+template <>
+struct CurveValue<Vec2> {
+    static Vec2 Zero() { return Vec2Static::Zero(); }
+    static Vec2 UnitX() { return Vec2(1.0f, 0.0f); }
+    static f32 Distance(const Vec2& start, const Vec2& end) { return (end - start).Length(); }
+};
+
+template <>
+struct CurveValue<Vec3> {
+    static Vec3 Zero() { return Vec3Static::Zero(); }
+    static Vec3 UnitX() { return Vec3(1.0f, 0.0f, 0.0f); }
+    static f32 Distance(const Vec3& start, const Vec3& end) { return (end - start).Length(); }
+};
+
 class EasingParam {
 public:
     // Where the control values live.
@@ -149,6 +175,44 @@ public:
     void DisableTimeRate() { m_TimeRateEnabled = false; }
     f32 GetTimeRate() const { return m_TimeRateEnabled ? std::fmax(m_TimeRate, 0.0f) : std::fabs(m_Length); }
 
+    s32 GetCurveType() const { return m_CurveType; }
+    s32 GetEasingType() const { return m_EasingType; }
+    bool HasExtParam() const { return m_HasExtParam; }
+    f32 GetExtParam() const { return m_ExtParam; }
+
+    // The number of control values.
+    u32 GetCount() const {
+        if (m_Values == nullptr) {
+            return 0;
+        }
+        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+            return static_cast<const CScriptArray*>(m_Values)->GetSize();
+        }
+        if (m_Storage == STORAGE_VECTOR) {
+            switch (m_Dimension) {
+            case 1:
+                return GetVector<f32>()->size();
+            case 2:
+                return GetVector<Vec2>()->size();
+            case 3:
+                return GetVector<Vec3>()->size();
+            }
+        }
+        return 0;
+    }
+
+    // Control value `index`, as a T (f32, Vec2 or Vec3); the zero value without storage.
+    template <typename T>
+    T GetValue(u32 index) const {
+        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+            return *static_cast<const T*>(static_cast<const CScriptArray*>(m_Values)->At(index));
+        }
+        if (m_Storage == STORAGE_VECTOR) {
+            return GetVector<T>()->at(index);
+        }
+        return CurveValue<T>::Zero();
+    }
+
 private:
     // What every SetParam does: replace the curve and the control values.
     void Reset(s32 curveType, s32 easingType, const CScriptArray* values, s32 dimension, f32 extParam,
@@ -234,20 +298,37 @@ private:
     bool m_HasExtParam;       // 0x34
 };
 
-// The curve's value at `time` of `time_s` (0x71002789a0, 0x7100279a10, 0x710027b070). Not
-// decompiled yet.
-f32 Curve(f32 time, f32 time_s, const EasingParam& p);
-Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p);
-Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p);
+// The curve's rate at `time` of `time_s`: its value relative to the first control value, divided
+// by the curve's length; the first control value itself for a curve of length 0. Instantiated for
+// f32, Vec2 and Vec3 (0x71002789a0, 0x7100279a10, 0x710027b070) in src/math/bezier_curve.cpp.
+template <typename T>
+T Evaluate(f32 time, f32 time_s, const EasingParam& p);
 
-// The same over a script array<EasingParam> of curves played one after another (0x7100279600,
-// 0x7100279900, ...). Not decompiled yet.
-f32 Curve(f32 time, f32 time_s, const CScriptArray& list);
-f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list);
-Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list);
-Vec2 Vec2CurveLoop(f32 time, f32 time_s, const CScriptArray& list);
-Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list);
-Vec3 Vec3CurveLoop(f32 time, f32 time_s, const CScriptArray& list);
+inline f32 Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<f32>(time, time_s, p); }
+inline Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<Vec2>(time, time_s, p); }
+inline Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<Vec3>(time, time_s, p); }
+
+// The same over a script array<EasingParam> of curves played one after another, each for its
+// share of the total time rate (0x7100279600, 0x710027aa50, 0x710027c1c0).
+template <typename T>
+T Evaluate(f32 time, f32 time_s, const CScriptArray& list);
+
+inline f32 Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<f32>(time, time_s, list); }
+inline Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<Vec2>(time, time_s, list); }
+inline Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<Vec3>(time, time_s, list); }
+
+// The list played over a loop (0x7100279900, 0x710027aef0, 0x710027c660): scaled so that the first
+// half of the loop reaches the list's value at its middle, the second half returns from there.
+template <typename T>
+T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list);
+
+inline f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list) { return EvaluateLoop<f32>(time, time_s, list); }
+inline Vec2 Vec2CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
+    return EvaluateLoop<Vec2>(time, time_s, list);
+}
+inline Vec3 Vec3CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
+    return EvaluateLoop<Vec3>(time, time_s, list);
+}
 
 // The position of `time` in a loop: past `time_s` it answers `time_s` itself.
 inline f32 LoopRate(f32 time, f32 time_s) {

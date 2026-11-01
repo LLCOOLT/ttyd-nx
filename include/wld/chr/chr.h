@@ -5,14 +5,19 @@
 // list at 0x10 and its parameters (wld::chr::Param) at 0x20. The constructor is at 0x710040f238.
 // Only the members the script natives use are mapped; offsets in comments are from the character.
 
+#include <memory>
 #include <string>
+#include <string_view>
 
 #include "eft/handle.h"
 #include "math/vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "sys/system.h"
 #include "types.h"
+#include "wld/chr/model.h"
 #include "wld/chr/pera_calculator.h"
+#include "wld/chr/talk_anim.h"
+#include "wld/chr/wind.h"
 #include "wld/handle.h"
 
 namespace as {
@@ -34,7 +39,8 @@ class Param {
 public:
     math::Vec3 m_FirstPos;  // 0x20: where the character was placed
     math::Vec3 m_Position;  // 0x30
-    u8 pad_40[0x60 - 0x40];
+    math::Vec3 m_DispOffsetPos;  // 0x40: where the model is drawn, from the position
+    u8 pad_50[0x60 - 0x50];
     math::Vec3 m_SetPos;      // 0x60: the position as last set from outside
     math::Vec3 m_SetPosPrev;  // 0x70
     u8 pad_80[0x90 - 0x80];
@@ -46,7 +52,8 @@ public:
     math::Vec3 m_Rot;        // 0xe0
     math::Vec3 m_2ndRot;     // 0xf0
     math::Vec3 m_RotCenter;  // 0x100
-    u8 pad_110[0x124 - 0x110];
+    u8 pad_110[0x120 - 0x110];
+    f32 m_AccessRangePlus;  // 0x120
     f32 m_HitHeight;  // 0x124
     f32 m_HitWidth;   // 0x128
     f32 m_HitDepth;   // 0x12c
@@ -64,7 +71,14 @@ public:
     f32 m_RenderDepth;   // 0x16c
     bool m_ImageFlip;      // 0x170
     bool m_SetDirDisabled; // 0x171
-    u8 pad_172[0x1f0 - 0x172];
+    u8 pad_172[0x1a0 - 0x172];
+    // Where the player can access (talk to, open, ...) the character: a box around it.
+    math::Vec3 m_AccessSize;       // 0x1a0
+    math::Vec3 m_AccessOffsetPos;  // 0x1b0
+    f32 m_AccessAngle;             // 0x1c0
+    u8 pad_1c4[0x1d0 - 0x1c4];
+    math::Vec3 m_AccessBaseSize;   // 0x1d0: the size as last set by the script
+    u8 pad_1e0[0x1f0 - 0x1e0];
     math::Vec3 m_TalkableIconOffset;  // 0x1f0
 };
 
@@ -79,8 +93,25 @@ struct HitObj {
 
 // The collision shape of a character (the object at 0xaf0; the class is not mapped).
 struct HitShape {
+    // One named shape of the set (the class is not mapped).
+    struct Part {
+        u8 pad_0[0x20];
+        bool enabled;  // 0x20
+    };
+
+    // The shape called `name` (0x71008cb710).
+    Part* findPart(std::string_view name);
+
     u8 pad_0[0x108];
     bool enabled;  // chr::EnableHit, DisableHit
+};
+
+// The access balloon and state of a character (the object at 0xb08; the class is not mapped).
+struct Access {
+    u8 pad_0[0x14];
+    s32 balloonDir;  // 0x14 (chr::BalloonDir_*)
+    u8 pad_18[0x1c - 0x18];
+    s32 state;       // 0x1c: 0 when enabled, -1 when disabled
 };
 
 // The ground contact of a character (the object at 0x350; the class is not mapped).
@@ -131,6 +162,28 @@ const s32 SURFACE_WATER_SORP = 0x66;
 // The number of private work variables (GetPrivWork) before the script work (GetWork).
 const s32 PRIV_WORK_COUNT = 8;
 
+// A node of the characters' own type tree: each class's node points at its base class's. The
+// nodes are function-local statics of each class's GetStaticType(); virtual slot 7 returns the
+// node of the object's class. The class name is not known.
+class ChrType {
+public:
+    explicit ChrType(const ChrType* parent) : m_Parent(parent) {}
+
+    const ChrType* m_Parent;
+};
+
+// The node of class T, whose base class is B (NoBase for Chr): a function-local static.
+template <class T, class B>
+inline const ChrType* StaticChrType() {
+    static ChrType s_Type(B::GetStaticType());
+    return &s_Type;
+}
+
+// The base of the tree's root.
+struct NoBase {
+    static const ChrType* GetStaticType() { return nullptr; }
+};
+
 class Chr : public Object, public nn::util::IntrusiveListBaseNode<Chr>, public Param {
 public:
     virtual ~Chr();
@@ -139,7 +192,8 @@ public:
     virtual void updateBefore();       // slot 4 (0x7100411728)
     virtual void updateMove();         // slot 5 (0x7100411cd8)
     virtual void updateHit();          // slot 6 (0x7100412df8)
-    virtual void* getDefaultParam();   // slot 7 (0x710041d498): a static object
+    // Slot 7 (0x710041d498): the node of the object's class in the type tree (a ChrType).
+    virtual void* getDefaultParam();
     virtual void onUpdateBegin();      // slot 8 (0x71004151f8): empty
     virtual void onUpdateEnd();        // slot 9 (0x7100411a28): empty
     virtual void updateChildren();     // slot 10 (0x7100411a2c)
@@ -220,6 +274,24 @@ public:
     virtual f32 getModelAlpha();       // slot 84 (0x710041c420)
     virtual f32 getModelFrame();       // slot 85 (0x710041c47c)
 
+    static const ChrType* GetStaticType() { return StaticChrType<Chr, NoBase>(); }
+
+    // The talk animation's state, created on first use.
+    TalkAnim* getTalkAnim() {
+        if (m_TalkAnim == nullptr) {
+            m_TalkAnim.reset(new TalkAnim());
+        }
+        return m_TalkAnim.get();
+    }
+
+    // The wind sway, created on first use.
+    Wind* getWind() {
+        if (m_Wind == nullptr) {
+            m_Wind.reset(new Wind("Chara"));
+        }
+        return m_Wind.get();
+    }
+
     // Records that the position was changed this frame (sys::g_Counter): counts the frames in
     // which it changed, skipping 0.
     void markPositionChanged() {
@@ -242,6 +314,14 @@ public:
     void enableBackFace();   // 0x71004165fc
     // Defined in src/wld/chr/chr.cpp; the game has no out-of-line copy.
     void setImageFlip(bool flip);
+
+    void createAccess();                                    // 0x710041b5f4
+    void setAccessBalloonType(s32 type, s32 subType);       // 0x710041b6f4
+    void setAccessLimit(f32 min, f32 max);                  // 0x710041b84c
+    void setAccessBalloonOffsRate(f32 rate);                // 0x710041b964
+    void setAccessBalloonOffsHeight(f32 height);            // 0x710041ba7c
+    // 0x7100412b00: rebuilds the collision and access shapes after their sizes changed.
+    void refreshHitShape();
 
     // 0x7100419dfc: moves what is attached to the character after its position changed.
     void updateAttached();
@@ -308,7 +388,10 @@ public:
     s32 m_GroundHitIndex;  // 0x620
     u8 pad_624[0x628 - 0x624];
     f32 m_CameraFadeNear;  // 0x628
-    u8 pad_62c[0x640 - 0x62c];
+    u8 pad_62c[0x630 - 0x62c];
+    s32 m_SystemFlag;  // 0x630 (chr::SetSystemFlag)
+    f32 m_DistanceHideLength;  // 0x634
+    u8 pad_638[0x640 - 0x638];
     s32 m_HouseDoorRefCnt;  // 0x640
     u8 pad_644[0x648 - 0x644];
     std::string m_HouseId;          // 0x648
@@ -320,7 +403,9 @@ public:
     bool m_CorrectOverlapParty;     // 0x699
     u8 pad_69a[0x6f8 - 0x69a];
     char m_Name[0x40];  // 0x6f8
-    u8 pad_738[0x8a0 - 0x738];
+    u8 pad_738[0x7d0 - 0x738];
+    gfx::Handle<base::Model> m_Model;  // 0x7d0
+    u8 pad_7f0[0x8a0 - 0x7f0];
     Direction m_Direction;  // 0x8a0
     u8 pad_8a1[0x984 - 0x8a1];
     u32 m_StatusFlags;  // 0x984 (chr::STATUS_*)
@@ -335,20 +420,49 @@ public:
     s32 m_PlayerActionCounts[PLAYER_ACTION_COUNT_MAX];  // 0xab4
     u8 pad_ad8[0xaf0 - 0xad8];
     HitShape* m_HitShape;  // 0xaf0
-    u8 pad_af8[0xc58 - 0xaf8];
+    u8 pad_af8[0xb08 - 0xaf8];
+    Access* m_Access;      // 0xb08 (chr::CreateAccess)
+    s32 m_AccessDirType;   // 0xb10
+    u8 pad_b14[0xc58 - 0xb14];
     as::Variable** m_Works;  // 0xc58: PRIV_WORK_COUNT private variables, then the script's
-    u8 pad_c60[0xc90 - 0xc60];
+    u8 pad_c60[0xc7e - 0xc60];
+    bool m_ForceShowEffect;      // 0xc7e
+    bool m_DisableDistanceHide;  // 0xc7f
+    bool m_DistanceHidden;       // 0xc80: hidden by its distance from the camera
+    u8 pad_c81[0xc88 - 0xc81];
+    std::unique_ptr<Wind> m_Wind;  // 0xc88
     PeraCalculator* m_Pera;  // 0xc90
     u8 pad_c98[0xdb8 - 0xc98];
     std::string m_EffectLctName;  // 0xdb8
     u8 pad_dd0[0xddd - 0xdd0];
     bool m_OverrideMaterialSet;   // 0xddd
-    u8 pad_dde[0xef8 - 0xdde];
+    u8 pad_dde[0xef0 - 0xdde];
+    std::unique_ptr<TalkAnim> m_TalkAnim;  // 0xef0 (chr::SetupTalk*)
     s32 m_HitMoveReaction;        // 0xef8 (chr::HIT_MOVE_REACTION_*)
     bool m_BomBreath;             // 0xefc
     u8 pad_efd[0xf08 - 0xefd];
     eft::Handle m_BomBreathEffect;  // 0xf08
 };
+
+// FAKE: the nodes are reached through the GOT, as when another unit defines them; the
+// instantiations are in src/wld/chr/chr_handle.cpp and src/wld/fld/handles.cpp.
+extern template const ChrType* StaticChrType<Chr, NoBase>();
+
+// `chr` as a T, or null when it is null or of another class (T::GetStaticType() is its node).
+template <class T>
+T* DynamicCast(Chr* chr) {
+    if (chr == nullptr) {
+        return nullptr;
+    }
+    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* target = T::GetStaticType();
+    for (; type != nullptr; type = type->m_Parent) {
+        if (type == target) {
+            return static_cast<T*>(chr);
+        }
+    }
+    return nullptr;
+}
 
 }  // namespace chr
 }  // namespace wld

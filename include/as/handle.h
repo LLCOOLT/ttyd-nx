@@ -1,11 +1,97 @@
 #pragma once
 
 // Handles to scripts and running script threads (script types as::ScriptHandle and
-// as::ContextHandle, 0x18 bytes each). Natives take and return them by value. Only declared.
+// as::ContextHandle, 0x18 bytes each). Every as::HandlePtr (as::Script, as::Context) registers
+// itself in a table of 0x2000 entries; a handle names one entry by index and the serial number
+// the entry had when the handle was taken, so a handle to a destroyed object reads as null.
+// Natives take and return handles by value.
+
+#include "types.h"
 
 namespace as {
 
-class ScriptHandle;
-class ContextHandle;
+class Context;
+class Script;
+
+// A pointer that a handle table can invalidate: the slot index is kept at 0x8.
+class HandlePtr {
+public:
+    // The index of an unregistered object, and the size of the handle table.
+    static const u32 INVALID_INDEX = 0x2000;
+
+    virtual ~HandlePtr();
+
+    u32 m_HandleIndex;
+};
+
+struct HandleEntry {
+    u64 serial;
+    HandlePtr* ptr;
+};
+
+// The handle table (0x71025251b8).
+extern HandleEntry g_HandleTable[HandlePtr::INVALID_INDEX];
+
+template <class T>
+class Handle {
+public:
+    Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX), m_Ptr(nullptr) {}
+
+    // A handle to `ptr`; it stays empty if `ptr` is not registered (0x7100208408).
+    explicit Handle(T* ptr) {
+        m_Serial = 0;
+        m_Ptr = nullptr;
+        m_Index = HandlePtr::INVALID_INDEX;
+        if (ptr != nullptr) {
+            u32 index = ptr->m_HandleIndex;
+            if (index != HandlePtr::INVALID_INDEX && g_HandleTable[index].ptr == ptr) {
+                m_Index = index;
+                m_Serial = g_HandleTable[index].serial;
+            }
+            m_Ptr = ptr;
+        }
+    }
+
+    void reset() {
+        m_Serial = 0;
+        m_Index = HandlePtr::INVALID_INDEX;
+        m_Ptr = nullptr;
+    }
+
+    // The object, or null if the handle is empty or the object is gone.
+    T* get() const {
+        if (m_Index == HandlePtr::INVALID_INDEX) {
+            return nullptr;
+        }
+        HandleEntry& entry = g_HandleTable[m_Index];
+        if (entry.ptr == nullptr) {
+            return nullptr;
+        }
+        return entry.serial == m_Serial ? static_cast<T*>(entry.ptr) : nullptr;
+    }
+
+    // The same without the tests of an empty handle, for a handle known to be set.
+    T* operator->() const {
+        HandleEntry& entry = g_HandleTable[m_Index];
+        T* ptr = static_cast<T*>(entry.ptr);
+        return entry.serial == m_Serial ? ptr : nullptr;
+    }
+
+    u64 m_Serial;
+    u32 m_Index;
+    T* m_Ptr;
+};
+
+class ScriptHandle : public Handle<Script> {
+public:
+    ScriptHandle() {}
+    explicit ScriptHandle(Script* script) : Handle<Script>(script) {}
+};
+
+class ContextHandle : public Handle<Context> {
+public:
+    ContextHandle() {}
+    explicit ContextHandle(Context* context) : Handle<Context>(context) {}
+};
 
 }  // namespace as

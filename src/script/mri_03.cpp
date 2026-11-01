@@ -1,0 +1,130 @@
+// The script namespace `mri_03`: the Great Tree's map 3 (punis walking a route to their parent).
+
+#include "as/context.h"
+#include "as/register.h"
+#include "math/vector.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/map/mri.h"
+#include "wld/fld/sentai/puni/manager.h"
+
+namespace {
+
+// A point of the route, in tenths of a unit from mri::s_Position2.
+struct RoutePoint {
+    s32 x;
+    s32 z;
+};
+
+const RoutePoint s_Route[] = {
+    {-83, -216}, {-153, -195}, {-205, -154}, {-241, -95}, {-220, -25}, {-190, 0}, {-160, 40},
+};
+
+// The route's last point.
+const s32 ROUTE_LAST = 6;
+
+// Point `index` of the route, spread sideways by the character's random number `spread` (0 to 20).
+inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, s32 spread) {
+    return base + math::Vec3((s_Route[index].x + spread - 10) * 0.1f, 0.0f, s_Route[index].z * 0.1f);
+}
+
+}  // namespace
+
+// The state function puni_parent gives a puni: walk to the nearest of the route's first points,
+// then along it, then (puni_away) away from the parent.
+static void WalkRoute(mri::Puni* puni) {
+    math::Vec3 base = mri::s_Position2;
+    switch (puni->m_SubMode) {
+    case 0: {
+        s32 spread = puni->m_Random % 21;
+        f32 nearestDistance = 1000.0f;
+        s32 nearest = -1;
+        for (s32 i = 0; i < 4; i++) {
+            f32 distance = math::Vec3Static::Distance(RoutePos(base, i, spread), puni->m_Pos);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = i;
+            }
+        }
+        puni->m_AnimTime = 4;
+        puni->m_RouteIndex = nearest;
+        puni->m_SubMode = 1;
+    }
+        [[fallthrough]];
+    case 1: {
+        s32 index = puni->m_RouteIndex;
+        math::Vec3 target = RoutePos(base, index, puni->m_Random % 21);
+        if (math::Vec3Static::Distance(target, puni->m_Pos) <= 1.0f) {
+            if (index == puni->m_RouteEnd + 5 || index == ROUTE_LAST) {
+                puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+                puni->m_SubMode = 2;
+            } else {
+                puni->m_RouteIndex = index + 1;
+            }
+        } else {
+            math::Vec3 dir = target - puni->m_Pos;
+            dir.Normalize();
+            puni->m_Velocity = puni->m_Velocity + dir.XZ() * 1.5f;
+        }
+        break;
+    }
+    case 2:
+        puni->m_AnimTime = 0;
+        puni->m_SubMode = 3;
+        break;
+    case 5: {
+        math::Vec3 parent(-40.0f, 0.0f, 2.0f);
+        if (math::Vec3Static::Distance(parent, puni->m_Pos) < 8.5f) {
+            math::Vec3 dir = puni->m_Pos - parent;
+            dir.Normalize();
+            puni->m_Speed = 0.21f;
+            puni->m_Velocity = puni->m_Velocity + dir.XZ() * 0.07f;
+            wld::fld::g_Manager->m_PuniManager->move(puni, 0);
+            return;
+        }
+        puni->m_SubMode = 6;
+        break;
+    }
+    case 6:
+        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+        puni->m_Dir = puni->m_Pos.get_x() >= -40.0f ? 270.0f : 90.0f;
+        break;
+    }
+}
+
+// Sends puni `num` along the route on its side of the map; the context's local work 11 and 12
+// count the punis sent each way.
+static void puni_parent(s32 num) {
+    mri::Puni& puni = mri::g_Punis[num];
+    s32 side;
+    as::Variable* count;
+    f32 x = puni.m_Pos.get_x();
+    as::Context* context = as::Context::current();
+    if (x > -42.0f) {
+        puni.m_RouteEnd = context->m_LocalWork[11].refInt() % 2;
+        count = &as::Context::current()->m_LocalWork[11];
+        side = 1;
+    } else {
+        puni.m_RouteEnd = context->m_LocalWork[12].refInt() % 2;
+        count = &as::Context::current()->m_LocalWork[12];
+        side = 2;
+    }
+    count->refInt()++;
+    puni.m_Side = side;
+    puni.m_SubMode = 0;
+    puni.m_Flags |= mri::PUNI_FLAG_ROUTE;
+    puni.m_Mode = 0x21;
+    puni.m_AnimTime = 1000;
+    puni.m_StateFunc = WalkRoute;
+    puni.m_MoveFunc = mri::MovePuniDefault;
+    as::Context::current()->done();
+}
+
+// Sends puni `num` away from its parent.
+static void puni_away(s32 num) {
+    mri::g_Punis[num].m_SubMode = 5;
+    as::Context::current()->done();
+}
+
+// The script API of namespace `mri_03`.
+static as::RegisterGlobalFunction s_puni_parent("mri_03", asFUNCTION(puni_parent), "void puni_parent(int num)");
+static as::RegisterGlobalFunction s_puni_away("mri_03", asFUNCTION(puni_away), "void puni_away(int num)");

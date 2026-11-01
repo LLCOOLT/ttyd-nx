@@ -4,10 +4,12 @@
 // list at 0xf20 (constructor 0x7100401b68). Only the members the script natives use are mapped;
 // offsets in comments are from the NPC.
 
+#include "as/context.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/handle.h"
 #include "wld/handle.h"
 
 namespace wld {
@@ -38,6 +40,8 @@ public:
 
 class Npc : public chr::Chr, public nn::util::IntrusiveListBaseNode<Npc> {
 public:
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Npc, chr::Chr>(); }
+
     void resetSwitch();                        // 0x7100409f3c
     void resetSwitch(s32 actionType);          // 0x710040a040
     void switchAll();                          // 0x710040aabc
@@ -47,6 +51,8 @@ public:
     void clearPreEntry();                      // 0x710040c3d4
     void setPreEntry();                        // 0x710040c49c
     void beginEvent(s32 eventStateType);       // 0x7100408638
+    // Starts the script event `name` for the context `caller` (0x710040a9c4).
+    void startEvent(const char* name, const as::ContextHandle& caller);
     void endEvent();                           // 0x7100408854
     void changeStateExit(s32 reason);          // 0x7100408464
     void pushActionFirst();                    // 0x71004094f8
@@ -128,11 +134,36 @@ public:
 };
 
 // The script type npc::Handle (0x20 bytes).
+}  // namespace npc
+}  // namespace fld
+}  // namespace wld
+
+// FAKE: util::Handle<Npc>'s vtable is reached through the GOT, as when another unit defines it.
+extern template class util::Handle<wld::fld::npc::Npc>;
+
+namespace wld {
+namespace fld {
+namespace npc {
+
 class NpcHandle : public Handle<Npc> {
 public:
+    NpcHandle() {}
+    explicit NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
+    NpcHandle(const NpcHandle& h) : Handle<Npc>(h.get()) {}
+    explicit NpcHandle(const chr::ChrHandle& h) : Handle<Npc>(chr::DynamicCast<Npc>(h.get())) {}
     virtual ~NpcHandle();
+    NpcHandle& operator=(const NpcHandle& h) = default;
+
+    // The script's opImplConv to chr::Handle (0x710054c048).
+    chr::ChrHandle toChrHandle() const;
 };
+
+// The NPC called `name` (0x71003f7e60), among those of `owner`'s script.
+NpcHandle GetHandle(const char* name, NpcHandle owner);
 
 }  // namespace npc
 }  // namespace fld
 }  // namespace wld
+
+// FAKE: see wld::chr::StaticChrType.
+extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::npc::Npc, wld::chr::Chr>();

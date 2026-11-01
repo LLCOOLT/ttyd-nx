@@ -32,6 +32,7 @@ public:
     Vec2() { x = 0.0f; y = 0.0f; }
     explicit Vec2(const f32* pv) { Set(pv[0], pv[1]); }
     Vec2(f32 x_, f32 y_) { x = x_; y = y_; }
+    Vec2(const Vec2& v) { x = v.x; y = v.y; }
     explicit Vec2(const Vec3& v);
     ~Vec2() {}
 
@@ -322,6 +323,10 @@ inline f32 Vec2::Angle(const Vec2& v) const {
     f32 cos = Dot(v) / (length * otherLength);
     return nn::util::AcosEst(std::fmin(std::fmax(cos, -1.0f), 1.0f));
 }
+
+// A scale applied from the left.
+inline Vec2 operator*(f32 f, const Vec2& v) { return v * f; }
+inline Vec3 operator*(f32 f, const Vec3& v) { return v * f; }
 
 // Script namespaces `math::Vec2Static`, `math::Vec3Static` and `math::Vec4Static`: the operations
 // on two vectors, and the constant vectors. The XZ_, XY_ and YZ_ versions work on the projections

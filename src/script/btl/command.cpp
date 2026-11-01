@@ -1,0 +1,88 @@
+// The script namespace `btl::command`: natives that read and steer the battle command menu
+// (wld::btl::CommandWork).
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/command/constants.h"
+
+using namespace wld::btl;
+
+static s32 GetActKind() {
+    CommandWork* command = g_BattleWork->m_Command;
+    as::Context::current()->done();
+    return command->m_ActKind;
+}
+
+static void SetCommandActClassCursor(s32 pos) {
+    g_BattleWork->m_Command->m_MarioActClassCursor = pos;
+    as::Context::current()->done();
+}
+
+// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
+// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
+// records below take their addresses with adrp/add as in main.
+__attribute__((visibility("hidden"))) void DisableRestoreCommandCursor();
+__attribute__((visibility("hidden"))) void GetSelectEnemy(s32&, s32&);
+__attribute__((visibility("hidden"))) void GetSelectNextEnemy(s32&, s32&);
+__attribute__((visibility("hidden"))) s32 GetTargetEnemyNum();
+__attribute__((visibility("hidden"))) s32 GetTargetEnemySelectNo();
+__attribute__((visibility("hidden"))) void GetTargetEnemy(s32, s32&, s32&);
+__attribute__((visibility("hidden"))) as::string GetWeaponAddress(s32);
+__attribute__((visibility("hidden"))) as::string GetWeaponItemId(s32);
+__attribute__((visibility("hidden"))) as::string GetWeaponItemId(const as::string&);
+__attribute__((visibility("hidden"))) s32 GetWeaponActionLv();
+__attribute__((visibility("hidden"))) s32 CheckCommandUnit(s32);
+__attribute__((visibility("hidden"))) as::string GetFlyItem(s32);
+__attribute__((visibility("hidden"))) as::string GetConsumeItem();
+__attribute__((visibility("hidden"))) void PayWeaponCost(s32);
+__attribute__((visibility("hidden"))) bool CheckWeaponPluralTarget();
+__attribute__((visibility("hidden"))) bool CheckWeaponJumpAttack();
+__attribute__((visibility("hidden"))) bool CheckWeaponHammerAttack();
+__attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) as::string DisableMarioCommand(s32, s32);
+__attribute__((visibility("hidden"))) as::string DisablePartyCommand(s32, s32, s32);
+__attribute__((visibility("hidden"))) s32 GetMonosiriListId(s32);
+
+static as::RegisterNamespace s_Namespace("btl::command");
+static as::RegisterGlobalProperty s_ACTCLASS_JUMP("btl::command", "const as_s32 ACTCLASS_JUMP", &wld::btl::command::ACTCLASS_JUMP);
+static as::RegisterGlobalProperty s_ACTCLASS_HAMMER("btl::command", "const as_s32 ACTCLASS_HAMMER", &wld::btl::command::ACTCLASS_HAMMER);
+static as::RegisterGlobalProperty s_ACTCLASS_ITEM("btl::command", "const as_s32 ACTCLASS_ITEM", &wld::btl::command::ACTCLASS_ITEM);
+static as::RegisterGlobalProperty s_ACTCLASS_MULTI_ITEM("btl::command", "const as_s32 ACTCLASS_MULTI_ITEM", &wld::btl::command::ACTCLASS_MULTI_ITEM);
+static as::RegisterGlobalProperty s_ACTCLASS_SUPER_ACTION("btl::command", "const as_s32 ACTCLASS_SUPER_ACTION", &wld::btl::command::ACTCLASS_SUPER_ACTION);
+static as::RegisterGlobalProperty s_ACTCLASS_OPERATION("btl::command", "const as_s32 ACTCLASS_OPERATION", &wld::btl::command::ACTCLASS_OPERATION);
+static as::RegisterGlobalProperty s_ACTCLASS_PARTY_TECH("btl::command", "const as_s32 ACTCLASS_PARTY_TECH", &wld::btl::command::ACTCLASS_PARTY_TECH);
+static as::RegisterGlobalProperty s_ACTCLASS_CHANGE_POSITION("btl::command", "const as_s32 ACTCLASS_CHANGE_POSITION", &wld::btl::command::ACTCLASS_CHANGE_POSITION);
+static as::RegisterGlobalProperty s_ACTCLASS_CHANGE_PARTY("btl::command", "const as_s32 ACTCLASS_CHANGE_PARTY", &wld::btl::command::ACTCLASS_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_ACTCLASS_ATTACK_AUDIENCE("btl::command", "const as_s32 ACTCLASS_ATTACK_AUDIENCE", &wld::btl::command::ACTCLASS_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_ACTCLASS_AUDIENCE_MOVE("btl::command", "const as_s32 ACTCLASS_AUDIENCE_MOVE", &wld::btl::command::ACTCLASS_AUDIENCE_MOVE);
+static as::RegisterGlobalProperty s_ACTCLASS_AUDIENCE_LOOK("btl::command", "const as_s32 ACTCLASS_AUDIENCE_LOOK", &wld::btl::command::ACTCLASS_AUDIENCE_LOOK);
+static as::RegisterGlobalProperty s_ACTCLASS_LECTURE_END("btl::command", "const as_s32 ACTCLASS_LECTURE_END", &wld::btl::command::ACTCLASS_LECTURE_END);
+static as::RegisterGlobalFunction s_DisableRestoreCommandCursor("btl::command", asFUNCTION(DisableRestoreCommandCursor), "void DisableRestoreCommandCursor()");
+static as::RegisterGlobalFunction s_GetSelectEnemy("btl::command", asFUNCTION(GetSelectEnemy), "void GetSelectEnemy(as_s32& t_unit, as_s32& t_parts)");
+static as::RegisterGlobalFunction s_GetSelectNextEnemy("btl::command", asFUNCTION(GetSelectNextEnemy), "void GetSelectNextEnemy(as_s32& t_unit, as_s32& t_parts)");
+static as::RegisterGlobalFunction s_GetTargetEnemyNum("btl::command", asFUNCTION(GetTargetEnemyNum), "as_s32 GetTargetEnemyNum()");
+static as::RegisterGlobalFunction s_GetTargetEnemySelectNo("btl::command", asFUNCTION(GetTargetEnemySelectNo), "as_s32 GetTargetEnemySelectNo()");
+static as::RegisterGlobalFunction s_GetTargetEnemy("btl::command", asFUNCTION(GetTargetEnemy), "void GetTargetEnemy(as_s32 index, as_s32& t_unit, as_s32& t_parts)");
+static as::RegisterGlobalFunction s_GetWeaponAddress("btl::command", asFUNCTION(GetWeaponAddress), "string GetWeaponAddress(as_s32 id)");
+static as::RegisterGlobalFunction s_GetWeaponItemId("btl::command", asFUNCTIONPR(GetWeaponItemId, (s32), as::string), "string GetWeaponItemId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetWeaponItemId2("btl::command", asFUNCTIONPR(GetWeaponItemId, (const as::string&), as::string), "string GetWeaponItemId(const string& weapon)");
+static as::RegisterGlobalFunction s_GetWeaponActionLv("btl::command", asFUNCTION(GetWeaponActionLv), "as_s32 GetWeaponActionLv()");
+static as::RegisterGlobalFunction s_CheckCommandUnit("btl::command", asFUNCTION(CheckCommandUnit), "as_s32 CheckCommandUnit(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFlyItem("btl::command", asFUNCTION(GetFlyItem), "string GetFlyItem(as_s32 id)");
+static as::RegisterGlobalFunction s_GetConsumeItem("btl::command", asFUNCTION(GetConsumeItem), "string GetConsumeItem()");
+static as::RegisterGlobalFunction s_PayWeaponCost("btl::command", asFUNCTION(PayWeaponCost), "void PayWeaponCost(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckWeaponPluralTarget("btl::command", asFUNCTION(CheckWeaponPluralTarget), "bool CheckWeaponPluralTarget()");
+static as::RegisterGlobalFunction s_CheckWeaponJumpAttack("btl::command", asFUNCTION(CheckWeaponJumpAttack), "bool CheckWeaponJumpAttack()");
+static as::RegisterGlobalFunction s_CheckWeaponHammerAttack("btl::command", asFUNCTION(CheckWeaponHammerAttack), "bool CheckWeaponHammerAttack()");
+static as::RegisterGlobalFunction s_PreCheckDamage("btl::command", asFUNCTION(PreCheckDamage), "as_s32 PreCheckDamage(as_s32 id, as_s32 t_unit, as_s32 t_parts, as_s32 mode)");
+static as::RegisterGlobalFunction s_PreCheckCounter("btl::command", asFUNCTION(PreCheckCounter), "as_s32 PreCheckCounter(as_s32 id, as_s32 t_unit, as_s32 t_parts, as_s32 code)");
+static as::RegisterGlobalFunction s_CheckDamage("btl::command", asFUNCTION(CheckDamage), "as_s32 CheckDamage(as_s32 id, as_s32 t_unit, as_s32 t_parts, as_s32 mode)");
+static as::RegisterGlobalFunction s_GetActKind("btl::command", asFUNCTION(GetActKind), "as_s32 GetActKind()");
+static as::RegisterGlobalFunction s_SetCommandActClassCursor("btl::command", asFUNCTION(SetCommandActClassCursor), "void SetCommandActClassCursor(as_s32 pos)");
+static as::RegisterGlobalFunction s_DisableMarioCommand("btl::command", asFUNCTION(DisableMarioCommand), "as::string DisableMarioCommand(as_s32 kind, as_s32 turn)");
+static as::RegisterGlobalFunction s_DisablePartyCommand("btl::command", asFUNCTION(DisablePartyCommand), "as::string DisablePartyCommand(as_s32 partyId, as_s32 kind, as_s32 turn)");
+static as::RegisterGlobalFunction s_GetMonosiriListId("btl::command", asFUNCTION(GetMonosiriListId), "as_s32 GetMonosiriListId(as_s32 id)");

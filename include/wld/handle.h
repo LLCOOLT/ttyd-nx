@@ -18,6 +18,12 @@ class Object : public HandlePtr {};
 template <class T>
 class Handle : public util::Handle<T> {
 public:
+    Handle() {}
+    explicit Handle(T* object) : util::Handle<T>(object) {}
+
+    // Two handles are equal when they name the same live object.
+    bool operator==(const Handle& h) const { return get() == h.get(); }
+
     // The object, or null when the handle names none or its slot was reused. Every script native
     // that takes a handle starts with this lookup.
     T* get() const {

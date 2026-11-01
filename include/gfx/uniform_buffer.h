@@ -5,6 +5,7 @@
 
 #include "gfx/manager.h"
 #include "gfx/texture.h"
+#include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_State.h"
 #include "types.h"
 
@@ -24,17 +25,29 @@ public:
         }
     }
 
-    u8 pad_00[0x10];
+    // Switches to the other buffer and maps it for writing.
+    template <class T>
+    T* map() {
+        m_Current ^= 1;
+        return static_cast<T*>(m_Buffers[m_Current].Map());
+    }
+
+    // Flushes and unmaps the buffer map() returned.
+    void unmap() {
+        nn::gfx::Buffer& buffer = m_Buffers[m_Current];
+        buffer.FlushMappedRange(0, m_Size);
+        buffer.Unmap();
+    }
+
+    // The GPU address of the buffer written last.
+    void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].GetGpuAddress(address); }
+
+    s32 m_Current = 0;                        // 0x00: the buffer the CPU writes this frame
+    size_t m_Size = 0;                        // 0x08: of each buffer
     nn::gfx::Buffer m_Buffers[BUFFER_COUNT];  // 0x10
 };
 
 namespace util {
-
-// A sampler (RTTI gfx::util::Sampler); the nn::gfx sampler comes first.
-class Sampler {
-public:
-    nn::gfx::Sampler m_Sampler;  // 0x00
-};
 
 // A texture and the sampler it is read with (RTTI gfx::util::TextureSet).
 class TextureSet {

@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
@@ -13,6 +14,12 @@ namespace gfx {
 
 template <class TTarget>
 class TDevice;
+template <class TTarget>
+class TBlendState;
+template <class TTarget>
+class TDepthStencilState;
+template <class TTarget>
+class TRasterizerState;
 // A GPU memory pool. Its size is inferred from the member the game keeps after one.
 template <class TTarget>
 class TMemoryPool {
@@ -31,6 +38,11 @@ public:
     void AddControlMemory(void* memory, size_t size);  // 0x71001fe3f8
     void Begin();  // 0x71001fe420
     void End();    // 0x71001fe47c
+
+    void SetConstantBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff8d4
+    void SetBlendState(const TBlendState<TTarget>* state);                // 0x71001fe798
+    void SetDepthStencilState(const TDepthStencilState<TTarget>* state);  // 0x71001fe83c
+    void SetRasterizerState(const TRasterizerState<TTarget>* state);      // 0x71001fe69c
 
 private:
     u8 m_Storage[0xe0];

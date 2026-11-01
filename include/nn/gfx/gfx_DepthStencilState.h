@@ -22,6 +22,30 @@ enum ComparisonFunction {
     ComparisonFunction_Always = 7,
 };
 
+enum StencilOperation {
+    StencilOperation_Keep = 0,
+    StencilOperation_Zero = 1,
+    StencilOperation_Replace = 2,
+};
+
+// One face's stencil test.
+class StencilStateInfo {
+public:
+    void SetStencilFailOperation(StencilOperation value) { m_StencilFailOperation = value; }
+    void SetDepthFailOperation(StencilOperation value) { m_DepthFailOperation = value; }
+    void SetDepthPassOperation(StencilOperation value) { m_DepthPassOperation = value; }
+    void SetComparisonFunction(ComparisonFunction value) { m_ComparisonFunction = value; }
+    void SetStencilRef(s32 value) { m_StencilRef = value; }
+
+private:
+    u8 m_StencilFailOperation;  // 0x00
+    u8 m_DepthFailOperation;    // 0x01
+    u8 m_DepthPassOperation;    // 0x02
+    u8 m_ComparisonFunction;    // 0x03
+    u8 m_StencilRef;            // 0x04
+    u8 m_Reserved5[3];
+};
+
 class DepthStencilStateInfo {
 public:
     enum Flag {
@@ -37,6 +61,11 @@ public:
     void SetDepthTestEnabled(bool value) { SetFlag(Flag_DepthTestEnable, value); }
     void SetDepthWriteEnabled(bool value) { SetFlag(Flag_DepthWriteEnable, value); }
     void SetStencilTestEnabled(bool value) { SetFlag(Flag_StencilTestEnable, value); }
+    void SetStencilReadMask(s32 value) { m_StencilReadMask = value; }
+    void SetStencilWriteMask(s32 value) { m_StencilWriteMask = value; }
+
+    StencilStateInfo& EditFrontStencilStateInfo() { return m_FrontStencil; }
+    StencilStateInfo& EditBackStencilStateInfo() { return m_BackStencil; }
 
 private:
     void SetFlag(u16 flag, bool value) { m_Flag = value ? (m_Flag | flag) : (m_Flag & ~flag); }
@@ -46,7 +75,10 @@ private:
     u8 m_StencilWriteMask;         // 0x02
     u8 m_Reserved3;
     u16 m_Flag;                    // 0x04
-    u8 m_Reserved6[0x40 - 0x06];   // the stencil face states and reserved space, not mapped
+    u8 m_Reserved6[2];
+    StencilStateInfo m_FrontStencil;  // 0x08
+    StencilStateInfo m_BackStencil;   // 0x10
+    u8 m_Reserved18[0x40 - 0x18];  // the depth bounds and reserved space, not mapped
 };
 
 template <class TTarget>

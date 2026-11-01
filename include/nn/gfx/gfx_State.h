@@ -4,6 +4,10 @@
 // linked into main). Only what the game calls is declared; sizes are inferred from where the game
 // keeps them (each Finalize clears the object's last state byte).
 
+#include <stddef.h>
+
+#include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_Sampler.h"
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
@@ -13,9 +17,67 @@ namespace gfx {
 template <class TTarget>
 class TDevice;
 
+enum FillMode {
+    FillMode_Wireframe = 1,
+    FillMode_Solid = 2,
+};
+
+enum FrontFace {
+    FrontFace_Ccw = 0,
+    FrontFace_Cw = 1,
+};
+
+enum CullMode {
+    CullMode_None = 0,
+    CullMode_Front = 1,
+    CullMode_Back = 2,
+};
+
+enum PrimitiveTopologyType {
+    PrimitiveTopologyType_Point = 1,
+    PrimitiveTopologyType_Line = 2,
+    PrimitiveTopologyType_Triangle = 3,
+};
+
+// One render target's blending (its name is in main's lambda RTTI); not mapped yet.
+class BlendTargetStateInfo;
+
+class RasterizerStateInfo {
+public:
+    enum Flag {
+        Flag_RasterDisable = 1 << 0,
+        Flag_MultisampleEnable = 1 << 1,
+        Flag_DepthClipEnable = 1 << 2,
+        Flag_ScissorEnable = 1 << 3,
+    };
+
+    // Solid, counter-clockwise front faces, back faces culled, triangles (0x71001fdcec).
+    void SetDefault();
+
+    void SetFillMode(FillMode value) { m_FillMode = value; }
+    void SetFrontFace(FrontFace value) { m_FrontFace = value; }
+    void SetCullMode(CullMode value) { m_CullMode = value; }
+    void SetPrimitiveTopologyType(PrimitiveTopologyType value) { m_PrimitiveTopologyType = value; }
+    void SetDepthClipEnabled(bool value) { SetFlag(Flag_DepthClipEnable, value); }
+    void SetScissorEnabled(bool value) { SetFlag(Flag_ScissorEnable, value); }
+
+private:
+    void SetFlag(u16 flag, bool value) { m_Flag = value ? (m_Flag | flag) : (m_Flag & ~flag); }
+
+    u8 m_FillMode;               // 0x00
+    u8 m_FrontFace;              // 0x01
+    u8 m_CullMode;               // 0x02
+    u8 m_PrimitiveTopologyType;  // 0x03
+    u16 m_Flag;                  // 0x04
+    u8 m_Reserved6[0x40 - 0x06];  // the depth bias, the multisample state and reserved space
+};
+
 template <class TTarget>
 class TBlendState {
 public:
+    TBlendState();   // 0x7100205cd8
+    ~TBlendState();  // 0x7100205ce8
+
     // The memory the state's target descriptions were given (0x7100205cf8).
     void* GetMemory();
     void Finalize(TDevice<TTarget>* device);  // 0x7100205f08
@@ -27,6 +89,10 @@ private:
 template <class TTarget>
 class TRasterizerState {
 public:
+    TRasterizerState();   // 0x7100205b00
+    ~TRasterizerState();  // 0x7100205b10
+
+    void Initialize(TDevice<TTarget>* device, const RasterizerStateInfo& info);  // 0x7100205b14
     void Finalize(TDevice<TTarget>* device);  // 0x7100205cc4
 
 private:
@@ -43,18 +109,16 @@ private:
 };
 
 template <class TTarget>
-class TSampler {
-public:
-    void Finalize(TDevice<TTarget>* device);  // 0x7100204b90
-
-private:
-    u8 m_Storage[0x20];
-};
-
-template <class TTarget>
 class TBuffer {
 public:
+    TBuffer();   // 0x71001fe058
+    ~TBuffer();  // 0x71001fe070
+
     void Finalize(TDevice<TTarget>* device);  // 0x71001fe154
+    void* Map();                              // 0x71001fe18c
+    void Unmap();                             // 0x71001fe1a0
+    void FlushMappedRange(ptrdiff_t offset, size_t size);  // 0x71001fe1a4
+    void GetGpuAddress(GpuAddress* address) const;          // 0x71001fe1e4
 
     // The SDK keeps the object's state in its first byte; 0 until it is initialized.
     bool IsInitialized() const { return m_State != 0; }
@@ -67,7 +131,6 @@ private:
 typedef TBlendState<DefaultApi> BlendState;
 typedef TRasterizerState<DefaultApi> RasterizerState;
 typedef TViewportScissorState<DefaultApi> ViewportScissorState;
-typedef TSampler<DefaultApi> Sampler;
 typedef TBuffer<DefaultApi> Buffer;
 
 namespace util {

@@ -49,7 +49,9 @@ def symbols():
                 continue
             if len(words) != 2 or words[0] not in KINDS:
                 sys.exit(f"{SYMBOLS_PATH}:{num}: expected '<{'|'.join(KINDS)}> <mangled name>'")
-            out[words[0]].append(words[1])
+            # Several areas may list the same symbol; one entry is enough.
+            if words[1] not in out[words[0]]:
+                out[words[0]].append(words[1])
     return out
 
 

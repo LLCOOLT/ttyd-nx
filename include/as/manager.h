@@ -15,6 +15,7 @@
 namespace as {
 
 class Context;
+class ContextHandle;
 
 const s32 THREAD_COUNT = 32;
 const s32 CONTEXT_STACK_DEPTH = 16;
@@ -22,6 +23,13 @@ const s32 CONTEXT_STACK_DEPTH = 16;
 class Manager {
 public:
     virtual ~Manager();
+
+    // Stops a running context (0x71002fc1d0), it and the contexts it started (0x71002fce80),
+    // or only the contexts it started (0x71002fd1bc). `runExit` lets the context's exit
+    // function run if it has one. Not decompiled yet.
+    void stopContext(const ContextHandle& handle, bool runExit);
+    void stopContextTree(const ContextHandle& handle, bool runExit);
+    void stopChildren(const ContextHandle& handle, bool runExit);
 
     // The context the calling thread is executing, or null outside a script. The AngelScript
     // context's custom pointer holds its as::Context.

@@ -1,0 +1,214 @@
+// The script namespace `mri`: the Great Tree's jabbi lines and the punis' victory.
+
+#include "as/context.h"
+#include "as/register.h"
+#include "math/vector.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/map/mri.h"
+#include "wld/fld/sentai/puni/manager.h"
+
+using mri::Puni;
+
+// The state function of a jabbi in a line: keep close to the one in front.
+static void FollowLeader(Puni* puni) {
+    math::Vec3 diff = puni->m_Leader->m_Pos - puni->m_Pos;
+    f32 distance = math::Vec3Static::Distance(math::Vec3Static::Zero(), diff);
+    puni->m_LeaderDistance = distance;
+    if (distance > puni->m_Radius + puni->m_Leader->m_Radius + 0.2f + 0.3f) {
+        puni->m_Speed = 0.3f;
+        math::Vec3 dir = diff;
+        dir.Normalize();
+        puni->m_Velocity = puni->m_Velocity + dir.XZ() * 0.1f;
+    }
+}
+
+// The move function of a jabbi in a line.
+static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
+
+// The state function of a puni that jumps for joy (PuniWinAttack).
+static void WinJump(Puni* puni) {
+    if (puni->m_SubMode == 0) {
+        puni->m_JumpA = -7.2f;
+        puni->m_JumpB = 7.2f;
+        puni->m_RouteEnd = 0;
+        puni->m_JumpBaseY = puni->m_Pos.get_y();
+        puni->m_SubMode = 1;
+        puni->m_StartTime = pouch::g_PouchData->fieldTime;
+    } else if (puni->m_SubMode != 1) {
+        return;
+    }
+    s32 msec = mri::FieldMsecSince(puni->m_StartTime);
+    if (msec > 100) {
+        if (puni->m_RouteEnd == 0) {
+            puni->m_JumpFrame = 0;
+            puni->m_RouteEnd = 1;
+        }
+        if (msec > 199) {
+            puni->m_SubMode = 0;
+            puni->m_Mode = 0x1c;
+            puni->m_Anim = 3;
+            puni->m_Pos.set_y(puni->m_JumpBaseY);
+            return;
+        }
+    }
+    f32 t = msec / 200.0f;
+    puni->m_Pos.set_y(puni->m_JumpBaseY + t * (t * puni->m_JumpA + puni->m_JumpB));
+}
+
+// Hides every jabbi that is out.
+static void TogeEnterInit() {
+    for (s32 i = mri::PUNI_ENEMY_FIRST; i < mri::PUNI_ENEMY_FIRST + mri::PUNI_ENEMY_COUNT; i++) {
+        Puni& toge = mri::g_Punis[i];
+        if (toge.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+            toge.m_Mode = 0x21;
+            toge.m_Anim = 0;
+            toge.m_Flags &= ~mri::PUNI_FLAG_ROUTE;
+            toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`.
+static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s32 child_end) {
+    s16 parentIndex = parent;
+    s16 start = child_start;
+    s16 end = child_end;
+    math::Vec3 at = pos;
+    Puni& leader = mri::g_Punis[parentIndex];
+    leader.m_StateFunc = nullptr;
+    leader.m_MoveFunc = nullptr;
+    leader.m_Pos = at;
+    leader.m_Side = leader.m_Random;
+    leader.m_Anim = 2;
+    leader.m_Flags |= mri::PUNI_FLAG_RETSU;
+    for (s16 i = start; i <= end; i++) {
+        Puni& child = mri::g_Punis[i];
+        child.m_Anim = 2;
+        child.m_StateFunc = FollowLeader;
+        child.m_MoveFunc = TurnInLine;
+        child.m_Pos = at;
+        child.m_Flags |= mri::PUNI_FLAG_RETSU;
+        s16 order = 10000;
+        Puni* last = nullptr;
+        for (s32 j = mri::PUNI_ENEMY_FIRST; j < mri::PUNI_ENEMY_FIRST + mri::PUNI_ENEMY_COUNT; j++) {
+            Puni& toge = mri::g_Punis[j];
+            if ((toge.m_Flags & (mri::PUNI_FLAG_RETSU | mri::PUNI_FLAG_ACTIVE)) ==
+                    (mri::PUNI_FLAG_RETSU | mri::PUNI_FLAG_ACTIVE) &&
+                toge.m_Side == parentIndex && toge.m_Follower == nullptr && &toge != &child &&
+                toge.m_Order < order) {
+                order = toge.m_Order + 1;
+                last = &toge;
+            }
+        }
+        if (order != 10000) {
+            child.m_Leader = last;
+            child.m_Order = order;
+            child.m_Side = last->m_Side;
+            last->m_Follower = &child;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Breaks up the line of `parent` and its children.
+static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
+    Puni& leader = mri::g_Punis[parent];
+    leader.m_Anim = 0;
+    leader.m_StateFunc = nullptr;
+    leader.m_MoveFunc = nullptr;
+    leader.m_Flags &= ~mri::PUNI_FLAG_RETSU;
+    for (s32 i = child_start; i <= child_end; i++) {
+        Puni& child = mri::g_Punis[i];
+        child.m_Anim = 0;
+        child.m_StateFunc = nullptr;
+        child.m_MoveFunc = nullptr;
+        child.m_Flags &= ~mri::PUNI_FLAG_RETSU;
+    }
+    as::Context::current()->done();
+}
+
+// Heals the punis; those still standing take the victory pose.
+static void PuniWinInit() {
+    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+        Puni& puni = mri::g_Punis[i];
+        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+            if (puni.m_Hp > 0) {
+                puni.m_Mode = 7;
+                puni.m_SubMode = 2;
+                puni.m_Anim = 1;
+            }
+            puni.m_Hp = puni.m_MaxHp;
+            puni.m_Roll = 0.0f;
+            puni.m_RollScale = 0.0f;
+            puni.m_RollSpeed = 0.0f;
+            puni.m_Flags2 &= ~mri::PUNI_FLAG2_WIN;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The punis rush from `start` to `end`; the jumpers jump.
+static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    system->m_WinState = 2;
+    system->m_WinStart = start;
+    system->m_WinStartSpeed = 0.1f;
+    system->m_WinEnd = end;
+    system->m_WinEndSpeed = 0.1f;
+    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+        Puni& puni = mri::g_Punis[i];
+        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+            mri::ResetPuni(&puni);
+            puni.m_Anim = 3;
+            puni.m_SubMode = 0;
+            if (puni.m_Flags & mri::PUNI_FLAG_WIN_JUMP) {
+                puni.m_Flags &= ~mri::PUNI_FLAG_WIN_JUMP;
+                puni.m_StateFunc = WinJump;
+                puni.m_MoveFunc = mri::MovePuniDefault;
+                puni.m_Mode = 0x21;
+            } else {
+                puni.m_Mode = 0x1c;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The punis gather around `start` and set off for `end`.
+static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
+    mri::g_PuniSystem->m_Attack = 0;
+    for (s32 i = 1; i <= mri::PUNI_ALLY_COUNT; i++) {
+        Puni& puni = mri::g_Punis[i];
+        if (puni.m_Flags & mri::PUNI_FLAG_ACTIVE) {
+            mri::ResetPuni(&puni);
+            f32 x;
+            f32 z;
+            if (end.get_x() <= 0.0f) {
+                x = mri::RandRange(-3.5f, 1.5f);
+                z = mri::RandRange(-1.5f, 1.5f);
+            } else {
+                x = mri::RandRange(-1.0f, 1.0f);
+                z = mri::RandRange(-1.0f, 1.0f);
+            }
+            puni.m_Pos.set_x(x + start.get_x());
+            puni.m_Pos.set_y(start.get_y());
+            puni.m_Pos.set_z(z + start.get_z());
+            puni.m_MoveStart.set_x(x + end.get_x());
+            puni.m_MoveStart.set_y(end.get_y());
+            puni.m_Anim = 0;
+            puni.m_Mode = 0x22;
+            puni.m_SubMode = 0;
+            puni.m_MoveStart.set_z(z + end.get_z());
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The script API of namespace `mri`.
+static as::RegisterGlobalFunction s_TogeEnterInit("mri", asFUNCTION(TogeEnterInit), "void TogeEnterInit(void)");
+static as::RegisterGlobalFunction s_TogeMakeRetsu("mri", asFUNCTION(TogeMakeRetsu), "void TogeMakeRetsu(const math::Vec3& pos, int parent, int child_start, int child_end)");
+static as::RegisterGlobalFunction s_TogeRetsuStop("mri", asFUNCTION(TogeRetsuStop), "void TogeRetsuStop(int parent, int child_start, int child_end)");
+static as::RegisterGlobalFunction s_PuniWinInit("mri", asFUNCTION(PuniWinInit), "void PuniWinInit(void)");
+static as::RegisterGlobalFunction s_PuniWinAttack("mri", asFUNCTION(PuniWinAttack), "void PuniWinAttack(const math::Vec3& start, const math::Vec3& end)");
+static as::RegisterGlobalFunction s_PuniWinEnd("mri", asFUNCTION(PuniWinEnd), "void PuniWinEnd(const math::Vec3& start, const math::Vec3& end)");

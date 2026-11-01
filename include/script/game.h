@@ -5,6 +5,9 @@
 // Addresses are given for each; invented names are recorded in docs/NAME_PROVENANCE.md. Globals
 // that main reaches directly from other units are declared hidden.
 
+#include <arm_neon.h>
+
+#include "math/vector.h"
 #include "nn/settings/settings_Language.h"
 #include "sys/time/manager.h"
 #include "types.h"
@@ -60,6 +63,36 @@ class GmapHandle;
 // ui: the game's input manager, as far as the debug natives read it.
 namespace hid {
 
+// Bits of the button masks of hid::Manager, in the order the script's hid natives test them.
+const u32 PAD_A = 1u << 0;
+const u32 PAD_B = 1u << 1;
+const u32 PAD_X = 1u << 2;
+const u32 PAD_Y = 1u << 3;
+const u32 PAD_STICK_L = 1u << 4;
+const u32 PAD_STICK_R = 1u << 5;
+const u32 PAD_MINUS = 1u << 6;
+const u32 PAD_PLUS = 1u << 7;
+const u32 PAD_START = 1u << 8;
+const u32 PAD_SELECT = 1u << 9;
+const u32 PAD_ZL = 1u << 10;
+const u32 PAD_ZR = 1u << 11;
+const u32 PAD_L = 1u << 12;
+const u32 PAD_R = 1u << 13;
+const u32 PAD_TOUCH = 1u << 14;
+const u32 PAD_UP = 1u << 15;
+const u32 PAD_DOWN = 1u << 16;
+const u32 PAD_LEFT = 1u << 17;
+const u32 PAD_RIGHT = 1u << 18;
+const u32 PAD_LS_UP = 1u << 19;
+const u32 PAD_LS_DOWN = 1u << 20;
+const u32 PAD_LS_LEFT = 1u << 21;
+const u32 PAD_LS_RIGHT = 1u << 22;
+const u32 PAD_RS_UP = 1u << 23;
+const u32 PAD_RS_DOWN = 1u << 24;
+const u32 PAD_RS_LEFT = 1u << 25;
+const u32 PAD_RS_RIGHT = 1u << 26;
+
+
 // One bit per button (the game's own order, not nn::hid's).
 struct Buttons {
     u32 a : 1;
@@ -95,6 +128,18 @@ public:
     Buttons m_Repeat;   // held, with key repeat
     Buttons m_Trigger;  // pressed this frame
     Buttons m_Release;  // released this frame
+    u8 pad_18[0x2c1 - 0x18];
+    // maps: the console is in handheld mode.
+    bool m_IsHandheld;
+    u8 pad_2c2[0x3f0 - 0x2c2];
+    // maps: the buttons the script's hid natives test (PAD_*): held, repeating, just pressed and
+    // just released, in the same bit order as Buttons.
+    u32 m_PadHold;
+    u32 m_PadRepeat;
+    u32 m_PadTrigger;
+    u32 m_PadRelease;
+    // maps: the left stick's x and y, then the right stick's.
+    float32x4_t m_Sticks;
 };
 
 // 0x7102525058.
@@ -105,3 +150,67 @@ extern Manager* g_Manager;
 // The ui classes the natives use.
 #include "ui/hud/selector.h"
 #include "ui/manager.h"
+
+// ---- maps: classes of other areas that the map and miscellaneous natives use ----------------
+
+
+// The collision test of a segment against the field's collision (0x7100212f34, beside the
+// CCollisionScene code). Only what the natives use is mapped.
+struct CollisionResult {
+    void* m_Object = nullptr;
+    f32 m_Distance = __FLT_MAX__;
+    u8 pad_c[0x10 - 0xc];
+    void* m_Shape = nullptr;
+    u8 pad_18[0x30 - 0x18];
+    u16 m_Material = 0xfffe;
+    u8 pad_32[0x40 - 0x32];
+    math::Vec3 m_Normal;
+    math::Vec3 m_Pos;
+    math::Vec3 m_Contact;
+};
+
+struct CollisionSegment {
+    CollisionSegment(const math::Vec3& start, const math::Vec3& end) {
+        m_Start = start;
+        m_End = end;
+    }
+
+    math::Vec3 m_Start;
+    math::Vec3 m_End;
+};
+
+class CCollisionScene {
+public:
+    // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
+    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
+};
+
+// The collision kinds the field's floor tests use.
+const u64 COLLISION_MASK_FLOOR = 0x0210b6c004318b15;
+
+// The field's collision (0x7102525078).
+extern CCollisionScene* g_CollisionScene;
+// btl: classes of other areas that the battle natives use.
+#include "wld/handle.h"
+// Script value types the battle natives take or return; the battle code only passes them on.
+namespace as {
+class ContextHandle;  // script type as::ContextHandle
+class Variable;       // script type as::Variable
+}  // namespace as
+namespace eft {
+class Handle;  // script type eft::Handle
+}  // namespace eft
+namespace snd {
+class VoiceHandle;  // script type snd::VoiceHandle
+}  // namespace snd
+// Handles registered under the script namespaces of the field (chr, npc, party); their C++
+// classes are not known yet.
+namespace chr {
+class Handle;
+}  // namespace chr
+namespace npc {
+class Handle;
+}  // namespace npc
+namespace party {
+class Handle;
+}  // namespace party

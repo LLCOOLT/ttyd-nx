@@ -1,0 +1,2387 @@
+// The script namespace `btl::unit`: natives that read and change the battle units
+// (wld::btl::unit::BTLUNIT).
+
+#include <algorithm>
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/constants.h"
+
+using namespace wld::btl;
+using namespace wld::btl::unit;
+
+// A coordinate argument that keeps the current value.
+static const s32 KEEP = -250000000;
+static const f32 KEEP_F = -250000000.0f;
+
+static void DebugAddAttackKind(s32 id, const as::string& kind) {
+    as::Context::current()->done();
+}
+
+static as::string DebugGetSelectAttackKind(s32 id) {
+    as::string kind("");
+    as::Context::current()->done();
+    return kind;
+}
+
+static void StatusChangeInfoResetAnnouce(s32 id, s32 status) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        for (s32 i = 0; i < 6; i++) {
+            if (unit->m_StatusChangeInfo[i].m_Status == status) {
+                unit->m_StatusChangeInfo[i].m_Status = -1;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetSoundSignalAddName(s32 id, const as::string& name) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_SoundSignalAddName = name.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void _add_star_point_disp_offset(s32 id, f32& x, f32& y, f32& z) {
+    u32 index = BattleTransID(as::Context::current(), id);
+    BTLUNIT* unit = g_BattleWork->m_Units[index];
+    x += unit->m_UnitData->m_StarPointDispOffset.get_x();
+    y += unit->m_UnitData->m_StarPointDispOffset.get_y();
+    z += unit->m_UnitData->m_StarPointDispOffset.get_z();
+    as::Context::current()->done();
+}
+
+static void Show(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Attribute &= ~UNITATTR_DispOff;
+    }
+    as::Context::current()->done();
+}
+
+static void Hide(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Attribute |= UNITATTR_DispOff;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetUnitId(s32 id) {
+    s32 index = BattleTransID(as::Context::current(), id);
+    BTLUNIT* unit = g_BattleWork->getUnit(index);
+    s32 result = BTLID_INVALID;
+    if (unit != nullptr) {
+        result = (unit->m_UnitFlags & UNITFLAG_Broken) ? BTLID_INVALID : index;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+static as::string GetUnitKind(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string kind("UNITKIND_NULL");
+    if (unit != nullptr) {
+        kind = unit->m_Kind.c_str();
+    }
+    as::Context::current()->done();
+    return kind;
+}
+
+static as::string GetUnitKindBase(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string kind("UNITKIND_NULL");
+    if (unit != nullptr) {
+        kind = unit->m_KindBase.c_str();
+    }
+    as::Context::current()->done();
+    return kind;
+}
+
+static void SetUnitKindMonosiri(s32 id, const as::string& kind) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_KindMonosiri = kind.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetUnitKindId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 kind;
+    if (unit != nullptr) {
+        kind = unit->m_KindId;
+    } else {
+        kind = 0;
+    }
+    as::Context::current()->done();
+    return kind;
+}
+
+static s32 GetPartnerId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 partner = BTLID_INVALID;
+    if (unit != nullptr) {
+        BTLUNIT* other;
+        if (unit->m_KindId == KIND_ID_MARIO) {
+            other = g_BattleWork->getParty();
+        } else {
+            other = g_BattleWork->getMario();
+        }
+        if (other != nullptr) {
+            partner = other->m_Id;
+        }
+    }
+    as::Context::current()->done();
+    return partner;
+}
+
+static void SetRank(s32 id, s32 rank) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Rank = rank;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetRank(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 rank;
+    if (unit != nullptr) {
+        rank = unit->m_Rank;
+    } else {
+        rank = 0;
+    }
+    as::Context::current()->done();
+    return rank;
+}
+
+static void SetGuard(s32 id, s32 target) {
+    as::Context* context = as::Context::current();
+    BTLUNIT* unit = GetUnit(context, id);
+    if (unit != nullptr) {
+        unit->m_ProtectId = BattleTransID(context, target);
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetProtectId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 protect;
+    if (unit != nullptr) {
+        protect = unit->m_ProtectId;
+    } else {
+        protect = BTLID_INVALID;
+    }
+    as::Context::current()->done();
+    return protect;
+}
+
+static s32 GetBodyId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 body = 0;
+    if (unit != nullptr) {
+        body = BTLID_INVALID;
+        for (UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+            if (parts->m_Attribute & PARTSATTR_Body) {
+                body = parts->getId();
+                break;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return body;
+}
+
+static bool CheckUnitFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_UnitFlags & flag) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void OnUnitFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitFlags |= flag;
+    }
+    as::Context::current()->done();
+}
+
+static void OffUnitFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitFlags &= ~flag;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckToken(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_Token & flag) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void OnToken(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Token |= flag;
+    }
+    as::Context::current()->done();
+}
+
+static void OffToken(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Token &= ~flag;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckAttribute(s32 id, s32 attr) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_Attribute & attr) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void OnAttribute(s32 id, s32 attr) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Attribute |= attr;
+    }
+    as::Context::current()->done();
+}
+
+static void OffAttribute(s32 id, s32 attr) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Attribute &= ~attr;
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeKind(s32 id, const as::string& kind) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Kind = kind;
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeKindId(s32 id, s32 kind) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_KindId = kind;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetHP(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 hp;
+    if (unit != nullptr) {
+        hp = unit->m_Hp;
+    } else {
+        hp = 0;
+    }
+    as::Context::current()->done();
+    return hp;
+}
+
+static s32 GetFP(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 fp;
+    if (unit != nullptr) {
+        // The partner's FP are Mario's.
+        if (unit->m_KindId == KIND_ID_PARTY) {
+            unit = g_BattleWork->getMario();
+        }
+        fp = unit->m_Fp;
+    } else {
+        fp = 0;
+    }
+    as::Context::current()->done();
+    return fp;
+}
+
+static s32 GetMaxHP(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 hp;
+    if (unit != nullptr) {
+        hp = unit->m_MaxHp;
+    } else {
+        hp = 0;
+    }
+    as::Context::current()->done();
+    return hp;
+}
+
+static s32 GetMaxFP(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 fp;
+    if (unit != nullptr) {
+        if (unit->m_KindId == KIND_ID_PARTY) {
+            unit = g_BattleWork->getMario();
+        }
+        fp = unit->m_MaxFp;
+    } else {
+        fp = 0;
+    }
+    as::Context::current()->done();
+    return fp;
+}
+
+static void SetHP(s32 id, s32 hp) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setHp(hp);
+    }
+    as::Context::current()->done();
+}
+
+static void SetFP(s32 id, s32 fp) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_KindId == KIND_ID_PARTY) {
+            unit = g_BattleWork->getMario();
+        }
+        unit->m_Fp = static_cast<s16>(fp);
+    }
+    as::Context::current()->done();
+}
+
+static void SetMaxHP(s32 id, s32 hp) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_MaxHp = static_cast<s16>(hp);
+    }
+    as::Context::current()->done();
+}
+
+static void SetMaxFP(s32 id, s32 fp) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (unit->m_KindId == KIND_ID_PARTY) {
+            unit = g_BattleWork->getMario();
+        }
+        unit->m_MaxFp = fp;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetHpDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_HpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetTotalHpDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_TotalHpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetFpDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_FpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetTotalFpDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_TotalFpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetFpRealDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_FpRealDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetTotalFpRealDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    return 2;
+}
+
+static s32 _get_heart_suitoru_point(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 point;
+    if (unit != nullptr) {
+        point = unit->m_HeartSuitoruPoint > unit->m_SuitoruPoint ? unit->m_SuitoruPoint : unit->m_HeartSuitoruPoint;
+    } else {
+        point = 0;
+    }
+    as::Context::current()->done();
+    return point;
+}
+
+static s32 _get_flower_suitoru_point(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 point;
+    if (unit != nullptr) {
+        point = unit->m_FlowerSuitoruPoint > unit->m_SuitoruPoint ? unit->m_SuitoruPoint : unit->m_FlowerSuitoruPoint;
+    } else {
+        point = 0;
+    }
+    as::Context::current()->done();
+    return point;
+}
+
+static bool GetACPossibility(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool possible = false;
+    if (unit != nullptr && unit->m_Belong == BTL_BELONG_PLAYER &&
+        (unit->m_Kind != "UNITKIND_MARIO_KOURA") && unit->canAct() && unit->m_Hp >= 1 &&
+        !(unit->m_Attribute & UNITATTR_KouraGuardEnable)) {
+        possible = true;
+    }
+    as::Context::current()->done();
+    return possible;
+}
+
+static f32 GetWidth(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 width = 0.0f;
+    if (unit != nullptr) {
+        width = unit->m_Width;
+    }
+    as::Context::current()->done();
+    return width;
+}
+
+static f32 GetHeight(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 height = 0.0f;
+    if (unit != nullptr) {
+        height = unit->m_Height;
+    }
+    as::Context::current()->done();
+    return height;
+}
+
+static void SetWidth(s32 id, f32 width) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Width = width;
+    }
+    as::Context::current()->done();
+}
+
+static void SetHeight(s32 id, f32 height) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Height = height;
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetStatusMg(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 mg = 1.0f;
+    if (unit != nullptr) {
+        mg = unit->m_StatusMg;
+    }
+    as::Context::current()->done();
+    return mg;
+}
+
+static void SetHPGaugeOffset(s32 id, f32 x, f32 y) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_HPGaugeOffsetX = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_HPGaugeOffsetY = y;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetHPGaugeOffset(s32 id, f32& x, f32& y) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x = unit->m_HPGaugeOffsetX;
+        y = unit->m_HPGaugeOffsetY;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetOverTurnCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 count;
+    if (unit != nullptr) {
+        count = unit->m_OverTurnCount;
+    } else {
+        count = 0;
+    }
+    as::Context::current()->done();
+    return count;
+}
+
+static void SetOverTurnCount(s32 id, s32 turn) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_OverTurnCount = static_cast<s8>(turn);
+    }
+    as::Context::current()->done();
+}
+
+static void AddOverTurnCount(s32 id, s32 turn) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_OverTurnCount += static_cast<s8>(turn);
+    }
+    as::Context::current()->done();
+}
+
+static void HpGaugeFlagOn(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_HpGaugeFlags |= flag;
+    }
+    as::Context::current()->done();
+}
+
+static void HpGaugeFlagOff(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_HpGaugeFlags &= ~flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetWorldPosition(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 px = unit->m_Position.get_x();
+        f32 py = unit->m_Position.get_y();
+        f32 pz = unit->m_Position.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            px = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            py = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            pz = z;
+        }
+        unit->m_Position = math::Vec3(px, py, pz);
+    }
+    as::Context::current()->done();
+}
+
+static void GetWorldPosition(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    x = 0.0f;
+    y = 0.0f;
+    z = 0.0f;
+    if (unit != nullptr) {
+        x = unit->m_Position.get_x();
+        y = unit->m_Position.get_y();
+        z = unit->m_Position.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void GetPosition(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 px = 0.0f;
+    f32 py = 0.0f;
+    f32 pz = 0.0f;
+    if (unit != nullptr) {
+        px = unit->m_Position.get_x();
+        py = unit->m_Position.get_y();
+        pz = unit->m_Position.get_z();
+    }
+    x = px;
+    y = py;
+    z = pz;
+    as::Context::current()->done();
+}
+
+static void GetPositionFloat(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 px = 0.0f;
+    f32 py = 0.0f;
+    f32 pz = 0.0f;
+    if (unit != nullptr) {
+        px = unit->m_Position.get_x();
+        py = unit->m_Position.get_y();
+        pz = unit->m_Position.get_z();
+    }
+    x = px;
+    y = py;
+    z = pz;
+    as::Context::current()->done();
+}
+
+static void SetPosition(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 px = unit->m_Position.get_x();
+        f32 py = unit->m_Position.get_y();
+        f32 pz = unit->m_Position.get_z();
+        if (static_cast<s32>(x) != KEEP) {
+            px = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            py = y;
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            pz = z;
+        }
+        unit->m_Position = math::Vec3(px, py, pz);
+    }
+    as::Context::current()->done();
+}
+
+static void AddPosition(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        math::Vec3& pos = unit->m_Position;
+        pos = math::Vec3(pos.get_x() + x, pos.get_y() + y, pos.get_z() + z);
+    }
+    as::Context::current()->done();
+}
+
+static void GetHomePosition(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 px, py, pz;
+    if (unit != nullptr) {
+        px = unit->m_HomePosition.get_x();
+        py = unit->m_HomePosition.get_y();
+        pz = unit->m_HomePosition.get_z();
+    } else {
+        px = 0.0f;
+        py = 0.0f;
+        pz = 0.0f;
+    }
+    x = px;
+    y = py;
+    z = pz;
+    as::Context::current()->done();
+}
+
+static void SetHomePosition(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_HomePosition = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void AddHomePosition(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        math::Vec3& pos = unit->m_HomePosition;
+        pos = math::Vec3(pos.get_x() + x, pos.get_y() + y, pos.get_z() + z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetHitOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            p->m_HitOffset = math::Vec3(x, y, z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetHitCursorOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            p->m_HitCursorOffset = math::Vec3(x, y, z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetHitSortOffset(s32 id, s32 parts, s32 x) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            p->m_HitSortOffset = x;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetStatusEffectOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StatusEffectOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetSleepEffectOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_SleepEffectOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetFreezeEffectOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_FreezeEffectOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetFreezeEffectScale(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_FreezeEffectScale = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetBiribiriEffectOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_BiribiriEffectOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetConfuseBikkuriOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_ConfuseBikkuriOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void GetConfuseBikkuriOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x = unit->m_ConfuseBikkuriOffset.get_x();
+        y = unit->m_ConfuseBikkuriOffset.get_y();
+        z = unit->m_ConfuseBikkuriOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetJumpOffset(s32 id, s32 parts) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 offset = 0.0f;
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            offset = p->m_Data->m_JumpOffset;
+        }
+    }
+    as::Context::current()->done();
+    return offset;
+}
+
+static f32 GetHammerOffset(s32 id, s32 parts) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 offset = 0.0f;
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            offset = p->m_Data->m_HammerOffset;
+        }
+    }
+    as::Context::current()->done();
+    return offset;
+}
+
+static void GetBaseRotate(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 rx = 0.0f;
+    f32 ry = 0.0f;
+    f32 rz = 0.0f;
+    if (unit != nullptr) {
+        rx = unit->m_BaseRotate.get_x();
+        ry = unit->m_BaseRotate.get_y();
+        rz = unit->m_BaseRotate.get_z();
+    }
+    x = rx;
+    y = ry;
+    z = rz;
+    as::Context::current()->done();
+}
+
+static void GetRotate(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 rx = 0.0f;
+    f32 ry = 0.0f;
+    f32 rz = 0.0f;
+    if (unit != nullptr) {
+        rx = unit->m_Rotate.get_x();
+        ry = unit->m_Rotate.get_y();
+        rz = unit->m_Rotate.get_z();
+    }
+    x = rx;
+    y = ry;
+    z = rz;
+    as::Context::current()->done();
+}
+
+static void GetRotateOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 rx = 0.0f;
+    f32 ry = 0.0f;
+    f32 rz = 0.0f;
+    if (unit != nullptr) {
+        rx = unit->m_RotateOffset.get_x();
+        ry = unit->m_RotateOffset.get_y();
+        rz = unit->m_RotateOffset.get_z();
+    }
+    x = rx;
+    y = ry;
+    z = rz;
+    as::Context::current()->done();
+}
+
+static void AddRotateOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        math::Vec3& offset = unit->m_RotateOffset;
+        offset = math::Vec3(offset.get_x() + x, offset.get_y() + y, offset.get_z() + z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetRotateOffsetFromCenterOffset(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        math::Vec3 center = unit->m_RotateOffsetCenter;
+        f32 x = center.get_x();
+        f32 y = center.get_y();
+        f32 z = center.get_z();
+        if (x != KEEP_F) {
+            unit->m_RotateOffset.set_x(x);
+        }
+        if (y != KEEP_F) {
+            unit->m_RotateOffset.set_y(y);
+        }
+        if (z != KEEP_F) {
+            unit->m_RotateOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetRotateOffsetCenter(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_RotateOffsetCenter = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetBaseScale(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (x != KEEP_F) {
+            unit->m_BaseScale.set_x(x);
+        }
+        if (y != KEEP_F) {
+            unit->m_BaseScale.set_y(y);
+        }
+        if (z != KEEP_F) {
+            unit->m_BaseScale.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetScale(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 sx = 0.0f;
+    f32 sy = 0.0f;
+    f32 sz = 0.0f;
+    if (unit != nullptr) {
+        sx = unit->m_Scale.get_x();
+        sy = unit->m_Scale.get_y();
+        sz = unit->m_Scale.get_z();
+    }
+    x = sx;
+    y = sy;
+    z = sz;
+    as::Context::current()->done();
+}
+
+static void AddScale(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (x != KEEP_F) {
+            unit->m_Scale.set_x(unit->m_Scale.get_x() + x);
+        }
+        if (y != KEEP_F) {
+            unit->m_Scale.set_y(unit->m_Scale.get_y() + y);
+        }
+        if (z != KEEP_F) {
+            unit->m_Scale.set_z(unit->m_Scale.get_z() + z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetDispOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (x != KEEP_F) {
+            unit->m_DispOffset.set_x(x);
+        }
+        if (y != KEEP_F) {
+            unit->m_DispOffset.set_y(y);
+        }
+        if (z != KEEP_F) {
+            unit->m_DispOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetPositionItemOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x = unit->m_PositionItemOffset.get_x();
+        y = unit->m_PositionItemOffset.get_y();
+        z = unit->m_PositionItemOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetPositionItemOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_PositionItemOffset.set_x(x);
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_PositionItemOffset.set_y(y);
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            unit->m_PositionItemOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetPositionItemBaseOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x = unit->m_PositionItemBaseOffset.get_x();
+        y = unit->m_PositionItemBaseOffset.get_y();
+        z = unit->m_PositionItemBaseOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetPositionItemBaseOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_PositionItemBaseOffset.set_x(x);
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_PositionItemBaseOffset.set_y(y);
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            unit->m_PositionItemBaseOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetKissHitOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_KissHitOffset.set_x(x);
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_KissHitOffset.set_y(y);
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            unit->m_KissHitOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetKissHitOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    x = 0.0f;
+    y = 0.0f;
+    z = 0.0f;
+    if (unit != nullptr) {
+        x = unit->m_KissHitOffset.get_x();
+        y = unit->m_KissHitOffset.get_y();
+        z = unit->m_KissHitOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetCutBaseOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_CutBaseOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetCutWidth(s32 id, f32 width) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_CutWidth = width;
+    }
+    as::Context::current()->done();
+}
+
+static void SetCutHeight(s32 id, f32 height) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_CutHeight = height;
+    }
+    as::Context::current()->done();
+}
+
+static void SetBintaHitOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_BintaHitOffset = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void GetBintaHitOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x = unit->m_BintaHitOffset.get_x();
+        y = unit->m_BintaHitOffset.get_y();
+        z = unit->m_BintaHitOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetStatusIconOffset(s32 id, f32 x, f32 y) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_StatusIconOffsetX = x;
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_StatusIconOffsetY = y;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetDispOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        f32 dx = unit->m_DispOffset.get_x();
+        f32 dy = unit->m_DispOffset.get_y();
+        f32 dz = unit->m_DispOffset.get_z();
+        x = dx;
+        y = dy;
+        z = dz;
+    }
+    as::Context::current()->done();
+}
+
+static void SetMsgOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_MsgOffset.set_x(x);
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_MsgOffset.set_y(y);
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            unit->m_MsgOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetAnimeAutoBlendFrame(s32 id, f32 frame) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_AnimeAutoBlendFrame = frame;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTogeOffset(s32 id, f32 x, f32 y, f32 z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (static_cast<s32>(x) != KEEP) {
+            unit->m_TogeOffset.set_x(x);
+        }
+        if (static_cast<s32>(y) != KEEP) {
+            unit->m_TogeOffset.set_y(y);
+        }
+        if (static_cast<s32>(z) != KEEP) {
+            unit->m_TogeOffset.set_z(z);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void DamageMotion(s32 id, s32 motion) {
+    as::Context::current()->done();
+}
+
+static s32 GetDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_HpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetTotalDamage(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_TotalHpDamage;
+    } else {
+        damage = 0;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static s32 GetHpDamageCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 count;
+    if (unit != nullptr) {
+        count = unit->m_HpDamageCount;
+    } else {
+        count = 0;
+    }
+    as::Context::current()->done();
+    return count;
+}
+
+static s32 GetDamageCode(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 code;
+    if (unit != nullptr) {
+        code = static_cast<u8>(unit->m_DamageCode);
+    } else {
+        code = 0;
+    }
+    as::Context::current()->done();
+    return code;
+}
+
+static bool CheckDamageCode(s32 id, u32 code) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_DamageCode & code) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static bool CheckDamagePattern(s32 id, s32 pattern) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = unit->m_DamagePattern == pattern;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static s32 GetDamageUnitId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 damage;
+    if (unit != nullptr) {
+        damage = unit->m_DamageUnitId;
+    } else {
+        damage = BTLID_INVALID;
+    }
+    as::Context::current()->done();
+    return damage;
+}
+
+static as::string GetDamageWeaponId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string weapon("");
+    if (unit != nullptr) {
+        weapon = unit->m_DamageWeaponId.c_str();
+    }
+    as::Context::current()->done();
+    return weapon;
+}
+
+static as::string GetAttackWeaponId(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string weapon("");
+    if (unit != nullptr) {
+        weapon = unit->m_AttackWeaponId.c_str();
+    }
+    as::Context::current()->done();
+    return weapon;
+}
+
+static s32 GetAttackCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 count;
+    if (unit != nullptr) {
+        count = unit->m_AttackCount;
+    } else {
+        count = 0;
+    }
+    as::Context::current()->done();
+    return count;
+}
+
+static void ResetAttackCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_AttackCount = 0;
+    }
+    as::Context::current()->done();
+}
+
+static void RestoreAttackCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_AttackCount = unit->m_AttackCount > 0 ? unit->m_AttackCount - 1 : 0;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetSwallowParam(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 param;
+    if (unit != nullptr) {
+        param = unit->m_SwallowParam;
+    } else {
+        param = 0;
+    }
+    as::Context::current()->done();
+    return param;
+}
+
+static void SetSwallowParam(s32 id, s32 param) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_SwallowParam = static_cast<s8>(param);
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetSwallowAttribute(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 attr;
+    if (unit != nullptr) {
+        attr = unit->m_SwallowAttribute;
+    } else {
+        attr = 0;
+    }
+    as::Context::current()->done();
+    return attr;
+}
+
+static void SetSwallowAttribute(s32 id, s32 attr) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_SwallowAttribute = static_cast<u8>(attr);
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckSwallowAttribute(s32 id, s32 attr) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_SwallowAttribute & attr) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void SetMaxMoveCount(s32 id, s32 count) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_MaxMoveCount = count;
+        if (unit->m_MoveCount > count) {
+            unit->m_MoveCount = count;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetMoveCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 count;
+    if (unit != nullptr) {
+        count = unit->m_MoveCount;
+    } else {
+        count = 0;
+    }
+    as::Context::current()->done();
+    return count;
+}
+
+static void SetMoveCount(s32 id, s32 count) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_MoveCount = count;
+        if (count > 0) {
+            unit->m_MultiItemState = 0;
+            unit->m_MoveColorLvTarget = 255.0f;
+        } else {
+            unit->m_MultiItemState = 11;
+            unit->m_MoveColorLvTarget = 96.0f;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetMultiItemCount(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 count = 0;
+    if (unit != nullptr) {
+        switch (unit->m_MultiItemState) {
+        case 6:
+            count = 3;
+            break;
+        case 7:
+            count = 2;
+            break;
+        case 8:
+            count = 1;
+            break;
+        case 9:
+            count = 2;
+            break;
+        case 10:
+            count = 1;
+            break;
+        }
+    }
+    as::Context::current()->done();
+    return count;
+}
+
+static void SetThisTurnMaxMoveCount(s32 id, s32 count) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_ThisTurnMaxMoveCount = count;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckStatusFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = (unit->m_StatusFlags & flag) != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void OnStatusFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StatusFlags |= flag;
+    }
+    as::Context::current()->done();
+}
+
+static void OffStatusFlag(s32 id, s32 flag) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StatusFlags &= ~flag;
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetFaceDirection(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 dir = 0.0f;
+    if (unit != nullptr) {
+        dir = unit->m_FaceDirection;
+    }
+    as::Context::current()->done();
+    return dir;
+}
+
+static void ChangeFaceDirection(s32 id, f32 dir) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_FaceDirection = dir;
+    }
+    as::Context::current()->done();
+}
+
+static void ResetFaceDirection(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_FaceDirection = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
+    }
+    as::Context::current()->done();
+}
+
+static void FaceDirectionAdd(s32 id, f32& val, f32 param) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        val += unit->m_FaceDirection * param;
+    }
+    as::Context::current()->done();
+}
+
+static void FaceDirectionSub(s32 id, f32& val, f32 param) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        val -= unit->m_FaceDirection * param;
+    }
+    as::Context::current()->done();
+}
+
+static void SetMoveSpeed(s32 id, f32 speed) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_MoveSpeed = speed;
+    }
+    as::Context::current()->done();
+}
+
+static void SetJumpSpeed(s32 id, f32 speed) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_JumpSpeed = speed;
+    }
+    as::Context::current()->done();
+}
+
+static void SetFallAccel(s32 id, f32 accel) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_FallAccel = accel;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetBelong(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 belong;
+    if (unit != nullptr) {
+        belong = unit->m_Belong;
+    } else {
+        belong = 0;
+    }
+    as::Context::current()->done();
+    return belong;
+}
+
+static s32 GetEnemyBelong(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 belong = BTL_BELONG_PLAYER;
+    if (unit != nullptr) {
+        if (unit->m_Belong == BTL_BELONG_MONSTER) {
+        } else if (unit->m_Belong == BTL_BELONG_PLAYER) {
+            belong = BTL_BELONG_MONSTER;
+        } else {
+            belong = unit->m_Belong;
+        }
+    }
+    as::Context::current()->done();
+    return belong;
+}
+
+static s32 GetFriendBelong(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 belong;
+    if (unit != nullptr) {
+        belong = unit->m_Belong;
+    } else {
+        belong = 0;
+    }
+    as::Context::current()->done();
+    return belong;
+}
+
+static void AddStarPointDispOffset(s32 id, f32& x, f32& y, f32& z) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        x += unit->m_UnitData->m_StarPointDispOffset.get_x();
+        y += unit->m_UnitData->m_StarPointDispOffset.get_y();
+        z += unit->m_UnitData->m_StarPointDispOffset.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetItemStealSuccessGaugeWidth(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 width;
+    if (unit != nullptr) {
+        width = unit->m_UnitData->m_ItemStealSuccessGaugeWidth;
+    } else {
+        width = 0;
+    }
+    as::Context::current()->done();
+    return width;
+}
+
+static bool HasItemList(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool has;
+    if (unit != nullptr) {
+        has = unit->m_ItemList != nullptr;
+    } else {
+        has = false;
+    }
+    as::Context::current()->done();
+    return has;
+}
+
+static as::string GetPossessionItem(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string item("ITEM_NULL");
+    if (unit != nullptr) {
+        item = unit->m_PossessionItem.c_str();
+    }
+    as::Context::current()->done();
+    return item;
+}
+
+static void SetPossessionItem(s32 id, const as::string& item) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_PossessionItem = item.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static as::string GetStolenItem(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    as::string item("ITEM_NULL");
+    if (unit != nullptr) {
+        item = unit->m_StolenItem.c_str();
+    }
+    as::Context::current()->done();
+    return item;
+}
+
+static void SetStolenItem(s32 id, const as::string& item) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StolenItem = item.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void SetStolenCoin(s32 id, s32 coin) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StolenCoin = coin;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetStolenCoin(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 coin;
+    if (unit != nullptr) {
+        coin = unit->m_StolenCoin;
+    } else {
+        coin = 0;
+    }
+    as::Context::current()->done();
+    return coin;
+}
+
+static s32 GetPartyNumber(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 number;
+    if (unit != nullptr) {
+        number = unit->m_PartyNumber;
+    } else {
+        number = -1;
+    }
+    as::Context::current()->done();
+    return number;
+}
+
+static s32 GetRegistBlow(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 blow;
+    if (unit != nullptr) {
+        blow = unit->m_Regist->m_Blow;
+    } else {
+        blow = 0;
+    }
+    as::Context::current()->done();
+    return blow;
+}
+
+static s32 GetMoveColorLvTarget(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 lv;
+    if (unit != nullptr) {
+        lv = unit->m_MoveColorLvTarget;
+    } else {
+        lv = 0;
+    }
+    as::Context::current()->done();
+    return lv;
+}
+
+static void SetMoveColorLvTarget(s32 id, s32 lv) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_MoveColorLvTarget = lv;
+    }
+    as::Context::current()->done();
+}
+
+static void GetKageNukeOffset(s32 id, f32& x, f32& y) {
+    BTLUNIT* unit = GetUnit(id);
+    x = 0.0f;
+    y = 0.0f;
+    if (unit != nullptr) {
+        x = unit->m_UnitData->m_KageNukeOffsetX;
+        y = unit->m_UnitData->m_KageNukeOffsetY;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckBadgeIchikaBachika(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool on;
+    if (unit != nullptr) {
+        on = unit->m_BadgeIchikaBachika != 0;
+    } else {
+        on = false;
+    }
+    as::Context::current()->done();
+    return on;
+}
+
+static void SetRunSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
+    as::Context::current()->done();
+}
+
+static void SetWalkSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
+    as::Context::current()->done();
+}
+
+static void SetDiveSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
+    as::Context::current()->done();
+}
+
+static void SetJumpSound(s32 id, const as::string& se1, const as::string& se2) {
+    as::Context::current()->done();
+}
+
+static void SetMoveSoundCurrentData(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c,
+                                    s32 d, s32 e) {
+    as::Context::current()->done();
+}
+
+static void JumpSetting(s32 id, f32 count, f32 speed, f32 fallacc) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_JumpFrame = count;
+        unit->m_MoveSpeed = speed;
+        unit->m_FallAccel = fallacc;
+    }
+    as::Context::current()->done();
+}
+
+
+static void AttackDeclareAll(s32 id) {
+    BattleAttackDeclareAll(BattleTransID(as::Context::current(), id));
+    as::Context::current()->done();
+}
+
+static void AttackEndAll(s32 id) {
+    BattleAttackEndAll(BattleTransID(as::Context::current(), id));
+    as::Context::current()->done();
+}
+
+static void SetStatus(s32 id, u32 status, s32 turn, s32 power) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setStatus(static_cast<s8>(status), turn, power);
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetStatusTurn(s32 id, u32 status) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 turn = 0;
+    if (unit != nullptr) {
+        s32 power = 0;
+        unit->getStatus(static_cast<s8>(status), &turn, &power);
+    }
+    as::Context::current()->done();
+    return turn;
+}
+
+static void ClearStatus(s32 id, u32 status) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->setStatus(status, 0, 0);
+    }
+    as::Context::current()->done();
+}
+
+static void ClearAllStatus(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->clearAllStatus();
+    }
+    as::Context::current()->done();
+}
+
+static void PhaseEventStartDeclare(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->phaseEventStartDeclare();
+    }
+    as::Context::current()->done();
+}
+
+// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
+// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
+// records below take their addresses with adrp/add as in main.
+__attribute__((visibility("hidden"))) void SetSaveUnitAction(s32);
+__attribute__((visibility("hidden"))) s32 GetRenzokuJumpCountMax(s32, s32);
+__attribute__((visibility("hidden"))) s32 GetMarioId(s32);
+__attribute__((visibility("hidden"))) s32 GetPartyId(s32);
+__attribute__((visibility("hidden"))) s32 GetGuardKouraId(s32);
+__attribute__((visibility("hidden"))) void AfterReactionEntry(s32, s32);
+__attribute__((visibility("hidden"))) void ChangeDataTable(s32, const as::string&);
+__attribute__((visibility("hidden"))) void ChangeRegist(s32, const as::string&);
+__attribute__((visibility("hidden"))) void ReplaceParts(s32, s32, const as::string&, s32);
+__attribute__((visibility("hidden"))) s32 GetDamagePartsId(s32);
+__attribute__((visibility("hidden"))) void RecoverHP(s32, s32);
+__attribute__((visibility("hidden"))) void RecoverFP(s32, s32);
+__attribute__((visibility("hidden"))) s32 GetCoin(s32);
+__attribute__((visibility("hidden"))) s32 GetExp(s32);
+__attribute__((visibility("hidden"))) as::string GetBackItem(s32);
+__attribute__((visibility("hidden"))) void CopyStatus(s32, s32);
+__attribute__((visibility("hidden"))) void CopyDekaMiniStatus(s32, s32);
+__attribute__((visibility("hidden"))) as::Variable GetUnitWork(s32, s32);
+__attribute__((visibility("hidden"))) s32 GetUnitWorkInt(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWork(s32, s32, s32);
+__attribute__((visibility("hidden"))) void AddUnitWork(s32, s32, s32);
+__attribute__((visibility("hidden"))) f32 GetUnitWorkFloat(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkFloat(s32, s32, f32);
+__attribute__((visibility("hidden"))) void AddUnitWorkFloat(s32, s32, f32);
+__attribute__((visibility("hidden"))) as::string GetUnitWorkString(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkString(s32, s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle GetUnitWorkVoiceHandle(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkVoiceHandle(s32, s32, const snd::VoiceHandle&);
+__attribute__((visibility("hidden"))) wld::btl::item::ItemHandle GetUnitWorkItemHandle(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkItemHandle(s32, s32, const wld::btl::item::ItemHandle&);
+__attribute__((visibility("hidden"))) wld::btl::effect::EffectHandle GetUnitWorkEffectHandle(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkEffectHandle(s32, s32, const wld::btl::effect::EffectHandle&);
+__attribute__((visibility("hidden"))) eft::Handle GetUnitWorkEftHandle(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkEftHandle(s32, s32, const eft::Handle&);
+__attribute__((visibility("hidden"))) math::Vec3 GetUnitWorkVec3(s32, s32);
+__attribute__((visibility("hidden"))) void SetUnitWorkVec3(s32, s32, const math::Vec3&);
+__attribute__((visibility("hidden"))) void SetEventDamage(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventWait(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventEntry(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventPhase(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventUnisonPhase(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventAttack(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventConfusion(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventCeilFall(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetEventActEnd(s32, const as::string&);
+__attribute__((visibility("hidden"))) void StartWaitEvent(s32);
+__attribute__((visibility("hidden"))) void StopWaitEvent(s32);
+__attribute__((visibility("hidden"))) bool CheckWaitEvent(s32);
+__attribute__((visibility("hidden"))) void StartWaitSubEvent(s32, const as::string&);
+__attribute__((visibility("hidden"))) void StopWaitSubEvent(s32);
+__attribute__((visibility("hidden"))) bool CheckWaitSubEvent(s32);
+__attribute__((visibility("hidden"))) void WaitWaitSubEvent(s32);
+__attribute__((visibility("hidden"))) void WaitEntryEvent(s32);
+__attribute__((visibility("hidden"))) bool CheckEntryEvent(s32);
+__attribute__((visibility("hidden"))) void WaitAttackEnd(s32);
+__attribute__((visibility("hidden"))) bool CheckDamageEvent(s32);
+__attribute__((visibility("hidden"))) void WaitDamageEnd(s32);
+__attribute__((visibility("hidden"))) void WaitAttackDamageEvent(s32);
+__attribute__((visibility("hidden"))) bool CheckAttackEvent(s32);
+__attribute__((visibility("hidden"))) bool CheckGuardMotionEnable(s32);
+__attribute__((visibility("hidden"))) void SetPosOffsetFromPartsData(s32, s32, const as::string&);
+__attribute__((visibility("hidden"))) void GetHitHomePosition(s32, s32, f32&, f32&, f32&);
+__attribute__((visibility("hidden"))) void GetHitPosition(s32, s32, f32&, f32&, f32&);
+__attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&, s32);
+__attribute__((visibility("hidden"))) void SetBaseRotate(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void SetRotate(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void SetRotX(s32, f32);
+__attribute__((visibility("hidden"))) void SetRotY(s32, f32);
+__attribute__((visibility("hidden"))) void SetRotZ(s32, f32);
+__attribute__((visibility("hidden"))) void AddRotate(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void SetRotateOffset(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void SetScale(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void RotDir(s32, f32);
+__attribute__((visibility("hidden"))) void SetRotDir(s32, f32);
+__attribute__((visibility("hidden"))) f32 GetRotDir(s32);
+__attribute__((visibility("hidden"))) void ResetRotDir(s32);
+__attribute__((visibility("hidden"))) void SetVivianTailEnable(s32, bool);
+__attribute__((visibility("hidden"))) void SetVivianTailPosY(s32, f32);
+__attribute__((visibility("hidden"))) void SetVivianTailFixPos(s32, const math::Vec3&);
+__attribute__((visibility("hidden"))) void SetVivianTailAutoPosY(s32);
+__attribute__((visibility("hidden"))) void ResetVivianTailFixPos(s32);
+__attribute__((visibility("hidden"))) void AttackDeclare(s32, s32&, s32&);
+__attribute__((visibility("hidden"))) void StartAvoid(s32, s32);
+__attribute__((visibility("hidden"))) void RunHitEventDirect(s32, s32, const as::string&);
+__attribute__((visibility("hidden"))) void DamageDirect(s32, s32, s32, s32, s32, bool);
+__attribute__((visibility("hidden"))) bool CheckStatus(s32, u32);
+__attribute__((visibility("hidden"))) bool CheckActStatus(s32);
+__attribute__((visibility("hidden"))) bool CheckPrevStatus(s32, u32);
+__attribute__((visibility("hidden"))) void RunDataEventChild(s32, s32);
+__attribute__((visibility("hidden"))) void StopDataEventChild(s32);
+__attribute__((visibility("hidden"))) void RunDataEvent(s32, s32);
+__attribute__((visibility("hidden"))) bool CheckDataOfDataTable(s32, s32);
+__attribute__((visibility("hidden"))) as::Variable GetDataFromDataTable(s32, s32);
+__attribute__((visibility("hidden"))) void GetAndRunConfuseActEvent(s32);
+__attribute__((visibility("hidden"))) s32 GetPartyLv(s32);
+__attribute__((visibility("hidden"))) f32 CalculateFaceDirection(s32, s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) void MoveDirectionAdd(s32, f32&, f32);
+__attribute__((visibility("hidden"))) void MoveDirectionSub(s32, f32&, f32);
+__attribute__((visibility("hidden"))) void ConsumeItemReserve(s32, const as::string&);
+__attribute__((visibility("hidden"))) void ConsumeItem(s32);
+__attribute__((visibility("hidden"))) as::string PickupItem(s32);
+__attribute__((visibility("hidden"))) void EquipItem(s32, const as::string&);
+__attribute__((visibility("hidden"))) void UnEquipItem(s32, const as::string&);
+__attribute__((visibility("hidden"))) as::string EnemyItemUseCheck(s32);
+__attribute__((visibility("hidden"))) void EnemyItemUse(s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySEInside(s32, const as::string&);
+__attribute__((visibility("hidden"))) void StopSE(s32, const as::string&, f32);
+__attribute__((visibility("hidden"))) void SetJumpSound(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SetLandSound(s32, const as::string&);
+__attribute__((visibility("hidden"))) as::string GetLandSound(s32);
+__attribute__((visibility("hidden"))) as::string GetDeadSound(s32);
+__attribute__((visibility("hidden"))) void SetTalkSound(s32, const as::string&);
+__attribute__((visibility("hidden"))) as::string GetTalkSound(s32);
+__attribute__((visibility("hidden"))) f32 GetMoveFrame(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void MovePosition(s32, f32, f32, f32, f32, s32, s32);
+__attribute__((visibility("hidden"))) void EllipseMovePosition(s32, f32, f32, f32, f32, f32, s32);
+__attribute__((visibility("hidden"))) void JumpPosition(s32, f32, f32, f32, f32, s32);
+__attribute__((visibility("hidden"))) void JumpContinue(s32);
+__attribute__((visibility("hidden"))) void FallPosition(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void DivePosition(s32, f32, f32, f32, f32, s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) void GetTakeoffPosition(s32, s32, s32, f32&, f32&, f32&);
+__attribute__((visibility("hidden"))) void SetKageMode(s32);
+__attribute__((visibility("hidden"))) void SetPartsKageMode(s32, s32);
+__attribute__((visibility("hidden"))) bool CheckShadowGuard(s32);
+__attribute__((visibility("hidden"))) s32 GetDetectId();
+__attribute__((visibility("hidden"))) s32 GetDetectPartsId();
+__attribute__((visibility("hidden"))) void GetDetectNext(s32&, s32&);
+__attribute__((visibility("hidden"))) void SetSelectDetectTblNo(s32);
+
+static as::RegisterGlobalProperty s_BTLID_INVALID("btl::unit", "as_s32 BTLID_INVALID", &wld::btl::unit::BTLID_INVALID);
+static as::RegisterGlobalProperty s_BTLID_SELF("btl::unit", "as_s32 BTLID_SELF", &wld::btl::unit::BTLID_SELF);
+static as::RegisterGlobalProperty s_BTLID_MARIO("btl::unit", "as_s32 BTLID_MARIO", &wld::btl::unit::BTLID_MARIO);
+static as::RegisterGlobalProperty s_BTLID_PARTY("btl::unit", "as_s32 BTLID_PARTY", &wld::btl::unit::BTLID_PARTY);
+static as::RegisterGlobalProperty s_BTLID_SYSTEM("btl::unit", "as_s32 BTLID_SYSTEM", &wld::btl::unit::BTLID_SYSTEM);
+static as::RegisterGlobalProperty s_BTLID_LECTURE("btl::unit", "as_s32 BTLID_LECTURE", &wld::btl::unit::BTLID_LECTURE);
+static as::RegisterGlobalProperty s_UNITFLAG_HPDamageGaugeDisp("btl::unit", "as_s32 UNITFLAG_HPDamageGaugeDisp", &wld::btl::unit::UNITFLAG_HPDamageGaugeDisp);
+static as::RegisterGlobalProperty s_UNITFLAG_ColorLvChange("btl::unit", "as_s32 UNITFLAG_ColorLvChange", &wld::btl::unit::UNITFLAG_ColorLvChange);
+static as::RegisterGlobalProperty s_UNITFLAG_UnitKindChange("btl::unit", "as_s32 UNITFLAG_UnitKindChange", &wld::btl::unit::UNITFLAG_UnitKindChange);
+static as::RegisterGlobalProperty s_UNITFLAG_NoPartyCharactor("btl::unit", "as_s32 UNITFLAG_NoPartyCharactor", &wld::btl::unit::UNITFLAG_NoPartyCharactor);
+static as::RegisterGlobalProperty s_UNITFLAG_BattleEscapeDisable("btl::unit", "as_s32 UNITFLAG_BattleEscapeDisable", &wld::btl::unit::UNITFLAG_BattleEscapeDisable);
+static as::RegisterGlobalProperty s_UNITFLAG_HideShadow("btl::unit", "as_s32 UNITFLAG_HideShadow", &wld::btl::unit::UNITFLAG_HideShadow);
+static as::RegisterGlobalProperty s_UNITFLAG_DekaBounding("btl::unit", "as_s32 UNITFLAG_DekaBounding", &wld::btl::unit::UNITFLAG_DekaBounding);
+static as::RegisterGlobalProperty s_UNITFLAG_Float("btl::unit", "as_s32 UNITFLAG_Float", &wld::btl::unit::UNITFLAG_Float);
+static as::RegisterGlobalProperty s_UNITFLAG_FloatControl("btl::unit", "as_s32 UNITFLAG_FloatControl", &wld::btl::unit::UNITFLAG_FloatControl);
+static as::RegisterGlobalProperty s_UNITFLAG_PaperCraft("btl::unit", "as_s32 UNITFLAG_PaperCraft", &wld::btl::unit::UNITFLAG_PaperCraft);
+static as::RegisterGlobalProperty s_UNITFLAG_ItemForceDisp("btl::unit", "as_s32 UNITFLAG_ItemForceDisp", &wld::btl::unit::UNITFLAG_ItemForceDisp);
+static as::RegisterGlobalProperty s_UNITFLAG_Act_ItemNoDisp("btl::unit", "as_s32 UNITFLAG_Act_ItemNoDisp", &wld::btl::unit::UNITFLAG_Act_ItemNoDisp);
+static as::RegisterGlobalProperty s_UNITFLAG_Dead_ItemNoDisp("btl::unit", "as_s32 UNITFLAG_Dead_ItemNoDisp", &wld::btl::unit::UNITFLAG_Dead_ItemNoDisp);
+static as::RegisterGlobalProperty s_UNITFLAG_NoOutFieldBySAC("btl::unit", "as_s32 UNITFLAG_NoOutFieldBySAC", &wld::btl::unit::UNITFLAG_NoOutFieldBySAC);
+static as::RegisterGlobalProperty s_UNITFLAG_ItemStolen("btl::unit", "as_s32 UNITFLAG_ItemStolen", &wld::btl::unit::UNITFLAG_ItemStolen);
+static as::RegisterGlobalProperty s_UNITFLAG_Broken("btl::unit", "as_s32 UNITFLAG_Broken", &wld::btl::unit::UNITFLAG_Broken);
+static as::RegisterGlobalProperty s_UNITFLAG_DAMAGE_CANCEL_GUARD("btl::unit", "as_s32 UNITFLAG_DAMAGE_CANCEL_GUARD", &wld::btl::unit::UNITFLAG_DAMAGE_CANCEL_GUARD);
+static as::RegisterGlobalProperty s_UNITFLAG_LONG_DAMAGE_MOTION("btl::unit", "as_s32 UNITFLAG_LONG_DAMAGE_MOTION", &wld::btl::unit::UNITFLAG_LONG_DAMAGE_MOTION);
+static as::RegisterGlobalProperty s_UNITFLAG_PreDead("btl::unit", "as_s32 UNITFLAG_PreDead", &wld::btl::unit::UNITFLAG_PreDead);
+static as::RegisterGlobalProperty s_UNITFLAG_Drain_Pose("btl::unit", "as_s32 UNITFLAG_Drain_Pose", &wld::btl::unit::UNITFLAG_Drain_Pose);
+static as::RegisterGlobalProperty s_UNITTOKEN_DAMAGE("btl::unit", "as_s32 UNITTOKEN_DAMAGE", &wld::btl::unit::UNITTOKEN_DAMAGE);
+static as::RegisterGlobalProperty s_UNITTOKEN_CHARGE_USED("btl::unit", "as_s32 UNITTOKEN_CHARGE_USED", &wld::btl::unit::UNITTOKEN_CHARGE_USED);
+static as::RegisterGlobalProperty s_UNITTOKEN_CONFUSE_ACT("btl::unit", "as_s32 UNITTOKEN_CONFUSE_ACT", &wld::btl::unit::UNITTOKEN_CONFUSE_ACT);
+static as::RegisterGlobalProperty s_UNITTOKEN_HAMMER_BLOW("btl::unit", "as_s32 UNITTOKEN_HAMMER_BLOW", &wld::btl::unit::UNITTOKEN_HAMMER_BLOW);
+static as::RegisterGlobalProperty s_UNITTOKEN_HAMMER_BLOW_RETURN_READY("btl::unit", "as_s32 UNITTOKEN_HAMMER_BLOW_RETURN_READY", &wld::btl::unit::UNITTOKEN_HAMMER_BLOW_RETURN_READY);
+static as::RegisterGlobalProperty s_UNITTOKEN_HAMMER_BLOW_FINISH("btl::unit", "as_s32 UNITTOKEN_HAMMER_BLOW_FINISH", &wld::btl::unit::UNITTOKEN_HAMMER_BLOW_FINISH);
+static as::RegisterGlobalProperty s_UNITTOKEN_ACROBAT_ATTACK("btl::unit", "as_s32 UNITTOKEN_ACROBAT_ATTACK", &wld::btl::unit::UNITTOKEN_ACROBAT_ATTACK);
+static as::RegisterGlobalProperty s_UNITTOKEN_ACT("btl::unit", "as_s32 UNITTOKEN_ACT", &wld::btl::unit::UNITTOKEN_ACT);
+static as::RegisterGlobalProperty s_UNITTOKEN_HASTLE_ACT("btl::unit", "as_s32 UNITTOKEN_HASTLE_ACT", &wld::btl::unit::UNITTOKEN_HASTLE_ACT);
+static as::RegisterGlobalProperty s_UNITTOKEN_CLEARTOKEN("btl::unit", "as_s32 UNITTOKEN_CLEARTOKEN", &wld::btl::unit::UNITTOKEN_CLEARTOKEN);
+static as::RegisterGlobalProperty s_UNITATTR_NULL("btl::unit", "as_s32 UNITATTR_NULL", &wld::btl::unit::UNITATTR_NULL);
+static as::RegisterGlobalProperty s_UNITATTR_MapObj("btl::unit", "as_s32 UNITATTR_MapObj", &wld::btl::unit::UNITATTR_MapObj);
+static as::RegisterGlobalProperty s_UNITATTR_Ceil("btl::unit", "as_s32 UNITATTR_Ceil", &wld::btl::unit::UNITATTR_Ceil);
+static as::RegisterGlobalProperty s_UNITATTR_Fly("btl::unit", "as_s32 UNITATTR_Fly", &wld::btl::unit::UNITATTR_Fly);
+static as::RegisterGlobalProperty s_UNITATTR_Trans("btl::unit", "as_s32 UNITATTR_Trans", &wld::btl::unit::UNITATTR_Trans);
+static as::RegisterGlobalProperty s_UNITATTR_Hide("btl::unit", "as_s32 UNITATTR_Hide", &wld::btl::unit::UNITATTR_Hide);
+static as::RegisterGlobalProperty s_UNITATTR_KouraGuard("btl::unit", "as_s32 UNITATTR_KouraGuard", &wld::btl::unit::UNITATTR_KouraGuard);
+static as::RegisterGlobalProperty s_UNITATTR_KouraGuardEnable("btl::unit", "as_s32 UNITATTR_KouraGuardEnable", &wld::btl::unit::UNITATTR_KouraGuardEnable);
+static as::RegisterGlobalProperty s_UNITATTR_LimitSwitch("btl::unit", "as_s32 UNITATTR_LimitSwitch", &wld::btl::unit::UNITATTR_LimitSwitch);
+static as::RegisterGlobalProperty s_UNITATTR_Dodge_Jump("btl::unit", "as_s32 UNITATTR_Dodge_Jump", &wld::btl::unit::UNITATTR_Dodge_Jump);
+static as::RegisterGlobalProperty s_UNITATTR_Dodge_Hammer("btl::unit", "as_s32 UNITATTR_Dodge_Hammer", &wld::btl::unit::UNITATTR_Dodge_Hammer);
+static as::RegisterGlobalProperty s_UNITATTR_Dodge_All("btl::unit", "as_s32 UNITATTR_Dodge_All", &wld::btl::unit::UNITATTR_Dodge_All);
+static as::RegisterGlobalProperty s_UNITATTR_NoStatusEffect("btl::unit", "as_s32 UNITATTR_NoStatusEffect", &wld::btl::unit::UNITATTR_NoStatusEffect);
+static as::RegisterGlobalProperty s_UNITATTR_DontBlow("btl::unit", "as_s32 UNITATTR_DontBlow", &wld::btl::unit::UNITATTR_DontBlow);
+static as::RegisterGlobalProperty s_UNITATTR_Undead("btl::unit", "as_s32 UNITATTR_Undead", &wld::btl::unit::UNITATTR_Undead);
+static as::RegisterGlobalProperty s_UNITATTR_Corpse("btl::unit", "as_s32 UNITATTR_Corpse", &wld::btl::unit::UNITATTR_Corpse);
+static as::RegisterGlobalProperty s_UNITATTR_Leader("btl::unit", "as_s32 UNITATTR_Leader", &wld::btl::unit::UNITATTR_Leader);
+static as::RegisterGlobalProperty s_UNITATTR_RealTime("btl::unit", "as_s32 UNITATTR_RealTime", &wld::btl::unit::UNITATTR_RealTime);
+static as::RegisterGlobalProperty s_UNITATTR_HpFpTransDisable("btl::unit", "as_s32 UNITATTR_HpFpTransDisable", &wld::btl::unit::UNITATTR_HpFpTransDisable);
+static as::RegisterGlobalProperty s_UNITATTR_NoSpin("btl::unit", "as_s32 UNITATTR_NoSpin", &wld::btl::unit::UNITATTR_NoSpin);
+static as::RegisterGlobalProperty s_UNITATTR_NoDispDamage("btl::unit", "as_s32 UNITATTR_NoDispDamage", &wld::btl::unit::UNITATTR_NoDispDamage);
+static as::RegisterGlobalProperty s_UNITATTR_DispOff("btl::unit", "as_s32 UNITATTR_DispOff", &wld::btl::unit::UNITATTR_DispOff);
+static as::RegisterGlobalProperty s_UNITATTR_HPGaugeOff("btl::unit", "as_s32 UNITATTR_HPGaugeOff", &wld::btl::unit::UNITATTR_HPGaugeOff);
+static as::RegisterGlobalProperty s_UNITATTR_LookCamera("btl::unit", "as_s32 UNITATTR_LookCamera", &wld::btl::unit::UNITATTR_LookCamera);
+static as::RegisterGlobalProperty s_UNITATTR_Noncombatant("btl::unit", "as_s32 UNITATTR_Noncombatant", &wld::btl::unit::UNITATTR_Noncombatant);
+static as::RegisterGlobalProperty s_UNITATTR_NoShadow("btl::unit", "as_s32 UNITATTR_NoShadow", &wld::btl::unit::UNITATTR_NoShadow);
+static as::RegisterGlobalProperty s_UNITATTR_HPInfinity("btl::unit", "as_s32 UNITATTR_HPInfinity", &wld::btl::unit::UNITATTR_HPInfinity);
+static as::RegisterGlobalProperty s_PARTSATTR_Body("btl::unit", "as_s32 PARTSATTR_Body", &wld::btl::unit::PARTSATTR_Body);
+static as::RegisterGlobalProperty s_PARTSATTR_SecondBody("btl::unit", "as_s32 PARTSATTR_SecondBody", &wld::btl::unit::PARTSATTR_SecondBody);
+static as::RegisterGlobalProperty s_PARTSATTR_BombDamageBody("btl::unit", "as_s32 PARTSATTR_BombDamageBody", &wld::btl::unit::PARTSATTR_BombDamageBody);
+static as::RegisterGlobalProperty s_PARTSATTR_GuardBody("btl::unit", "as_s32 PARTSATTR_GuardBody", &wld::btl::unit::PARTSATTR_GuardBody);
+static as::RegisterGlobalProperty s_PARTSATTR_AntiBombDamageBody("btl::unit", "as_s32 PARTSATTR_AntiBombDamageBody", &wld::btl::unit::PARTSATTR_AntiBombDamageBody);
+static as::RegisterGlobalProperty s_PARTSATTR_Hole("btl::unit", "as_s32 PARTSATTR_Hole", &wld::btl::unit::PARTSATTR_Hole);
+static as::RegisterGlobalProperty s_PARTSATTR_DfReviseUnitwork1("btl::unit", "as_s32 PARTSATTR_DfReviseUnitwork1", &wld::btl::unit::PARTSATTR_DfReviseUnitwork1);
+static as::RegisterGlobalProperty s_PARTSATTR_Fire("btl::unit", "as_s32 PARTSATTR_Fire", &wld::btl::unit::PARTSATTR_Fire);
+static as::RegisterGlobalProperty s_PARTSATTR_Ice("btl::unit", "as_s32 PARTSATTR_Ice", &wld::btl::unit::PARTSATTR_Ice);
+static as::RegisterGlobalProperty s_PARTSATTR_Thunder("btl::unit", "as_s32 PARTSATTR_Thunder", &wld::btl::unit::PARTSATTR_Thunder);
+static as::RegisterGlobalProperty s_PARTSATTR_Feather("btl::unit", "as_s32 PARTSATTR_Feather", &wld::btl::unit::PARTSATTR_Feather);
+static as::RegisterGlobalProperty s_PARTSATTR_Turn("btl::unit", "as_s32 PARTSATTR_Turn", &wld::btl::unit::PARTSATTR_Turn);
+static as::RegisterGlobalProperty s_PARTSATTR_Rock("btl::unit", "as_s32 PARTSATTR_Rock", &wld::btl::unit::PARTSATTR_Rock);
+static as::RegisterGlobalProperty s_PARTSATTR_MirageBody("btl::unit", "as_s32 PARTSATTR_MirageBody", &wld::btl::unit::PARTSATTR_MirageBody);
+static as::RegisterGlobalProperty s_PARTSATTR_DisablePaperAnim("btl::unit", "as_s32 PARTSATTR_DisablePaperAnim", &wld::btl::unit::PARTSATTR_DisablePaperAnim);
+static as::RegisterGlobalProperty s_PARTSATTR_NoSelect("btl::unit", "as_s32 PARTSATTR_NoSelect", &wld::btl::unit::PARTSATTR_NoSelect);
+static as::RegisterGlobalProperty s_PARTSATTR_MapObjScopeOff("btl::unit", "as_s32 PARTSATTR_MapObjScopeOff", &wld::btl::unit::PARTSATTR_MapObjScopeOff);
+static as::RegisterGlobalProperty s_PARTSATTR_BodyScopeOff("btl::unit", "as_s32 PARTSATTR_BodyScopeOff", &wld::btl::unit::PARTSATTR_BodyScopeOff);
+static as::RegisterGlobalProperty s_PARTSATTR_ResearchScopeOff("btl::unit", "as_s32 PARTSATTR_ResearchScopeOff", &wld::btl::unit::PARTSATTR_ResearchScopeOff);
+static as::RegisterGlobalProperty s_PARTSATTR_BootsScopeOff("btl::unit", "as_s32 PARTSATTR_BootsScopeOff", &wld::btl::unit::PARTSATTR_BootsScopeOff);
+static as::RegisterGlobalProperty s_PARTSATTR_HammerScopeOff("btl::unit", "as_s32 PARTSATTR_HammerScopeOff", &wld::btl::unit::PARTSATTR_HammerScopeOff);
+static as::RegisterGlobalProperty s_PARTSATTR_HighPosition("btl::unit", "as_s32 PARTSATTR_HighPosition", &wld::btl::unit::PARTSATTR_HighPosition);
+static as::RegisterGlobalProperty s_PARTSATTR_HPInfinity("btl::unit", "as_s32 PARTSATTR_HPInfinity", &wld::btl::unit::PARTSATTR_HPInfinity);
+static as::RegisterGlobalProperty s_PARTSATTR_DispOff("btl::unit", "as_s32 PARTSATTR_DispOff", &wld::btl::unit::PARTSATTR_DispOff);
+static as::RegisterGlobalProperty s_PARTSATTR_ShadowOff("btl::unit", "as_s32 PARTSATTR_ShadowOff", &wld::btl::unit::PARTSATTR_ShadowOff);
+static as::RegisterGlobalProperty s_PARTSATTR_BlurOn("btl::unit", "as_s32 PARTSATTR_BlurOn", &wld::btl::unit::PARTSATTR_BlurOn);
+static as::RegisterGlobalProperty s_PARTSATTR_ScaleIndependence("btl::unit", "as_s32 PARTSATTR_ScaleIndependence", &wld::btl::unit::PARTSATTR_ScaleIndependence);
+static as::RegisterGlobalProperty s_PARTSATTR_Independence("btl::unit", "as_s32 PARTSATTR_Independence", &wld::btl::unit::PARTSATTR_Independence);
+static as::RegisterGlobalProperty s_PARTSATTR_Invincible("btl::unit", "as_s32 PARTSATTR_Invincible", &wld::btl::unit::PARTSATTR_Invincible);
+static as::RegisterGlobalProperty s_PARTSATTR_Immunity("btl::unit", "as_s32 PARTSATTR_Immunity", &wld::btl::unit::PARTSATTR_Immunity);
+static as::RegisterGlobalProperty s_PARTSATTR_Allergy("btl::unit", "as_s32 PARTSATTR_Allergy", &wld::btl::unit::PARTSATTR_Allergy);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_NULL("btl::unit", "as_s32 PARTSATTRCOUNTER_NULL", &wld::btl::unit::PARTSATTRCOUNTER_NULL);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_ThornHead("btl::unit", "as_s32 PARTSATTRCOUNTER_ThornHead", &wld::btl::unit::PARTSATTRCOUNTER_ThornHead);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_ThornFront("btl::unit", "as_s32 PARTSATTRCOUNTER_ThornFront", &wld::btl::unit::PARTSATTRCOUNTER_ThornFront);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_ThornSide("btl::unit", "as_s32 PARTSATTRCOUNTER_ThornSide", &wld::btl::unit::PARTSATTRCOUNTER_ThornSide);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Fire("btl::unit", "as_s32 PARTSATTRCOUNTER_Fire", &wld::btl::unit::PARTSATTRCOUNTER_Fire);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Spread_Fire("btl::unit", "as_s32 PARTSATTRCOUNTER_Spread_Fire", &wld::btl::unit::PARTSATTRCOUNTER_Spread_Fire);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Ice("btl::unit", "as_s32 PARTSATTRCOUNTER_Ice", &wld::btl::unit::PARTSATTRCOUNTER_Ice);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Spread_Ice("btl::unit", "as_s32 PARTSATTRCOUNTER_Spread_Ice", &wld::btl::unit::PARTSATTRCOUNTER_Spread_Ice);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Poison("btl::unit", "as_s32 PARTSATTRCOUNTER_Poison", &wld::btl::unit::PARTSATTRCOUNTER_Poison);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Spread_Poison("btl::unit", "as_s32 PARTSATTRCOUNTER_Spread_Poison", &wld::btl::unit::PARTSATTRCOUNTER_Spread_Poison);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Thunder("btl::unit", "as_s32 PARTSATTRCOUNTER_Thunder", &wld::btl::unit::PARTSATTRCOUNTER_Thunder);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Spread_Thunder("btl::unit", "as_s32 PARTSATTRCOUNTER_Spread_Thunder", &wld::btl::unit::PARTSATTRCOUNTER_Spread_Thunder);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Mine("btl::unit", "as_s32 PARTSATTRCOUNTER_Mine", &wld::btl::unit::PARTSATTRCOUNTER_Mine);
+static as::RegisterGlobalProperty s_PARTSATTRCOUNTER_Bomb("btl::unit", "as_s32 PARTSATTRCOUNTER_Bomb", &wld::btl::unit::PARTSATTRCOUNTER_Bomb);
+static as::RegisterGlobalProperty s_BTL_BELONG_PLAYER("btl::unit", "const as_s32 BTL_BELONG_PLAYER", &wld::btl::unit::BTL_BELONG_PLAYER);
+static as::RegisterGlobalProperty s_BTL_BELONG_MONSTER("btl::unit", "const as_s32 BTL_BELONG_MONSTER", &wld::btl::unit::BTL_BELONG_MONSTER);
+static as::RegisterGlobalProperty s_BTL_BELONG_NEUTRAL("btl::unit", "const as_s32 BTL_BELONG_NEUTRAL", &wld::btl::unit::BTL_BELONG_NEUTRAL);
+static as::RegisterGlobalProperty s_SWALLOWATTR_NONE("btl::unit", "as_s32 SWALLOWATTR_NONE", &wld::btl::unit::SWALLOWATTR_NONE);
+static as::RegisterGlobalProperty s_SWALLOWATTR_INVOLVED("btl::unit", "as_s32 SWALLOWATTR_INVOLVED", &wld::btl::unit::SWALLOWATTR_INVOLVED);
+static as::RegisterGlobalProperty s_SWALLOWATTR_EXPLOSION("btl::unit", "as_s32 SWALLOWATTR_EXPLOSION", &wld::btl::unit::SWALLOWATTR_EXPLOSION);
+static as::RegisterGlobalProperty s_SWALLOWATTR_FUEL("btl::unit", "as_s32 SWALLOWATTR_FUEL", &wld::btl::unit::SWALLOWATTR_FUEL);
+static as::RegisterGlobalProperty s_SWALLOWATTR_SAMBO_BODY("btl::unit", "as_s32 SWALLOWATTR_SAMBO_BODY", &wld::btl::unit::SWALLOWATTR_SAMBO_BODY);
+static as::RegisterGlobalProperty s_STATUSFLAG_TURN("btl::unit", "as_s32 STATUSFLAG_TURN", &wld::btl::unit::STATUSFLAG_TURN);
+static as::RegisterGlobalProperty s_STATUSFLAG_PINCH("btl::unit", "as_s32 STATUSFLAG_PINCH", &wld::btl::unit::STATUSFLAG_PINCH);
+static as::RegisterGlobalProperty s_STATUSFLAG_DANGER("btl::unit", "as_s32 STATUSFLAG_DANGER", &wld::btl::unit::STATUSFLAG_DANGER);
+static as::RegisterGlobalProperty s_STATUSFLAG_DEFEND("btl::unit", "as_s32 STATUSFLAG_DEFEND", &wld::btl::unit::STATUSFLAG_DEFEND);
+static as::RegisterGlobalProperty s_STATUSFLAG_HUSTLE("btl::unit", "as_s32 STATUSFLAG_HUSTLE", &wld::btl::unit::STATUSFLAG_HUSTLE);
+static as::RegisterGlobalProperty s_HPGAUGEFLAG_LAST_ATTACK("btl::unit", "as_s32 HPGAUGEFLAG_LAST_ATTACK", &wld::btl::unit::HPGAUGEFLAG_LAST_ATTACK);
+static as::RegisterGlobalProperty s_MARIO_DEF_POS_X("btl::unit", "as_f32 MARIO_DEF_POS_X", &wld::btl::unit::MARIO_DEF_POS_X);
+static as::RegisterGlobalProperty s_MARIO_DEF_POS_Y("btl::unit", "as_f32 MARIO_DEF_POS_Y", &wld::btl::unit::MARIO_DEF_POS_Y);
+static as::RegisterGlobalProperty s_MARIO_DEF_POS_Z("btl::unit", "as_f32 MARIO_DEF_POS_Z", &wld::btl::unit::MARIO_DEF_POS_Z);
+static as::RegisterGlobalProperty s_PARTY_DEF_POS_X("btl::unit", "as_f32 PARTY_DEF_POS_X", &wld::btl::unit::PARTY_DEF_POS_X);
+static as::RegisterGlobalProperty s_PARTY_DEF_POS_Y("btl::unit", "as_f32 PARTY_DEF_POS_Y", &wld::btl::unit::PARTY_DEF_POS_Y);
+static as::RegisterGlobalProperty s_PARTY_DEF_POS_Z("btl::unit", "as_f32 PARTY_DEF_POS_Z", &wld::btl::unit::PARTY_DEF_POS_Z);
+static as::RegisterGlobalProperty s_PARTS_BLUR_MAX("btl::unit", "as_s32 PARTS_BLUR_MAX", &wld::btl::unit::PARTS_BLUR_MAX);
+static as::RegisterGlobalFunction s_SetSaveUnitAction("btl::unit", asFUNCTION(SetSaveUnitAction), "void SetSaveUnitAction(as_s32 id)");
+static as::RegisterGlobalFunction s_DebugAddAttackKind("btl::unit", asFUNCTION(DebugAddAttackKind), "void DebugAddAttackKind(as_s32 id, const string& kind)");
+static as::RegisterGlobalFunction s_DebugGetSelectAttackKind("btl::unit", asFUNCTION(DebugGetSelectAttackKind), "string DebugGetSelectAttackKind(as_s32 id)");
+static as::RegisterGlobalFunction s_StatusChangeInfoResetAnnouce("btl::unit", asFUNCTION(StatusChangeInfoResetAnnouce), "void StatusChangeInfoResetAnnouce(as_s32 id, int status)");
+static as::RegisterGlobalFunction s_SetSoundSignalAddName("btl::unit", asFUNCTION(SetSoundSignalAddName), "void SetSoundSignalAddName(as_s32 id, const string& name)");
+static as::RegisterGlobalFunction s_GetRenzokuJumpCountMax("btl::unit", asFUNCTION(GetRenzokuJumpCountMax), "int GetRenzokuJumpCountMax(as_s32 id, int now_count)");
+static as::RegisterGlobalFunction s__add_star_point_disp_offset("btl::unit", asFUNCTION(_add_star_point_disp_offset), "void _add_star_point_disp_offset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_Show("btl::unit", asFUNCTION(Show), "void Show(as_s32 id)");
+static as::RegisterGlobalFunction s_Hide("btl::unit", asFUNCTION(Hide), "void Hide(as_s32 id)");
+static as::RegisterGlobalFunction s_GetUnitId("btl::unit", asFUNCTION(GetUnitId), "as_s32 GetUnitId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetUnitKind("btl::unit", asFUNCTION(GetUnitKind), "string GetUnitKind(as_s32 id)");
+static as::RegisterGlobalFunction s_GetUnitKindBase("btl::unit", asFUNCTION(GetUnitKindBase), "string GetUnitKindBase(as_s32 id)");
+static as::RegisterGlobalFunction s_SetUnitKindMonosiri("btl::unit", asFUNCTION(SetUnitKindMonosiri), "void SetUnitKindMonosiri(as_s32 id, const string& kind)");
+static as::RegisterGlobalFunction s_GetUnitKindId("btl::unit", asFUNCTION(GetUnitKindId), "as_s32 GetUnitKindId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPartnerId("btl::unit", asFUNCTION(GetPartnerId), "as_s32 GetPartnerId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetMarioId("btl::unit", asFUNCTION(GetMarioId), "as_s32 GetMarioId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPartyId("btl::unit", asFUNCTION(GetPartyId), "as_s32 GetPartyId(as_s32 id)");
+static as::RegisterGlobalFunction s_SetRank("btl::unit", asFUNCTION(SetRank), "void SetRank(as_s32 id, as_s32 rank)");
+static as::RegisterGlobalFunction s_GetRank("btl::unit", asFUNCTION(GetRank), "as_s32 GetRank(as_s32 id)");
+static as::RegisterGlobalFunction s_SetGuard("btl::unit", asFUNCTION(SetGuard), "void SetGuard(as_s32 id, as_s32 target)");
+static as::RegisterGlobalFunction s_GetProtectId("btl::unit", asFUNCTION(GetProtectId), "as_s32 GetProtectId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetGuardKouraId("btl::unit", asFUNCTION(GetGuardKouraId), "as_s32 GetGuardKouraId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetBodyId("btl::unit", asFUNCTION(GetBodyId), "as_s32 GetBodyId(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckUnitFlag("btl::unit", asFUNCTION(CheckUnitFlag), "bool CheckUnitFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnUnitFlag("btl::unit", asFUNCTION(OnUnitFlag), "void OnUnitFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OffUnitFlag("btl::unit", asFUNCTION(OffUnitFlag), "void OffUnitFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_AfterReactionEntry("btl::unit", asFUNCTION(AfterReactionEntry), "void AfterReactionEntry(as_s32 id, as_s32 dataindex)");
+static as::RegisterGlobalFunction s_CheckToken("btl::unit", asFUNCTION(CheckToken), "bool CheckToken(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnToken("btl::unit", asFUNCTION(OnToken), "void OnToken(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OffToken("btl::unit", asFUNCTION(OffToken), "void OffToken(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_CheckAttribute("btl::unit", asFUNCTION(CheckAttribute), "bool CheckAttribute(as_s32 id, as_s32 attr)");
+static as::RegisterGlobalFunction s_OnAttribute("btl::unit", asFUNCTION(OnAttribute), "void OnAttribute(as_s32 id, as_s32 attr)");
+static as::RegisterGlobalFunction s_OffAttribute("btl::unit", asFUNCTION(OffAttribute), "void OffAttribute(as_s32 id, as_s32 attr)");
+static as::RegisterGlobalFunction s_ChangeDataTable("btl::unit", asFUNCTION(ChangeDataTable), "void ChangeDataTable(as_s32 id, const string& table)");
+static as::RegisterGlobalFunction s_ChangeRegist("btl::unit", asFUNCTION(ChangeRegist), "void ChangeRegist(as_s32 id, const string& regist)");
+static as::RegisterGlobalFunction s_ReplaceParts("btl::unit", asFUNCTION(ReplaceParts), "void ReplaceParts(as_s32 id, as_s32 old_parts, const string& new_data, as_s32 new_parts)");
+static as::RegisterGlobalFunction s_ChangeKind("btl::unit", asFUNCTION(ChangeKind), "void ChangeKind(as_s32 id, const string& kind)");
+static as::RegisterGlobalFunction s_ChangeKindId("btl::unit", asFUNCTION(ChangeKindId), "void ChangeKindId(as_s32 id, as_s32 kind)");
+static as::RegisterGlobalFunction s_GetHP("btl::unit", asFUNCTION(GetHP), "as_s32 GetHP(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFP("btl::unit", asFUNCTION(GetFP), "as_s32 GetFP(as_s32 id)");
+static as::RegisterGlobalFunction s_GetMaxHP("btl::unit", asFUNCTION(GetMaxHP), "as_s32 GetMaxHP(as_s32 id)");
+static as::RegisterGlobalFunction s_GetMaxFP("btl::unit", asFUNCTION(GetMaxFP), "as_s32 GetMaxFP(as_s32 id)");
+static as::RegisterGlobalFunction s_SetHP("btl::unit", asFUNCTION(SetHP), "void SetHP(as_s32 id, as_s32 hp)");
+static as::RegisterGlobalFunction s_SetFP("btl::unit", asFUNCTION(SetFP), "void SetFP(as_s32 id, as_s32 fp)");
+static as::RegisterGlobalFunction s_SetMaxHP("btl::unit", asFUNCTION(SetMaxHP), "void SetMaxHP(as_s32 id, as_s32 hp)");
+static as::RegisterGlobalFunction s_SetMaxFP("btl::unit", asFUNCTION(SetMaxFP), "void SetMaxFP(as_s32 id, as_s32 fp)");
+static as::RegisterGlobalFunction s_GetDamagePartsId("btl::unit", asFUNCTION(GetDamagePartsId), "as_s32 GetDamagePartsId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetHpDamage("btl::unit", asFUNCTION(GetHpDamage), "as_s32 GetHpDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetTotalHpDamage("btl::unit", asFUNCTION(GetTotalHpDamage), "as_s32 GetTotalHpDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFpDamage("btl::unit", asFUNCTION(GetFpDamage), "as_s32 GetFpDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetTotalFpDamage("btl::unit", asFUNCTION(GetTotalFpDamage), "as_s32 GetTotalFpDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFpRealDamage("btl::unit", asFUNCTION(GetFpRealDamage), "as_s32 GetFpRealDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetTotalFpRealDamage("btl::unit", asFUNCTION(GetTotalFpRealDamage), "as_s32 GetTotalFpRealDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_RecoverHP("btl::unit", asFUNCTION(RecoverHP), "void RecoverHP(as_s32 id, as_s32 hp)");
+static as::RegisterGlobalFunction s_RecoverFP("btl::unit", asFUNCTION(RecoverFP), "void RecoverFP(as_s32 id, as_s32 fp)");
+static as::RegisterGlobalFunction s__get_heart_suitoru_point("btl::unit", asFUNCTION(_get_heart_suitoru_point), "as_s32 _get_heart_suitoru_point(as_s32 id)");
+static as::RegisterGlobalFunction s__get_flower_suitoru_point("btl::unit", asFUNCTION(_get_flower_suitoru_point), "as_s32 _get_flower_suitoru_point(as_s32 id)");
+static as::RegisterGlobalFunction s_GetCoin("btl::unit", asFUNCTION(GetCoin), "as_s32 GetCoin(as_s32 id)");
+static as::RegisterGlobalFunction s_GetExp("btl::unit", asFUNCTION(GetExp), "as_s32 GetExp(as_s32 id)");
+static as::RegisterGlobalFunction s_GetBackItem("btl::unit", asFUNCTION(GetBackItem), "string GetBackItem(as_s32 id)");
+static as::RegisterGlobalFunction s_GetACPossibility("btl::unit", asFUNCTION(GetACPossibility), "bool GetACPossibility(as_s32 id)");
+static as::RegisterGlobalFunction s_GetWidth("btl::unit", asFUNCTION(GetWidth), "as_f32 GetWidth(as_s32 id)");
+static as::RegisterGlobalFunction s_GetHeight("btl::unit", asFUNCTION(GetHeight), "as_f32 GetHeight(as_s32 id)");
+static as::RegisterGlobalFunction s_SetWidth("btl::unit", asFUNCTION(SetWidth), "void SetWidth(as_s32 id, as_f32 width)");
+static as::RegisterGlobalFunction s_SetHeight("btl::unit", asFUNCTION(SetHeight), "void SetHeight(as_s32 id, as_f32 height)");
+static as::RegisterGlobalFunction s_CopyStatus("btl::unit", asFUNCTION(CopyStatus), "void CopyStatus(as_s32 srcId, as_s32 dstId)");
+static as::RegisterGlobalFunction s_CopyDekaMiniStatus("btl::unit", asFUNCTION(CopyDekaMiniStatus), "void CopyDekaMiniStatus(as_s32 srcId, as_s32 dstId)");
+static as::RegisterGlobalFunction s_GetStatusMg("btl::unit", asFUNCTION(GetStatusMg), "as_f32 GetStatusMg(as_s32 id)");
+static as::RegisterGlobalFunction s_SetHPGaugeOffset("btl::unit", asFUNCTION(SetHPGaugeOffset), "void SetHPGaugeOffset(as_s32 id, as_f32 x, as_f32 y)");
+static as::RegisterGlobalFunction s_GetHPGaugeOffset("btl::unit", asFUNCTION(GetHPGaugeOffset), "void GetHPGaugeOffset(as_s32 id, as_f32& x, as_f32& y)");
+static as::RegisterGlobalFunction s_GetUnitWork("btl::unit", asFUNCTION(GetUnitWork), "as::Variable GetUnitWork(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_GetUnitWorkInt("btl::unit", asFUNCTION(GetUnitWorkInt), "as_s32 GetUnitWorkInt(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWork("btl::unit", asFUNCTION(SetUnitWork), "void SetUnitWork(as_s32 id, as_s32 no, as_s32 val)");
+static as::RegisterGlobalFunction s_AddUnitWork("btl::unit", asFUNCTION(AddUnitWork), "void AddUnitWork(as_s32 id, as_s32 no, as_s32 val)");
+static as::RegisterGlobalFunction s_GetUnitWorkFloat("btl::unit", asFUNCTION(GetUnitWorkFloat), "as_f32 GetUnitWorkFloat(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkFloat("btl::unit", asFUNCTION(SetUnitWorkFloat), "void SetUnitWorkFloat(as_s32 id, as_s32 no, as_f32 val)");
+static as::RegisterGlobalFunction s_AddUnitWorkFloat("btl::unit", asFUNCTION(AddUnitWorkFloat), "void AddUnitWorkFloat(as_s32 id, as_s32 no, as_f32 val)");
+static as::RegisterGlobalFunction s_GetUnitWorkString("btl::unit", asFUNCTION(GetUnitWorkString), "string GetUnitWorkString(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkString("btl::unit", asFUNCTION(SetUnitWorkString), "void SetUnitWorkString(as_s32 id, as_s32 no, const string& val)");
+static as::RegisterGlobalFunction s_GetUnitWorkVoiceHandle("btl::unit", asFUNCTION(GetUnitWorkVoiceHandle), "snd::VoiceHandle GetUnitWorkVoiceHandle(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkVoiceHandle("btl::unit", asFUNCTION(SetUnitWorkVoiceHandle), "void SetUnitWorkVoiceHandle(as_s32 id, as_s32 no, const snd::VoiceHandle& vh)");
+static as::RegisterGlobalFunction s_GetUnitWorkItemHandle("btl::unit", asFUNCTION(GetUnitWorkItemHandle), "ItemHandle GetUnitWorkItemHandle(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkItemHandle("btl::unit", asFUNCTION(SetUnitWorkItemHandle), "void SetUnitWorkItemHandle(as_s32 id, as_s32 no, const ItemHandle& ih)");
+static as::RegisterGlobalFunction s_GetUnitWorkEffectHandle("btl::unit", asFUNCTION(GetUnitWorkEffectHandle), "EffectHandle GetUnitWorkEffectHandle(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkEffectHandle("btl::unit", asFUNCTION(SetUnitWorkEffectHandle), "void SetUnitWorkEffectHandle(as_s32 id, as_s32 no, const EffectHandle& eh)");
+static as::RegisterGlobalFunction s_GetUnitWorkEftHandle("btl::unit", asFUNCTION(GetUnitWorkEftHandle), "eft::Handle GetUnitWorkEftHandle(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkEftHandle("btl::unit", asFUNCTION(SetUnitWorkEftHandle), "void SetUnitWorkEftHandle(as_s32 id, as_s32 no, const eft::Handle& eh)");
+static as::RegisterGlobalFunction s_GetUnitWorkVec3("btl::unit", asFUNCTION(GetUnitWorkVec3), "math::Vec3 GetUnitWorkVec3(as_s32 id, as_s32 no)");
+static as::RegisterGlobalFunction s_SetUnitWorkVec3("btl::unit", asFUNCTION(SetUnitWorkVec3), "void SetUnitWorkVec3(as_s32 id, as_s32 no, const math::Vec3& val)");
+static as::RegisterGlobalFunction s_GetOverTurnCount("btl::unit", asFUNCTION(GetOverTurnCount), "as_s32 GetOverTurnCount(as_s32 id)");
+static as::RegisterGlobalFunction s_SetOverTurnCount("btl::unit", asFUNCTION(SetOverTurnCount), "void SetOverTurnCount(as_s32 id, as_s32 turn)");
+static as::RegisterGlobalFunction s_AddOverTurnCount("btl::unit", asFUNCTION(AddOverTurnCount), "void AddOverTurnCount(as_s32 id, as_s32 turn)");
+static as::RegisterGlobalFunction s_SetEventDamage("btl::unit", asFUNCTION(SetEventDamage), "void SetEventDamage(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventWait("btl::unit", asFUNCTION(SetEventWait), "void SetEventWait(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventEntry("btl::unit", asFUNCTION(SetEventEntry), "void SetEventEntry(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventPhase("btl::unit", asFUNCTION(SetEventPhase), "void SetEventPhase(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventUnisonPhase("btl::unit", asFUNCTION(SetEventUnisonPhase), "void SetEventUnisonPhase(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventAttack("btl::unit", asFUNCTION(SetEventAttack), "void SetEventAttack(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventConfusion("btl::unit", asFUNCTION(SetEventConfusion), "void SetEventConfusion(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventCeilFall("btl::unit", asFUNCTION(SetEventCeilFall), "void SetEventCeilFall(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_SetEventActEnd("btl::unit", asFUNCTION(SetEventActEnd), "void SetEventActEnd(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_StartWaitEvent("btl::unit", asFUNCTION(StartWaitEvent), "void StartWaitEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_StopWaitEvent("btl::unit", asFUNCTION(StopWaitEvent), "void StopWaitEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckWaitEvent("btl::unit", asFUNCTION(CheckWaitEvent), "bool CheckWaitEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_StartWaitSubEvent("btl::unit", asFUNCTION(StartWaitSubEvent), "void StartWaitSubEvent(as_s32 id, const string& func)");
+static as::RegisterGlobalFunction s_StopWaitSubEvent("btl::unit", asFUNCTION(StopWaitSubEvent), "void StopWaitSubEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckWaitSubEvent("btl::unit", asFUNCTION(CheckWaitSubEvent), "bool CheckWaitSubEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_WaitWaitSubEvent("btl::unit", asFUNCTION(WaitWaitSubEvent), "void WaitWaitSubEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_WaitEntryEvent("btl::unit", asFUNCTION(WaitEntryEvent), "void WaitEntryEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckEntryEvent("btl::unit", asFUNCTION(CheckEntryEvent), "bool CheckEntryEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_WaitAttackEnd("btl::unit", asFUNCTION(WaitAttackEnd), "void WaitAttackEnd(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckDamageEvent("btl::unit", asFUNCTION(CheckDamageEvent), "bool CheckDamageEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_WaitDamageEnd("btl::unit", asFUNCTION(WaitDamageEnd), "void WaitDamageEnd(as_s32 id)");
+static as::RegisterGlobalFunction s_WaitAttackDamageEvent("btl::unit", asFUNCTION(WaitAttackDamageEvent), "void WaitAttackDamageEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckAttackEvent("btl::unit", asFUNCTION(CheckAttackEvent), "bool CheckAttackEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckGuardMotionEnable("btl::unit", asFUNCTION(CheckGuardMotionEnable), "bool CheckGuardMotionEnable(as_s32 id)");
+static as::RegisterGlobalFunction s_HpGaugeFlagOn("btl::unit", asFUNCTION(HpGaugeFlagOn), "void HpGaugeFlagOn(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_HpGaugeFlagOff("btl::unit", asFUNCTION(HpGaugeFlagOff), "void HpGaugeFlagOff(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_SetWorldPosition("btl::unit", asFUNCTION(SetWorldPosition), "void SetWorldPosition(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetWorldPosition("btl::unit", asFUNCTION(GetWorldPosition), "void GetWorldPosition(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetPosition("btl::unit", asFUNCTION(GetPosition), "void GetPosition(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetPositionFloat("btl::unit", asFUNCTION(GetPositionFloat), "void GetPositionFloat(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetPosition("btl::unit", asFUNCTION(SetPosition), "void SetPosition(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AddPosition("btl::unit", asFUNCTION(AddPosition), "void AddPosition(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetPosOffsetFromPartsData("btl::unit", asFUNCTION(SetPosOffsetFromPartsData), "void SetPosOffsetFromPartsData(as_s32 id, as_s32 parts, const string& name)");
+static as::RegisterGlobalFunction s_GetHomePosition("btl::unit", asFUNCTION(GetHomePosition), "void GetHomePosition(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetHomePosition("btl::unit", asFUNCTION(SetHomePosition), "void SetHomePosition(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AddHomePosition("btl::unit", asFUNCTION(AddHomePosition), "void AddHomePosition(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetHitHomePosition("btl::unit", asFUNCTION(GetHitHomePosition), "void GetHitHomePosition(as_s32 id, as_s32 parts, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetHitPosition("btl::unit", asFUNCTION(GetHitPosition), "void GetHitPosition(as_s32 id, as_s32 parts, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetHitOffset("btl::unit", asFUNCTION(SetHitOffset), "void SetHitOffset(as_s32 id, as_s32 parts, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetHitCursorOffset("btl::unit", asFUNCTION(SetHitCursorOffset), "void SetHitCursorOffset(as_s32 id, as_s32 parts, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetHitOffsetFromPartsData("btl::unit", asFUNCTIONPR(SetHitOffsetFromPartsData, (s32, s32, const as::string&), void), "void SetHitOffsetFromPartsData(as_s32 id, as_s32 parts, const string& name)");
+static as::RegisterGlobalFunction s_SetHitOffsetFromPartsData2("btl::unit", asFUNCTIONPR(SetHitOffsetFromPartsData, (s32, s32, const as::string&, s32), void), "void SetHitOffsetFromPartsData(as_s32 id, as_s32 parts, const string& name, as_s32 no)");
+static as::RegisterGlobalFunction s_SetHitSortOffset("btl::unit", asFUNCTION(SetHitSortOffset), "void SetHitSortOffset(as_s32 id, as_s32 parts, as_s32 x)");
+static as::RegisterGlobalFunction s_SetStatusEffectOffset("btl::unit", asFUNCTION(SetStatusEffectOffset), "void SetStatusEffectOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetSleepEffectOffset("btl::unit", asFUNCTION(SetSleepEffectOffset), "void SetSleepEffectOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetFreezeEffectOffset("btl::unit", asFUNCTION(SetFreezeEffectOffset), "void SetFreezeEffectOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetFreezeEffectScale("btl::unit", asFUNCTION(SetFreezeEffectScale), "void SetFreezeEffectScale(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetBiribiriEffectOffset("btl::unit", asFUNCTION(SetBiribiriEffectOffset), "void SetBiribiriEffectOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetConfuseBikkuriOffset("btl::unit", asFUNCTION(SetConfuseBikkuriOffset), "void SetConfuseBikkuriOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetConfuseBikkuriOffset("btl::unit", asFUNCTION(GetConfuseBikkuriOffset), "void GetConfuseBikkuriOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetJumpOffset("btl::unit", asFUNCTION(GetJumpOffset), "as_f32 GetJumpOffset(as_s32 id, as_s32 parts)");
+static as::RegisterGlobalFunction s_GetHammerOffset("btl::unit", asFUNCTION(GetHammerOffset), "as_f32 GetHammerOffset(as_s32 id, as_s32 parts)");
+static as::RegisterGlobalFunction s_GetBaseRotate("btl::unit", asFUNCTION(GetBaseRotate), "void GetBaseRotate(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetBaseRotate("btl::unit", asFUNCTION(SetBaseRotate), "void SetBaseRotate(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetRotate("btl::unit", asFUNCTION(GetRotate), "void GetRotate(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetRotate("btl::unit", asFUNCTION(SetRotate), "void SetRotate(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetRotX("btl::unit", asFUNCTION(SetRotX), "void SetRotX(as_s32 id, as_f32 x)");
+static as::RegisterGlobalFunction s_SetRotY("btl::unit", asFUNCTION(SetRotY), "void SetRotY(as_s32 id, as_f32 y)");
+static as::RegisterGlobalFunction s_SetRotZ("btl::unit", asFUNCTION(SetRotZ), "void SetRotZ(as_s32 id, as_f32 z)");
+static as::RegisterGlobalFunction s_AddRotate("btl::unit", asFUNCTION(AddRotate), "void AddRotate(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetRotateOffset("btl::unit", asFUNCTION(GetRotateOffset), "void GetRotateOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetRotateOffset("btl::unit", asFUNCTION(SetRotateOffset), "void SetRotateOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AddRotateOffset("btl::unit", asFUNCTION(AddRotateOffset), "void AddRotateOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetRotateOffsetFromCenterOffset("btl::unit", asFUNCTION(SetRotateOffsetFromCenterOffset), "void SetRotateOffsetFromCenterOffset(as_s32 id)");
+static as::RegisterGlobalFunction s_SetRotateOffsetCenter("btl::unit", asFUNCTION(SetRotateOffsetCenter), "void SetRotateOffsetCenter(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetBaseScale("btl::unit", asFUNCTION(SetBaseScale), "void SetBaseScale(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetScale("btl::unit", asFUNCTION(GetScale), "void GetScale(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetScale("btl::unit", asFUNCTION(SetScale), "void SetScale(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AddScale("btl::unit", asFUNCTION(AddScale), "void AddScale(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_RotDir("btl::unit", asFUNCTION(RotDir), "void RotDir(as_s32 id, as_f32 rot)");
+static as::RegisterGlobalFunction s_SetRotDir("btl::unit", asFUNCTION(SetRotDir), "void SetRotDir(as_s32 id, as_f32 rot)");
+static as::RegisterGlobalFunction s_GetRotDir("btl::unit", asFUNCTION(GetRotDir), "as_f32 GetRotDir(as_s32 id)");
+static as::RegisterGlobalFunction s_ResetRotDir("btl::unit", asFUNCTION(ResetRotDir), "void ResetRotDir(as_s32 id)");
+static as::RegisterGlobalFunction s_SetDispOffset("btl::unit", asFUNCTION(SetDispOffset), "void SetDispOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetPositionItemOffset("btl::unit", asFUNCTION(GetPositionItemOffset), "void GetPositionItemOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetPositionItemOffset("btl::unit", asFUNCTION(SetPositionItemOffset), "void SetPositionItemOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetPositionItemBaseOffset("btl::unit", asFUNCTION(GetPositionItemBaseOffset), "void GetPositionItemBaseOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetPositionItemBaseOffset("btl::unit", asFUNCTION(SetPositionItemBaseOffset), "void SetPositionItemBaseOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetKissHitOffset("btl::unit", asFUNCTION(SetKissHitOffset), "void SetKissHitOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetKissHitOffset("btl::unit", asFUNCTION(GetKissHitOffset), "void GetKissHitOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetCutBaseOffset("btl::unit", asFUNCTION(SetCutBaseOffset), "void SetCutBaseOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetCutWidth("btl::unit", asFUNCTION(SetCutWidth), "void SetCutWidth(as_s32 id, as_f32 w)");
+static as::RegisterGlobalFunction s_SetCutHeight("btl::unit", asFUNCTION(SetCutHeight), "void SetCutHeight(as_s32 id, as_f32 h)");
+static as::RegisterGlobalFunction s_SetBintaHitOffset("btl::unit", asFUNCTION(SetBintaHitOffset), "void SetBintaHitOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetBintaHitOffset("btl::unit", asFUNCTION(GetBintaHitOffset), "void GetBintaHitOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetStatusIconOffset("btl::unit", asFUNCTION(SetStatusIconOffset), "void SetStatusIconOffset(as_s32 id, as_f32 x, as_f32 y)");
+static as::RegisterGlobalFunction s_GetDispOffset("btl::unit", asFUNCTION(GetDispOffset), "void GetDispOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetVivianTailEnable("btl::unit", asFUNCTION(SetVivianTailEnable), "void SetVivianTailEnable(as_s32 id, bool v)");
+static as::RegisterGlobalFunction s_SetVivianTailPosY("btl::unit", asFUNCTION(SetVivianTailPosY), "void SetVivianTailPosY(as_s32 id, as_f32 y)");
+static as::RegisterGlobalFunction s_SetVivianTailFixPos("btl::unit", asFUNCTION(SetVivianTailFixPos), "void SetVivianTailFixPos(as_s32 id, const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_SetVivianTailAutoPosY("btl::unit", asFUNCTION(SetVivianTailAutoPosY), "void SetVivianTailAutoPosY(as_s32 id)");
+static as::RegisterGlobalFunction s_ResetVivianTailFixPos("btl::unit", asFUNCTION(ResetVivianTailFixPos), "void ResetVivianTailFixPos(as_s32 id)");
+static as::RegisterGlobalFunction s_SetMsgOffset("btl::unit", asFUNCTION(SetMsgOffset), "void SetMsgOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetAnimeAutoBlendFrame("btl::unit", asFUNCTION(SetAnimeAutoBlendFrame), "void SetAnimeAutoBlendFrame(as_s32 id, as_f32 blend)");
+static as::RegisterGlobalFunction s_SetTogeOffset("btl::unit", asFUNCTION(SetTogeOffset), "void SetTogeOffset(as_s32 id, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AttackDeclare("btl::unit", asFUNCTION(AttackDeclare), "void AttackDeclare(as_s32 id, as_s32& t_unit, as_s32& t_parts)");
+static as::RegisterGlobalFunction s_AttackDeclareAll("btl::unit", asFUNCTION(AttackDeclareAll), "void AttackDeclareAll(as_s32 id)");
+static as::RegisterGlobalFunction s_AttackEndAll("btl::unit", asFUNCTION(AttackEndAll), "void AttackEndAll(as_s32 id)");
+static as::RegisterGlobalFunction s_StartAvoid("btl::unit", asFUNCTION(StartAvoid), "void StartAvoid(as_s32 id, as_s32 code)");
+static as::RegisterGlobalFunction s_RunHitEventDirect("btl::unit", asFUNCTION(RunHitEventDirect), "void RunHitEventDirect(as_s32 id, as_s32 code, const string& func)");
+static as::RegisterGlobalFunction s_DamageDirect("btl::unit", asFUNCTION(DamageDirect), "void DamageDirect(as_s32 id, as_s32 parts, as_s32 damage, as_s32 code, as_s32 pattern, bool wakeup)");
+static as::RegisterGlobalFunction s_DamageMotion("btl::unit", asFUNCTION(DamageMotion), "void DamageMotion(as_s32 id, as_s32 parts)");
+static as::RegisterGlobalFunction s_GetDamage("btl::unit", asFUNCTION(GetDamage), "as_s32 GetDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetTotalDamage("btl::unit", asFUNCTION(GetTotalDamage), "as_s32 GetTotalDamage(as_s32 id)");
+static as::RegisterGlobalFunction s_GetHpDamageCount("btl::unit", asFUNCTION(GetHpDamageCount), "as_s32 GetHpDamageCount(as_s32 id)");
+static as::RegisterGlobalFunction s_GetDamageCode("btl::unit", asFUNCTION(GetDamageCode), "as_u32 GetDamageCode(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckDamageCode("btl::unit", asFUNCTION(CheckDamageCode), "bool CheckDamageCode(as_s32 id, as_u32 flag)");
+static as::RegisterGlobalFunction s_CheckDamagePattern("btl::unit", asFUNCTION(CheckDamagePattern), "bool CheckDamagePattern(as_s32 id, as_s32 pattern)");
+static as::RegisterGlobalFunction s_GetDamageUnitId("btl::unit", asFUNCTION(GetDamageUnitId), "int GetDamageUnitId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetDamageWeaponId("btl::unit", asFUNCTION(GetDamageWeaponId), "string GetDamageWeaponId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetAttackWeaponId("btl::unit", asFUNCTION(GetAttackWeaponId), "string GetAttackWeaponId(as_s32 id)");
+static as::RegisterGlobalFunction s_GetAttackCount("btl::unit", asFUNCTION(GetAttackCount), "int GetAttackCount(as_s32 id)");
+static as::RegisterGlobalFunction s_ResetAttackCount("btl::unit", asFUNCTION(ResetAttackCount), "void ResetAttackCount(as_s32 id)");
+static as::RegisterGlobalFunction s_RestoreAttackCount("btl::unit", asFUNCTION(RestoreAttackCount), "void RestoreAttackCount(as_s32 id)");
+static as::RegisterGlobalFunction s_GetSwallowParam("btl::unit", asFUNCTION(GetSwallowParam), "as_s32 GetSwallowParam(as_s32 id)");
+static as::RegisterGlobalFunction s_SetSwallowParam("btl::unit", asFUNCTION(SetSwallowParam), "void SetSwallowParam(as_s32 id, as_s32 param)");
+static as::RegisterGlobalFunction s_GetSwallowAttribute("btl::unit", asFUNCTION(GetSwallowAttribute), "as_s32 GetSwallowAttribute(as_s32 id)");
+static as::RegisterGlobalFunction s_SetSwallowAttribute("btl::unit", asFUNCTION(SetSwallowAttribute), "void SetSwallowAttribute(as_s32 id, as_s32 attr)");
+static as::RegisterGlobalFunction s_CheckSwallowAttribute("btl::unit", asFUNCTION(CheckSwallowAttribute), "bool CheckSwallowAttribute(as_s32 id, as_s32 attr)");
+static as::RegisterGlobalFunction s_SetMaxMoveCount("btl::unit", asFUNCTION(SetMaxMoveCount), "void SetMaxMoveCount(as_s32 id, as_s32 count)");
+static as::RegisterGlobalFunction s_GetMoveCount("btl::unit", asFUNCTION(GetMoveCount), "as_s32 GetMoveCount(as_s32 id)");
+static as::RegisterGlobalFunction s_SetMoveCount("btl::unit", asFUNCTION(SetMoveCount), "void SetMoveCount(as_s32 id, as_s32 count)");
+static as::RegisterGlobalFunction s_GetMultiItemCount("btl::unit", asFUNCTION(GetMultiItemCount), "as_s32 GetMultiItemCount(as_s32 id)");
+static as::RegisterGlobalFunction s_SetThisTurnMaxMoveCount("btl::unit", asFUNCTION(SetThisTurnMaxMoveCount), "void SetThisTurnMaxMoveCount(as_s32 id, as_s32 count)");
+static as::RegisterGlobalFunction s_SetStatus("btl::unit", asFUNCTION(SetStatus), "void SetStatus(as_s32 id, as_u32 status, int turn, int power)");
+static as::RegisterGlobalFunction s_GetStatusTurn("btl::unit", asFUNCTION(GetStatusTurn), "as_s32 GetStatusTurn(as_s32 id, as_u32 status)");
+static as::RegisterGlobalFunction s_CheckStatus("btl::unit", asFUNCTION(CheckStatus), "bool CheckStatus(as_s32 id, as_u32 status)");
+static as::RegisterGlobalFunction s_ClearStatus("btl::unit", asFUNCTION(ClearStatus), "void ClearStatus(as_s32 id, as_u32 status)");
+static as::RegisterGlobalFunction s_ClearAllStatus("btl::unit", asFUNCTION(ClearAllStatus), "void ClearAllStatus(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckStatusFlag("btl::unit", asFUNCTION(CheckStatusFlag), "bool CheckStatusFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnStatusFlag("btl::unit", asFUNCTION(OnStatusFlag), "void OnStatusFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_OffStatusFlag("btl::unit", asFUNCTION(OffStatusFlag), "void OffStatusFlag(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_CheckActStatus("btl::unit", asFUNCTION(CheckActStatus), "bool CheckActStatus(as_s32 id)");
+static as::RegisterGlobalFunction s_CheckPrevStatus("btl::unit", asFUNCTION(CheckPrevStatus), "bool CheckPrevStatus(as_s32 id, as_u32 status)");
+static as::RegisterGlobalFunction s_RunDataEventChild("btl::unit", asFUNCTION(RunDataEventChild), "void RunDataEventChild(as_s32 id, as_s32 index)");
+static as::RegisterGlobalFunction s_StopDataEventChild("btl::unit", asFUNCTION(StopDataEventChild), "void StopDataEventChild(as_s32 id)");
+static as::RegisterGlobalFunction s_RunDataEvent("btl::unit", asFUNCTION(RunDataEvent), "void RunDataEvent(as_s32 id, as_s32 index)");
+static as::RegisterGlobalFunction s_CheckDataOfDataTable("btl::unit", asFUNCTION(CheckDataOfDataTable), "bool CheckDataOfDataTable(as_s32 id, as_s32 index)");
+static as::RegisterGlobalFunction s_GetDataFromDataTable("btl::unit", asFUNCTION(GetDataFromDataTable), "as::Variable GetDataFromDataTable(as_s32 id, as_s32 index)");
+static as::RegisterGlobalFunction s_PhaseEventStartDeclare("btl::unit", asFUNCTION(PhaseEventStartDeclare), "void PhaseEventStartDeclare(as_s32 id)");
+static as::RegisterGlobalFunction s_GetAndRunConfuseActEvent("btl::unit", asFUNCTION(GetAndRunConfuseActEvent), "void GetAndRunConfuseActEvent(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPartyLv("btl::unit", asFUNCTION(GetPartyLv), "as_s32 GetPartyLv(as_s32 id)");
+static as::RegisterGlobalFunction s_CalculateFaceDirection("btl::unit", asFUNCTION(CalculateFaceDirection), "as_f32 CalculateFaceDirection(as_s32 id, as_s32 parts, as_s32 t_unit, as_s32 t_parts, as_s32 type)");
+static as::RegisterGlobalFunction s_GetFaceDirection("btl::unit", asFUNCTION(GetFaceDirection), "as_f32 GetFaceDirection(as_s32 id)");
+static as::RegisterGlobalFunction s_ChangeFaceDirection("btl::unit", asFUNCTION(ChangeFaceDirection), "void ChangeFaceDirection(as_s32 id, as_f32 dir)");
+static as::RegisterGlobalFunction s_ResetFaceDirection("btl::unit", asFUNCTION(ResetFaceDirection), "void ResetFaceDirection(as_s32 id)");
+static as::RegisterGlobalFunction s_FaceDirectionAdd("btl::unit", asFUNCTION(FaceDirectionAdd), "void FaceDirectionAdd(as_s32 id, as_f32& val, as_f32 param)");
+static as::RegisterGlobalFunction s_FaceDirectionSub("btl::unit", asFUNCTION(FaceDirectionSub), "void FaceDirectionSub(as_s32 id, as_f32& val, as_f32 param)");
+static as::RegisterGlobalFunction s_MoveDirectionAdd("btl::unit", asFUNCTION(MoveDirectionAdd), "void MoveDirectionAdd(as_s32 id, as_f32& val, as_f32 param)");
+static as::RegisterGlobalFunction s_MoveDirectionSub("btl::unit", asFUNCTION(MoveDirectionSub), "void MoveDirectionSub(as_s32 id, as_f32& val, as_f32 param)");
+static as::RegisterGlobalFunction s_SetMoveSpeed("btl::unit", asFUNCTION(SetMoveSpeed), "void SetMoveSpeed(as_s32 id, as_f32 speed)");
+static as::RegisterGlobalFunction s_SetJumpSpeed("btl::unit", asFUNCTION(SetJumpSpeed), "void SetJumpSpeed(as_s32 id, as_f32 speed)");
+static as::RegisterGlobalFunction s_SetFallAccel("btl::unit", asFUNCTION(SetFallAccel), "void SetFallAccel(as_s32 id, as_f32 acc)");
+static as::RegisterGlobalFunction s_GetBelong("btl::unit", asFUNCTION(GetBelong), "as_s32 GetBelong(as_s32 id)");
+static as::RegisterGlobalFunction s_GetEnemyBelong("btl::unit", asFUNCTION(GetEnemyBelong), "as_s32 GetEnemyBelong(as_s32 id)");
+static as::RegisterGlobalFunction s_GetFriendBelong("btl::unit", asFUNCTION(GetFriendBelong), "as_s32 GetFriendBelong(as_s32 id)");
+static as::RegisterGlobalFunction s_ConsumeItemReserve("btl::unit", asFUNCTION(ConsumeItemReserve), "void ConsumeItemReserve(as_s32 id, const string& item_id)");
+static as::RegisterGlobalFunction s_ConsumeItem("btl::unit", asFUNCTION(ConsumeItem), "void ConsumeItem(as_s32 id)");
+static as::RegisterGlobalFunction s_AddStarPointDispOffset("btl::unit", asFUNCTION(AddStarPointDispOffset), "void AddStarPointDispOffset(as_s32 id, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetItemStealSuccessGaugeWidth("btl::unit", asFUNCTION(GetItemStealSuccessGaugeWidth), "as_s32 GetItemStealSuccessGaugeWidth(as_s32 id)");
+static as::RegisterGlobalFunction s_HasItemList("btl::unit", asFUNCTION(HasItemList), "bool HasItemList(as_s32 id)");
+static as::RegisterGlobalFunction s_PickupItem("btl::unit", asFUNCTION(PickupItem), "string PickupItem(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPossessionItem("btl::unit", asFUNCTION(GetPossessionItem), "string GetPossessionItem(as_s32 id)");
+static as::RegisterGlobalFunction s_SetPossessionItem("btl::unit", asFUNCTION(SetPossessionItem), "void SetPossessionItem(as_s32 id, const string& item_no)");
+static as::RegisterGlobalFunction s_GetStolenItem("btl::unit", asFUNCTION(GetStolenItem), "string GetStolenItem(as_s32 id)");
+static as::RegisterGlobalFunction s_SetStolenItem("btl::unit", asFUNCTION(SetStolenItem), "void SetStolenItem(as_s32 id, const string& item_no)");
+static as::RegisterGlobalFunction s_SetStolenCoin("btl::unit", asFUNCTION(SetStolenCoin), "void SetStolenCoin(as_s32 id, const as_s32 coin)");
+static as::RegisterGlobalFunction s_GetStolenCoin("btl::unit", asFUNCTION(GetStolenCoin), "int GetStolenCoin(as_s32 id)");
+static as::RegisterGlobalFunction s_GetPartyNumber("btl::unit", asFUNCTION(GetPartyNumber), "int GetPartyNumber(as_s32 id)");
+static as::RegisterGlobalFunction s_EquipItem("btl::unit", asFUNCTION(EquipItem), "void EquipItem(as_s32 id, const string& item_no)");
+static as::RegisterGlobalFunction s_UnEquipItem("btl::unit", asFUNCTION(UnEquipItem), "void UnEquipItem(as_s32 id, const string& item_no)");
+static as::RegisterGlobalFunction s_GetRegistBlow("btl::unit", asFUNCTION(GetRegistBlow), "as_s32 GetRegistBlow(as_s32 id)");
+static as::RegisterGlobalFunction s_GetMoveColorLvTarget("btl::unit", asFUNCTION(GetMoveColorLvTarget), "as_s32 GetMoveColorLvTarget(as_s32 id)");
+static as::RegisterGlobalFunction s_SetMoveColorLvTarget("btl::unit", asFUNCTION(SetMoveColorLvTarget), "void SetMoveColorLvTarget(as_s32 id, as_s32 lv)");
+static as::RegisterGlobalFunction s_GetKageNukeOffset("btl::unit", asFUNCTION(GetKageNukeOffset), "void GetKageNukeOffset(as_s32 id, as_f32& x, as_f32& z)");
+static as::RegisterGlobalFunction s_CheckBadgeIchikaBachika("btl::unit", asFUNCTION(CheckBadgeIchikaBachika), "bool CheckBadgeIchikaBachika(as_s32 id)");
+static as::RegisterGlobalFunction s_EnemyItemUseCheck("btl::unit", asFUNCTION(EnemyItemUseCheck), "string EnemyItemUseCheck(as_s32 id)");
+static as::RegisterGlobalFunction s_EnemyItemUse("btl::unit", asFUNCTION(EnemyItemUse), "void EnemyItemUse(as_s32 id, const string& weapon)");
+static as::RegisterGlobalFunction s_PlaySE("btl::unit", asFUNCTION(PlaySE), "snd::VoiceHandle PlaySE(as_s32 id, const string& flag)");
+static as::RegisterGlobalFunction s_PlaySEInside("btl::unit", asFUNCTION(PlaySEInside), "snd::VoiceHandle PlaySEInside(as_s32 id, const string& flag)");
+static as::RegisterGlobalFunction s_StopSE("btl::unit", asFUNCTION(StopSE), "void StopSE(as_s32 id, const string& flag, as_f32 fade)");
+static as::RegisterGlobalFunction s_SetRunSound("btl::unit", asFUNCTION(SetRunSound), "void SetRunSound(as_s32 id, const string& se1, const string& se2, as_s32 fi, as_s32 i, as_s32 i2)");
+static as::RegisterGlobalFunction s_SetWalkSound("btl::unit", asFUNCTION(SetWalkSound), "void SetWalkSound(as_s32 id, const string& se1, const string& se2, as_s32 fi, as_s32 i, as_s32 i2)");
+static as::RegisterGlobalFunction s_SetDiveSound("btl::unit", asFUNCTION(SetDiveSound), "void SetDiveSound(as_s32 id, const string& se1, const string& se2, as_s32 fi, as_s32 i, as_s32 i2)");
+static as::RegisterGlobalFunction s_SetJumpSound("btl::unit", asFUNCTIONPR(SetJumpSound, (s32, const as::string&, const as::string&), void), "void SetJumpSound(as_s32 id, const string& se1, const string& se2)");
+static as::RegisterGlobalFunction s_SetJumpSound2("btl::unit", asFUNCTIONPR(SetJumpSound, (s32, const as::string&), void), "void SetJumpSound(as_s32 id, const string& se)");
+static as::RegisterGlobalFunction s_SetLandSound("btl::unit", asFUNCTION(SetLandSound), "void SetLandSound(as_s32 id, const string& se)");
+static as::RegisterGlobalFunction s_GetLandSound("btl::unit", asFUNCTION(GetLandSound), "string GetLandSound(as_s32 id)");
+static as::RegisterGlobalFunction s_GetDeadSound("btl::unit", asFUNCTION(GetDeadSound), "string GetDeadSound(as_s32 id)");
+static as::RegisterGlobalFunction s_SetMoveSoundCurrentData("btl::unit", asFUNCTION(SetMoveSoundCurrentData), "void SetMoveSoundCurrentData(as_s32 id, const string& se1, const string& se2, as_s32 first, as_s32 interval, as_s32 interval2, as_s32 pitch1, as_s32 pitch2)");
+static as::RegisterGlobalFunction s_SetTalkSound("btl::unit", asFUNCTION(SetTalkSound), "void SetTalkSound(as_s32 id, const string& se)");
+static as::RegisterGlobalFunction s_GetTalkSound("btl::unit", asFUNCTION(GetTalkSound), "string GetTalkSound(as_s32 id)");
+static as::RegisterGlobalFunction s_GetMoveFrame("btl::unit", asFUNCTION(GetMoveFrame), "as_f32 GetMoveFrame(as_s32 id, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 speed)");
+static as::RegisterGlobalFunction s_MovePosition("btl::unit", asFUNCTION(MovePosition), "void MovePosition(int id, float ex, float ey, float ez, float count, int se_mode=-1, int se_type=0)");
+static as::RegisterGlobalFunction s_EllipseMovePosition("btl::unit", asFUNCTION(EllipseMovePosition), "void EllipseMovePosition(as_s32 id, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count, as_f32 width, as_s32 type)");
+static as::RegisterGlobalFunction s_JumpSetting("btl::unit", asFUNCTION(JumpSetting), "void JumpSetting(as_s32 id, as_f32 count, as_f32 speed, as_f32 fallacc)");
+static as::RegisterGlobalFunction s_JumpPosition("btl::unit", asFUNCTION(JumpPosition), "void JumpPosition(int id, float ex, float ey, float ez, float count, int se_mode=-1)");
+static as::RegisterGlobalFunction s_JumpContinue("btl::unit", asFUNCTION(JumpContinue), "void JumpContinue(as_s32 id)");
+static as::RegisterGlobalFunction s_FallPosition("btl::unit", asFUNCTION(FallPosition), "void FallPosition(as_s32 id, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_DivePosition("btl::unit", asFUNCTION(DivePosition), "void DivePosition(int id, float ex, float ey, float ez, float count, int mode, int type, int linetype, int se_mode=-1)");
+static as::RegisterGlobalFunction s_GetTakeoffPosition("btl::unit", asFUNCTION(GetTakeoffPosition), "void GetTakeoffPosition(as_s32 id, as_s32 t_unit, as_s32 t_parts, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetKageMode("btl::unit", asFUNCTION(SetKageMode), "void SetKageMode(as_s32 id)");
+static as::RegisterGlobalFunction s_SetPartsKageMode("btl::unit", asFUNCTION(SetPartsKageMode), "void SetPartsKageMode(as_s32 id, as_s32 parts)");
+static as::RegisterGlobalFunction s_CheckShadowGuard("btl::unit", asFUNCTION(CheckShadowGuard), "bool CheckShadowGuard(as_s32 id)");
+static as::RegisterGlobalFunction s_GetDetectId("btl::unit", asFUNCTION(GetDetectId), "as_s32 GetDetectId()");
+static as::RegisterGlobalFunction s_GetDetectPartsId("btl::unit", asFUNCTION(GetDetectPartsId), "as_s32 GetDetectPartsId()");
+static as::RegisterGlobalFunction s_GetDetectNext("btl::unit", asFUNCTION(GetDetectNext), "void GetDetectNext(as_s32& id, as_s32& parts)");
+static as::RegisterGlobalFunction s_SetSelectDetectTblNo("btl::unit", asFUNCTION(SetSelectDetectTblNo), "void SetSelectDetectTblNo(as_s32 no)");

@@ -120,4 +120,6 @@ void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     m_IsIdentity = isIdentity();
 }
 
+SrtOrderModelObjBind::~SrtOrderModelObjBind() {}
+
 }  // namespace gfx

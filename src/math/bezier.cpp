@@ -163,7 +163,7 @@ EasingParam& EasingParam::operator=(const EasingParam& other) {
 
 // The control values from the script array or the owned vector.
 template <typename T>
-static const T& GetValue(const EasingParam::Storage storage, const void* values, u32 index) {
+static const T& StoredValue(const EasingParam::Storage storage, const void* values, u32 index) {
     if (storage == EasingParam::STORAGE_VECTOR) {
         return static_cast<const std::vector<T>*>(values)->at(index);
     }
@@ -199,19 +199,19 @@ void EasingParam::UpdateLength() {
             Storage storage = static_cast<Storage>(m_Storage);
             switch (m_Dimension) {
             case 3: {
-                const Vec3& first = GetValue<Vec3>(storage, m_Values, 0);
-                const Vec3& second = GetValue<Vec3>(storage, m_Values, 1);
+                const Vec3& first = StoredValue<Vec3>(storage, m_Values, 0);
+                const Vec3& second = StoredValue<Vec3>(storage, m_Values, 1);
                 length = (second - first).Length();
                 break;
             }
             case 2: {
-                const Vec2& first = GetValue<Vec2>(storage, m_Values, 0);
-                const Vec2& second = GetValue<Vec2>(storage, m_Values, 1);
+                const Vec2& first = StoredValue<Vec2>(storage, m_Values, 0);
+                const Vec2& second = StoredValue<Vec2>(storage, m_Values, 1);
                 length = (second - first).Length();
                 break;
             }
             case 1:
-                length = GetValue<f32>(storage, m_Values, 1) - GetValue<f32>(storage, m_Values, 0);
+                length = StoredValue<f32>(storage, m_Values, 1) - StoredValue<f32>(storage, m_Values, 0);
                 break;
             }
         }

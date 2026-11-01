@@ -1,0 +1,855 @@
+// The script namespace `btl`: natives that read and change the battle in progress
+// (wld::btl::BattleWork).
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+
+using namespace wld::btl;
+using wld::btl::unit::BTLUNIT;
+
+// The BattleWork::m_BattleFlags bit that IsACMasterMode tests (no script constant).
+static const u32 BATTLE_FLAG_AC_MASTER = 0x200000;
+
+static void GuardMoveEnd() {
+    as::Context::current()->done();
+}
+
+static void WaitGuardMove() {
+    as::Context::current()->done();
+}
+
+static s32 GetAttackUnit() {
+    s32 id = g_BattleWork->m_AttackUnitId;
+    as::Context::current()->done();
+    return g_BattleWork->getUnit(id) != nullptr ? id : unit::BTLID_INVALID;
+}
+
+static s32 GetLectureUnit() {
+    s32 id = g_BattleWork->m_LectureUnitId;
+    as::Context::current()->done();
+    return id;
+}
+
+static f32 FtoMsec(f32 frame) {
+    as::Context::current()->done();
+    return static_cast<s32>(frame * 1000.0f / 60.0f);
+}
+
+static f32 FrameToMsec(f32 frame) {
+    as::Context::current()->done();
+    return static_cast<s32>(frame * 1000.0f / 60.0f);
+}
+
+static f32 MsecToFrame(f32 msec) {
+    as::Context::current()->done();
+    return msec / (1000.0f / 60.0f);
+}
+
+static f32 FtoF(f32 frame) {
+    as::Context::current()->done();
+    return static_cast<s32>(frame * 1000.0f / 60.0f) * 60 / 1000;
+}
+
+static void StoreCoin(s32 coin) {
+    g_BattleWork->m_FieldBattleInfo->m_StoredCoin += coin;
+    as::Context::current()->done();
+}
+
+static void StoreExp(s32 exp) {
+    g_BattleWork->m_StoredExp += exp;
+    as::Context::current()->done();
+}
+
+static bool CheckBattleFlag(s32 flag) {
+    u32 flags = g_BattleWork->m_BattleFlags;
+    as::Context::current()->done();
+    return (flags & flag) != 0;
+}
+
+static void OnBattleFlag(s32 flag) {
+    g_BattleWork->m_BattleFlags |= flag;
+    as::Context::current()->done();
+}
+
+static void OffBattleFlag(s32 flag) {
+    g_BattleWork->m_BattleFlags &= ~flag;
+    as::Context::current()->done();
+}
+
+static s32 GetTurn() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Turn;
+}
+
+static void ResetTurn() {
+    g_BattleWork->m_BattleFlags |= BATTLEFLAG_TURN_RESET;
+    as::Context::current()->done();
+}
+
+static bool IsResetTurn() {
+    as::Context::current()->done();
+    return (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) != 0;
+}
+
+static void RestartEnemySelect() {
+    g_BattleWork->m_BattleFlags |= 0x1000;
+    as::Context::current()->done();
+}
+
+static void ResetMoveColorLvAll() {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr) {
+            unit->m_MoveColorLvTarget = 255.0f;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLectureUnitId(s32 id) {
+    g_BattleWork->m_LectureUnitId = id;
+    as::Context::current()->done();
+}
+
+static bool IsFirstAttack() {
+    s32 first = g_BattleWork->m_FieldBattleInfo->m_FirstAttack;
+    as::Context::current()->done();
+    return first != 0;
+}
+
+static bool IsACMasterMode() {
+    u32 flags = g_BattleWork->m_BattleFlags;
+    as::Context::current()->done();
+    return (flags & BATTLE_FLAG_AC_MASTER) != 0;
+}
+
+static f32 GetGameSpeed() {
+    as::Context::current()->done();
+    return g_BattleWork->m_GameSpeed;
+}
+
+static void SetGameSpeed(f32 speed) {
+    g_BattleWork->m_GameSpeed = speed;
+    as::Context::current()->done();
+}
+
+static bool IsStageQuakeFloot() {
+    as::Context::current()->done();
+    return false;
+}
+
+static s32 GetSuccessCountAC() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_SuccessCountAC;
+}
+
+static s32 GetFailedCountAC() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_FailedCountAC;
+}
+
+static u32 GetMarioAtItemUseCount() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_MarioAtItemUseCount;
+}
+
+static u32 GetMarioSpItemUseCount() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_MarioSpItemUseCount;
+}
+
+static void SetMarioAtItemUseCount(u32 count) {
+    g_BattleWork->m_MarioAtItemUseCount = count;
+    as::Context::current()->done();
+}
+
+static void SetMarioSpItemUseCount(u32 count) {
+    g_BattleWork->m_MarioSpItemUseCount = count;
+    as::Context::current()->done();
+}
+
+static u32 GetPartyAtItemUseCount() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_PartyAtItemUseCount;
+}
+
+static u32 GetPartySpItemUseCount() {
+    BattleWork* wp = g_BattleWork;
+    as::Context::current()->done();
+    return wp->m_PartySpItemUseCount;
+}
+
+static void SetPartyAtItemUseCount(u32 count) {
+    g_BattleWork->m_PartyAtItemUseCount = count;
+    as::Context::current()->done();
+}
+
+static void SetPartySpItemUseCount(u32 count) {
+    g_BattleWork->m_PartySpItemUseCount = count;
+    as::Context::current()->done();
+}
+
+static void OnLectureFlag(s32 flag) {
+    g_BattleWork->m_LectureFlags |= flag;
+    as::Context::current()->done();
+}
+
+static void OffLectureFlag(s32 flag) {
+    g_BattleWork->m_LectureFlags &= ~flag;
+    as::Context::current()->done();
+}
+
+static void DisableBattleNoInterrupt() {
+    g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_NO_INTERRUPT;
+    as::Context::current()->done();
+}
+
+// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
+// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
+// records below take their addresses with adrp/add as in main.
+__attribute__((visibility("hidden"))) void SetBattleRule(npc::Handle, s32, s32, s32);
+__attribute__((visibility("hidden"))) s32 GetBattleRuleKeepResult();
+__attribute__((visibility("hidden"))) void Start(npc::Handle, bool, bool);
+__attribute__((visibility("hidden"))) void StartEx(npc::Handle, bool, s32, s32, s32, bool);
+__attribute__((visibility("hidden"))) void Wait(party::Handle&);
+__attribute__((visibility("hidden"))) bool IsBattleNow();
+__attribute__((visibility("hidden"))) bool CallBattle(npc::Handle, s32, s32, s32);
+__attribute__((visibility("hidden"))) void ExitCallBattle(npc::Handle);
+__attribute__((visibility("hidden"))) void Drop(npc::Handle);
+__attribute__((visibility("hidden"))) s32 GetResult();
+__attribute__((visibility("hidden"))) s32 GetEncountType();
+__attribute__((visibility("hidden"))) void DisableMajinaiCoinUp();
+__attribute__((visibility("hidden"))) void WaitAttackEnd();
+__attribute__((visibility("hidden"))) bool WaitAttackEndCheck();
+__attribute__((visibility("hidden"))) void KillUnit(s32, s32);
+__attribute__((visibility("hidden"))) void SortPhaseMoveTable();
+__attribute__((visibility("hidden"))) void InviteApInfoReport();
+__attribute__((visibility("hidden"))) void GetFirstAttackTarget(s32&, s32&);
+__attribute__((visibility("hidden"))) void GetItemRecoverParam(const as::string&, s32&, s32&, s32&);
+__attribute__((visibility("hidden"))) s32 DrawLots(s32, s32, s32, s32, s32, s32, s32, s32);
+__attribute__((visibility("hidden"))) s32 ChangeParty();
+__attribute__((visibility("hidden"))) void UpdateBadgeParty(s32);
+__attribute__((visibility("hidden"))) bool _check_pose_stay();
+__attribute__((visibility("hidden"))) void _btl_escape_reset_move_color_lv_player_unit_all();
+__attribute__((visibility("hidden"))) void _btl_monosiri_set_move_color_lv_player_unit_all();
+__attribute__((visibility("hidden"))) void _btl_monosiri_reset_move_color_lv_player_unit_all();
+__attribute__((visibility("hidden"))) void _btl_reset_move_color_lv_player_unit_all();
+__attribute__((visibility("hidden"))) void InterruptStop(s32);
+__attribute__((visibility("hidden"))) s32 CheckSpace(f32, f32, f32, f32, f32, f32, s32);
+__attribute__((visibility("hidden"))) s32 SpawnUnit(const as::string&, s32);
+__attribute__((visibility("hidden"))) bool PadCHeckTrigger(s32, s32);
+__attribute__((visibility("hidden"))) bool PadCHeckNow(s32, s32);
+__attribute__((visibility("hidden"))) void PadAutoPlaySetButton(s32);
+__attribute__((visibility("hidden"))) void PadAutoPlaySetStickX(s32);
+__attribute__((visibility("hidden"))) void PadAutoPlaySetStickY(s32);
+__attribute__((visibility("hidden"))) s32 GetParameterInt(const as::string&, s32);
+__attribute__((visibility("hidden"))) f32 GetParameterFloat(const as::string&, s32);
+__attribute__((visibility("hidden"))) as::string GetParameterString(const as::string&, s32);
+__attribute__((visibility("hidden"))) void GuardOn();
+__attribute__((visibility("hidden"))) void GuardOff();
+__attribute__((visibility("hidden"))) s32 _get_escape_rate();
+__attribute__((visibility("hidden"))) void MissEscape();
+__attribute__((visibility("hidden"))) void SuccessEscape();
+__attribute__((visibility("hidden"))) bool IsBossBattle();
+__attribute__((visibility("hidden"))) bool IsUseItemOffsetPosition();
+__attribute__((visibility("hidden"))) s32 GetHammerLv();
+__attribute__((visibility("hidden"))) s32 GetBootsLv();
+__attribute__((visibility("hidden"))) s32 GetMarioLv();
+__attribute__((visibility("hidden"))) void RecordRenzokuJumpCount(s32);
+__attribute__((visibility("hidden"))) bool MajinaiPowerupCheck();
+__attribute__((visibility("hidden"))) void MajinaiPowerupDone();
+__attribute__((visibility("hidden"))) void MajinaiDefenseupDone();
+__attribute__((visibility("hidden"))) bool GetItem(const as::string&);
+__attribute__((visibility("hidden"))) void ClearPossessionItemAndStolenItem(s32);
+__attribute__((visibility("hidden"))) void ClearPossessionItem(s32);
+__attribute__((visibility("hidden"))) u32 GetVCount();
+__attribute__((visibility("hidden"))) bool IsContinueFieldBGM();
+__attribute__((visibility("hidden"))) void SetContinueFieldBGM(bool);
+__attribute__((visibility("hidden"))) void SetVolumeBGM(f32, f32);
+__attribute__((visibility("hidden"))) void SetLpfBGM(f32, f32);
+__attribute__((visibility("hidden"))) bool IsNormalBGM();
+__attribute__((visibility("hidden"))) as::string GetBattleSetGroupId();
+__attribute__((visibility("hidden"))) void StopBGM(f32);
+__attribute__((visibility("hidden"))) as::string GetBattleSetStageName();
+__attribute__((visibility("hidden"))) as::string GetBattleSetStageID();
+__attribute__((visibility("hidden"))) void DropCoin(s32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void EnableBattleNoInterrupt();
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&, f32, f32, f32);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(const as::string&, f32, f32, f32);
+__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(const as::string&);
+
+static as::RegisterNamespace s_Namespace("btl");
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_NULL("btl", "const as_s32 ENCOUNTTYPE_NULL", &wld::btl::ENCOUNTTYPE_NULL);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_NORMAL("btl", "const as_s32 ENCOUNTTYPE_NORMAL", &wld::btl::ENCOUNTTYPE_NORMAL);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_STAMP("btl", "const as_s32 ENCOUNTTYPE_STAMP", &wld::btl::ENCOUNTTYPE_STAMP);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_STAMP_TOGE("btl", "const as_s32 ENCOUNTTYPE_STAMP_TOGE", &wld::btl::ENCOUNTTYPE_STAMP_TOGE);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_KURURIN_STAMP("btl", "const as_s32 ENCOUNTTYPE_KURURIN_STAMP", &wld::btl::ENCOUNTTYPE_KURURIN_STAMP);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_JYABARA_STAMP("btl", "const as_s32 ENCOUNTTYPE_JYABARA_STAMP", &wld::btl::ENCOUNTTYPE_JYABARA_STAMP);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_HAMMER("btl", "const as_s32 ENCOUNTTYPE_HAMMER", &wld::btl::ENCOUNTTYPE_HAMMER);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_KAITEN_HAMMER("btl", "const as_s32 ENCOUNTTYPE_KAITEN_HAMMER", &wld::btl::ENCOUNTTYPE_KAITEN_HAMMER);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_ULTRA_HAMMER("btl", "const as_s32 ENCOUNTTYPE_ULTRA_HAMMER", &wld::btl::ENCOUNTTYPE_ULTRA_HAMMER);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_HAMMER_TOGE("btl", "const as_s32 ENCOUNTTYPE_HAMMER_TOGE", &wld::btl::ENCOUNTTYPE_HAMMER_TOGE);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_KAITEN_HAMMER_TOGE("btl", "const as_s32 ENCOUNTTYPE_KAITEN_HAMMER_TOGE", &wld::btl::ENCOUNTTYPE_KAITEN_HAMMER_TOGE);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_ULTRA_HAMMER_TOGE("btl", "const as_s32 ENCOUNTTYPE_ULTRA_HAMMER_TOGE", &wld::btl::ENCOUNTTYPE_ULTRA_HAMMER_TOGE);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_KOURA("btl", "const as_s32 ENCOUNTTYPE_KOURA", &wld::btl::ENCOUNTTYPE_KOURA);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_BOMB("btl", "const as_s32 ENCOUNTTYPE_BOMB", &wld::btl::ENCOUNTTYPE_BOMB);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_BOMB_TOGE("btl", "const as_s32 ENCOUNTTYPE_BOMB_TOGE", &wld::btl::ENCOUNTTYPE_BOMB_TOGE);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_MONSTER_ATTACK("btl", "const as_s32 ENCOUNTTYPE_MONSTER_ATTACK", &wld::btl::ENCOUNTTYPE_MONSTER_ATTACK);
+static as::RegisterGlobalProperty s_ENCOUNTTYPE_EPILOGUE("btl", "const as_s32 ENCOUNTTYPE_EPILOGUE", &wld::btl::ENCOUNTTYPE_EPILOGUE);
+static as::RegisterGlobalProperty s_FIRSTATTACK_NOTHING("btl", "const as_s32 FIRSTATTACK_NOTHING", &wld::btl::FIRSTATTACK_NOTHING);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_NORMAL_JUMP("btl", "const as_s32 FIRSTATTACK_MARIO_NORMAL_JUMP", &wld::btl::FIRSTATTACK_MARIO_NORMAL_JUMP);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_KURURIN_JUMP("btl", "const as_s32 FIRSTATTACK_MARIO_KURURIN_JUMP", &wld::btl::FIRSTATTACK_MARIO_KURURIN_JUMP);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_JYABARA_JUMP("btl", "const as_s32 FIRSTATTACK_MARIO_JYABARA_JUMP", &wld::btl::FIRSTATTACK_MARIO_JYABARA_JUMP);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_NORMAL_HAMMER("btl", "const as_s32 FIRSTATTACK_MARIO_NORMAL_HAMMER", &wld::btl::FIRSTATTACK_MARIO_NORMAL_HAMMER);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_KAITEN_HAMMER("btl", "const as_s32 FIRSTATTACK_MARIO_KAITEN_HAMMER", &wld::btl::FIRSTATTACK_MARIO_KAITEN_HAMMER);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MARIO_ULTRA_HAMMER("btl", "const as_s32 FIRSTATTACK_MARIO_ULTRA_HAMMER", &wld::btl::FIRSTATTACK_MARIO_ULTRA_HAMMER);
+static as::RegisterGlobalProperty s_FIRSTATTACK_PARTY_KOURA_ATTACK("btl", "const as_s32 FIRSTATTACK_PARTY_KOURA_ATTACK", &wld::btl::FIRSTATTACK_PARTY_KOURA_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_PARTY_BOMB_ATTACK("btl", "const as_s32 FIRSTATTACK_PARTY_BOMB_ATTACK", &wld::btl::FIRSTATTACK_PARTY_BOMB_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_MONSTER_ATTACK("btl", "const as_s32 FIRSTATTACK_MONSTER_ATTACK", &wld::btl::FIRSTATTACK_MONSTER_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_PATAPATA_ATTACK("btl", "const as_s32 FIRSTATTACK_PATAPATA_ATTACK", &wld::btl::FIRSTATTACK_PATAPATA_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_NOKONOKO_ATTACK("btl", "const as_s32 FIRSTATTACK_NOKONOKO_ATTACK", &wld::btl::FIRSTATTACK_NOKONOKO_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_HONENOKO_HONEHONE_STRIKE("btl", "const as_s32 FIRSTATTACK_HONENOKO_HONEHONE_STRIKE", &wld::btl::FIRSTATTACK_HONENOKO_HONEHONE_STRIKE);
+static as::RegisterGlobalProperty s_FIRSTATTACK_SINNOSUKE_ATTACK("btl", "const as_s32 FIRSTATTACK_SINNOSUKE_ATTACK", &wld::btl::FIRSTATTACK_SINNOSUKE_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_SINEMON_ATTACK("btl", "const as_s32 FIRSTATTACK_SINEMON_ATTACK", &wld::btl::FIRSTATTACK_SINEMON_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_TOGEDARUMA_ATTACK("btl", "const as_s32 FIRSTATTACK_TOGEDARUMA_ATTACK", &wld::btl::FIRSTATTACK_TOGEDARUMA_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_KURIBOO_ZUTSUKI("btl", "const as_s32 FIRSTATTACK_KURIBOO_ZUTSUKI", &wld::btl::FIRSTATTACK_KURIBOO_ZUTSUKI);
+static as::RegisterGlobalProperty s_FIRSTATTACK_BARRIERN_BEAM("btl", "const as_s32 FIRSTATTACK_BARRIERN_BEAM", &wld::btl::FIRSTATTACK_BARRIERN_BEAM);
+static as::RegisterGlobalProperty s_FIRSTATTACK_PAKKUN_ATTACK("btl", "const as_s32 FIRSTATTACK_PAKKUN_ATTACK", &wld::btl::FIRSTATTACK_PAKKUN_ATTACK);
+static as::RegisterGlobalProperty s_FIRSTATTACK_EPILOGUE("btl", "const as_s32 FIRSTATTACK_EPILOGUE", &wld::btl::FIRSTATTACK_EPILOGUE);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_HIT("btl", "const as_s32 BTL_CODE_PROPHECY_HIT", &wld::btl::BTL_CODE_PROPHECY_HIT);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_MISS("btl", "const as_s32 BTL_CODE_PROPHECY_MISS", &wld::btl::BTL_CODE_PROPHECY_MISS);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_LUCKY("btl", "const as_s32 BTL_CODE_PROPHECY_LUCKY", &wld::btl::BTL_CODE_PROPHECY_LUCKY);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_TRANS("btl", "const as_s32 BTL_CODE_PROPHECY_TRANS", &wld::btl::BTL_CODE_PROPHECY_TRANS);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_COUNTER_THORN_FRONT("btl", "const as_s32 BTL_CODE_PROPHECY_COUNTER_THORN_FRONT", &wld::btl::BTL_CODE_PROPHECY_COUNTER_THORN_FRONT);
+static as::RegisterGlobalProperty s_BTL_CODE_PROPHECY_DODGE("btl", "const as_s32 BTL_CODE_PROPHECY_DODGE", &wld::btl::BTL_CODE_PROPHECY_DODGE);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_THORN_FRONT("btl", "const as_s32 BTL_CODE_PRECOUNTER_THORN_FRONT", &wld::btl::BTL_CODE_PRECOUNTER_THORN_FRONT);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_THORN_HEAD("btl", "const as_s32 BTL_CODE_PRECOUNTER_THORN_HEAD", &wld::btl::BTL_CODE_PRECOUNTER_THORN_HEAD);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_THORN_SIDE("btl", "const as_s32 BTL_CODE_PRECOUNTER_THORN_SIDE", &wld::btl::BTL_CODE_PRECOUNTER_THORN_SIDE);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_FIRE("btl", "const as_s32 BTL_CODE_PRECOUNTER_FIRE", &wld::btl::BTL_CODE_PRECOUNTER_FIRE);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_ICE("btl", "const as_s32 BTL_CODE_PRECOUNTER_ICE", &wld::btl::BTL_CODE_PRECOUNTER_ICE);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_MINE("btl", "const as_s32 BTL_CODE_PRECOUNTER_MINE", &wld::btl::BTL_CODE_PRECOUNTER_MINE);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_BOMB("btl", "const as_s32 BTL_CODE_PRECOUNTER_BOMB", &wld::btl::BTL_CODE_PRECOUNTER_BOMB);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_BIRIBIRI("btl", "const as_s32 BTL_CODE_PRECOUNTER_BIRIBIRI", &wld::btl::BTL_CODE_PRECOUNTER_BIRIBIRI);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_POISON("btl", "const as_s32 BTL_CODE_PRECOUNTER_POISON", &wld::btl::BTL_CODE_PRECOUNTER_POISON);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_COUNTER("btl", "const as_s32 BTL_CODE_PRECOUNTER_COUNTER", &wld::btl::BTL_CODE_PRECOUNTER_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_PRECOUNTER_BOMB_COUNTER("btl", "const as_s32 BTL_CODE_PRECOUNTER_BOMB_COUNTER", &wld::btl::BTL_CODE_PRECOUNTER_BOMB_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_HIT("btl", "const as_s32 BTL_CODE_HIT", &wld::btl::BTL_CODE_HIT);
+static as::RegisterGlobalProperty s_BTL_CODE_NOTHING("btl", "const as_s32 BTL_CODE_NOTHING", &wld::btl::BTL_CODE_NOTHING);
+static as::RegisterGlobalProperty s_BTL_CODE_AC_DODGE("btl", "const as_s32 BTL_CODE_AC_DODGE", &wld::btl::BTL_CODE_AC_DODGE);
+static as::RegisterGlobalProperty s_BTL_CODE_AC_COUNTER("btl", "const as_s32 BTL_CODE_AC_COUNTER", &wld::btl::BTL_CODE_AC_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_SUPPORT("btl", "const as_s32 BTL_CODE_DMG_SUPPORT", &wld::btl::BTL_CODE_DMG_SUPPORT);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_NORMAL("btl", "const as_s32 BTL_CODE_DMG_NORMAL", &wld::btl::BTL_CODE_DMG_NORMAL);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_FIRE("btl", "const as_s32 BTL_CODE_DMG_FIRE", &wld::btl::BTL_CODE_DMG_FIRE);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_EXPLOSION("btl", "const as_s32 BTL_CODE_DMG_EXPLOSION", &wld::btl::BTL_CODE_DMG_EXPLOSION);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_COLD("btl", "const as_s32 BTL_CODE_DMG_COLD", &wld::btl::BTL_CODE_DMG_COLD);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_THUNDER("btl", "const as_s32 BTL_CODE_DMG_THUNDER", &wld::btl::BTL_CODE_DMG_THUNDER);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_TERROR("btl", "const as_s32 BTL_CODE_DMG_TERROR", &wld::btl::BTL_CODE_DMG_TERROR);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_BLOW("btl", "const as_s32 BTL_CODE_DMG_BLOW", &wld::btl::BTL_CODE_DMG_BLOW);
+static as::RegisterGlobalProperty s_BTL_CODE_DMG_NOTHING("btl", "const as_s32 BTL_CODE_DMG_NOTHING", &wld::btl::BTL_CODE_DMG_NOTHING);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_THORN_HEAD("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_THORN_HEAD", &wld::btl::BTL_CODE_AVOID_COUNTER_THORN_HEAD);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_THORN_FRONT("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_THORN_FRONT", &wld::btl::BTL_CODE_AVOID_COUNTER_THORN_FRONT);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_THORN_SIDE("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_THORN_SIDE", &wld::btl::BTL_CODE_AVOID_COUNTER_THORN_SIDE);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_FIRE("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_FIRE", &wld::btl::BTL_CODE_AVOID_COUNTER_FIRE);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_ICE("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_ICE", &wld::btl::BTL_CODE_AVOID_COUNTER_ICE);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_THUNDER("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_THUNDER", &wld::btl::BTL_CODE_AVOID_COUNTER_THUNDER);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_POISON("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_POISON", &wld::btl::BTL_CODE_AVOID_COUNTER_POISON);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_LUCKY("btl", "const as_s32 BTL_CODE_AVOID_LUCKY", &wld::btl::BTL_CODE_AVOID_LUCKY);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_DODGE("btl", "const as_s32 BTL_CODE_AVOID_DODGE", &wld::btl::BTL_CODE_AVOID_DODGE);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_MISS("btl", "const as_s32 BTL_CODE_AVOID_MISS", &wld::btl::BTL_CODE_AVOID_MISS);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_GUARD("btl", "const as_s32 BTL_CODE_AVOID_GUARD", &wld::btl::BTL_CODE_AVOID_GUARD);
+static as::RegisterGlobalProperty s_BTL_CODE_AVOID_COUNTER_AC("btl", "const as_s32 BTL_CODE_AVOID_COUNTER_AC", &wld::btl::BTL_CODE_AVOID_COUNTER_AC);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_THORN_HEAD("btl", "const as_s32 BTL_CODE_COUNTERDMG_THORN_HEAD", &wld::btl::BTL_CODE_COUNTERDMG_THORN_HEAD);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_THORN_FRONT("btl", "const as_s32 BTL_CODE_COUNTERDMG_THORN_FRONT", &wld::btl::BTL_CODE_COUNTERDMG_THORN_FRONT);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_THORN_SIDE("btl", "const as_s32 BTL_CODE_COUNTERDMG_THORN_SIDE", &wld::btl::BTL_CODE_COUNTERDMG_THORN_SIDE);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_FIRE("btl", "const as_s32 BTL_CODE_COUNTERDMG_FIRE", &wld::btl::BTL_CODE_COUNTERDMG_FIRE);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_ICE("btl", "const as_s32 BTL_CODE_COUNTERDMG_ICE", &wld::btl::BTL_CODE_COUNTERDMG_ICE);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_THUNDER("btl", "const as_s32 BTL_CODE_COUNTERDMG_THUNDER", &wld::btl::BTL_CODE_COUNTERDMG_THUNDER);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_MINE("btl", "const as_s32 BTL_CODE_COUNTERDMG_MINE", &wld::btl::BTL_CODE_COUNTERDMG_MINE);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_BOMB("btl", "const as_s32 BTL_CODE_COUNTERDMG_BOMB", &wld::btl::BTL_CODE_COUNTERDMG_BOMB);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_POISON("btl", "const as_s32 BTL_CODE_COUNTERDMG_POISON", &wld::btl::BTL_CODE_COUNTERDMG_POISON);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_BIRIBIRI("btl", "const as_s32 BTL_CODE_COUNTERDMG_BIRIBIRI", &wld::btl::BTL_CODE_COUNTERDMG_BIRIBIRI);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_COUNTER("btl", "const as_s32 BTL_CODE_COUNTERDMG_COUNTER", &wld::btl::BTL_CODE_COUNTERDMG_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_BOMB_COUNTER("btl", "const as_s32 BTL_CODE_COUNTERDMG_BOMB_COUNTER", &wld::btl::BTL_CODE_COUNTERDMG_BOMB_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_COUNTER_AC("btl", "const as_s32 BTL_CODE_COUNTERDMG_COUNTER_AC", &wld::btl::BTL_CODE_COUNTERDMG_COUNTER_AC);
+static as::RegisterGlobalProperty s_BTL_CODE_GUARD("btl", "const as_s32 BTL_CODE_GUARD", &wld::btl::BTL_CODE_GUARD);
+static as::RegisterGlobalProperty s_BTL_CODE_FIRST_ATTACK_POSITION("btl", "const as_s32 BTL_CODE_FIRST_ATTACK_POSITION", &wld::btl::BTL_CODE_FIRST_ATTACK_POSITION);
+static as::RegisterGlobalProperty s_BTL_CODE_COUNTERDMG_AVOID_COUNTER("btl", "const as_s32 BTL_CODE_COUNTERDMG_AVOID_COUNTER", &wld::btl::BTL_CODE_COUNTERDMG_AVOID_COUNTER);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_LASTATTACK("btl", "as_s32 BTL_CODE_FLAG_LASTATTACK", &wld::btl::BTL_CODE_FLAG_LASTATTACK);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_FATAL("btl", "as_s32 BTL_CODE_FLAG_FATAL", &wld::btl::BTL_CODE_FLAG_FATAL);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_FATAL_UNDEAD("btl", "as_s32 BTL_CODE_FLAG_FATAL_UNDEAD", &wld::btl::BTL_CODE_FLAG_FATAL_UNDEAD);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_EMERGENCY_REVIVAL("btl", "as_s32 BTL_CODE_FLAG_EMERGENCY_REVIVAL", &wld::btl::BTL_CODE_FLAG_EMERGENCY_REVIVAL);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_SINGLE("btl", "as_s32 BTL_CODE_FLAG_SINGLE", &wld::btl::BTL_CODE_FLAG_SINGLE);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_ABSORB("btl", "as_s32 BTL_CODE_FLAG_ABSORB", &wld::btl::BTL_CODE_FLAG_ABSORB);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_INVALID_ATTACK("btl", "as_s32 BTL_CODE_FLAG_INVALID_ATTACK", &wld::btl::BTL_CODE_FLAG_INVALID_ATTACK);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_CRUSH_ICE_DEAD("btl", "as_s32 BTL_CODE_FLAG_CRUSH_ICE_DEAD", &wld::btl::BTL_CODE_FLAG_CRUSH_ICE_DEAD);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_ATTACK_AC_SUCCESS("btl", "as_s32 BTL_CODE_FLAG_ATTACK_AC_SUCCESS", &wld::btl::BTL_CODE_FLAG_ATTACK_AC_SUCCESS);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_DEFENCE_AC_SUCCESS("btl", "as_s32 BTL_CODE_FLAG_DEFENCE_AC_SUCCESS", &wld::btl::BTL_CODE_FLAG_DEFENCE_AC_SUCCESS);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_COUNTER_AC_SUCCESS("btl", "as_s32 BTL_CODE_FLAG_COUNTER_AC_SUCCESS", &wld::btl::BTL_CODE_FLAG_COUNTER_AC_SUCCESS);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_ALWAYS_HIT("btl", "as_s32 BTL_CODE_FLAG_ALWAYS_HIT", &wld::btl::BTL_CODE_FLAG_ALWAYS_HIT);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_TURN("btl", "as_s32 BTL_CODE_FLAG_TURN", &wld::btl::BTL_CODE_FLAG_TURN);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_LOST_FEATHER("btl", "as_s32 BTL_CODE_FLAG_LOST_FEATHER", &wld::btl::BTL_CODE_FLAG_LOST_FEATHER);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_FIRSTATTACK("btl", "as_s32 BTL_CODE_FLAG_FIRSTATTACK", &wld::btl::BTL_CODE_FLAG_FIRSTATTACK);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_PIKKYORO_A("btl", "as_s32 BTL_CODE_FLAG_PIKKYORO_A", &wld::btl::BTL_CODE_FLAG_PIKKYORO_A);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_PIKKYORO_B("btl", "as_s32 BTL_CODE_FLAG_PIKKYORO_B", &wld::btl::BTL_CODE_FLAG_PIKKYORO_B);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_PIKKYORO_C("btl", "as_s32 BTL_CODE_FLAG_PIKKYORO_C", &wld::btl::BTL_CODE_FLAG_PIKKYORO_C);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_PIKKYORO_D("btl", "as_s32 BTL_CODE_FLAG_PIKKYORO_D", &wld::btl::BTL_CODE_FLAG_PIKKYORO_D);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_PIKKYORO_E("btl", "as_s32 BTL_CODE_FLAG_PIKKYORO_E", &wld::btl::BTL_CODE_FLAG_PIKKYORO_E);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_ACFAIL_NO_EFFECT("btl", "as_s32 BTL_CODE_FLAG_ACFAIL_NO_EFFECT", &wld::btl::BTL_CODE_FLAG_ACFAIL_NO_EFFECT);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_EVERY_TIMING_EFFECT("btl", "as_s32 BTL_CODE_FLAG_EVERY_TIMING_EFFECT", &wld::btl::BTL_CODE_FLAG_EVERY_TIMING_EFFECT);
+static as::RegisterGlobalProperty s_BTL_CODE_FLAG_IRON_BREAK("btl", "as_s32 BTL_CODE_FLAG_IRON_BREAK", &wld::btl::BTL_CODE_FLAG_IRON_BREAK);
+static as::RegisterGlobalProperty s_STATUS_ALLERGY("btl", "const as_s32 STATUS_ALLERGY", &wld::btl::STATUS_ALLERGY);
+static as::RegisterGlobalProperty s_STATUS_SLEEP("btl", "const as_s32 STATUS_SLEEP", &wld::btl::STATUS_SLEEP);
+static as::RegisterGlobalProperty s_STATUS_STAN("btl", "const as_s32 STATUS_STAN", &wld::btl::STATUS_STAN);
+static as::RegisterGlobalProperty s_STATUS_GURUGURU("btl", "const as_s32 STATUS_GURUGURU", &wld::btl::STATUS_GURUGURU);
+static as::RegisterGlobalProperty s_STATUS_POISON("btl", "const as_s32 STATUS_POISON", &wld::btl::STATUS_POISON);
+static as::RegisterGlobalProperty s_STATUS_CONFUSION("btl", "const as_s32 STATUS_CONFUSION", &wld::btl::STATUS_CONFUSION);
+static as::RegisterGlobalProperty s_STATUS_BIRIBIRI("btl", "const as_s32 STATUS_BIRIBIRI", &wld::btl::STATUS_BIRIBIRI);
+static as::RegisterGlobalProperty s_STATUS_DODGE("btl", "const as_s32 STATUS_DODGE", &wld::btl::STATUS_DODGE);
+static as::RegisterGlobalProperty s_STATUS_FIRE("btl", "const as_s32 STATUS_FIRE", &wld::btl::STATUS_FIRE);
+static as::RegisterGlobalProperty s_STATUS_FREEZE("btl", "const as_s32 STATUS_FREEZE", &wld::btl::STATUS_FREEZE);
+static as::RegisterGlobalProperty s_STATUS_BIG("btl", "const as_s32 STATUS_BIG", &wld::btl::STATUS_BIG);
+static as::RegisterGlobalProperty s_STATUS_SMALL("btl", "const as_s32 STATUS_SMALL", &wld::btl::STATUS_SMALL);
+static as::RegisterGlobalProperty s_STATUS_TUYOTUYO("btl", "const as_s32 STATUS_TUYOTUYO", &wld::btl::STATUS_TUYOTUYO);
+static as::RegisterGlobalProperty s_STATUS_YOWAYOWA("btl", "const as_s32 STATUS_YOWAYOWA", &wld::btl::STATUS_YOWAYOWA);
+static as::RegisterGlobalProperty s_STATUS_HARD("btl", "const as_s32 STATUS_HARD", &wld::btl::STATUS_HARD);
+static as::RegisterGlobalProperty s_STATUS_SOFT("btl", "const as_s32 STATUS_SOFT", &wld::btl::STATUS_SOFT);
+static as::RegisterGlobalProperty s_STATUS_CHARGE("btl", "const as_s32 STATUS_CHARGE", &wld::btl::STATUS_CHARGE);
+static as::RegisterGlobalProperty s_STATUS_OVERTURN("btl", "const as_s32 STATUS_OVERTURN", &wld::btl::STATUS_OVERTURN);
+static as::RegisterGlobalProperty s_STATUS_TRANS("btl", "const as_s32 STATUS_TRANS", &wld::btl::STATUS_TRANS);
+static as::RegisterGlobalProperty s_STATUS_QUICK("btl", "const as_s32 STATUS_QUICK", &wld::btl::STATUS_QUICK);
+static as::RegisterGlobalProperty s_STATUS_SLOW("btl", "const as_s32 STATUS_SLOW", &wld::btl::STATUS_SLOW);
+static as::RegisterGlobalProperty s_STATUS_COUNTER("btl", "const as_s32 STATUS_COUNTER", &wld::btl::STATUS_COUNTER);
+static as::RegisterGlobalProperty s_STATUS_BOMB_COUNTER("btl", "const as_s32 STATUS_BOMB_COUNTER", &wld::btl::STATUS_BOMB_COUNTER);
+static as::RegisterGlobalProperty s_STATUS_REGENERATION_HP("btl", "const as_s32 STATUS_REGENERATION_HP", &wld::btl::STATUS_REGENERATION_HP);
+static as::RegisterGlobalProperty s_STATUS_REGENERATION_FP("btl", "const as_s32 STATUS_REGENERATION_FP", &wld::btl::STATUS_REGENERATION_FP);
+static as::RegisterGlobalProperty s_STATUS_TERROR("btl", "const as_s32 STATUS_TERROR", &wld::btl::STATUS_TERROR);
+static as::RegisterGlobalProperty s_STATUS_BLOW("btl", "const as_s32 STATUS_BLOW", &wld::btl::STATUS_BLOW);
+static as::RegisterGlobalProperty s_STATUS_DEAD("btl", "const as_s32 STATUS_DEAD", &wld::btl::STATUS_DEAD);
+static as::RegisterGlobalProperty s_STATUS_NO_JUMP("btl", "const as_s32 STATUS_NO_JUMP", &wld::btl::STATUS_NO_JUMP);
+static as::RegisterGlobalProperty s_STATUS_NO_HAMMER("btl", "const as_s32 STATUS_NO_HAMMER", &wld::btl::STATUS_NO_HAMMER);
+static as::RegisterGlobalProperty s_STATUS_NO_WAZA("btl", "const as_s32 STATUS_NO_WAZA", &wld::btl::STATUS_NO_WAZA);
+static as::RegisterGlobalProperty s_STATUS_MAJINAI_POWERUP("btl", "const as_s32 STATUS_MAJINAI_POWERUP", &wld::btl::STATUS_MAJINAI_POWERUP);
+static as::RegisterGlobalProperty s_STATUS_MAJINAI_DEFENSEUP("btl", "const as_s32 STATUS_MAJINAI_DEFENSEUP", &wld::btl::STATUS_MAJINAI_DEFENSEUP);
+static as::RegisterGlobalProperty s_STATUS_NORMAL("btl", "const as_s32 STATUS_NORMAL", &wld::btl::STATUS_NORMAL);
+static as::RegisterGlobalProperty s_POSETYPE_NOTHING("btl", "const as_s32 POSETYPE_NOTHING", &wld::btl::POSETYPE_NOTHING);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_START("btl", "const as_s32 POSETYPE_DMG_START", &wld::btl::POSETYPE_DMG_START);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_FIRE_1("btl", "const as_s32 POSETYPE_DMG_FIRE_1", &wld::btl::POSETYPE_DMG_FIRE_1);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_FIRE_2("btl", "const as_s32 POSETYPE_DMG_FIRE_2", &wld::btl::POSETYPE_DMG_FIRE_2);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_AC_DEFENCE_SUCCESS("btl", "const as_s32 POSETYPE_DMG_AC_DEFENCE_SUCCESS", &wld::btl::POSETYPE_DMG_AC_DEFENCE_SUCCESS);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_AC_DEFENCE_DODGE("btl", "const as_s32 POSETYPE_DMG_AC_DEFENCE_DODGE", &wld::btl::POSETYPE_DMG_AC_DEFENCE_DODGE);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_ICE("btl", "const as_s32 POSETYPE_DMG_ICE", &wld::btl::POSETYPE_DMG_ICE);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_BIRIBIRI("btl", "const as_s32 POSETYPE_DMG_BIRIBIRI", &wld::btl::POSETYPE_DMG_BIRIBIRI);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_SUPPORT("btl", "const as_s32 POSETYPE_DMG_SUPPORT", &wld::btl::POSETYPE_DMG_SUPPORT);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_THORN_HEAD("btl", "const as_s32 POSETYPE_DMG_THORN_HEAD", &wld::btl::POSETYPE_DMG_THORN_HEAD);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_DRAIN("btl", "const as_s32 POSETYPE_DMG_DRAIN", &wld::btl::POSETYPE_DMG_DRAIN);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_SURPRISE("btl", "const as_s32 POSETYPE_DMG_SURPRISE", &wld::btl::POSETYPE_DMG_SURPRISE);
+static as::RegisterGlobalProperty s_POSETYPE_DMG_DEFAULT("btl", "const as_s32 POSETYPE_DMG_DEFAULT", &wld::btl::POSETYPE_DMG_DEFAULT);
+static as::RegisterGlobalProperty s_POSETYPE_WALK("btl", "const as_s32 POSETYPE_WALK", &wld::btl::POSETYPE_WALK);
+static as::RegisterGlobalProperty s_POSETYPE_BACK("btl", "const as_s32 POSETYPE_BACK", &wld::btl::POSETYPE_BACK);
+static as::RegisterGlobalProperty s_POSETYPE_RUN("btl", "const as_s32 POSETYPE_RUN", &wld::btl::POSETYPE_RUN);
+static as::RegisterGlobalProperty s_POSETYPE_STAY("btl", "const as_s32 POSETYPE_STAY", &wld::btl::POSETYPE_STAY);
+static as::RegisterGlobalProperty s_POSETYPE_JUMP("btl", "const as_s32 POSETYPE_JUMP", &wld::btl::POSETYPE_JUMP);
+static as::RegisterGlobalProperty s_POSETYPE_GUARD("btl", "const as_s32 POSETYPE_GUARD", &wld::btl::POSETYPE_GUARD);
+static as::RegisterGlobalProperty s_POSETYPE_AVOID_GUARD("btl", "const as_s32 POSETYPE_AVOID_GUARD", &wld::btl::POSETYPE_AVOID_GUARD);
+static as::RegisterGlobalProperty s_POSETYPE_AVOID_THORN_SIDE("btl", "const as_s32 POSETYPE_AVOID_THORN_SIDE", &wld::btl::POSETYPE_AVOID_THORN_SIDE);
+static as::RegisterGlobalProperty s_POSETYPE_AVOID_DODGE("btl", "const as_s32 POSETYPE_AVOID_DODGE", &wld::btl::POSETYPE_AVOID_DODGE);
+static as::RegisterGlobalProperty s_POSETYPE_AVOID_COUNTER_AC("btl", "const as_s32 POSETYPE_AVOID_COUNTER_AC", &wld::btl::POSETYPE_AVOID_COUNTER_AC);
+static as::RegisterGlobalProperty s_POSETYPE_ATTACK("btl", "const as_s32 POSETYPE_ATTACK", &wld::btl::POSETYPE_ATTACK);
+static as::RegisterGlobalProperty s_POSETYPE_ATTACK_2("btl", "const as_s32 POSETYPE_ATTACK_2", &wld::btl::POSETYPE_ATTACK_2);
+static as::RegisterGlobalProperty s_POSETYPE_ITEM_USE("btl", "const as_s32 POSETYPE_ITEM_USE", &wld::btl::POSETYPE_ITEM_USE);
+static as::RegisterGlobalProperty s_POSETYPE_ITEM_DRINK("btl", "const as_s32 POSETYPE_ITEM_DRINK", &wld::btl::POSETYPE_ITEM_DRINK);
+static as::RegisterGlobalProperty s_POSETYPE_ITEM_EAT("btl", "const as_s32 POSETYPE_ITEM_EAT", &wld::btl::POSETYPE_ITEM_EAT);
+static as::RegisterGlobalProperty s_POSETYPE_ITEM_THROW("btl", "const as_s32 POSETYPE_ITEM_THROW", &wld::btl::POSETYPE_ITEM_THROW);
+static as::RegisterGlobalProperty s_POSETYPE_PINCH("btl", "const as_s32 POSETYPE_PINCH", &wld::btl::POSETYPE_PINCH);
+static as::RegisterGlobalProperty s_POSETYPE_DANGER("btl", "const as_s32 POSETYPE_DANGER", &wld::btl::POSETYPE_DANGER);
+static as::RegisterGlobalProperty s_POSETYPE_CHRISTINE_KISS("btl", "const as_s32 POSETYPE_CHRISTINE_KISS", &wld::btl::POSETYPE_CHRISTINE_KISS);
+static as::RegisterGlobalProperty s_POSETYPE_CHUCHURINA_KISS("btl", "const as_s32 POSETYPE_CHUCHURINA_KISS", &wld::btl::POSETYPE_CHUCHURINA_KISS);
+static as::RegisterGlobalProperty s_POSETYPE_ESCAPE_1("btl", "const as_s32 POSETYPE_ESCAPE_1", &wld::btl::POSETYPE_ESCAPE_1);
+static as::RegisterGlobalProperty s_POSETYPE_ESCAPE_2("btl", "const as_s32 POSETYPE_ESCAPE_2", &wld::btl::POSETYPE_ESCAPE_2);
+static as::RegisterGlobalProperty s_POSETYPE_HAPPY_HEART("btl", "const as_s32 POSETYPE_HAPPY_HEART", &wld::btl::POSETYPE_HAPPY_HEART);
+static as::RegisterGlobalProperty s_POSETYPE_HAPPY_FLOWER("btl", "const as_s32 POSETYPE_HAPPY_FLOWER", &wld::btl::POSETYPE_HAPPY_FLOWER);
+static as::RegisterGlobalProperty s_POSETYPE_ZERO_GRAVITY("btl", "const as_s32 POSETYPE_ZERO_GRAVITY", &wld::btl::POSETYPE_ZERO_GRAVITY);
+static as::RegisterGlobalProperty s_POSETYPE_TALK("btl", "const as_s32 POSETYPE_TALK", &wld::btl::POSETYPE_TALK);
+static as::RegisterGlobalProperty s_POSETYPE_APPEAL("btl", "const as_s32 POSETYPE_APPEAL", &wld::btl::POSETYPE_APPEAL);
+static as::RegisterGlobalProperty s_POSETYPE_COMMAND("btl", "const as_s32 POSETYPE_COMMAND", &wld::btl::POSETYPE_COMMAND);
+static as::RegisterGlobalProperty s_POSETYPE_STOP("btl", "const as_s32 POSETYPE_STOP", &wld::btl::POSETYPE_STOP);
+static as::RegisterGlobalProperty s_POSETYPE_DEFAULT("btl", "const as_s32 POSETYPE_DEFAULT", &wld::btl::POSETYPE_DEFAULT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_NULL("btl", "const as_s32 BATTLEDATAINDEX_NULL", &wld::btl::BATTLEDATAINDEX_NULL);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC("btl", "const as_s32 BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC", &wld::btl::BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_WAKEUP_EVENT("btl", "const as_s32 BATTLEDATAINDEX_WAKEUP_EVENT", &wld::btl::BATTLEDATAINDEX_WAKEUP_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_HIDE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_HIDE_EVENT", &wld::btl::BATTLEDATAINDEX_HIDE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_CHANGE_PARTY_SPAWN_INIT_EVENT("btl", "const as_s32 BATTLEDATAINDEX_CHANGE_PARTY_SPAWN_INIT_EVENT", &wld::btl::BATTLEDATAINDEX_CHANGE_PARTY_SPAWN_INIT_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_APPEAL_EVENT("btl", "const as_s32 BATTLEDATAINDEX_APPEAL_EVENT", &wld::btl::BATTLEDATAINDEX_APPEAL_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT", &wld::btl::BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_ATTACK_READY_EVENT("btl", "const as_s32 BATTLEDATAINDEX_ATTACK_READY_EVENT", &wld::btl::BATTLEDATAINDEX_ATTACK_READY_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_RECOVERY_EVENT("btl", "const as_s32 BATTLEDATAINDEX_RECOVERY_EVENT", &wld::btl::BATTLEDATAINDEX_RECOVERY_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_ATTACK_DECLARE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_ATTACK_DECLARE_EVENT", &wld::btl::BATTLEDATAINDEX_ATTACK_DECLARE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_ATTACK_END_EVENT("btl", "const as_s32 BATTLEDATAINDEX_ATTACK_END_EVENT", &wld::btl::BATTLEDATAINDEX_ATTACK_END_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_DEFAULT_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_DEFAULT_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_DEFAULT_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_EVENT_WHEN_POSE_CHANGE("btl", "const as_s32 BATTLEDATAINDEX_DMG_EVENT_WHEN_POSE_CHANGE", &wld::btl::BATTLEDATAINDEX_DMG_EVENT_WHEN_POSE_CHANGE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_FIRE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_FIRE_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_FIRE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_EXPLOSION_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_EXPLOSION_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_EXPLOSION_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_TURN_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_TURN_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_TURN_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_LOST_FEATHER("btl", "const as_s32 BATTLEDATAINDEX_DMG_LOST_FEATHER", &wld::btl::BATTLEDATAINDEX_DMG_LOST_FEATHER);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_FAKE_DEAD_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_FAKE_DEAD_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_FAKE_DEAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SHELL_ATTACK("btl", "const as_s32 BATTLEDATAINDEX_DMG_SHELL_ATTACK", &wld::btl::BATTLEDATAINDEX_DMG_SHELL_ATTACK);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_ROTATE_SHELL_ATTACK("btl", "const as_s32 BATTLEDATAINDEX_DMG_ROTATE_SHELL_ATTACK", &wld::btl::BATTLEDATAINDEX_DMG_ROTATE_SHELL_ATTACK);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_KAITEN_HAMMER("btl", "const as_s32 BATTLEDATAINDEX_DMG_KAITEN_HAMMER", &wld::btl::BATTLEDATAINDEX_DMG_KAITEN_HAMMER);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_KAITEN_HAMMER_INVOLVED("btl", "const as_s32 BATTLEDATAINDEX_DMG_KAITEN_HAMMER_INVOLVED", &wld::btl::BATTLEDATAINDEX_DMG_KAITEN_HAMMER_INVOLVED);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L("btl", "const as_s32 BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L", &wld::btl::BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R("btl", "const as_s32 BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R", &wld::btl::BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L_LAST("btl", "const as_s32 BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L_LAST", &wld::btl::BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_L_LAST);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R_LAST("btl", "const as_s32 BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R_LAST", &wld::btl::BATTLEDATAINDEX_DMG_CHUCHURINA_BINTA_R_LAST);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_THORN_HEAD_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_THORN_HEAD_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_THORN_HEAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_FRONT("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_FRONT", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_FRONT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_FIRE("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_FIRE", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_FIRE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_ICE("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_ICE", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_ICE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_THUNDER("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_THUNDER", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_THUNDER);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_POISON("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_POISON", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_POISON);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_DODGE("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_DODGE", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_DODGE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_LUCKY("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_LUCKY", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_LUCKY);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_MISS("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_MISS", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_MISS);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC("btl", "const as_s32 BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC", &wld::btl::BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_PREDEAD_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_PREDEAD_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_PREDEAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_DEAD_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_DEAD_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_DEAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE("btl", "const as_s32 BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE", &wld::btl::BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_EMERGENCY_REVIVAL_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_EMERGENCY_REVIVAL_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_EMERGENCY_REVIVAL_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_HEAVY_BOMB_EXPLOSION_EVENT("btl", "const as_s32 BATTLEDATAINDEX_HEAVY_BOMB_EXPLOSION_EVENT", &wld::btl::BATTLEDATAINDEX_HEAVY_BOMB_EXPLOSION_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_BOMZOU_EXPLOSION_EVENT("btl", "const as_s32 BATTLEDATAINDEX_BOMZOU_EXPLOSION_EVENT", &wld::btl::BATTLEDATAINDEX_BOMZOU_EXPLOSION_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SWALLOW_SAMBO_BODY("btl", "const as_s32 BATTLEDATAINDEX_DMG_SWALLOW_SAMBO_BODY", &wld::btl::BATTLEDATAINDEX_DMG_SWALLOW_SAMBO_BODY);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SWALLOW_FAILED("btl", "const as_s32 BATTLEDATAINDEX_DMG_SWALLOW_FAILED", &wld::btl::BATTLEDATAINDEX_DMG_SWALLOW_FAILED);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SWALLOW_SPEW("btl", "const as_s32 BATTLEDATAINDEX_DMG_SWALLOW_SPEW", &wld::btl::BATTLEDATAINDEX_DMG_SWALLOW_SPEW);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_SWALLOW_SHOT("btl", "const as_s32 BATTLEDATAINDEX_DMG_SWALLOW_SHOT", &wld::btl::BATTLEDATAINDEX_DMG_SWALLOW_SHOT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT("btl", "const as_s32 BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT", &wld::btl::BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_KOURA_OPEN("btl", "const as_s32 BATTLEDATAINDEX_EVT_KOURA_OPEN", &wld::btl::BATTLEDATAINDEX_EVT_KOURA_OPEN);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_KOURA_CLOSE("btl", "const as_s32 BATTLEDATAINDEX_EVT_KOURA_CLOSE", &wld::btl::BATTLEDATAINDEX_EVT_KOURA_CLOSE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_KOURA_HP_CHECK("btl", "const as_s32 BATTLEDATAINDEX_EVT_KOURA_HP_CHECK", &wld::btl::BATTLEDATAINDEX_EVT_KOURA_HP_CHECK);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_KOURA_DESTROY("btl", "const as_s32 BATTLEDATAINDEX_EVT_KOURA_DESTROY", &wld::btl::BATTLEDATAINDEX_EVT_KOURA_DESTROY);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_BATTLE_END("btl", "const as_s32 BATTLEDATAINDEX_EVT_BATTLE_END", &wld::btl::BATTLEDATAINDEX_EVT_BATTLE_END);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_WIN_REACTION("btl", "const as_s32 BATTLEDATAINDEX_EVT_WIN_REACTION", &wld::btl::BATTLEDATAINDEX_EVT_WIN_REACTION);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER("btl", "const as_s32 BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER", &wld::btl::BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_LVUP_DELETE("btl", "const as_s32 BATTLEDATAINDEX_EVT_LVUP_DELETE", &wld::btl::BATTLEDATAINDEX_EVT_LVUP_DELETE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_EMERGENCY_RECOVERY_BEFORE("btl", "const as_s32 BATTLEDATAINDEX_EVT_EMERGENCY_RECOVERY_BEFORE", &wld::btl::BATTLEDATAINDEX_EVT_EMERGENCY_RECOVERY_BEFORE);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_LECTURE_WEAPON_JUMP("btl", "const as_s32 BATTLEDATAINDEX_LECTURE_WEAPON_JUMP", &wld::btl::BATTLEDATAINDEX_LECTURE_WEAPON_JUMP);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_LECTURE_WEAPON_HAMMER("btl", "const as_s32 BATTLEDATAINDEX_LECTURE_WEAPON_HAMMER", &wld::btl::BATTLEDATAINDEX_LECTURE_WEAPON_HAMMER);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_EVT_LECTURE_END("btl", "const as_s32 BATTLEDATAINDEX_EVT_LECTURE_END", &wld::btl::BATTLEDATAINDEX_EVT_LECTURE_END);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_LECTURE_STAR_POINT("btl", "const as_s32 BATTLEDATAINDEX_LECTURE_STAR_POINT", &wld::btl::BATTLEDATAINDEX_LECTURE_STAR_POINT);
+static as::RegisterGlobalProperty s_BATTLEDATAINDEX_ORIGINAL("btl", "const as_s32 BATTLEDATAINDEX_ORIGINAL", &wld::btl::BATTLEDATAINDEX_ORIGINAL);
+static as::RegisterGlobalProperty s_UNITKIND_NULL("btl", "const as_s32 UNITKIND_NULL", &wld::btl::UNITKIND_NULL);
+static as::RegisterGlobalProperty s_UNITKIND_MARIO("btl", "const as_s32 UNITKIND_MARIO", &wld::btl::UNITKIND_MARIO);
+static as::RegisterGlobalProperty s_UNITKIND_MARIO_ETC("btl", "const as_s32 UNITKIND_MARIO_ETC", &wld::btl::UNITKIND_MARIO_ETC);
+static as::RegisterGlobalProperty s_UNITKIND_ENEMY("btl", "const as_s32 UNITKIND_ENEMY", &wld::btl::UNITKIND_ENEMY);
+static as::RegisterGlobalProperty s_UNITKIND_MAPOBJ("btl", "const as_s32 UNITKIND_MAPOBJ", &wld::btl::UNITKIND_MAPOBJ);
+static as::RegisterGlobalProperty s_UNITKIND_NPC("btl", "const as_s32 UNITKIND_NPC", &wld::btl::UNITKIND_NPC);
+static as::RegisterGlobalProperty s_UNITKIND_PARTY("btl", "const as_s32 UNITKIND_PARTY", &wld::btl::UNITKIND_PARTY);
+static as::RegisterGlobalProperty s_UNITKIND_ENEMY_MAX("btl", "const as_s32 UNITKIND_ENEMY_MAX", &wld::btl::UNITKIND_ENEMY_MAX);
+static as::RegisterGlobalProperty s_UNITKIND_PARTY_MAX("btl", "const as_s32 UNITKIND_PARTY_MAX", &wld::btl::UNITKIND_PARTY_MAX);
+static as::RegisterGlobalProperty s_UNITKIND_MAX("btl", "const as_s32 UNITKIND_MAX", &wld::btl::UNITKIND_MAX);
+static as::RegisterGlobalProperty s_UNITKILL_SET_DEADFLAG_ONLY("btl", "as_s32 UNITKILL_SET_DEADFLAG_ONLY", &wld::btl::UNITKILL_SET_DEADFLAG_ONLY);
+static as::RegisterGlobalProperty s_UNITKILL_SET_UNDEAD("btl", "as_s32 UNITKILL_SET_UNDEAD", &wld::btl::UNITKILL_SET_UNDEAD);
+static as::RegisterGlobalProperty s_UNITKILL_MONSTER_DEFAULT("btl", "as_s32 UNITKILL_MONSTER_DEFAULT", &wld::btl::UNITKILL_MONSTER_DEFAULT);
+static as::RegisterGlobalProperty s_UNITKILL_MONSTER_UNDEAD("btl", "as_s32 UNITKILL_MONSTER_UNDEAD", &wld::btl::UNITKILL_MONSTER_UNDEAD);
+static as::RegisterGlobalProperty s_UNITKILL_MONSTER_EVENT_DEAD("btl", "as_s32 UNITKILL_MONSTER_EVENT_DEAD", &wld::btl::UNITKILL_MONSTER_EVENT_DEAD);
+static as::RegisterGlobalProperty s_UNITKILL_MARIO_DEFAULT("btl", "as_s32 UNITKILL_MARIO_DEFAULT", &wld::btl::UNITKILL_MARIO_DEFAULT);
+static as::RegisterGlobalProperty s_UNITKILL_PARTY_DEFAULT("btl", "as_s32 UNITKILL_PARTY_DEFAULT", &wld::btl::UNITKILL_PARTY_DEFAULT);
+static as::RegisterGlobalProperty s_FACE_TYPE_LOOK_POSITION("btl", "as_s32 FACE_TYPE_LOOK_POSITION", &wld::btl::FACE_TYPE_LOOK_POSITION);
+static as::RegisterGlobalProperty s_FACE_TYPE_LOOK_DIRECTION("btl", "as_s32 FACE_TYPE_LOOK_DIRECTION", &wld::btl::FACE_TYPE_LOOK_DIRECTION);
+static as::RegisterGlobalProperty s_FACE_TYPE_LOOK_ENEMY("btl", "as_s32 FACE_TYPE_LOOK_ENEMY", &wld::btl::FACE_TYPE_LOOK_ENEMY);
+static as::RegisterGlobalProperty s_FACE_TYPE_MOVE_DIRECTION("btl", "as_s32 FACE_TYPE_MOVE_DIRECTION", &wld::btl::FACE_TYPE_MOVE_DIRECTION);
+static as::RegisterGlobalProperty s_FACE_TYPE_TARGET("btl", "as_s32 FACE_TYPE_TARGET", &wld::btl::FACE_TYPE_TARGET);
+static as::RegisterGlobalProperty s_FACE_TYPE_REVERSE("btl", "as_s32 FACE_TYPE_REVERSE", &wld::btl::FACE_TYPE_REVERSE);
+static as::RegisterGlobalProperty s_BATTLEFLAG_FIRST_ATTACK("btl", "as_s32 BATTLEFLAG_FIRST_ATTACK", &wld::btl::BATTLEFLAG_FIRST_ATTACK);
+static as::RegisterGlobalProperty s_BATTLEFLAG_ESCAPE("btl", "as_s32 BATTLEFLAG_ESCAPE", &wld::btl::BATTLEFLAG_ESCAPE);
+static as::RegisterGlobalProperty s_BATTLEFLAG_INTERRUPT("btl", "as_s32 BATTLEFLAG_INTERRUPT", &wld::btl::BATTLEFLAG_INTERRUPT);
+static as::RegisterGlobalProperty s_BATTLEFLAG_INTERRUPT_DEBUG("btl", "as_s32 BATTLEFLAG_INTERRUPT_DEBUG", &wld::btl::BATTLEFLAG_INTERRUPT_DEBUG);
+static as::RegisterGlobalProperty s_BATTLEFLAG_COMMAND("btl", "as_s32 BATTLEFLAG_COMMAND", &wld::btl::BATTLEFLAG_COMMAND);
+static as::RegisterGlobalProperty s_BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA("btl", "as_s32 BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA", &wld::btl::BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA);
+static as::RegisterGlobalProperty s_BATTLEFLAG_COMMAND_SHORTCUT_JUMP("btl", "as_s32 BATTLEFLAG_COMMAND_SHORTCUT_JUMP", &wld::btl::BATTLEFLAG_COMMAND_SHORTCUT_JUMP);
+static as::RegisterGlobalProperty s_BATTLEFLAG_COMMAND_SHORTCUT_HAMMER("btl", "as_s32 BATTLEFLAG_COMMAND_SHORTCUT_HAMMER", &wld::btl::BATTLEFLAG_COMMAND_SHORTCUT_HAMMER);
+static as::RegisterGlobalProperty s_BATTLEFLAG_NO_FALL_OBJECT("btl", "as_s32 BATTLEFLAG_NO_FALL_OBJECT", &wld::btl::BATTLEFLAG_NO_FALL_OBJECT);
+static as::RegisterGlobalProperty s_BATTLEFLAG_TURN_RESET("btl", "as_s32 BATTLEFLAG_TURN_RESET", &wld::btl::BATTLEFLAG_TURN_RESET);
+static as::RegisterGlobalProperty s_BATTLEFLAG_MAJINAI_EFFECT_END("btl", "as_s32 BATTLEFLAG_MAJINAI_EFFECT_END", &wld::btl::BATTLEFLAG_MAJINAI_EFFECT_END);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_ATTACK_AUDIENCE("btl", "as_s32 BATTLEFLAG_LECTURE_ATTACK_AUDIENCE", &wld::btl::BATTLEFLAG_LECTURE_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_JUMP("btl", "as_s32 BATTLEFLAG_LECTURE_JUMP", &wld::btl::BATTLEFLAG_LECTURE_JUMP);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_HAMMER("btl", "as_s32 BATTLEFLAG_LECTURE_HAMMER", &wld::btl::BATTLEFLAG_LECTURE_HAMMER);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_SAC("btl", "as_s32 BATTLEFLAG_LECTURE_SAC", &wld::btl::BATTLEFLAG_LECTURE_SAC);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_FREE("btl", "as_s32 BATTLEFLAG_LECTURE_FREE", &wld::btl::BATTLEFLAG_LECTURE_FREE);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_ETERNAL("btl", "as_s32 BATTLEFLAG_LECTURE_ETERNAL", &wld::btl::BATTLEFLAG_LECTURE_ETERNAL);
+static as::RegisterGlobalProperty s_BATTLEFLAG_END("btl", "as_s32 BATTLEFLAG_END", &wld::btl::BATTLEFLAG_END);
+static as::RegisterGlobalProperty s_BATTLEFLAG_FIRST_ACT_CURTAIN_OPEN_END("btl", "as_s32 BATTLEFLAG_FIRST_ACT_CURTAIN_OPEN_END", &wld::btl::BATTLEFLAG_FIRST_ACT_CURTAIN_OPEN_END);
+static as::RegisterGlobalProperty s_BATTLEFLAG_FIGHTING_POSE_END("btl", "as_s32 BATTLEFLAG_FIGHTING_POSE_END", &wld::btl::BATTLEFLAG_FIGHTING_POSE_END);
+static as::RegisterGlobalProperty s_BATTLEFLAG_REACTION_POSE_START("btl", "as_s32 BATTLEFLAG_REACTION_POSE_START", &wld::btl::BATTLEFLAG_REACTION_POSE_START);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_WALL_FALL_A1("btl", "as_s32 BATTLEFLAG_LECTURE_WALL_FALL_A1", &wld::btl::BATTLEFLAG_LECTURE_WALL_FALL_A1);
+static as::RegisterGlobalProperty s_BATTLEFLAG_LECTURE_NORMAL_HAMMER("btl", "as_s32 BATTLEFLAG_LECTURE_NORMAL_HAMMER", &wld::btl::BATTLEFLAG_LECTURE_NORMAL_HAMMER);
+static as::RegisterGlobalProperty s_BATTLEFLAG_REACTION_STAR_POINT("btl", "as_s32 BATTLEFLAG_REACTION_STAR_POINT", &wld::btl::BATTLEFLAG_REACTION_STAR_POINT);
+static as::RegisterGlobalProperty s_BATTLEFLAG_NO_INTERRUPT("btl", "as_s32 BATTLEFLAG_NO_INTERRUPT", &wld::btl::BATTLEFLAG_NO_INTERRUPT);
+static as::RegisterGlobalProperty s_ENCOUNTFLAG_NO_NULL("btl", "as_s32 ENCOUNTFLAG_NO_NULL", &wld::btl::ENCOUNTFLAG_NO_NULL);
+static as::RegisterGlobalProperty s_ENCOUNTFLAG_NO_FASTATTACK("btl", "as_s32 ENCOUNTFLAG_NO_FASTATTACK", &wld::btl::ENCOUNTFLAG_NO_FASTATTACK);
+static as::RegisterGlobalProperty s_ENCOUNTFLAG_NO_DEAD("btl", "as_s32 ENCOUNTFLAG_NO_DEAD", &wld::btl::ENCOUNTFLAG_NO_DEAD);
+static as::RegisterGlobalProperty s_BATTLERESULT_NO_RESULT("btl", "const as_s32 BATTLERESULT_NO_RESULT", &wld::btl::BATTLERESULT_NO_RESULT);
+static as::RegisterGlobalProperty s_BATTLERESULT_WIN("btl", "const as_s32 BATTLERESULT_WIN", &wld::btl::BATTLERESULT_WIN);
+static as::RegisterGlobalProperty s_BATTLERESULT_WIN_WITHOUT_BATTLE("btl", "const as_s32 BATTLERESULT_WIN_WITHOUT_BATTLE", &wld::btl::BATTLERESULT_WIN_WITHOUT_BATTLE);
+static as::RegisterGlobalProperty s_BATTLERESULT_LOSE("btl", "const as_s32 BATTLERESULT_LOSE", &wld::btl::BATTLERESULT_LOSE);
+static as::RegisterGlobalProperty s_BATTLERESULT_ESCAPE("btl", "const as_s32 BATTLERESULT_ESCAPE", &wld::btl::BATTLERESULT_ESCAPE);
+static as::RegisterGlobalProperty s_BATTLERESULT_INTERRUPT("btl", "const as_s32 BATTLERESULT_INTERRUPT", &wld::btl::BATTLERESULT_INTERRUPT);
+static as::RegisterGlobalProperty s_BTL_MARIO_HAMMER_LV_1("btl", "as_s32 BTL_MARIO_HAMMER_LV_1", &wld::btl::BTL_MARIO_HAMMER_LV_1);
+static as::RegisterGlobalProperty s_BTL_MARIO_HAMMER_LV_2("btl", "as_s32 BTL_MARIO_HAMMER_LV_2", &wld::btl::BTL_MARIO_HAMMER_LV_2);
+static as::RegisterGlobalProperty s_BTL_MARIO_HAMMER_LV_3("btl", "as_s32 BTL_MARIO_HAMMER_LV_3", &wld::btl::BTL_MARIO_HAMMER_LV_3);
+static as::RegisterGlobalProperty s_BTL_MARIO_JUMP_LV_1("btl", "as_s32 BTL_MARIO_JUMP_LV_1", &wld::btl::BTL_MARIO_JUMP_LV_1);
+static as::RegisterGlobalProperty s_BTL_MARIO_JUMP_LV_2("btl", "as_s32 BTL_MARIO_JUMP_LV_2", &wld::btl::BTL_MARIO_JUMP_LV_2);
+static as::RegisterGlobalProperty s_BTL_MARIO_JUMP_LV_3("btl", "as_s32 BTL_MARIO_JUMP_LV_3", &wld::btl::BTL_MARIO_JUMP_LV_3);
+static as::RegisterGlobalProperty s_BTL_PARTY_LV_1("btl", "as_s32 BTL_PARTY_LV_1", &wld::btl::BTL_PARTY_LV_1);
+static as::RegisterGlobalProperty s_BTL_PARTY_LV_2("btl", "as_s32 BTL_PARTY_LV_2", &wld::btl::BTL_PARTY_LV_2);
+static as::RegisterGlobalProperty s_BTL_PARTY_LV_3("btl", "as_s32 BTL_PARTY_LV_3", &wld::btl::BTL_PARTY_LV_3);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_AC_FAILED("btl", "const as_s32 BTL_PRIZELV_AC_FAILED", &wld::btl::BTL_PRIZELV_AC_FAILED);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_MIN("btl", "const as_s32 BTL_PRIZELV_MIN", &wld::btl::BTL_PRIZELV_MIN);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_QUARTER_NICE("btl", "const as_s32 BTL_PRIZELV_QUARTER_NICE", &wld::btl::BTL_PRIZELV_QUARTER_NICE);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_HALF_NICE("btl", "const as_s32 BTL_PRIZELV_HALF_NICE", &wld::btl::BTL_PRIZELV_HALF_NICE);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_NICE("btl", "const as_s32 BTL_PRIZELV_NICE", &wld::btl::BTL_PRIZELV_NICE);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_GOOD("btl", "const as_s32 BTL_PRIZELV_GOOD", &wld::btl::BTL_PRIZELV_GOOD);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_GREAT("btl", "const as_s32 BTL_PRIZELV_GREAT", &wld::btl::BTL_PRIZELV_GREAT);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_WONDERFUL("btl", "const as_s32 BTL_PRIZELV_WONDERFUL", &wld::btl::BTL_PRIZELV_WONDERFUL);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_EXCELLENT("btl", "const as_s32 BTL_PRIZELV_EXCELLENT", &wld::btl::BTL_PRIZELV_EXCELLENT);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_MAX("btl", "const as_s32 BTL_PRIZELV_MAX", &wld::btl::BTL_PRIZELV_MAX);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_GUARD("btl", "const as_s32 BTL_PRIZELV_GUARD", &wld::btl::BTL_PRIZELV_GUARD);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_COUNTER("btl", "const as_s32 BTL_PRIZELV_COUNTER", &wld::btl::BTL_PRIZELV_COUNTER);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_ACROBAT("btl", "const as_s32 BTL_PRIZELV_ACROBAT", &wld::btl::BTL_PRIZELV_ACROBAT);
+static as::RegisterGlobalProperty s_BTL_PRIZELV_LUCKY("btl", "const as_s32 BTL_PRIZELV_LUCKY", &wld::btl::BTL_PRIZELV_LUCKY);
+static as::RegisterGlobalProperty s_BTLSEMODE_NULL("btl", "as_s32 BTLSEMODE_NULL", &wld::btl::BTLSEMODE_NULL);
+static as::RegisterGlobalProperty s_BTLSEMODE_DEFAULT("btl", "as_s32 BTLSEMODE_DEFAULT", &wld::btl::BTLSEMODE_DEFAULT);
+static as::RegisterGlobalProperty s_BTLSEMODE_CURRENT("btl", "as_s32 BTLSEMODE_CURRENT", &wld::btl::BTLSEMODE_CURRENT);
+static as::RegisterGlobalProperty s_BTLSEMODE_AUTO("btl", "as_s32 BTLSEMODE_AUTO", &wld::btl::BTLSEMODE_AUTO);
+static as::RegisterGlobalProperty s_BTLSETYPE_RUN("btl", "as_s32 BTLSETYPE_RUN", &wld::btl::BTLSETYPE_RUN);
+static as::RegisterGlobalProperty s_BTLSETYPE_WALK("btl", "as_s32 BTLSETYPE_WALK", &wld::btl::BTLSETYPE_WALK);
+static as::RegisterGlobalProperty s_BTLSETYPE_JUMP("btl", "as_s32 BTLSETYPE_JUMP", &wld::btl::BTLSETYPE_JUMP);
+static as::RegisterGlobalProperty s_BTLSETYPE_DIVE("btl", "as_s32 BTLSETYPE_DIVE", &wld::btl::BTLSETYPE_DIVE);
+static as::RegisterGlobalProperty s_BATTLEINTERRUPT_ESCAPE("btl", "as_s32 BATTLEINTERRUPT_ESCAPE", &wld::btl::BATTLEINTERRUPT_ESCAPE);
+static as::RegisterGlobalProperty s_BATTLEINTERRUPT_EVENT("btl", "as_s32 BATTLEINTERRUPT_EVENT", &wld::btl::BATTLEINTERRUPT_EVENT);
+static as::RegisterGlobalProperty s_UNITSPAWN_MOVE_THIS_TURN("btl", "as_s32 UNITSPAWN_MOVE_THIS_TURN", &wld::btl::UNITSPAWN_MOVE_THIS_TURN);
+static as::RegisterGlobalProperty s_UNITSPAWN_MOVE_IMMEDIATELY("btl", "as_s32 UNITSPAWN_MOVE_IMMEDIATELY", &wld::btl::UNITSPAWN_MOVE_IMMEDIATELY);
+static as::RegisterGlobalProperty s_BTLPAD_STICK_UP("btl", "as_s32 BTLPAD_STICK_UP", &wld::btl::BTLPAD_STICK_UP);
+static as::RegisterGlobalProperty s_BTLPAD_STICK_DOWN("btl", "as_s32 BTLPAD_STICK_DOWN", &wld::btl::BTLPAD_STICK_DOWN);
+static as::RegisterGlobalProperty s_BTLPAD_STICK_LEFT("btl", "as_s32 BTLPAD_STICK_LEFT", &wld::btl::BTLPAD_STICK_LEFT);
+static as::RegisterGlobalProperty s_BTLPAD_STICK_RIGHT("btl", "as_s32 BTLPAD_STICK_RIGHT", &wld::btl::BTLPAD_STICK_RIGHT);
+static as::RegisterGlobalProperty s_BTLPAD_PAD_UP("btl", "as_s32 BTLPAD_PAD_UP", &wld::btl::BTLPAD_PAD_UP);
+static as::RegisterGlobalProperty s_BTLPAD_PAD_DOWN("btl", "as_s32 BTLPAD_PAD_DOWN", &wld::btl::BTLPAD_PAD_DOWN);
+static as::RegisterGlobalProperty s_BTLPAD_PAD_LEFT("btl", "as_s32 BTLPAD_PAD_LEFT", &wld::btl::BTLPAD_PAD_LEFT);
+static as::RegisterGlobalProperty s_BTLPAD_PAD_RIGHT("btl", "as_s32 BTLPAD_PAD_RIGHT", &wld::btl::BTLPAD_PAD_RIGHT);
+static as::RegisterGlobalProperty s_BTLPAD_A("btl", "as_s32 BTLPAD_A", &wld::btl::BTLPAD_A);
+static as::RegisterGlobalProperty s_BTLPAD_B("btl", "as_s32 BTLPAD_B", &wld::btl::BTLPAD_B);
+static as::RegisterGlobalProperty s_BTLPAD_X("btl", "as_s32 BTLPAD_X", &wld::btl::BTLPAD_X);
+static as::RegisterGlobalProperty s_BTLPAD_Y("btl", "as_s32 BTLPAD_Y", &wld::btl::BTLPAD_Y);
+static as::RegisterGlobalProperty s_BTLPAD_TRIGGERLEFT("btl", "as_s32 BTLPAD_TRIGGERLEFT", &wld::btl::BTLPAD_TRIGGERLEFT);
+static as::RegisterGlobalProperty s_BTLPAD_TRIGGERRIGHT("btl", "as_s32 BTLPAD_TRIGGERRIGHT", &wld::btl::BTLPAD_TRIGGERRIGHT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_NO_RULE("btl", "const as_s32 BATTLERULETYPE_NO_RULE", &wld::btl::BATTLERULETYPE_NO_RULE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_USE_JUMP("btl", "const as_s32 BATTLERULETYPE_DONT_USE_JUMP", &wld::btl::BATTLERULETYPE_DONT_USE_JUMP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_USE_JUMP("btl", "const as_s32 BATTLERULETYPE_USE_JUMP", &wld::btl::BATTLERULETYPE_USE_JUMP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_USE_HAMMER("btl", "const as_s32 BATTLERULETYPE_DONT_USE_HAMMER", &wld::btl::BATTLERULETYPE_DONT_USE_HAMMER);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_USE_HAMMER("btl", "const as_s32 BATTLERULETYPE_USE_HAMMER", &wld::btl::BATTLERULETYPE_USE_HAMMER);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_USE_SAC("btl", "const as_s32 BATTLERULETYPE_DONT_USE_SAC", &wld::btl::BATTLERULETYPE_DONT_USE_SAC);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_USE_SAC("btl", "const as_s32 BATTLERULETYPE_USE_SAC", &wld::btl::BATTLERULETYPE_USE_SAC);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_GET_DAMAGE", &wld::btl::BATTLERULETYPE_MARIO_DONT_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_MARIO_GET_DAMAGE", &wld::btl::BATTLERULETYPE_MARIO_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_GET_DAMAGE", &wld::btl::BATTLERULETYPE_PARTY_DONT_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_PARTY_GET_DAMAGE", &wld::btl::BATTLERULETYPE_PARTY_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_GET_DAMAGE", &wld::btl::BATTLERULETYPE_ALL_DONT_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_GET_DAMAGE("btl", "const as_s32 BATTLERULETYPE_ALL_GET_DAMAGE", &wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_MARIO_DONT_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_MARIO_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_MARIO_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_PARTY_DONT_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_PARTY_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_PARTY_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_ALL_DONT_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_GET_DAMAGE_COUNT("btl", "const as_s32 BATTLERULETYPE_ALL_GET_DAMAGE_COUNT", &wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_HP_MORE("btl", "const as_s32 BATTLERULETYPE_MARIO_HP_MORE", &wld::btl::BATTLERULETYPE_MARIO_HP_MORE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_HP_LESS("btl", "const as_s32 BATTLERULETYPE_MARIO_HP_LESS", &wld::btl::BATTLERULETYPE_MARIO_HP_LESS);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_RENZOKU_JUMP_SUCCESS_RECORD("btl", "const as_s32 BATTLERULETYPE_RENZOKU_JUMP_SUCCESS_RECORD", &wld::btl::BATTLERULETYPE_RENZOKU_JUMP_SUCCESS_RECORD);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_USE_ITEM", &wld::btl::BATTLERULETYPE_MARIO_DONT_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_MARIO_USE_ITEM", &wld::btl::BATTLERULETYPE_MARIO_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_USE_ITEM", &wld::btl::BATTLERULETYPE_PARTY_DONT_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_PARTY_USE_ITEM", &wld::btl::BATTLERULETYPE_PARTY_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_USE_ITEM", &wld::btl::BATTLERULETYPE_ALL_DONT_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_USE_ITEM("btl", "const as_s32 BATTLERULETYPE_ALL_USE_ITEM", &wld::btl::BATTLERULETYPE_ALL_USE_ITEM);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_MARIO_DONT_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_MARIO_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_MARIO_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_PARTY_DONT_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_PARTY_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_PARTY_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_ALL_DONT_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_CHANGE_PARTY("btl", "const as_s32 BATTLERULETYPE_ALL_CHANGE_PARTY", &wld::btl::BATTLERULETYPE_ALL_CHANGE_PARTY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_ATTACK_AUDIENCE("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_ATTACK_AUDIENCE", &wld::btl::BATTLERULETYPE_MARIO_DONT_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_ATTACK_AUDIENCE("btl", "const as_s32 BATTLERULETYPE_MARIO_ATTACK_AUDIENCE", &wld::btl::BATTLERULETYPE_MARIO_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_ATTACK_AUDIENCE("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_ATTACK_AUDIENCE", &wld::btl::BATTLERULETYPE_PARTY_DONT_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_ATTACK_AUDIENCE("btl", "const as_s32 BATTLERULETYPE_PARTY_ATTACK_AUDIENCE", &wld::btl::BATTLERULETYPE_PARTY_ATTACK_AUDIENCE);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_APPEAL("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_APPEAL", &wld::btl::BATTLERULETYPE_MARIO_DONT_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_APPEAL("btl", "const as_s32 BATTLERULETYPE_MARIO_APPEAL", &wld::btl::BATTLERULETYPE_MARIO_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_APPEAL("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_APPEAL", &wld::btl::BATTLERULETYPE_PARTY_DONT_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_APPEAL("btl", "const as_s32 BATTLERULETYPE_PARTY_APPEAL", &wld::btl::BATTLERULETYPE_PARTY_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_APPEAL("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_APPEAL", &wld::btl::BATTLERULETYPE_ALL_DONT_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_APPEAL("btl", "const as_s32 BATTLERULETYPE_ALL_APPEAL", &wld::btl::BATTLERULETYPE_ALL_APPEAL);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_USE_FP("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_USE_FP", &wld::btl::BATTLERULETYPE_MARIO_DONT_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_USE_FP("btl", "const as_s32 BATTLERULETYPE_MARIO_USE_FP", &wld::btl::BATTLERULETYPE_MARIO_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_USE_FP("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_USE_FP", &wld::btl::BATTLERULETYPE_PARTY_DONT_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_USE_FP("btl", "const as_s32 BATTLERULETYPE_PARTY_USE_FP", &wld::btl::BATTLERULETYPE_PARTY_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_USE_FP("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_USE_FP", &wld::btl::BATTLERULETYPE_ALL_DONT_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_USE_FP("btl", "const as_s32 BATTLERULETYPE_ALL_USE_FP", &wld::btl::BATTLERULETYPE_ALL_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_MARIO_DONT_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_MARIO_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_MARIO_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_PARTY_DONT_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_PARTY_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_PARTY_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_USE_FP("btl", "const as_s32 BATTLERULETYPE_DONT_USE_FP", &wld::btl::BATTLERULETYPE_DONT_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_USE_FP("btl", "const as_s32 BATTLERULETYPE_USE_FP", &wld::btl::BATTLERULETYPE_USE_FP);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_DONT_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_DONT_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_USE_FP_COUNT("btl", "const as_s32 BATTLERULETYPE_USE_FP_COUNT", &wld::btl::BATTLERULETYPE_USE_FP_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_DONT_WIN_AT_TURN("btl", "const as_s32 BATTLERULETYPE_DONT_WIN_AT_TURN", &wld::btl::BATTLERULETYPE_DONT_WIN_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_WIN_AT_TURN("btl", "const as_s32 BATTLERULETYPE_WIN_AT_TURN", &wld::btl::BATTLERULETYPE_WIN_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_APPEAL_ONLY_AT_TURN("btl", "const as_s32 BATTLERULETYPE_MARIO_APPEAL_ONLY_AT_TURN", &wld::btl::BATTLERULETYPE_MARIO_APPEAL_ONLY_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_APPEAL_ONLY_AT_TURN("btl", "const as_s32 BATTLERULETYPE_PARTY_APPEAL_ONLY_AT_TURN", &wld::btl::BATTLERULETYPE_PARTY_APPEAL_ONLY_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_APPEAL_ONLY_AT_TURN("btl", "const as_s32 BATTLERULETYPE_ALL_APPEAL_ONLY_AT_TURN", &wld::btl::BATTLERULETYPE_ALL_APPEAL_ONLY_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN("btl", "const as_s32 BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN", &wld::btl::BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN("btl", "const as_s32 BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN", &wld::btl::BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN("btl", "const as_s32 BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN", &wld::btl::BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_JUMP_ONLY("btl", "const as_s32 BATTLERULETYPE_JUMP_ONLY", &wld::btl::BATTLERULETYPE_JUMP_ONLY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_HAMMER_ONLY("btl", "const as_s32 BATTLERULETYPE_HAMMER_ONLY", &wld::btl::BATTLERULETYPE_HAMMER_ONLY);
+static as::RegisterGlobalProperty s_BATTLERULETYPE_PARTY_ABILITY_COUNT("btl", "const as_s32 BATTLERULETYPE_PARTY_ABILITY_COUNT", &wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT);
+static as::RegisterGlobalProperty s_BATTLERULE_NO_JUDGE("btl", "const as_s32 BATTLERULE_NO_JUDGE", &wld::btl::BATTLERULE_NO_JUDGE);
+static as::RegisterGlobalProperty s_BATTLERULE_BREAK("btl", "const as_s32 BATTLERULE_BREAK", &wld::btl::BATTLERULE_BREAK);
+static as::RegisterGlobalProperty s_BATTLERULE_KEEP("btl", "const as_s32 BATTLERULE_KEEP", &wld::btl::BATTLERULE_KEEP);
+static as::RegisterGlobalProperty s_BATTLERULE_PERFECT_KEEP("btl", "const as_s32 BATTLERULE_PERFECT_KEEP", &wld::btl::BATTLERULE_PERFECT_KEEP);
+static as::RegisterGlobalProperty s_BTLDEFPOS_1_1_Y_CEIL("btl", "as_s32 BTLDEFPOS_1_1_Y_CEIL", &wld::btl::BTLDEFPOS_1_1_Y_CEIL);
+static as::RegisterGlobalProperty s_BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG("btl", "as_s32 BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG", &wld::btl::BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG);
+static as::RegisterGlobalProperty s_Same("btl", "as_s32 Same", &wld::btl::Same);
+static as::RegisterGlobalProperty s_BTLUNIT_MAX("btl", "as_s32 BTLUNIT_MAX", &wld::btl::BTLUNIT_MAX);
+static as::RegisterGlobalProperty s_BTLOBJECT_MAX("btl", "as_s32 BTLOBJECT_MAX", &wld::btl::BTLOBJECT_MAX);
+static as::RegisterGlobalFunction s_SetBattleRule("btl", asFUNCTION(SetBattleRule), "void SetBattleRule(npc::Handle handle, int type, int param0, int param1)");
+static as::RegisterGlobalFunction s_GetBattleRuleKeepResult("btl", asFUNCTION(GetBattleRuleKeepResult), "as_s32 GetBattleRuleKeepResult()");
+static as::RegisterGlobalFunction s_Start("btl", asFUNCTION(Start), "void Start(npc::Handle handle, bool is_dead, bool disable_majina_coin_up)");
+static as::RegisterGlobalFunction s_StartEx("btl", asFUNCTION(StartEx), "void StartEx(npc::Handle handle, bool is_dead, as_s32 encount_type, as_s32 attack_mode, as_s32 attack_flag, bool disable_majina_coin_up)");
+static as::RegisterGlobalFunction s_Wait("btl", asFUNCTION(Wait), "void Wait(party::Handle& handle)");
+static as::RegisterGlobalFunction s_IsBattleNow("btl", asFUNCTION(IsBattleNow), "bool IsBattleNow()");
+static as::RegisterGlobalFunction s_CallBattle("btl", asFUNCTION(CallBattle), "bool CallBattle(npc::Handle handle, int encount_type = 0, int attack_type = 0, int encoutn_flag = 0)");
+static as::RegisterGlobalFunction s_ExitCallBattle("btl", asFUNCTION(ExitCallBattle), "void ExitCallBattle(npc::Handle handle)");
+static as::RegisterGlobalFunction s_Drop("btl", asFUNCTION(Drop), "void Drop(npc::Handle handle)");
+static as::RegisterGlobalFunction s_GetResult("btl", asFUNCTION(GetResult), "as_s32 GetResult()");
+static as::RegisterGlobalFunction s_GetEncountType("btl", asFUNCTION(GetEncountType), "as_s32 GetEncountType()");
+static as::RegisterGlobalFunction s_DisableMajinaiCoinUp("btl", asFUNCTION(DisableMajinaiCoinUp), "void DisableMajinaiCoinUp()");
+static as::RegisterGlobalFunction s_GuardMoveEnd("btl", asFUNCTION(GuardMoveEnd), "void GuardMoveEnd()");
+static as::RegisterGlobalFunction s_WaitGuardMove("btl", asFUNCTION(WaitGuardMove), "void WaitGuardMove()");
+static as::RegisterGlobalFunction s_WaitAttackEnd("btl", asFUNCTION(WaitAttackEnd), "void WaitAttackEnd()");
+static as::RegisterGlobalFunction s_WaitAttackEndCheck("btl", asFUNCTION(WaitAttackEndCheck), "bool WaitAttackEndCheck()");
+static as::RegisterGlobalFunction s_GetAttackUnit("btl", asFUNCTION(GetAttackUnit), "as_s32 GetAttackUnit()");
+static as::RegisterGlobalFunction s_GetLectureUnit("btl", asFUNCTION(GetLectureUnit), "as_s32 GetLectureUnit()");
+static as::RegisterGlobalFunction s_FtoMsec("btl", asFUNCTION(FtoMsec), "as_f32 FtoMsec(as_f32 frame)");
+static as::RegisterGlobalFunction s_FrameToMsec("btl", asFUNCTION(FrameToMsec), "as_f32 FrameToMsec(as_f32 frame)");
+static as::RegisterGlobalFunction s_MsecToFrame("btl", asFUNCTION(MsecToFrame), "as_f32 MsecToFrame(as_f32 msec)");
+static as::RegisterGlobalFunction s_FtoF("btl", asFUNCTION(FtoF), "as_f32 FtoF(as_f32 frame)");
+static as::RegisterGlobalFunction s_KillUnit("btl", asFUNCTION(KillUnit), "void KillUnit(as_s32 id, as_s32 flag)");
+static as::RegisterGlobalFunction s_StoreCoin("btl", asFUNCTION(StoreCoin), "void StoreCoin(as_s32 coin)");
+static as::RegisterGlobalFunction s_StoreExp("btl", asFUNCTION(StoreExp), "void StoreExp(as_s32 exp)");
+static as::RegisterGlobalFunction s_CheckBattleFlag("btl", asFUNCTION(CheckBattleFlag), "bool CheckBattleFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_OnBattleFlag("btl", asFUNCTION(OnBattleFlag), "void OnBattleFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_OffBattleFlag("btl", asFUNCTION(OffBattleFlag), "void OffBattleFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_SortPhaseMoveTable("btl", asFUNCTION(SortPhaseMoveTable), "void SortPhaseMoveTable()");
+static as::RegisterGlobalFunction s_InviteApInfoReport("btl", asFUNCTION(InviteApInfoReport), "void InviteApInfoReport()");
+static as::RegisterGlobalFunction s_GetFirstAttackTarget("btl", asFUNCTION(GetFirstAttackTarget), "void GetFirstAttackTarget(as_s32& unit, as_s32& parts)");
+static as::RegisterGlobalFunction s_GetItemRecoverParam("btl", asFUNCTION(GetItemRecoverParam), "void GetItemRecoverParam(const string& item, as_s32& hp, as_s32& fp, as_s32& ap)");
+static as::RegisterGlobalFunction s_GetTurn("btl", asFUNCTION(GetTurn), "as_s32 GetTurn()");
+static as::RegisterGlobalFunction s_ResetTurn("btl", asFUNCTION(ResetTurn), "void ResetTurn()");
+static as::RegisterGlobalFunction s_IsResetTurn("btl", asFUNCTION(IsResetTurn), "bool IsResetTurn()");
+static as::RegisterGlobalFunction s_RestartEnemySelect("btl", asFUNCTION(RestartEnemySelect), "void RestartEnemySelect()");
+static as::RegisterGlobalFunction s_ResetMoveColorLvAll("btl", asFUNCTION(ResetMoveColorLvAll), "void ResetMoveColorLvAll()");
+static as::RegisterGlobalFunction s_DrawLots("btl", asFUNCTION(DrawLots), "as_s32 DrawLots(as_s32 num, as_s32 rate0=-1, as_s32 rate1=-1, as_s32 rate2=-1, as_s32 rate3=-1, as_s32 rate4=-1, as_s32 rate5=-1, as_s32 rate6=-1)");
+static as::RegisterGlobalFunction s_ChangeParty("btl", asFUNCTION(ChangeParty), "as_s32 ChangeParty()");
+static as::RegisterGlobalFunction s_UpdateBadgeParty("btl", asFUNCTION(UpdateBadgeParty), "void UpdateBadgeParty(as_s32 partyId)");
+static as::RegisterGlobalFunction s__check_pose_stay("btl", asFUNCTION(_check_pose_stay), "bool _check_pose_stay()");
+static as::RegisterGlobalFunction s__btl_escape_reset_move_color_lv_player_unit_all("btl", asFUNCTION(_btl_escape_reset_move_color_lv_player_unit_all), "void _btl_escape_reset_move_color_lv_player_unit_all()");
+static as::RegisterGlobalFunction s__btl_monosiri_set_move_color_lv_player_unit_all("btl", asFUNCTION(_btl_monosiri_set_move_color_lv_player_unit_all), "void _btl_monosiri_set_move_color_lv_player_unit_all()");
+static as::RegisterGlobalFunction s__btl_monosiri_reset_move_color_lv_player_unit_all("btl", asFUNCTION(_btl_monosiri_reset_move_color_lv_player_unit_all), "void _btl_monosiri_reset_move_color_lv_player_unit_all()");
+static as::RegisterGlobalFunction s__btl_reset_move_color_lv_player_unit_all("btl", asFUNCTION(_btl_reset_move_color_lv_player_unit_all), "void _btl_reset_move_color_lv_player_unit_all()");
+static as::RegisterGlobalFunction s_InterruptStop("btl", asFUNCTION(InterruptStop), "void InterruptStop(as_s32 code)");
+static as::RegisterGlobalFunction s_CheckSpace("btl", asFUNCTION(CheckSpace), "as_s32 CheckSpace(as_f32 x, as_f32 y, as_f32 z, as_f32 rx, as_f32 ry, as_f32 rz, as_s32 flag)");
+static as::RegisterGlobalFunction s_SpawnUnit("btl", asFUNCTION(SpawnUnit), "as_s32 SpawnUnit(const string& entry, as_s32 flag)");
+static as::RegisterGlobalFunction s_SetLectureUnitId("btl", asFUNCTION(SetLectureUnitId), "void SetLectureUnitId(as_s32 id)");
+static as::RegisterGlobalFunction s_PadCHeckTrigger("btl", asFUNCTION(PadCHeckTrigger), "bool PadCHeckTrigger(as_s32 id, as_s32 key)");
+static as::RegisterGlobalFunction s_PadCHeckNow("btl", asFUNCTION(PadCHeckNow), "bool PadCHeckNow(as_s32 id, as_s32 key)");
+static as::RegisterGlobalFunction s_PadAutoPlaySetButton("btl", asFUNCTION(PadAutoPlaySetButton), "void PadAutoPlaySetButton(as_s32 key)");
+static as::RegisterGlobalFunction s_PadAutoPlaySetStickX("btl", asFUNCTION(PadAutoPlaySetStickX), "void PadAutoPlaySetStickX(as_s32 val)");
+static as::RegisterGlobalFunction s_PadAutoPlaySetStickY("btl", asFUNCTION(PadAutoPlaySetStickY), "void PadAutoPlaySetStickY(as_s32 val)");
+static as::RegisterGlobalFunction s_GetParameterInt("btl", asFUNCTION(GetParameterInt), "as_s32 GetParameterInt(const string& id, as_s32 offset)");
+static as::RegisterGlobalFunction s_GetParameterFloat("btl", asFUNCTION(GetParameterFloat), "as_f32 GetParameterFloat(const string& id, as_s32 offset)");
+static as::RegisterGlobalFunction s_GetParameterString("btl", asFUNCTION(GetParameterString), "string GetParameterString(const string& id, as_s32 offset)");
+static as::RegisterGlobalFunction s_GuardOn("btl", asFUNCTION(GuardOn), "void GuardOn()");
+static as::RegisterGlobalFunction s_GuardOff("btl", asFUNCTION(GuardOff), "void GuardOff()");
+static as::RegisterGlobalFunction s__get_escape_rate("btl", asFUNCTION(_get_escape_rate), "as_s32 _get_escape_rate()");
+static as::RegisterGlobalFunction s_MissEscape("btl", asFUNCTION(MissEscape), "void MissEscape()");
+static as::RegisterGlobalFunction s_SuccessEscape("btl", asFUNCTION(SuccessEscape), "void SuccessEscape()");
+static as::RegisterGlobalFunction s_IsFirstAttack("btl", asFUNCTION(IsFirstAttack), "bool IsFirstAttack()");
+static as::RegisterGlobalFunction s_IsACMasterMode("btl", asFUNCTION(IsACMasterMode), "bool IsACMasterMode()");
+static as::RegisterGlobalFunction s_IsBossBattle("btl", asFUNCTION(IsBossBattle), "bool IsBossBattle()");
+static as::RegisterGlobalFunction s_IsUseItemOffsetPosition("btl", asFUNCTION(IsUseItemOffsetPosition), "bool IsUseItemOffsetPosition()");
+static as::RegisterGlobalFunction s_GetGameSpeed("btl", asFUNCTION(GetGameSpeed), "as_f32 GetGameSpeed()");
+static as::RegisterGlobalFunction s_SetGameSpeed("btl", asFUNCTION(SetGameSpeed), "void SetGameSpeed(as_f32 speed)");
+static as::RegisterGlobalFunction s_IsStageQuakeFloot("btl", asFUNCTION(IsStageQuakeFloot), "bool IsStageQuakeFloot()");
+static as::RegisterGlobalFunction s_GetHammerLv("btl", asFUNCTION(GetHammerLv), "int GetHammerLv(void)");
+static as::RegisterGlobalFunction s_GetBootsLv("btl", asFUNCTION(GetBootsLv), "int GetBootsLv(void)");
+static as::RegisterGlobalFunction s_GetMarioLv("btl", asFUNCTION(GetMarioLv), "int GetMarioLv(void)");
+static as::RegisterGlobalFunction s_RecordRenzokuJumpCount("btl", asFUNCTION(RecordRenzokuJumpCount), "void RecordRenzokuJumpCount(as_s32 count)");
+static as::RegisterGlobalFunction s_MajinaiPowerupCheck("btl", asFUNCTION(MajinaiPowerupCheck), "bool MajinaiPowerupCheck()");
+static as::RegisterGlobalFunction s_MajinaiPowerupDone("btl", asFUNCTION(MajinaiPowerupDone), "void MajinaiPowerupDone()");
+static as::RegisterGlobalFunction s_MajinaiDefenseupDone("btl", asFUNCTION(MajinaiDefenseupDone), "void MajinaiDefenseupDone()");
+static as::RegisterGlobalFunction s_GetSuccessCountAC("btl", asFUNCTION(GetSuccessCountAC), "int GetSuccessCountAC()");
+static as::RegisterGlobalFunction s_GetFailedCountAC("btl", asFUNCTION(GetFailedCountAC), "int GetFailedCountAC()");
+static as::RegisterGlobalFunction s_GetMarioAtItemUseCount("btl", asFUNCTION(GetMarioAtItemUseCount), "as_u32 GetMarioAtItemUseCount()");
+static as::RegisterGlobalFunction s_GetMarioSpItemUseCount("btl", asFUNCTION(GetMarioSpItemUseCount), "as_u32 GetMarioSpItemUseCount()");
+static as::RegisterGlobalFunction s_SetMarioAtItemUseCount("btl", asFUNCTION(SetMarioAtItemUseCount), "void SetMarioAtItemUseCount(as_u32 count)");
+static as::RegisterGlobalFunction s_SetMarioSpItemUseCount("btl", asFUNCTION(SetMarioSpItemUseCount), "void SetMarioSpItemUseCount(as_u32 count)");
+static as::RegisterGlobalFunction s_GetPartyAtItemUseCount("btl", asFUNCTION(GetPartyAtItemUseCount), "as_u32 GetPartyAtItemUseCount()");
+static as::RegisterGlobalFunction s_GetPartySpItemUseCount("btl", asFUNCTION(GetPartySpItemUseCount), "as_u32 GetPartySpItemUseCount()");
+static as::RegisterGlobalFunction s_SetPartyAtItemUseCount("btl", asFUNCTION(SetPartyAtItemUseCount), "void SetPartyAtItemUseCount(as_u32 count)");
+static as::RegisterGlobalFunction s_SetPartySpItemUseCount("btl", asFUNCTION(SetPartySpItemUseCount), "void SetPartySpItemUseCount(as_u32 count)");
+static as::RegisterGlobalFunction s_GetItem("btl", asFUNCTION(GetItem), "bool GetItem(const string& id)");
+static as::RegisterGlobalFunction s_ClearPossessionItemAndStolenItem("btl", asFUNCTION(ClearPossessionItemAndStolenItem), "void ClearPossessionItemAndStolenItem(as_s32 party_no)");
+static as::RegisterGlobalFunction s_ClearPossessionItem("btl", asFUNCTION(ClearPossessionItem), "void ClearPossessionItem(as_s32 party_no)");
+static as::RegisterGlobalFunction s_OnLectureFlag("btl", asFUNCTION(OnLectureFlag), "void OnLectureFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_OffLectureFlag("btl", asFUNCTION(OffLectureFlag), "void OffLectureFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_GetVCount("btl", asFUNCTION(GetVCount), "as_u32 GetVCount()");
+static as::RegisterGlobalFunction s_IsContinueFieldBGM("btl", asFUNCTION(IsContinueFieldBGM), "bool IsContinueFieldBGM()");
+static as::RegisterGlobalFunction s_SetContinueFieldBGM("btl", asFUNCTION(SetContinueFieldBGM), "void SetContinueFieldBGM(bool v)");
+static as::RegisterGlobalFunction s_SetVolumeBGM("btl", asFUNCTION(SetVolumeBGM), "void SetVolumeBGM(as_f32 vol, as_f32 fade)");
+static as::RegisterGlobalFunction s_SetLpfBGM("btl", asFUNCTION(SetLpfBGM), "void SetLpfBGM(as_f32 lpf, as_f32 fade)");
+static as::RegisterGlobalFunction s_IsNormalBGM("btl", asFUNCTION(IsNormalBGM), "bool IsNormalBGM()");
+static as::RegisterGlobalFunction s_GetBattleSetGroupId("btl", asFUNCTION(GetBattleSetGroupId), "string GetBattleSetGroupId()");
+static as::RegisterGlobalFunction s_StopBGM("btl", asFUNCTION(StopBGM), "void StopBGM(as_f32 fade)");
+static as::RegisterGlobalFunction s_GetBattleSetStageName("btl", asFUNCTION(GetBattleSetStageName), "string GetBattleSetStageName()");
+static as::RegisterGlobalFunction s_GetBattleSetStageID("btl", asFUNCTION(GetBattleSetStageID), "string GetBattleSetStageID()");
+static as::RegisterGlobalFunction s_DropCoin("btl", asFUNCTION(DropCoin), "void DropCoin(int num, float x, float y, float z)");
+static as::RegisterGlobalFunction s_EnableBattleNoInterrupt("btl", asFUNCTION(EnableBattleNoInterrupt), "void EnableBattleNoInterrupt()");
+static as::RegisterGlobalFunction s_DisableBattleNoInterrupt("btl", asFUNCTION(DisableBattleNoInterrupt), "void DisableBattleNoInterrupt()");
+static as::RegisterGlobalFunction s_PlaySE("btl", asFUNCTIONPR(PlaySE, (s32, const as::string&, f32, f32, f32), snd::VoiceHandle), "snd::VoiceHandle PlaySE(as_s32 id, const string& flag, float x, float y, float z)");
+static as::RegisterGlobalFunction s_PlaySE2("btl", asFUNCTIONPR(PlaySE, (s32, const as::string&), snd::VoiceHandle), "snd::VoiceHandle PlaySE(as_s32 id, const string& flag)");
+static as::RegisterGlobalFunction s_PlaySE3("btl", asFUNCTIONPR(PlaySE, (s32, s32, const as::string&), snd::VoiceHandle), "snd::VoiceHandle PlaySE(as_s32 id, as_s32 parts, const string& flag)");
+static as::RegisterGlobalFunction s_PlaySE4("btl", asFUNCTIONPR(PlaySE, (const as::string&, f32, f32, f32), snd::VoiceHandle), "snd::VoiceHandle PlaySE(const string& flag, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_PlaySE5("btl", asFUNCTIONPR(PlaySE, (const as::string&), snd::VoiceHandle), "snd::VoiceHandle PlaySE(const string& flag)");

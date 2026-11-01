@@ -2,28 +2,19 @@
 
 #include "gfx/finalizer.h"
 
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
+#include "gfx/uniform_buffer.h"
+#include "gfx/util/state.h"
 #include "mem/manager.h"
 
 namespace gfx {
 
-namespace {
-
-// The heap a blend state's target memory comes from.
-const s32 BLEND_STATE_HEAP = 3;
-
-// Finalizes a blend state and frees the memory of its target descriptions.
-inline void FinalizeBlendState(nn::gfx::BlendState* state) {
-    void* memory = state->GetMemory();
-    state->Finalize(&g_Manager->m_Device);
-    if (memory != nullptr) {
-        mem::g_Manager->GetAllocator(BLEND_STATE_HEAP)->Free(memory);
-    }
+Finalizer::~Finalizer() {
+    finalize();
 }
 
-}  // namespace
-
-Finalizer::~Finalizer() {
+void Finalizer::finalize() {
     for (std::vector<std::function<void()> >::reverse_iterator it = m_Functions.rbegin(),
                                                                 end = m_Functions.rend();
          it != end; ++it) {
@@ -33,7 +24,7 @@ Finalizer::~Finalizer() {
 }
 
 void Finalizer::operator+=(nn::gfx::BlendState* state) {
-    m_Functions.emplace_back([state]() { FinalizeBlendState(state); });
+    m_Functions.emplace_back([state]() { util::FinalizeBlendState(state); });
 }
 
 void Finalizer::operator+=(nn::gfx::DepthStencilState* state) {

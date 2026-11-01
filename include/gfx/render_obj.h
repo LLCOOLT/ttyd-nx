@@ -5,6 +5,8 @@
 // the object's own command buffer. Member and method names are invented except where noted
 // (NAME_PROVENANCE.md).
 
+#include <cstring>
+
 #include "gfx/command_buffer.h"
 #include "gfx/task.h"
 #include "types.h"
@@ -16,7 +18,7 @@ class Manager;
 // The part of an object that the manager's delayed deletion refers to.
 class DelayDelete {
 public:
-    s64 m_Serial;  // -1 until the object is queued for deletion
+    s64 m_Serial = -1;  // -1 until the object is queued for deletion
 };
 
 class RenderObj : public DelayDelete {
@@ -28,6 +30,7 @@ public:
         UPDATE_MODE_NONE = 2,            // not as a task (the default)
     };
 
+    explicit RenderObj(Manager& manager);
     virtual ~RenderObj();  // 0x71003580b8
     // Queues the object for deletion by the manager (slot 2).
     virtual bool destroy() = 0;
@@ -44,6 +47,12 @@ public:
     // Records the object's drawing; `taskIndex` is the worker's, -1 outside a task. True when
     // something was drawn (slot 9).
     virtual bool drawMain(CommandBuffer& buffer, int taskIndex) { return false; }
+    // Called by the renderer after it has played the commands a draw task recorded (slot 10,
+    // empty in the base; provisional name).
+    virtual void drawPost(CommandBuffer& buffer) {}
+    // Called by the renderer instead of draw for an object not shown whose m_SkipsHidden is
+    // clear (slot 11, empty in the base; provisional name).
+    virtual void drawHidden(CommandBuffer& buffer) {}
 
     // Records drawMain into the next of the object's command buffers, as a task (0x710035823c).
     void makeDrawTask();
@@ -61,16 +70,25 @@ public:
 
     char m_Name[0x40];   // 0x10: "<noname>" until named
     Manager* m_Manager;  // 0x50
-    u8 pad_58[0x60 - 0x58];
-    s32 m_UpdateMode;    // 0x60
+    // Reasons to hide the object, bits 0-2 (bit 1: not visible); the renderer shows only
+    // objects with none set.
+    u32 m_HideFlags = 0;            // 0x58
+    bool m_IsVisible = true;        // 0x5c: "visible" in the debug menu
+    bool m_IsShown = false;         // 0x5d: no hide flag set, refreshed by the renderer each frame
+    bool m_IsPaused = false;        // 0x5e: the renderer skips the update
+    bool m_SkipsHidden = true;      // 0x5f: clear to have drawHidden called while not shown
+    s32 m_UpdateMode = UPDATE_MODE_NONE;  // 0x60
     u8 pad_64[0x70 - 0x64];
     TaskArray m_Tasks;   // 0x70
-    s32 m_TaskCount;     // 0x570
-    u8 pad_574[0x588 - 0x574];
-    CommandBuffer* m_CommandBuffer;  // 0x588
-    bool m_IsDrawn;      // 0x590: what the last draw task's drawMain returned
-    bool m_IsDrawDone;   // 0x591: set by the renderer once the object is drawn
-    u8 pad_592[0x598 - 0x592];
+    s32 m_TaskCount = 0;  // 0x570
+    u8 pad_574[0x580 - 0x574];
+    bool m_UsesUpdateTasks = false;  // 0x580: the last update ran as tasks
+    bool m_IsUpdateDone = true;      // 0x581: cleared by the renderer while the update runs
+    CommandBuffer* m_CommandBuffer = nullptr;  // 0x588
+    bool m_IsDrawn = false;      // 0x590: what the last draw task's drawMain returned
+    bool m_IsDrawDone = false;   // 0x591: set by the renderer once the object is drawn
+    bool m_NoDrawTask = false;   // 0x592: drawn by draw directly, without a draw task
+    u8 pad_593[0x598 - 0x593];
 };
 
 }  // namespace gfx

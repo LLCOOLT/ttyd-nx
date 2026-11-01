@@ -41,18 +41,75 @@ public:
 // A handle to an object of any type.
 class HandleBase {
 public:
+    HandleBase() : m_Serial(0), m_Index(HANDLE_INDEX_NONE), m_Type(HANDLE_TYPE_NONE), m_Object(nullptr) {}
+    // Clears the new handle first, then copies (the script registrations' copy constructors
+    // keep both).
+    HandleBase(const HandleBase& h) : HandleBase() {
+        m_Serial = h.m_Serial;
+        m_Index = h.m_Index;
+        m_Type = h.m_Type;
+        m_Object = h.m_Object;
+    }
+    HandleBase& operator=(const HandleBase& h) {
+        m_Serial = h.m_Serial;
+        m_Index = h.m_Index;
+        m_Type = h.m_Type;
+        m_Object = h.m_Object;
+        return *this;
+    }
     virtual ~HandleBase();
+
+    // True while the slot still holds the object (0x710057b494; not decompiled yet).
+    bool isValid() const;
+
+    // The object, or null when the handle names none or its slot was reused.
+    HandlePtr* get() const {
+        if (m_Index == HANDLE_INDEX_NONE) {
+            return nullptr;
+        }
+        HandleSlot& slot = g_HandleSlots[m_Type][m_Index];
+        if (slot.object == nullptr) {
+            return nullptr;
+        }
+        return slot.serial == m_Serial ? slot.object : nullptr;
+    }
+
+    // Names `object` (nothing when it is null or has no slot).
+    void set(HandlePtr* object);
 
     u64 m_Serial;
     u32 m_Index;
     u32 m_Type;
+    // The object, cached while the slot still holds it.
+    HandlePtr* m_Object;
 };
 
-// A handle to an object of type T; `m_Object` caches the object while the slot still holds it.
+// A handle to an object of type T.
 template <class T>
 class Handle : public HandleBase {
 public:
-    T* m_Object;
+    Handle() {}
+    explicit Handle(T* object) { set(object); }
 };
+
+// The object's own fields are read after the handle is cleared: the two may alias.
+inline void HandleBase::set(HandlePtr* object) {
+    m_Serial = 0;
+    m_Index = HANDLE_INDEX_NONE;
+    m_Type = HANDLE_TYPE_NONE;
+    m_Object = nullptr;
+    if (object != nullptr) {
+        u32 index = object->m_Index;
+        if (index != HANDLE_INDEX_NONE) {
+            HandleSlot& slot = g_HandleSlots[object->m_Type][index];
+            if (slot.object == object) {
+                m_Index = index;
+                m_Serial = slot.serial;
+                m_Type = object->m_Type;
+                m_Object = object;
+            }
+        }
+    }
+}
 
 }  // namespace util

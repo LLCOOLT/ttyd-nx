@@ -1,0 +1,1002 @@
+// The script namespace `btl::audience`: natives that move and query the battle's audience
+// (wld::btl::AudienceWork).
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/audience/constants.h"
+
+using namespace wld::btl;
+
+static bool CheckFlag(s32 no, s32 flag) {
+    u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
+    as::Context::current()->done();
+    return (flags & flag) != 0;
+}
+
+static void OnFlagAll(s32 flag) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        u32& flags = audience->m_Members[i].m_Flags;
+        if (flags & 1) {
+            flags |= flag;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void OffFlagAll(s32 flag) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        u32& flags = audience->m_Members[i].m_Flags;
+        if (flags & 1) {
+            flags &= ~flag;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckBaseFlag(s32 flag) {
+    u32 flags = g_BattleWork->m_Audience->m_BaseFlags;
+    as::Context::current()->done();
+    return (flags & flag) != 0;
+}
+
+static void OnBaseFlag(s32 flag) {
+    g_BattleWork->m_Audience->m_BaseFlags |= flag;
+    as::Context::current()->done();
+}
+
+static void OffBaseFlag(s32 flag) {
+    g_BattleWork->m_Audience->m_BaseFlags &= ~flag;
+    as::Context::current()->done();
+}
+
+static void SetUpDownPP(s32 num) {
+    g_BattleWork->m_Audience->m_UpDownPP = num;
+    as::Context::current()->done();
+}
+
+static f32 GetParam(s32 no, s32 index) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Params[index];
+}
+
+static void SetParam(s32 no, s32 index, f32 val) {
+    g_BattleWork->m_Audience->m_Members[no].m_Params[index] = val;
+    as::Context::current()->done();
+}
+
+static void SetPosition(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetPosX(s32 no, f32 x) {
+    math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
+    v = math::Vec3(x, v.get_y(), v.get_z());
+    as::Context::current()->done();
+}
+
+static void SetPosY(s32 no, f32 y) {
+    math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
+    v = math::Vec3(v.get_x(), y, v.get_z());
+    as::Context::current()->done();
+}
+
+static void SetPosZ(s32 no, f32 z) {
+    math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
+    math::Vec3 old = v;
+    v = math::Vec3(old.get_x(), old.get_y(), z);
+    as::Context::current()->done();
+}
+
+static void GetPosition(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_Position.get_x();
+    y = member.m_Position.get_y();
+    z = member.m_Position.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetPosition(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Position;
+}
+
+static f32 GetPosX(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Position.get_x();
+}
+
+static f32 GetPosY(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Position.get_y();
+}
+
+static f32 GetPosZ(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Position.get_z();
+}
+
+static void SetHomePosition(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_HomePosition = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void GetHomePosition(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_HomePosition.get_x();
+    y = member.m_HomePosition.get_y();
+    z = member.m_HomePosition.get_z();
+    as::Context::current()->done();
+}
+
+static void SetOffsetPosition(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_OffsetPosition = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetOffsetPosition(s32 no, const math::Vec3& pos) {
+    g_BattleWork->m_Audience->m_Members[no].m_OffsetPosition = pos;
+    as::Context::current()->done();
+}
+
+static void GetOffsetPosition(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_OffsetPosition.get_x();
+    y = member.m_OffsetPosition.get_y();
+    z = member.m_OffsetPosition.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetOffsetPosition(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_OffsetPosition;
+}
+
+static void Set_OffsetPosition(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_SubOffsetPosition = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void Set_OffsetPosition(s32 no, const math::Vec3& pos) {
+    g_BattleWork->m_Audience->m_Members[no].m_SubOffsetPosition = pos;
+    as::Context::current()->done();
+}
+
+static void Get_OffsetPosition(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_SubOffsetPosition.get_x();
+    y = member.m_SubOffsetPosition.get_y();
+    z = member.m_SubOffsetPosition.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 Get_OffsetPosition(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_SubOffsetPosition;
+}
+
+static void SetRotate(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_Rotate = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetRotY(s32 no, f32 y) {
+    math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Rotate;
+    v = math::Vec3(v.get_x(), y, v.get_z());
+    as::Context::current()->done();
+}
+
+static void SetRotate(s32 no, const math::Vec3& rot) {
+    g_BattleWork->m_Audience->m_Members[no].m_Rotate = rot;
+    as::Context::current()->done();
+}
+
+static void AddRotate(s32 no, f32 x, f32 y, f32 z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    member.m_Rotate = math::Vec3(member.m_Rotate.get_x() + x, member.m_Rotate.get_y() + y, member.m_Rotate.get_z() + z);
+    as::Context::current()->done();
+}
+
+static void GetRotate(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_Rotate.get_x();
+    y = member.m_Rotate.get_y();
+    z = member.m_Rotate.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetRotate(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Rotate;
+}
+
+static void SetRotateOffset(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_RotateOffset = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void AddRotateOffset(s32 no, f32 x, f32 y, f32 z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    member.m_RotateOffset = math::Vec3(member.m_Rotate.get_x() + x, member.m_Rotate.get_y() + y, member.m_Rotate.get_z() + z);
+    as::Context::current()->done();
+}
+
+static void GetRotateOffset(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_RotateOffset.get_x();
+    y = member.m_RotateOffset.get_y();
+    z = member.m_RotateOffset.get_z();
+    as::Context::current()->done();
+}
+
+static void SetDir(s32 no, f32 dir) {
+    g_BattleWork->m_Audience->m_Members[no].m_Dir = dir;
+    as::Context::current()->done();
+}
+
+static f32 GetDir(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Dir;
+}
+
+static void SetGravity(s32 no, f32 gravity) {
+    g_BattleWork->m_Audience->m_Members[no].m_Gravity = gravity;
+    as::Context::current()->done();
+}
+
+static f32 GetGravity(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Gravity;
+}
+
+static void SetSkew(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_Skew = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetSkew(s32 no, const math::Vec3& skew) {
+    g_BattleWork->m_Audience->m_Members[no].m_Skew = skew;
+    as::Context::current()->done();
+}
+
+static void GetSkew(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_Skew.get_x();
+    y = member.m_Skew.get_y();
+    z = member.m_Skew.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetSkew(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Skew;
+}
+
+static void SetStretch(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_Stretch = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetStretch(s32 no, const math::Vec3& vec) {
+    g_BattleWork->m_Audience->m_Members[no].m_Stretch = vec;
+    as::Context::current()->done();
+}
+
+static void GetStretch(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_Stretch.get_x();
+    y = member.m_Stretch.get_y();
+    z = member.m_Stretch.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetStretch(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Stretch;
+}
+
+static void SetMove(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_Move = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void SetMoveY(s32 no, f32 y) {
+    g_BattleWork->m_Audience->m_Members[no].m_Move.set_y(y);
+    as::Context::current()->done();
+}
+
+static void SetMove(s32 no, const math::Vec3& move) {
+    g_BattleWork->m_Audience->m_Members[no].m_Move = move;
+    as::Context::current()->done();
+}
+
+static void GetMove(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_Move.get_x();
+    y = member.m_Move.get_y();
+    z = member.m_Move.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetMove(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Move;
+}
+
+static f32 GetMoveX(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Move.get_x();
+}
+
+static f32 GetMoveY(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Move.get_y();
+}
+
+static void Set_Move(s32 no, f32 x, f32 y, f32 z) {
+    g_BattleWork->m_Audience->m_Members[no].m_SubMove = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static void Set_MoveY(s32 no, f32 y) {
+    g_BattleWork->m_Audience->m_Members[no].m_SubMove.set_y(y);
+    as::Context::current()->done();
+}
+
+static void Set_Move(s32 no, const math::Vec3& move) {
+    g_BattleWork->m_Audience->m_Members[no].m_SubMove = move;
+    as::Context::current()->done();
+}
+
+static void Get_Move(s32 no, f32& x, f32& y, f32& z) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    x = member.m_SubMove.get_x();
+    y = member.m_SubMove.get_y();
+    z = member.m_SubMove.get_z();
+    as::Context::current()->done();
+}
+
+static math::Vec3 Get_Move(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_SubMove;
+}
+
+static void SetPolyAnimCount(s32 no, f32 count) {
+    g_BattleWork->m_Audience->m_Members[no].m_PolyAnimCount = count;
+    as::Context::current()->done();
+}
+
+static f32 GetPolyAnimCount(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_PolyAnimCount;
+}
+
+static void EnableSoundSignal(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_SoundSignal = true;
+    as::Context::current()->done();
+}
+
+static void DisableSoundSignal(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_SoundSignal = false;
+    as::Context::current()->done();
+}
+
+static s32 GetStatus(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Status;
+}
+
+static s32 GetKind(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Kind;
+}
+
+static f32 GetCount(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Count;
+}
+
+static void SetCount(s32 no, f32 count) {
+    g_BattleWork->m_Audience->m_Members[no].m_Count = count;
+    as::Context::current()->done();
+}
+
+static s32 GetTargetAud(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_TargetAud;
+}
+
+static void SetTargetAud(s32 no, s32 target) {
+    g_BattleWork->m_Audience->m_Members[no].m_TargetAud = target;
+    as::Context::current()->done();
+}
+
+static void SetSleepTurn(s32 no, s32 turn) {
+    g_BattleWork->m_Audience->m_Members[no].m_SleepTurn = turn;
+    as::Context::current()->done();
+}
+
+static void SetShellTurn(s32 no, s32 turn) {
+    g_BattleWork->m_Audience->m_Members[no].m_ShellTurn = turn;
+    as::Context::current()->done();
+}
+
+static s32 GetPakkunDstNo(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_PakkunDstNo;
+}
+
+static void SetPakkunDstNo(s32 no, s32 target) {
+    g_BattleWork->m_Audience->m_Members[no].m_PakkunDstNo = target;
+    as::Context::current()->done();
+}
+
+static f32 GetAudienceTargetNum() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_TargetNum;
+}
+
+static void AddAudienceTargetNum(f32 num) {
+    g_BattleWork->m_Audience->m_TargetNum += num;
+    as::Context::current()->done();
+}
+
+static f32 GetAudienceTargetExtraNum() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_TargetExtraNum;
+}
+
+static f32 GetAudienceBaseNum() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_BaseNum;
+}
+
+static s32 GetAudienceNum() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Num;
+}
+
+static s32 GetAudienceMax() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Max;
+}
+
+static void SetWorkFrame(s32 no, f32 frame) {
+    g_BattleWork->m_Audience->m_Members[no].m_WorkFrame = frame;
+    as::Context::current()->done();
+}
+
+static f32 GetWorkFrame(s32 no) {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Members[no].m_WorkFrame;
+}
+
+static void SetWorkCount(s32 no, f32 count) {
+    g_BattleWork->m_Audience->m_Members[no].m_WorkCount = count;
+    as::Context::current()->done();
+}
+
+static f32 GetWorkCount(s32 no) {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Members[no].m_WorkCount;
+}
+
+static bool IsLevelUpFever() {
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_LevelUpFever;
+}
+
+static s32 GetItemOnIndex(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_ItemOnIndex;
+}
+
+static void SetItemOnIndex(s32 no, s32 index) {
+    g_BattleWork->m_Audience->m_Members[no].m_ItemOnIndex = index;
+    as::Context::current()->done();
+}
+
+static s32 GetSeq(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    as::Context::current()->done();
+    return audience->m_Members[no].m_Seq;
+}
+
+static void EnableOutOfScreenCtrl(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_OutOfScreenCtrl = true;
+    as::Context::current()->done();
+}
+
+static void DisableOutOfScreenCtrl(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_OutOfScreenCtrl = false;
+    as::Context::current()->done();
+}
+
+static void SetMoveSpeed(s32 no, f32 spd) {
+    g_BattleWork->m_Audience->m_Members[no].m_MoveSpeed = spd;
+    as::Context::current()->done();
+}
+
+static void SetJumpSpeed(s32 no, f32 spd) {
+    g_BattleWork->m_Audience->m_Members[no].m_JumpSpeed = spd;
+    as::Context::current()->done();
+}
+
+static void SetFallAccel(s32 no, f32 spd) {
+    g_BattleWork->m_Audience->m_Members[no].m_FallAccel = spd;
+    as::Context::current()->done();
+}
+
+// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
+// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
+// records below take their addresses with adrp/add as in main.
+__attribute__((visibility("hidden"))) bool ItemOn(s32, const as::string&, s32);
+__attribute__((visibility("hidden"))) void GetAttackAudienceInfo(s32&, f32&, f32&, f32&);
+__attribute__((visibility("hidden"))) void AttackAudience(s32, s32);
+__attribute__((visibility("hidden"))) void DeclareACResult(const as::string&, s32);
+__attribute__((visibility("hidden"))) void DeclareAcrobatSuccess(const as::string&);
+__attribute__((visibility("hidden"))) void DeclareAcrobatSuccessOffset(const as::string&, f32, f32, f32);
+__attribute__((visibility("hidden"))) void DeclareAcrobatMiss(const as::string&);
+__attribute__((visibility("hidden"))) void AcrobatNoTry();
+__attribute__((visibility("hidden"))) void RecoveryAP();
+__attribute__((visibility("hidden"))) void Appeal(s32);
+__attribute__((visibility("hidden"))) void FallObjectAudience(s32, s32);
+__attribute__((visibility("hidden"))) void FallObjectStage();
+__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32);
+__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32, f32);
+__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&);
+__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&, f32);
+__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlayAddAttr(s32, const as::string&);
+__attribute__((visibility("hidden"))) void SoundEnter();
+__attribute__((visibility("hidden"))) void SoundEnterStop();
+__attribute__((visibility("hidden"))) void SoundCheer(s32, s32);
+__attribute__((visibility("hidden"))) void SoundCheer();
+__attribute__((visibility("hidden"))) void SoundBooing();
+__attribute__((visibility("hidden"))) void SoundEscape();
+__attribute__((visibility("hidden"))) void SoundSurprise();
+__attribute__((visibility("hidden"))) void SoundBingoOut(s32);
+__attribute__((visibility("hidden"))) void SoundSleep(s32);
+__attribute__((visibility("hidden"))) void SoundZZZ(s32);
+__attribute__((visibility("hidden"))) void SoundBingoStop();
+__attribute__((visibility("hidden"))) void SoundFever();
+__attribute__((visibility("hidden"))) void SoundFeverStop();
+__attribute__((visibility("hidden"))) void SoundFeverSilent(f32, f32);
+__attribute__((visibility("hidden"))) void SoundCheers();
+__attribute__((visibility("hidden"))) void SoundGreatCheers();
+__attribute__((visibility("hidden"))) void SoundGreatCheersEx();
+__attribute__((visibility("hidden"))) void SoundSpecial(s32, s32);
+__attribute__((visibility("hidden"))) void SoundSpecial();
+__attribute__((visibility("hidden"))) void SoundCrisis();
+__attribute__((visibility("hidden"))) void SoundNoizeStopFade(f32);
+__attribute__((visibility("hidden"))) void CaseEscape();
+__attribute__((visibility("hidden"))) void CaseEscapeGood();
+__attribute__((visibility("hidden"))) void CaseEscapeBad();
+__attribute__((visibility("hidden"))) void CaseHaikeiSet();
+__attribute__((visibility("hidden"))) s32 CheckItemType();
+__attribute__((visibility("hidden"))) as::string _delete_present_item();
+__attribute__((visibility("hidden"))) void _damage(const as::string&);
+__attribute__((visibility("hidden"))) s32 _get_present_target_id();
+__attribute__((visibility("hidden"))) as::string _get_present_item();
+__attribute__((visibility("hidden"))) void _get_item_announce();
+__attribute__((visibility("hidden"))) void _wait_other_announce();
+__attribute__((visibility("hidden"))) void Entry(s32, s32);
+__attribute__((visibility("hidden"))) void EntryAndWait(s32, s32);
+__attribute__((visibility("hidden"))) void Delete(s32);
+__attribute__((visibility("hidden"))) void Remove(s32);
+__attribute__((visibility("hidden"))) void EntryForce(s32, s32);
+__attribute__((visibility("hidden"))) void EntryForcEnter(s32, s32);
+__attribute__((visibility("hidden"))) void OnFlag(s32, s32);
+__attribute__((visibility("hidden"))) void OffFlag(s32, s32);
+__attribute__((visibility("hidden"))) void SetFlag(s32, s32);
+__attribute__((visibility("hidden"))) void SetAnimPose(s32, s32, bool);
+__attribute__((visibility("hidden"))) void SetAnimPose(s32, const as::string&);
+__attribute__((visibility("hidden"))) bool IsAnimEnd(s32);
+__attribute__((visibility("hidden"))) void EnableCastPeraShadow(s32);
+__attribute__((visibility("hidden"))) void DisableCastPeraShadow(s32);
+__attribute__((visibility("hidden"))) void JumpPositionFirstSp(s32, f32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void JumpPositionGravity(s32, f32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void MovePositionFrame(s32, f32, f32, f32, s32, f32);
+__attribute__((visibility("hidden"))) void MovePositionSpeed(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void NumUpDownInEvent(f32);
+__attribute__((visibility("hidden"))) void ActCheer();
+__attribute__((visibility("hidden"))) void Joy();
+__attribute__((visibility("hidden"))) void JoySacLecture();
+__attribute__((visibility("hidden"))) void AddNum(s32);
+__attribute__((visibility("hidden"))) void SubNum(s32);
+__attribute__((visibility("hidden"))) void AddTargetNum(f32, f32);
+__attribute__((visibility("hidden"))) void RefleshSleepNaturalAll(s32);
+__attribute__((visibility("hidden"))) void AbnormalNaturalAll(s32);
+__attribute__((visibility("hidden"))) void SmallJumpAll();
+__attribute__((visibility("hidden"))) void JoyEnding();
+__attribute__((visibility("hidden"))) void DetectTargetPlayer(s32);
+__attribute__((visibility("hidden"))) void DetectTargetEnemy(s32);
+__attribute__((visibility("hidden"))) bool DetectTargetPlayerEx(s32);
+__attribute__((visibility("hidden"))) bool DetectTargetEnemyEx(s32);
+__attribute__((visibility("hidden"))) void GetTargetHitPosition(s32, f32&, f32&, f32&);
+__attribute__((visibility("hidden"))) void GetTargetStatus(s32, s32, s32&, s32&);
+__attribute__((visibility("hidden"))) bool CheckTargetShadowGuard(s32);
+__attribute__((visibility("hidden"))) void CheckDamageTeresaTrans(s32, as::string, as::string);
+__attribute__((visibility("hidden"))) s32 DetectPakkunEatTarget(s32);
+__attribute__((visibility("hidden"))) void MovePakkunToTarget(s32);
+__attribute__((visibility("hidden"))) void ChangeStatus(s32, s32);
+__attribute__((visibility("hidden"))) bool IsEscapeChangeOK(s32);
+__attribute__((visibility("hidden"))) s32 GetBattleAudienceBaseNum();
+__attribute__((visibility("hidden"))) bool CheckThrowItemIsTrash();
+__attribute__((visibility("hidden"))) s32 GetAudienceNoFromOffset(s32, s32, s32);
+__attribute__((visibility("hidden"))) bool IsExist(s32);
+__attribute__((visibility("hidden"))) void PuniAllEscape();
+__attribute__((visibility("hidden"))) bool GetSysCtrl(s32);
+__attribute__((visibility("hidden"))) void ResetItemFlag(s32);
+__attribute__((visibility("hidden"))) bool CheckItemFlag(s32, s32);
+__attribute__((visibility("hidden"))) void OnItemFlag(s32, s32);
+__attribute__((visibility("hidden"))) void OffItemFlag(s32, s32);
+__attribute__((visibility("hidden"))) f32 GetItemCount(s32);
+__attribute__((visibility("hidden"))) void SetItemCount(s32, f32);
+__attribute__((visibility("hidden"))) as::string GetItemNo(s32);
+__attribute__((visibility("hidden"))) s32 GetItemSeq(s32);
+__attribute__((visibility("hidden"))) void PartyCarryOut();
+__attribute__((visibility("hidden"))) void PartyCarryIn();
+__attribute__((visibility("hidden"))) void JumpPosition(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void JumpContinue(s32);
+__attribute__((visibility("hidden"))) void FallPosition(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void MovePosition(s32, f32, f32, f32, f32);
+__attribute__((visibility("hidden"))) void DivePosition(s32, f32, f32, f32, f32, s32, s32, s32);
+
+static as::RegisterNamespace s_Namespace("btl::audience");
+static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_NORMAL("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_NORMAL", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_NORMAL);
+static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_CLAUDA_KISS("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_CLAUDA_KISS", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_CLAUDA_KISS);
+static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_MARIO_JUMP("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_MARIO_JUMP", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_MARIO_JUMP);
+static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_MARIO_HAMMER("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_MARIO_HAMMER", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_MARIO_HAMMER);
+static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_PARTY("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_PARTY", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_PARTY);
+static as::RegisterGlobalProperty s_AUDIENCE_ITEMTYPE_DAMAGE("btl::audience", "const as_s32 AUDIENCE_ITEMTYPE_DAMAGE", &wld::btl::audience::AUDIENCE_ITEMTYPE_DAMAGE);
+static as::RegisterGlobalProperty s_AUDIENCE_ITEMTYPE_GET("btl::audience", "const as_s32 AUDIENCE_ITEMTYPE_GET", &wld::btl::audience::AUDIENCE_ITEMTYPE_GET);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_KINOPIO("btl::audience", "const as_s32 AUDIENCE_KIND_KINOPIO", &wld::btl::audience::AUDIENCE_KIND_KINOPIO);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_KINOPIO_M("btl::audience", "const as_s32 AUDIENCE_KIND_KINOPIO_M", &wld::btl::audience::AUDIENCE_KIND_KINOPIO_M);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_KINOPIO_L("btl::audience", "const as_s32 AUDIENCE_KIND_KINOPIO_L", &wld::btl::audience::AUDIENCE_KIND_KINOPIO_L);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_DAISAN("btl::audience", "const as_s32 AUDIENCE_KIND_DAISAN", &wld::btl::audience::AUDIENCE_KIND_DAISAN);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_TERESA("btl::audience", "const as_s32 AUDIENCE_KIND_TERESA", &wld::btl::audience::AUDIENCE_KIND_TERESA);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_HAMMER_BROS("btl::audience", "const as_s32 AUDIENCE_KIND_HAMMER_BROS", &wld::btl::audience::AUDIENCE_KIND_HAMMER_BROS);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_HONENOKO("btl::audience", "const as_s32 AUDIENCE_KIND_HONENOKO", &wld::btl::audience::AUDIENCE_KIND_HONENOKO);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_HEIHO("btl::audience", "const as_s32 AUDIENCE_KIND_HEIHO", &wld::btl::audience::AUDIENCE_KIND_HEIHO);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_PANSY("btl::audience", "const as_s32 AUDIENCE_KIND_PANSY", &wld::btl::audience::AUDIENCE_KIND_PANSY);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_PUNI("btl::audience", "const as_s32 AUDIENCE_KIND_PUNI", &wld::btl::audience::AUDIENCE_KIND_PUNI);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_NOKONOKO("btl::audience", "const as_s32 AUDIENCE_KIND_NOKONOKO", &wld::btl::audience::AUDIENCE_KIND_NOKONOKO);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_HEAVY_BOMB("btl::audience", "const as_s32 AUDIENCE_KIND_HEAVY_BOMB", &wld::btl::audience::AUDIENCE_KIND_HEAVY_BOMB);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_KURIBOO("btl::audience", "const as_s32 AUDIENCE_KIND_KURIBOO", &wld::btl::audience::AUDIENCE_KIND_KURIBOO);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_PAKKUN("btl::audience", "const as_s32 AUDIENCE_KIND_PAKKUN", &wld::btl::audience::AUDIENCE_KIND_PAKKUN);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_LUIGI("btl::audience", "const as_s32 AUDIENCE_KIND_LUIGI", &wld::btl::audience::AUDIENCE_KIND_LUIGI);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_BLACK_HEIHO_PLAYER("btl::audience", "const as_s32 AUDIENCE_KIND_BLACK_HEIHO_PLAYER", &wld::btl::audience::AUDIENCE_KIND_BLACK_HEIHO_PLAYER);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_BLACK_HEIHO_PLAYER2("btl::audience", "const as_s32 AUDIENCE_KIND_BLACK_HEIHO_PLAYER2", &wld::btl::audience::AUDIENCE_KIND_BLACK_HEIHO_PLAYER2);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_BLACK_HEIHO_ENEMY("btl::audience", "const as_s32 AUDIENCE_KIND_BLACK_HEIHO_ENEMY", &wld::btl::audience::AUDIENCE_KIND_BLACK_HEIHO_ENEMY);
+static as::RegisterGlobalProperty s_AUDIENCE_KIND_BLACK_HEIHO_ENEMY2("btl::audience", "const as_s32 AUDIENCE_KIND_BLACK_HEIHO_ENEMY2", &wld::btl::audience::AUDIENCE_KIND_BLACK_HEIHO_ENEMY2);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_ENABLE("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_ENABLE", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_ENABLE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_YAKUTATAZU("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_YAKUTATAZU", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_YAKUTATAZU);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_DRAW("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_DRAW", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_DRAW);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_ITEMTHROW("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_ITEMTHROW", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_ITEMTHROW);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_EVTCTRL("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_EVTCTRL", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_EVTCTRL);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_ATTACKED_SOON("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_ATTACKED_SOON", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_ATTACKED_SOON);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_ATTACKED("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_ATTACKED", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_ATTACKED);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_L_SIZE("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_L_SIZE", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_L_SIZE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_FLAG_NO_ESCAPE("btl::audience", "as_s32 BATTLE_AUDIENCE_FLAG_NO_ESCAPE", &wld::btl::audience::BATTLE_AUDIENCE_FLAG_NO_ESCAPE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_TURNEND_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_TURNEND_TRG", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_TURNEND_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_BOOING_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_BOOING_TRG", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_BOOING_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_PHASE_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_PHASE_TRG", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_PHASE_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_DAMAGE("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_DAMAGE", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_NOISE_ON("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_NOISE_ON", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_NOISE_ON);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_NO_DRAW("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_NO_DRAW", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBAES_FLAG_APSRC_STOP_TRG("btl::audience", "as_s32 BATTLE_AUDIENCEBAES_FLAG_APSRC_STOP_TRG", &wld::btl::audience::BATTLE_AUDIENCEBAES_FLAG_APSRC_STOP_TRG);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_NO_DRAW_RIN_COMMAND("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_NO_DRAW_RIN_COMMAND", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW_RIN_COMMAND);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL("btl::audience", "as_s32 BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL", &wld::btl::audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEITEM_FLAG_ENABLE("btl::audience", "as_s32 BATTLE_AUDIENCEITEM_FLAG_ENABLE", &wld::btl::audience::BATTLE_AUDIENCEITEM_FLAG_ENABLE);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEITEM_FLAG_DRAW("btl::audience", "as_s32 BATTLE_AUDIENCEITEM_FLAG_DRAW", &wld::btl::audience::BATTLE_AUDIENCEITEM_FLAG_DRAW);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCEITEM_FLAG_MISS("btl::audience", "as_s32 BATTLE_AUDIENCEITEM_FLAG_MISS", &wld::btl::audience::BATTLE_AUDIENCEITEM_FLAG_MISS);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_WAIT_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_WAIT_FRONT", &wld::btl::audience::AUDIENCE_POSE_WAIT_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_WAIT_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_WAIT_BACK", &wld::btl::audience::AUDIENCE_POSE_WAIT_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_JUMP_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_JUMP_FRONT", &wld::btl::audience::AUDIENCE_POSE_JUMP_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_JUMP_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_JUMP_BACK", &wld::btl::audience::AUDIENCE_POSE_JUMP_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_RAISE_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_RAISE_BACK", &wld::btl::audience::AUDIENCE_POSE_RAISE_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_ITEMON_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_ITEMON_BACK", &wld::btl::audience::AUDIENCE_POSE_ITEMON_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_ITEMTHROW_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_ITEMTHROW_BACK", &wld::btl::audience::AUDIENCE_POSE_ITEMTHROW_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_RUN_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_RUN_FRONT", &wld::btl::audience::AUDIENCE_POSE_RUN_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_TUMBLE_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_TUMBLE_FRONT", &wld::btl::audience::AUDIENCE_POSE_TUMBLE_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_DAMAGE_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_DAMAGE_FRONT", &wld::btl::audience::AUDIENCE_POSE_DAMAGE_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_SLEEP_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_SLEEP_FRONT", &wld::btl::audience::AUDIENCE_POSE_SLEEP_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_SLEEP_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_SLEEP_BACK", &wld::btl::audience::AUDIENCE_POSE_SLEEP_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_CONFUSE_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_CONFUSE_FRONT", &wld::btl::audience::AUDIENCE_POSE_CONFUSE_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_CONFUSE_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_CONFUSE_BACK", &wld::btl::audience::AUDIENCE_POSE_CONFUSE_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_SING_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_SING_FRONT", &wld::btl::audience::AUDIENCE_POSE_SING_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_SHELL_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_SHELL_BACK", &wld::btl::audience::AUDIENCE_POSE_SHELL_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_IGNITE_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_IGNITE_FRONT", &wld::btl::audience::AUDIENCE_POSE_IGNITE_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_IGNITE_BACK("btl::audience", "const as_s32 AUDIENCE_POSE_IGNITE_BACK", &wld::btl::audience::AUDIENCE_POSE_IGNITE_BACK);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_EAT_FRONT("btl::audience", "const as_s32 AUDIENCE_POSE_EAT_FRONT", &wld::btl::audience::AUDIENCE_POSE_EAT_FRONT);
+static as::RegisterGlobalProperty s_AUDIENCE_POSE_WAIT_BACK_SKEW("btl::audience", "const as_s32 AUDIENCE_POSE_WAIT_BACK_SKEW", &wld::btl::audience::AUDIENCE_POSE_WAIT_BACK_SKEW);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_WAIT("btl::audience", "const as_s32 AUDIENCE_STATUS_WAIT", &wld::btl::audience::AUDIENCE_STATUS_WAIT);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_WAIT_HURIMUKI("btl::audience", "const as_s32 AUDIENCE_STATUS_WAIT_HURIMUKI", &wld::btl::audience::AUDIENCE_STATUS_WAIT_HURIMUKI);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_WAIT_KUBI_KATAMUKE("btl::audience", "const as_s32 AUDIENCE_STATUS_WAIT_KUBI_KATAMUKE", &wld::btl::audience::AUDIENCE_STATUS_WAIT_KUBI_KATAMUKE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_WAIT_JUMP("btl::audience", "const as_s32 AUDIENCE_STATUS_WAIT_JUMP", &wld::btl::audience::AUDIENCE_STATUS_WAIT_JUMP);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_JOY_RAISE_ARM("btl::audience", "const as_s32 AUDIENCE_STATUS_JOY_RAISE_ARM", &wld::btl::audience::AUDIENCE_STATUS_JOY_RAISE_ARM);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_JOY_JUMP("btl::audience", "const as_s32 AUDIENCE_STATUS_JOY_JUMP", &wld::btl::audience::AUDIENCE_STATUS_JOY_JUMP);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_JOY_JUMP2("btl::audience", "const as_s32 AUDIENCE_STATUS_JOY_JUMP2", &wld::btl::audience::AUDIENCE_STATUS_JOY_JUMP2);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ITEMON("btl::audience", "const as_s32 AUDIENCE_STATUS_ITEMON", &wld::btl::audience::AUDIENCE_STATUS_ITEMON);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ITEMTHROW("btl::audience", "const as_s32 AUDIENCE_STATUS_ITEMTHROW", &wld::btl::audience::AUDIENCE_STATUS_ITEMTHROW);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_BOOING("btl::audience", "const as_s32 AUDIENCE_STATUS_BOOING", &wld::btl::audience::AUDIENCE_STATUS_BOOING);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_DAMAGE("btl::audience", "const as_s32 AUDIENCE_STATUS_DAMAGE", &wld::btl::audience::AUDIENCE_STATUS_DAMAGE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ENTER("btl::audience", "const as_s32 AUDIENCE_STATUS_ENTER", &wld::btl::audience::AUDIENCE_STATUS_ENTER);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ENTER_SIDE("btl::audience", "const as_s32 AUDIENCE_STATUS_ENTER_SIDE", &wld::btl::audience::AUDIENCE_STATUS_ENTER_SIDE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ESCAPE("btl::audience", "const as_s32 AUDIENCE_STATUS_ESCAPE", &wld::btl::audience::AUDIENCE_STATUS_ESCAPE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_ESCAPE_SIDE("btl::audience", "const as_s32 AUDIENCE_STATUS_ESCAPE_SIDE", &wld::btl::audience::AUDIENCE_STATUS_ESCAPE_SIDE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_DAMAGE_ESCAPE("btl::audience", "const as_s32 AUDIENCE_STATUS_DAMAGE_ESCAPE", &wld::btl::audience::AUDIENCE_STATUS_DAMAGE_ESCAPE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_SLEEP("btl::audience", "const as_s32 AUDIENCE_STATUS_SLEEP", &wld::btl::audience::AUDIENCE_STATUS_SLEEP);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_TRANS_EVT("btl::audience", "const as_s32 AUDIENCE_STATUS_TRANS_EVT", &wld::btl::audience::AUDIENCE_STATUS_TRANS_EVT);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_INTRUDE("btl::audience", "const as_s32 AUDIENCE_STATUS_INTRUDE", &wld::btl::audience::AUDIENCE_STATUS_INTRUDE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_SING("btl::audience", "const as_s32 AUDIENCE_STATUS_SING", &wld::btl::audience::AUDIENCE_STATUS_SING);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_SHELL("btl::audience", "const as_s32 AUDIENCE_STATUS_SHELL", &wld::btl::audience::AUDIENCE_STATUS_SHELL);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_IGNITE("btl::audience", "const as_s32 AUDIENCE_STATUS_IGNITE", &wld::btl::audience::AUDIENCE_STATUS_IGNITE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_FIRE("btl::audience", "const as_s32 AUDIENCE_STATUS_FIRE", &wld::btl::audience::AUDIENCE_STATUS_FIRE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_EAT("btl::audience", "const as_s32 AUDIENCE_STATUS_EAT", &wld::btl::audience::AUDIENCE_STATUS_EAT);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_OUT_STAGE("btl::audience", "const as_s32 AUDIENCE_STATUS_OUT_STAGE", &wld::btl::audience::AUDIENCE_STATUS_OUT_STAGE);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_EVENT("btl::audience", "const as_s32 AUDIENCE_STATUS_EVENT", &wld::btl::audience::AUDIENCE_STATUS_EVENT);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_NOZZLE_RETURN("btl::audience", "const as_s32 AUDIENCE_STATUS_NOZZLE_RETURN", &wld::btl::audience::AUDIENCE_STATUS_NOZZLE_RETURN);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_NO_GRAVITY("btl::audience", "const as_s32 AUDIENCE_STATUS_NO_GRAVITY", &wld::btl::audience::AUDIENCE_STATUS_NO_GRAVITY);
+static as::RegisterGlobalProperty s_AUDIENCE_STATUS_AUDBALL("btl::audience", "const as_s32 AUDIENCE_STATUS_AUDBALL", &wld::btl::audience::AUDIENCE_STATUS_AUDBALL);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_In("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_In", &wld::btl::audience::AUDIENCE_SOUND_TYPE_In);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Out("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Out", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Out);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Cheers("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Cheers", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Cheers);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_GreatCheers("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_GreatCheers", &wld::btl::audience::AUDIENCE_SOUND_TYPE_GreatCheers);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Bingo_In("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Bingo_In", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Bingo_In);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Bingo_Out("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Bingo_Out", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Bingo_Out);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Hit_Out("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Hit_Out", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Hit_Out);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Booing("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Booing", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Booing);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Noisy("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Noisy", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Noisy);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Surprise("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Surprise", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Surprise);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Damage("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Damage", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Damage);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Fever("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Fever", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Fever);
+static as::RegisterGlobalProperty s_AUDIENCE_SOUND_TYPE_Special("btl::audience", "const as_s32 AUDIENCE_SOUND_TYPE_Special", &wld::btl::audience::AUDIENCE_SOUND_TYPE_Special);
+static as::RegisterGlobalProperty s_BATTLE_AUDIENCE_BASE_NUM("btl::audience", "as_s32 BATTLE_AUDIENCE_BASE_NUM", &wld::btl::audience::BATTLE_AUDIENCE_BASE_NUM);
+static as::RegisterGlobalFunction s_ItemOn("btl::audience", asFUNCTION(ItemOn), "bool ItemOn(as_s32 no, const string& item_no, as_s32 max)");
+static as::RegisterGlobalFunction s_GetAttackAudienceInfo("btl::audience", asFUNCTION(GetAttackAudienceInfo), "void GetAttackAudienceInfo(as_s32& no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_AttackAudience("btl::audience", asFUNCTION(AttackAudience), "void AttackAudience(as_s32 no, as_s32 type)");
+static as::RegisterGlobalFunction s_DeclareACResult("btl::audience", asFUNCTION(DeclareACResult), "void DeclareACResult(const string& weapon, as_s32 prize_lv)");
+static as::RegisterGlobalFunction s_DeclareAcrobatSuccess("btl::audience", asFUNCTION(DeclareAcrobatSuccess), "void DeclareAcrobatSuccess(const string& weapon)");
+static as::RegisterGlobalFunction s_DeclareAcrobatSuccessOffset("btl::audience", asFUNCTION(DeclareAcrobatSuccessOffset), "void DeclareAcrobatSuccessOffset(const string& weapon, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_DeclareAcrobatMiss("btl::audience", asFUNCTION(DeclareAcrobatMiss), "void DeclareAcrobatMiss(const string& weapon)");
+static as::RegisterGlobalFunction s_AcrobatNoTry("btl::audience", asFUNCTION(AcrobatNoTry), "void AcrobatNoTry()");
+static as::RegisterGlobalFunction s_RecoveryAP("btl::audience", asFUNCTION(RecoveryAP), "void RecoveryAP()");
+static as::RegisterGlobalFunction s_Appeal("btl::audience", asFUNCTION(Appeal), "void Appeal(as_s32 id)");
+static as::RegisterGlobalFunction s_FallObjectAudience("btl::audience", asFUNCTION(FallObjectAudience), "void FallObjectAudience(as_s32 no, as_s32 type)");
+static as::RegisterGlobalFunction s_FallObjectStage("btl::audience", asFUNCTION(FallObjectStage), "void FallObjectStage()");
+static as::RegisterGlobalFunction s_SoundPlay("btl::audience", asFUNCTIONPR(SoundPlay, (s32, s32), snd::VoiceHandle), "snd::VoiceHandle SoundPlay(as_s32 aNo, as_s32 kind)");
+static as::RegisterGlobalFunction s_SoundPlay2("btl::audience", asFUNCTIONPR(SoundPlay, (s32, s32, f32), snd::VoiceHandle), "snd::VoiceHandle SoundPlay(as_s32 aNo, as_s32 kind, as_f32 dly)");
+static as::RegisterGlobalFunction s_SoundPlay3("btl::audience", asFUNCTIONPR(SoundPlay, (s32, const as::string&), snd::VoiceHandle), "snd::VoiceHandle SoundPlay(as_s32 aNo, const string& se)");
+static as::RegisterGlobalFunction s_SoundPlay4("btl::audience", asFUNCTIONPR(SoundPlay, (s32, const as::string&, f32), snd::VoiceHandle), "snd::VoiceHandle SoundPlay(as_s32 aNo, const string& se, as_f32 dly)");
+static as::RegisterGlobalFunction s_SoundPlayAddAttr("btl::audience", asFUNCTION(SoundPlayAddAttr), "snd::VoiceHandle SoundPlayAddAttr(as_s32 aNo, const string& se)");
+static as::RegisterGlobalFunction s_SoundEnter("btl::audience", asFUNCTION(SoundEnter), "void SoundEnter()");
+static as::RegisterGlobalFunction s_SoundEnterStop("btl::audience", asFUNCTION(SoundEnterStop), "void SoundEnterStop()");
+static as::RegisterGlobalFunction s_SoundCheer("btl::audience", asFUNCTIONPR(SoundCheer, (s32, s32), void), "void SoundCheer(as_s32 play_frame, as_s32 fade_frame)");
+static as::RegisterGlobalFunction s_SoundCheer2("btl::audience", asFUNCTIONPR(SoundCheer, (), void), "void SoundCheer()");
+static as::RegisterGlobalFunction s_SoundBooing("btl::audience", asFUNCTION(SoundBooing), "void SoundBooing()");
+static as::RegisterGlobalFunction s_SoundEscape("btl::audience", asFUNCTION(SoundEscape), "void SoundEscape()");
+static as::RegisterGlobalFunction s_SoundSurprise("btl::audience", asFUNCTION(SoundSurprise), "void SoundSurprise()");
+static as::RegisterGlobalFunction s_SoundBingoOut("btl::audience", asFUNCTION(SoundBingoOut), "void SoundBingoOut(as_s32 num)");
+static as::RegisterGlobalFunction s_SoundSleep("btl::audience", asFUNCTION(SoundSleep), "void SoundSleep(as_s32 no)");
+static as::RegisterGlobalFunction s_SoundZZZ("btl::audience", asFUNCTION(SoundZZZ), "void SoundZZZ(as_s32 no)");
+static as::RegisterGlobalFunction s_SoundBingoStop("btl::audience", asFUNCTION(SoundBingoStop), "void SoundBingoStop()");
+static as::RegisterGlobalFunction s_SoundFever("btl::audience", asFUNCTION(SoundFever), "void SoundFever()");
+static as::RegisterGlobalFunction s_SoundFeverStop("btl::audience", asFUNCTION(SoundFeverStop), "void SoundFeverStop()");
+static as::RegisterGlobalFunction s_SoundFeverSilent("btl::audience", asFUNCTION(SoundFeverSilent), "void SoundFeverSilent(as_f32 rate, as_f32 fade)");
+static as::RegisterGlobalFunction s_SoundCheers("btl::audience", asFUNCTION(SoundCheers), "void SoundCheers()");
+static as::RegisterGlobalFunction s_SoundGreatCheers("btl::audience", asFUNCTION(SoundGreatCheers), "void SoundGreatCheers()");
+static as::RegisterGlobalFunction s_SoundGreatCheersEx("btl::audience", asFUNCTION(SoundGreatCheersEx), "void SoundGreatCheersEx()");
+static as::RegisterGlobalFunction s_SoundSpecial("btl::audience", asFUNCTIONPR(SoundSpecial, (s32, s32), void), "void SoundSpecial(as_s32 play_frame, as_s32 fade_frame)");
+static as::RegisterGlobalFunction s_SoundSpecial2("btl::audience", asFUNCTIONPR(SoundSpecial, (), void), "void SoundSpecial()");
+static as::RegisterGlobalFunction s_SoundCrisis("btl::audience", asFUNCTION(SoundCrisis), "void SoundCrisis()");
+static as::RegisterGlobalFunction s_SoundNoizeStopFade("btl::audience", asFUNCTION(SoundNoizeStopFade), "void SoundNoizeStopFade(as_f32 fade)");
+static as::RegisterGlobalFunction s_CaseEscape("btl::audience", asFUNCTION(CaseEscape), "void CaseEscape()");
+static as::RegisterGlobalFunction s_CaseEscapeGood("btl::audience", asFUNCTION(CaseEscapeGood), "void CaseEscapeGood()");
+static as::RegisterGlobalFunction s_CaseEscapeBad("btl::audience", asFUNCTION(CaseEscapeBad), "void CaseEscapeBad()");
+static as::RegisterGlobalFunction s_CaseHaikeiSet("btl::audience", asFUNCTION(CaseHaikeiSet), "void CaseHaikeiSet()");
+static as::RegisterGlobalFunction s_CheckItemType("btl::audience", asFUNCTION(CheckItemType), "as_s32 CheckItemType()");
+static as::RegisterGlobalFunction s__delete_present_item("btl::audience", asFUNCTION(_delete_present_item), "string _delete_present_item()");
+static as::RegisterGlobalFunction s__damage("btl::audience", asFUNCTION(_damage), "void _damage(const string& item_id)");
+static as::RegisterGlobalFunction s__get_present_target_id("btl::audience", asFUNCTION(_get_present_target_id), "as_s32 _get_present_target_id()");
+static as::RegisterGlobalFunction s__get_present_item("btl::audience", asFUNCTION(_get_present_item), "string _get_present_item()");
+static as::RegisterGlobalFunction s__get_item_announce("btl::audience", asFUNCTION(_get_item_announce), "void _get_item_announce()");
+static as::RegisterGlobalFunction s__wait_other_announce("btl::audience", asFUNCTION(_wait_other_announce), "void _wait_other_announce()");
+static as::RegisterGlobalFunction s_Entry("btl::audience", asFUNCTION(Entry), "void Entry(as_s32 no, as_s32 kind)");
+static as::RegisterGlobalFunction s_EntryAndWait("btl::audience", asFUNCTION(EntryAndWait), "void EntryAndWait(as_s32 no, as_s32 kind)");
+static as::RegisterGlobalFunction s_Delete("btl::audience", asFUNCTION(Delete), "void Delete(as_s32 no)");
+static as::RegisterGlobalFunction s_Remove("btl::audience", asFUNCTION(Remove), "void Remove(as_s32 no)");
+static as::RegisterGlobalFunction s_EntryForce("btl::audience", asFUNCTION(EntryForce), "void EntryForce(as_s32 no, as_s32 kind)");
+static as::RegisterGlobalFunction s_EntryForcEnter("btl::audience", asFUNCTION(EntryForcEnter), "void EntryForcEnter(as_s32 no, as_s32 kind)");
+static as::RegisterGlobalFunction s_CheckFlag("btl::audience", asFUNCTION(CheckFlag), "bool CheckFlag(as_s32 no, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnFlag("btl::audience", asFUNCTION(OnFlag), "void OnFlag(as_s32 no, as_s32 flag)");
+static as::RegisterGlobalFunction s_OffFlag("btl::audience", asFUNCTION(OffFlag), "void OffFlag(as_s32 no, as_s32 flag)");
+static as::RegisterGlobalFunction s_SetFlag("btl::audience", asFUNCTION(SetFlag), "void SetFlag(as_s32 no, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnFlagAll("btl::audience", asFUNCTION(OnFlagAll), "void OnFlagAll(as_s32 flag)");
+static as::RegisterGlobalFunction s_OffFlagAll("btl::audience", asFUNCTION(OffFlagAll), "void OffFlagAll(as_s32 flag)");
+static as::RegisterGlobalFunction s_CheckBaseFlag("btl::audience", asFUNCTION(CheckBaseFlag), "bool CheckBaseFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_OnBaseFlag("btl::audience", asFUNCTION(OnBaseFlag), "void OnBaseFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_OffBaseFlag("btl::audience", asFUNCTION(OffBaseFlag), "void OffBaseFlag(as_s32 flag)");
+static as::RegisterGlobalFunction s_SetUpDownPP("btl::audience", asFUNCTION(SetUpDownPP), "void SetUpDownPP(as_s32 num)");
+static as::RegisterGlobalFunction s_GetParam("btl::audience", asFUNCTION(GetParam), "as_f32 GetParam(as_s32 no, as_s32 index)");
+static as::RegisterGlobalFunction s_SetParam("btl::audience", asFUNCTION(SetParam), "void SetParam(as_s32 no, as_s32 index, as_f32 val)");
+static as::RegisterGlobalFunction s_SetPosition("btl::audience", asFUNCTION(SetPosition), "void SetPosition(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetPosX("btl::audience", asFUNCTION(SetPosX), "void SetPosX(as_s32 no, as_f32 x)");
+static as::RegisterGlobalFunction s_SetPosY("btl::audience", asFUNCTION(SetPosY), "void SetPosY(as_s32 no, as_f32 y)");
+static as::RegisterGlobalFunction s_SetPosZ("btl::audience", asFUNCTION(SetPosZ), "void SetPosZ(as_s32 no, as_f32 z)");
+static as::RegisterGlobalFunction s_GetPosition("btl::audience", asFUNCTIONPR(GetPosition, (s32, f32&, f32&, f32&), void), "void GetPosition(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetPosition2("btl::audience", asFUNCTIONPR(GetPosition, (s32), math::Vec3), "math::Vec3 GetPosition(as_s32 no)");
+static as::RegisterGlobalFunction s_GetPosX("btl::audience", asFUNCTION(GetPosX), "as_f32 GetPosX(as_s32 no)");
+static as::RegisterGlobalFunction s_GetPosY("btl::audience", asFUNCTION(GetPosY), "as_f32 GetPosY(as_s32 no)");
+static as::RegisterGlobalFunction s_GetPosZ("btl::audience", asFUNCTION(GetPosZ), "as_f32 GetPosZ(as_s32 no)");
+static as::RegisterGlobalFunction s_SetHomePosition("btl::audience", asFUNCTION(SetHomePosition), "void SetHomePosition(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetHomePosition("btl::audience", asFUNCTION(GetHomePosition), "void GetHomePosition(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetOffsetPosition("btl::audience", asFUNCTIONPR(SetOffsetPosition, (s32, f32, f32, f32), void), "void SetOffsetPosition(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetOffsetPosition2("btl::audience", asFUNCTIONPR(SetOffsetPosition, (s32, const math::Vec3&), void), "void SetOffsetPosition(as_s32 no, const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_GetOffsetPosition("btl::audience", asFUNCTIONPR(GetOffsetPosition, (s32, f32&, f32&, f32&), void), "void GetOffsetPosition(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetOffsetPosition2("btl::audience", asFUNCTIONPR(GetOffsetPosition, (s32), math::Vec3), "math::Vec3 GetOffsetPosition(as_s32 no)");
+static as::RegisterGlobalFunction s_Set_OffsetPosition("btl::audience", asFUNCTIONPR(Set_OffsetPosition, (s32, f32, f32, f32), void), "void Set_OffsetPosition(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_Set_OffsetPosition2("btl::audience", asFUNCTIONPR(Set_OffsetPosition, (s32, const math::Vec3&), void), "void Set_OffsetPosition(as_s32 no, const math::Vec3& pos)");
+static as::RegisterGlobalFunction s_Get_OffsetPosition("btl::audience", asFUNCTIONPR(Get_OffsetPosition, (s32, f32&, f32&, f32&), void), "void Get_OffsetPosition(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_Get_OffsetPosition2("btl::audience", asFUNCTIONPR(Get_OffsetPosition, (s32), math::Vec3), "math::Vec3 Get_OffsetPosition(as_s32 no)");
+static as::RegisterGlobalFunction s_SetRotate("btl::audience", asFUNCTIONPR(SetRotate, (s32, f32, f32, f32), void), "void SetRotate(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetRotY("btl::audience", asFUNCTION(SetRotY), "void SetRotY(as_s32 no, as_f32 y)");
+static as::RegisterGlobalFunction s_SetRotate2("btl::audience", asFUNCTIONPR(SetRotate, (s32, const math::Vec3&), void), "void SetRotate(as_s32 no, const math::Vec3& rot)");
+static as::RegisterGlobalFunction s_AddRotate("btl::audience", asFUNCTION(AddRotate), "void AddRotate(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetRotate("btl::audience", asFUNCTIONPR(GetRotate, (s32, f32&, f32&, f32&), void), "void GetRotate(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetRotate2("btl::audience", asFUNCTIONPR(GetRotate, (s32), math::Vec3), "math::Vec3 GetRotate(as_s32 no)");
+static as::RegisterGlobalFunction s_SetRotateOffset("btl::audience", asFUNCTION(SetRotateOffset), "void SetRotateOffset(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_AddRotateOffset("btl::audience", asFUNCTION(AddRotateOffset), "void AddRotateOffset(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetRotateOffset("btl::audience", asFUNCTION(GetRotateOffset), "void GetRotateOffset(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetDir("btl::audience", asFUNCTION(SetDir), "void SetDir(as_s32 no, as_f32 dir)");
+static as::RegisterGlobalFunction s_GetDir("btl::audience", asFUNCTION(GetDir), "as_f32 GetDir(as_s32 no)");
+static as::RegisterGlobalFunction s_SetGravity("btl::audience", asFUNCTION(SetGravity), "void SetGravity(as_s32 no, as_f32 gravity)");
+static as::RegisterGlobalFunction s_GetGravity("btl::audience", asFUNCTION(GetGravity), "as_f32 GetGravity(as_s32 no)");
+static as::RegisterGlobalFunction s_SetSkew("btl::audience", asFUNCTIONPR(SetSkew, (s32, f32, f32, f32), void), "void SetSkew(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetSkew2("btl::audience", asFUNCTIONPR(SetSkew, (s32, const math::Vec3&), void), "void SetSkew(as_s32 no, const math::Vec3& skew)");
+static as::RegisterGlobalFunction s_GetSkew("btl::audience", asFUNCTIONPR(GetSkew, (s32, f32&, f32&, f32&), void), "void GetSkew(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetSkew2("btl::audience", asFUNCTIONPR(GetSkew, (s32), math::Vec3), "math::Vec3 GetSkew(as_s32 no)");
+static as::RegisterGlobalFunction s_SetStretch("btl::audience", asFUNCTIONPR(SetStretch, (s32, f32, f32, f32), void), "void SetStretch(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetStretch2("btl::audience", asFUNCTIONPR(SetStretch, (s32, const math::Vec3&), void), "void SetStretch(as_s32 no, const math::Vec3& vec)");
+static as::RegisterGlobalFunction s_GetStretch("btl::audience", asFUNCTIONPR(GetStretch, (s32, f32&, f32&, f32&), void), "void GetStretch(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetStretch2("btl::audience", asFUNCTIONPR(GetStretch, (s32), math::Vec3), "math::Vec3 GetStretch(as_s32 no)");
+static as::RegisterGlobalFunction s_SetMove("btl::audience", asFUNCTIONPR(SetMove, (s32, f32, f32, f32), void), "void SetMove(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_SetMoveY("btl::audience", asFUNCTION(SetMoveY), "void SetMoveY(as_s32 no, as_f32 y)");
+static as::RegisterGlobalFunction s_SetMove2("btl::audience", asFUNCTIONPR(SetMove, (s32, const math::Vec3&), void), "void SetMove(as_s32 no, const math::Vec3& move)");
+static as::RegisterGlobalFunction s_GetMove("btl::audience", asFUNCTIONPR(GetMove, (s32, f32&, f32&, f32&), void), "void GetMove(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetMove2("btl::audience", asFUNCTIONPR(GetMove, (s32), math::Vec3), "math::Vec3 GetMove(as_s32 no)");
+static as::RegisterGlobalFunction s_GetMoveX("btl::audience", asFUNCTION(GetMoveX), "as_f32 GetMoveX(as_s32 no)");
+static as::RegisterGlobalFunction s_GetMoveY("btl::audience", asFUNCTION(GetMoveY), "as_f32 GetMoveY(as_s32 no)");
+static as::RegisterGlobalFunction s_Set_Move("btl::audience", asFUNCTIONPR(Set_Move, (s32, f32, f32, f32), void), "void Set_Move(as_s32 no, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_Set_MoveY("btl::audience", asFUNCTION(Set_MoveY), "void Set_MoveY(as_s32 no, as_f32 y)");
+static as::RegisterGlobalFunction s_Set_Move2("btl::audience", asFUNCTIONPR(Set_Move, (s32, const math::Vec3&), void), "void Set_Move(as_s32 no, const math::Vec3& move)");
+static as::RegisterGlobalFunction s_Get_Move("btl::audience", asFUNCTIONPR(Get_Move, (s32, f32&, f32&, f32&), void), "void Get_Move(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_Get_Move2("btl::audience", asFUNCTIONPR(Get_Move, (s32), math::Vec3), "math::Vec3 Get_Move(as_s32 no)");
+static as::RegisterGlobalFunction s_SetAnimPose("btl::audience", asFUNCTIONPR(SetAnimPose, (s32, s32, bool), void), "void SetAnimPose(as_s32 no, as_s32 pose_no, bool force)");
+static as::RegisterGlobalFunction s_SetAnimPose2("btl::audience", asFUNCTIONPR(SetAnimPose, (s32, const as::string&), void), "void SetAnimPose(as_s32 no, const string& anime)");
+static as::RegisterGlobalFunction s_IsAnimEnd("btl::audience", asFUNCTION(IsAnimEnd), "bool IsAnimEnd(as_s32 no)");
+static as::RegisterGlobalFunction s_SetPolyAnimCount("btl::audience", asFUNCTION(SetPolyAnimCount), "void SetPolyAnimCount(as_s32 no, as_f32 count)");
+static as::RegisterGlobalFunction s_GetPolyAnimCount("btl::audience", asFUNCTION(GetPolyAnimCount), "as_f32 GetPolyAnimCount(as_s32 no)");
+static as::RegisterGlobalFunction s_EnableSoundSignal("btl::audience", asFUNCTION(EnableSoundSignal), "void EnableSoundSignal(as_s32 no)");
+static as::RegisterGlobalFunction s_DisableSoundSignal("btl::audience", asFUNCTION(DisableSoundSignal), "void DisableSoundSignal(as_s32 no)");
+static as::RegisterGlobalFunction s_EnableCastPeraShadow("btl::audience", asFUNCTION(EnableCastPeraShadow), "void EnableCastPeraShadow(as_s32 no)");
+static as::RegisterGlobalFunction s_DisableCastPeraShadow("btl::audience", asFUNCTION(DisableCastPeraShadow), "void DisableCastPeraShadow(as_s32 no)");
+static as::RegisterGlobalFunction s_JumpPositionFirstSp("btl::audience", asFUNCTION(JumpPositionFirstSp), "void JumpPositionFirstSp(as_s32 no, as_f32 x, as_f32 y, as_f32 z, as_f32 frame, as_f32 speed)");
+static as::RegisterGlobalFunction s_JumpPositionGravity("btl::audience", asFUNCTION(JumpPositionGravity), "void JumpPositionGravity(as_s32 no, as_f32 x, as_f32 y, as_f32 z, as_f32 frame, as_f32 g)");
+static as::RegisterGlobalFunction s_MovePositionFrame("btl::audience", asFUNCTION(MovePositionFrame), "void MovePositionFrame(as_s32 no, as_f32 x, as_f32 y, as_f32 z, as_s32 type, as_f32 frame)");
+static as::RegisterGlobalFunction s_MovePositionSpeed("btl::audience", asFUNCTION(MovePositionSpeed), "void MovePositionSpeed(as_s32 no, as_f32 x, as_f32 y, as_f32 z, as_f32 speed)");
+static as::RegisterGlobalFunction s_NumUpDownInEvent("btl::audience", asFUNCTION(NumUpDownInEvent), "void NumUpDownInEvent(as_f32 updown)");
+static as::RegisterGlobalFunction s_ActCheer("btl::audience", asFUNCTION(ActCheer), "void ActCheer()");
+static as::RegisterGlobalFunction s_Joy("btl::audience", asFUNCTION(Joy), "void Joy()");
+static as::RegisterGlobalFunction s_JoySacLecture("btl::audience", asFUNCTION(JoySacLecture), "void JoySacLecture()");
+static as::RegisterGlobalFunction s_AddNum("btl::audience", asFUNCTION(AddNum), "void AddNum(as_s32 num)");
+static as::RegisterGlobalFunction s_SubNum("btl::audience", asFUNCTION(SubNum), "void SubNum(as_s32 num)");
+static as::RegisterGlobalFunction s_AddTargetNum("btl::audience", asFUNCTION(AddTargetNum), "void AddTargetNum(as_f32 num, as_f32 ex_num)");
+static as::RegisterGlobalFunction s_RefleshSleepNaturalAll("btl::audience", asFUNCTION(RefleshSleepNaturalAll), "void RefleshSleepNaturalAll(as_s32 sleep)");
+static as::RegisterGlobalFunction s_AbnormalNaturalAll("btl::audience", asFUNCTION(AbnormalNaturalAll), "void AbnormalNaturalAll(as_s32 sleep)");
+static as::RegisterGlobalFunction s_SmallJumpAll("btl::audience", asFUNCTION(SmallJumpAll), "void SmallJumpAll()");
+static as::RegisterGlobalFunction s_JoyEnding("btl::audience", asFUNCTION(JoyEnding), "void JoyEnding()");
+static as::RegisterGlobalFunction s_DetectTargetPlayer("btl::audience", asFUNCTION(DetectTargetPlayer), "void DetectTargetPlayer(as_s32 no)");
+static as::RegisterGlobalFunction s_DetectTargetEnemy("btl::audience", asFUNCTION(DetectTargetEnemy), "void DetectTargetEnemy(as_s32 no)");
+static as::RegisterGlobalFunction s_DetectTargetPlayerEx("btl::audience", asFUNCTION(DetectTargetPlayerEx), "bool DetectTargetPlayerEx(as_s32 no)");
+static as::RegisterGlobalFunction s_DetectTargetEnemyEx("btl::audience", asFUNCTION(DetectTargetEnemyEx), "bool DetectTargetEnemyEx(as_s32 no)");
+static as::RegisterGlobalFunction s_GetTargetHitPosition("btl::audience", asFUNCTION(GetTargetHitPosition), "void GetTargetHitPosition(as_s32 no, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_GetTargetStatus("btl::audience", asFUNCTION(GetTargetStatus), "void GetTargetStatus(as_s32 no, as_s32 kind, as_s32& turn, as_s32& power)");
+static as::RegisterGlobalFunction s_CheckTargetShadowGuard("btl::audience", asFUNCTION(CheckTargetShadowGuard), "bool CheckTargetShadowGuard(as_s32 no)");
+static as::RegisterGlobalFunction s_CheckDamageTeresaTrans("btl::audience", asFUNCTION(CheckDamageTeresaTrans), "void CheckDamageTeresaTrans(as_s32 no, string weapon, string se)");
+static as::RegisterGlobalFunction s_DetectPakkunEatTarget("btl::audience", asFUNCTION(DetectPakkunEatTarget), "as_s32 DetectPakkunEatTarget(as_s32 no)");
+static as::RegisterGlobalFunction s_MovePakkunToTarget("btl::audience", asFUNCTION(MovePakkunToTarget), "void MovePakkunToTarget(as_s32 no)");
+static as::RegisterGlobalFunction s_ChangeStatus("btl::audience", asFUNCTION(ChangeStatus), "void ChangeStatus(as_s32 no, as_s32 status)");
+static as::RegisterGlobalFunction s_GetStatus("btl::audience", asFUNCTION(GetStatus), "as_s32 GetStatus(as_s32 no)");
+static as::RegisterGlobalFunction s_GetKind("btl::audience", asFUNCTION(GetKind), "as_s32 GetKind(as_s32 no)");
+static as::RegisterGlobalFunction s_GetCount("btl::audience", asFUNCTION(GetCount), "float GetCount(as_s32 no)");
+static as::RegisterGlobalFunction s_SetCount("btl::audience", asFUNCTION(SetCount), "void SetCount(as_s32 no, as_f32 count)");
+static as::RegisterGlobalFunction s_GetTargetAud("btl::audience", asFUNCTION(GetTargetAud), "as_s32 GetTargetAud(as_s32 no)");
+static as::RegisterGlobalFunction s_SetTargetAud("btl::audience", asFUNCTION(SetTargetAud), "void SetTargetAud(as_s32 no, as_s32 target)");
+static as::RegisterGlobalFunction s_SetSleepTurn("btl::audience", asFUNCTION(SetSleepTurn), "void SetSleepTurn(as_s32 no, as_s32 turn)");
+static as::RegisterGlobalFunction s_SetShellTurn("btl::audience", asFUNCTION(SetShellTurn), "void SetShellTurn(as_s32 no, as_s32 turn)");
+static as::RegisterGlobalFunction s_GetPakkunDstNo("btl::audience", asFUNCTION(GetPakkunDstNo), "as_s32 GetPakkunDstNo(as_s32 no)");
+static as::RegisterGlobalFunction s_SetPakkunDstNo("btl::audience", asFUNCTION(SetPakkunDstNo), "void SetPakkunDstNo(as_s32 no, as_s32 target)");
+static as::RegisterGlobalFunction s_IsEscapeChangeOK("btl::audience", asFUNCTION(IsEscapeChangeOK), "bool IsEscapeChangeOK(as_s32 no)");
+static as::RegisterGlobalFunction s_GetAudienceTargetNum("btl::audience", asFUNCTION(GetAudienceTargetNum), "as_f32 GetAudienceTargetNum()");
+static as::RegisterGlobalFunction s_AddAudienceTargetNum("btl::audience", asFUNCTION(AddAudienceTargetNum), "void AddAudienceTargetNum(as_f32 num)");
+static as::RegisterGlobalFunction s_GetAudienceTargetExtraNum("btl::audience", asFUNCTION(GetAudienceTargetExtraNum), "as_f32 GetAudienceTargetExtraNum()");
+static as::RegisterGlobalFunction s_GetAudienceBaseNum("btl::audience", asFUNCTION(GetAudienceBaseNum), "as_f32 GetAudienceBaseNum()");
+static as::RegisterGlobalFunction s_GetAudienceNum("btl::audience", asFUNCTION(GetAudienceNum), "as_s32 GetAudienceNum()");
+static as::RegisterGlobalFunction s_GetAudienceMax("btl::audience", asFUNCTION(GetAudienceMax), "as_s32 GetAudienceMax()");
+static as::RegisterGlobalFunction s_GetBattleAudienceBaseNum("btl::audience", asFUNCTION(GetBattleAudienceBaseNum), "as_s32 GetBattleAudienceBaseNum()");
+static as::RegisterGlobalFunction s_SetWorkFrame("btl::audience", asFUNCTION(SetWorkFrame), "void SetWorkFrame(int no, float frame)");
+static as::RegisterGlobalFunction s_GetWorkFrame("btl::audience", asFUNCTION(GetWorkFrame), "as_f32 GetWorkFrame(int no)");
+static as::RegisterGlobalFunction s_SetWorkCount("btl::audience", asFUNCTION(SetWorkCount), "void SetWorkCount(int no, float count)");
+static as::RegisterGlobalFunction s_GetWorkCount("btl::audience", asFUNCTION(GetWorkCount), "as_f32 GetWorkCount(int no)");
+static as::RegisterGlobalFunction s_CheckThrowItemIsTrash("btl::audience", asFUNCTION(CheckThrowItemIsTrash), "bool CheckThrowItemIsTrash()");
+static as::RegisterGlobalFunction s_IsLevelUpFever("btl::audience", asFUNCTION(IsLevelUpFever), "bool IsLevelUpFever()");
+static as::RegisterGlobalFunction s_GetAudienceNoFromOffset("btl::audience", asFUNCTION(GetAudienceNoFromOffset), "as_s32 GetAudienceNoFromOffset(as_s32 no, as_s32 off_x, as_s32 off_y)");
+static as::RegisterGlobalFunction s_IsExist("btl::audience", asFUNCTION(IsExist), "bool IsExist(as_s32 no)");
+static as::RegisterGlobalFunction s_PuniAllEscape("btl::audience", asFUNCTION(PuniAllEscape), "void PuniAllEscape()");
+static as::RegisterGlobalFunction s_GetSysCtrl("btl::audience", asFUNCTION(GetSysCtrl), "bool GetSysCtrl(as_s32 no)");
+static as::RegisterGlobalFunction s_GetItemOnIndex("btl::audience", asFUNCTION(GetItemOnIndex), "as_s32 GetItemOnIndex(as_s32 no)");
+static as::RegisterGlobalFunction s_SetItemOnIndex("btl::audience", asFUNCTION(SetItemOnIndex), "void SetItemOnIndex(as_s32 no, as_s32 index)");
+static as::RegisterGlobalFunction s_GetSeq("btl::audience", asFUNCTION(GetSeq), "as_s32 GetSeq(as_s32 no)");
+static as::RegisterGlobalFunction s_EnableOutOfScreenCtrl("btl::audience", asFUNCTION(EnableOutOfScreenCtrl), "void EnableOutOfScreenCtrl(as_s32 no)");
+static as::RegisterGlobalFunction s_DisableOutOfScreenCtrl("btl::audience", asFUNCTION(DisableOutOfScreenCtrl), "void DisableOutOfScreenCtrl(as_s32 no)");
+static as::RegisterGlobalFunction s_ResetItemFlag("btl::audience", asFUNCTION(ResetItemFlag), "void ResetItemFlag(as_s32 index)");
+static as::RegisterGlobalFunction s_CheckItemFlag("btl::audience", asFUNCTION(CheckItemFlag), "bool CheckItemFlag(as_s32 index, as_s32 flag)");
+static as::RegisterGlobalFunction s_OnItemFlag("btl::audience", asFUNCTION(OnItemFlag), "void OnItemFlag(as_s32 index, as_s32 flag)");
+static as::RegisterGlobalFunction s_OffItemFlag("btl::audience", asFUNCTION(OffItemFlag), "void OffItemFlag(as_s32 index, as_s32 flag)");
+static as::RegisterGlobalFunction s_GetItemCount("btl::audience", asFUNCTION(GetItemCount), "as_f32 GetItemCount(as_s32 index)");
+static as::RegisterGlobalFunction s_SetItemCount("btl::audience", asFUNCTION(SetItemCount), "void SetItemCount(as_s32 index, as_f32 count)");
+static as::RegisterGlobalFunction s_GetItemNo("btl::audience", asFUNCTION(GetItemNo), "string GetItemNo(as_s32 index)");
+static as::RegisterGlobalFunction s_GetItemSeq("btl::audience", asFUNCTION(GetItemSeq), "as_s32 GetItemSeq(as_s32 index)");
+static as::RegisterGlobalFunction s_PartyCarryOut("btl::audience", asFUNCTION(PartyCarryOut), "void PartyCarryOut()");
+static as::RegisterGlobalFunction s_PartyCarryIn("btl::audience", asFUNCTION(PartyCarryIn), "void PartyCarryIn()");
+static as::RegisterGlobalFunction s_SetMoveSpeed("btl::audience", asFUNCTION(SetMoveSpeed), "void SetMoveSpeed(as_s32 no, as_f32 spd)");
+static as::RegisterGlobalFunction s_SetJumpSpeed("btl::audience", asFUNCTION(SetJumpSpeed), "void SetJumpSpeed(as_s32 no, as_f32 spd)");
+static as::RegisterGlobalFunction s_SetFallAccel("btl::audience", asFUNCTION(SetFallAccel), "void SetFallAccel(as_s32 no, as_f32 spd)");
+static as::RegisterGlobalFunction s_JumpPosition("btl::audience", asFUNCTION(JumpPosition), "void JumpPosition(as_s32 no, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_JumpContinue("btl::audience", asFUNCTION(JumpContinue), "void JumpContinue(as_s32 no)");
+static as::RegisterGlobalFunction s_FallPosition("btl::audience", asFUNCTION(FallPosition), "void FallPosition(as_s32 no, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_MovePosition("btl::audience", asFUNCTION(MovePosition), "void MovePosition(as_s32 no, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_DivePosition("btl::audience", asFUNCTION(DivePosition), "void DivePosition(as_s32 no, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count, as_s32 mode, as_s32 type, as_s32 linetype)");

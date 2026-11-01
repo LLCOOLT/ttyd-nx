@@ -41,6 +41,12 @@ public:
 
     // Whether the object still exists; forgets it if not (0x710002c55c).
     bool isValid() const;
+    bool isInvalid() const { return !isValid(); }
+    // Forgets the object.
+    void clear() {
+        m_Serial = 0;
+        m_Index = HandlePtr::INVALID_INDEX;
+    }
     // Points the handle at `ptr` (0x710002c610).
     void Set(const HandlePtr* ptr);
     // The object, or null if it is gone (0x710002c6a8).
@@ -49,6 +55,31 @@ public:
 private:
     u64 m_Serial;
     mutable u32 m_Index;
+};
+
+// The handle types of the script (snd::VoiceHandle, SlotHandle, ActorHandle, EventHandle): one
+// class each, as their script constructors and assignments are separate functions.
+//
+// FAKE: their script `opEquals` (0x71004f0b08, 0x71004f0c48, 0x71004f0d28, 0x71004f0e08) is not
+// decompiled yet: it is the same code as the field handles' opEquals, which reads the handle as a
+// util::HandleBase. The operators are declared hidden, and data/lto_symbols.txt gives them stand-ins,
+// so that the snd registration takes their addresses with adrp/add as from the file that defines
+// them.
+class VoiceHandle : public Handle {
+public:
+    __attribute__((visibility("hidden"))) bool operator==(const VoiceHandle& handle) const;
+};
+class SlotHandle : public Handle {
+public:
+    __attribute__((visibility("hidden"))) bool operator==(const SlotHandle& handle) const;
+};
+class ActorHandle : public Handle {
+public:
+    __attribute__((visibility("hidden"))) bool operator==(const ActorHandle& handle) const;
+};
+class EventHandle : public Handle {
+public:
+    __attribute__((visibility("hidden"))) bool operator==(const EventHandle& handle) const;
 };
 
 struct HandleEntry {

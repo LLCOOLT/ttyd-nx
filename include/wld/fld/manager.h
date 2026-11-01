@@ -8,15 +8,37 @@
 namespace wld {
 namespace fld {
 
+// The field's sub-managers (RTTI names; their classes are not written yet unless included).
+namespace player { class Manager; }
+namespace npc { class Manager; }
+namespace party { class Manager; }
+namespace mobj { class Manager; }
+namespace item { class Manager; }
+namespace gmap { class Manager; }
+namespace maplink { class Manager; }
+namespace sentai { namespace puni { class Manager; } }
+
 class Manager {
 public:
     virtual ~Manager();
 
-    u8 pad_8[0x7a - 0x8];
+    u8 pad_8[0x18 - 0x8];
+    player::Manager* m_PlayerManager;
+    npc::Manager* m_NpcManager;
+    party::Manager* m_PartyManager;
+    mobj::Manager* m_MobjManager;
+    item::Manager* m_ItemManager;
+    gmap::Manager* m_GmapManager;
+    u8 pad_48[0x58 - 0x48];
+    maplink::Manager* m_MaplinkManager;
+    sentai::puni::Manager* m_PuniManager;
+    u8 pad_68[0x7a - 0x68];
     // Requests read by the field's update.
     bool m_ReturnTitle;
     bool m_ReturnStaffCredit;
-    u8 pad_7c[0x1cb - 0x7c];
+    u8 pad_7c[0x1ca - 0x7c];
+    // The script's skip of the previous scene (skip::SetPrevSkip, ClearPrevSkip, IsPrevSkip).
+    bool m_PrevSkip;
     bool m_RequestGameOver;
     u8 pad_1cc[0x1f0 - 0x1cc];
     u64 m_GameOverFrame;

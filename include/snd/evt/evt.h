@@ -247,6 +247,11 @@ public:
     void DestroyScript(const Handle& script);
     // Returns an event to its pool (0x710008eda8).
     void DestroyEvent(Event* event);
+    // The event flag `flag_name` (0x710008e978, 0x710008ea20).
+    void SetEventValue(const char* flag_name, s32 val);
+    s32 GetEventValue(const char* flag_name);
+    // Starts the event `event` (0x710008e2a0).
+    EventHandle Run(const char* event);
 };
 
 // An event: runs its script while its condition holds.
