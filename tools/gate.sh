@@ -9,6 +9,13 @@ MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 pick() { [ -e "$ROOT/$1" ] && echo "$ROOT/$1" || echo "$MAIN/$1"; }
 PY="${PYTHON:-$(pick .venv/Scripts/python.exe)}"
 NINJA="${NINJA:-$(pick compilers/ninja/ninja.exe)}"
+# Leftover merge conflict markers in tracked text (docs and data are not compiled, so nothing else
+# would notice them).
+if git grep -qE '^(<<<<<<<|>>>>>>>) ' -- . ':!*.patch'; then
+  git grep -nE '^(<<<<<<<|>>>>>>>) ' -- . ':!*.patch' | head -5
+  echo "GATE FAIL (conflict markers)"
+  exit 1
+fi
 "$PY" -I configure.py > /dev/null || { echo "GATE FAIL (configure)"; exit 1; }
 if ! out=$("$NINJA" 2>&1); then
   echo "$out" | tail -20

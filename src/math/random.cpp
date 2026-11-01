@@ -1,9 +1,8 @@
 #include "math/random.h"
 
-namespace math {
+#include "as/register.h"
 
-std::random_device g_RandomDevice;
-std::mt19937 g_RandomEngine;
+namespace math {
 
 f32 Randf(f32 max) {
     std::uniform_real_distribution<f32> dist(0.0f, max);
@@ -30,3 +29,13 @@ void Seed(u32 seed) { g_RandomEngine.seed(seed); }
 void Seed() { g_RandomEngine.seed(g_RandomDevice()); }
 
 }  // namespace math
+
+// The script API of the random functions (namespace `math`).
+static as::RegisterGlobalFunction s_RandfMax("math", asFUNCTIONPR(math::Randf, (f32), f32), "as_f32 Randf(as_f32 max)");
+static as::RegisterGlobalFunction s_RandiMax("math", asFUNCTIONPR(math::Randi, (s32), s32), "as_s32 Randi(as_s32 max)");
+static as::RegisterGlobalFunction s_Randf("math", asFUNCTIONPR(math::Randf, (f32, f32), f32),
+                                          "as_f32 Randf(as_f32 min, as_f32 max)");
+static as::RegisterGlobalFunction s_Randi("math", asFUNCTIONPR(math::Randi, (s32, s32), s32),
+                                          "as_s32 Randi(as_s32 min, as_s32 max)");
+static as::RegisterGlobalFunction s_SeedValue("math", asFUNCTIONPR(math::Seed, (u32), void), "void Seed(as_u32 seed)");
+static as::RegisterGlobalFunction s_Seed("math", asFUNCTIONPR(math::Seed, (), void), "void Seed()");

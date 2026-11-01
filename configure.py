@@ -3,9 +3,13 @@
 
   python configure.py [--compiler PATH_TO_ZIG_OR_CLANG] [--clang-headers DIR] [--zig-lib DIR]
 
-Every .cpp under src/ and lib/ is compiled to build/obj/<same path>.o with the
-original toolchain's flags (LLVM 13, see docs/TOOLCHAIN.md). Functions are then
-checked one by one against the original main by tools/check.py; nothing is relinked.
+Every .cpp under src/ and lib/ is compiled with the original toolchain's flags (LLVM 13,
+see docs/TOOLCHAIN.md). AngelScript and as::string become build/obj/<same path>.o. The rest
+of the game code was built with ThinLTO: it is compiled to bitcode (build/bc/<same path>.bc)
+and linked as one position-independent executable, like main; the linker's code-generation
+output, one object per unit (build/lto/game.elf<N>.lto.o), holds its functions. tools/check.py
+then checks the functions one by one against the original main (build/check_objects.txt lists
+the objects).
 """
 import argparse
 import glob
@@ -30,20 +34,45 @@ CODEGEN = [
 # The original source root, so that __FILE__ (assert messages) matches the strings in main.
 AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_35_0/"
 
-# Per-area settings: (glob, header set, extra flags). The first match wins.
+# Game code: a non-GNU target. On GNU targets clang treats fma() as a pure builtin and emits
+# fmadd; the game calls fmaf (math::Fma). The C headers are musl's either way.
+GAME_FLAGS = ["--target=aarch64-linux-musl", "-std=gnu++17", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
+
+# The sound library (namespace snd, 0x7100016de8-0x71000b4ee0) was linked from a library built
+# without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
+# through the GOT. These snd units are the game's own sound code, after the library, built with
+# LTO like the rest of the game.
+SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "gobj", "gogo_s", "memory",
+            "proxy_mem_snd", "ray_voice", "sound3d_engine_gogo_s", "target_elf_file", "target_file",
+            "target_sound3d_engine", "target_vibration"]
+
+# Per-area settings: (glob, header set, extra flags, LTO). The first match wins.
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
     ("lib/angelscript/source/*.cpp", "stubs", ["-DNN_NINTENDO_SDK", "-DNDEBUG", "-fno-finite-loops",
-                                               "-Ilib/angelscript/include"]),
+                                               "-Ilib/angelscript/include"], False),
     # The add-ons keep their asserts: main has their __assert_fail calls with these file names.
     ("lib/angelscript/add_on/**/*.cpp", "libcxx", ["-DNN_NINTENDO_SDK",
                                                    "-Ilib/angelscript/include",
-                                                   f"-fmacro-prefix-map=lib/angelscript/={AS_ORIGINAL_ROOT}"]),
-    ("src/**/*.cpp", "libcxx", ["-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]),
+                                                   f"-fmacro-prefix-map=lib/angelscript/={AS_ORIGINAL_ROOT}"], False),
+    # as::string is built with the AngelScript library, outside the LTO set: game code never inlines it.
+    ("src/as/*.cpp", "libcxx", GAME_FLAGS, False),
+    *[(f"src/snd/{name}.cpp", "libcxx", GAME_FLAGS, True) for name in SND_GAME],
+    ("src/snd/**/*.cpp", "libcxx", GAME_FLAGS, False),
+    ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
+
+# The ThinLTO link: a position-independent
+# executable like main, code-generated per unit at lld's default level. The version script keeps
+# the functions main has (--export-dynamic), code not decompiled yet stays undefined, and
+# --save-temps keeps each unit's code-generation output (.lto.o).
+LTO_FLAG = "-flto=thin"
+LTO_LINK = ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symbols=ignore-all",
+            "--lto-O2", "--save-temps"]
+LTO_OUT = "build/lto/game.elf"
 
 # Units that are not built yet.
 DISABLED = []
@@ -65,7 +94,9 @@ def main():
 
     if not os.path.exists(a.compiler):
         sys.exit(f"compiler not found: {a.compiler}\nSee docs/TOOLCHAIN.md for how to get clang 13.0.1.")
-    cc = posix(a.compiler) + (" clang" if os.path.basename(a.compiler).lower().startswith("zig") else "")
+    is_zig = os.path.basename(a.compiler).lower().startswith("zig")
+    cc = posix(a.compiler) + (" clang" if is_zig else "")
+    ld = posix(a.compiler) + " ld.lld" if is_zig else posix(os.path.join(os.path.dirname(a.compiler), "ld.lld"))
     clang_inc = posix(a.clang_headers)
     libc = posix(os.path.join(a.zig_lib, "libc", "include"))
     headers = {
@@ -82,12 +113,12 @@ def main():
 
     disabled = {posix(p) for pat in DISABLED for p in glob.glob(pat, recursive=True)}
     units = []
-    for pat, hdrs, extra in AREAS:
+    for pat, hdrs, extra, lto in AREAS:
         for src in sorted(glob.glob(pat, recursive=True)):
             src = posix(src)
             if src in disabled or any(u[0] == src for u in units):
                 continue
-            units.append((src, headers[hdrs] + extra))
+            units.append((src, headers[hdrs] + extra, lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)
@@ -98,22 +129,51 @@ def main():
         n.newline()
         n.rule("cc", "$cc $cflags $extra -MMD -MF $out.d -c $in -o $out",
                depfile="$out.d", deps="gcc", description="CC $in")
+        n.rule("as", "$cc --target=aarch64-linux-gnu -c $in -o $out", description="AS $in")
+        py = posix(sys.executable)
+        n.rule("lto_exports", f"{py} -I tools/lto.py exports $out", description="LTO exports")
+        n.rule("lto_stubs", f"{py} -I tools/lto.py stubs $out", description="LTO stubs")
+        n.rule("lto_link", f"{ld} {' '.join(LTO_LINK)} --version-script $map -o $out @$out.rsp",
+               rspfile="$out.rsp", rspfile_content="$in", description="LTO $out")
         n.rule("configure", f"{posix(sys.executable)} configure.py --compiler {posix(a.compiler)} "
                             f"--clang-headers {posix(a.clang_headers)} --zig-lib {posix(a.zig_lib)}",
                generator=True, description="CONFIGURE")
         n.newline()
-        objs = []
-        for src, extra in units:
-            obj = "build/obj/" + os.path.splitext(src)[0] + ".o"
+        objs, bitcode = [], []
+        for src, extra, lto in units:
+            stem = os.path.splitext(src)[0]
             # -MMD leaves system headers out of the depfiles, so name the libc++ configuration explicitly.
             implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config"] if "tools/libcxx" in extra else []
-            n.build(obj, "cc", src, implicit=implicit, variables={"extra": " ".join(extra)})
-            objs.append(obj)
+            if lto:
+                out = "build/bc/" + stem + ".bc"
+                n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra + [LTO_FLAG])})
+                bitcode.append(out)
+            else:
+                out = "build/obj/" + stem + ".o"
+                n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra)})
+                objs.append(out)
+        n.newline()
+        checked = list(objs)
+        if bitcode:
+            n.build("build/lto/exports.map", "lto_exports", implicit=["tools/lto.py", "data/functions.csv"])
+            n.build("build/lto/stubs.s", "lto_stubs", implicit=["tools/lto.py", "data/lto_symbols.txt"])
+            n.build("build/lto/stubs.o", "as", "build/lto/stubs.s")
+            inputs = bitcode
+            # ThinLTO writes one object per bitcode input, numbered from 1.
+            unit_objs = [f"{LTO_OUT}{i}.lto.o" for i in range(1, len(inputs) + 1)]
+            n.build(LTO_OUT, "lto_link", inputs + ["build/lto/stubs.o"],
+                    implicit=["build/lto/exports.map"], implicit_outputs=unit_objs,
+                    variables={"map": "build/lto/exports.map"})
+            objs.append(LTO_OUT)
+            checked += unit_objs
         n.newline()
         n.build("build.ninja", "configure", implicit=["configure.py"])
         n.build("all", "phony", objs)
         n.default("all")
-    print(f"build.ninja: {len(units)} units ({len(disabled)} disabled)")
+    os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
+    with open(os.path.join(ROOT, "build", "check_objects.txt"), "w", newline="\n") as f:
+        f.write("".join(p + "\n" for p in checked))
+    print(f"build.ninja: {len(units)} units, {len(bitcode)} of them LTO ({len(disabled)} disabled)")
 
 
 if __name__ == "__main__":

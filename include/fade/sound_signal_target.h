@@ -1,0 +1,32 @@
+#pragma once
+
+// The sound signal target of a model fade: sounds follow the model being faded. The class name
+// comes from the RTTI; method names follow snd::SoundSignalTarget (eft/detail/snd.h).
+
+#include "eft/detail/snd.h"
+#include "types.h"
+
+namespace fade {
+
+class SoundSignalTarget : public snd::SoundSignalTarget {
+public:
+    ~SoundSignalTarget() override;
+    bool isAlive() override;                     // 0x7100868e10
+    bool isEnd() override;                       // 0x7100868e18
+    bool isEffect() override;                    // 0x710086905c
+    f32 getAnimeFrame(s32 index) override;       // 0x7100868e2c
+    f32 getAnimeSpeed(s32 index) override;       // 0x7100868e54
+    f32 getAnimeStartFrame() override;           // 0x7100868e7c
+    f32 getAnimeEndFrame() override;             // 0x7100868e84
+    bool isVisible() override;                   // 0x7100868e8c
+    const char* getName() override;              // 0x7100868e94
+    const char* getAnimeName() override;         // 0x7100868ea0
+    snd::fnd::Vec3 getPosition() override;       // 0x7100868ec4
+    snd::fnd::Vec3 getBonePosition(const char* bone) override;  // 0x7100868eec
+    void updateBones() override;                 // 0x7100868ffc
+    void update() override;                      // 0x7100869030
+
+    void* m_Model;  // the gfx model object being faded
+};
+
+}  // namespace fade

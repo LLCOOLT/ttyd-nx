@@ -1,0 +1,220 @@
+#include "fs/file.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <mutex>
+#include <shared_mutex>
+
+#include "fs/crc32.h"
+#include "fs/manager.h"
+#include "mem/manager.h"
+#include "nn/fs/fs_File.h"
+#include "nn/os/os_LightEvent.h"
+#include "zstd/zstd.h"
+
+namespace fs {
+
+FilePath::FilePath(const char* name, bool absolute) {
+    m_Hash = crc32(0, name, strlen(name));
+    if (name == nullptr) {
+        strcpy(m_Name, "*");
+        strcpy(m_Path, "*");
+        strcpy(m_CachePath, "*");
+        return;
+    }
+    strcpy(m_Name, name);
+    if (name[0] == '/' || absolute) {
+        m_Path[0] = '\0';
+        strcat(m_Path, name);
+    } else {
+        strcpy(m_Path, name);
+    }
+    snprintf(m_CachePath, LENGTH, "cache:/%08zx", m_Hash);
+}
+
+
+// zstd's allocation callbacks: its work memory comes from heap 1.
+static void* ZstdAlloc(void*, size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
+
+static void ZstdFree(void*, void* address) {
+    if (address != nullptr) {
+        mem::g_Manager->GetAllocator(1)->Free(address);
+    }
+}
+
+void File::_loadingTask() {
+    std::shared_lock<nn::os::ReaderWriterLock> cacheLock(m_Manager->m_CacheLock);
+    if (isFlag(FLAG_READY)) {
+        goto done;
+    }
+    {
+        char zstPath[FilePath::LENGTH + 4];
+        strcpy(zstPath, m_Path.m_Path);
+        strcat(zstPath, ".zst");
+        nn::fs::DirectoryEntryType type;
+        if (nn::fs::GetEntryType(&type, zstPath).IsSuccess()) {
+            strcat(m_Path.m_Path, ".zst");
+            onFlag(FLAG_COMPRESSED);
+        }
+
+        m_LoadTicks[0] = 0;
+        m_LoadTicks[1] = 0;
+        m_LoadTicks[2] = 0;
+        m_LoadTicks[3] = 0;
+
+        const char* path = m_Path.getPath();
+        if (m_Manager->isCacheAvailable() && m_Path.getCachePath() != nullptr) {
+            std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
+            std::list<CacheEntry>& cache = m_Manager->m_CacheList;
+            std::list<CacheEntry>::iterator it = cache.begin();
+            for (; it != cache.end(); ++it) {
+                if (it->cachePath.compare(m_Path.m_CachePath) == 0) {
+                    break;
+                }
+            }
+            if (it != cache.end()) {
+                onFlag(FLAG_CACHED);
+                if (it->decompressed) {
+                    onFlag(FLAG_CACHE_DECOMPRESSED);
+                }
+                cache.splice(cache.end(), cache, it);
+                m_Manager->m_CacheHits++;
+                path = m_Path.m_CachePath;
+            }
+            m_Manager->m_CacheLookups++;
+        }
+
+        nn::fs::FileHandle handle;
+        if (nn::fs::IsResultPathNotFound(nn::fs::OpenFile(&handle, path, nn::fs::OpenMode_Read))) {
+            goto done;
+        }
+        nn::fs::GetFileSize(&m_Size, handle);
+        if ((m_Flags & (FLAG_COMPRESSED | FLAG_CACHE_DECOMPRESSED)) != FLAG_COMPRESSED) {
+            size_t alignment = m_Manager->getAlignment(m_Path.getName());
+            m_Data.reset(static_cast<u8*>(m_Memory->allocate(m_Size, alignment)));
+            m_Data.get_deleter() = [this](u8* data) { m_Memory->deallocate(data, 0); };
+            nn::fs::ReadFile(handle, 0, m_Data.get(), m_Size);
+            nn::fs::CloseFile(handle);
+        } else {
+            _uncompZst(handle);
+        }
+    }
+done:
+    if (!_needsSetup() && !isFlag(FLAG_DISCARD)) {
+        onFlag(FLAG_READY);
+    }
+}
+
+void File::_uncompZst(nn::fs::FileHandle& handle) {
+    size_t alignment = m_Manager->getAlignment(m_Path.getName());
+    u8 header[ZSTD_FRAMEHEADERSIZE_MAX];
+    nn::fs::ReadFile(handle, 0, header, sizeof(header));
+    size_t size = ZSTD_getFrameContentSize(header, sizeof(header));
+    m_Data.reset(static_cast<u8*>(m_Memory->allocate(size, alignment)));
+    m_Data.get_deleter() = [this](u8* data) { m_Memory->deallocate(data, 0); };
+
+    ZSTD_customMem customMem = {ZstdAlloc, ZstdFree, nullptr};
+    ZSTD_DStream* stream = ZSTD_createDStream_advanced(customMem);
+    ZSTD_initDStream(stream);
+    ZSTD_outBuffer output = {m_Data.get(), size, 0};
+    nn::os::LightEventType done;
+    nn::os::InitializeLightEvent(&done, false, nn::os::EventClearMode_AutoClear);
+
+    size_t chunkSize;
+    nn::Result cacheResult = nn::Result();
+    nn::fs::FileHandle cacheHandle;
+    if (isFlag(FLAG_CACHED)) {
+        chunkSize = m_Size;
+    } else {
+        chunkSize = (m_Size / 16 + 0xfffff) & ~static_cast<size_t>(0xfffff);
+        if (m_Manager->isCacheAvailable() && m_Path.getCachePath() != nullptr) {
+            _reserveCache(m_Size);
+            cacheResult = nn::fs::CreateFile(m_Path.m_CachePath, m_Size);
+            if (cacheResult.IsSuccess()) {
+                cacheResult = nn::fs::OpenFile(&cacheHandle, m_Path.m_CachePath, nn::fs::OpenMode_Write);
+            }
+        }
+    }
+
+    s32 thread = m_Manager->m_DecodeCounter++ % Manager::DECODE_THREAD_COUNT;
+    s64 offset = 0;
+    while (offset < m_Size) {
+        DecodeChunk* chunk = new DecodeChunk();
+        chunk->data.reset(static_cast<u8*>(mem::g_Manager->Alloc(chunkSize, 0x10, 1)));
+        chunk->data.get_deleter() = [](u8* data) {
+            if (data != nullptr) {
+                mem::g_Manager->GetAllocator(1)->Free(data);
+            }
+        };
+        size_t readSize;
+        nn::fs::ReadFile(&readSize, handle, offset, chunk->data.get(), chunkSize);
+        if (m_Manager->isCacheAvailable() && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
+            cacheResult = nn::fs::WriteFile(cacheHandle, offset, chunk->data.get(), readSize,
+                                            nn::fs::WriteOption::MakeValue(0));
+        }
+        chunk->thread = thread;
+        offset += readSize;
+        chunk->input.size = readSize;
+        chunk->input.pos = 0;
+        chunk->stream = stream;
+        chunk->input.src = chunk->data.get();
+        chunk->output = &output;
+        chunk->done = &done;
+        nn::os::SendLightMessageQueue(&m_Manager->m_DecodeQueues[thread], reinterpret_cast<uintptr_t>(chunk));
+    }
+    nn::fs::CloseFile(handle);
+
+    if (m_Manager->m_CacheEnabled && m_Manager->m_CacheMounted && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
+        cacheResult = nn::fs::FlushFile(cacheHandle);
+        nn::fs::CloseFile(cacheHandle);
+        if (cacheResult.IsSuccess()) {
+            std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
+            CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), offset,
+                                     m_LoadTicks[1], isFlag(FLAG_CACHE_KEEP), false};
+            m_Manager->m_CacheList.emplace_back(info);
+        }
+    }
+
+    nn::os::WaitLightEvent(&done);
+    nn::os::ClearLightEvent(&done);
+    ZSTD_freeDStream(stream);
+    m_Size = size;
+    nn::os::FinalizeLightEvent(&done);
+}
+
+void File::_reserveCache(s64 size) {
+    std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
+    if (m_Manager->isCacheAvailable()) {
+        s64 freeSpace = 0;
+        u64 pages = static_cast<u64>(size + 0xfff) >> 12;
+        nn::fs::GetFreeSpaceSize(&freeSpace, "cache");
+        freeSpace >>= 12;
+        if (static_cast<s64>(pages) >= freeSpace) {
+            std::list<CacheEntry>& cache = m_Manager->m_CacheList;
+            s64 freed = 0;
+            std::list<CacheEntry>::iterator it = cache.begin();
+            while (it != cache.end()) {
+                if (!it->keep) {
+                    const char* cachePath = it->cachePath.c_str();
+                    s64 entrySize = it->size;
+                    nn::fs::DeleteFile(cachePath);
+                    freed += static_cast<u64>(entrySize + 0xfff) >> 12;
+                    it = cache.erase(it);
+                    if (freed >= static_cast<s64>(pages + 1 - freeSpace)) {
+                        break;
+                    }
+                } else {
+                    ++it;
+                }
+            }
+        }
+    }
+}
+
+void File::_setupTask() { onFlag(FLAG_READY); }
+
+File::~File() { m_Data.reset(); }
+
+}  // namespace fs

@@ -1,0 +1,22 @@
+#include "snd/name.h"
+
+#include <string.h>
+
+namespace snd {
+
+Name::Name(const char* name) { SetName(name); }
+
+Name::~Name() { m_Name.reset(); }
+
+void Name::SetName(const char* name) {
+    m_Name.reset();
+    if (name != nullptr) {
+        m_Name.reset(static_cast<char*>(Alloc(strlen(name) + 1, ALLOC_ALIGNMENT)));
+        strcpy(m_Name.get(), name);
+    } else {
+        m_Name.reset(static_cast<char*>(Alloc(1, ALLOC_ALIGNMENT)));
+        m_Name[0] = '\0';
+    }
+}
+
+}  // namespace snd

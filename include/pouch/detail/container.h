@@ -19,11 +19,9 @@ namespace detail {
 
 const size_t HEAP_SIZE = 0x800000;
 
-// FAKE: hidden visibility. The original reaches both objects with adrp/add, never through the
-// GOT, from this unit and from the save code; whole-program optimisation made them local there.
 // The buffer (0x710250d4d8) comes from the default heap, the allocator (0x710250d4e0) manages it.
-extern std::unique_ptr<u8[]> g_HeapBuffer __attribute__((visibility("hidden")));
-extern nn::mem::StandardAllocator g_Heap __attribute__((visibility("hidden")));
+extern std::unique_ptr<u8[]> g_HeapBuffer;
+extern nn::mem::StandardAllocator g_Heap;
 
 inline nn::mem::StandardAllocator& GetHeap() {
     if (!g_HeapBuffer) {

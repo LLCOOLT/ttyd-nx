@@ -3,18 +3,29 @@
 // The pouch: Mario's run-time save state (story event, HP/FP, coins, party, item lists, ...).
 // One 0x5858-byte object is allocated at start-up (0x71002a6fa8 constructs it) and reached
 // through g_PouchData. Field names follow the `pouch` script natives that read them
-// (GetHP, GetCoin, GetPartyLv, ...). The pad_ ranges are not mapped yet.
+// (GetHP, GetCoin, GetPartyLv, ...), and the GameCube release's pouch where the natives give none
+// (audienceCount). The pad_ ranges are not mapped yet.
+//
+// The copy assignment (0x71002a847c) copies gswEvent, then calls an out-of-line copy for
+// 0x18-0x4788 (0x71002af3d0): that range is probably a member struct of its own.
+
+#include <stddef.h>
 
 #include <string>
+#include <vector>
 
 #include "types.h"
+
+namespace math {
+struct Vec3;
+}
 
 namespace pouch {
 
 // One party member's entry (index = party id).
 struct PouchParty {
-    u8 joined;     // JoinParty / RemoveParty / IsPartyAdded
-    u8 away;       // SetPartyAway / UnsetPartyAway
+    bool joined;   // JoinParty / RemoveParty / IsPartyAdded
+    bool away;     // SetPartyAway / UnsetPartyAway
     u8 color;      // SetPartyColor / GetPartyColor
     u8 pad_3;
     s16 maxHp;     // GetPartyMaxHP
@@ -26,7 +37,148 @@ struct PouchParty {
 const s32 PARTY_COUNT = 8;
 const size_t GSW_EVENT_LENGTH = 0x18;
 
+const s32 KEY_ITEM_COUNT = 128;
+const s32 HAVE_ITEM_COUNT = 20;
+// Without ITEM_KEY_POUCH only the first 15 item slots can be used.
+const s32 HAVE_ITEM_COUNT_SMALL = 15;
+const s32 KEEP_ITEM_COUNT = 32;
+const s32 BADGE_COUNT = 200;
+const s32 MAIL_COUNT = 99;
+
+// The highest coin and piantas count.
+const s32 COIN_MAX = 9999;
+// The highest star power (100 per crystal star).
+const s32 MAX_AP_MAX = 800;
+// The highest partner level (super rank).
+const s32 PARTY_LV_MAX = 2;
+
+// Script constants (`const as_s32 pouch::STARSTONE_1`, ...): the crystal stars, and the colours
+// of a partner (PouchParty::color).
+const s32 STARSTONE_1 = 0;
+const s32 STARSTONE_2 = 1;
+const s32 STARSTONE_3 = 2;
+const s32 STARSTONE_4 = 3;
+const s32 STARSTONE_5 = 4;
+const s32 STARSTONE_6 = 5;
+const s32 STARSTONE_7 = 6;
+const s32 STARSTONE_8 = 7;
+const s32 PARTY_COLOR_GREEN = 0;
+const s32 PARTY_COLOR_RED = 1;
+const s32 PARTY_COLOR_BLUE = 2;
+const s32 PARTY_COLOR_ORANGE = 3;
+const s32 PARTY_COLOR_PINK = 4;
+const s32 PARTY_COLOR_BLACK = 5;
+const s32 PARTY_COLOR_WHITE = 6;
+
+
+// The value of an empty item slot.
+constexpr const char* ITEM_NULL = "ITEM_NULL";
+
+// How the game was started (PouchData::startMode).
+enum StartMode {
+    START_NEW_GAME = 0,
+    START_LOAD_GAME = 1,
+    START_AUTO_SAVE = 2,
+};
+
+// What PouchData::getMailState reports.
+enum MailState {
+    MAIL_NONE = 0,
+    MAIL_RECEIVED = 1,
+    MAIL_OPENED = 2,
+};
+
+// Positions the script gave to "EXBB_" bounding shapes, by map (its functions are 0x71008c6068
+// onward; the names describe them).
+class BoundingShapePositions {
+public:
+    struct Entry {
+        char mapName[0x40];
+        char shapeName[0x40];
+        f32 pos[3];
+    };
+
+    // Sets the position of shape `shapeName` in map `mapName` (0x71008c6068).
+    bool set(const char* mapName, const char* shapeName, const math::Vec3& pos);
+    // Removes it (0x71008c62c4).
+    bool unset(const char* mapName, const char* shapeName);
+
+    std::vector<Entry> m_Entries;
+};
+
 struct PouchData {
+    PouchData& operator=(const PouchData& other);  // 0x71002a847c
+
+    // How many of item `id` the pouch holds (0x71002abae0).
+    s32 checkItem(const char* id);
+    // Remove item `id` from the items (0x71002ac1bc); NoEq leaves badges equipped (0x71002ac4c8);
+    // Index removes the one in slot `index` (0x71002ac8b8).
+    bool removeItem(const char* id);
+    bool removeItemNoEq(const char* id);
+    bool removeItemIndex(const char* id, s32 index);
+    // The same for the items left in storage (0x71002ad22c, 0x71002ad388).
+    bool removeKeepItemIndex(const char* id, s32 index);
+    bool removeKeepItem(const char* id);
+    // FAKE: noescape stands for the nocapture that link-time optimisation inferred from the body;
+    // without it the call before the native returns is not a tail call.
+    void openMail(const std::string& id __attribute__((noescape)));  // 0x71002acc94
+    s32 getMailState(const std::string& id);      // 0x71002acff8
+    void equipBadge(const char* id);              // 0x71002ad628
+    void unequipBadge(const char* id);            // 0x71002ad724
+    const char* getYoshiName();                   // 0x71002a9460
+    void setYoshiName(const char* name, bool b);  // 0x71002a90ac
+    // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
+    void reviseMarioParam();
+    void revisePartyParam();
+
+    u8 getHammerLv() {
+        if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
+            hammerLv = 3;
+        } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
+            hammerLv = 2;
+        } else {
+            hammerLv = checkItem("ITEM_KEY_HAMMER_LV1") != 0;
+        }
+        return hammerLv;
+    }
+
+    u8 getBootsLv() {
+        if (checkItem("ITEM_KEY_BELLOWS") != 0) {
+            bootsLv = 3;
+        } else if (checkItem("ITEM_KEY_BOOTS_LV2") != 0) {
+            bootsLv = 2;
+        } else {
+            bootsLv = checkItem("ITEM_KEY_BOOTS_LV1") != 0;
+        }
+        return bootsLv;
+    }
+
+    // Puts `id` in the first slot of the storage, moving the others down; fails when it is full.
+    bool addKeepItem(const char* id) {
+        s32 i = KEEP_ITEM_COUNT - 1;
+        while (keepItems[i] != ITEM_NULL) {
+            if (--i < 0) {
+                return false;
+            }
+        }
+        for (; i > 0; i--) {
+            keepItems[i] = keepItems[i - 1];
+        }
+        keepItems[0] = id;
+        return true;
+    }
+
+    // Stores mail `id` after the mail received so far.
+    void receiveMail(const std::string& id) {
+        s32 count = 0;
+        for (s32 i = 0; i < MAIL_COUNT; i++) {
+            if (mails[i] != "") {
+                count++;
+            }
+        }
+        mails[count] = id;
+    }
+
     // The current story event (sw::GswEvent), as its name.
     char gswEvent[GSW_EVENT_LENGTH];
     s16 hp;
@@ -36,27 +188,84 @@ struct PouchData {
     s16 coin;
     s16 ap;
     s16 maxAp;
-    u8 pad_26[0x30 - 0x26];
+    u8 pad_26[0x2c - 0x26];
+    f32 audienceCount;
     s16 batStageSet;
-    u8 pad_32[0x36 - 0x32];
+    u8 pad_32[2];
+    // One bit per crystal star (GetStarStone).
+    u16 starStones;
     s16 maxHpBase;
     s16 maxFpBase;
     u8 pad_3a[2];
     s16 maxBp;
-    u8 pad_3e[0x42 - 0x3e];
+    u8 pad_3e[2];
+    u8 bootsLv;
+    u8 hammerLv;
     s16 starPiece;
     s16 superCoin;
-    u8 pad_46[0x4788 - 0x46];
+    u8 pad_46[0x50 - 0x46];
+    std::string keyItems[KEY_ITEM_COUNT];
+    std::string haveItems[HAVE_ITEM_COUNT];
+    std::string keepItems[KEEP_ITEM_COUNT];
+    std::string haveBadges[BADGE_COUNT];
+    std::string equipBadges[BADGE_COUNT];
+    u8 pad_36b0[0x3778 - 0x36b0];
+    std::string mails[MAIL_COUNT];
+    u8 pad_40c0[0x4768 - 0x40c0];
+    u8 majinaiCount;
+    u8 majinaiLeft;
+    u8 majinaiUsed;
+    u8 pad_476b[0x4788 - 0x476b];
     PouchParty party[PARTY_COUNT];
-    u8 pad_47e8[0x4800 - 0x47e8];
+    s32 followingParty;
+    s32 exParty;
+    s32 followerPartyId;
+    u8 pad_47f4[0x4800 - 0x47f4];
     std::string stageName;
     std::string courseName;
     std::string mapName;
     std::string beroName;
-    u8 pad_4860[0x5858 - 0x4860];
+    u8 pad_4860[3];
+    bool kagemarioMode;
+    u8 pad_4864[0x4970 - 0x4864];
+    std::string configGswEvent;
+    bool configJoinChuchurina;
+    bool configJoinYoshi;
+    u8 pad_498a[2];
+    s32 configLuigiStory;
+    s32 configYoshiColor;
+    u8 pad_4994[0x49a5 - 0x4994];
+    // When set, a game over does not record which way Mario faced.
+    bool gameoverNoCheck;
+    u8 pad_49a6[2];
+    s32 titleSeq;
+    bool gameoverIsLeft;
+    bool gameoverIsSkip;
+    u8 pad_49ae[0x4a34 - 0x49ae];
+    u8 startMode;
+    u8 pad_4a35[0x4a38 - 0x4a35];
+    BoundingShapePositions boundingShapes;
+    u8 pad_4a50[0x54dc - 0x4a50];
+    s32 monteKeep;
+    s32 monte;
+    u8 pad_54e4[0x5858 - 0x54e4];
 };
+static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
+static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");
+static_assert(offsetof(PouchData, party) == 0x4788, "PouchData layout");
+static_assert(offsetof(PouchData, stageName) == 0x4800, "PouchData layout");
+static_assert(offsetof(PouchData, configGswEvent) == 0x4970, "PouchData layout");
+static_assert(offsetof(PouchData, titleSeq) == 0x49a8, "PouchData layout");
+static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");
 
 // The pouch in use (0x7102525040).
 extern PouchData* g_PouchData;
+// The copy that the script's pouch::Push takes and pouch::Pop puts back (0x7102507c80).
+// Hidden: main reaches it directly from the natives.
+extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
+// Set when coins are gained while the purse is full (0x71026047fa; nothing in main reads it
+// through this address).
+extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;
+
 
 }  // namespace pouch

@@ -1,0 +1,55 @@
+#pragma once
+
+// gfx::CommandBuffer, the double-buffered nn::gfx command buffer a render object records into
+// (named in the lambda signatures of main, e.g. `void (gfx::CommandBuffer&, gfx::ModelShaderType)`).
+// Member names are invented (NAME_PROVENANCE.md).
+
+#include <stddef.h>
+
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "types.h"
+
+namespace gfx {
+
+// The shader a model is drawn with in a pass (values not mapped yet).
+enum ModelShaderType : s32;
+
+// A block of GPU memory carved from a memory pool.
+struct GpuMemory {
+    u8 pad_00[0x30];
+    size_t m_Size;                    // 0x30
+    nn::gfx::MemoryPool m_Pool;       // 0x38
+    ptrdiff_t m_Offset;               // 0x160: where the block starts in the pool
+};
+
+class Manager;
+
+class CommandBuffer {
+public:
+    static const s32 BUFFER_COUNT = 2;
+
+    // The memory one of the buffers records into.
+    struct Memory {
+        GpuMemory* m_Command;  // 0x00
+        u8 pad_08[0x18 - 0x08];
+        void* m_Control;       // 0x18
+        u8 pad_20[0x30 - 0x20];
+        u64 m_Used[2];         // 0x30
+    };
+
+    nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
+
+    // Removes the buffer from the manager and frees it (0x7100249db8).
+    void destroy();
+
+    Manager* m_Manager;         // 0x00
+    u8 pad_08[0x38 - 0x08];
+    size_t m_ControlSize;       // 0x38
+    s32 m_Current;              // 0x40
+    u8 pad_44[0x48 - 0x44];
+    nn::gfx::CommandBuffer m_Buffers[BUFFER_COUNT];  // 0x48
+    u8 pad_208[0x218 - 0x208];
+    Memory m_Memory[BUFFER_COUNT];  // 0x218
+};
+
+}  // namespace gfx

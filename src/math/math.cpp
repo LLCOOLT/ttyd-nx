@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "as/register.h"
+#include "as/string.h"
 #include "nn/util/util_MathEst.h"
 
 namespace math {
@@ -71,6 +73,8 @@ f32 Fmod(f32 x, f32 y) { return std::fmod(x, y); }
 f32 Remainder(f32 x, f32 y) { return std::remainder(x, y); }
 f32 Remquo(f32 x, f32 y, s32& i) { return std::remquo(x, y, &i); }
 f32 Copysign(f32 x, f32 y) { return std::copysign(x, y); }
+f32 Nan(as::string x) { return std::nanf(x.c_str()); }
+
 f32 Nextafter(f32 x, f32 y) { return std::nextafter(x, y); }
 f32 Min(f32 v1, f32 v2) { return std::fmin(v1, v2); }
 f32 Max(f32 v1, f32 v2) { return std::fmax(v1, v2); }
@@ -110,3 +114,90 @@ bool AreEqual(f32 x, f32 y, f32 error) { return AreEqualAbs(x, y, error) || AreE
 f32 Clamp(f32 v, f32 min, f32 max) { return std::fmin(std::fmax(v, min), max); }
 
 }  // namespace math
+
+// The script API of the scalar functions (namespace `math`).
+static as::RegisterGlobalProperty s_F32_MAX("math", "f32 F32_MAX", &math::F32_MAX);
+static as::RegisterGlobalFunction s_SinDeg("math", asFUNCTION(math::SinDeg), "f32 SinDeg(f32 degree)");
+static as::RegisterGlobalFunction s_CosDeg("math", asFUNCTION(math::CosDeg), "f32 CosDeg(f32 degree)");
+static as::RegisterGlobalFunction s_TanDeg("math", asFUNCTIONPR(math::TanDeg, (f32), f32), "f32 TanDeg(f32 degree)");
+static as::RegisterGlobalFunction s_TanDeg2("math", asFUNCTIONPR(math::TanDeg, (f32&, f32&, f32), void), "f32 TanDeg(f32& pOutSin, f32& pOutCos, f32 degree)");
+static as::RegisterGlobalFunction s_AtanDeg("math", asFUNCTION(math::AtanDeg), "f32 AtanDeg(f32 x)");
+static as::RegisterGlobalFunction s_Atan2Deg("math", asFUNCTION(math::Atan2Deg), "f32 Atan2Deg(f32 y, f32 x)");
+static as::RegisterGlobalFunction s_AsinDeg("math", asFUNCTION(math::AsinDeg), "f32 AsinDeg(f32 x)");
+static as::RegisterGlobalFunction s_AcosDeg("math", asFUNCTION(math::AcosDeg), "f32 AcosDeg(f32 x)");
+static as::RegisterGlobalFunction s_SinRad("math", asFUNCTION(math::SinRad), "f32 SinRad(f32 radian)");
+static as::RegisterGlobalFunction s_CosRad("math", asFUNCTION(math::CosRad), "f32 CosRad(f32 radian)");
+static as::RegisterGlobalFunction s_TanRad("math", asFUNCTIONPR(math::TanRad, (f32), f32), "f32 TanRad(f32 radian)");
+static as::RegisterGlobalFunction s_TanRad2("math", asFUNCTIONPR(math::TanRad, (f32&, f32&, f32), void), "f32 TanRad(f32& pOutSin, f32& pOutCos, f32 radian)");
+static as::RegisterGlobalFunction s_AtanRad("math", asFUNCTION(math::AtanRad), "f32 AtanRad(f32 x)");
+static as::RegisterGlobalFunction s_Atan2Rad("math", asFUNCTION(math::Atan2Rad), "f32 Atan2Rad(f32 y, f32 x)");
+static as::RegisterGlobalFunction s_AsinRad("math", asFUNCTION(math::AsinRad), "f32 AsinRad(f32 x)");
+static as::RegisterGlobalFunction s_AcosRad("math", asFUNCTION(math::AcosRad), "f32 AcosRad(f32 x)");
+static as::RegisterGlobalFunction s_Sinh("math", asFUNCTION(math::Sinh), "f32 Sinh(f32 x)");
+static as::RegisterGlobalFunction s_Cosh("math", asFUNCTION(math::Cosh), "f32 Cosh(f32 x)");
+static as::RegisterGlobalFunction s_Tanh("math", asFUNCTION(math::Tanh), "f32 Tanh(f32 x)");
+static as::RegisterGlobalFunction s_Asinh("math", asFUNCTION(math::Asinh), "f32 Asinh(f32 x)");
+static as::RegisterGlobalFunction s_Acosh("math", asFUNCTION(math::Acosh), "f32 Acosh(f32 x)");
+static as::RegisterGlobalFunction s_Atanh("math", asFUNCTION(math::Atanh), "f32 Atanh(f32 x)");
+static as::RegisterGlobalFunction s_Exp("math", asFUNCTION(math::Exp), "f32 Exp(f32 x)");
+static as::RegisterGlobalFunction s_Exp2("math", asFUNCTION(math::Exp2), "f32 Exp2(f32 x)");
+static as::RegisterGlobalFunction s_Expm1("math", asFUNCTION(math::Expm1), "f32 Expm1(f32 x)");
+static as::RegisterGlobalFunction s_Log("math", asFUNCTION(math::Log), "f32 Log(f32 x)");
+static as::RegisterGlobalFunction s_Log10("math", asFUNCTION(math::Log10), "f32 Log10(f32 x)");
+static as::RegisterGlobalFunction s_Log1p("math", asFUNCTION(math::Log1p), "f32 Log1p(f32 x)");
+static as::RegisterGlobalFunction s_Log2("math", asFUNCTION(math::Log2), "f32 Log2(f32 x)");
+static as::RegisterGlobalFunction s_Ldexp("math", asFUNCTION(math::Ldexp), "f32 Ldexp(f32 x, s32 y)");
+static as::RegisterGlobalFunction s_Frexp("math", asFUNCTION(math::Frexp), "f32 Frexp(f32 x, s32 &y)");
+static as::RegisterGlobalFunction s_Ilogb("math", asFUNCTION(math::Ilogb), "s32 Ilogb(f32 x)");
+static as::RegisterGlobalFunction s_Logb("math", asFUNCTION(math::Logb), "f32 Logb(f32 x)");
+static as::RegisterGlobalFunction s_Modf("math", asFUNCTION(math::Modf), "f32 Modf(f32 x, f32 &y)");
+static as::RegisterGlobalFunction s_Scalbn("math", asFUNCTION(math::Scalbn), "f32 Scalbn(f32 x, s32 y)");
+static as::RegisterGlobalFunction s_Pow("math", asFUNCTION(math::Pow), "f32 Pow(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Sqrt("math", asFUNCTION(math::Sqrt), "f32 Sqrt(f32 x)");
+static as::RegisterGlobalFunction s_Cbrt("math", asFUNCTION(math::Cbrt), "f32 Cbrt(f32 x)");
+static as::RegisterGlobalFunction s_Hypot("math", asFUNCTION(math::Hypot), "f32 Hypot(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_FAbs("math", asFUNCTION(math::FAbs), "f32 FAbs(f32 x)");
+static as::RegisterGlobalFunction s_Erf("math", asFUNCTION(math::Erf), "f32 Erf(f32 x)");
+static as::RegisterGlobalFunction s_Erfc("math", asFUNCTION(math::Erfc), "f32 Erfc(f32 x)");
+static as::RegisterGlobalFunction s_Tgamma("math", asFUNCTION(math::Tgamma), "f32 Tgamma(f32 x)");
+static as::RegisterGlobalFunction s_Lgamma("math", asFUNCTION(math::Lgamma), "f32 Lgamma(f32 x)");
+static as::RegisterGlobalFunction s_Ceil("math", asFUNCTION(math::Ceil), "f32 Ceil(f32 x)");
+static as::RegisterGlobalFunction s_Floor("math", asFUNCTION(math::Floor), "f32 Floor(f32 x)");
+static as::RegisterGlobalFunction s_Trunc("math", asFUNCTION(math::Trunc), "f32 Trunc(f32 x)");
+static as::RegisterGlobalFunction s_Round("math", asFUNCTION(math::Round), "f32 Round(f32 x)");
+static as::RegisterGlobalFunction s_Nearbyint("math", asFUNCTION(math::Nearbyint), "f32 Nearbyint(f32 x)");
+static as::RegisterGlobalFunction s_Rint("math", asFUNCTION(math::Rint), "f32 Rint(f32 x)");
+static as::RegisterGlobalFunction s_Fmod("math", asFUNCTION(math::Fmod), "f32 Fmod(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Remainder("math", asFUNCTION(math::Remainder), "f32 Remainder(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Remquo("math", asFUNCTION(math::Remquo), "f32 Remquo(f32 x, f32 y, s32 &i)");
+static as::RegisterGlobalFunction s_Copysign("math", asFUNCTION(math::Copysign), "f32 Copysign(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Nan("math", asFUNCTION(math::Nan), "f32 Nan(string x)");
+static as::RegisterGlobalFunction s_Nextafter("math", asFUNCTION(math::Nextafter), "f32 Nextafter(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Min("math", asFUNCTION(math::Min), "f32 Min(f32 v1, f32 v2)");
+static as::RegisterGlobalFunction s_Max("math", asFUNCTION(math::Max), "f32 Max(f32 v1, f32 v2)");
+static as::RegisterGlobalFunction s_Dim("math", asFUNCTION(math::Dim), "f32 Dim(f32 v1, f32 v2)");
+static as::RegisterGlobalFunction s_Fma("math", asFUNCTION(math::Fma), "f32 Fma(f32 x, f32 y, f32 z)");
+static as::RegisterGlobalFunction s_J0("math", asFUNCTION(math::J0), "f32 J0(f32 x)");
+static as::RegisterGlobalFunction s_J1("math", asFUNCTION(math::J1), "f32 J1(f32 x)");
+static as::RegisterGlobalFunction s_Jn("math", asFUNCTION(math::Jn), "f32 Jn(s32 i, f32 x)");
+static as::RegisterGlobalFunction s_Y0("math", asFUNCTION(math::Y0), "f32 Y0(f32 x)");
+static as::RegisterGlobalFunction s_Y1("math", asFUNCTION(math::Y1), "f32 Y1(f32 x)");
+static as::RegisterGlobalFunction s_Yn("math", asFUNCTION(math::Yn), "f32 Yn(s32 i, f32 x)");
+static as::RegisterGlobalFunction s_Fpclassify("math", asFUNCTION(math::Fpclassify), "s32 Fpclassify(f32 x)");
+static as::RegisterGlobalFunction s_IsFinite("math", asFUNCTION(math::IsFinite), "bool IsFinite(f32 x)");
+static as::RegisterGlobalFunction s_IsInf("math", asFUNCTION(math::IsInf), "bool IsInf(f32 x)");
+static as::RegisterGlobalFunction s_IsNan("math", asFUNCTION(math::IsNan), "bool IsNan(f32 x)");
+static as::RegisterGlobalFunction s_IsNormal("math", asFUNCTION(math::IsNormal), "bool IsNormal(f32 x)");
+static as::RegisterGlobalFunction s_Signbit("math", asFUNCTION(math::Signbit), "bool Signbit(f32 x)");
+static as::RegisterGlobalFunction s_IsGreater("math", asFUNCTION(math::IsGreater), "bool IsGreater(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_IsGreaterequal("math", asFUNCTION(math::IsGreaterequal), "bool IsGreaterequal(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_IsLess("math", asFUNCTION(math::IsLess), "bool IsLess(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_IsLessequal("math", asFUNCTION(math::IsLessequal), "bool IsLessequal(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_IsLessgreater("math", asFUNCTION(math::IsLessgreater), "bool IsLessgreater(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_IsUnordered("math", asFUNCTION(math::IsUnordered), "bool IsUnordered(f32 x, f32 y)");
+static as::RegisterGlobalFunction s_Rcp("math", asFUNCTION(math::Rcp), "f32 Rcp(f32 x)");
+static as::RegisterGlobalFunction s_Rsqrt("math", asFUNCTION(math::Rsqrt), "f32 Rsqrt(f32 x)");
+static as::RegisterGlobalFunction s_AreEqualAbs("math", asFUNCTION(math::AreEqualAbs), "bool AreEqualAbs(f32 x, f32 y, f32 absError)");
+static as::RegisterGlobalFunction s_AreEqualRelative("math", asFUNCTION(math::AreEqualRelative), "bool AreEqualRelative(f32 x, f32 y, f32 relativeError)");
+static as::RegisterGlobalFunction s_AreEqual("math", asFUNCTION(math::AreEqual), "bool AreEqual(f32 x, f32 y, f32 error)");
+static as::RegisterGlobalFunction s_Clamp("math", asFUNCTION(math::Clamp), "f32 Clamp(f32 v, f32 min, f32 max)");

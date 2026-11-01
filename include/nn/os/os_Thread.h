@@ -1,0 +1,33 @@
+#pragma once
+
+// nn::os::ThreadType from the NintendoSDK, 0x1c0 bytes, and the thread imports the game uses.
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "nn/nn_Result.h"
+
+namespace nn {
+namespace os {
+
+struct ThreadType {
+    unsigned char storage[0x1c0];
+} __attribute__((aligned(16)));
+
+typedef void (*ThreadFunction)(void* argument);
+
+Result CreateThread(ThreadType* thread, ThreadFunction function, void* argument, void* stack,
+                    size_t stackSize, int priority);
+Result CreateThread(ThreadType* thread, ThreadFunction function, void* argument, void* stack,
+                    size_t stackSize, int priority, int idealCore);
+void DestroyThread(ThreadType* thread);
+void StartThread(ThreadType* thread);
+void WaitThread(ThreadType* thread);
+void SetThreadName(ThreadType* thread, const char* name);
+void SetThreadCoreMask(ThreadType* thread, int idealCore, uint64_t affinityMask);
+uint64_t GetThreadAvailableCoreMask();
+ThreadType* GetCurrentThread();
+void YieldThread();
+
+}  // namespace os
+}  // namespace nn

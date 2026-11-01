@@ -1,0 +1,136 @@
+#pragma once
+
+// gfx::Srt, a transform whose world matrix is rebuilt from a list of orders (set a translation,
+// multiply by a matrix, follow a model bone, ...), and the orders. Class names come from the RTTI
+// (the order classes local to Srt's factory functions included); member names are invented
+// (NAME_PROVENANCE.md).
+
+#include <arm_neon.h>
+
+#include "nn/util/util_Vector.h"
+#include "nn/util/util_IntrusiveList.h"
+#include "types.h"
+
+namespace gfx {
+
+class Srt;
+
+// One step in rebuilding a transform's world matrix. An order either comes from the heap (and
+// the owning Srt deletes it) or is built in a buffer of its creator's; m_PlacementSize holds its
+// size then, and the Srt only destructs it.
+class SrtOrder : public nn::util::IntrusiveListBaseNode<SrtOrder> {
+public:
+    explicit SrtOrder(Srt* owner);
+    virtual ~SrtOrder() {}
+    // Applies the order to the owner's world matrix.
+    virtual void apply() = 0;
+
+    Srt* m_Owner;                              // 0x18
+    nn::util::MatrixRowMajor4x3fType* m_Matrix;  // 0x20: the owner's world matrix
+    bool* m_OwnerDirty;                        // 0x28: the owner's m_IsDirty
+    const char* m_Name;                        // 0x30
+    s32 m_PlacementSize;                       // 0x38: 0 for an order from the heap
+    u8 pad_3c[4];
+};
+
+// An order with one vector operand (a translation, a scale).
+class SrtOrderVec3 : public SrtOrder {
+public:
+    SrtOrderVec3(Srt* owner, float32x4_t vec)
+        : SrtOrder(owner), m_Vec(vec) {}
+
+    float32x4_t m_Vec;  // 0x40
+};
+
+// An order with a rotation (m_Vec, angles in degrees) and the axis order it is applied in.
+class SrtOrderRotateVec3 : public SrtOrderVec3 {
+public:
+    SrtOrderRotateVec3(Srt* owner, s32 axisOrder)
+        : SrtOrderVec3(owner, vdupq_n_f32(0.0f)), m_AxisOrder(axisOrder) {}
+
+    s32 m_AxisOrder;  // 0x50
+    u8 pad_54[0x60 - 0x54];
+};
+
+// An order that uses the vector of another order.
+class SrtOrderVec3Ref : public SrtOrder {
+public:
+    SrtOrderVec3Ref(Srt* owner, const SrtOrderVec3* ref)
+        : SrtOrder(owner), m_Ref(ref) {}
+
+    const SrtOrderVec3* m_Ref;  // 0x40
+    u8 pad_48[0x50 - 0x48];
+};
+
+// An order with a matrix operand.
+class SrtOrderMtx43 : public SrtOrder {
+public:
+    explicit SrtOrderMtx43(Srt* owner)
+        : SrtOrder(owner), m_Mtx(nn::util::MatrixRowMajor4x3f::ConstantIdentity) {}
+
+    nn::util::MatrixRowMajor4x3fType m_Mtx;  // 0x40
+};
+
+typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<SrtOrder> >
+    SrtOrderList;
+
+// A transform: a world matrix rebuilt from its orders.
+class Srt {
+public:
+    virtual ~Srt();  // 0x710024d1b8
+    // Rebuilds the world matrix if an order changed; true when it did.
+    virtual bool update();  // 0x710024d6bc
+
+    // Factories: each order is appended to the list. With a buffer, the order is built in it.
+    SrtOrderVec3* createSrtOrder_SetTranslateVec3();
+    SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);  // 0x710024d2f4
+    SrtOrder* createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate);
+    SrtOrderMtx43* createSrtOrder_SetMtx43();
+    SrtOrderMtx43* createSrtOrder_MulMtx43(void* buffer);
+    SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
+    SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
+
+    // Sets the world matrix directly; update() then keeps it (once, or for good with
+    // m_KeepMatrix).
+    void setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix);  // 0x710024d5d4
+
+    // Destroys every order.
+    void clearOrders() {
+        while (!m_Orders.empty()) {
+            SrtOrder& order = m_Orders.back();
+            m_Orders.erase(order);
+            if (order.m_PlacementSize == 0) {
+                delete &order;
+            } else {
+                order.~SrtOrder();
+            }
+        }
+    }
+
+    bool isIdentity() const {
+        const float32x4x4_t& m = m_WorldMatrix._m;
+        return m.val[0][0] == 1.0f && m.val[0][1] == 0.0f && m.val[0][2] == 0.0f &&
+               m.val[1][0] == 0.0f && m.val[1][1] == 1.0f && m.val[1][2] == 0.0f &&
+               m.val[2][0] == 0.0f && m.val[2][1] == 0.0f && m.val[2][2] == 1.0f &&
+               m.val[3][0] == 0.0f && m.val[3][1] == 0.0f && m.val[3][2] == 0.0f;
+    }
+
+    SrtOrderList m_Orders;  // 0x08
+    nn::util::MatrixRowMajor4x3fType m_WorldMatrix;  // 0x20
+    bool m_IsDirty;      // 0x60
+    bool m_IsMatrixSet;  // 0x61: setWorldMatrix was called
+    bool m_KeepMatrix;   // 0x62
+    bool m_IsIdentity;   // 0x63
+    u8 pad_64[0x68 - 0x64];
+    const void* m_Billboard;  // 0x68
+    s32 m_BillboardType;      // 0x70
+    u8 pad_74[0x78 - 0x74];
+};
+
+inline SrtOrder::SrtOrder(Srt* owner)
+    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty),
+      m_PlacementSize(0) {
+    *m_OwnerDirty = true;
+}
+
+}  // namespace gfx

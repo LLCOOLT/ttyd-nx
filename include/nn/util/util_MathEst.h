@@ -8,6 +8,10 @@
 
 namespace nn {
 namespace util {
+
+// The SDK's public pi (nnSdk import; the same value as detail::FloatPi).
+extern const float FloatPi;
+
 namespace detail {
 
 extern const float FloatPi;

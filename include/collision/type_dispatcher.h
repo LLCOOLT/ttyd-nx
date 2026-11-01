@@ -1,0 +1,83 @@
+#pragma once
+
+// util::TypeDispatcher<R, Args...>: a table of functions on pairs of types, filled with
+// addfunc_both/addfunc_single and looked up by the std::type_info of both arguments. The RTTI of
+// the std::function targets names the class and both member templates; every instance in main
+// belongs to the collision shapes, so the template lives with them.
+
+#include <algorithm>
+#include <functional>
+#include <typeinfo>
+#include <vector>
+
+#include "types.h"
+
+namespace util {
+
+template <class R, class... Args>
+class TypeDispatcher {
+public:
+    typedef std::function<R(const void*, const void*, Args...)> Function;
+
+    static const u16 INVALID_INDEX = 0xFFFF;
+
+    // Registers `func` for (T, U) and, with the arguments swapped, for (U, T).
+    template <class T, class U, class... Ts>
+    void addfunc_both(R (*func)(const T&, const U&, Ts...)) {
+        addtype(typeid(T));
+        addtype(typeid(U));
+        u16 index = getindex(typeid(T), typeid(U));
+        m_Functions[index] = [func](const void* a, const void* b, Args... args) {
+            return func(*static_cast<const T*>(a), *static_cast<const U*>(b), args...);
+        };
+        u16 swapped = getindex(typeid(U), typeid(T));
+        if (index != swapped) {
+            m_Functions[swapped] = [func](const void* a, const void* b, Args... args) {
+                return func(*static_cast<const T*>(b), *static_cast<const U*>(a), args...);
+            };
+        }
+    }
+
+    // Registers `func` for (T, U) only.
+    template <class T, class U, class... Ts>
+    void addfunc_single(R (*func)(const T&, const U&, Ts...)) {
+        addtype(typeid(T));
+        addtype(typeid(U));
+        m_Functions[getindex(typeid(T), typeid(U))] = [func](const void* a, const void* b, Args... args) {
+            return func(*static_cast<const T*>(a), *static_cast<const U*>(b), args...);
+        };
+    }
+
+private:
+    // Adds a type to the list and grows the table to hold every ordered pair of types.
+    void addtype(const std::type_info& type) {
+        if (findtype(type) != m_Types.end()) {
+            return;
+        }
+        m_Types.push_back(&type);
+        m_Functions.resize(m_Types.size() * m_Types.size(), Function());
+    }
+
+    typename std::vector<const std::type_info*>::const_iterator findtype(const std::type_info& type) const {
+        return std::find_if(m_Types.begin(), m_Types.end(),
+                            [&type](const std::type_info* t) { return *t == type; });
+    }
+
+    // The table slot of the pair (a, b): every pair of the first n types lies below n * n.
+    u16 getindex(const std::type_info& a, const std::type_info& b) const {
+        typename std::vector<const std::type_info*>::const_iterator ia = findtype(a);
+        typename std::vector<const std::type_info*>::const_iterator ib = findtype(b);
+        if (ia == m_Types.end() || ib == m_Types.end()) {
+            return INVALID_INDEX;
+        }
+        ptrdiff_t i = ia - m_Types.begin();
+        ptrdiff_t j = ib - m_Types.begin();
+        ptrdiff_t n = std::max(i, j);
+        return i - j + n + n * n;
+    }
+
+    std::vector<Function> m_Functions;
+    std::vector<const std::type_info*> m_Types;
+};
+
+}  // namespace util

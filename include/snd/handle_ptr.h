@@ -1,0 +1,68 @@
+#pragma once
+
+// Handles to sound objects. Every snd::HandlePtr registers itself in a global table of 0x2000
+// entries; a snd::Handle names one entry by index and the serial number it had when the handle
+// was taken, so a handle to a destroyed object reads as invalid. The script's VoiceHandle,
+// SlotHandle, ActorHandle and EventHandle are such handles. The class name HandlePtr is from RTTI.
+
+#include "snd/fnd/mutex.h"
+#include "types.h"
+
+namespace snd {
+
+class HandlePtr {
+public:
+    // The index of an unregistered object, and the size of the handle table.
+    static const u32 INVALID_INDEX = 0x2000;
+
+    HandlePtr() : m_Index(INVALID_INDEX) { Register(); }
+    virtual ~HandlePtr() { Unregister(); }
+
+    // Takes a free table entry (0x710002c738).
+    void Register();
+    // Releases the entry (0x710002c7cc).
+    void Unregister();
+
+    u32 GetIndex() const { return m_Index; }
+
+private:
+    u32 m_Index;
+};
+
+class Handle {
+public:
+    Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {}
+    Handle(const Handle& handle) : m_Serial(handle.m_Serial), m_Index(handle.m_Index) {}
+    Handle& operator=(const Handle& handle) {
+        m_Serial = handle.m_Serial;
+        m_Index = handle.m_Index;
+        return *this;
+    }
+
+    // Whether the object still exists; forgets it if not (0x710002c55c).
+    bool isValid() const;
+    // Points the handle at `ptr` (0x710002c610).
+    void Set(const HandlePtr* ptr);
+    // The object, or null if it is gone (0x710002c6a8).
+    HandlePtr* GetPtr();
+
+private:
+    u64 m_Serial;
+    mutable u32 m_Index;
+};
+
+struct HandleEntry {
+    u64 serial;
+    HandlePtr* ptr;
+};
+
+// The handle table and its lock (0x71024d4210, 0x71024d4230), and the last serial handed out
+// (0x71024f4230).
+extern fnd::Mutex g_HandleMutex;
+extern HandleEntry g_HandleTable[HandlePtr::INVALID_INDEX];
+extern u64 g_HandleSerial;
+
+// Empties the handle table (0x710002c510).
+void ClearHandles();
+
+}  // namespace snd

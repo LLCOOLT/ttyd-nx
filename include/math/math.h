@@ -2,9 +2,13 @@
 
 // Scalar functions of the script namespace `math` (registered as `f32 SinDeg(f32 degree)` and so on).
 
+#include "as/string.h"
 #include "types.h"
 
 namespace math {
+
+// The largest finite f32 (script property `f32 F32_MAX`).
+const f32 F32_MAX = 3.4028235e38f;
 
 // Trigonometry in degrees and radians (nn::util estimates).
 f32 SinDeg(f32 degree);
@@ -63,6 +67,8 @@ f32 Fmod(f32 x, f32 y);
 f32 Remainder(f32 x, f32 y);
 f32 Remquo(f32 x, f32 y, s32& i);
 f32 Copysign(f32 x, f32 y);
+// The quiet NaN of `std::nanf` for the tag `x`.
+f32 Nan(as::string x);
 f32 Nextafter(f32 x, f32 y);
 f32 Min(f32 v1, f32 v2);
 f32 Max(f32 v1, f32 v2);
@@ -80,6 +86,7 @@ s32 Fpclassify(f32 x);
 bool IsFinite(f32 x);
 bool IsInf(f32 x);
 bool IsNan(f32 x);
+
 bool IsNormal(f32 x);
 bool Signbit(f32 x);
 bool IsGreater(f32 x, f32 y);

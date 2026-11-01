@@ -24,6 +24,17 @@ public:
     void set_no_direct(s32 no);                            // 0x71006593b8
     as::string GetDbgCode() const;                         // 0x71006593ec
 
+    // The comparisons with event names (not decompiled yet).
+    bool CompareBW(const as::string& s, const as::string& e) const;  // 0x71006594dc
+    bool CompareE(const as::string& v) const;                         // 0x71006595ec
+    bool CompareNE(const as::string& v) const;                        // 0x7100659614
+    bool CompareLE(const as::string& v) const;                        // 0x7100659598
+    bool CompareSE(const as::string& v) const;                        // 0x71006595c0
+    bool CompareL(const as::string& v) const;                         // 0x710065963c
+    bool CompareS(const as::string& v) const;                         // 0x7100659664
+    bool CompareBW(const as::string& s, s32 e) const;                 // 0x710065968c
+    bool CompareBW(s32 s, const as::string& e) const;                 // 0x7100659730
+
     bool CompareBW(s32 s, s32 e) const;                    // 0x71006597e8
     bool CompareE(s32 v) const;                            // 0x7100659824
     bool CompareNE(s32 v) const;                           // 0x710065984c

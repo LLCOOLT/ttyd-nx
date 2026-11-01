@@ -1,0 +1,224 @@
+#pragma once
+
+// A player character (RTTI wld::fld::player::Player, derived from wld::chr::Chr; constructor
+// 0x710052373c). Only the members the script natives use are mapped; offsets in comments are
+// from the player.
+
+#include "math/vector.h"
+#include "types.h"
+#include "wld/chr/chr.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+
+// Player states the natives test (PlayerStateManager's current state id).
+enum StateId {
+    STATE_STAY = 2,
+    STATE_PLANE_MODE = 0xe,
+    STATE_PARTY_ABILITY = 0x11,
+    STATE_KAITEN_HAMMER_START = 0x12,
+    STATE_ROLL_MODE_START = 0x1c,
+    STATE_ROLL_MODE_END = 0x1d,
+    STATE_KAITEN_HAMMER_SWING = 0x20,
+};
+
+// What Player::m_LectureMask lets the player do in each lecture (SetLectureModeFor*).
+const u32 LECTURE_PLANE_MODE = 0x1ffdf5;
+const u32 LECTURE_PLANE_MODE_2 = 0x1fffe5;
+const u32 LECTURE_PLANE_MODE_3 = 0x17ffe5;
+const u32 LECTURE_SLIT_MODE = 0x1ffbff;
+const u32 LECTURE_HIP_ATTACK = 0x1bfffe;
+const u32 LECTURE_KAITEN_HAMMER = 0x1fffeb;
+const u32 LECTURE_ROLL_MODE = 0x1ffbef;
+const u32 LECTURE_ROLL_MODE_2 = 0x1fffee;
+const u32 LECTURE_JABARA_JUMP = 0x17ffee;
+const u32 LECTURE_SHIP_MODE = 0x1ff7f5;
+const u32 LECTURE_SHIP_MODE_2 = 0x1ff7e5;
+const u32 LECTURE_PARTY_ABILITY = 0x17ff7f;
+const u32 LECTURE_PARTY_ABILITY_KEEP = 0x15ff7f;
+const u32 LECTURE_PARTY_ABILITY_KEEP_AND_MOVE = 0x15ff6f;
+const u32 LECTURE_YOSHI = 0x1fffee;
+const u32 LECTURE_STOP = 0x1fffef;
+
+// What Player::m_ModeMask restricts in minigames, requests and lockers.
+const u32 MINIGAME_PLANE_MODE = 0x17fdaf;
+const u32 MINIGAME_SLIT_MODE = 0x1ffbae;
+const u32 MINIGAME_ROLL_MODE = 0x17ffae;
+const u32 MINIGAME_SHIP_MODE = 0x1fffaf;
+const u32 IRAI_HAMMER_ONLY = 0x1ffffb;
+const u32 LOCKER_OPEN_ONLY = 0x17ffe5;
+
+// SystemCtrl::type values.
+const s32 SYSTEM_CTRL_NONE = 0;
+const s32 SYSTEM_CTRL_DAMAGE = 6;
+
+// Bits of StopWait::flags.
+const u32 STOP_WAIT_LANDING = 0x1;
+
+// Bits of Player::m_PartyAbilityButtons.
+const u8 PARTY_ABILITY_BUTTON_KEEP = 0x2;
+
+// Bits of Flags::outside.
+const u32 OUTSIDE_NO_ENCOUNT = 0x80;
+const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
+
+// The stop-and-wait request of scripts (the object at 0x1028; the class is not mapped).
+struct StopWait {
+    u8 pad_0[0x34];
+    u32 flags;  // STOP_WAIT_*
+    u8 pad_38[0x3c - 0x38];
+    bool request;
+    u8 pad_3d[0x40 - 0x3d];
+    bool nextNoWaitAccess;
+    u8 pad_41[0x49 - 0x41];
+    bool keepStar;
+};
+
+// What the player is made to do by the system (the object at 0x1008; the class is not mapped).
+struct SystemCtrl {
+    u8 pad_0[0x80];
+    s32 type;  // SYSTEM_CTRL_*
+};
+
+// Event and outside flags (the object at 0x1018; the class is not mapped).
+struct Flags {
+    u8 pad_0[4];
+    u32 event;    // EventOn, EventOff, EventFlgCheck
+    u32 outside;  // OUTSIDE_*
+};
+
+// A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
+struct State {
+    u8 pad_0[0x48];
+    s32 m_Id;  // StateId
+};
+
+// The player's state machine (RTTI wld::fld::player::PlayerStateManager, the object at 0xff8).
+struct PlayerStateManager {
+    u8 pad_0[0x28];
+    State* m_Current;
+    u8 pad_30[0x4c - 0x30];
+    f32 m_RollCharge;  // GetRollModeChargeLevel: 360 per level
+};
+
+class Player : public chr::Chr {
+public:
+    void damageOnlyHP(s32 damage, bool hpLimit1);  // 0x7100535700
+    f32 getWalkSpeed();                            // 0x7100535eec
+    f32 getRunSpeed();                             // 0x71005391f8
+    void playStampSE();                            // 0x7100530318
+    bool isPlaneModeAll();                         // 0x7100538b64
+    bool isJabaraJumpAll();                        // 0x7100538fa8
+    void toPlaneMode(f32 dir);                     // 0x71005395c0
+    void toRollModeImmediate();                    // 0x710053014c
+    void beginVivianHide();                        // 0x7100532bd0
+    void endVivianHide();                          // 0x7100532c68
+    void setDisableJump(bool disable);
+    bool isDisableMoveStickX() const;
+    bool isDisableMoveStickY() const;
+    bool isStar() const;
+    void setDisableMenu(bool disable, bool withShortcut);
+    void setDisableMoveX(bool negative, bool positive);
+    void setDisableMoveStickX(bool disable);
+    void setDisableMoveStickY(bool disable);
+    void setDisableAccess(bool disable);
+    void setDisableWalk(bool disable);
+    void setDisableHammer(bool disable);
+    void setDisableMenuForParty(bool disable);
+    void setForceEnableHelp(bool enabled);
+    void setMenuStopSE(bool enabled);
+    void setShortcutStopSE(bool enabled);
+    void setDisableCallParty(bool disable);
+    void setDisableSysAnime(bool disable);
+    void setUsePushAnime(bool pushanime);
+
+    bool m_SucceededHipAttack;      // 0xf20
+    bool m_SucceededHipAttackNow;   // 0xf21
+    bool m_FailedHipAttack;         // 0xf22
+    bool m_SucceededKaitenHammer;   // 0xf23
+    bool m_SucceededJabaraJump;     // 0xf24
+    bool m_SucceededPartyAbility;   // 0xf25
+    bool m_LectureMode;             // 0xf26
+    bool m_MinigameRollMode;        // 0xf27
+    bool m_MinigameSlitMode;        // 0xf28
+    bool m_MinigameMode;            // 0xf29
+    bool m_DisablePinchAnim;        // 0xf2a
+    u8 pad_f2b;
+    u32 m_LectureMask;              // 0xf2c (LECTURE_*)
+    bool m_DisableJump;             // 0xf30
+    bool m_DisableAccess;           // 0xf31
+    bool m_DisableWalk;             // 0xf32
+    bool m_DisableHammer;           // 0xf33
+    u8 pad_f34[0xf40 - 0xf34];
+    bool m_DisableMenu;             // 0xf40
+    u8 pad_f41[0xf43 - 0xf41];
+    bool m_DisableMenuForParty;     // 0xf43
+    bool m_DisableShortcut;         // 0xf44
+    u8 pad_f45;
+    bool m_ForceEnableHelp;         // 0xf46
+    bool m_MenuStopSE;              // 0xf47
+    bool m_ShortcutStopSE;          // 0xf48
+    bool m_DisableCallParty;        // 0xf49
+    u8 pad_f4a[0xf4c - 0xf4a];
+    bool m_DisableMoveStickX;       // 0xf4c
+    bool m_DisableMoveStickY;       // 0xf4d
+    bool m_DisableMoveStickXSys;    // 0xf4e
+    bool m_DisableMoveStickYSys;    // 0xf4f
+    bool m_LockHammerDir;           // 0xf50
+    u8 pad_f51[0xf54 - 0xf51];
+    f32 m_HammerDir;                // 0xf54
+    bool m_LockConfettiDir;         // 0xf58
+    u8 pad_f59[0xf5c - 0xf59];
+    f32 m_ConfettiDir;              // 0xf5c
+    u8 pad_f60[0xf64 - 0xf60];
+    bool m_DisableSysAnime;         // 0xf64
+    u8 pad_f65[0xfb2 - 0xf65];
+    u8 m_PartyAbilityButtons;       // 0xfb2 (PARTY_ABILITY_BUTTON_*)
+    u8 pad_fb3[0xfe0 - 0xfb3];
+    u32 m_ModeMask;                 // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
+    u8 pad_fe4[0xff8 - 0xfe4];
+    PlayerStateManager* m_StateManager;  // 0xff8
+    u8 pad_1000[0x1008 - 0x1000];
+    SystemCtrl* m_SystemCtrl;       // 0x1008
+    u8 pad_1010[0x1018 - 0x1010];
+    Flags* m_Flags;                 // 0x1018
+    u8 pad_1020[0x1028 - 0x1020];
+    StopWait* m_StopWait;           // 0x1028
+    u8 pad_1030[0x1034 - 0x1030];
+    s32 m_DamageType;               // 0x1034
+    u8 pad_1038[0x1080 - 0x1038];
+    bool m_Star;                    // 0x1080
+    bool m_StarRequest;             // 0x1081
+    u8 pad_1082[0x1090 - 0x1082];
+    bool m_Blink;                   // 0x1090
+    u8 pad_1091[0x10e1 - 0x1091];
+    bool m_PartyNoFollowArea;       // 0x10e1
+    u8 pad_10e2[0x10f0 - 0x10e2];
+    math::Vec3 m_PartyNoFollowWarpPos;  // 0x10f0
+    bool m_PartyForceRecoverArea;   // 0x1100
+    u8 pad_1101[0x1110 - 0x1101];
+    math::Vec3 m_PartyForceRecoverWarpPos;  // 0x1110
+    bool m_GameOver;                // 0x1120
+    bool m_DisableGameOver;         // 0x1121
+    u8 pad_1122[0x1148 - 0x1122];
+    bool m_DisableFollowItem;       // 0x1148
+    u8 pad_1149[0x1160 - 0x1149];
+    f32 m_MovePowerY;               // 0x1160
+    u8 pad_1164[0x1168 - 0x1164];
+    f32 m_StickMoveScale;           // 0x1168
+    bool m_DisableMoveX[2];         // 0x116c: negative, positive
+    u8 pad_116e[0x1170 - 0x116e];
+    f32 m_NoStickUpAngle;           // 0x1170
+    u8 pad_1174[0x1304 - 0x1174];
+    bool m_UsePushAnime;            // 0x1304
+    u8 pad_1305[0x1339 - 0x1305];
+    bool m_EraseEffectForPlaceShip;  // 0x1339
+    bool m_StopShipModeLoopSound;    // 0x133a
+    u8 pad_133b[0x1348 - 0x133b];
+    bool m_DisablePaperModeBgmControl;  // 0x1348
+};
+
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

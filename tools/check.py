@@ -4,6 +4,7 @@
   python tools/check.py                 # check every named function that exists in build/obj
   python tools/check.py --gate          # check O/m/M rows; print the one-line gate result
   python tools/check.py --promote       # mark U rows that pass as O in data/functions.csv
+  python tools/check.py --promote-addr 0x7100... [...]  # the same, for these rows only
   python tools/check.py -f <name|addr>  # show a side-by-side diff for one function
 
 A function passes when every instruction is identical and every relocation resolves
@@ -20,6 +21,7 @@ import csv
 import glob
 import json
 import os
+import re
 import struct
 import sys
 
@@ -31,6 +33,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import MAIN_ELF  # noqa: E402
 CSV_PATH = os.path.join(ROOT, "data", "functions.csv")
 OBJ_DIR = os.path.join(ROOT, "build", "obj")
+# Written by configure.py: the objects of the current build (stale ones in build/obj are ignored).
+OBJ_LIST = os.path.join(ROOT, "build", "check_objects.txt")
 BASE = 0x7100000000
 
 CALL = {282, 283}
@@ -98,13 +102,29 @@ class Original:
 
 # ------------------------------------------------------------------ objects
 
+# ThinLTO renames a file-local symbol that another unit imports: name.llvm.<module hash>.
+PROMOTED = re.compile(r"\.llvm\.\d+$")
+
+
+def symbol_name(sym):
+    return PROMOTED.sub("", sym.name)
+
+
 class ObjFunc:
     __slots__ = ("name", "obj", "size", "words", "relocs", "sections")
 
 
+def object_paths():
+    if os.path.exists(OBJ_LIST):
+        with open(OBJ_LIST) as f:
+            paths = [os.path.join(ROOT, line.strip()) for line in f if line.strip()]
+        return [p for p in paths if os.path.exists(p)]
+    return sorted(glob.glob(os.path.join(OBJ_DIR, "**", "*.o"), recursive=True))
+
+
 def load_objects():
     funcs = {}
-    for path in sorted(glob.glob(os.path.join(OBJ_DIR, "**", "*.o"), recursive=True)):
+    for path in object_paths():
         with open(path, "rb") as f:
             e = ELFFile(f)
             symtab = e.get_section_by_name(".symtab")
@@ -125,20 +145,29 @@ def load_objects():
                     secdata[idx] = s.data() if s["sh_type"] != "SHT_NOBITS" else None
                 return secdata[idx]
 
+            # Calls to an internal function (the LTO object has many) are relocated against its section.
+            func_at = {(sym["st_shndx"], sym["st_value"]): i for i, sym in enumerate(syms)
+                       if sym["st_info"]["type"] == "STT_FUNC" and isinstance(sym["st_shndx"], int)}
+
             for sym in syms:
                 if sym["st_info"]["type"] != "STT_FUNC" or not isinstance(sym["st_shndx"], int) or not sym["st_size"]:
                     continue
                 shndx, start, size = sym["st_shndx"], sym["st_value"], sym["st_size"]
                 body = sec_bytes(shndx)[start:start + size]
                 fn = ObjFunc()
-                fn.name, fn.obj, fn.size = sym.name, os.path.relpath(path, ROOT), size
+                fn.name, fn.obj, fn.size = symbol_name(sym), os.path.relpath(path, ROOT), size
                 fn.words = array.array("I", body[: size // 4 * 4])
                 fn.relocs = []
                 for off, typ, symi, add in sorted(sec_relocs.get(shndx, [])):
                     if start <= off < start + size:
                         rs = syms[symi]
-                        target = {"name": rs.name, "type": rs["st_info"]["type"], "shndx": rs["st_shndx"],
-                                  "value": rs["st_value"]}
+                        if rs["st_info"]["type"] == "STT_SECTION" and (rs["st_shndx"], rs["st_value"] + add) in func_at:
+                            rs, add = syms[func_at[(rs["st_shndx"], rs["st_value"] + add)]], 0
+                            via_section = True
+                        else:
+                            via_section = False
+                        target = {"name": symbol_name(rs), "type": rs["st_info"]["type"], "shndx": rs["st_shndx"],
+                                  "value": rs["st_value"], "via_section": via_section}
                         if isinstance(rs["st_shndx"], int) and rs["st_shndx"] > 0:
                             tname, ttype = sections[rs["st_shndx"]]
                             target["section"] = tname
@@ -146,7 +175,7 @@ def load_objects():
                             if tname.startswith(".rodata") and ttype != "SHT_NOBITS":
                                 target["data"] = sec_bytes(rs["st_shndx"])
                         fn.relocs.append(((off - start) // 4, typ, target, add))
-                funcs.setdefault(sym.name, []).append(fn)
+                funcs.setdefault(fn.name, []).append(fn)
     return funcs
 
 
@@ -184,6 +213,11 @@ def compare(orig, addr, fn, name_to_addr):
             if not want:
                 unverified += 1
                 notes.append(f"+{k * 4:#x}: callee {tgt['name']} not named yet (original calls {BASE + dest:#x})")
+            elif dest not in want and tgt["via_section"]:
+                # A file-local function found through its section: the binary may hold several
+                # copies of it (libc++'s per-unit throw helpers), and only some are named.
+                unverified += 1
+                notes.append(f"+{k * 4:#x}: callee {tgt['name']} (file-local) not named at {BASE + dest:#x}")
             elif dest not in want:
                 where = ", ".join(f"{BASE + w:#x}" for w in sorted(want))
                 return "mismatch", [f"+{k * 4:#x}: calls {tgt['name']} at {where}, original calls {BASE + dest:#x}"]
@@ -237,9 +271,13 @@ def check_data_ref(orig, target, tgt, add, name_to_addr):
     off = tgt["value"] + add
     if off >= len(data):
         return None
-    if tgt.get("section", "").startswith(".rodata.str"):
+    sec = tgt.get("section") or ""
+    if sec.startswith(".rodata.str"):
         end = data.find(b"\0", off)
         chunk = data[off:end + 1 if end >= 0 else len(data)]
+    elif sec.startswith(".rodata.cst") and sec[len(".rodata.cst"):].isdigit():
+        # A mergeable constant: compare only its own bytes; its neighbours depend on the link.
+        chunk = data[off:off + int(sec[len(".rodata.cst"):])]
     else:
         chunk = data[off:off + 16]
     theirs = orig.read(target, len(chunk))
@@ -280,6 +318,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gate", action="store_true")
     ap.add_argument("--promote", action="store_true")
+    ap.add_argument("--promote-addr", nargs="+", metavar="ADDR",
+                    help="promote only these rows (for names that several rows share)")
     ap.add_argument("-f", "--function")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
@@ -311,7 +351,7 @@ def main():
         key = a.function
         row = next((r for r in rows if r[3] == key or r[0].lower() == key.lower()), None)
         if not row or row[3] not in funcs:
-            sys.exit(f"{key}: not named in functions.csv or not found in build/obj")
+            sys.exit(f"{key}: not named in functions.csv or not found in the built objects")
         addr = int(row[0], 16) - BASE
         fn, status, notes = best(addr, int(row[2]), funcs[row[3]])
         print(f"{row[3]}  {row[0]}  quality={row[1]}  size ours={fn.size} original={row[2]}  -> {status}")
@@ -321,7 +361,12 @@ def main():
         return
 
     counts = {}
-    failures, report = [], []
+    failures, report, shared = [], [], []
+    promote_only = {int(x, 16) for x in a.promote_addr} if a.promote_addr else None
+    name_rows = {}
+    for r in rows:
+        if r[3]:
+            name_rows[r[3]] = name_rows.get(r[3], 0) + 1
     for r in rows:
         addr_s, quality, size, name = r
         if not name or quality == "L":
@@ -329,7 +374,7 @@ def main():
         cands = funcs.get(name)
         if cands is None:
             if quality in "OmM":
-                failures.append(f"{name}: marked {quality} but not found in build/obj")
+                failures.append(f"{name}: marked {quality} but not found in the built objects")
             continue
         addr = int(addr_s, 16) - BASE
         fn, status, notes = best(addr, int(size), cands)
@@ -338,14 +383,28 @@ def main():
                        "obj": fn.obj})
         if quality == "O" and status == "mismatch":
             failures.append(f"{name}: {notes[0] if notes else status}")
-        if a.promote and quality == "U" and status in ("ok", "unverified"):
-            r[1] = "O"
+        if quality == "U" and status in ("ok", "unverified"):
+            if promote_only is not None:
+                if int(addr_s, 16) in promote_only:
+                    r[1] = "O"
+            elif a.promote:
+                # A file-local name can sit on several rows (the same native in several units). When
+                # fewer definitions are built than rows exist, a pass may be another unit's copy, so
+                # only --promote-addr promotes those.
+                if len(cands) >= name_rows[name]:
+                    r[1] = "O"
+                else:
+                    shared.append(f"{addr_s} {name}")
 
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", "check_report.json"), "w") as f:
         json.dump(report, f, indent=1)
-    if a.promote:
+    if a.promote or promote_only is not None:
         write_csv(header, rows)
+    if shared:
+        print(f"not promoted, name shared by several rows (use --promote-addr for the ones you wrote):")
+        for x in shared:
+            print("  " + x)
 
     q = {k: sum(1 for r in rows if r[1] == k) for k in "OmMUL"}
     unv = sum(v for (qq, s), v in counts.items() if qq == "O" and s == "unverified")

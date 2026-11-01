@@ -1,0 +1,27 @@
+#pragma once
+
+// nn::os system tick functions from the NintendoSDK (imports).
+
+#include <stdint.h>
+
+namespace nn {
+
+class TimeSpan {
+public:
+    int64_t m_NanoSeconds;
+};
+
+namespace os {
+
+class Tick {
+public:
+    int64_t m_Value;
+};
+
+Tick GetSystemTick();
+int64_t GetSystemTickFrequency();
+TimeSpan ConvertToTimeSpan(Tick tick);
+Tick ConvertToTick(TimeSpan timeSpan);
+
+}  // namespace os
+}  // namespace nn
