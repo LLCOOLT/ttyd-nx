@@ -17,6 +17,8 @@ static_assert(offsetof(CombineAlbedoScene, m_Scene) == 0x700, "");
 static_assert(offsetof(CombineAlbedoScene, m_DepthTestWrite) == 0x738, "");
 static_assert(offsetof(CombineAlbedoScene, m_AlphaMaxBlend) == 0x790, "");
 static_assert(offsetof(CombineAlbedoScene, m_Sampler) == 0x7e0, "");
+static_assert(offsetof(CombineAlbedoScene, m_ClearDepthShader) == 0x860, "");
+static_assert(offsetof(CombineAlbedoScene, m_TargetCount) == 0x900, "");
 
 // Incomplete: only the pickup of each combining model's elements is written; the drawing around
 // it is not decompiled yet, so the function stays U.
@@ -95,9 +97,8 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
         &m_Finalizer);
 }
 
-CombineAlbedoScene::~CombineAlbedoScene() {
-    m_Finalizer.finalize();
-}
+// The finalizer's own destructor finalizes the states.
+CombineAlbedoScene::~CombineAlbedoScene() {}
 
 bool CombineAlbedoScene::destroy() {
     m_Finalizer.finalize();
@@ -108,6 +109,16 @@ bool CombineAlbedoScene::destroy() {
 void CombineAlbedoScene::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
+}
+
+// Collects the scene's models with the manager's update flag 0x40 cleared for the time.
+// Stays U: main loads the camera before the renderer and the pass (as in SceneObj::prepareDraw,
+// also U); here the camera load is scheduled last.
+void CombineAlbedoScene::prepareDraw() {
+    m_Manager->m_UpdateFlags &= ~0x40ull;
+    setRendererView();
+    CollectModels(m_Models, m_ElementManager, m_Pass, true);
+    m_Manager->m_UpdateFlags |= 0x40;
 }
 
 }  // namespace gfx

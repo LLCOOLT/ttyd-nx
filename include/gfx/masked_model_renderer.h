@@ -21,6 +21,7 @@ public:
 
     // Nothing to wait for: the caller may delete the object at once (0x71009502bc).
     bool destroy() override;
+    void calc() override;                       // 0x710094faac: empty
     void draw(CommandBuffer& buffer) override;  // 0x710094fab0
 
     SceneObj* m_Scene = nullptr;  // 0x5b0: whose elements are drawn

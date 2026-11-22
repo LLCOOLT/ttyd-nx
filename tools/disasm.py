@@ -157,7 +157,7 @@ def main():
                             s = img.cstr(tgt)
                             if s:
                                 note += f' "{s}"'
-                            elif ins.mnemonic == "ldr" and parts[0].startswith("s"):
+                            elif ins.mnemonic == "ldr" and parts[0].startswith("s") and len(img.read(tgt, 4)) == 4:
                                 note += f" = {struct.unpack('<f', img.read(tgt, 4))[0]!r}"
             print(f"  {ins.address - start:5x}  {ins.mnemonic:8s} {ops}" + (f"    ; {note}" if note else ""))
         print()

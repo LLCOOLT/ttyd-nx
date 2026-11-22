@@ -36,6 +36,9 @@ public:
     chr::ChrHandle toChrHandle() const;
 };
 
+// The player called `name` (0x71003f7cd0); "me" names `owner`.
+PlayerHandle GetHandle(const char* name, PlayerHandle owner);
+
 }  // namespace player
 }  // namespace fld
 }  // namespace wld

@@ -20,18 +20,21 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                           bool independentBlend,
                           const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup = nullptr);
 
-// Finalizes a blend state and frees the memory of its target descriptions.
-inline void FinalizeBlendState(nn::gfx::BlendState* state) {
-    void* memory = state->GetMemory();
-    state->Finalize(&g_Manager->m_Device);
-    if (memory != nullptr) {
-        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
-    }
+// The same, then hands the state to `finalizer`.
+inline void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount, u8 channelMask,
+                                 bool independentBlend, Finalizer* finalizer,
+                                 const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup = nullptr) {
+    InitializeBlendState(state, mode, targetCount, channelMask, independentBlend, setup);
+    *finalizer += state;
 }
 
+// Finalizes a blend state and frees the memory of its target descriptions (src/gfx/util/state.cpp;
+// ThinLTO inlines it everywhere).
+void FinalizeBlendState(nn::gfx::BlendState* state);
+
 // Builds `state` from a depth test (less, with writes) changed by `setup`; with a finalizer, also
-// hands the state to it.
-inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
+// hands the state to it. Returns the state (EffectDrawObj hands it to its finalizer itself).
+inline nn::gfx::DepthStencilState* InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
                                         const std::function<void(nn::gfx::DepthStencilStateInfo&)>& setup,
                                         Finalizer* finalizer = nullptr) {
     nn::gfx::DepthStencilStateInfo info = {};
@@ -46,6 +49,7 @@ inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
     if (finalizer != nullptr) {
         *finalizer += state;
     }
+    return state;
 }
 
 // Builds `state` from the default rasterizer description changed by `setup`; with a finalizer,

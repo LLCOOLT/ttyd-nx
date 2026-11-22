@@ -24,6 +24,7 @@ namespace as {
 
 class Context;
 class ContextHandle;
+class Executer;
 class string;
 class MemoryStream;
 class Variable;
@@ -35,7 +36,16 @@ class ScriptHandle;
 // the same as::ProxyAS.
 extern IProxy* g_ProxyAS;
 
+class Manager;
+// The manager in use (0x710251c8f8).
+extern Manager* g_Manager;
+
 const s32 THREAD_COUNT = 32;
+const s32 EXECUTER_COUNT = 3;
+// The heap the manager allocates its threads and their stacks from.
+const s32 SCRIPT_HEAP = 4;
+// The number of context lists (createContext's `priority`).
+const s32 PRIORITY_COUNT = 32;
 const s32 CONTEXT_STACK_DEPTH = 16;
 
 class Manager {
@@ -56,9 +66,10 @@ public:
     void waitForBuilds();
 
     // Runs a context until it waits or ends, then calls `onReturn` with it if it returned
-    // (0x71002f5dcc). `immediate` and `checkSkip` are not mapped yet. Not decompiled yet.
-    void executeContext(Context* context, bool immediate,
-                        const std::function<void(Context*)>& onReturn, bool checkSkip);
+    // (0x71002f5dcc). Unless `immediate`, a paused, held or suspended context does not run;
+    // `checkSkip` applies the skip counter. -1 once the context has ended, else 0.
+    s32 executeContext(Context* context, bool immediate,
+                       const std::function<void(Context*)>& onReturn, bool checkSkip);
     // Runs the context `handle` names if it is running, then the contexts that took over from
     // one that ended (0x71002fd674); the other forms also read the function's return value.
     void executeContext(const ContextHandle& handle);
@@ -79,16 +90,27 @@ public:
 
     // Stops a running context (0x71002fc1d0), it and the contexts it started (0x71002fce80),
     // or only the contexts it started (0x71002fd1bc). `runExit` lets the context's exit
-    // function run if it has one. Not decompiled yet.
+    // function run if it has one. Stopping a context also stops the contexts it started with
+    // run_brother, and hands the ones it started with run to its own parent.
     void stopContext(const ContextHandle& handle, bool runExit);
+    // Runs the function exit() set for `context` (0x71002fc60c). Not decompiled yet.
+    void runExitFunction(Context* context);
     void stopContextTree(const ContextHandle& handle, bool runExit);
     void stopChildren(const ContextHandle& handle, bool runExit);
+    // Stops every context that runs a function of `script` (0x71002fcbdc), and those of every
+    // script, or of every script that is not m_Persistent (0x71002fcd38).
+    void stopScript(const ScriptHandle& script, bool runExit);
+    void stopScripts(bool all);
+    // The running context named `name` (0x71002fa070).
+    ContextHandle findContext(const char* name);
 
     // The function `decl` of `script`, looked up first in `caller` (the script of the context
     // that asks) when it is given (0x71002fa194). Not decompiled yet.
     asIScriptFunction* findFunction(Script* script, const char* decl, Script* caller, bool global);
     // The loaded script named `name` (0x71002f7cf4). Not decompiled yet.
     ScriptHandle findScript(const char* name);
+    // The loaded script whose file is `path` (0x71002f7e2c).
+    ScriptHandle findScriptByPath(const char* path);
     // Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
     // control `runCtrl` and CREATE_* flags (0x71002fb52c). Not decompiled yet.
     // Lets the script's functions be found from every other script, or not (0x71002f98b4). Not
@@ -123,6 +145,18 @@ public:
         return static_cast<Context*>(context->GetCustomPointer());
     }
 
+    // Makes `context` the calling thread's current context, keeping the one it replaces, and
+    // goes back to that one.
+    static void pushContext(Context* context);
+    static void popContext() {
+        // FAKE: as in getCurrentContext.
+        u32 thread = g_ProxyAS->GetThreadIndex();
+        g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
+        g_Manager->m_ContextDepths[thread]--;
+        g_Manager->m_CurrentContexts[thread] =
+            g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+    }
+
     // The same without the null checks: only valid while the thread runs a script.
     Context* getRunningContext() {
         // FAKE: as in getCurrentContext.
@@ -133,7 +167,9 @@ public:
     u8 pad_8[0x10 - 0x8];
     // The loaded scripts (linked by Script::m_Next).
     Script* m_Scripts;
-    u8 pad_18[0x120 - 0x18];
+    // The running contexts of each priority (linked by Context::m_Next).
+    Context* m_ContextLists[PRIORITY_COUNT];
+    u8 pad_118[0x120 - 0x118];
     asIScriptContext* m_ContextStacks[THREAD_COUNT][CONTEXT_STACK_DEPTH];
     asIScriptContext* m_CurrentContexts[THREAD_COUNT];
     s32 m_ContextDepths[THREAD_COUNT];
@@ -144,14 +180,19 @@ public:
     // Whether a script is being built, and whether scripts are built on their own thread.
     bool m_Building;
     bool m_ThreadBuild;
-    u8 pad_12bb[0x12c0 - 0x12bb];
+    u8 pad_12bb[0x12bd - 0x12bb];
+    // Set while a script's imported functions are bound: no context runs meanwhile.
+    bool m_ExecuteBlocked;
+    u8 pad_12be[0x12c0 - 0x12be];
     // The lock of the script list, of the engine's module calls, of AngelScript (taken through
     // as::ProxyAS::Lock), and one that nothing in main takes. All four are recursive.
     nn::os::Mutex m_ScriptMutex;
     nn::os::Mutex m_EngineMutex;
     nn::os::Mutex m_ProxyMutex;
     nn::os::Mutex m_UnusedMutex;
-    u8 pad_1340[0x1360 - 0x1340];
+    u8 pad_1340[0x1348 - 0x1340];
+    // The threads that run contexts, one per core.
+    Executer* m_Executers[EXECUTER_COUNT];
     // The pools the scripts, contexts and variables are allocated from.
     FastAlloc<MemoryStream, 0> m_StreamAlloc;
     FastAlloc<Script, 0> m_ScriptAlloc;
@@ -160,8 +201,9 @@ public:
     u8 pad_1480[0x1490 - 0x1480];
 };
 
-// The manager in use (0x710251c8f8).
-extern Manager* g_Manager;
+// The number of manager updates (0x710251c86c), which set_skip_counter's counter counts. Defined
+// with the update (0x71002f5794), not decompiled yet; hidden, as main reaches it directly.
+extern __attribute__((visibility("hidden"))) u32 g_UpdateCount;
 // Set while a manager exists (0x710251c8f0).
 extern bool g_ManagerExists;
 

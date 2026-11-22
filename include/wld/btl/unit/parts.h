@@ -5,6 +5,7 @@
 
 #include "math/vector.h"
 #include "script/game.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/model.h"
@@ -61,11 +62,6 @@ struct UnitWork {
 
 class BTLUNIT;
 
-// One entry of a part's pose table (UNITPARTS::m_PoseTable).
-struct PoseTableEntry {
-    s32 m_Type;  // POSETYPE_*, or a STATUS_* for the status poses
-    const char* m_Pose;
-};
 
 class UNITPARTS : public HandlePtr {
 public:
@@ -120,9 +116,13 @@ public:
     char m_LandSoundName[0x40];
     // Values the part's scripts keep (btl::unit::SetPartsWork and the like).
     UnitWork m_PartsWork[UNIT_WORK_MAX];
-    u8 pad_2f0[0x400 - 0x2f0];
+    // Sounds the part's scripts keep (btl::unit::SetPartsWorkVoiceHandle).
+    snd::VoiceHandle m_PartsWorkVoiceHandle[UNIT_WORK_MAX];
+    // The hit offsets from the part's fixed data (SetHitOffsetFromPartsData), and the ones the
+    // scripts set.
+    math::Vec3 m_HitBaseOffset;
     math::Vec3 m_HitOffset;
-    u8 pad_410[0x420 - 0x410];
+    math::Vec3 m_HitCursorBaseOffset;
     math::Vec3 m_HitCursorOffset;
     s32 m_HitSortOffset;
     s32 m_Width;
@@ -135,7 +135,7 @@ public:
     s32 m_Defence[DEFENCE_MAX];
     s32 m_DefenceAttr[DEFENCE_MAX];
     // The part's poses by POSETYPE_*, ended by an entry past POSETYPE_DEFAULT.
-    const PoseTableEntry* m_PoseTable;
+    const data::BATTLEPOSE* m_PoseTable;
     // The pose to play (btl::unit::AnimeChangePose and the like).
     char m_PoseName[0x40];
     u32 m_AnimeFlags;

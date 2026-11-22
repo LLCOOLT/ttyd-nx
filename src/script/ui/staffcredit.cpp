@@ -52,7 +52,17 @@ const s32 REGION_ASIA = 8;
 }  // namespace staffcredit
 }  // namespace ui
 
-HIDDEN void Create();
+static void Create() {
+    if (as::Context::running()->isFirstCall()) {
+        ui::staffcredit::StartProcess();
+    }
+    Manager* manager = FindManager();
+    if (manager != nullptr && !manager->m_Loaded) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 static s32 GetCurrentCreditType() {
     Manager* manager = FindManager();
@@ -225,9 +235,60 @@ static f32 GetCurrentCreditStartFrame() {
     return manager->m_Current->start[0];
 }
 
-HIDDEN void CorrectCurrentCredit();
+static void CorrectCurrentCredit() {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->m_CurrentId = 0;
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool Next();
+static bool Next() {
+    Manager* manager = FindManager();
+    if (manager == nullptr) {
+        as::Context::current()->done();
+        return false;
+    }
+    ui::staffcredit::Credit* credits = manager->m_Credits.data();
+    s32 phase = manager->m_Phase;
+    s32 index = manager->m_CurrentId;
+    size_t count = manager->m_Credits.size();
+    bool waiting = false;
+    if (phase == 3) {
+        if (count <= (size_t)(s64)index) {
+            manager->m_Phase = 4;
+            waiting = true;
+        }
+    } else if (count <= (size_t)(s64)index || phase != 4) {
+        waiting = true;
+    } else {
+        manager->m_Phase = 3;
+    }
+    if (!waiting && !(credits[index].startTime <= manager->m_PlayTime)) {
+        waiting = true;
+    }
+    if (waiting) {
+        as::Context::running()->wait();
+        return true;
+    }
+    // Entries of the first four types that scrolled out of the screen are skipped.
+    f32 threshold = manager->m_PlayTime + -1200.0f / manager->m_ScrollSpeed;
+    while ((size_t)(s64)index < count) {
+        const ui::staffcredit::Credit& credit = credits[index];
+        if ((u32)(credit.type - 1) > 3 || !(credit.startTime <= threshold)) {
+            break;
+        }
+        index++;
+        manager->m_CurrentId = index;
+    }
+    manager->m_CurrentId = index + 1;
+    ui::staffcredit::Credit* current = &credits[index];
+    manager->m_Current = current;
+    bool more = current->type != 11;
+    as::Context::current()->done();
+    return more;
+}
 
 static f32 GetScrollSpeed() {
     Manager* manager = FindManager();
@@ -256,15 +317,55 @@ static f32 GetStaffCreditTime() {
     return manager->m_Time;
 }
 
-HIDDEN void SetPlayTimeFrame(f32 frame);
+static void SetPlayTimeFrame(f32 frame) {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->m_PlayTime = frame;
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Begin();
+static void Begin() {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        if (manager->m_Phase == 1) {
+            manager->m_Phase = 2;
+        }
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void End();
+static void End() {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->m_Phase = 1;
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Reload();
+static void Reload() {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->reload();
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeDebugRegion(s32 region);
+static void ChangeDebugRegion(s32 region) {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        if (manager->m_UseDebugRegion) {
+            manager->m_DebugRegion = region;
+            manager->m_Region = region;
+        }
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
 static s32 GetRegion() {
     Manager* manager = FindManager();
@@ -275,7 +376,29 @@ static s32 GetRegion() {
     return manager->m_Region;
 }
 
-HIDDEN void SetUseDebugRegion(bool f);
+// The region of each language of the console (nn::settings::Language order).
+static const s32 s_LanguageRegion[17] = {
+    ui::staffcredit::REGION_JAPAN, ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE,
+    ui::staffcredit::REGION_ASIA,    ui::staffcredit::REGION_ASIA,    ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_ASIA,
+    ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_ASIA,   ui::staffcredit::REGION_ASIA,
+};
+
+static void SetUseDebugRegion(bool f) {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->m_UseDebugRegion = f;
+        if (f) {
+            manager->m_Region = manager->m_DebugRegion;
+        } else {
+            s64 language = (s32)sys::g_Language;
+            if ((u32)language < 17) {
+                manager->m_Region = s_LanguageRegion[language];
+            }
+        }
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
 static bool GetUseDebugRegion() {
     Manager* manager = FindManager();
@@ -286,7 +409,14 @@ static bool GetUseDebugRegion() {
     return manager->m_UseDebugRegion;
 }
 
-HIDDEN void DebugCreditVisible(bool f);
+static void DebugCreditVisible(bool f) {
+    Manager* manager = FindManager();
+    if (manager != nullptr) {
+        manager->setCreditVisible(f);
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterNamespace s_Namespace("ui::staffcredit");

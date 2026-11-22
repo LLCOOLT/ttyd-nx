@@ -4,7 +4,10 @@
 // model for gfx::DarknessFilter. Only the mask type is declared; the class is not decompiled yet.
 // The enumerator names follow the chr natives that set them (NAME_PROVENANCE.md).
 
+#include <vector>
+
 #include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
 #include "types.h"
 
 namespace gfx {
@@ -18,7 +21,20 @@ public:
         MASK_TYPE_NEAR_FILTER_RECEIVER = 2,    // SetDarknessFilter_NearFilterReceiver
     };
 
+    static const u16 KIND = 0x3c;
+
     ~DarknessEventComponent() override;  // 0x71009f38d0
+
+    // Gives every shape of the model a mask type (inlined into DefaultObj::getComponent).
+    inline void attach(models::DefaultObj* model);
+
+    models::DefaultObj* m_Model = nullptr;  // 0x08
+    // One per shape of the g3d model; 0 for none.
+    std::vector<MaskType> m_MaskTypes;  // 0x10
 };
+
+inline void DarknessEventComponent::attach(models::DefaultObj* model) {
+    m_MaskTypes.resize(static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShapeCount());
+}
 
 }  // namespace gfx

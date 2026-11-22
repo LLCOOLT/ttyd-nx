@@ -54,5 +54,35 @@ inline void VectorStore(Float3* pOutValue, const Vector3fType& vector) {
     vst1q_lane_f32(&pOutValue->z, vector._v, 2);
 }
 
+// A 4x3 matrix stored as three columns of four floats.
+struct FloatColumnMajor4x3 {
+    float m[3][4];
+};
+
+// Stores the transpose of a row-major 4x3 matrix: each column of the source becomes one row of
+// four floats.
+inline void MatrixStore(FloatColumnMajor4x3* pOutValue, const MatrixRowMajor4x3fType& source) {
+    float32x4x2_t xz = vzipq_f32(source._m.val[0], source._m.val[2]);
+    float32x4x2_t yw = vzipq_f32(source._m.val[1], source._m.val[3]);
+    float32x2x2_t column0 = {{vget_low_f32(xz.val[0]), vget_low_f32(yw.val[0])}};
+    float32x2x2_t column1 = {{vget_high_f32(xz.val[0]), vget_high_f32(yw.val[0])}};
+    float32x2x2_t column2 = {{vget_low_f32(xz.val[1]), vget_low_f32(yw.val[1])}};
+    vst2_f32(pOutValue->m[0], column0);
+    vst2_f32(pOutValue->m[1], column1);
+    vst2_f32(pOutValue->m[2], column2);
+}
+
+// A 4x4 matrix stored as four rows of four floats.
+struct FloatRowMajor4x4 {
+    float m[4][4];
+};
+
+inline void MatrixStore(FloatRowMajor4x4* pOutValue, const MatrixRowMajor4x4fType& source) {
+    vst1q_f32(pOutValue->m[0], source._m.val[0]);
+    vst1q_f32(pOutValue->m[1], source._m.val[1]);
+    vst1q_f32(pOutValue->m[2], source._m.val[2]);
+    vst1q_f32(pOutValue->m[3], source._m.val[3]);
+}
+
 }  // namespace util
 }  // namespace nn

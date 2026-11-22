@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "gfx/house_door_filter.h"
 #include "gfx/scene_obj.h"
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
@@ -50,6 +51,8 @@ public:
     static const s32 DARK_FRAME_MAX = 256;
 
     ~EventFilter() override;
+    // Draws the filter in the stage m_DrawStage names (0x7100398a08; name from its lambdas).
+    void drawCore(CommandBuffer& buffer);
 
     u8 pad_614[0xb90 - 0x614];
     DarkFrame m_DarkFrames[DARK_FRAME_MAX];      // 0x0b90
@@ -61,7 +64,9 @@ public:
     Layer m_Layers[LAYER_COUNT];                  // 0x1bb0
     s32 m_MaskMode;                               // 0x1c10
     s32 m_PassMode;                               // 0x1c14
-    u8 pad_1c18[0x1c1c - 0x1c18];
+    // What drawCore draws: 0 after the post-processing and over the forward effects, 1 over the
+    // opaque scene, 2 in the filter's own place (draw).
+    s32 m_DrawStage;                              // 0x1c18
     bool m_NoDepthTestWhenMask;                   // 0x1c1c
     u8 pad_1c1d[0x1d40 - 0x1c1d];
     s32 m_LayerCount;                             // 0x1d40
@@ -153,6 +158,8 @@ public:
 class OverWriteColor : public ScreenSpaceObj, private UtilMixin {
 public:
     ~OverWriteColor() override;
+    // Paints the scene over (0x71009eb8ec; name from its lambda, the flag is not traced).
+    void _drawCore(CommandBuffer& buffer, bool afterReflection);
 
     u8 pad_630[0x730 - 0x630];
     nn::util::Vector3fType m_Position;    // 0x730
@@ -173,47 +180,6 @@ public:
     bool m_IsFillMode;              // 0x782
 };
 
-// "HouseDoorFilter": the filter of the house doors, which shows only the parts of the map
-// around a door while it opens and fades the rest.
-class HouseDoorFilter : public ScreenSpaceObj, private UtilMixin {
-public:
-    // The fades of m_FadeType.
-    static const s32 FADE_NORMAL = 1;
-    static const s32 FADE_BAKE = 2;
-
-    ~HouseDoorFilter() override;
-
-    // Shows the whole map again (0x7100a7ab24).
-    void showMapAll();
-    // Hides the map shapes outside the capture mask (0x7100a7ac88).
-    void hideMapShapeNotCaptureMask();
-    // Ends the filter (0x7100a7a9f0).
-    void end();
-
-    u8 pad_630[0x798 - 0x630];
-    bool m_IsFading;          // 0x798
-    u8 pad_799[0x79c - 0x799];
-    f32 m_FadeBeginAlpha;     // 0x79c
-    f32 m_FadeEndAlpha;       // 0x7a0
-    f32 m_FadeTime;           // 0x7a4: in seconds
-    f32 m_FadeElapsed;        // 0x7a8
-    bool m_UsesFade;          // 0x7ac
-    u8 pad_7ad[0x7b0 - 0x7ad];
-    f32 m_BakeBeginAlpha;     // 0x7b0
-    f32 m_BakeEndAlpha;       // 0x7b4
-    f32 m_BakeTime;           // 0x7b8
-    f32 m_BakeElapsed;        // 0x7bc
-    bool m_UsesBakeFade;      // 0x7c0
-    u8 pad_7c1[0x7c4 - 0x7c1];
-    s32 m_FadeType;           // 0x7c4
-    u8 pad_7c8[0x7e8 - 0x7c8];
-    void* m_DoorShape;        // 0x7e8: the map shape of the door, null for the whole map
-    s32 m_StencilMaskMode;    // 0x7f0
-    u8 pad_7f4[0x848 - 0x7f4];
-    f32 m_ExtAlphaExponent;   // 0x848
-    bool m_UsesExtAlphaFade;  // 0x84c
-};
-
 // "EventFeedbackBlurFilter": the blur the envBlur natives switch on for a time.
 class EventFeedbackBlurFilter : public ScreenSpaceObj {
 public:
@@ -221,9 +187,14 @@ public:
     static const s32 MODE_CONTINUOUS = 0;
     static const s32 MODE_ONCE = 1;
 
-    ~EventFeedbackBlurFilter() override;
+    ~EventFeedbackBlurFilter() override;  // 0x7100950bdc
 
-    u8 pad_614[0x758 - 0x614];
+    u8 pad_614[0x620 - 0x614];
+    std::shared_ptr<Shader> m_Shader;       // 0x620: "filter"/"event_feedbackblur"
+    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x630
+    nn::gfx::Sampler m_Sampler;             // 0x638
+    u8 pad_6b0[0x6b8 - 0x6b0];
+    UniformBuffer m_UniformBuffer;          // 0x6b8
     s32 m_Msec;           // 0x758
     s32 m_Mode;           // 0x75c
     f32 m_Elapsed;        // 0x760: in msec
@@ -267,7 +238,14 @@ public:
     f32 m_ThresholdBegin;  // 0x71c
     f32 m_ThresholdEnd;    // 0x720
     s32 m_FadeState;       // 0x724
-    u8 pad_728[0x990 - 0x728];
+    u8 pad_728[0x7f0 - 0x728];
+    // Called before the silhouette is drawn (wld::GfxObj draws the deferred effects with it; the
+    // name is provisional).
+    std::function<void(CommandBuffer&)> m_PreDraw;  // 0x7f0
+    u8 pad_820[0x8e0 - 0x820];
+    // Gives the screen position the silhouette is centred on (provisional name).
+    std::function<void(s32&, s32&)> m_GetScreenPos;  // 0x8e0
+    u8 pad_910[0x990 - 0x910];
     s32 m_FixMode;         // 0x990
 };
 

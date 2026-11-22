@@ -23,6 +23,14 @@ public:
         return m_Heaps[heap].buffer != nullptr ? &m_Heaps[heap].allocator : &m_Root;
     }
 
+    // Frees a block of heap 0; null is ignored. The manager is loaded before the null test, so
+    // it is kept across the test (as::FastAlloc's destructors).
+    void Free(void* ptr) {
+        if (ptr != nullptr) {
+            GetAllocator(0)->Free(ptr);
+        }
+    }
+
 private:
     struct Heap {
         nn::mem::StandardAllocator allocator;

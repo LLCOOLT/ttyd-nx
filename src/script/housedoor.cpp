@@ -14,8 +14,6 @@ struct HouseDoorData;
 
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN HouseDoorData* FindHouseDoorData(as::string house_id);
-HIDDEN void MaskFromGfxFilterAllDispos(const as::string&);
-HIDDEN void UnmaskFromGfxFilterAllDispos(const as::string&);
 HIDDEN void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle, const as::string&);
 HIDDEN void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle, const as::string&);
 HIDDEN void HideHouseExcept(const as::string&, wld::fld::mobj::MobjHandle);
@@ -25,8 +23,31 @@ HIDDEN void ShowHouseOnly(const as::string&);
 HIDDEN void HideHouseFollow(wld::fld::mobj::MobjHandle, as::string);
 HIDDEN void ShowHouseFollow(wld::fld::mobj::MobjHandle, as::string);
 HIDDEN void SetLightAnimAndIntensitySubMulAll(const as::string&, const as::string&, f32);
-HIDDEN void SetLightIntensitySubMul(const as::string&, const as::string&, f32);
-HIDDEN void SetLightIntensitySubMulAll(const as::string&, f32);
+
+// Masks or unmasks every dispos of a house from the graphics filter (0x7100aa1cb0).
+HIDDEN void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask);
+// Sets the intensity of a house's light (0x7100aa24d0); an empty light name stands for all of them.
+HIDDEN void lightSetting(const as::string& houseId, const as::string& lightName, f32 intensity);
+
+static void MaskFromGfxFilterAllDispos(const as::string& houseId) {
+    SetMaskFromGfxFilterAllDispos(houseId, true);
+    as::Context::current()->done();
+}
+
+static void UnmaskFromGfxFilterAllDispos(const as::string& houseId) {
+    SetMaskFromGfxFilterAllDispos(houseId, false);
+    as::Context::current()->done();
+}
+
+static void SetLightIntensitySubMul(const as::string& houseId, const as::string& light_name, f32 intensity) {
+    lightSetting(houseId, light_name, intensity);
+    as::Context::current()->done();
+}
+
+static void SetLightIntensitySubMulAll(const as::string& houseId, f32 intensity) {
+    lightSetting(houseId, as::string(""), intensity);
+    as::Context::current()->done();
+}
 
 static as::RegisterObjectType s_Type_HouseDoorData("housedoor", "HouseDoorData", 0x0, 0x40001);
 static as::RegisterObjectBehaviour s_HouseDoorData_FindHouseDoorData("housedoor", "HouseDoorData", asFUNCTION(FindHouseDoorData), "HouseDoorData@ f(string house_id)", asBEHAVE_FACTORY, asCALL_CDECL);

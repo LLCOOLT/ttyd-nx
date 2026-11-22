@@ -79,8 +79,7 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
     m_Finalizer += &m_Blend;
 }
 
-ModelTranslucentRenderer::~ModelTranslucentRenderer() {
-    m_Finalizer.finalize();
-}
+// The finalizer's own destructor finalizes what the constructor handed it.
+ModelTranslucentRenderer::~ModelTranslucentRenderer() {}
 
 }  // namespace gfx

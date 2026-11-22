@@ -1,5 +1,7 @@
 #include "math/matrix.h"
 
+#include "math/quat.h"
+
 namespace math {
 
 Vec3 Mtx43::get_axis_x() const { return Vec3(_m.val[0]); }
@@ -28,6 +30,64 @@ void Mtx43::SetScale(const Vec3& v) {
 
 void Mtx43::SetTranslate(const Vec3& v) { _m.val[3] = v._v; }
 
+namespace {
+
+// Byte indices for vtbl4_u8 over the four halves of two vectors (a: lanes 0-3, b: lanes 4-7),
+// named after the two lanes they pick.
+const uint8x8_t Shuffle04 = {0, 1, 2, 3, 16, 17, 18, 19};
+const uint8x8_t Shuffle06 = {0, 1, 2, 3, 24, 25, 26, 27};
+const uint8x8_t Shuffle23 = {8, 9, 10, 11, 12, 13, 14, 15};
+const uint8x8_t Shuffle25 = {8, 9, 10, 11, 20, 21, 22, 23};
+const uint8x8_t Shuffle41 = {16, 17, 18, 19, 4, 5, 6, 7};
+const uint8x8_t Shuffle45 = {16, 17, 18, 19, 20, 21, 22, 23};
+const uint8x8_t Shuffle53 = {20, 21, 22, 23, 12, 13, 14, 15};
+const uint8x8_t Shuffle61 = {24, 25, 26, 27, 4, 5, 6, 7};
+const uint8x8_t Shuffle73 = {28, 29, 30, 31, 12, 13, 14, 15};
+const uint8x8_t Shuffle77 = {28, 29, 30, 31, 28, 29, 30, 31};
+const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+
+// Two lanes of the eight in `a` and `b`, picked by a byte-index table.
+inline float32x2_t VectorShuffle2(float32x4_t a, float32x4_t b, uint8x8_t index) {
+    uint8x8x4_t table = {{vreinterpret_u8_f32(vget_low_f32(a)), vreinterpret_u8_f32(vget_high_f32(a)),
+                          vreinterpret_u8_f32(vget_low_f32(b)), vreinterpret_u8_f32(vget_high_f32(b))}};
+    return vreinterpret_f32_u8(vtbl4_u8(table, index));
+}
+
+inline float32x4_t VectorShuffle(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
+    return vcombine_f32(VectorShuffle2(a, b, low), VectorShuffle2(a, b, high));
+}
+
+}  // namespace
+
+void Mtx43::SetRotate(const Quat& v) {
+    using namespace nn::util::neon;
+    float32x4_t q = v._v;
+    float32x4_t xyz = VectorMaskW(q);
+    float32x2_t x0 = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x4_t yxx = vcombine_f32(vrev64_f32(vget_low_f32(xyz)), x0);
+    float32x4_t zzy = VectorSwizzle(xyz, SwizzleZZ, detail::SwizzleYW);
+    float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    yxx = vmulq_f32(yxx, yxx);
+    zzy = vmulq_f32(zzy, zzy);
+    yzx = vmulq_f32(yzx, xyz);
+    zxy = vmulq_laneq_f32(zxy, q, 3);
+    yxx = vaddq_f32(yxx, yxx);
+    zzy = vaddq_f32(zzy, zzy);
+    yzx = vaddq_f32(yzx, yzx);
+    zxy = vaddq_f32(zxy, zxy);
+    float32x4_t squares = vaddq_f32(zzy, yxx);
+    float32x4_t sum = vaddq_f32(yzx, zxy);
+    float32x4_t difference = vsubq_f32(yzx, zxy);
+    const float32x4_t one110 = {1.0f, 1.0f, 1.0f, 0.0f};
+    float32x4_t diagonal = vsubq_f32(one110, squares);
+    float32x4_t row2 = VectorShuffle(sum, difference, Shuffle25, Shuffle77);
+    float32x4_t row01 = VectorShuffle(sum, difference, Shuffle06, Shuffle41);
+    _m.val[0] = VectorShuffle(diagonal, row01, Shuffle04, Shuffle53);
+    _m.val[1] = VectorShuffle(diagonal, row01, Shuffle61, Shuffle73);
+    _m.val[2] = VectorShuffle(diagonal, row2, Shuffle45, Shuffle23);
+}
+
 Vec3 Mtx43::Transform(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransform(v._v, _m)); }
 
 Vec3 Mtx43::TransformNormal(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformNormal(v._v, _m)); }
@@ -47,6 +107,26 @@ bool Mtx43::operator==(const Mtx43& m) const {
 
 Mtx44 Mtx43::operator*(const Mtx44& m) const { return Mtx44(nn::util::neon::MatrixMultiply4x3(_m, m._m)); }
 
+Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
+    using namespace nn::util::neon;
+    float32x4_t eye = position._v;
+    f32 lengthSquared;
+    float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target._v));
+    float32x4_t negEye = vnegq_f32(eye);
+    float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(upward._v, axisZ));
+    float32x4_t axisY = VectorCross(axisZ, axisX);
+    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
+    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, negEye), 1), axisX, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, negEye), 1), axisY, 3);
+    Mtx43 m;
+    MatrixTranspose4x3(&m._m, axisX, axisY, axisZ);
+    return m;
+}
+
+Mtx43 Mtx43::LookToRightHanded(const Vec3& position, const Vec3& direction, const Vec3& upward) {
+    return LookAtRightHanded(position, -direction + position, upward);
+}
+
 Vec4 Mtx44::get_axis_x() const { return Vec4(_m.val[0]); }
 Vec4 Mtx44::get_axis_y() const { return Vec4(_m.val[1]); }
 Vec4 Mtx44::get_axis_z() const { return Vec4(_m.val[2]); }
@@ -59,6 +139,25 @@ void Mtx44::set_axis_w(const Vec4& v) { _m.val[3] = v._v; }
 void Mtx44::Set(const Vec4& x, const Vec4& y, const Vec4& z, const Vec4& w) {
     float32x4x4_t m = {{x._v, y._v, z._v, w._v}};
     _m = m;
+}
+
+Mtx44 Mtx44::operator*(const Mtx43& m) const {
+    float32x4x4_t self = _m;
+    float32x4x4_t other = m._m;
+    const uint32x4_t w1 = {0, 0, 0, 0x3f800000};
+    other.val[3] = vreinterpretq_f32_u32(
+        vorrq_u32(vreinterpretq_u32_f32(nn::util::neon::VectorMaskW(other.val[3])), w1));
+    return Mtx44(nn::util::neon::MatrixMultiply4x4(self, other));
+}
+
+Mtx44 Mtx44::PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip) {
+    f32 height = 1.0f / nn::util::TanEst(fieldOfView * 0.5f);
+    f32 rcpDepth = -1.0f / (farClip - nearClip);
+    float32x4x4_t m = {{{height / aspectRatio, 0.0f, 0.0f, 0.0f},
+                        {0.0f, height, 0.0f, 0.0f},
+                        {0.0f, 0.0f, rcpDepth * farClip, -1.0f},
+                        {0.0f, 0.0f, nearClip * farClip * rcpDepth, 0.0f}}};
+    return Mtx44(m);
 }
 
 Vec4 Mtx44::Transform(const Vec4& v) const { return Vec4(nn::util::neon::Vector4Transform(v._v, _m)); }

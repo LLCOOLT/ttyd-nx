@@ -102,7 +102,13 @@ public:
 // The global (directional) light of a scene, held by the renderer.
 class DirectionalLight : public LightBase {
 public:
-    ~DirectionalLight() override;
+    ~DirectionalLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x7100352e64
+};
+
+// The ambient light of a scene (RTTI name).
+class AmbientLight : public LightBase {
+public:
+    ~AmbientLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x7100352ed0
 };
 
 // The point and spot lights of one scene (std::shared_ptr<gfx::LightGroup> in RTTI).

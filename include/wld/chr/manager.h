@@ -16,8 +16,8 @@ class Manager {
 public:
     virtual ~Manager();
 
-    // A copy of the list of the manager's characters (0x7100420840).
-    std::list<Chr*> getChrList() const;
+    // The manager's characters that are set up and not being removed (0x7100420840).
+    std::list<Chr*> getChrList();
 
     // The manager's characters, linked through their node at Chr + 0x10.
     nn::util::IntrusiveList<Chr, nn::util::IntrusiveListBaseNodeTraits<Chr>> m_ChrList;  // 0x8

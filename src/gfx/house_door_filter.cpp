@@ -8,8 +8,12 @@
 
 #include "gfx/element.h"
 #include "gfx/manager.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/util/state.h"
+#include "wld/chr/model.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
 
 namespace gfx {
 
@@ -25,10 +29,75 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
 
 // Incomplete: only the stencil mask pass is written; the function stays U.
 void HouseDoorFilter::draw(CommandBuffer& buffer) {
-    if (!m_IsEnabled) {
+    if (!m_IsFading) {
         return;
     }
     _writeStencilMask(buffer);
+}
+
+// The shape count of `model`'s resource model.
+static s32 GetResShapeCount(models::DefaultObj* model) {
+    return static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
+}
+
+// The render object the field map shows now, or null.
+static models::DefaultObj* GetMapModel() {
+    return wld::fld::g_Manager->m_GmapManager->getGmap()->m_Model->getCurrentObj();
+}
+
+static void ShowAllShapes(models::DefaultObj* model) {
+    s32 count = GetResShapeCount(model);
+    for (s32 i = 0; i < count; i++) {
+        model->m_Shapes[i]->m_Visible = true;
+    }
+}
+
+static void HideShapesNotCaptureMask(models::DefaultObj* model) {
+    s32 count = GetResShapeCount(model);
+    for (s32 i = 0; i < count; i++) {
+        if (model->m_Shapes[i]->m_Category != models::NODE_CATEGORY_GFX_FILTER_MASK) {
+            model->m_Shapes[i]->m_Visible = false;
+        }
+    }
+}
+
+void HouseDoorFilter::end() {
+    m_IsFading = false;
+    m_UsesExtAlphaFade = false;
+    m_Fade = Fade();
+    m_BakeFade.m_Time = 0.0f;
+    m_BakeFade.m_Elapsed = 0.0f;
+    m_BakeFade.m_BeginAlpha = 0.0f;
+    m_BakeFade.m_EndAlpha = 1.0f;
+    m_BakeFade.m_IsActive = false;
+    showMapAll();
+    if (m_BakeFadeModel != nullptr) {
+        const std::string* names = m_BakeFadeMaterials.data();
+        size_t count = m_BakeFadeMaterials.size();
+        for (size_t i = 0; i < count; i++) {
+            m_BakeFadeModel->setBakeFade(names[i].c_str(), 0.0f);
+        }
+    }
+    m_BakeFadeModel = nullptr;
+    m_BakeFadeMaterials.clear();
+}
+
+void HouseDoorFilter::showMapAll() {
+    if (models::DefaultObj* map = GetMapModel()) {
+        ShowAllShapes(map);
+    }
+    if (m_DoorShape != nullptr) {
+        ShowAllShapes(m_DoorShape);
+    }
+}
+
+void HouseDoorFilter::hideMapShapeNotCaptureMask() {
+    if (models::DefaultObj* map = GetMapModel()) {
+        HideShapesNotCaptureMask(map);
+    }
+    if (m_DoorShape != nullptr) {
+        HideShapesNotCaptureMask(m_DoorShape);
+    }
 }
 
 // Incomplete: the parameters set up before the states are not mapped (the function stays U).

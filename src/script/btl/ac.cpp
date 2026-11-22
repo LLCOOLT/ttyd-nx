@@ -1,6 +1,8 @@
 // The script namespace `btl::ac`: natives that start and read the battle's action commands
 // (wld::btl::ACWork).
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
@@ -190,6 +192,141 @@ static void OnMissStatus() {
     as::Context::current()->done();
 }
 
+static void DispOn() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        ac->m_DispFlags &= ~AC_DISP_FLAG_OFF;
+    }
+    as::Context::current()->done();
+}
+
+static void DispOff() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        ac->m_DispFlags |= AC_DISP_FLAG_OFF;
+    }
+    as::Context::current()->done();
+}
+
+static void ResetResultACDefence() {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    as::Context::current()->done();
+}
+
+// The value of SetParamAll's parameters that leave the parameter as it is.
+static const s32 PARAM_KEEP = -250000000;
+
+static void SetParamAll(s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6, s32 p7, s32 p8, s32 p9) {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (p0 != PARAM_KEEP) {
+        ac->m_Params[0] = p0;
+    }
+    if (p1 != PARAM_KEEP) {
+        ac->m_Params[1] = p1;
+    }
+    if (p2 != PARAM_KEEP) {
+        ac->m_Params[2] = p2;
+    }
+    if (p3 != PARAM_KEEP) {
+        ac->m_Params[3] = p3;
+    }
+    if (p4 != PARAM_KEEP) {
+        ac->m_Params[4] = p4;
+    }
+    if (p5 != PARAM_KEEP) {
+        ac->m_Params[5] = p5;
+    }
+    if (p6 != PARAM_KEEP) {
+        ac->m_Params[6] = p6;
+    }
+    if (p7 != PARAM_KEEP) {
+        ac->m_Params[7] = p7;
+    }
+    if (p8 != PARAM_KEEP) {
+        ac->m_Params[8] = p8;
+    }
+    if (p9 != PARAM_KEEP) {
+        ac->m_Params[9] = p9;
+    }
+    as::Context::current()->done();
+}
+
+static void TargetPosition(f32 x, f32 y, f32 z) {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_TargetPositionSet = true;
+    ac->m_TargetPositionCount = 1;
+    ac->m_TargetPositions[0] = math::Vec4(x, y, z, 0.0f);
+    as::Context::current()->done();
+}
+
+static void TargetPosition(s32 no, f32 x, f32 y, f32 z) {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_TargetPositions[no] = math::Vec4(x, y, z, 0.0f);
+    ac->m_TargetPositionSet = true;
+    ac->m_TargetPositionCount = no + 1;
+    as::Context::current()->done();
+}
+
+static void OverrideDefenseCommand(s32 result, s32 key) {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_ResultACDefence = result;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    ac->m_GuardInput.m_OverrideKey = key;
+    as::Context::current()->done();
+}
+
+// Not matched: the registers differ (the original shifts a bit table by the zero-extended type).
+static void ACHelpSetDispType(s32 type) {
+    if (g_ACHelpDisp.m_State != type) {
+        switch (type) {
+        case 0:
+        case 2:
+        case 4:
+        case 5:
+        case 6:
+            g_ACHelpDisp.m_Closing = true;
+            break;
+        default:
+            g_ACHelpDisp.m_Closing = false;
+            break;
+        }
+        g_ACHelpDisp.m_Speed = 10.0f;
+        g_ACHelpDisp.m_State = type;
+    }
+    as::Context::current()->done();
+}
+
+static void Start(bool help) {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_Timer = 100;
+    if (help && ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
+        g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_SHOWN;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+static void Stop() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (ac->m_StopFunc != nullptr) {
+        ac->m_StopFunc();
+    }
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_STOPPED) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_STOPPED;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -205,20 +342,10 @@ __attribute__((visibility("hidden"))) f32 GetCounterSuccessFrame();
 __attribute__((visibility("hidden"))) void HelpSet(const as::string&);
 __attribute__((visibility("hidden"))) void HelpClear();
 __attribute__((visibility("hidden"))) void Setup(s32, s32, s32, f32, const as::string&);
-__attribute__((visibility("hidden"))) void Start(bool);
-__attribute__((visibility("hidden"))) void Stop();
-__attribute__((visibility("hidden"))) void DispOn();
-__attribute__((visibility("hidden"))) void DispOff();
 __attribute__((visibility("hidden"))) void Result();
 __attribute__((visibility("hidden"))) void ResultDefence(s32, const as::string&);
 __attribute__((visibility("hidden"))) s32 GetResultPrizeLv(s32, s32);
-__attribute__((visibility("hidden"))) void ResetResultACDefence();
-__attribute__((visibility("hidden"))) void SetParamAll(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void ACHelpSetHelp(const as::string&);
-__attribute__((visibility("hidden"))) void ACHelpSetDispType(s32);
-__attribute__((visibility("hidden"))) void TargetPosition(f32, f32, f32);
-__attribute__((visibility("hidden"))) void TargetPosition(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void OverrideDefenseCommand(s32, s32);
 __attribute__((visibility("hidden"))) void SetupUI(s32);
 __attribute__((visibility("hidden"))) void UnsetUI(s32);
 __attribute__((visibility("hidden"))) void AutoUnsetUI(s32);

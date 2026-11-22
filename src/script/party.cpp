@@ -11,6 +11,7 @@
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
@@ -148,7 +149,7 @@ static void EnableStepEffectWhileStop(PartyHandle handle, bool enable) {
 }
 
 static void ResetAction(PartyHandle handle) {
-    handle.get()->m_HammerHitFunc = "void hammer_hit(string)";
+    handle.get()->m_ActionFunc = "void hammer_hit(string)";
     as::Context::current()->done();
 }
 
@@ -469,10 +470,44 @@ HIDDEN void RemoveParty(PartyHandle);
 HIDDEN void Delete(PartyHandle);
 HIDDEN wld::chr::ChrHandle GetTargetChr(PartyHandle);
 HIDDEN void ResetDestination(PartyHandle);
-HIDDEN void Stop(bool);
-HIDDEN void Stop(as::string, bool);
-HIDDEN void Stop(PartyHandle, bool);
-HIDDEN void Stop(PartyHandle, as::string, bool);
+static void Stop(bool wait_ground) {
+    std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
+    for (Party* party : list) {
+        if (!party->m_StopRequest.get()) {
+            party->stop(wait_ground, false, "#no_name");
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void Stop(as::string name, bool wait_ground) {
+    std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
+    for (Party* party : list) {
+        if (!party->m_StopRequest.get()) {
+            party->stop(wait_ground, false, name.c_str());
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void Stop(PartyHandle handle, bool wait_ground) {
+    if (Party* party = handle.get()) {
+        if (!party->m_StopRequest.get()) {
+            party->stop(wait_ground, false, "#no_name");
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void Stop(PartyHandle handle, as::string name, bool wait_ground) {
+    if (Party* party = handle.get()) {
+        if (!party->m_StopRequest.get()) {
+            party->stop(wait_ground, false, name.c_str());
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void StopWait(bool, bool, bool);
 HIDDEN void StopWait(as::string, bool, bool, bool);
 HIDDEN void StopWait(PartyHandle, bool, bool, bool);
@@ -495,14 +530,40 @@ static void Restart(PartyHandle handle, as::string name) {
 
 HIDDEN bool IsStop();
 HIDDEN bool IsStop(PartyHandle);
-HIDDEN bool IsStopRequest(PartyHandle);
-HIDDEN PartyHandle GetAllFollowingPartyFromIndex(s32);
+static bool IsStopRequest(PartyHandle handle) {
+    Party* party = handle.get();
+    bool request = party != nullptr && party->m_StopRequest.get();
+    as::Context::current()->done();
+    return request;
+}
+static PartyHandle GetAllFollowingPartyFromIndex(s32 index) {
+    std::list<Party*> list = wld::fld::party::g_Manager->getPartyList();
+    if (list.empty()) {
+        return PartyHandle();
+    }
+    auto it = list.begin();
+    for (s32 i = 0; i < index; i++) {
+        if (list.end() != it) {
+            ++it;
+        }
+    }
+    return PartyHandle(*it);
+}
+
 static PartyHandle GetParty(s32 index) {
     return GetAllFollowingPartyFromIndex(index);
 }
 
-HIDDEN s32 GetPartyNum();
-HIDDEN s32 GetAllFollowingPartyNum();
+static s32 GetPartyNum() {
+    as::Context::current()->done();
+    return wld::fld::party::g_Manager->getPartyList().size();
+}
+
+static s32 GetAllFollowingPartyNum() {
+    as::Context::current()->done();
+    return wld::fld::party::g_Manager->getPartyList().size();
+}
+
 HIDDEN void StopHammerHitScript(PartyHandle);
 HIDDEN void WarpFollow(PartyHandle);
 HIDDEN void MoveBehind(PartyHandle);
@@ -522,7 +583,32 @@ static as::string GetExPartyName(s32 id) {
     return as::string(wld::fld::party::g_ExPartyNames[id - EXPARTY_NONE]);
 }
 
-HIDDEN PartyHandle GetExPartyHandle(s32);
+static PartyHandle GetExPartyHandle(s32 index) {
+    as::Context::current()->done();
+    std::list<Party*> list = wld::fld::party::g_Manager->getPartyList();
+    if (list.empty()) {
+        return PartyHandle();
+    }
+    // The extra partners: every partner but the one following Mario.
+    Party* following = wld::fld::party::g_Manager->m_Following;
+    auto it = list.begin();
+    if (*it == following && list.end() != it) {
+        ++it;
+    }
+    for (s32 i = 0; i < index; i++) {
+        if (list.end() != it) {
+            ++it;
+            if (*it == following && list.end() != it) {
+                ++it;
+            }
+        }
+    }
+    if (list.end() == it) {
+        return PartyHandle();
+    }
+    return PartyHandle(*it);
+}
+
 static PartyHandle GetExPartyHandle() {
     as::Context::current()->done();
     return GetExPartyHandle(0);

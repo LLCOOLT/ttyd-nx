@@ -54,6 +54,7 @@ public:
 // Runs a function every frame until killed.
 class TProc2 : public Proc {
 public:
+    explicit TProc2(const std::function<void()>& function) : m_Function(function) {}
     ~TProc2() override;
     bool exec() override {
         if (m_Function) {
@@ -91,6 +92,13 @@ public:
         m_Current = parent;
         m_Lists[1].push_back(*proc);
         return proc;
+    }
+
+    // Creates a TProc2 that calls `object->*method()` every frame (the std::function holds a
+    // std::__bind of the two lvalues, as main's RTTI names it).
+    template <class T>
+    TProc2* CreateMethodChild(const char* name, u16 priority, void (T::*method)(), T* object) {
+        return CreateChild<TProc2>(name, priority, std::bind(method, object));
     }
 
     void kill(Proc* proc, bool now, bool children);  // 0x71002e6f38

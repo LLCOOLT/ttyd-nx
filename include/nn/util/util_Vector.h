@@ -306,12 +306,15 @@ inline float32x4_t QuaternionNormalize(float* pOutLengthSquared, float32x4_t q) 
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(q, rsqrt)), isSmall));
 }
 
-// `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0.
-inline float32x4_t QuaternionRotate(float32x4_t q, float32x4_t v) {
+// `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0. The SDK's VectorRotate takes
+// the vector first: callers load it before the quaternion.
+inline float32x4_t VectorRotate(float32x4_t v, float32x4_t q) {
     const float32x4_t conjugateSign = {-1.0f, -1.0f, -1.0f, 1.0f};
     float32x4_t conjugate = vmulq_f32(q, conjugateSign);
     return VectorMaskW(QuaternionMultiply(q, QuaternionMultiply(v, conjugate)));
 }
+
+inline float32x4_t QuaternionRotate(float32x4_t q, float32x4_t v) { return VectorRotate(v, q); }
 
 // The rotation that takes the unit vector `from` to the unit vector `to`. When they point in
 // opposite directions (1 + dot at most FloatUlp) the result is (1, 0, 0, 0), a half turn about x.

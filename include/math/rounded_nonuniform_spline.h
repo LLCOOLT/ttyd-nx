@@ -5,8 +5,7 @@
 // std::shared_ptr, so script copies are cheap). The class name and math::RoundedNonuniformSpline::Node
 // come from the RTTI of the shared_ptr's control block.
 //
-// The members that do the work (addNode 0x7100277330, build 0x7100277524, getPosition 0x7100277704,
-// getAcceleration 0x7100277838, getVelocity 0x7100277960) are not decompiled yet.
+// The members that do the work are in src/math/rounded_nonuniform_spline.cpp.
 
 #include <memory>
 #include <vector>
@@ -18,10 +17,14 @@ namespace math {
 
 class RoundedNonuniformSpline {
 public:
+    // The vectors are the SDK type: build() stores whole results into them (w included), where
+    // Vec3's assignment would clear w.
     struct Node {
-        Vec3 position;  // 0x00
-        Vec3 tangent;   // 0x10: set by build()
-        f32 length;     // 0x20: distance to the next node
+        explicit Node(const Vec3& pos) : position(pos), tangent(Vec3()), length(0.0f) {}
+
+        nn::util::Vector3f position;  // 0x00
+        nn::util::Vector3f tangent;   // 0x10: the unit velocity, set by build()
+        f32 length;                   // 0x20: distance to the next node
     };
 
     RoundedNonuniformSpline() : m_Nodes(new std::vector<Node>()), m_Distance(0.0f) {}
@@ -33,6 +36,9 @@ public:
     Vec3 getAcceleration(f32 time);
     Vec3 getVelocity(f32 time);
     f32 getDistance() { return m_Distance; }
+    // The length of the curve, summed over `division` chords per node span (0x7100277a90;
+    // not decompiled yet).
+    f32 getLength(s32 division);
 
 private:
     std::shared_ptr<std::vector<Node>> m_Nodes;  // 0x00

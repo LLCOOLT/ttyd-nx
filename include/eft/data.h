@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
 
 namespace fs {
@@ -28,18 +29,29 @@ struct EffectData {
     };
 
     const char* m_Name;  // 0x00: the label the effect is entered by
-    u8 pad_08[0x48 - 0x8];
+    // The vfx emitter set the effect plays, or null for a model effect.
+    const char* m_SetName;  // 0x08
+    // Frames the emitter set is calculated ahead when it starts.
+    s32 m_ForceCalcFrames;  // 0x10
+    u8 pad_14[0x18 - 0x14];
+    // The model a model effect shows.
+    const char* m_ModelName;  // 0x18
+    u8 pad_20[0x48 - 0x20];
     // Whether the effect needs resource file `index`.
-    bool needsResource(u32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
+    bool needsResource(s32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
 
-    u64 m_Resources[2];  // 0x48: the resource files it needs, one bit per index
-    u8 pad_58[0x68 - 0x58];
+    u64 m_Resources[4];  // 0x48: the resource files it needs, one bit per index
     u8 : 5;
     u8 m_BindFlags : 3;  // 0x68: how an effect entered on a model follows its bone
     DrawType m_DrawType;  // 0x69
     u8 pad_6a[0x6c - 0x6a];
-    f32 m_Scale;  // 0x6c: 1 in the default entry
-    u8 pad_70[0x98 - 0x70];
+    nn::util::Float3 m_Scale;      // 0x6c: 1 in the default entry
+    nn::util::Float3 m_Translate;  // 0x78
+    nn::util::Float3 m_Rotate;     // 0x84
+    // Frames the emitters wait before they start.
+    f32 m_Delay;  // 0x90
+    // When not 0, the particles nearer the camera than this are culled (0x710022b410).
+    f32 m_CullDepth;  // 0x94
 };
 
 // The entry used for a label the table does not have (0x7100eee9c8).

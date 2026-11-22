@@ -26,7 +26,17 @@ struct ModelAnim {
     // HUD's layers test it (the end of ui::Layer's part test, 0x71002ebec4).
     bool isEnd() const { return m_FrameCtrl == nullptr || m_IsEnded; }
 
-    u8 pad_000[0x2f0];
+    // Puts the animation at `frame`, as its play policy places it.
+    void setFrame(f32 frame) {
+        AnimFrameCtrl* ctrl = m_FrameCtrl;
+        ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
+        m_IsEnded = false;
+        m_IsLooped = false;
+    }
+
+    u8 pad_000[0x28];
+    char m_Name[0x40];  // 0x28: the animation's name (its length is not known)
+    u8 pad_068[0x2f0 - 0x68];
     AnimFrameCtrl* m_FrameCtrl;  // 0x2f0
     f32 m_Speed;  // 0x2f8
     u8 pad_2fc[0x300 - 0x2fc];
@@ -40,9 +50,28 @@ struct ModelAnim {
 struct ModelAnimSet {
     // Whether the model has an animation called `name` (0x710023a4fc).
     bool hasAnime(const char* name);
+    // Plays the animation called `name` on channel `index` (0x710023a224; the flags are not
+    // mapped).
+    ModelAnim* play(const char* name, s32 index, u64 flags);
 
     u8 pad_00[0x18];
     std::vector<ModelAnim*> m_Anims;  // 0x18
+    std::vector<f32> m_Alphas;        // 0x30: the blend alpha of each animation (chr::SetAnimeAlpha)
+};
+
+// One light animation of a model object.
+struct LightAnim {
+    bool m_IsPlaying;  // 0x00
+    u8 pad_01[0x40 - 0x01];
+    AnimFrameCtrl* m_FrameCtrl;  // 0x40
+    f32 m_Speed;       // 0x48 (chr::SetLightAnimeSpeed)
+    u8 pad_4c[0x50 - 0x4c];
+};
+
+// The light animations of a model object (DefaultObj + 0x7a8).
+struct LightAnimSet {
+    u8 pad_00[0x10];
+    LightAnim m_Anims[1];  // 0x10: one per light, 0x50 bytes each
 };
 
 }  // namespace gfx

@@ -4,9 +4,21 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/enemy/constants.h"
 
+using namespace wld::btl;
+
+static s32 yoshi_exist() {
+    s32 exist = pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined;
+    as::Context::current()->done();
+    return exist;
+}
+
+__attribute__((visibility("hidden"))) s32 togenoko_getnum(s32);
+__attribute__((visibility("hidden"))) void atmic_teresa_id_set(s32);
+__attribute__((visibility("hidden"))) void target_id_set(s32, s32);
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -25,12 +37,8 @@ __attribute__((visibility("hidden"))) void chorogun_bound_target(s32);
 __attribute__((visibility("hidden"))) void chorogun_after_attack();
 __attribute__((visibility("hidden"))) void bubble_copy_status(s32, s32);
 __attribute__((visibility("hidden"))) void get_id(s32&, s32&);
-__attribute__((visibility("hidden"))) s32 yoshi_exist();
 __attribute__((visibility("hidden"))) void honenoko_copy_status(s32, s32);
-__attribute__((visibility("hidden"))) s32 togenoko_getnum(s32);
 __attribute__((visibility("hidden"))) void teresa_entry();
-__attribute__((visibility("hidden"))) void atmic_teresa_id_set(s32);
-__attribute__((visibility("hidden"))) void target_id_set(s32, s32);
 __attribute__((visibility("hidden"))) void teresa_appear_bikkuri();
 __attribute__((visibility("hidden"))) void teresa_wait_bikkuri();
 __attribute__((visibility("hidden"))) void teresa_wait_bikkuri2();

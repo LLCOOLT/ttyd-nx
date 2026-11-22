@@ -22,6 +22,7 @@ public:
 
     // Nothing to wait for: the caller may delete the object at once (0x7100946b20).
     bool destroy() override;
+    void calc() override;                       // 0x7100946890: empty
     void draw(CommandBuffer& buffer) override;  // 0x7100946894
 
     SceneObj* m_Scene = nullptr;           // 0x5b0: whose fog meshes are drawn

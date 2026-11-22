@@ -231,21 +231,6 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     return LMSi_SearchLabelByName(&prj->common, prj->clb1, label);
 }
 
-static s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* color) {
-    if (prj->clr1 == -1) {
-        return -5;
-    }
-    const LMS_ColorTable* table = static_cast<const LMS_ColorTable*>(prj->common.blocks[prj->clr1].data);
-    if (index >= static_cast<s32>(table->count)) {
-        return -1;
-    }
-    color->r = table->colors[index].r;
-    color->g = table->colors[index].g;
-    color->b = table->colors[index].b;
-    color->a = table->colors[index].a;
-    return 0;
-}
-
 s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Color* color) {
     return LMS_GetColor(prj, LMS_GetColorIndexByLabel(prj, label), color);
 }

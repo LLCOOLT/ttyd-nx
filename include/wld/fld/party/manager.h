@@ -17,6 +17,12 @@ class Manager : public chr::Manager {
 public:
     void startCloudWind();             // 0x710055d4f0
     void addCloudWindTime(f32 time);   // 0x710055d680
+    // A copy of the partners on the field (inlined into the party natives).
+    std::list<Party*> getPartyList() const;
+    // The partners that are set up and not being removed (0x710055c26c).
+    std::list<Party*> getActivePartyList();
+    // The partner called `name`, or null (0x710055c3d0).
+    Party* find(const char* name);
 
     u8 pad_18[0x50 - 0x18];
     // The partners on the field.

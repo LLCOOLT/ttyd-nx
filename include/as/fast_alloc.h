@@ -32,13 +32,7 @@ public:
             }
         }
 
-        // The manager is read before the null test.
-        static void freeBlock(void* block) {
-            mem::Manager* manager = mem::g_Manager;
-            if (block != nullptr) {
-                manager->GetAllocator(0)->Free(block);
-            }
-        }
+        static void freeBlock(void* block) { mem::g_Manager->Free(block); }
 
         T* m_Buffer;
         // The slot indices: the first m_Used are handed out (-1 marks a taken entry), the rest

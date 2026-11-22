@@ -1,0 +1,54 @@
+#pragma once
+
+// save::data::Pouch (RTTI name, from the std::bind of its members): the save files of the pouch
+// (pouch::PouchData), one per slot ("<base>_<slot>.bin" on the save mount). Its file work runs
+// on the save thread (save::Storage::post). Member and field names are invented
+// (NAME_PROVENANCE.md).
+
+#include <string>
+
+#include "types.h"
+
+namespace save {
+namespace data {
+
+class Pouch {
+public:
+    // The size of a slot's file buffer.
+    static const size_t BUFFER_SIZE = 0x100000;
+    // The slot kept in memory only (m_TempBuffer), and the one that means "the current slot".
+    static const s32 SLOT_TEMP = 4;
+    static const s32 SLOT_CURRENT = 5;
+
+    // Takes the slot from the base path's "_<digit>" suffix (0x71009f87ec).
+    void initSlot();
+    // Reads slot m_Slot's file into m_Buffer (0x71009f8938).
+    void readTask();
+    // Deletes slot `slot`'s file and its backups `path` names (null: the base path), on the
+    // save thread (0x71009f960c); removeTask does it (0x71009f96d4).
+    const char* remove(s32 slot, const char* path);
+    void removeTask();
+    // Copies slot `fromSlot`'s file to slot `slot` (SLOT_CURRENT: m_Slot, which `slot` becomes
+    // otherwise) on the save thread (0x71009f9fb8); copyTask does it (0x71009f9ab8, not
+    // decompiled yet).
+    const char* copy(s32 slot, s32 fromSlot);
+    void copyTask();
+    // Checks on the save thread that slot `slot` (SLOT_CURRENT: m_Slot) has a file
+    // (0x71009fa264); checkTask does it (0x71009fa330) and sets m_IsMissing when it has not.
+    const char* check(s32 slot, const char* path);
+    void checkTask();
+
+    u8* m_Buffer;       // 0x00
+    u8* m_TempBuffer;   // 0x08: SLOT_TEMP's data
+    bool m_IsLoaded;    // 0x10: m_Buffer holds a slot's file
+    bool m_HasTemp;     // 0x11: m_TempBuffer holds data
+    bool m_IsMissing;   // 0x12: the last read found no file or a damaged one
+    u8 pad_13;
+    s32 m_Slot;         // 0x14
+    s32 m_RemoveSlot;   // 0x18
+    s32 m_WriteSlot;    // 0x1c
+    s32 m_CheckSlot;    // 0x20
+};
+
+}  // namespace data
+}  // namespace save

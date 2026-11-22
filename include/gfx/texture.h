@@ -49,6 +49,17 @@ public:
     // block for ~0) and registers their descriptor slots; returns the offset (0x710024f058).
     u64 create(u64 offset);
 
+    // Recreates the texture and its views at a new size (the shared colour buffers' resize
+    // functions; the name is invented).
+    void resize(s32 width, s32 height) {
+        m_Info->SetWidth(width);
+        m_Info->SetHeight(height);
+        finalizeTargets();
+        finalize(false);
+        m_GpuOffset = create(m_GpuOffset);
+        initializeTargets();
+    }
+
     // The descriptor slot of the texture's first view, invalid when it has none.
     nn::gfx::DescriptorSlot getSlot() const {
         if (m_ViewSlots.empty() || m_ViewCount < 1) {

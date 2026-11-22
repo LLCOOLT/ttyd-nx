@@ -92,6 +92,16 @@ public:
     HandlePtr* m_Object;
 };
 
+// `object`, or null when it is null or no longer owns its table slot.
+template <class T>
+T* GetRegistered(T* object) {
+    if (object == nullptr || object->m_Index == HANDLE_INDEX_NONE ||
+        g_HandleSlots[object->m_Type][object->m_Index].object != object) {
+        return nullptr;
+    }
+    return object;
+}
+
 // A handle to an object of type T.
 template <class T>
 class Handle : public HandleBase {

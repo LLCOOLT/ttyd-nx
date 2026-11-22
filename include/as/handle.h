@@ -39,9 +39,9 @@ public:
 
     // A handle to `ptr`; it stays empty if `ptr` is not registered (0x7100208408).
     explicit Handle(T* ptr) {
+        m_Index = HandlePtr::INVALID_INDEX;
         m_Serial = 0;
         m_Ptr = nullptr;
-        m_Index = HandlePtr::INVALID_INDEX;
         if (ptr != nullptr) {
             u32 index = ptr->m_HandleIndex;
             if (index != HandlePtr::INVALID_INDEX && g_HandleTable[index].ptr == ptr) {

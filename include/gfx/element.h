@@ -9,12 +9,19 @@
 #include <typeinfo>
 #include <vector>
 
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
 
 namespace gfx {
 
 class CommandBuffer;
-enum ModelShaderType : s32;
+enum ModelShaderType : u64;
+
+// A step of a render pass (RTTI names the type in element::Manager's draw hook). Only the value
+// the hooks compare is named; its name is provisional.
+enum SubRenderPass : s32 {
+    SUB_RENDER_PASS_DEPTH = 1,
+};
 
 namespace element {
 
@@ -150,15 +157,21 @@ public:
     Element* m_Elements;  // 0x20: what the models collected
     u8 pad_28[0x48 - 0x28];
     s32 m_ElementCount;   // 0x48
-    u8 pad_4c[0x87c - 0x4c];
+    // The camera's view times its projection, for view mode 0 (set by SceneObj::_update).
+    nn::util::FloatRowMajor4x4 m_ViewProjMtx;  // 0x4c
+    u8 pad_8c[0x87c - 0x8c];
     // How the elements are viewed: 0 with the camera's matrices, 1 from the camera's eye, 2 for an
     // orthographic scene (set by the scenes' calc; provisional name).
     s32 m_ViewMode;  // 0x87c
-    u8 pad_880[0x890 - 0x880];
+    // The camera's eye, for view mode 1 (set by SceneObj::_update).
+    nn::util::Vector3fType m_Eye;  // 0x880
     // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
     // into the lists picked from the manager (provisional name).
     s32 m_DrawStep;  // 0x890
-    u8 pad_894[0xd20 - 0x894];
+    u8 pad_894[0xcf0 - 0x894];
+    // Called for each element drawn (wld::GfxObj sets one on the field's 2D scene; provisional
+    // name).
+    std::function<void(CommandBuffer&, const Element*, SubRenderPass)> m_DrawHook;  // 0xcf0
 };
 
 // The elements a scene picked from a manager, in draw order.
@@ -178,8 +191,8 @@ public:
 void SortByDepth(const Element** first, const Element** last);
 
 s32 Manager::pickup(List* list, const Filter& filter) const {
-    list->m_Manager = this;
     list->m_Elements.clear();
+    list->m_Manager = this;
     list->m_DrawStep = m_DrawStep;
     list->m_IsDrawn = false;
     for (s32 i = 0; i < m_ElementCount; i++) {

@@ -7,6 +7,7 @@
 
 #include <arm_neon.h>
 
+#include <cstring>
 #include <functional>
 #include <list>
 #include <map>
@@ -14,10 +15,13 @@
 #include <string>
 #include <vector>
 
+#include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
 #include "nn/util/util_Vector.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
+#include "ui/sound_signal_target.h"
 #include "ui/ui.h"
 
 namespace fs {
@@ -36,17 +40,28 @@ class DefaultObj;
 
 namespace ui {
 
-// The model a built layer shows (RTTI ui::BindModel; its destructor is 0x71002f09f8).
+// A model of a built layer (RTTI ui::BindModel; its destructor is 0x71002f09f8). It plays the
+// sounds of its animations through a sound signal that follows it.
 class BindModel {
 public:
+    // Releases the sound signal and its target.
     virtual ~BindModel();
+
+    // The locator on the bone called `name` of the model, or null; createLocator makes one.
+    gfx::lct::Locator* findLocator(const char* name) { return m_Obj->m_Locators->findLocator(name); }
+    gfx::lct::Locator* createLocator(const char* name) { return m_Obj->m_Locators->createLocator(name); }
 
     gfx::models::DefaultObj* m_Obj;  // 0x8
     float32x4_t m_Translate;         // 0x10
     float32x4_t m_Rotate;            // 0x20
     float32x4_t m_Scale;             // 0x30
     bool m_Visible;                  // 0x40
+    u8 pad_41[0x44 - 0x41];
+    u32 m_Unused44;                     // 0x44: zeroed by the layer, never read
+    SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
+    snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
 };
+static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
 
 class Layer {
 public:
@@ -80,6 +95,20 @@ public:
     // Sets the text of node `node` from message `msgLabel` and up to five values (0x71002ee15c).
     void setText(const char* node, const char* msgLabel, s32 value0, s32 value1, s32 value2, s32 value3,
                  s32 value4);
+    // Sets the text of node `node` from message `msgLabel` (0x71002ed60c).
+    void setText(const char* node, const char* msgLabel);
+    // Stops and deletes the animation on channel `index`, of the layout (0x71002ec9dc) or of the
+    // part on locator `lct` (0x71002ecaa8).
+    void removeAnime(s32 index);
+    void removeAnime(const char* lct, s32 index);
+    // The model on the locator called `lct`; it must exist.
+    BindModel* getPartModel(const char* lct) {
+        std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_PartModels.begin();
+        while (std::strcmp(lct, it->first->m_Name) != 0) {
+            ++it;
+        }
+        return it->second;
+    }
     // Turns the node `node` (null: the whole layout) towards the camera (0x71002f044c).
     void setBillboard(const char* node);
     // Clips the layout between the two locators (0x71002ed488).
@@ -102,13 +131,42 @@ public:
         load();
     }
 
-    void setOnLoaded(const std::function<void()>& onLoaded) { m_OnLoaded = onLoaded; }
+    // Calls `onLoaded` once the layout is built (0x71002e9964).
+    void setOnLoaded(const std::function<void()>& onLoaded);
 
-    // Marks every part and both scissor objects for a redraw. A part's flags are its model's
+    // The locator node of the scene called `name` on the layout's model (0x71002eac04), or on the
+    // model on locator `part` (0x71002eac9c; null: the layout's own model).
+    UI* findUI(const char* name);
+    UI* findUI(const char* part, const char* name);
+    // The model on locator `part` (0x71002ec2fc).
+    BindModel* findPartModel(const char* part);
+    // Whether the animation on channel `channel` of the model on locator `part` has ended, true
+    // when there is none (0x71002ebec4).
+    bool isPartAnimEnd(const char* part, s32 channel);
+    // Shows every part and both scissor objects again (0x71002ec7c4); refresh() hides them.
+    void show();
+    // The place of locator `lct` of the model on locator `part`, or of locator `part` of the
+    // layout when `lct` is null; zero when there is none (0x71002ec818).
+    const nn::util::Vector3f& getLocatorPos(const char* part, const char* lct);
+    // Queues animation `name` on channel `channel` of the layout (0x71002eced8).
+    void queueAnim(const char* name, s32 channel);
+    // The name of the animation on channel `channel` of the model on locator `part`, "" when
+    // there is none (0x71002ecf90).
+    const char* getPartAnimName(const char* part, s32 channel);
+    // Puts the animation on channel `channel` at `frame` (0x71002ed080) or at its end
+    // (0x71002ed1cc), on the layout or on the model on locator `part` (0x71002ed0dc,
+    // 0x71002ed22c); sets the speed of a part's animation (0x71002ed3b8).
+    void setAnimFrame(s32 channel, f32 frame);
+    void setPartAnimFrame(const char* part, s32 channel, f32 frame);
+    void setAnimEnd(s32 channel);
+    void setPartAnimEnd(const char* part, s32 channel);
+    void setPartAnimSpeed(const char* part, s32 channel, f32 speed);
+
+    // Hides every part and both scissor objects. A part's flags are its model's
     // gfx::RenderObj::m_HideFlags (DefaultObj + 0x68, its RenderObj base being at 0x10).
     void refresh() {
-        for (BindModel* part : m_Parts) {
-            part->m_Obj->m_HideFlags |= OBJECT_PART_DIRTY;
+        for (const std::unique_ptr<BindModel>& part : m_Parts) {
+            part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
         }
         if (m_ScissorTop != nullptr) {
             m_ScissorTop->m_Flags |= OBJECT_DIRTY;
@@ -134,6 +192,9 @@ public:
         s32 m_Channel;       // 0x30
     };
 
+    // The locator node called `name` on `model`.
+    UI* findUI(BindModel* model, const char* name);
+
     std::list<std::unique_ptr<Attachment> > m_Attachments;  // 0x00
     SceneNode* m_Root = nullptr;       // 0x18
     gfx::SceneObj* m_Scene = nullptr;  // 0x20
@@ -145,8 +206,8 @@ public:
     s32 m_State = 0;                   // 0x48
     u8 pad_4c[0x50 - 0x4c];
     std::vector<fs::File*> m_Files;    // 0x50: the layout's model files, while loading
-    // The models of the layout's parts, the layout's own model first.
-    std::vector<BindModel*> m_Parts;   // 0x68
+    // The models of the layout's parts, the layout's own model first; owned.
+    std::vector<std::unique_ptr<BindModel> > m_Parts;  // 0x68
     std::map<gfx::lct::Locator*, BindModel*> m_PartModels;  // 0x80: the models on its locators
     std::vector<AnimRequest> m_AnimQueue;                   // 0x98
     nn::util::MatrixRowMajor4x3f m_Matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;  // 0xb0

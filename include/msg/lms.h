@@ -122,12 +122,26 @@ struct LMS_ColorTable {
     LMS_Color colors[];
 };
 
+// Style entry of SYL3.
+struct LMS_Style {
+    u32 regionWidth;
+    u32 lineNum;
+    s32 fontIndex;
+    s32 baseColorIndex;
+};
+
+struct LMS_StyleTable {
+    u32 count;
+    LMS_Style styles[];
+};
+
 typedef void* (*LMS_MallocFunc)(size_t size);
 typedef void (*LMS_FreeFunc)(void* ptr);
 
 // The allocation hooks (0x7102505c58, 0x7102505c60), set by msg::Manager's constructor through
-// the inlined LMS_SetMemFuncs. Defined with that constructor's unit; until then
-// data/lto_symbols.txt lists them as `direct`.
+// the inlined LMS_SetMemFuncs. Defined in src/msg/message_file.cpp, that constructor's unit; until
+// the constructor is written, data/lto_symbols.txt lists them as `extern` so that LTO does not
+// fold the never-stored pointers to null.
 extern LMS_MallocFunc LMSi_MallocFunc;
 extern LMS_FreeFunc LMSi_FreeFunc;
 
@@ -150,6 +164,34 @@ LMS_ProjectBinary* LMS_InitProject(const void* file);
 s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Color* color);
 // Item `index` of the list attribute with this label (0x7100288550), or null.
 const char* LMS_GetAttrListItemNameByLabel(const LMS_ProjectBinary* prj, const char* label, s32 index);
+
+// Colour `index` (inlined by msg::Manager): 0, -1 out of range, -5 no colours.
+inline s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* color) {
+    if (prj->clr1 == -1) {
+        return -5;
+    }
+    const LMS_ColorTable* table = static_cast<const LMS_ColorTable*>(prj->common.blocks[prj->clr1].data);
+    if (index >= static_cast<s32>(table->count)) {
+        return -1;
+    }
+    color->r = table->colors[index].r;
+    color->g = table->colors[index].g;
+    color->b = table->colors[index].b;
+    color->a = table->colors[index].a;
+    return 0;
+}
+
+// The base colour index of style `index` (inlined by msg::Manager), negative if there is none.
+inline s32 LMS_GetStyleBaseColorIndex(const LMS_ProjectBinary* prj, u32 index) {
+    if (prj->syl3 == -1) {
+        return -5;
+    }
+    const LMS_StyleTable* table = static_cast<const LMS_StyleTable*>(prj->common.blocks[prj->syl3].data);
+    if (index >= table->count) {
+        return -1;
+    }
+    return table->styles[index].baseColorIndex;
+}
 
 inline void LMS_SetMemFuncs(LMS_MallocFunc mallocFunc, LMS_FreeFunc freeFunc) {
     LMSi_MallocFunc = mallocFunc;

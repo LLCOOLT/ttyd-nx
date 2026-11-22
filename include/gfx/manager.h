@@ -4,7 +4,9 @@
 // the class; its layout is only mapped where decompiled code reads it).
 
 #include <cstring>
+#include <functional>
 #include <list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -14,16 +16,23 @@
 
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Device.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Sampler.h"
+#include "nn/util/util_StringUtil.h"
 #include "types.h"
 
 namespace gfx {
 
 class ColorBuffer;
+class DepthBuffer;
+namespace models {
+class BatchObj;
+}
 class CommandBuffer;
 class DelayDelete;
 class RenderObj;
 struct GpuMemory;
+struct TextureInitArg;
 
 // The textures the game's resource archives provide (the manager keeps one at 0x5a78). Not
 // mapped yet; the name is invented.
@@ -50,6 +59,10 @@ public:
 // the gfx natives set are mapped; the name is invented.
 class GobjManager {
 public:
+    // Removes `obj` from the batched models (0x7100926b34; DefaultObj::destroy hands back each
+    // model it was given; provisional name).
+    void removeBatchObj(models::BatchObj* obj);
+
     u8 pad_0[0x3c0];
     bool m_IsAnimePaused;  // 0x3c0
     u8 pad_3c1[0x3fc - 0x3c1];
@@ -61,11 +74,19 @@ public:
     // A render object the renderer draws, by name ("SSAO", "EventFilter", ...), in the order of
     // their priorities.
     struct Entry {
+        // The entry of `obj` called `name` (cut to 31 characters), which `deleter` destroys.
+        template <class Deleter>
+        Entry(const char* name, s32 priority, RenderObj* obj, Deleter&& deleter)
+            // FAKE: the name is copied in the initialiser of m_Priority, before m_Obj is made
+            // (main copies it before the unique pointer's stores), and m_Obj is moved from a
+            // unique pointer of the lambda, whose converting constructor builds the
+            // std::function in place (main stores its vtable before its target pointer).
+            : m_Priority((nn::util::Strlcpy(m_Name, name, sizeof(m_Name)), priority)),
+              m_Obj(std::unique_ptr<RenderObj, Deleter>(obj, static_cast<Deleter&&>(deleter))) {}
+
         char m_Name[0x20];  // 0x00
         s32 m_Priority;     // 0x20
-        u8 pad_24[0x30 - 0x24];
-        RenderObj* m_Obj;   // 0x30
-        u8 pad_38[0x70 - 0x38];
+        std::unique_ptr<RenderObj, std::function<void(RenderObj*)>> m_Obj;  // 0x30
     };
 
     void setUsesNormalOffset(bool uses) { m_UsesNormalOffset = uses; }
@@ -85,24 +106,17 @@ public:
         if (it == end) {
             return nullptr;
         }
-        return dynamic_cast<T*>(it->m_Obj);
+        return dynamic_cast<T*>(it->m_Obj.get());
     }
 
-    // The render object called `name`, or null.
-    RenderObj* findObj(const char* name) {
-        std::vector<Entry>::iterator it = m_Entries.begin();
-        std::vector<Entry>::iterator end = m_Entries.end();
-        for (; it != end; ++it) {
-            if (strcmp(it->m_Name, name) == 0) {
-                break;
-            }
-        }
-        if (it == end) {
-            return nullptr;
-        }
-        return it->m_Obj;
-    }
+    // The render object called `name`, or null (0x710034a1e4).
+    RenderObj* findObj(const char* name);
 
+    // Adds `obj` to the objects the renderer draws, as `name`, at draw priority `priority`
+    // (0x71003496b0, named by its deleter's lambda). The renderer destroys the object when the
+    // entry goes.
+    void _addImpl(RenderObj* obj, const char* name, s32 priority);
+    void add(RenderObj* obj, const char* name, s32 priority) { _addImpl(obj, name, priority); }
     // Moves the render object called `name` to `priority` (0x710034a248).
     void setDrawPriority(const char* name, s32 priority);
     // Loads the render parameters `id` (the "fld_default" kind of name) and applies them
@@ -131,7 +145,9 @@ public:
 
     u8 pad_0[0x8];
     std::vector<Entry> m_Entries;  // 0x08
-    u8 pad_20[0x40 - 0x20];
+    // The player's position, which the player silhouette is centred above (provisional name).
+    math::Vec3 m_PlayerPosition;   // 0x20
+    u8 pad_30[0x40 - 0x30];
     s32 m_LightCastShadowMode;     // 0x40: SetFixedModeForLightCastShadow
     u8 pad_44[0x60 - 0x44];
     DirectionalLight m_GlobalLight;  // 0x60
@@ -152,7 +168,10 @@ public:
     u8 pad_3c0[0x530 - 0x3c0];
     // The views of the scenes, by pass (SceneObj::m_Pass; the count is not traced).
     cam::RenderView m_Views[35];  // 0x530
-    u8 pad_2600[0x2690 - 0x2600];
+    u8 pad_2600[0x2684 - 0x2600];
+    // The visible share of the silhouette's source model (DefaultObj::updateQueryResults).
+    f32 m_SilhouetteVisibility;    // 0x2684
+    u8 pad_2688[0x2690 - 0x2688];
     s32 m_StartDrawPriority;       // 0x2690: where the filters start (SetStartDrawPriotiryTo*)
     u8 pad_2694[0x2699 - 0x2694];
     // SceneObjAfterReflection draws only while this is set.
@@ -184,6 +203,11 @@ public:
         s64 m_Serial;           // 0x18: the manager's count when the work was queued
     };
 
+    // The delayed deletion's target: the object's DelayDelete part, or the object itself for a type
+    // without one (gfx::MemoryPoolSet, whose DelayT stores the object's own address).
+    static DelayDelete* toDelayTarget(DelayDelete* obj) { return obj; }
+    static DelayDelete* toDelayTarget(void* obj) { return static_cast<DelayDelete*>(obj); }
+
     // Deletes `obj` once the GPU can no longer be using it. Only inlined copies exist; each
     // instance has its own DelayT (RTTI `gfx::Manager::delayDelete<gfx::Camera>(gfx::Camera*)::DelayT`).
     template <class T>
@@ -200,7 +224,7 @@ public:
         if (queue.m_Serial < 0) {
             queue.m_Serial = 0;
         }
-        DelayDelete* target = obj;
+        DelayDelete* target = toDelayTarget(obj);
         Delay* delay = new DelayT(obj);
         delay->m_Target = target;
         delay->m_Serial = serial;
@@ -214,8 +238,17 @@ public:
     // already there (0x710030c0e8).
     nn::gfx::DescriptorSlot registerSampler(const nn::gfx::Sampler* sampler);
 
+    // Creates the shared colour buffer `name`. `resize` is called when the screen size changes,
+    // `setup` adjusts the texture before it is created and `copy` copies it (wld::GfxObj's
+    // capture buffers) (0x710030bc00).
+    ColorBuffer* createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
+                                   std::function<void(ColorBuffer*, s32, s32)> resize,
+                                   std::function<void(TextureInitArg&)> setup,
+                                   std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)> copy);
     // The shared colour buffer called `name` ("pre_hud", "full_r11g11b10", ...) (0x710030f408).
     ColorBuffer* findColorBuffer(const char* name);
+    // The shared depth buffer called `name` ("full_d24s8", ...), or null (0x710030f6b0).
+    DepthBuffer* findDepthBuffer(const char* name);
 
     nn::gfx::Device m_Device;  // 0x0000
     // The GPU memory the render objects' constant buffers are carved from.

@@ -8,19 +8,26 @@
 #include "gfx/anim/anim_set.h"
 #include <functional>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
 #include "gfx/light_base.h"
 #include "gfx/model_obj.h"
+#include "gfx/shape.h"
+#include "gfx/uniform_buffer.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "types.h"
 
 namespace gfx {
+class Shape;
 namespace lct {
+class Locator;
 class Manager;
 }
 namespace models {
+
+class BatchObj;
 
 // Render categories of a model's nodes (DefaultObj::setNodeCategory), named after the chr
 // natives that set them.
@@ -33,10 +40,36 @@ enum NodeCategory : u32 {
 
 // The draw settings of one of the model's materials (DefaultObj::m_Materials).
 struct ModelMaterial {
-    u8 pad_0[0x29c];
-    s32 m_DrawType;     // 0x29c: -1 for the default (chr::SetDrawType, SetDefaultDrawType)
+    // m_DrawType values (DRAW_TYPE_DEFAULT: use m_DefaultDrawType).
+    enum DrawType : s32 {
+        DRAW_TYPE_DEFAULT = -1,
+        DRAW_TYPE_OPAQUE = 0,
+        DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT = 2,  // DefaultObj::setDepthWriteTranslucentOpacity
+    };
+
+    // Whether `drawType`, a m_DefaultDrawType, draws the material as translucent (1-3, 13, 14).
+    static bool IsTranslucentDrawType(u32 drawType) {
+        switch (drawType) {
+        case 1:
+        case 2:
+        case 3:
+        case 13:
+        case 14:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    u8 pad_0[0x290];
+    u32 m_DefaultDrawType;  // 0x290: the material's own draw type
+    u8 pad_294[0x29c - 0x294];
+    s32 m_DrawType;     // 0x29c: DRAW_TYPE_DEFAULT for the default (chr::SetDrawType, SetDefaultDrawType)
     u8 pad_2a0[0x2c4 - 0x2a0];
     s32 m_DisplayType;  // 0x2c4: compared with DefaultObj::DISPLAY_TYPE_LAYER
+    // The slot of the material's settings in the renderer's table (0x7100381e9c returns it);
+    // calcModelWorld hands it to the shapes' constants.
+    s32 m_SettingSlot;  // 0x2c8
 };
 
 // One of the model's stencil shadows (0x1c bytes; chr::SetStencilShadow*).
@@ -65,17 +98,28 @@ struct ModelLight {
 
 // The constants of one shape's draw (ShapeDraw::m_Params; only what the components set is mapped).
 struct ShapeParams {
-    u8 pad_0[0x10];
+    // The clip of the shape: the plane (PlaneClipComponent) or the fill colour and its use
+    // (OceanClipComponent).
+    f32 m_ClipParams[4];  // 0x00
     // Three values for the components' effects: the grey-scale rate (UiGrayScaleComponent) or
     // the fog range (MeshFogComponent).
     f32 m_EffectParams[3];  // 0x10
+    s32 m_MaterialSlot;     // 0x1c: the material's ModelMaterial::m_SettingSlot
 };
 
 // The draw data of one of the model's shapes (DefaultObj::m_ShapeDraws; the size is not known).
 struct ShapeDraw {
-    u8 pad_0[0x148];
+    // Sets up the shape's sample-count buffers in `memory` (0x7100274a3c).
+    void initializeQuery(GpuMemory* memory);
+
+    // The sample counts the GPU writes for the shape drawn as the silhouette's visibility source:
+    // samples that pass the depth test and samples that fail it (updateQueryResults).
+    UniformBuffer m_VisibleSamples;  // 0x000
+    UniformBuffer m_HiddenSamples;   // 0x0a0
+    bool m_CountsSamples;            // 0x140
+    u8 pad_141[0x148 - 0x141];
     ShapeParams* m_Params;  // 0x148: the copy the constant buffers are written from
-    u8 pad_150[0x1f0 - 0x150];
+    UniformBuffer m_ParamBuffer;  // 0x150: the shape's constants
     // Frames left in which m_Params is written to the constant buffers (2 after a change).
     s32 m_ParamsWriteCount;  // 0x1f0
 };
@@ -122,8 +166,9 @@ public:
     void setFakeHighlightAnisoSpin(const char* name, f32 rate);  // 0x710026eab0
     void setTranslucentOpacity(f32 opacity);                    // 0x710026eba0
     void setDepthWriteTranslucentOpacity(f32 opacity);          // 0x710026ee40
-    // Puts the node called `name` in render category `category` (0 for none; 0x7100252510).
-    void setNodeCategory(const std::string& name, u32 category);
+    // Gives shape `shapeIndex` image-based lighting textures of its own, each left as it is when
+    // null (0x710026bb28).
+    void setChangeIbl(s32 shapeIndex, const char* specular, const char* diffuse, const char* metalSpecular);
     // Sets the effect parameters of shape `shapeIndex` and has them written to its constant
     // buffers (inlined into the components' calc).
     void setShapeEffectParams(s32 shapeIndex, f32 x, f32 y, f32 z) {
@@ -133,6 +178,23 @@ public:
         draw->m_Params->m_EffectParams[2] = z;
         draw->m_ParamsWriteCount = 2;
     }
+    // Sets the clip parameters of shape `shapeIndex` and has them written to its constant buffers.
+    void setShapeClipParams(s32 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
+        ShapeDraw* draw = m_ShapeDraws[shapeIndex].get();
+        draw->m_Params->m_ClipParams[0] = x;
+        draw->m_Params->m_ClipParams[1] = y;
+        draw->m_Params->m_ClipParams[2] = z;
+        draw->m_Params->m_ClipParams[3] = w;
+        draw->m_ParamsWriteCount = 2;
+    }
+    // Runs the animations now, unless they already ran this frame (calc then skips them once;
+    // inlined into wld::base::SoundSignalTarget's bone queries).
+    void calcAnimOnce() {
+        if (!m_SkipsAnim) {
+            calcAnim();
+            m_SkipsAnim = true;
+        }
+    }
     // Calls `func` with the name and settings of each light (0x710026cfe4).
     void forEachLight(const std::function<void(const std::string&, LightInfo&)>& func);
 
@@ -141,10 +203,19 @@ public:
         DISPLAY_TYPE_DEFAULT = 0,
         DISPLAY_TYPE_LAYER = 2,  // chr::ChangeLayer
         DISPLAY_TYPE_PHOTO = 3,  // chr::ChangeDisplayTypeToPhoto
+        DISPLAY_TYPE_OCEAN_CLIP = 4,  // chr::ChangeDisplayTypeToOceanClip
+        DISPLAY_TYPE_PLANE_CLIP = 5,  // chr::SetPlaneClipLessThan
+    };
+    // m_BoundingType values.
+    enum BoundingType : s32 {
+        BOUNDING_TYPE_DEFAULT = 1,
+        BOUNDING_TYPE_DYNAMIC = 2,
     };
     // The m_MenuDrawMode and m_DisplayType the pause menu gives its models.
     static const s32 MENU_DRAW_MODE = 3;
     static const s32 DISPLAY_TYPE_MENU_STONE = 13;
+    // m_ReflectionFlags bits.
+    static const u32 REFLECTION_FLAG_FACE_TARGET = 0x10;  // chr::SetReflectionFaceTarget
     // m_RenderPass values.
     enum RenderPass : s32 {
         RENDER_PASS_LAYER = 2,
@@ -155,40 +226,65 @@ public:
         RENDER_PASS_AFTER_PP_LATE = 0x200,
     };
 
+    // The animation part of calc (0x7100264868); ui::Layer runs it when it adds a locator.
+    void calcAnim();
+    // The locator on bone `boneIndex`, made if there is none yet; its holders count goes up
+    // (0x710026c1c8).
+    lct::Locator* addLocator(s32 boneIndex);
+
 private:
+    // Draws shape `shapeIndex` as an element collected for `type` with model shader
+    // `shaderType`: its setup, material, textures and components, then drawShape
+    // (0x71002665c8; the function collect's draw lambdas call).
+    void drawElement(CommandBuffer& buffer, ModelShaderType shaderType, CollectType type, s32 shapeIndex);
+
     // The material called `name`, or null (inlined into the setters).
     nn::g3d::MaterialObj* findMaterial(const char* name);
 
-    // The parts of calc (0x7100264868, 0x7100264c6c) and of calcWorld (0x7100265544,
-    // 0x71002656b0).
-    void calcAnim();
+    // The parts of calc (0x7100264c6c) and of calcWorld (0x7100265544, 0x71002656b0).
     void calcAttachments();
     void calcModelWorld();
     void updateQueryResults();
 
 public:
     bool m_MaskFromGfxFilter;  // 0x5d0 (chr::MaskFromGfxFilter)
-    u8 pad_5d1[0x5f8 - 0x5d1];
+    u8 pad_5d1[0x5d8 - 0x5d1];
+    Renderer* m_Renderer;  // 0x5d8: the manager's
+    u8 pad_5e0[0x5f8 - 0x5e0];
     void* m_ResFile;  // 0x5f8: the model's resource file
     nn::g3d::ModelObj m_G3dModel;  // 0x600
-    u8 pad_g3d[0x6f1 - 0x600 - sizeof(nn::g3d::ModelObj)];
+    u8 pad_g3d[0x698 - 0x600 - sizeof(nn::g3d::ModelObj)];
+    GpuMemory* m_BufferMemory;  // 0x698: the memory of the components' uniform buffers
+    u8 pad_6a0[0x6c0 - 0x6a0];
+    bool m_LocatorChanged;  // 0x6c0: a locator was moved or shown (the chr locator natives)
+    u8 pad_6c1[0x6c4 - 0x6c1];
+    s32 m_BoundingType;  // 0x6c4 (BOUNDING_TYPE_*; gmap::SetBoundingTypeDefault, SetBoundingTypeDynamic)
+    u8 pad_6c8[0x6f1 - 0x6c8];
     bool m_SilhouetteVisibilitySource;  // 0x6f1 (chr::SetSilhouetteVisibilitySource)
-    u8 pad_6f2[0x730 - 0x6f2];
+    u8 pad_6f2[0x700 - 0x6f2];
+    // The character's hit size, while it is the silhouette's visibility source.
+    nn::util::Vector3f m_SilhouetteSize;  // 0x700
+    u8 pad_710[0x730 - 0x710];
     s32 m_UpdateOptimizeMode;   // 0x730 (chr::UpdateOptimizeMode_*)
     bool m_SkipFrustumCulling;  // 0x734
     u8 pad_735[0x7a0 - 0x735];
     ModelAnimSet* m_AnimSet;  // 0x7a0: owned (deleted by the destructor)
-    void* m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
+    LightAnimSet* m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
     lct::Manager* m_Locators;  // 0x7b0
     u8 pad_7b8[0x7d0 - 0x7b8];
     ModelMaterial** m_Materials;  // 0x7d0: one per g3d material
-    u8 pad_7d8[0x800 - 0x7d8];
+    u8 pad_7d8[0x7e8 - 0x7d8];
+    std::vector<Shape*> m_Shapes;  // 0x7e8: one per shape of the resource model
     std::vector<std::unique_ptr<ShapeDraw>> m_ShapeDraws;  // 0x800: one per g3d shape
-    u8 pad_818[0x844 - 0x818];
+    u8 pad_818[0x840 - 0x818];
+    s32 m_CalcBufferIndex;  // 0x840: the g3d buffer calcModelWorld writes (0 and 1 in turn)
     bool m_SkipsAnim;  // 0x844: calc skips the animations once (cleared by calc)
     u8 pad_845[0x848 - 0x845];
     u32 m_DrawFlags;  // 0x848
-    u8 pad_84c[0x890 - 0x84c];
+    u8 pad_84c[0x878 - 0x84c];
+    // The batched models ("GrassGroup") the graphics-object manager made for the model's shapes;
+    // destroy hands them back.
+    std::vector<BatchObj*> m_BatchObjs;  // 0x878
     s32 m_DisplayType;            // 0x890
     s32 m_RenderPass;             // 0x894
     bool m_CastShadow;            // 0x898
@@ -209,11 +305,36 @@ public:
     bool m_IsWorldCalculated;    // 0x920: set by calcWorld, cleared by calc
     u8 pad_921[0x924 - 0x921];
     s32 m_TranslucencyRenderOrder;  // 0x924 (btl::unit::SetTranslucencyRenderOrder)
-    u8 pad_928[0x930 - 0x928];
+    u8 pad_928[0x92c - 0x928];
+    u32 m_ReflectionFlags;  // 0x92c: REFLECTION_FLAG_*
     // Set to MENU_DRAW_MODE by the pause menu for its character and crystal-star models.
     s32 m_MenuDrawMode;  // 0x930
     u8 pad_934[0x938 - 0x934];
 };
 
 }  // namespace models
+
+// The component of type T (T::KIND), created and attached to the model when it has none yet
+// (inlined in main with T's constructor and attach; DepthWriteTranslucentComponent's is
+// specialised in default_obj.cpp).
+// FAKE: always_inline, and the component built in storage from a plain call of the global
+// operator new, which is not known to return memory no other pointer reaches (docs/FAKES.md).
+template <class T>
+__attribute__((always_inline)) inline T* ModelObj::getComponent() {
+    auto it = m_Components.find(T::KIND);
+    if (it != m_Components.end() && it->second != nullptr) {
+        return static_cast<T*>(it->second);
+    }
+    T* component = new (::operator new(sizeof(T))) T;
+    m_Components.emplace(T::KIND, component);
+    component->attach(static_cast<models::DefaultObj*>(this));
+    return component;
+}
+
+inline void OverWriteColorComponent::attach(models::DefaultObj* model) {
+    m_Model = model;
+    m_UniformBuffer.initialize(model->m_BufferMemory, CONSTANTS_SIZE);
+    m_UniformBuffer.zero();
+}
+
 }  // namespace gfx

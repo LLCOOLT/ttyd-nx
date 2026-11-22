@@ -5,18 +5,97 @@
 // is its only concrete form. eft::ModelEmitter shows a model instead. Class names come from the
 // RTTI; method and member names are invented (NAME_PROVENANCE.md).
 
+#include <string>
+#include <vector>
+
+#include "eft/data.h"
+#include "mem/manager.h"
+#include "gfx/light_base.h"
 #include "gfx/models/effect_model_obj.h"
+#include "gfx/scene_obj.h"
 #include "eft/srt.h"
 #include "nn/util/util_IntrusiveList.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/vfx/vfx_Emitter.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
 #include "types.h"
+#include "wld/fld/manager.h"
+
+namespace fs {
+class File;
+}
+
+namespace gfx {
+namespace cam {
+class Viewproj;
+}
+}  // namespace gfx
 
 namespace eft {
 
 class Effect;
 
+// A light an emitter has made in its scene's light group (0x60 bytes): a point light and a spot
+// light handle, an id and a name.
+struct EmitterLight {
+    gfx::PointLight m_PointLight;  // 0x00
+    gfx::SpotLight m_SpotLight;    // 0x20
+    u64 m_Id;                      // 0x40: the emitter's m_LightCount when it was made
+    std::string m_Name;            // 0x48
+};
+
+// An emitter's own clock under a sys::time timer, worked out the way sys::time::Timer is: the
+// system flags that stop it, the frame its rate was last worked out on, its scale and its rate.
+struct EmitterTimer {
+    explicit EmitterTimer(sys::time::Timer* parent)
+        : m_StopFlags(0), m_PendingStopFlags(0), m_Frame(0), m_Scale(1.0f), m_Rate(1.0f),
+          m_Parent(parent) {}
+
+    // Once a frame: works out this frame's rate; the rate, or 0 when it was worked out already.
+    f32 update() {
+        f32 rate = 0.0f;
+        if (m_Frame != sys::g_Counter) {
+            m_Frame = sys::g_Counter;
+            u32 active = sys::GetActiveSystemFlags();
+            rate = 0.0f;
+            if ((m_StopFlags & active) == 0) {
+                rate = m_Parent != nullptr ? m_Parent->m_Rate : 1.0f;
+            }
+            rate *= m_Scale;
+            m_StopFlags |= m_PendingStopFlags & ~active;
+            m_PendingStopFlags &= active;
+            m_Rate = rate;
+        }
+        return rate;
+    }
+
+    u32 m_StopFlags;         // 0x00
+    u32 m_PendingStopFlags;  // 0x04
+    s32 m_Frame;             // 0x08
+    f32 m_Scale;             // 0x0c: 0 while the emitter is paused
+    f32 m_Rate;              // 0x10
+    sys::time::Timer* m_Parent;  // 0x18
+};
+
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
+    // Inlined into the constructors of the two kinds of emitter.
+    Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
+        : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
+          m_IsFinished(true), m_IsSkip(false), m_Index(-1), m_Name(name),
+          m_Color{vdupq_n_f32(1.0f)}, m_ScreenViewproj(nullptr),
+          m_Timer(wld::fld::g_Manager->isBattle()
+                      ? &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE]
+                      : &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD]),
+          m_Delay(data->m_Delay), m_ForceCalcFrames(data->m_ForceCalcFrames), m_Velocity(),
+          m_ScreenPosToggle(false), m_ScreenPosHeld(false), m_PauseFlags(0), m_LightCount(0),
+          m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
+        setBillboard(scene->m_Camera);
+    }
+    // FAKE: the global operator new's body as a class one. Main reloads the effect's data after
+    // allocating an emitter, which only a non-builtin allocation function gives.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~Emitter() override;                          // 0x710092dec8
     void updateBind() override;                   // 0x710092eb60
     virtual bool calc() = 0;
@@ -37,20 +116,40 @@ public:
 
     // 0xa8: the node in the manager's list of emitters
     Effect* m_Effect;  // 0xb8
-    u8 pad_c0[0xc8 - 0xc0];
+    gfx::SceneObj* m_Scene;  // 0xc0: the scene it is drawn in (its category's draw object)
     u32 m_Category;  // 0xc8
     bool m_IsSuspended;  // 0xcc: its category is suspended (kept when it resumes)
     bool m_IsFinished;  // 0xcd
     bool m_IsSkip;  // 0xce
     u8 pad_cf[0xd0 - 0xcf];
     s16 m_Index;  // 0xd0: the slot in the effect's m_Emitters, -1 once detached
-    u8 pad_d2[0x104 - 0xd2];
-    f32 m_CalcSpeed;  // 0x104: 0 while paused
-    u8 pad_108[0x160 - 0x108];
+    u8 pad_d2[0xd8 - 0xd2];
+    const char* m_Name;  // 0xd8: the emitter set's or the model's
+    nn::util::Vector4fType m_Color;  // 0xe0: given to the emitter set every frame
+    // Set for an emitter placed on the screen: its position is projected with this.
+    gfx::cam::Viewproj* m_ScreenViewproj;  // 0xf0
+    // The emitter's clock: the base timer while a battle runs, otherwise the field's.
+    EmitterTimer m_Timer;  // 0xf8
+    f32 m_Delay;  // 0x118: frames left before it starts
+    s32 m_ForceCalcFrames;  // 0x11c: calculated ahead on its first frame, then 0
+    nn::util::Float4 m_Velocity;  // 0x120: added to the position every frame
+    bool m_ScreenPosToggle;  // 0x130: flipped once the particles are placed on the screen
+    bool m_ScreenPosHeld;  // 0x131: cleared by the constructor
+    u8 pad_132[0x134 - 0x132];
+    u32 m_PauseFlags;  // 0x134: the effect's (the system flags that pause it)
+    u32 m_LightCount;  // 0x138: lights made so far (the next light's id)
+    u8 pad_13c[0x140 - 0x13c];
+    std::vector<EmitterLight> m_Lights;  // 0x140
+    bool m_CullsNear;  // 0x158
+    f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
 };
 
 class EffectEmitter : public Emitter {
 public:
+    // Creates the emitter set `name` of vfx resource `resourceId` (0xff for none; the set
+    // "Unknown" of resource 0 stands in) in `scene` (0x710092eb68).
+    EffectEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId, const char* name,
+                  const EffectData* data);
     ~EffectEmitter() override;                    // 0x71009308a0
     void kill() override;                         // 0x710092f12c
     void draw() override;                         // 0x710092f184
@@ -58,10 +157,22 @@ public:
     void finalize() override;                     // 0x710092f18c
 
     nn::vfx::Handle m_Handle;  // 0x160
+    // One of the set's emitters has a custom shader: the set is calculated while hidden.
+    bool m_HasCustomShader;  // 0x170
+};
+
+// The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read
+// by the custom field callback, 0x710092bf10). Only its size is known here.
+struct EmitterWork {
+    u8 pad_00[0x4c];
 };
 
 class NormalEmitter : public EffectEmitter {
 public:
+    NormalEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId, const char* name,
+                  const EffectData* data)
+        : EffectEmitter(category, scene, resourceId, name, data), m_IsVisible(true),
+          m_IsStopCalc(false) {}
     ~NormalEmitter() override;
     bool calc() override;                         // 0x710092f190
     void pause() override;                        // 0x710092f4b8
@@ -78,7 +189,6 @@ public:
     void draw() override;                         // 0x710092f690
     void updateBind() override;                   // 0x710092f694
 
-    u8 pad_170[0x171 - 0x170];
     bool m_IsVisible;   // 0x171
     bool m_IsStopCalc;  // 0x172
     u8 pad_173[0x180 - 0x173];
@@ -86,6 +196,9 @@ public:
 
 class ModelEmitter : public Emitter {
 public:
+    // Shows the model `name` of the resource file `file` (0x710092f698).
+    ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
+                 const EffectData* data);
     ~ModelEmitter() override;                     // 0x71009302dc
     bool calc() override;                         // 0x710093038c
     void kill() override;                         // 0x7100930a68

@@ -56,7 +56,7 @@ public:
     // at `pos` (0x710092c9e0).
     void initialize(void* drawObj);
     void initialize(void* drawObj, const nn::util::Vector3fType& pos,
-                    const nn::util::Vector3fType& rot, f32 scale, bool flag);
+                    const nn::util::Vector3fType& rot, f32 scale, bool noSound);
     // The same on the bone `bone` of a model (0x710092cea0) or of a character's model
     // (0x710092d5c0), offset by `offset`.
     void initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model, const char* bone,
@@ -67,6 +67,21 @@ public:
     // (0x710092c7cc) with `drawObj`.
     Emitter* createEmitter(void* drawObj);
     Emitter* createSubEmitter(void* drawObj);
+
+    // Places a new emitter in the next slot (createEmitter, createSubEmitter).
+    void addEmitter(Emitter* emitter);
+    // The emitter in slot `index`, or null past the last one.
+    Emitter* getEmitter(s32 index) const {
+        if (index >= m_EmitterCount) {
+            return nullptr;
+        }
+        return m_Emitters[index];
+    }
+    // Set the scale of every emitter (0x710092dd60), its x alone (0x710092de04) or the y of
+    // their rotation (0x710092de64; wld::chr::Chr::updateHit turns effects with these).
+    void setScale(f32 x, f32 y, f32 z);
+    void setScaleX(f32 x);
+    void setRotateY(f32 y);
 
     // 0x00: the node in its category's list of effects
     // Changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).

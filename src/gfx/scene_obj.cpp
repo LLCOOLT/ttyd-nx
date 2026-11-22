@@ -14,6 +14,7 @@
 #include "gfx/script_targets.h"
 #include "gfx/shape.h"
 #include "gfx/task.h"
+#include "gfx/texture.h"
 #include "gfx/update_obj.h"
 #include "gfx/util/state.h"
 
@@ -338,6 +339,29 @@ bool CompareByRank(const element::Element* a, const element::Element* b) {
     return a->m_Depth > b->m_Depth;
 }
 
+// The GPU address of the buffer `buffer` wrote last.
+nn::gfx::GpuAddress GetGpuAddress(const UniformBuffer& buffer) {
+    nn::gfx::GpuAddress address;
+    buffer.getGpuAddress(&address);
+    return address;
+}
+
+// Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye
+// (mode 1).
+void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
+    if (usesMatrices) {
+        manager->m_ViewMode = 0;
+        if (camera != nullptr) {
+            nn::util::MatrixRowMajor4x4fType viewProj;
+            viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
+            nn::util::MatrixStore(&manager->m_ViewProjMtx, viewProj);
+        }
+    } else {
+        manager->m_ViewMode = 1;
+        manager->m_Eye = camera->m_View->m_Eye;
+    }
+}
+
 // A model's calcWorld is skipped while it is hidden when the manager's flag 11 is set.
 bool IsWorldCalculated(const ModelObj* model, bool skipsHidden) {
     return !skipsHidden || (model->m_HideFlags & 7) == 0;
@@ -363,12 +387,14 @@ void SceneObj::removeModel(ModelObj* model) {
     m_Manager->delayDelete(model);
 }
 
-// Incomplete: only the updates are written; the element managers' view set-up after them is not
-// decompiled yet (the function stays U).
 void SceneObj::_update(bool serial) {
     u64 flags = m_Manager->m_UpdateFlags;
-    bool parallel = !serial && (flags & 4) != 0;
-    bool parallelWorld = !serial && (flags & 8) != 0;
+    bool parallel = (flags & 4) != 0;
+    bool parallelWorld = (flags & 8) != 0;
+    if (serial) {
+        parallel = false;
+        parallelWorld = false;
+    }
     if ((flags & 1) != 0) {
         parallel = false;
         parallelWorld = false;
@@ -383,7 +409,7 @@ void SceneObj::_update(bool serial) {
             }
             return;
         }
-        g_WorkerPool->run([&objs](std::atomic<int>* counter) {
+        WorkerPool::run([&objs](std::atomic<int>* counter) {
             s32 next = (*counter)++;
             s32 index = 0;
             for (auto* obj : objs) {
@@ -399,13 +425,13 @@ void SceneObj::_update(bool serial) {
     update(m_Models, parallel);
     if (parallelWorld) {
         if (!m_Models.empty()) {
-            g_WorkerPool->run([this](std::atomic<int>* counter) {
+            WorkerPool::run([this](std::atomic<int>* counter) {
                 s32 next = (*counter)++;
                 s32 index = 0;
-                for (ModelObj* model : m_Models) {
+                for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
                     if (index == next) {
-                        if (IsWorldCalculated(model, (m_Manager->m_UpdateFlags & 0x800) != 0)) {
-                            model->calcWorld();
+                        if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
+                            (*it)->calcWorld();
                         }
                         next = (*counter)++;
                     }
@@ -419,6 +445,10 @@ void SceneObj::_update(bool serial) {
                 model->calcWorld();
             }
         }
+    }
+    SetElementView(m_ElementManager, m_Camera, m_UsesSharedTarget);
+    if (m_SubElementManager != nullptr) {
+        SetElementView(m_SubElementManager, m_Camera, m_UsesSharedTarget);
     }
 }
 
@@ -715,6 +745,28 @@ void SceneObjAfterPP::draw(CommandBuffer& buffer) {
 
 void SceneObjAfterPP::prepareDraw() {
     SceneObj::prepareDraw();
+}
+
+// Stays U: main loads the command buffer's index before the GetGpuAddress call and computes the
+// buffer's address after it (as in DepthShadowObj's blur lambdas); every order of the source tried
+// computes both before the call or both after it.
+bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
+    buffer.current().SetConstantBuffer(10, nn::gfx::ShaderStage_Pixel, GetGpuAddress(m_Uniform), m_Uniform.m_Size);
+    if (m_DrawHook) {
+        m_DrawHook(buffer);
+    }
+    DepthBuffer* depthBuffer = nullptr;
+    if (m_UsesSharedDepth) {
+        depthBuffer = m_DepthBuffer;
+        m_DepthBuffer = m_Manager->findDepthBuffer("full_d24s8");
+        buffer.current().ClearDepthStencil(&m_DepthBuffer->m_Targets[0], 1.0f, 0,
+                                           nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+    }
+    SceneObj::drawMain(buffer, taskIndex);
+    if (m_UsesSharedDepth) {
+        m_DepthBuffer = depthBuffer;
+    }
+    return true;
 }
 
 void SceneObjAfterPP::drawPost(CommandBuffer& buffer) {}

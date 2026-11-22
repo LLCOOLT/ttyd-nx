@@ -225,6 +225,21 @@ void _AddWatch(const as::string& path, const as::string& name, const std::functi
 // The entry of a vector component; the release build drops it.
 static void AddComponentEntry(const std::string& path, const std::function<f32()>& getter) {}
 
+// The entry of a colour editor, on the SDK vector type; the release build drops it.
+static void AddColorEditEntry(std::string path, std::function<nn::util::Vector3f()> getter,
+                              std::function<void(const nn::util::Vector3f&)> setter,
+                              std::function<bool()> editable) {}
+
+// The entries of a colour editor on a vector of the caller's; the release build drops them.
+static void AddColorEditEntry(const std::string& path, nn::util::Vector3f& value,
+                              const ui::ColorType& displayColorType, std::function<bool()> editable) {}
+static void AddColorEditEntry(const std::string& path, nn::util::Vector3f& value,
+                              const ui::ColorType& displayColorType) {}
+
+// The entry of a colour editor that can always be edited; the release build drops it.
+static void AddColorEditEntry(std::string path, std::function<nn::util::Vector3f()> getter,
+                              std::function<void(const nn::util::Vector3f&)> setter) {}
+
 // A vector watch also adds an entry for each component, next to the vector's own entry.
 template <>
 inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name,
@@ -600,16 +615,26 @@ inline void DebugWindow::AddEdit(const as::string& button_name, const std::funct
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
-void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
-                                const std::function<void(const math::Vec3&)>& setter,
-                                ui::ColorType displayColorType, bool& is_editable) {
-    AddEntry(GetButtonPath(button_name).c_str());
+inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                                       const std::function<void(const math::Vec3&)>& setter,
+                                       ui::ColorType displayColorType, bool& is_editable) {
+    AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter,
+                      [&is_editable]() { return is_editable; });
 }
 
-void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
-                                const std::function<void(const math::Vec3&)>& setter,
-                                ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
-    AddEntry(GetButtonPath(button_name).c_str());
+inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+                                       const std::function<void(const math::Vec3&)>& setter,
+                                       ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
+    if (editableChecker != nullptr) {
+        CallbackIterator check =
+            AddCallback(button_name, CALLBACK_EDITABLE, editableChecker, nullptr, displayColorType);
+        as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter,
+                          [check, script]() { return CallGetter<bool, bool>((*check)->m_Func, *script); });
+        editableChecker->Release();
+    } else {
+        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter);
+    }
 }
 
 // The entries behind the script callback overloads. Each registers the script functions in the
@@ -1370,6 +1395,34 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVe
 
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
     AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
+}
+
+inline void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value,
+                                       ui::ColorType displayColorType, bool& is_editable) {
+    AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), value, displayColorType,
+                      [&is_editable]() { return is_editable; });
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value, bool& is_editable) {
+    AddFColorEdit(button_name, value, ui::COLOR_TYPE_NUM, is_editable);
+}
+
+inline void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value,
+                                       ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
+    if (editableChecker != nullptr) {
+        CallbackIterator check =
+            AddCallback(button_name, CALLBACK_EDITABLE, editableChecker, nullptr, displayColorType);
+        as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), value, displayColorType,
+                          [check, script]() { return CallGetter<bool, bool>((*check)->m_Func, *script); });
+        editableChecker->Release();
+    } else {
+        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), value, displayColorType);
+    }
+}
+
+void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value, Callback::GetBool* editableChecker) {
+    AddFColorEdit(button_name, value, ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
 }
 
 void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {

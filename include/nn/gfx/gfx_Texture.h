@@ -88,6 +88,27 @@ public:
     void SetDefault();  // 0x71001fdec4
 };
 
+// The part of a texture a copy reads or writes.
+class TextureCopyRegion {
+public:
+    void SetDefault();  // 0x71001fdeec
+
+    void SetWidth(s32 value) { m_Width = value; }
+    void SetHeight(s32 value) { m_Height = value; }
+
+private:
+    s32 m_OffsetU = 0;        // 0x00
+    s32 m_OffsetV = 0;        // 0x04
+    s32 m_OffsetW = 0;        // 0x08
+    s32 m_Width = 0;          // 0x0c
+    s32 m_Height = 0;         // 0x10
+    s32 m_Depth = 0;          // 0x14
+    u16 m_MipLevel = 0;       // 0x18
+    u16 m_Reserved1a = 0;
+    s32 m_ArrayIndex = 0;     // 0x1c
+    s32 m_ArrayLength = 0;    // 0x20
+};
+
 template <class TTarget>
 class TTexture {
 public:

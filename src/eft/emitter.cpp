@@ -1,8 +1,40 @@
 #include "eft/emitter.h"
 
+#include "eft/manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/manager.h"
+#include "math/vector.h"
+
 #include "nn/g3d/g3d_AnimObj.h"
 
 namespace eft {
+
+Emitter::~Emitter() {
+    Effect* effect = m_Effect;
+    if (effect != nullptr) {
+        effect->m_Emitters[m_Index] = nullptr;
+        u32 count = effect->m_EmitterCount;
+        size_t i = 0;
+        for (; i < count; i++) {
+            if (effect->m_Emitters[i] != nullptr) {
+                break;
+            }
+        }
+        if (i == count) {
+            effect->m_IsEmpty = true;
+        }
+    }
+    if (m_Scene != nullptr) {
+        for (EmitterLight& light : m_Lights) {
+            if (light.m_PointLight.isValid() && m_Scene->m_LightGroup != nullptr) {
+                m_Scene->m_LightGroup->destroyLight(light.m_PointLight);
+            }
+            if (light.m_SpotLight.isValid() && m_Scene->m_LightGroup != nullptr) {
+                m_Scene->m_LightGroup->destroyLight(light.m_SpotLight);
+            }
+        }
+    }
+}
 
 void Emitter::draw() {}
 
@@ -20,6 +52,92 @@ inline void FreeUserData(nn::vfx::Emitter* emitter) {
 }
 
 }  // namespace
+
+namespace {
+
+// The work buffer of a vfx emitter: only an emitter of calculation type 7 has one.
+inline EmitterWork* NewEmitterWork(nn::vfx::Emitter* emitter) {
+    if (emitter->m_pEmitterRes->m_pResEmitter->m_CalcType == 7) {
+        return new EmitterWork();
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+EffectEmitter::EffectEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId,
+                             const char* name, const EffectData* data)
+    : Emitter(category, scene, name, data), m_Handle(), m_HasCustomShader(false) {
+    nn::vfx::System* system = g_Manager->m_System;
+    ResourceManager* resources = g_Manager->m_Resources;
+    s32 setId;
+    for (Resource& resource : resources->m_Resources) {
+        if (data->needsResource(resource.m_Index)) {
+            if (!resource.m_IsReleasable && resourceId != 0xff) {
+                setId = system->SearchEmitterSetId(name, resourceId);
+                if (setId != -1) {
+                    goto create;
+                }
+            }
+            break;
+        }
+    }
+    setId = system->SearchEmitterSetId("Unknown", 0);
+    if (setId == -1) {
+        return;
+    }
+    resourceId = 0;
+create:
+    if (!system->CreateEmitterSetId(&m_Handle, setId, resourceId,
+                                    g_Manager->m_Categories.size() - 1, nullptr, false)) {
+        return;
+    }
+    if (!m_Handle.IsValid()) {
+        return;
+    }
+    nn::util::MatrixRowMajor4x3fType matrix;
+    matrix._m.val[0] = nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f);
+    matrix._m.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    matrix._m.val[2] = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f);
+    matrix._m.val[3] = nn::util::Vector3f::ConstantZero._v;
+    m_Handle.GetEmitterSet()->SetMatrix(matrix);
+    nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
+    set->m_pUserData = this;
+    u16 billboardFlags = set->m_pEmitterSetResource->m_pResEmitterSet->m_BillboardFlags;
+    if ((billboardFlags & 1) || (billboardFlags & 2)) {
+        setBillboardType((billboardFlags & 1) ? 2 : 1);
+    }
+    if ((set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed & 0xff) != 0) {
+        m_Timer.m_Scale =
+            static_cast<u8>(set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed);
+    }
+    for (s32 i = 0; i < set->m_pEmitterSetResource->m_EmitterCount; i++) {
+        nn::vfx::Emitter* emitter = set->GetAliveEmitter(i);
+        if (emitter != nullptr) {
+            emitter->m_pUserData = NewEmitterWork(emitter);
+            for (nn::vfx::Emitter* child = emitter->m_pChildHead; child != nullptr;
+                 child = child->m_pNextEmitter) {
+                // The original gives the work buffer to the parent again, not to the child.
+                emitter->m_pUserData = NewEmitterWork(emitter);
+            }
+        }
+    }
+    m_HasCustomShader = false;
+    for (s32 i = 0; i < set->m_pEmitterSetResource->m_EmitterCount; i++) {
+        nn::vfx::Emitter* emitter = set->GetAliveEmitter(i);
+        if (emitter != nullptr) {
+            if (emitter->m_pEmitterRes->m_pCustomShader != nullptr) {
+                m_HasCustomShader = true;
+            }
+            for (nn::vfx::Emitter* child = emitter->m_pChildHead; child != nullptr;
+                 child = child->m_pNextEmitter) {
+                if (child->m_pEmitterRes->m_pCustomShader != nullptr) {
+                    m_HasCustomShader = true;
+                }
+            }
+        }
+    }
+}
 
 EffectEmitter::~EffectEmitter() {
     if (m_Handle.IsValid()) {
@@ -53,11 +171,69 @@ void EffectEmitter::updateBind() {}
 
 void EffectEmitter::finalize() {}
 
+bool NormalEmitter::calc() {
+    if (!m_Handle.IsValid()) {
+        return false;
+    }
+    nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
+    if (set->m_EmitterCount < 1 || !set->m_IsReady) {
+        return false;
+    }
+    if (!m_IsSuspended && m_Delay > 0.0f) {
+        m_Delay -= m_Timer.m_Parent->m_Rate;
+        set = m_Handle.GetEmitterSet();
+        set->m_IsCalc = false;
+        set->m_IsDraw = false;
+        return true;
+    }
+    f32 rate = m_Timer.update();
+    m_Handle.GetEmitterSet()->m_IsCalc =
+        m_IsStopCalc ||
+        (rate != 0.0f && (!g_Manager->m_SkipsHiddenCalc || m_IsVisible || m_HasCustomShader));
+    if (m_Bind != nullptr && m_Bind->m_IsBound) {
+        if (!m_Bind->update()) {
+            kill();
+            return true;
+        }
+    } else if (m_Effect != nullptr) {
+        m_IsFinished = m_Effect->m_IsVisible && m_Effect->m_IsGroupVisible;
+    }
+    m_Handle.GetEmitterSet()->m_IsDraw = m_IsFinished;
+    m_Handle.GetEmitterSet()->m_UserParam = m_Velocity;
+    if (update()) {
+        if (m_ScreenViewproj != nullptr) {
+            math::Vec3 screen;
+            m_ScreenViewproj->calcScreenPos(&screen, math::Vec3(m_WorldMatrix._m.val[3]));
+            gfx::Manager* manager = gfx::g_Manager;
+            m_WorldMatrix._m.val[3] = nn::util::neon::VectorSet(
+                static_cast<f32>(manager->m_Width) * screen._v[0] * 0.5f,
+                static_cast<f32>(manager->m_Height) * screen._v[1] * 0.5f, 0.0f);
+        }
+        m_Handle.GetEmitterSet()->SetMatrix(m_WorldMatrix);
+        if (!m_ScreenPosToggle) {
+            s32 count = m_Handle.GetEmitterSet()->m_CreatedEmitterCount;
+            for (s32 i = 0; i < count; i++) {
+                nn::vfx::Emitter* emitter = m_Handle.GetEmitterSet()->GetAliveEmitter(i);
+                if (emitter != nullptr) {
+                    emitter->m_ScreenPosition = m_WorldMatrix._m.val[3];
+                }
+            }
+            m_ScreenPosToggle ^= 1;
+        }
+    }
+    if (m_ForceCalcFrames > 0) {
+        m_Handle.GetEmitterSet()->ForceCalc(m_ForceCalcFrames);
+        m_ForceCalcFrames = 0;
+    }
+    m_Handle.GetEmitterSet()->m_Color = m_Color;
+    return true;
+}
+
 void NormalEmitter::pause() {
     if (m_Handle.IsValid()) {
         nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
         if (set->m_EmitterCount >= 1 && set->m_IsReady) {
-            m_CalcSpeed = 0.0f;
+            m_Timer.m_Scale = 0.0f;
         }
     }
 }
@@ -66,7 +242,7 @@ void NormalEmitter::resume() {
     if (m_Handle.IsValid()) {
         nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
         if (set->m_EmitterCount >= 1 && set->m_IsReady) {
-            m_CalcSpeed = 1.0f;
+            m_Timer.m_Scale = 1.0f;
         }
     }
 }

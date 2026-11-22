@@ -7,14 +7,22 @@
 // Each frame `update` (vtable slot 2) runs the handler of the current state from a table of
 // member function pointers (0x7100ebdc58), one per State.
 
+#include <functional>
 #include <string>
 #include <string.h>
 #include <typeinfo>
 
+#include "fs/file.h"
+#include "gfx/models/default_obj.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "nn/os/os_Tick.h"
 #include "nn/util/util_IntrusiveList.h"
+#include "script/game.h"
+#include "snd/snd.h"
 #include "types.h"
+#include "wld/btl/unit/unit_handle.h"
+#include "wld/chr/handle.h"
 
 namespace msg {
 
@@ -22,10 +30,13 @@ namespace msg {
 // data file exports by that symbol name; the message keeps a pointer to its style.
 struct MessageStyle {
     const char* name;
-    u8 pad_08[0x18 - 0x08];
+    const char* layout;     // the window's model, contents:/<layout>.bfres
+    const char* inAnime;    // played when the text scrolls in
     const char* outAnime;   // played when the window closes or the text scrolls out
     const char* waitAnime;  // played once the window is open
-    u8 pad_28[0x69 - 0x28];
+    u8 pad_28[0x66 - 0x28];
+    bool nextKeyWait;  // see Message::m_NextKeyWait
+    u8 pad_67[0x69 - 0x67];
     bool fixedToge;  // the balloon tail is drawn by Toge::updateFixed
     u8 pad_6a[0x98 - 0x6a];
 };
@@ -53,6 +64,8 @@ struct Toge {
     // 0x71002a4060; not decompiled yet).
     void updateFixed();
     void updateFree();
+    // Points the tail in direction `dir`, rebuilding it once it exists (0x71002a3cbc).
+    void setDir(s32 dir);
 
     Message* m_Owner;
     u8 pad_08[0xc - 0x8];
@@ -105,6 +118,18 @@ public:
         u8 pad_18[0x40 - 0x18];
     };
 
+    // Up to three lines of a message text, as UTF-8 (0x20). The constructor reads them from the
+    // text with the window's label; the scroll state takes the speaker's motion, talk and stay
+    // animations from them.
+    struct Lines {
+        // Reads the lines of the text with this label (0x71002a2cf4).
+        void load(const char* label);
+
+        static const s32 MAX = 3;
+        std::string lines[MAX];
+        s32 count;
+    };
+
     // A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
     struct Value {
         Value(s32 value) : type(&typeid(s32)), intValue(value) {}
@@ -122,6 +147,26 @@ public:
         std::string text;
     };
 
+    // The star that blinks while the window waits for the key (Info_KeyStar.bfres). RTTI names it
+    // through std::bind(&Star::..., Star*), which the states store in m_State; each frame the
+    // window runs the current one.
+    //
+    // The star's methods also read the six members after it (the locator at +0x40 and the model at
+    // +0x58), so those belong to Star too; they stay Message members (m_StarLocator ... m_StarModel)
+    // while the script natives set m_KeyWaitDisabled on the message.
+    struct Star {
+        void stateSetup();    // find the star's locator in the window (0x71002a442c)
+        void stateIn();       // show the star and play its in animation (0x71002a4574)
+        void stateNone();     // (0x71002a4860)
+        void stateInWait();   // wait for the in animation, then play the wait one (0x71002a4864)
+        void stateOut();      // play the out animation (0x71002a4760)
+        void stateOutWait();  // wait for it, then hide the star (0x71002a4990)
+
+        Message* m_Owner;
+        u8 pad_08[0x10 - 0x08];
+        std::function<void()> m_State;
+    };
+
     virtual ~Message();
     virtual void update();             // 0x710029bbd4
     virtual bool isTextEnd() const;    // 0x71002a2c40
@@ -131,16 +176,63 @@ public:
     virtual bool isFinish() const;     // 0x71002a2cd0
     virtual bool isSelect() const;     // 0x71002a2ce0
 
+    // What the tail points at (m_TargetType).
+    enum TargetType {
+        TARGET_POS = 0,
+        TARGET_CHR = 1,
+        TARGET_UNIT = 2,
+    };
+    // m_TalkState values.
+    enum TalkState {
+        TALK_PLAY = 1,
+        TALK_STOP = 2,
+    };
+    void stopTalkAnime() {
+        if (m_TalkEndState == TALK_PLAY) {
+            m_TalkEndState = TALK_STOP;
+        }
+        m_TalkState = TALK_STOP;
+    }
+    // Stops the speaker's talk animation and the voice (0x71002a348c).
+    void stopTalk();
+
+    // Whether the key that moves the text on is pressed: A or B (and X when m_KeyX is set), or
+    // B held.
+    bool isNextKey() const {
+        hid::Manager* hid = hid::g_Manager;
+        bool hold = (hid->m_PadHold & hid::PAD_B) != 0 ? hid->m_Hold.b : false;
+        u32 keys = m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B;
+        return hold || (hid->m_PadTrigger & keys) != 0;
+    }
+    // Plays the sound effect `se`, unless it is empty.
+    static void playSE(const std::string& se) {
+        if (!se.empty()) {
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+    }
+
     // The styles "Echo" and "Ending" (0x71002a2bec).
     bool isEchoOrEnding() const;
 
     void stateReady();       // 0x7100295758
+    void stateOpenWait();    // 0x71002965a0
+    void statePageKey();     // 0x7100297fe4
     void statePageDelay();   // 0x7100298178
+    void stateKey();         // 0x71002981b4
+    void statePageTimer();   // 0x7100298398
     void stateTextEnd();     // 0x710029841c
+    void stateClose();       // 0x7100298420
+    void stateCloseWait();   // 0x71002984a0
     void stateFinish();      // 0x71002984e0
+    void stateNextKey();     // 0x7100298500
     void stateNextDelay();   // 0x71002986bc
     void stateIdle();        // 0x7100298adc
+    void stateScrollKey();   // 0x7100298d10
     void stateScrollDelay(); // 0x7100298e34
+    void stateScrollOut();   // 0x7100298e54
+    void stateScroll();      // 0x710029900c
+    void stateScrollIn();    // 0x7100299268
+    void stateScrollInWait();  // 0x7100299310
 
     void clearIcons() {
         m_Icons[0].name.clear();
@@ -153,6 +245,8 @@ public:
     void setPosAuto();
     // The animations the speaker plays while talking and while waiting (0x71002a3074).
     void setChrAnime(const char* talkAnime, const char* stayAnime);
+    // The speaker's motion, which a character also starts (inlined into stateScroll).
+    inline void setMotion(const std::string& motion);
     // The small-talk styles ("FaceSmallTalk", "Audience", "small", "SmallTalk", ...), which do not
     // count as an open window (0x710029a7a4).
     bool isSmallTalk() const;
@@ -198,7 +292,7 @@ public:
     friend class Handle;
 
     // The members below are set by the script natives (src/script/msg.cpp) directly.
-    u8 pad_20[0x70 - 0x20];
+    Lines m_AnimeLines;  // the speaker's motion, then its talk and stay animations
     Icon m_Icons[2];
     Manager* m_Manager;  // the manager whose list holds the window
     bool m_Stopped;  // update does nothing
@@ -206,11 +300,21 @@ public:
     char m_Label[0x40];  // the label of the message text
     u8 pad_148[0x180 - 0x148];
     u32 m_SelectFilter;  // the choices a selection window offers, a bit each
-    u8 pad_184[0x2418 - 0x184];
+    u8 pad_184[0x1a0 - 0x184];
+    gfx::models::DefaultObj* m_Model;  // the window's model (MessageStyle::layout)
+    u8 pad_1a8[0x1c0 - 0x1a8];
+    gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
+    u8 pad_1c8[0x208 - 0x1c8];
+    u16 m_Text[0x1000];  // the message text, tags included
+    u8 pad_2208[0x2410 - 0x2208];
+    s32 m_TextPos;  // the character printed next
+    u8 pad_2414[0x2418 - 0x2414];
     s32 m_Page;
     s32 m_State;
     s32 m_StateDelay;  // frames before the state handler runs again
-    u8 pad_2424[0x2434 - 0x2424];
+    u8 pad_2424[0x2428 - 0x2424];
+    nn::os::Tick m_PageTimerStart;  // when the page timer started (the timer's total ticks)
+    u8 pad_2430[0x2434 - 0x2430];
     s32 m_PageTimerMsec;
     s32 m_SelectWaitFrame;
     s32 m_SelectDefaultCursor;
@@ -220,13 +324,25 @@ public:
     u8 pad_2470[0x24a0 - 0x2470];
     math::Vec3 m_Target;  // where the tail points
     math::Vec3 m_TargetOffset;
-    u8 pad_24c0[0x2504 - 0x24c0];
+    // The speaker the tail points at: a character or a battle unit (m_TargetType), or the
+    // position m_Target once m_TargetSet.
+    wld::chr::ChrHandle m_TargetChr;
+    wld::btl::unit::UnitHandle m_TargetUnit;
+    s32 m_TargetType;
     bool m_TargetSet;
     bool m_TogeFixLong;
-    u8 pad_2506[0x25f8 - 0x2506];
+    u8 pad_2506[0x2510 - 0x2506];
+    std::string m_TalkAnime;  // the speaker's animations while the text prints and waits
+    std::string m_StayAnime;
+    std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
+    u8 pad_2558[0x25b0 - 0x2558];
+    Star m_Star;
+    void* m_StarLocator;  // Star: the window's Pos_Star or Lct_KeyStar locator, or null
     s32 m_KeyLock;  // while positive the key states do not react
     bool m_KeyWaitDisabled;  // pages do not wait for the key
-    u8 pad_25fd[0x2610 - 0x25fd];
+    u8 pad_25fd[0x2600 - 0x25fd];
+    fs::File* m_StarFile;  // Star: contents:/ui/cmn/Info_KeyStar.bfres
+    gfx::models::DefaultObj* m_StarModel;  // Star: the star's model, or null
     s32 m_ShakeCount;  // the shakes left
     f32 m_ShakeAmpX;
     f32 m_ShakeAmpY;
@@ -243,7 +359,8 @@ public:
     bool m_Billboard;
     u8 pad_2666[0x2668 - 0x2666];
     s32 m_PageWaitMsec;  // set: a page ends by itself after this time
-    u8 pad_266c[0x2670 - 0x266c];
+    f32 m_PageTimerExtraMsec;  // added to the page timer while the text waits
+
     s32 m_WaitFrame;
     u8 pad_2674[0x268c - 0x2674];
     bool m_OpenRequest;
@@ -275,16 +392,25 @@ public:
     bool m_SmallVoice2DMode;
     u8 pad_28e7[0x28e8 - 0x28e7];
     s32 m_TalkAnimeFrame;  // EnableSmallTalkAnime sets 20
-    u8 pad_28ec[0x28f2 - 0x28ec];
+    u8 pad_28ec[0x28ee - 0x28ec];
+    bool m_KeyX;  // X moves the text on too
+    u8 pad_28ef[0x28f0 - 0x28ef];
+    bool m_NextKeyWait;  // with the style's nextKeyWait: the next page waits for the key
+    u8 pad_28f1[0x28f2 - 0x28f1];
     bool m_Toge4;
     u8 pad_28f3[0x28f4 - 0x28f3];
     s32 m_ScrollFrameNum;
-    u8 pad_28f8[0x2938 - 0x28f8];
+    u8 pad_28f8[0x2930 - 0x28f8];
+    s32 m_TalkState;  // TALK_*: the speaker's talk animation
+    s32 m_TalkEndState;  // TALK_*: becomes TALK_STOP with m_TalkState once it plays
+
     std::string m_OpenSE;
     std::string m_CloseSE;
-    u8 pad_2968[0x2980 - 0x2968];
+    std::string m_PageSE;  // played when the key moves the text on
     std::string m_PageLastSE;
     std::string m_ScrollSE;
+    u8 pad_29b0[0x29d0 - 0x29b0];
+    snd::VoiceHandle m_VoiceHandle;  // the voice of the text
 };
 
 }  // namespace msg

@@ -31,6 +31,8 @@ public:
 
     Manager* m_Manager;
     nn::os::TlsSlot m_ThreadIndexSlot;
+    // The number of script threads that took an index: the next one's index.
+    s32 m_ThreadCount;
 };
 
 }  // namespace as

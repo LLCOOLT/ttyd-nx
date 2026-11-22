@@ -168,6 +168,9 @@ public:
 
 class Manager : public gfx::cam::CameraState {
 public:
+    // Slot 3: resets the current state (0x71003cdee0).
+    virtual void reset(s32 option);
+
     // The state the natives work on.
     MainCamera* current() const { return m_States[m_Level]; }
     // True while the camera changes from the previous state to the current one.

@@ -4,6 +4,8 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
 #include "script/game.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
@@ -15,8 +17,6 @@ namespace gor_Irai_native {
 HIDDEN void irai_cancel_func();
 HIDDEN void irai_init_func();
 HIDDEN void irai_check_func();
-HIDDEN void irai_end_func();
-HIDDEN void set_buy_hint_flag();
 HIDDEN void get_progress_irai_hint_msg();
 HIDDEN void get_irai_hint_msg();
 }  // namespace gor_Irai_native
@@ -27,6 +27,7 @@ namespace gor_Irai {
 
 // The request (irai) board's work. Hidden: the functions that fill it, not decompiled yet, are in
 // this file in main.
+extern __attribute__((visibility("hidden"))) void* g_Work;           // 0x710260cf10
 extern __attribute__((visibility("hidden"))) s32 g_Wrk00;          // 0x710260cf18
 // FAKE: `used` keeps its loads while the functions that set it are not written (0x710260cf20).
 __attribute__((used)) const char* g_Wrk12;
@@ -42,6 +43,32 @@ __attribute__((visibility("hidden"))) s32 GetProgressHintLevel();
 
 static void irai_start_func() {
     gor_Irai::StartIrai();
+    as::Context::current()->done();
+}
+
+static void irai_end_func() {
+    g_ScriptAllocator.Free(gor_Irai::g_Work);
+    as::Context::current()->done();
+}
+
+static void set_buy_hint_flag() {
+    if (pouch::g_Switch->getGsw("GSW_IRI_NUM") == 29 && !pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA") &&
+        pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") == 0 && pouch::g_Switch->getGswf("GSWF_IRI_29_KONARIKIN")) {
+        s32 present = pouch::g_Switch->getGsw("GSW_IRI_29_PRESENT");
+        if (present == 1) {
+            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", true);
+        } else if (present != 0) {
+            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", true);
+        } else {
+            bool comp = pouch::g_Switch->getGswf("GSWF_IRI_COMP_18");
+            pouch::Switch* sw = pouch::g_Switch;
+            if (comp) {
+                sw->setGswf("GSWF_IRI_29_BUY_HINT_MAKE_CAKE", true);
+            } else {
+                sw->setGswf("GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE", true);
+            }
+        }
+    }
     as::Context::current()->done();
 }
 

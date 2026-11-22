@@ -3,24 +3,68 @@
 // gfx::cam::Viewproj (RTTI name): a view and a projection, the base of the renderer's cameras
 // (gfx::Camera) and of the field camera's states (wld::cam::MainCamera, wld::cam::Manager). Its
 // parts are separate objects without RTTI; their member names, and the class names Projection,
-// View and Shake, are invented from what the cam script natives do with them (NAME_PROVENANCE.md).
-// Only the members the natives use are spelled out.
+// View and Shake, are invented from what the cam script natives and the Viewproj constructor do
+// with them (NAME_PROVENANCE.md). The parts write the Viewproj's matrices through pointers
+// to them.
 
+#include "math/matrix.h"
+#include "nn/g3d/g3d_ViewVolume.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
 
 namespace gfx {
 namespace cam {
 
-// The projection (0xd0 bytes).
+// What a scene hands the renderer for each of its passes (0xf0 bytes, copied whole): the
+// camera's g3d view volume, which the projection sets.
+struct RenderView : public nn::g3d::ViewVolume {};
+
+// The projection (0xd0 bytes). Each setType* call writes the projection matrix, the
+// view-projection product (view * projection) and the render view's volume.
 class Projection {
 public:
+    Projection(const math::Mtx43* viewMtx, const math::Mtx43* invViewMtx, math::Mtx44* projMtx,
+               math::Mtx44* viewProjMtx, RenderView* renderView);
+
+    // Applies the zoom to the volume (0x710023c17c): works out m_ZoomResult and moves the four
+    // sides.
+    void calcZoom(f32* left, f32* right, f32* bottom, f32* top);
     // Makes it an orthographic projection (0x710023bf84). Its callers pass an argument it never
     // reads (the natives true).
     void setTypeToOrtho(bool ignored);
     // Makes it a perspective projection from m_FovyRad and m_Aspect (0x710023c304); the argument
     // is not read either (the natives pass false).
     void setTypeToPerspective(bool ignored);
+    // Zooms into part of the screen.
+    void setZoom(f32 centerX, f32 centerY, f32 scale, f32 alpha, bool clipping) {
+        m_ZoomCenterX = centerX;
+        m_ZoomCenterY = centerY;
+        m_ZoomScale = scale;
+        m_ZoomAlpha = alpha;
+        m_ZoomClipping = clipping;
+    }
+    void setFovyScale(f32 scale) { m_FovyScale = scale; }
+    // A perspective projection.
+    void setPerspective(f32 fovyDeg, f32 aspect, f32 near, f32 far) {
+        m_Near = near;
+        m_Far = far;
+        m_Aspect = aspect;
+        m_FovyDeg = fovyDeg;
+        m_FovyRad = nn::util::DegreeToRadian(fovyDeg);
+        setTypeToPerspective(false);
+    }
+    // An orthographic projection.
+    void setOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far) {
+        m_Near = near;
+        m_Far = far;
+        m_OrthoLeft = left;
+        m_OrthoRight = right;
+        m_OrthoBottom = bottom;
+        m_OrthoTop = top;
+        setTypeToOrtho(false);
+    }
     // No zoom.
     void clearZoom() {
         m_ZoomCenterX = 0.0f;
@@ -40,20 +84,41 @@ public:
     f32 m_FovyDeg;
     f32 m_FovyRad;
     f32 m_Aspect;
-    u8 pad_24[0x58 - 0x24];
+    // Scales m_FovyRad in the perspective matrix.
+    f32 m_FovyScale;
+    bool m_IsPerspective;
+    u8 pad_29[0x30 - 0x29];
+    // The Viewproj's matrices and render view.
+    const math::Mtx43* m_ViewMtx;
+    const math::Mtx43* m_InvViewMtx;
+    math::Mtx44* m_ProjMtx;
+    math::Mtx44* m_ViewProjMtx;
+    RenderView* m_RenderView;
     // A zoom into part of the screen.
     f32 m_ZoomCenterX;
     f32 m_ZoomCenterY;
     f32 m_ZoomScale;
     f32 m_ZoomAlpha;
     bool m_ZoomClipping;
-    u8 pad_69[0xd0 - 0x69];
+    u8 pad_69[0x70 - 0x69];
+    // The zoom worked out from the members above: centre x and y, and the scale.
+    math::Vec3 m_ZoomResult;
+    f32 m_OffsetX;
+    f32 m_OffsetY;
+    f32 m_OffsetScale;
+    u8 pad_8c[0x90 - 0x8c];
+    // The projection matrix without the zoom.
+    math::Mtx44 m_BaseProjMtx;
 };
 
 // The view (0xf0 bytes): set by any of its parametrisations, after which one of the calc*
-// members works out the others. Their callers pass a second argument that they never read.
+// members works out the others and the matrices. Their callers pass a second argument that
+// they never read.
 class View {
 public:
+    View(math::Mtx43* viewMtx, math::Mtx43* invViewMtx, const math::Mtx44* projMtx,
+         math::Mtx44* viewProjMtx, RenderView* renderView, Projection* projection);
+
     // From eye, at and up (0x710023da6c).
     void calcLookAt(bool ignored = false);
     // From eye, at and the twist (0x710023e80c).
@@ -62,6 +127,21 @@ public:
     void calcRotCam(bool ignored = false);
     // From at, the target rotation and the target distance (0x710023d100).
     void calcTarget(bool ignored = false);
+    // Sets eye and the rotation in radians, then calcRotCam (0x710023f42c).
+    void setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad);
+    // m_TargetRotRad from m_TargetRotDeg, then calcTarget (0x710023c8f8).
+    void calcTargetDeg();
+    // The offsets applied on top of the view.
+    void setExtPosOffset(const nn::util::Vector3f& offset) { m_ExtPosOffset._v = offset._v; }
+    void setExtTargetRotDegOffset(const nn::util::Vector3f& offset) { m_ExtTargetRotDegOffset._v = offset._v; }
+    void setExtTargetDistanceScale(f32 scale) { m_ExtTargetDistanceScale = scale; }
+    // Sets at, the target rotation in degrees and the target distance, then calcTarget.
+    void setTargetDeg(const nn::util::Vector3f& at, const nn::util::Vector3f& targetRotDeg, f32 targetDistance) {
+        m_At = at;
+        m_TargetRotDeg = targetRotDeg;
+        m_TargetDistance = targetDistance;
+        calcTargetDeg();
+    }
 
     nn::util::Vector3f m_Eye;
     nn::util::Vector3f m_At;
@@ -79,7 +159,16 @@ public:
     math::Vec3 m_ExtPosOffset;
     math::Vec3 m_ExtTargetRotDegOffset;
     f32 m_ExtTargetDistanceScale;
-    u8 pad_b4[0xf0 - 0xb4];
+    u8 pad_b4[0xb8 - 0xb4];
+    // The Viewproj's matrices and render view, written by the calc* members.
+    math::Mtx43* m_ViewMtx;
+    math::Mtx43* m_InvViewMtx;
+    const math::Mtx44* m_ProjMtx;
+    math::Mtx44* m_ViewProjMtx;
+    // Added to the view matrix's translation when set (the Shake's offset).
+    const math::Vec3* m_ShakeOffset;
+    RenderView* m_RenderView;
+    Projection* m_Projection;
 };
 
 // The screen shakes (0x90 bytes): four channels.
@@ -94,6 +183,8 @@ public:
         MODE_BLUR = 1,
     };
 
+    Shake();
+
     struct Channel {
         s32 m_Type;
         // Frames left; -1 when the channel is stopped.
@@ -101,34 +192,38 @@ public:
         f32 m_Frames;
         f32 m_Width;
         f32 m_Height;
-        u8 pad_14[0x18 - 0x14];
+        f32 m_Phase;
     };
 
-    u8 pad_0[4];
+    bool m_Paused;
     Channel m_Channels[4];
-    u8 pad_64[0x80 - 0x64];
+    f32 m_Time;
+    u8 pad_68[0x70 - 0x68];
+    // The current offset, added to the view (View::m_ShakeOffset).
+    math::Vec3 m_Offset;
     s32 m_Mode;
-    u8 pad_84[0x90 - 0x84];
-};
-
-// What a scene hands the renderer for each of its passes (0xf0 bytes, copied whole; the
-// contents are not mapped).
-struct RenderView {
-    u8 pad_0[0xf0];
+    bool m_Blurring;
+    u8 pad_85[0x90 - 0x85];
 };
 
 class Viewproj {
 public:
+    Viewproj();           // 0x710023fef8
     virtual ~Viewproj();  // 0x7100240110
 
     // The screen position of `world` (-1 to 1 across the screen), with and without the effect
     // offsets; false when it is behind the camera (0x71002403bc, 0x71002404ec).
     bool calcScreenPos(math::Vec3* screen, const math::Vec3& world);
     bool calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world);
-    // Copies the view and projection to `target` (0x710024026c).
-    void copyTo(Viewproj* target);
+    // Copies the view and projection of `source` into this one (0x710024026c).
+    void copyTo(Viewproj* source);
 
-    u8 pad_8[0x110 - 0x8];
+    u8 pad_8[0x10 - 0x8];
+    // The view matrix and the projection matrix (calcScreenPos transforms by both).
+    math::Mtx43 m_ViewMtx;
+    math::Mtx43 m_InvViewMtx;
+    math::Mtx44 m_ProjMtx;
+    math::Mtx44 m_ViewProjMtx;
     RenderView m_RenderView;  // 0x110
     Projection* m_Projection;
     View* m_View;

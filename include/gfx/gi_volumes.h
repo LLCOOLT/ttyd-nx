@@ -28,6 +28,9 @@ public:
     void draw(CommandBuffer& buffer) override;  // 0x7100383490
     // Events 1 and 2 ask for the volumes to be cleared (0x710038407c).
     bool onEvent(s32 event, const void* arg) override;
+    // Applies the volumes' probe shadow (wld::GfxObj hands it to the "ApplyProbeShadow" and
+    // "AR_ApplyProbeShadow" render objects; 0x710038409c, provisional name).
+    void applyProbeShadow(CommandBuffer& buffer);
 
     u64 pad_598[2] = {};                              // 0x598: zeroed, not read by the object's functions
     UniformBuffer m_VolumeBuffers[VOLUME_COUNT];       // 0x5a8

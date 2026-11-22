@@ -28,11 +28,22 @@ HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonunif
 HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
                             math::bezier::EasingParam& bezier, f32 x, f32 y, f32 z, f32 msec, ChrHandle target);  // 0x710059f6c0
 
-// FAKE: the jump core behind the JumpTo natives (0 a jump, 1 up, 2 a fall; free fall and the
-// abyss safety checks); not decompiled yet.
-HIDDEN void JumpCore(ChrHandle handle, const math::Vec3& pos, s32 type, bool freeFall, bool safetyAbyss,
-                     bool safetyYDistAbyss, u64 ignoreFlag, f32 msec, f32 height, f32 speed, f32 abyssYDist,
-                     f32 abyssY);  // 0x710058f170
+// FAKE (HIDDEN): the jump core behind the JumpTo natives (type 0 a jump, 1 up, 2 a fall; free fall
+// and the abyss safety checks); its name and parameter types are those of its lambda's mangled
+// name. Not decompiled yet.
+HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Vec3& pos, s32 type, bool freeFall,
+                          bool safetyAbyss, f32 speed, bool safetyYDistAbyss, f32 abyssYDist, f32 abyssY,
+                          u64 ignoreFlag);  // 0x710058f170
+
+// FAKE: the JumpTo natives pass their handle through this copy (by value) to Jump_core_new;
+// calling the core directly schedules the handle copy differently in the natives with more
+// arguments of their own.
+static void JumpCore(ChrHandle handle, f32 msec, f32 height, const math::Vec3& pos, s32 type, bool freeFall,
+                     bool safetyAbyss, f32 speed, bool safetyYDistAbyss, f32 abyssYDist, f32 abyssY,
+                     u64 ignoreFlag) {
+    Jump_core_new(handle, msec, height, pos, type, freeFall, safetyAbyss, speed, safetyYDistAbyss, abyssYDist,
+                  abyssY, ignoreFlag);
+}
 
 // hit::COL_FLAG_IGNORE_NPC_MASK: the collision flags a jump ignores by default.
 static const u64 COL_FLAG_IGNORE_NPC_MASK = 0x210b6c084318b15;
@@ -55,6 +66,15 @@ HIDDEN void WalkDistanceMSecCore(ChrHandle handle, bool alwaysWalk, const char* 
 HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, bool alwaysWalk,
                       const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
                       f32 trailR);  // 0x710058bba0
+
+// FAKE: the unchecked lookup reading the serial first, as some natives' code does (see chr_4.cpp).
+static Chr* LookupSerialFirst(const ChrHandle& handle) {
+    u64 serial = handle.m_Serial;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    util::HandleSlot& slot = slots[handle.m_Index];
+    Chr* chr = static_cast<Chr*>(slot.object);
+    return slot.serial == serial ? chr : nullptr;
+}
 
 static f32 GetMoveSpeed(ChrHandle handle) {
     Chr* chr = handle.get();
@@ -122,7 +142,7 @@ static void MovePos(ChrHandle handle, ChrHandle target, f32 tx, f32 ty, f32 tz, 
 }
 
 static void CancelJumpFall(ChrHandle handle) {
-    Chr* chr = handle.operator->();
+    Chr* chr = LookupSerialFirst(handle);
     chr->setCheckToHitMapLower(true);
     chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | wld::chr::STATUS_GROUND;
     as::Context::current()->done();
@@ -168,7 +188,7 @@ static void DisableSlowdown(ChrHandle handle) {
 
 static void EnableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_BACKGROUND;
-    if (wld::chr::PeraCalculator* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera) {
         pera->update();
     }
     as::Context::current()->done();
@@ -176,7 +196,7 @@ static void EnableBackGroundMode(ChrHandle handle) {
 
 static void DisableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_BACKGROUND;
-    if (wld::chr::PeraCalculator* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera) {
         pera->update();
     }
     as::Context::current()->done();
@@ -184,7 +204,7 @@ static void DisableBackGroundMode(ChrHandle handle) {
 
 static void EnableDotMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_DOT;
-    if (wld::chr::PeraCalculator* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera) {
         pera->update();
     }
     as::Context::current()->done();
@@ -192,7 +212,7 @@ static void EnableDotMode(ChrHandle handle) {
 
 static void DisableDotMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_DOT;
-    if (wld::chr::PeraCalculator* pera = handle->m_Pera) {
+    if (wld::chr::StyleMode* pera = handle->m_Pera) {
         pera->update();
     }
     as::Context::current()->done();
@@ -242,6 +262,68 @@ static bool TrailTo_Height(ChrHandle handle, s32& work, const math::Vec3& pos, f
     return TrailCore(handle, work, pos, true, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
 }
 
+static void InitTrail(ChrHandle handle, s32& work) {
+    as::Context::current()->done();
+    work = 0;
+}
+
+// True when more than one of the trail's four stall bits (1 to 4 of `work`) is set.
+static bool CheckStalledTrail(ChrHandle handle, s32& work) {
+    return ((work >> 1) & 1) + ((work >> 2) & 1) + ((work >> 3) & 1) + ((work >> 4) & 1) > 1;
+}
+
+// The trail towards another character: TrailCore on the target's position, looked up after the
+// natives' animation names.
+static bool TrailToTarget(ChrHandle handle, s32& work, ChrHandle target, bool height, bool alwaysWalk,
+                          const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
+                          f32 trailR) {
+    return TrailCore(handle, work, target.get()->m_Position, height, alwaysWalk, walkAnime, runAnime, stayAnime,
+                     speed, trailR);
+}
+
+static bool TrailTo(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r) {
+    return TrailToTarget(handle, work, target, false, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
+}
+
+static bool TrailTo_Anime(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r, as::string walkAnime,
+                          as::string runAnime, as::string stayAnime, bool always_walk) {
+    return TrailToTarget(handle, work, target, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
+                         stayAnime.c_str(), -1.0f, trail_r);
+}
+
+static bool TrailTo_Height(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r) {
+    return TrailToTarget(handle, work, target, true, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
+}
+
+static bool TrailTo_Height_Anime(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r,
+                                 as::string walkAnime, as::string runAnime, as::string stayAnime,
+                                 bool always_walk) {
+    return TrailToTarget(handle, work, target, true, always_walk, walkAnime.c_str(), runAnime.c_str(),
+                         stayAnime.c_str(), -1.0f, trail_r);
+}
+
+static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r) {
+    return TrailToTarget(handle, work, target, false, false, nullptr, nullptr, nullptr, move_speed, trail_r);
+}
+
+static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r,
+                               as::string walkAnime, as::string runAnime, as::string stayAnime,
+                               bool always_walk) {
+    return TrailToTarget(handle, work, target, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
+                         stayAnime.c_str(), move_speed, trail_r);
+}
+
+static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r) {
+    return TrailToTarget(handle, work, target, true, false, nullptr, nullptr, nullptr, move_speed, trail_r);
+}
+
+static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target,
+                                      f32 trail_r, as::string walkAnime, as::string runAnime,
+                                      as::string stayAnime, bool always_walk) {
+    return TrailToTarget(handle, work, target, true, always_walk, walkAnime.c_str(), runAnime.c_str(),
+                         stayAnime.c_str(), move_speed, trail_r);
+}
+
 static void WalkDistanceMSec_Anime(ChrHandle handle, f32 move_msec, f32 dist, as::string walkAnime,
                                    as::string runAnime, bool always_walk) {
     WalkDistanceMSecCore(handle, always_walk, walkAnime.c_str(), runAnime.c_str(), move_msec, dist);
@@ -268,6 +350,12 @@ static void WalkToMSec_FixDir_Anime(ChrHandle handle, f32 move_msec, math::Vec3 
 
 static void WalkToMSec_FixDir(ChrHandle handle, f32 move_msec, math::Vec3 pos) {
     WalkMSecCore(handle, pos, nullptr, false, false, nullptr, nullptr, true, move_msec);
+}
+
+static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos,
+                                    as::string walkAnime, as::string runAnime, bool always_walk) {
+    WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, true, always_walk, walkAnime.c_str(),
+                 runAnime.c_str(), false, move_msec);
 }
 
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
@@ -343,130 +431,130 @@ static void WalkTo(ChrHandle handle, const math::Vec3& pos) {
 }
 
 static void JumpToMSec_EventFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, _height, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpToMSec_FreeFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height,
                                 bool _safety_abyss) {
-    JumpCore(handle, ePos, 0, true, _safety_abyss, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, _height, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, _height, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallTo_EventFall(ChrHandle handle, math::Vec3& ePos) {
-    JumpCore(handle, ePos, 2, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallTo_FreeFall(ChrHandle handle, math::Vec3& ePos, bool _safety_abyss) {
-    JumpCore(handle, ePos, 2, true, _safety_abyss, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, 0.0f, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, 0.0f, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallTo(ChrHandle handle, math::Vec3& ePos) {
-    JumpCore(handle, ePos, 2, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpUpTo(ChrHandle handle, math::Vec3& ePos) {
-    JumpCore(handle, ePos, 1, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpTo_Speed_EventFall(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, speed, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, false, true, speed, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 // The script declares both flags as _safety_y_dist_abyss.
 static void JumpTo_Speed_FreeFall_SafetyAbyss_ColIgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height,
                                                             f32 speed, bool safety_abyss, bool safety_y_dist_abyss,
                                                             f32 abyss_y_dist, f32 abyss_y, u64 ignore_flag) {
-    JumpCore(handle, ePos, 0, true, safety_abyss, safety_y_dist_abyss, ignore_flag, 0.0f, _height, speed,
-             abyss_y_dist, abyss_y);
+    JumpCore(handle, 0.0f, _height, ePos, 0, true, safety_abyss, speed, safety_y_dist_abyss, abyss_y_dist,
+                  abyss_y, ignore_flag);
 }
 
 static void JumpTo_Speed_FreeFall(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed,
                                   bool _safety_abyss) {
-    JumpCore(handle, ePos, 0, true, _safety_abyss, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, speed,
-             1000.0f, -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, speed, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpTo_Speed(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, speed, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, false, true, speed, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpTo_FreeFallIgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height, bool _safety_abyss,
                                       u64 ignore_flag) {
-    JumpCore(handle, ePos, 0, true, _safety_abyss, false, ignore_flag, 0.0f, _height, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+                  ignore_flag);
 }
 
 static void JumpTo_EventFall(ChrHandle handle, math::Vec3& ePos, f32 _height) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpTo_FreeFall(ChrHandle handle, math::Vec3& ePos, f32 _height, bool _safety_abyss) {
-    JumpCore(handle, ePos, 0, true, _safety_abyss, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpTo_IgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height, u64 ignore_flag) {
-    JumpCore(handle, ePos, 0, false, true, false, ignore_flag, 0.0f, _height, 0.3f, 1000.0f, -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
 static void JumpTo(ChrHandle handle, math::Vec3& ePos, f32 _height) {
-    JumpCore(handle, ePos, 0, false, true, false, COL_FLAG_IGNORE_NPC_MASK, 0.0f, _height, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height,
                                   u64 ignore_flag) {
-    JumpCore(handle, ePos, 0, false, true, false, ignore_flag, move_msec, _height, 0.3f, 1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
 static void JumpUpToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
-    JumpCore(handle, ePos, 1, false, true, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpUpToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                     u64 ignore_flag) {
-    JumpCore(handle, ePos, 1, false, true, false, ignore_flag, move_msec, 0.0f, 0.3f, 1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
 static void JumpFallToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
-    JumpCore(handle, ePos, 2, false, true, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                       u64 ignore_flag) {
-    JumpCore(handle, ePos, 2, false, true, false, ignore_flag, move_msec, 0.0f, 0.3f, 1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
 static void JumpFallToMSec_FreeFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                     bool _safety_abyss) {
-    JumpCore(handle, ePos, 2, true, _safety_abyss, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, 0.0f, 0.3f,
-             1000.0f, -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallToMSec_EventFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
-    JumpCore(handle, ePos, 2, false, true, false, COL_FLAG_IGNORE_NPC_MASK, move_msec, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
+             COL_FLAG_IGNORE_NPC_MASK);
 }
 
 static void JumpFallToMSec_FreeFallIgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                               bool _safety_abyss, u64 ignore_flag) {
-    JumpCore(handle, ePos, 2, true, _safety_abyss, false, ignore_flag, move_msec, 0.0f, 0.3f, 1000.0f,
-             -1000.0f);
+    JumpCore(handle, move_msec, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
+                  ignore_flag);
 }
 
 // The time a move to the target takes at the character's move speed; 0 when it has none or the
@@ -509,6 +597,36 @@ static f32 MoveMsecZ(ChrHandle handle, f32 tz) {
     return std::fabs(tz - handle->m_Position.get_z()) / speed * FRAME_TO_MSEC;
 }
 
+// The time a move to the target takes at the character's move speed; 0 when it has none or the
+// native was called again.
+static f32 MoveMsec(ChrHandle handle, math::Vec3 pos) {
+    f32 speed = handle->m_MoveSpeed;
+    if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
+        return 0.0f;
+    }
+    return (pos - handle->m_Position).Length() / speed * FRAME_TO_MSEC;
+}
+
+// The time a move to the target in the XZ plane takes at the character's move speed; 0 when it
+// has none or the native was called again.
+static f32 MoveMsecXZ(ChrHandle handle, math::Vec3 pos) {
+    f32 speed = handle->m_MoveSpeed;
+    if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
+        return 0.0f;
+    }
+    return (pos - handle->m_Position).XZ_Length() / speed * FRAME_TO_MSEC;
+}
+
+// The time a move along the spline takes at the character's move speed; 0 when it has none or
+// the native was called again.
+static f32 MoveMsec(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
+    f32 speed = handle->m_MoveSpeed;
+    if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
+        return 0.0f;
+    }
+    return rnsPos.getLength(14) / speed * FRAME_TO_MSEC;
+}
+
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, type, tx, ty, tz, MoveMsec(handle, tx, ty, tz), ChrHandle(), pow);
 }
@@ -524,6 +642,45 @@ static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, CScriptArray
 
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, nullptr, bezier, tx, ty, tz, MoveMsec(handle, tx, ty, tz), ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
+    MovePosByType(0, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+                  ChrHandle(), pow);
+}
+
+static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
+    MovePosBySpline(0, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+                    ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
+    MovePosByEasingList(0, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(),
+                        MoveMsec(handle, pos), ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
+    MovePosByEasing(0, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
+                    ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
+    MovePosByType(0, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle(), pow);
+}
+
+static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
+                          math::RoundedNonuniformSpline& rns) {
+    MovePosBySpline(0, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, CScriptArray& bezier_array) {
+    MovePosByEasingList(0, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos),
+                        ChrHandle());
+}
+
+static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
+                          math::bezier::EasingParam& bezier) {
+    MovePosByEasing(0, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
 }
 
 static void MovePosX_Speed(ChrHandle handle, f32 tx, s32 type, f32 pow) {
@@ -714,45 +871,70 @@ static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f
     MovePosByEasing(1, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, msec, ChrHandle());
 }
 
+static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, s32 type, f32 pow) {
+    MovePosByType(1, handle, nullptr, type, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+                  ChrHandle(), pow);
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::RoundedNonuniformSpline& rns) {
+    MovePosBySpline(1, handle, nullptr, rns, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+                    ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, CScriptArray& bezier_array) {
+    MovePosByEasingList(1, handle, nullptr, bezier_array, tx, 0.0f, tz,
+                        MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::bezier::EasingParam& bezier) {
+    MovePosByEasing(1, handle, nullptr, bezier, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+                    ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
+    MovePosByType(1, handle, nullptr, type, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+                  ChrHandle(), pow);
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
+    MovePosBySpline(1, handle, nullptr, rns, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+                    ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
+    MovePosByEasingList(1, handle, nullptr, bezier_array, pos.get_x(), pos.get_y(), pos.get_z(),
+                        MoveMsecXZ(handle, pos), ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
+    MovePosByEasing(1, handle, nullptr, bezier, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
+                    ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
+    MovePosByType(1, handle, &rnsPos, type, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle(), pow);
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
+                            math::RoundedNonuniformSpline& rns) {
+    MovePosBySpline(1, handle, &rnsPos, rns, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
+                            CScriptArray& bezier_array) {
+    MovePosByEasingList(1, handle, &rnsPos, bezier_array, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos),
+                        ChrHandle());
+}
+
+static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
+                            math::bezier::EasingParam& bezier) {
+    MovePosByEasing(1, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
+}
+
 // Script constants (registered by address).
 static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
 
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void MovePos_Speed(ChrHandle, const math::Vec3&, s32, f32);
-HIDDEN void MovePos_Speed(ChrHandle, const math::Vec3&, math::RoundedNonuniformSpline&);
-HIDDEN void MovePos_Speed(ChrHandle, const math::Vec3&, CScriptArray&);
-HIDDEN void MovePos_Speed(ChrHandle, const math::Vec3&, math::bezier::EasingParam&);
-HIDDEN void MovePos_Speed(ChrHandle, math::RoundedNonuniformSpline&, s32, f32);
-HIDDEN void MovePos_Speed(ChrHandle, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&);
-HIDDEN void MovePos_Speed(ChrHandle, math::RoundedNonuniformSpline&, CScriptArray&);
-HIDDEN void MovePos_Speed(ChrHandle, math::RoundedNonuniformSpline&, math::bezier::EasingParam&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, f32, f32, s32, f32);
-HIDDEN void MovePosXZ_Speed(ChrHandle, f32, f32, math::RoundedNonuniformSpline&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, f32, f32, CScriptArray&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, f32, f32, math::bezier::EasingParam&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, const math::Vec3&, s32, f32);
-HIDDEN void MovePosXZ_Speed(ChrHandle, const math::Vec3&, math::RoundedNonuniformSpline&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, const math::Vec3&, CScriptArray&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, const math::Vec3&, math::bezier::EasingParam&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, math::RoundedNonuniformSpline&, s32, f32);
-HIDDEN void MovePosXZ_Speed(ChrHandle, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, math::RoundedNonuniformSpline&, CScriptArray&);
-HIDDEN void MovePosXZ_Speed(ChrHandle, math::RoundedNonuniformSpline&, math::bezier::EasingParam&);
-HIDDEN void WalkToMSec_Height_Anime(ChrHandle, f32, math::RoundedNonuniformSpline&, as::string, as::string,
-                                    bool);
-HIDDEN void InitTrail(ChrHandle, s32&);
-HIDDEN bool CheckStalledTrail(ChrHandle, s32&);
-HIDDEN bool TrailTo(ChrHandle, s32&, ChrHandle, f32);
-HIDDEN bool TrailTo_Anime(ChrHandle, s32&, ChrHandle, f32, as::string, as::string, as::string, bool);
-HIDDEN bool TrailTo_Height(ChrHandle, s32&, ChrHandle, f32);
-HIDDEN bool TrailTo_Height_Anime(ChrHandle, s32&, ChrHandle, f32, as::string, as::string, as::string,
-                                 bool);
-HIDDEN bool TrailToSpeed(ChrHandle, s32&, f32, ChrHandle, f32);
-HIDDEN bool TrailToSpeed_Anime(ChrHandle, s32&, f32, ChrHandle, f32, as::string, as::string, as::string,
-                               bool);
-HIDDEN bool TrailToSpeed_Height(ChrHandle, s32&, f32, ChrHandle, f32);
-HIDDEN bool TrailToSpeed_Height_Anime(ChrHandle, s32&, f32, ChrHandle, f32, as::string, as::string,
-                                      as::string, bool);
 HIDDEN void VerticalJumpTo(ChrHandle, f32, const math::Vec3&, f32, f32, f32, s32, s32);
 HIDDEN void VerticalJumpToEx(ChrHandle, f32, const math::Vec3&, f32, f32, f32, f32, f32, s32, s32, s32, s32);
 HIDDEN void VerticalJumpToMSec(ChrHandle, f32, const math::Vec3&, f32, f32, f32, s32, s32);
@@ -762,10 +944,32 @@ HIDDEN void JumpSubFirst(ChrHandle);
 HIDDEN void JumpSubTop(ChrHandle);
 HIDDEN void JumpSubLanding(ChrHandle);
 HIDDEN void _FlyPos(const ChrHandle&, const math::Vec3&, f32, f32, bool, f32, f32, s32, bool);
-HIDDEN void FlyPos(const ChrHandle&, const math::Vec3&, f32, bool, f32, f32, s32, bool);
-HIDDEN void FlyPosMsec(const ChrHandle&, const math::Vec3&, f32, bool, f32, f32, s32, bool);
-HIDDEN void FlyPosQuickNext(const ChrHandle&, const math::Vec3&, f32, bool, f32, f32, s32, bool);
-HIDDEN void FlyPosMsecQuickNext(const ChrHandle&, const math::Vec3&, f32, bool, f32, f32, s32, bool);
+
+// A flight at the speed `spd` or over `ms` milliseconds; the QuickNext natives let _FlyPos go
+// straight on to the next move.
+static void FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, bool fixedDir, f32 mode, f32 slide,
+                   s32 type, bool syncAnime) {
+    as::Context::current()->m_NativeWork2.refBool() = false;
+    _FlyPos(handle, tpos, spd, 0.0f, fixedDir, mode, slide, type, syncAnime);
+}
+
+static void FlyPosMsec(const ChrHandle& handle, const math::Vec3& tpos, f32 ms, bool fixedDir, f32 mode,
+                       f32 slide, s32 type, bool syncAnime) {
+    as::Context::current()->m_NativeWork2.refBool() = false;
+    _FlyPos(handle, tpos, 0.0f, ms, fixedDir, mode, slide, type, syncAnime);
+}
+
+static void FlyPosQuickNext(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, bool fixedDir, f32 mode,
+                            f32 slide, s32 type, bool syncAnime) {
+    as::Context::current()->m_NativeWork2.refBool() = true;
+    _FlyPos(handle, tpos, spd, 0.0f, fixedDir, mode, slide, type, syncAnime);
+}
+
+static void FlyPosMsecQuickNext(const ChrHandle& handle, const math::Vec3& tpos, f32 ms, bool fixedDir, f32 mode,
+                                f32 slide, s32 type, bool syncAnime) {
+    as::Context::current()->m_NativeWork2.refBool() = true;
+    _FlyPos(handle, tpos, 0.0f, ms, fixedDir, mode, slide, type, syncAnime);
+}
 
 static as::RegisterGlobalProperty s_JUMP_STAY_POS("chr", "math::Vec3 JUMP_STAY_POS", &JUMP_STAY_POS);
 static as::RegisterGlobalFunction s_GetMoveSpeed("chr", asFUNCTION(GetMoveSpeed), "as_f32 GetMoveSpeed(Handle handle)");
@@ -938,10 +1142,3 @@ static as::RegisterGlobalFunction s_FlyPosMsecQuickNext("chr", asFUNCTION(FlyPos
 static as::RegisterGlobalFunction s_SetFlgJump("chr", asFUNCTION(SetFlgJump), "void SetFlgJump(Handle handle)");
 static as::RegisterGlobalFunction s_SetFlgFall("chr", asFUNCTION(SetFlgFall), "void SetFlgFall(Handle handle)");
 static as::RegisterGlobalFunction s_SetFlgOnGround("chr", asFUNCTION(SetFlgOnGround), "void SetFlgOnGround(Handle handle)");
-
-// FAKE: an explicit instantiation of as::basic_string::append(const char*, size_t) (0x710055a538).
-// The game's copy belongs to the wld/fld/maplink/link_node unit, earlier in the link than dbg, so
-// the dbg natives call it without knowing that it returns its string; with dbg's own copy
-// prevailing, the optimiser knows it. This unit comes before dbg and holds it until link_node is
-// written.
-template as::basic_string& as::basic_string::append(const char* s, size_t n);

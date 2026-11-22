@@ -12,7 +12,9 @@
 #include "pouch/pouch.h"
 #include "wld/angle.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/target.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/btl/weapon/constants.h"
 
 using namespace wld::btl;
 using namespace wld::btl::unit;
@@ -1807,7 +1809,12 @@ static void SetTogeOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-static void DamageMotion(s32 id, s32 motion) {
+// FAKE: not decompiled yet; declared hidden with a `direct` stand-in, as the natives below.
+__attribute__((visibility("hidden"))) void DamageDirect(s32, s32, s32, s32, s32, bool);
+
+// Plays the damage motion of a part: a damage of nothing with the motion pattern.
+static void DamageMotion(s32 id, s32 parts) {
+    DamageDirect(id, parts, 0, 0, wld::btl::weapon::ATTACKPATTERN_DAMAGE_MOTION, false);
     as::Context::current()->done();
 }
 
@@ -2203,14 +2210,13 @@ static s32 GetBelong(s32 id) {
 
 static s32 GetEnemyBelong(s32 id) {
     BTLUNIT* unit = GetUnit(id);
-    s32 belong = BTL_BELONG_PLAYER;
-    if (unit != nullptr) {
-        if (unit->m_Belong == BTL_BELONG_MONSTER) {
-        } else if (unit->m_Belong == BTL_BELONG_PLAYER) {
-            belong = BTL_BELONG_MONSTER;
-        } else {
-            belong = unit->m_Belong;
-        }
+    s32 belong;
+    if (unit == nullptr || unit->m_Belong == BTL_BELONG_MONSTER) {
+        belong = BTL_BELONG_PLAYER;
+    } else if (unit->m_Belong == BTL_BELONG_PLAYER) {
+        belong = BTL_BELONG_MONSTER;
+    } else {
+        belong = unit->m_Belong;
     }
     as::Context::current()->done();
     return belong;
@@ -2670,7 +2676,7 @@ static bool CheckDataOfDataTable(s32 id, s32 index) {
     BTLUNIT* unit = GetUnit(id);
     bool found = false;
     if (unit != nullptr) {
-        const DataTableEntry* entry = unit->m_DataTable;
+        const data::BATTLEDATA* entry = unit->m_DataTable;
         if (entry != nullptr) {
             for (; entry->m_Index != 0; entry++) {
                 found = entry->m_Index == index;
@@ -2773,14 +2779,190 @@ static bool CheckShadowGuard(s32 id) {
     return guard;
 }
 
+static s32 GetDetectId() {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 index = work->m_Order[work->m_Current];
+    as::Context::current()->done();
+    return work->m_Targets[index].m_UnitId;
+}
+
+static s32 GetDetectPartsId() {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 index = work->m_Order[work->m_Current];
+    as::Context::current()->done();
+    return work->m_Targets[index].m_PartsId;
+}
+
+static void GetDetectNext(s32& id, s32& parts) {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 current = ++work->m_Current;
+    if (current < work->m_TargetCount) {
+        WeaponTarget* target = &work->m_Targets[work->m_Order[current]];
+        id = target->m_UnitId;
+        parts = target->m_PartsId;
+    } else {
+        id = -1;
+        parts = 0;
+    }
+    as::Context::current()->done();
+}
+
+static void SetSelectDetectTblNo(s32 no) {
+    g_WeaponTargetWork.m_Current = no;
+    as::Context::current()->done();
+}
+
+static snd::VoiceHandle GetUnitWorkVoiceHandle(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    snd::VoiceHandle handle;
+    if (unit != nullptr) {
+        handle = unit->m_UnitWorkVoiceHandle[no];
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+static void SetUnitWorkVoiceHandle(s32 id, s32 no, const snd::VoiceHandle& vh) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWorkVoiceHandle[no] = vh;
+    }
+    as::Context::current()->done();
+}
+
+static item::ItemHandle GetUnitWorkItemHandle(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    item::ItemHandle handle;
+    if (unit != nullptr) {
+        handle = unit->m_UnitWorkItemHandle[no];
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+static void SetUnitWorkItemHandle(s32 id, s32 no, const item::ItemHandle& ih) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWorkItemHandle[no] = ih;
+    }
+    as::Context::current()->done();
+}
+
+static effect::EffectHandle GetUnitWorkEffectHandle(s32 id, s32 no) {
+    BTLUNIT* unit = GetUnit(id);
+    effect::EffectHandle handle;
+    if (unit != nullptr) {
+        handle = unit->m_UnitWorkEffectHandle[no];
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+static void SetUnitWorkEffectHandle(s32 id, s32 no, const effect::EffectHandle& eh) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_UnitWorkEffectHandle[no] = eh;
+    }
+    as::Context::current()->done();
+}
+
+// The unit's fixed data `fix`'s part `parts`: its entries are consecutive, and the part is known
+// to be among them.
+static inline const data::UNITPARTSFIXDATA* FindFixParts(const data::UNITPARTSFIXDATA* fix, s32 parts) {
+    while (fix->m_Id != parts) {
+        fix++;
+    }
+    return fix;
+}
+
+static void SetPosOffsetFromPartsData(s32 id, s32 parts, const as::string& name) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+                p->m_OffsetPos = fix->m_PosOffset;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+                p->m_HitBaseOffset = fix->m_HitOffset;
+                p->m_HitCursorBaseOffset = fix->m_HitCursorOffset;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        UNITPARTS* p = unit->getParts(parts);
+        if (p != nullptr) {
+            if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+                fix = FindFixParts(fix, fixParts);
+                p->m_HitBaseOffset = fix->m_HitOffset;
+                p->m_HitCursorBaseOffset = fix->m_HitCursorOffset;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDataTable(s32 id, const as::string& name) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_DataTable = data::g_BattleDataTable.Find(name.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeRegist(s32 id, const as::string& name) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_Regist = data::g_RegistTable.Find(name.c_str());
+    }
+    as::Context::current()->done();
+}
+
+// The frames a move to (ex, ez) takes at `speed` (the unit's move speed for 0, or 1 when that
+// is 0 too); at least one.
+static f32 GetMoveFrame(s32 id, f32 ex, f32 ey, f32 ez, f32 speed) {
+    BTLUNIT* unit = GetUnit(id);
+    f32 frame = 0.0f;
+    if (unit != nullptr) {
+        math::Vec3 pos = unit->m_Position;
+        f32 pz = pos.get_z();
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pz;
+        f32 distance = std::sqrt(dx * dx + dz * dz);
+        if (speed == 0.0f) {
+            speed = unit->m_MoveSpeed != 0.0f ? unit->m_MoveSpeed : 1.0f;
+        }
+        f32 count = distance / speed;
+        if (distance - speed * count > 0.0f) {
+            count += 1.0f;
+        }
+        frame = count == 0.0f ? 1.0f : count;
+    }
+    as::Context::current()->done();
+    return frame;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void SetSaveUnitAction(s32);
 __attribute__((visibility("hidden"))) s32 GetRenzokuJumpCountMax(s32, s32);
 __attribute__((visibility("hidden"))) void AfterReactionEntry(s32, s32);
-__attribute__((visibility("hidden"))) void ChangeDataTable(s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChangeRegist(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ReplaceParts(s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) void RecoverFP(s32, s32);
 __attribute__((visibility("hidden"))) s32 GetExp(s32);
@@ -2788,20 +2970,11 @@ __attribute__((visibility("hidden"))) as::string GetBackItem(s32);
 __attribute__((visibility("hidden"))) void CopyStatus(s32, s32);
 __attribute__((visibility("hidden"))) void CopyDekaMiniStatus(s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetUnitWork(s32, s32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle GetUnitWorkVoiceHandle(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkVoiceHandle(s32, s32, const snd::VoiceHandle&);
-__attribute__((visibility("hidden"))) wld::btl::item::ItemHandle GetUnitWorkItemHandle(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkItemHandle(s32, s32, const wld::btl::item::ItemHandle&);
-__attribute__((visibility("hidden"))) wld::btl::effect::EffectHandle GetUnitWorkEffectHandle(s32, s32);
-__attribute__((visibility("hidden"))) void SetUnitWorkEffectHandle(s32, s32, const wld::btl::effect::EffectHandle&);
 __attribute__((visibility("hidden"))) eft::Handle GetUnitWorkEftHandle(s32, s32);
 __attribute__((visibility("hidden"))) void SetUnitWorkEftHandle(s32, s32, const eft::Handle&);
 __attribute__((visibility("hidden"))) bool CheckGuardMotionEnable(s32);
-__attribute__((visibility("hidden"))) void SetPosOffsetFromPartsData(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void GetHitHomePosition(s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void GetHitPosition(s32, s32, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void SetHitOffsetFromPartsData(s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) void SetVivianTailEnable(s32, bool);
 __attribute__((visibility("hidden"))) void SetVivianTailPosY(s32, f32);
 __attribute__((visibility("hidden"))) void SetVivianTailFixPos(s32, const math::Vec3&);
@@ -2809,7 +2982,6 @@ __attribute__((visibility("hidden"))) void SetVivianTailAutoPosY(s32);
 __attribute__((visibility("hidden"))) void ResetVivianTailFixPos(s32);
 __attribute__((visibility("hidden"))) void StartAvoid(s32, s32);
 __attribute__((visibility("hidden"))) void RunHitEventDirect(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void DamageDirect(s32, s32, s32, s32, s32, bool);
 __attribute__((visibility("hidden"))) void RunDataEventChild(s32, s32);
 __attribute__((visibility("hidden"))) void RunDataEvent(s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetDataFromDataTable(s32, s32);
@@ -2826,7 +2998,6 @@ __attribute__((visibility("hidden"))) void EnemyItemUse(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySEInside(s32, const as::string&);
 __attribute__((visibility("hidden"))) void StopSE(s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) f32 GetMoveFrame(s32, f32, f32, f32, f32);
 __attribute__((visibility("hidden"))) void EllipseMovePosition(s32, f32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) void JumpContinue(s32);
 __attribute__((visibility("hidden"))) void FallPosition(s32, f32, f32, f32, f32);
@@ -2834,10 +3005,6 @@ __attribute__((visibility("hidden"))) void DivePosition(s32, f32, f32, f32, f32,
 __attribute__((visibility("hidden"))) void GetTakeoffPosition(s32, s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void SetKageMode(s32);
 __attribute__((visibility("hidden"))) void SetPartsKageMode(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetDetectId();
-__attribute__((visibility("hidden"))) s32 GetDetectPartsId();
-__attribute__((visibility("hidden"))) void GetDetectNext(s32&, s32&);
-__attribute__((visibility("hidden"))) void SetSelectDetectTblNo(s32);
 
 static as::RegisterGlobalProperty s_BTLID_INVALID("btl::unit", "as_s32 BTLID_INVALID", &wld::btl::unit::BTLID_INVALID);
 static as::RegisterGlobalProperty s_BTLID_SELF("btl::unit", "as_s32 BTLID_SELF", &wld::btl::unit::BTLID_SELF);

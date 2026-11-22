@@ -36,6 +36,8 @@ struct PouchParty {
 };
 
 const s32 PARTY_COUNT = 8;
+// The index of the Yoshi in PouchData::party.
+const s32 PARTY_YOSHI = 4;
 const size_t GSW_EVENT_LENGTH = 0x18;
 
 const s32 KEY_ITEM_COUNT = 128;
@@ -145,6 +147,17 @@ const u8 SIDE_MARIO = 0;
 const u8 SIDE_PEACH = 1;
 const u8 SIDE_KOOPA = 2;
 
+// PouchData::sortItems types: what to sort and by what (the pause menu's sort window); the
+// _REVERSE ones sort last to first.
+const s32 POUCH_SORT_ITEM_AIUEO = 0;
+const s32 POUCH_SORT_ITEM_KIND = 1;
+const s32 POUCH_SORT_KEY_AIUEO = 2;
+const s32 POUCH_SORT_KEY_KIND = 3;
+const s32 POUCH_SORT_BADGE_AIUEO = 4;
+const s32 POUCH_SORT_BADGE_KIND = 5;
+const s32 POUCH_SORT_BADGE_BP = 6;
+const s32 POUCH_SORT_REVERSE = 7;
+
 struct PouchData {
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 
@@ -171,6 +184,8 @@ struct PouchData {
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
     void reviseMarioParam();
     void revisePartyParam();
+    // Sorts the items, the important things or the badges (0x71002a9824; POUCH_SORT_*).
+    void sortItems(s32 type);
 
     u8 getHammerLv() {
         if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
@@ -246,7 +261,7 @@ struct PouchData {
     s16 starPiece;
     s16 superCoin;
     // The record of consecutive jumps (btl RecordRenzokuJumpCount).
-    s16 renzokuJumpRecord;
+    u16 renzokuJumpRecord;
     u8 pad_48[0x50 - 0x48];
     std::string keyItems[KEY_ITEM_COUNT];
     std::string haveItems[HAVE_ITEM_COUNT];
@@ -287,7 +302,11 @@ struct PouchData {
     // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
     std::string nextRunName;
     s32 nextRunMsec;
-    u8 pad_495c[0x4970 - 0x495c];
+    u8 pad_495c[0x4964 - 0x495c];
+    // The save slot the pouch was last saved to (save::data::Pouch's save stores it; the file
+    // select starts its cursor there).
+    s32 saveSlot;
+    u8 pad_4968[0x4970 - 0x4968];
     std::string configGswEvent;
     bool configJoinChuchurina;
     bool configJoinYoshi;
@@ -313,7 +332,14 @@ struct PouchData {
     u64 fieldTime;
     u8 pad_4a70[0x4a78 - 0x4a70];
     f32 fieldTimeStep;
-    u8 pad_4a7c[0x4b24 - 0x4a7c];
+    u8 pad_4a7c[0x4a8c - 0x4a7c];
+    // The buttons pressed this frame (the file select reads bit 8 as decide and bit 9 as
+    // cancel, 0x30 and 0xc0 as the directions) and the stick directions pushed this frame
+    // (0x30000 and 0xc0000).
+    u32 buttonTrigger;
+    u8 pad_4a90[0x4adc - 0x4a90];
+    u32 stickTrigger;
+    u8 pad_4ae0[0x4b24 - 0x4ae0];
     s32 cameraShake;  // the battle camera's shake
     u8 pad_4b28[0x4b50 - 0x4b28];
     // The kind of the last encounter (btl::GetEncountType).

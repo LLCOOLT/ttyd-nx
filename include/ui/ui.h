@@ -13,13 +13,21 @@
 #include "gfx/lct/locator.h"
 #include "types.h"
 
+namespace gfx {
+namespace models {
+class DefaultObj;
+}
+}
+
 namespace ui {
 
 class UI : public gfx::lct::Locator {
 public:
     ~UI() override;  // 0x71002e856c
 
-    u8 pad_180[0x298 - 0x180];
+    u8 pad_180[0x220 - 0x180];
+    gfx::models::DefaultObj* m_Owner;  // 0x220: the model the locator is on
+    u8 pad_228[0x298 - 0x228];
     UI* m_Next;  // 0x298: the next locator of the node
 };
 

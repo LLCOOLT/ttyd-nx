@@ -53,8 +53,8 @@ public:
     // The scale `v` on the diagonal; the translation stays.
     void SetScale(const Vec3& v);
     void SetTranslate(const Vec3& v);
-    // The rotation part from a quaternion (0x7100282690) or from rotation angles in radians
-    // (0x71002827c4); not decompiled yet.
+    // The rotation part from a quaternion, or from rotation angles in radians (0x71002827c4, not
+    // decompiled yet).
     void SetRotate(const Quat& v);
     void SetRotate(const Vec3& v);
 
@@ -189,7 +189,7 @@ public:
         float32x4x4_t other = m._m;
         return Mtx44(nn::util::neon::MatrixMultiply4x4(_m, other));
     }
-    // This matrix times a 4x3 one (0x7100283244, not decompiled yet).
+    // This matrix times a 4x3 one, extended by the column (0, 0, 0, 1).
     Mtx44 operator*(const Mtx43& m) const;
     Mtx44 operator*(f32 f) const { return Mtx44(nn::util::neon::MatrixMultiply(_m, f)); }
     Mtx44 operator/(f32 f) const { return Mtx44(nn::util::neon::MatrixMultiply(_m, 1.0f / f)); }

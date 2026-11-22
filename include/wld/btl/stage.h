@@ -7,6 +7,8 @@
 #include <string>
 
 #include "as/handle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/handle.h"
 #include "math/vector.h"
 #include "types.h"
 
@@ -14,6 +16,7 @@ namespace wld {
 namespace btl {
 
 const s32 STAGE_OBJECT_MAX = 32;
+
 
 // StageObject::m_Flags.
 const u32 STAGE_OBJECT_FLAG_HIDE = 1;
@@ -30,8 +33,13 @@ struct StageData {
     f32 m_AudienceAreaWidth;
     f32 m_AudienceAreaHeight;
     f32 m_AudienceAreaDepth;
-    u8 pad_2c[0x70 - 0x2c];
-    std::string m_PrevSubRenderParams;
+    u8 pad_2c[0x30 - 0x2c];
+    // The id of the render parameters in use and of the ones before them.
+    char m_SubRenderParams[0x40];
+    char m_PrevSubRenderParams[0x40];
+
+    // Changes the render parameters to `id` over `msec` (0x71006e807c).
+    void changeSubRenderParams(const char* id, f32 msec);
 };
 
 // The fixed data of a stage object.
@@ -62,16 +70,38 @@ struct StageObject {
     u32 m_Flags;
     f32 m_TurnDelay;
     f32 m_TurnCount;
-    u8 pad_c8[0x100 - 0xc8];
+    u8 pad_c8[0xd8 - 0xc8];
+    // The map object of the stage object.
+    mobj::MobjHandle m_Mobj;
+    u8 pad_f8[0x100 - 0xf8];
 };
 
 // Starts turning nozzle `nozzle` (0x71006f0800).
 void StageNozzleTurn(s32 nozzle);
 
+// The attack data of the stage's set (StageWork::m_AttackData): the names of the weapons of
+// its nozzle and fog attacks, indexed by nozzle type (two per type) or fog type.
+struct StageAttackData {
+    u8 pad_0[0x10 - 0x0];
+    const char* m_WeaponNames[1];
+};
+
+// The falling objects of the stage's set (StageWork::m_FallData): the weapon names of the
+// falling frame and of each falling object kind (BTLFALLOBJECT_KIND_*).
+struct StageFallData {
+    const char* m_FrameWeapon;
+    u8 pad_8[0x98 - 0x8];
+    const char* m_ObjectWeapons[1];
+};
+
 class StageWork {
 public:
     // Starts the falling object event if one is due; the context running it (0x71006f126c).
     as::ContextHandle objectFallCheck();
+    // Clears the fog around an exploding bomb at `pos` (0x71006f110c).
+    // FAKE: noescape stands for the nocapture that link-time optimisation inferred from the body;
+    // remove it once 0x71006f110c is decompiled.
+    void dispellFogFromBomb(const math::Vec3& pos __attribute__((noescape)));
 
     StageObject m_Objects[STAGE_OBJECT_MAX];
     u8 pad_2000[0x2010 - 0x2000];
@@ -79,7 +109,14 @@ public:
     u8 pad_2014[0x2040 - 0x2014];
     // STAGE_FLAG_*
     u32 m_Flags;
-    u8 pad_2044[0x2680 - 0x2044];
+    u8 pad_2044[0x2150 - 0x2044];
+    const StageAttackData* m_AttackData;
+    // The weapons of the falling objects.
+    const StageFallData* m_FallData;
+    // The weapons of the nozzles' attacks (the fog's attack uses the first), null when unset;
+    // they point into m_WeaponData.
+    const data::WEAPON* m_Weapons[2];
+    data::WEAPON m_WeaponData[2];
     s32 m_NozzleDir[4];
     s32 m_NozzleType;
     u8 pad_2694[0x2698 - 0x2694];

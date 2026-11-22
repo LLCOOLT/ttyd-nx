@@ -93,6 +93,8 @@ public:
 
 // The item called `name` (0x71003f8180).
 ItemHandle GetHandle(const char* name, ItemHandle owner);
+// The item called `name`, or null (0x71003f8340; GetHandle inlines it).
+Item* Find(const char* name);
 
 }  // namespace item
 }  // namespace fld

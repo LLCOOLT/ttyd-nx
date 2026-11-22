@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "msg/message.h"
+#include "nn/util/util_Color.h"
 #include "msg/message_file.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
@@ -13,6 +14,13 @@
 namespace msg {
 
 typedef nn::util::IntrusiveList<Message, nn::util::IntrusiveListBaseNodeTraits<Message> > MessageList;
+
+// One text style of the UI data (wld::fld::data::s_UIStyleData in data_ui.elf; 0x70 bytes, the
+// table ends with a null name), indexed by the message files' style numbers.
+struct UIStyleData {
+    const char* name;
+    u8 pad_08[0x70 - 0x08];
+};
 
 class Manager {
 public:
@@ -35,6 +43,28 @@ public:
         }
         return reinterpret_cast<const u16*>(u" ");
     }
+    // Copies the text of `size` bytes into `out` (`outSize` bytes), without its tags; with
+    // `pageBreaks` a page break becomes two line feeds, with `kana` small kana are replaced
+    // (0x710028a0f0).
+    size_t copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana);
+    // The style of the text with this label in the first ready file that has it, or 0.
+    u32 getStyleIndex(const char* label) const {
+        for (const FileEntry& entry : m_Files) {
+            MessageFile* file = entry.file;
+            if (file->isFlag(fs::File::FLAG_READY)) {
+                s32 style = LMS_GetStyleIndexByLabel(file->m_Binary, label);
+                if (style >= 0) {
+                    return style;
+                }
+            }
+        }
+        return 0;
+    }
+    // The UI style of the text with this label, or the first style when it has none
+    // (0x710028b104).
+    const UIStyleData* getStyleData(const char* label);
+    // The base colour of the style of the text with this label, or white (0x7100289b58).
+    nn::util::Color4u8 getTextColor(const char* label);
     // The size in bytes of the text with this label (0x71002899fc).
     s32 getTextSize(const char* label);
     // Loads the messages of the map's slot file (0x7100289788).
@@ -42,14 +72,18 @@ public:
     // The voice attribute of the message text with this label, or null (0x710028a88c).
     const char* getVoice(const char* label);
 
-    u8 pad_0[0x10];
+    u8 pad_0[0x8];
+    ProjectFile* m_Project;  // msg.msbp
     std::vector<FileEntry> m_Files;
     u8 pad_28[0x40 - 0x28];
     MessageList m_Messages;  // the open windows
     u8 pad_50[0x52 - 0x50];
     // Debug: no balloons in cut scenes.
     bool m_DebugHideDemoBalloon;
-    u8 pad_53[0xd0 - 0x53];
+    u8 pad_53[0xa8 - 0x53];
+    // The frames a window waits after the key moved its text on.
+    s32 m_KeyDelayFrame;
+    u8 pad_ac[0xd0 - 0xac];
     // The frames a lecture message waits.
     s32 m_LectureWait;
 };
@@ -59,9 +93,15 @@ extern Manager* g_Manager;
 // The flags of a message label, kept as game flags named "GF_MSG_" + label: read (0x710029a994,
 // 0x710029b9b8, 0x710029bac8) and skipped (0x710029b820).
 void SetReadFlag(const char* label);
+// Whether the text with this label may be skipped: its read flag was set since the last
+// ClearSkipFlag (0x710029a848; the switch keeps the hashes of the flag names).
+bool GetSkipFlag(const char* label);
 bool GetReadFlag(const char* label);
 void ClearReadFlag(const char* label);
 void ClearSkipFlag(const char* label);
+
+// The label without what follows a '#' (0x710029b670).
+std::string BaseLabel(const char* label);
 
 // Where a window for the message with this label opens when it points at `target`, and its size
 // (0x710029ec98).

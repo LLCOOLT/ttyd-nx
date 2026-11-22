@@ -31,8 +31,8 @@ public:
     virtual bool isEffect() = 0;
     virtual f32 getAnimeFrame(s32 index) = 0;
     virtual f32 getAnimeSpeed(s32 index) = 0;
-    virtual f32 getAnimeStartFrame() { return 0.0f; }
-    virtual f32 getAnimeEndFrame() { return 0.0f; }
+    virtual f32 getAnimeStartFrame(s32 index) { return 0.0f; }
+    virtual f32 getAnimeEndFrame(s32 index) { return 0.0f; }
     virtual bool isVisible() = 0;
     virtual const char* getName() = 0;
     virtual const char* getAnimeName() = 0;

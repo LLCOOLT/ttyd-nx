@@ -3,6 +3,7 @@
 // The triangle mesh of the collision data (global-namespace classes from RTTI: CMeshT and the
 // CMeshWiiU that reads the Wii U collision format). The mesh owns a vertex array and a face array.
 
+#include "math/vector.h"
 #include "types.h"
 
 class CMeshT {
@@ -46,7 +47,11 @@ public:
     virtual void Free();
     virtual void* GetWork() { return m_Work; }
 
-    u8 pad_78[0x130];
+    u8 pad_78[0x80 - 0x78];
+    // The bounding box of the vertices (read by CModel::CalcBounds).
+    math::Vec3 m_Min;  // 0x80
+    math::Vec3 m_Max;  // 0x90
+    u8 pad_a0[0x1a8 - 0xa0];
     void* m_Work;
     bool m_OwnsBuffer : 1;
     u8 pad_1b1[0xF];

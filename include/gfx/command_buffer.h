@@ -12,8 +12,10 @@
 
 namespace gfx {
 
-// The shader a model is drawn with in a pass (values not mapped yet).
-enum ModelShaderType : s32;
+// The shader a model is drawn with in a pass (values not mapped yet). 64 bits wide: the draw
+// lambdas load it with `ldr x` (DefaultObj::collect's) and element::Manager::drawPicked passes a
+// u64.
+enum ModelShaderType : u64;
 
 // A block of GPU memory carved from a memory pool.
 struct GpuMemory {

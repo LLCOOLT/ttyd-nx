@@ -12,6 +12,7 @@ public:
         TimeSpan span = {milliSeconds * 1000000};
         return span;
     }
+    int64_t GetMilliSeconds() const { return m_NanoSeconds / 1000000; }
 
     int64_t m_NanoSeconds;
 };

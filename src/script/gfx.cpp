@@ -1066,13 +1066,13 @@ static void HouseDoorFilterSetMask(s32 stencilMaskMode) {
 static void HouseDoorFilterFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 endAlpha) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_UsesExtAlphaFade = false;
-        filter->m_FadeTime = fadetimeSec;
+        filter->m_Fade.m_Time = fadetimeSec;
         filter->m_IsFading = true;
         filter->m_FadeType = gfx::HouseDoorFilter::FADE_NORMAL;
-        filter->m_FadeBeginAlpha = beginAlpha;
-        filter->m_FadeEndAlpha = endAlpha;
-        filter->m_FadeElapsed = 0.0f;
-        filter->m_UsesFade = true;
+        filter->m_Fade.m_BeginAlpha = beginAlpha;
+        filter->m_Fade.m_EndAlpha = endAlpha;
+        filter->m_Fade.m_Elapsed = 0.0f;
+        filter->m_Fade.m_IsActive = true;
     }
     as::Context::current()->done();
 }
@@ -1088,17 +1088,17 @@ static void HouseDoorFilterSetExtAlphaFade(f32 expornent) {
 static void HouseDoorFilterFadeEnd() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_IsFading = false;
-        filter->m_FadeTime = 0.0f;
-        filter->m_FadeElapsed = 0.0f;
+        filter->m_Fade.m_Time = 0.0f;
+        filter->m_Fade.m_Elapsed = 0.0f;
         filter->m_UsesExtAlphaFade = false;
-        filter->m_FadeBeginAlpha = 0.0f;
-        filter->m_FadeEndAlpha = 1.0f;
-        filter->m_UsesFade = false;
-        filter->m_BakeTime = 0.0f;
-        filter->m_BakeElapsed = 0.0f;
-        filter->m_BakeBeginAlpha = 0.0f;
-        filter->m_BakeEndAlpha = 1.0f;
-        filter->m_UsesBakeFade = false;
+        filter->m_Fade.m_BeginAlpha = 0.0f;
+        filter->m_Fade.m_EndAlpha = 1.0f;
+        filter->m_Fade.m_IsActive = false;
+        filter->m_BakeFade.m_Time = 0.0f;
+        filter->m_BakeFade.m_Elapsed = 0.0f;
+        filter->m_BakeFade.m_BeginAlpha = 0.0f;
+        filter->m_BakeFade.m_EndAlpha = 1.0f;
+        filter->m_BakeFade.m_IsActive = false;
     }
     as::Context::current()->done();
 }
@@ -1108,11 +1108,11 @@ static void HouseDoorFilterBakeFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 en
         filter->m_UsesExtAlphaFade = false;
         filter->m_IsFading = true;
         filter->m_FadeType = gfx::HouseDoorFilter::FADE_BAKE;
-        filter->m_BakeTime = fadetimeSec;
-        filter->m_BakeBeginAlpha = beginAlpha;
-        filter->m_BakeEndAlpha = endAlpha;
-        filter->m_BakeElapsed = 0.0f;
-        filter->m_UsesBakeFade = true;
+        filter->m_BakeFade.m_Time = fadetimeSec;
+        filter->m_BakeFade.m_BeginAlpha = beginAlpha;
+        filter->m_BakeFade.m_EndAlpha = endAlpha;
+        filter->m_BakeFade.m_Elapsed = 0.0f;
+        filter->m_BakeFade.m_IsActive = true;
     }
     as::Context::current()->done();
 }

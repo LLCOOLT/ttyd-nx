@@ -77,12 +77,12 @@ static bool IsSelectChangeParty() {
 }
 
 static void ResetMarioRingCommand() {
-    g_BattleWork->m_Command->m_MarioActClassCursor = 0;
+    g_BattleWork->m_Command->m_MarioActClass.m_Index = 0;
     as::Context::current()->done();
 }
 
 static void ResetPartyRingCommand() {
-    g_BattleWork->m_Command->m_PartyActClassCursor = 0;
+    g_BattleWork->m_Command->m_PartyActClass.m_Index = 0;
     as::Context::current()->done();
 }
 
@@ -109,6 +109,73 @@ static bool GetSelectChangePartyEnable() {
     return command->m_ChangeParty[command->m_SelectChangePartyIndex].m_Enable;
 }
 
+static s32 GetSelectRingCommand() {
+    BattleWork* work = g_BattleWork;
+    CommandWork* command = work->m_Command;
+    s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
+    as::Context::current()->done();
+    CommandCursor* actClass = kind == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
+    return command->m_Ring[actClass->m_Index].m_Kind;
+}
+
+static void SetMarioRingCommand(s32 kind) {
+    CommandWork* command = g_BattleWork->m_Command;
+    for (s32 i = 0; i < command->m_MarioActClass.m_Num; i++) {
+        if (command->m_Ring[i].m_Kind == kind) {
+            command->m_MarioActClass.m_Index = i;
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetPartyRingCommand(s32 kind) {
+    CommandWork* command = g_BattleWork->m_Command;
+    for (s32 i = 0; i < command->m_PartyActClass.m_Num; i++) {
+        if (command->m_Ring[i].m_Kind == kind) {
+            command->m_PartyActClass.m_Index = i;
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetSelectOperationNum() {
+    BattleWork* work = g_BattleWork;
+    CommandWork* command = work->m_Command;
+    s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
+    as::Context::current()->done();
+    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    return operation->m_Num;
+}
+
+static s32 GetSelectOperationIndex() {
+    BattleWork* work = g_BattleWork;
+    CommandWork* command = work->m_Command;
+    s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
+    as::Context::current()->done();
+    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    return operation->m_Index;
+}
+
+static s32 GetSelectOperationKind() {
+    BattleWork* work = g_BattleWork;
+    CommandWork* command = work->m_Command;
+    s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
+    as::Context::current()->done();
+    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    return command->m_Operations[operation->m_Index].m_Kind;
+}
+
+static bool GetSelectOperationEnable() {
+    BattleWork* work = g_BattleWork;
+    CommandWork* command = work->m_Command;
+    s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
+    as::Context::current()->done();
+    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    return command->m_Operations[operation->m_Index].m_Enable;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -127,16 +194,9 @@ __attribute__((visibility("hidden"))) s32 _check_guard_koura(s32);
 __attribute__((visibility("hidden"))) void _set_effect_luck();
 __attribute__((visibility("hidden"))) as::string _get_msg();
 __attribute__((visibility("hidden"))) bool IsSeqCommand();
-__attribute__((visibility("hidden"))) s32 GetSelectRingCommand();
-__attribute__((visibility("hidden"))) void SetMarioRingCommand(s32);
-__attribute__((visibility("hidden"))) void SetPartyRingCommand(s32);
 __attribute__((visibility("hidden"))) s32 GetSelectWeaponNum();
 __attribute__((visibility("hidden"))) s32 GetSelectWeaponIndex();
 __attribute__((visibility("hidden"))) bool GetSelectWeaponEnable();
-__attribute__((visibility("hidden"))) s32 GetSelectOperationNum();
-__attribute__((visibility("hidden"))) s32 GetSelectOperationIndex();
-__attribute__((visibility("hidden"))) s32 GetSelectOperationKind();
-__attribute__((visibility("hidden"))) bool GetSelectOperationEnable();
 __attribute__((visibility("hidden"))) bool CheckChangePositionEnable();
 __attribute__((visibility("hidden"))) void ChangeSeqAttackEnemy();
 __attribute__((visibility("hidden"))) void ChangeSeqAttackPlayer();

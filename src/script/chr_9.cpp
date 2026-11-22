@@ -33,7 +33,7 @@ static f32 GetHitDepth(ChrHandle handle) {
 }
 
 static void SetHitSize(ChrHandle handle, math::Vec3 v) {
-    handle->setHitSize(v);
+    handle.unchecked()->setHitSize(v);
     as::Context::current()->done();
 }
 
@@ -166,30 +166,87 @@ static bool IsInWaterSurface_WaterSorp(ChrHandle handle) {
     return handle->m_SurfaceMaterial == wld::chr::SURFACE_WATER_SORP;
 }
 
+static u32 GetFootCollisionMaterial(ChrHandle handle) {
+    as::Context::current()->done();
+    return handle.operator->()->getFootMaterial();
+}
+
+static bool IsInWaterSurface(ChrHandle handle) {
+    as::Context::current()->done();
+    Chr* chr = handle.operator->();
+    if (!chr->m_SurfaceFound) {
+        return false;
+    }
+    s32 material = chr->m_SurfaceMaterial;
+    return material == wld::chr::SURFACE_WATER || material == wld::chr::SURFACE_WATER_SORP;
+}
+
+static math::Vec3 GetHitSize(ChrHandle handle) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    return math::Vec3(chr->m_HitWidth, chr->m_HitHeight, chr->m_HitDepth);
+}
+
+static void EnableHitShapeForPlayer(ChrHandle handle) {
+    handle.unchecked()->m_HitShape->findPart(".")->setPlayerHit(true);
+    as::Context::current()->done();
+}
+
+static void DisableHitShapeForPlayer(ChrHandle handle) {
+    handle.unchecked()->m_HitShape->findPart(".")->setPlayerHit(false);
+    as::Context::current()->done();
+}
+
+static void EnableStopHammer(ChrHandle handle) {
+    Chr* chr = handle.unchecked();
+    bool separate = chr->isSeparateHammerHit();
+    wld::chr::HitShape* shape = chr->m_HitShape;
+    shape->findPart(separate ? "hammerhit" : ".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+    as::Context::current()->done();
+}
+
+static void DisableStopHammer(ChrHandle handle) {
+    Chr* chr = handle.unchecked();
+    bool separate = chr->isSeparateHammerHit();
+    wld::chr::HitShape* shape = chr->m_HitShape;
+    shape->findPart(separate ? "hammerhit" : ".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+    as::Context::current()->done();
+}
+
+static void DisableChrPush(ChrHandle handle) {
+    as::Context::current()->done();
+    wld::chr::HitShape::Part* part = handle.unchecked()->m_HitShape->findPart(".");
+    if (part->reactionActive) {
+        part->reaction = 0;
+    }
+}
+
+static bool IsDisableChrPush(ChrHandle handle) {
+    as::Context::current()->done();
+    wld::chr::HitShape::Part* part = handle.unchecked()->m_HitShape->findPart(".");
+    return part->isPushDisabled();
+}
+
+static bool IsEnabledHit(ChrHandle handle) {
+    as::Context::current()->done();
+    wld::chr::HitShape* shape = handle->m_HitShape;
+    return shape->isEnabled();
+}
+
 static void ForceHitMapFoot(ChrHandle handle) {
-    handle->forceHitMapFoot(false);
+    handle.unchecked()->forceHitMapFoot(false);
     as::Context::current()->done();
 }
 
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN bool CheckHitPlaceFlgs(ChrHandle, s32);
 HIDDEN bool CheckHitPlaceFlgsAtoB(ChrHandle, ChrHandle, s32);
-HIDDEN math::Vec3 GetHitSize(ChrHandle);
 HIDDEN void SetHitShape(ChrHandle, s32);
 HIDDEN f32 GetFloorHeight(f32, f32, f32, f32);
 HIDDEN bool HitCheck(ChrHandle, ChrHandle);
-HIDDEN u32 GetFootCollisionMaterial(ChrHandle);
 HIDDEN void SetHitOffsetPos(ChrHandle, math::Vec3);
-HIDDEN void EnableHitShapeForPlayer(ChrHandle);
-HIDDEN void DisableHitShapeForPlayer(ChrHandle);
-HIDDEN void EnableStopHammer(ChrHandle);
-HIDDEN void DisableStopHammer(ChrHandle);
-HIDDEN void DisableChrPush(ChrHandle);
 HIDDEN void EnableChrPush(ChrHandle);
-HIDDEN bool IsDisableChrPush(ChrHandle);
-HIDDEN bool IsEnabledHit(ChrHandle);
 HIDDEN bool IsInBranch(ChrHandle, as::string&, as::string&);
-HIDDEN bool IsInWaterSurface(ChrHandle);
 HIDDEN bool IsHitChrPlayer(ChrHandle);
 HIDDEN ChrHandle GetHitChr(ChrHandle);
 

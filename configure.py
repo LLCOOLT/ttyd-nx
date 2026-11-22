@@ -55,7 +55,9 @@ AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_3
 # Game code: a non-GNU target. On GNU targets clang treats fma() as a pure builtin and emits
 # fmadd; the game calls fmaf (math::Fma). The C headers are musl's either way. main imports
 # memcmp but no bcmp, so clang must not turn equality-only memcmp calls into bcmp.
-GAME_FLAGS = ["--target=aarch64-linux-musl", "-fno-builtin-bcmp", "-std=gnu++17", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
+# -fno-finite-loops, as for AngelScript: Renderer::_addImpl keeps the scan loop of an inlined
+# nn::util::Strlcpy whose result is unused.
+GAME_FLAGS = ["--target=aarch64-linux-musl", "-fno-builtin-bcmp", "-std=gnu++17", "-fno-finite-loops", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
 
 # The sound library (namespace snd, 0x7100016de8-0x71000b4ee0) was linked from a library built
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables

@@ -1,30 +1,74 @@
 #pragma once
 
 // A map object (RTTI wld::fld::mobj::Mobj, derived from wld::mobj::MobjBase, a character;
-// constructor 0x71004379d8). Only what the natives use is mapped.
+// constructor 0x71004379d8). Only what the natives and the decompiled overrides use is mapped.
 
 #include "math/vector.h"
 #include "types.h"
+#include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/handle.h"
+#include "wld/mobj/mobj_base.h"
 
 namespace wld {
 namespace fld {
 namespace mobj {
 
-class Mobj : public chr::Chr {
+class Mobj;
+
+// The ids of a map object's states (the state manager's MobjStateId; none is used yet).
+enum MobjStateId {};
+
+// A map object's state machine (RTTI wld::fld::mobj::MobjStateManager, 0x40 bytes).
+class MobjStateManager : public base::StateManager<Mobj, MobjStateId> {};
+
+// The setup record of a map object kind (an entry of wld::fld::data::s_mobjData; the class is not
+// mapped).
+struct MobjData {
+    const char* id;  // 0x00: what the map object is known by (Mobj::getId)
+};
+
+class Mobj : public wld::mobj::MobjBase {
 public:
-    // Its node has wld::mobj::MobjBase's between it and Chr's.
-    static const chr::ChrType* GetStaticType();
+    static const chr::ChrType* GetStaticType() {
+        return chr::StaticChrType<Mobj, wld::mobj::MobjBase>();
+    }
+
+    // Declared first so that it stays the key function: the vtable is not emitted until the
+    // destructor is written.
+    ~Mobj() override;  // 0x7100437ce0
+    void* getDefaultParam() override;  // 0x7100443e20: the type node (GetStaticType)
+    void onUpdateBegin() override;     // 0x7100438e18: empty
+    void updateMove() override;        // 0x7100438dac
+    void updateHit() override;         // 0x7100438dc0
+    void updateHitAfter() override;    // 0x7100438dbc: empty
+    const char* getId() override;      // 0x7100438e6c
+    void show() override;              // 0x7100438e1c
+    void hide() override;              // 0x7100438e44
+    void onRemove() override;          // 0x7100442508: empty
 
     // The position of the item locator `index` (0x71004422b0).
     math::Vec3 getItemLct(s32 index);
+
+    u8 pad_f20[0xf48 - 0xf20];
+    MobjData* m_Data;  // 0xf48
+    u8 pad_f50[0x126b - 0xf50];
+    bool m_Hidden;  // 0x126b: set by hide, cleared by show
+    u8 pad_126c[0x1270 - 0x126c];
+    MobjStateManager* m_StateManager;  // 0x1270
 };
 
 }  // namespace mobj
 }  // namespace fld
 
+}  // namespace wld
+
+// FAKE: see wld::chr::StaticChrType.
+extern template const wld::chr::ChrType*
+wld::chr::StaticChrType<wld::fld::mobj::Mobj, wld::mobj::MobjBase>();
+
+namespace wld {
 namespace chr {
 // Out of line (0x710041d700): three levels of the type tree are not inlined.
 template <>
@@ -62,6 +106,8 @@ public:
 
 // The map object called `name` (0x71003f83c0).
 MobjHandle GetHandle(const char* name, MobjHandle owner);
+// The map object called `name`, or null (0x71003f8580; GetHandle inlines it).
+Mobj* Find(const char* name);
 
 }  // namespace mobj
 }  // namespace fld

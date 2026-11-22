@@ -9,7 +9,7 @@
 namespace nn {
 namespace g3d {
 
-// A shape resource.
+// A shape resource (0x60 bytes).
 class ResShape {
 public:
     int GetMaterialIndex() const { return m_MaterialIndex; }
@@ -20,6 +20,7 @@ private:
     u8 pad_0[0x52];
     u16 m_MaterialIndex;  // 0x52
     u16 m_BoneIndex;      // 0x54
+    u8 pad_56[0x60 - 0x56];
 };
 
 // A shape instance of a model (0x70 bytes).

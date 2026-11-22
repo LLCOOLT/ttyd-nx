@@ -29,7 +29,7 @@ namespace hud {
         });                                                                                      \
     gfx::SceneObj* scene = nullptr;                                                              \
     if (it_ != scenes_.end() && it_->m_Obj != nullptr) {                                         \
-        scene = dynamic_cast<gfx::SceneObj*>(it_->m_Obj);                                        \
+        scene = dynamic_cast<gfx::SceneObj*>(it_->m_Obj.get());                                  \
     }                                                                                            \
     SceneNode* root = g_SceneNodes->m_First;                                                     \
     while (root != nullptr && strcmp(root->m_Name, "root") != 0) {                               \

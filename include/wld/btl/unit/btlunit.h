@@ -12,9 +12,11 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/angle.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/handle.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/parts.h"
 
@@ -26,12 +28,25 @@ namespace unit {
 const s32 KIND_ID_MARIO = 4;
 const s32 KIND_ID_PARTY = 6;
 
+}  // namespace unit
+
+namespace data {
+
 // One entry of a unit's data table: what the scripts get for index `m_Index` (the event to run,
 // or a value).
-struct DataTableEntry {
+struct BATTLEDATA {
     s32 m_Index;
-    UnitWork m_Data;
+    unit::UnitWork m_Data;
 };
+
+// The data tables by name (0x7102573d40); see unit_data.h.
+extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_BattleDataTable;
+// Adds a data table unless one has the name already (0x71004e2fc0).
+void AddBattleData(const char* name, BATTLEDATA* data);
+
+}  // namespace data
+
+namespace unit {
 
 // A script function the unit runs for an event (BTLUNIT::m_WaitEvent and the like): its name,
 // copied, and the value naming it (a UNITWORK_STRING pointing at the name, or UNITWORK_INT 0
@@ -232,7 +247,7 @@ public:
     UNITPARTS* m_Parts;
     u8 pad_90[0x288 - 0x90];
     // The unit's data table (ChangeDataTable), ended by an entry of index 0.
-    const DataTableEntry* m_DataTable;
+    const data::BATTLEDATA* m_DataTable;
     // UNITFLAG_*
     u32 m_UnitFlags;
     s32 m_MultiItemState;
@@ -302,7 +317,10 @@ public:
     u32 m_StatusFlags;
     // The unit guarding this one.
     s32 m_ProtectId;
-    u8 pad_62c[0x640 - 0x62c];
+    // The turns the partner's skill and item commands stay disabled (DisablePartyCommand).
+    s32 m_SkillDisableTurn;
+    s32 m_ItemDisableTurn;
+    u8 pad_634[0x640 - 0x634];
     data::REGISTSTATUS* m_Regist;
     u8 pad_648[0x660 - 0x648];
     // A move in progress (MovePosition, JumpPosition and the like): the position it has
@@ -349,7 +367,11 @@ public:
     UnitWork m_UnitWork[UNIT_WORK_MAX];
     u8 pad_8d8[0x8e0 - 0x8d8];
     math::Vec3 m_UnitWorkVec3[UNIT_WORK_MAX];
-    u8 pad_9e0[0x1060 - 0x9e0];
+    // Handles the unit's scripts keep (btl::unit::SetUnitWorkVoiceHandle and the like).
+    snd::VoiceHandle m_UnitWorkVoiceHandle[UNIT_WORK_MAX];
+    item::ItemHandle m_UnitWorkItemHandle[UNIT_WORK_MAX];
+    effect::EffectHandle m_UnitWorkEffectHandle[UNIT_WORK_MAX];
+    u8 pad_ee0[0x1060 - 0xee0];
     // The part the last attack hit.
     UNITPARTS* m_DamageParts;
     u8 pad_1068[0x106c - 0x1068];

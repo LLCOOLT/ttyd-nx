@@ -9,7 +9,18 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/darkness_event_component.h"
+#include "gfx/decal_component.h"
+#include "gfx/darkness_filter.h"
+#include "gfx/darkness_hand_component.h"
+#include "gfx/hologram_component.h"
+#include "gfx/lct/locator.h"
+#include "gfx/manager.h"
+#include "gfx/model_translucent_renderer.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/shape.h"
+#include "math/matrix.h"
+#include "gfx/util/model.h"
 #include "math/vector.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/color.h"
@@ -41,6 +52,36 @@ static T* GetObject(const util::Handle<T>& handle) {
     }
     u64 serial = handle.m_Serial;
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
+}
+
+// FAKE: wld::Handle::operator->() with the handle's serial read first, as the translucent blend
+// colour natives load it (docs/FAKES.md).
+template <class T>
+static T* GetObjectUnchecked(const util::Handle<T>& handle) {
+    u64 serial = handle.m_Serial;
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    T* object = static_cast<T*>(slot.object);
+    return slot.serial == serial ? object : nullptr;
+}
+
+// The resource model of a render object.
+static const nn::g3d::ResModel* GetResModel(DefaultObj* model) {
+    return static_cast<const nn::g3d::ResModel*>(model->getResFile());
+}
+
+// Whether bone `bone` is bone `ancestor` or one of its descendants.
+static bool IsBoneUnder(const nn::g3d::ResSkeleton* skeleton, s32 bone, s32 ancestor) {
+    while (bone != nn::g3d::ResBone::InvalidIndex) {
+        if (bone == ancestor) {
+            return true;
+        }
+        const nn::g3d::ResBone* bones = skeleton->GetBoneArray();
+        if (bones == nullptr) {
+            return false;
+        }
+        bone = bones[bone].GetParentIndex();
+    }
+    return false;
 }
 
 // Calls `func` with each of the character's render objects.
@@ -99,28 +140,278 @@ static void ReplaceTexture(ChrHandle handle, as::string base_name, as::string su
     GetObject(GetObject(handle)->m_Model)->replaceTexture(base_name.c_str(), sub_name.c_str());
 }
 
-HIDDEN math::Vec3 GetLctPos(ChrHandle, const as::string&);
+// The locator on the bone called `name` of the character's current render object, created if
+// there is none yet, and enabled; null without a render object or such a bone.
+static gfx::lct::Locator* FindLocator(const ChrHandle& handle, const as::string& name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            s32 boneIndex = locators->findBoneIndex(name.c_str());
+            if (boneIndex < 0) {
+                return nullptr;
+            }
+            gfx::lct::Locator* locator = locators->findLocator(boneIndex);
+            if (locator == nullptr) {
+                locator = locators->find(boneIndex);
+            }
+            locator->m_IsEnabled = true;
+            return locator;
+        }
+    }
+    return nullptr;
+}
+
+// Tells the character's current render object that one of its locators changed.
+static void NotifyLocatorChanged(const ChrHandle& handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_LocatorChanged = true;
+        }
+    }
+}
+
+// Shows or hides the bone of `locator` and the locator.
+static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locator, bool visible) {
+    if (locator == nullptr) {
+        return;
+    }
+    handle->m_StyleFlags |= wld::chr::STYLE_LOCATOR_VISIBILITY;
+    DefaultObj* model = nullptr;
+    if (Chr* chr = GetObject(handle)) {
+        model = chr->m_Model->getCurrentObj();
+    }
+    if (model != nullptr) {
+        static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, visible);
+    }
+    if (visible) {
+        if (model != nullptr && !locator->m_IsVisible) {
+            model->m_LocatorChanged = true;
+        }
+        if (!locator->m_IsVisible) {
+            if (!locator->m_IsEnabled) {
+                locator->m_IsEnabled = true;
+            }
+            locator->m_IsVisible = true;
+        }
+    } else {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
+        locator->m_IsVisible = false;
+    }
+}
+
+static math::Vec3 GetLctPos(ChrHandle handle, const as::string& lct_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            s32 boneIndex = locators->findBoneIndex(lct_name.c_str());
+            if (boneIndex >= 0) {
+                as::Context::current()->done();
+                return math::Vec3(locators->m_Skeleton->GetWorldMtxArray()[boneIndex]._m.val[3]);
+            }
+        }
+    }
+    as::Context::current()->done();
+    return math::Vec3Static::Zero();
+}
+
 HIDDEN math::Vec3 GetLctRot(ChrHandle, const as::string&);
-HIDDEN math::Mtx43 GetLctMtx(ChrHandle, const as::string&);
-HIDDEN void EditLctLocal(ChrHandle, const as::string&, const math::Mtx43&);
-HIDDEN as::string GetLctName(ChrHandle, s32);
-HIDDEN bool IsValidLct(ChrHandle, const as::string&);
-HIDDEN bool IsLctVisible(ChrHandle, const as::string&, bool);
-HIDDEN void TrySetLctVisible(ChrHandle, const as::string&, bool);
-HIDDEN void SetLctVisible(ChrHandle, const as::string&, bool);
-HIDDEN void SetLctPosition(ChrHandle, const as::string&, math::Vec3);
-HIDDEN void SetLctPositionX(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctPositionY(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctPositionZ(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctScale(ChrHandle, const as::string&, math::Vec3);
-HIDDEN void SetLctScaleX(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctScaleY(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctScaleZ(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctRot(ChrHandle, const as::string&, math::Vec3);
-HIDDEN void SetLctRotX(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctRotY(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctRotZ(ChrHandle, const as::string&, f32);
-HIDDEN void SetLctMatrix(ChrHandle, const as::string&, const math::Mtx43&);
+
+static math::Mtx43 GetLctMtx(ChrHandle handle, const as::string& lct_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            s32 boneIndex = locators->findBoneIndex(lct_name.c_str());
+            if (boneIndex >= 0) {
+                as::Context::current()->done();
+                math::Mtx43 mtx;
+                static_cast<nn::util::MatrixRowMajor4x3fType&>(mtx) = locators->m_Skeleton->GetWorldMtxArray()[boneIndex];
+                return mtx;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return math::Mtx43::Zero();
+}
+
+static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const math::Mtx43& local) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            s32 boneIndex = model->m_Locators->findBoneIndex(lct_name.c_str());
+            if (boneIndex >= 0) {
+                nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+                nn::g3d::LocalMtx& mtx = g3d->GetSkeleton()->GetLocalMtxArray()[boneIndex];
+                mtx.mtx = local;
+                mtx.flag &= ~nn::g3d::LocalMtx::FLAG_IDENTITY_MASK;
+                model->m_LocatorChanged = true;
+                as::Context::current()->done();
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static as::string GetLctName(ChrHandle handle, s32 index) {
+    const char* name = "";
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            const nn::g3d::ResDic* dic = GetResModel(model)->GetSkeleton()->GetBoneDic();
+            name = dic != nullptr ? dic->GetKeyString(index) : nullptr;
+        }
+    }
+    as::Context::current()->done();
+    return as::string(name);
+}
+
+static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
+    bool valid = false;
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (model->m_Locators->findBoneIndex(lct_name.c_str()) >= 0) {
+                valid = true;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return valid;
+}
+
+static bool IsLctVisible(ChrHandle handle, const as::string& bone_name, bool recursive) {
+    as::Context::current()->done();
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            s32 boneIndex = locators->findBoneIndex(bone_name.c_str());
+            if (boneIndex >= 0) {
+                return locators->isBoneVisible(boneIndex, recursive);
+            }
+        }
+    }
+    return false;
+}
+
+static void TrySetLctVisible(ChrHandle handle, const as::string& bone_name, bool visible) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name.c_str())) {
+        SetLocatorVisible(handle, locator, visible);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctVisible(ChrHandle handle, const as::string& bone_name, bool visible) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name.c_str())) {
+        SetLocatorVisible(handle, locator, visible);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctPosition(ChrHandle handle, const as::string& bone_name, math::Vec3 pos) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        gfx::SrtOrderVec3* order = locator->m_Translate;
+        order->set(pos);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctPositionX(ChrHandle handle, const as::string& bone_name, f32 x) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Translate->setX(x);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctPositionY(ChrHandle handle, const as::string& bone_name, f32 y) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Translate->setY(y);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctPositionZ(ChrHandle handle, const as::string& bone_name, f32 z) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Translate->setZ(z);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctScale(ChrHandle handle, const as::string& bone_name, math::Vec3 scale) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        gfx::SrtOrderVec3* order = locator->m_Scale;
+        order->set(scale);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctScaleX(ChrHandle handle, const as::string& bone_name, f32 x) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Scale->setX(x);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctScaleY(ChrHandle handle, const as::string& bone_name, f32 y) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Scale->setY(y);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctScaleZ(ChrHandle handle, const as::string& bone_name, f32 z) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Scale->setZ(z);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctRot(ChrHandle handle, const as::string& bone_name, math::Vec3 deg) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        gfx::SrtOrderVec3* order = locator->m_Rotate;
+        order->set(deg);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctRotX(ChrHandle handle, const as::string& bone_name, f32 x) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Rotate->setX(x);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctRotY(ChrHandle handle, const as::string& bone_name, f32 y) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Rotate->setY(y);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctRotZ(ChrHandle handle, const as::string& bone_name, f32 z) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->m_Rotate->setZ(z);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
+static void SetLctMatrix(ChrHandle handle, const as::string& bone_name, const math::Mtx43& mtx) {
+    if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
+        locator->setWorldMatrix(mtx);
+        NotifyLocatorChanged(handle);
+    }
+    as::Context::current()->done();
+}
+
 static void SetCastShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
@@ -434,7 +725,7 @@ static void UnmaskFromGfxFilter(ChrHandle handle) {
 static void MaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
-        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_GFX_FILTER_MASK);
+        gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_GFX_FILTER_MASK);
     });
     as::Context::current()->done();
 }
@@ -442,7 +733,7 @@ static void MaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name
 static void UnmaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
-        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
+        gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
     });
     as::Context::current()->done();
 }
@@ -450,12 +741,29 @@ static void UnmaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_na
 static void MaskFromAfterUI_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
-        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
+        gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
     });
     as::Context::current()->done();
 }
 
-HIDDEN void SetLongSsrTarget(ChrHandle, const as::string&, bool);
+static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
+            s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
+            s32 count = GetResModel(model)->GetShapeCount();
+            s32 reflectionCount = enable ? 10 : 0;
+            for (s32 i = 0; i < count; i++) {
+                const nn::g3d::ResShape* resShape = GetResModel(model)->GetShape(i);
+                if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
+                    continue;
+                }
+                model->m_Shapes[i]->m_PlaneReflectionCount = reflectionCount;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 HIDDEN void EntryVirtualScene(ChrHandle, bool, f32, bool);
 HIDDEN void SetTargetMonitorID(ChrHandle, s32);
 HIDDEN void SetMonitorId(ChrHandle, s32);
@@ -471,9 +779,48 @@ static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void ChangeDisplayTypeToOceanClip(ChrHandle);
-HIDDEN void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle, math::Vec3);
-HIDDEN void ChangeDisplayTypeToDefault(ChrHandle);
+static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
+            clip->m_Mode = 1;
+            clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
+            s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
+            for (s32 i = 0; i < count; i++) {
+                clip->m_Model->setShapeClipParams(i, 1.0f, 1.0f, 1.0f, 0.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3 color) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
+            clip->m_FillColor = color;
+            clip->m_Mode = 2;
+            clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
+            nn::util::Vector3fType fill = color;
+            s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
+            for (s32 i = 0; i < count; i++) {
+                clip->m_Model->setShapeClipParams(i, fill._v[0], fill._v[1], fill._v[2], 1.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDisplayTypeToDefault(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
+            clip->m_Mode = 0;
+            clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
+        }
+    }
+    as::Context::current()->done();
+}
 static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
@@ -483,9 +830,44 @@ static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetPlaneClipLessThan(ChrHandle, f32);
-HIDDEN void SetPlaneClipGreaterThan(ChrHandle, f32);
-HIDDEN void DisablePlaneClip(ChrHandle);
+static void SetPlaneClipLessThan(ChrHandle handle, f32 worldY) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::PlaneClipComponent* clip = model->getComponent<gfx::PlaneClipComponent>();
+            clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PLANE_CLIP;
+            s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
+            for (s32 i = 0; i < count; i++) {
+                clip->m_Model->setShapeClipParams(i, 0.0f, worldY, 0.0f, 1.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetPlaneClipGreaterThan(ChrHandle handle, f32 worldY) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::PlaneClipComponent* clip = model->getComponent<gfx::PlaneClipComponent>();
+            clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PLANE_CLIP;
+            s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
+            for (s32 i = 0; i < count; i++) {
+                clip->m_Model->setShapeClipParams(i, 0.0f, worldY, 0.0f, -1.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void DisablePlaneClip(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::PlaneClipComponent* clip = gfx::FindComponent<gfx::PlaneClipComponent>(model)) {
+                clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 HIDDEN void EnableModelFade_OriginalOpacity(ChrHandle);
 static void SetModelFadeToDefault(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
@@ -552,8 +934,23 @@ static void SetTranslucentOpacity(ChrHandle handle, f32 opacity) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetTranslucentBlendColor(ChrHandle, const math::Vec3&);
-HIDDEN void SetTranslucentBlendColor(ChrHandle, const math::Vec3&, f32);
+static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color) {
+    DefaultObj* model = GetObjectUnchecked(handle)->m_Model->getObj();
+    if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
+        translucent->m_Ctrl->m_BlendColor = color;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, f32 a) {
+    DefaultObj* model = GetObjectUnchecked(handle)->m_Model->getObj();
+    if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
+        gfx::ModelTranslucentCtrl* ctrl = translucent->m_Ctrl.get();
+        ctrl->m_AlphaBlendColor = color;
+        ctrl->m_BlendAlpha = a;
+    }
+    as::Context::current()->done();
+}
 static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
@@ -587,7 +984,34 @@ static void SetFakeHighlight_AnisoSpin(ChrHandle handle, const as::string& name,
     as::Context::current()->done();
 }
 
-HIDDEN void SetOpacityToDecal(ChrHandle, const as::string&, f32);
+static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opacity) {
+    ForEachModel(handle, [&name, &handle, &opacity](DefaultObj* model) {
+        const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
+        s32 boneIndex = 0;
+        if (!name.empty()) {
+            boneIndex = skeleton->FindBoneIndex(name.c_str());
+            if (boneIndex == -1) {
+                return;
+            }
+        }
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            gfx::Shape* shape = model->m_Shapes[i];
+            const nn::g3d::ResShape* resShape = GetResModel(model)->GetShape(i);
+            if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
+                continue;
+            }
+            if (shape->m_RenderCategory != gfx::Shape::RENDER_CATEGORY_DECAL) {
+                continue;
+            }
+            s32 materialIndex = resShape->GetMaterialIndex();
+            const nn::g3d::ResModel* res = GetResModel(model);
+            handle->m_Model->getObj()->setOpacity(res->GetMaterial(materialIndex)->GetName(), opacity);
+        }
+    });
+    as::Context::current()->done();
+}
+
 static void SetParam0f(ChrHandle handle, const as::string& name, f32 param_0f) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
@@ -617,9 +1041,46 @@ static void SetStainEffectDirtAlpha(ChrHandle handle, f32 alpha) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetHologramEffectLevel(ChrHandle, s32, bool);
-HIDDEN void SetHologramEffectShow(ChrHandle, s32);
-HIDDEN void SetHologramEffectHide(ChrHandle, s32);
+static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
+    ForEachModel(handle, [level, noise](DefaultObj* model) {
+        gfx::HologramComponent* hologram = model->getComponent<gfx::HologramComponent>();
+        hologram->m_LevelIndex = level << 1 | noise;
+    });
+    as::Context::current()->done();
+}
+
+static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
+    ForEachModel(handle, [msec](DefaultObj* model) {
+        // FAKE: the duration read before the lookup, as main loads it (docs/FAKES.md).
+        s32 duration = msec;
+        if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
+            hologram->m_FadeElapsed = 0.0f;
+            hologram->m_IsHiding = false;
+            hologram->m_FadeDuration = duration;
+            if (duration == 0) {
+                hologram->m_HideRate = 0.0f;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
+static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
+    ForEachModel(handle, [msec](DefaultObj* model) {
+        // FAKE: the duration read before the lookup, as main loads it (docs/FAKES.md).
+        s32 duration = msec;
+        if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
+            hologram->m_FadeElapsed = 0.0f;
+            hologram->m_IsHiding = true;
+            hologram->m_FadeDuration = duration;
+            if (duration == 0) {
+                hologram->m_HideRate = 1.0f;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
 static void SkipFrustumCulling(ChrHandle handle, bool skip) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
@@ -655,7 +1116,19 @@ static void SetDisableAllModel_AlbedoAndEmission(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void AlbedoAndEmissionToTargetNode(ChrHandle, const as::string&);
+static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& node_name) {
+    ForEachModel(handle, [&node_name](DefaultObj* model) {
+        const as::basic_string& name = node_name;
+        gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_ALBEDO_AND_EMISSION);
+    });
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
+        color->m_EnableToTargetNode = true;
+    }
+    as::Context::current()->done();
+}
+
 static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
@@ -665,10 +1138,45 @@ static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetMaskedOffscreenEnable(ChrHandle, const as::string&, bool, bool);
+static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_name, bool enable, bool useInverse) {
+    ForEachModel(handle, [&node_name, &enable, &useInverse](DefaultObj* model) {
+        const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
+        s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            const nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+            if (boneIndex > 0 && !IsBoneUnder(skeleton, g3d->GetShape(i)->GetResource()->GetBoneIndex(), boneIndex)) {
+                continue;
+            }
+            gfx::Shape* shape = model->m_Shapes[i];
+            if (enable) {
+                if (shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_NONE) {
+                    shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_MASKED_OFFSCREEN;
+                    if (useInverse) {
+                        shape->m_SpecialMask |= gfx::Shape::SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE;
+                    }
+                }
+            } else if (shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_MASKED_OFFSCREEN) {
+                shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_NONE;
+                if (useInverse) {
+                    shape->m_SpecialMask &= ~gfx::Shape::SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE;
+                }
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
 HIDDEN void SetFixZEnable(ChrHandle, bool);
 HIDDEN void SetEffectGray(ChrHandle, bool, f32);
-HIDDEN void SetReflectionFaceTarget(ChrHandle, bool);
+static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
+    ForEachModel(handle, [enable](DefaultObj* model) {
+        model->m_ReflectionFlags = (model->m_ReflectionFlags & ~DefaultObj::REFLECTION_FLAG_FACE_TARGET) | enable << 4;
+        model->m_SkipFrustumCulling = enable;
+    });
+    as::Context::current()->done();
+}
+
 HIDDEN void SetAfterReflectionEnable(ChrHandle, bool);
 static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) {
     if (Chr* chr = handle.get()) {
@@ -680,8 +1188,39 @@ static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) 
     as::Context::current()->done();
 }
 
-HIDDEN void ClearAfterReflectionShapeList(ChrHandle);
-HIDDEN void AddAfterReflectionShape(ChrHandle, const as::string&);
+static void ClearAfterReflectionShapeList(ChrHandle handle) {
+    if (DefaultObj* model = handle->m_Model->getCurrentObj()) {
+        if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
+            reflection->m_Shapes.clear();
+            reflection->m_AlternateShapes.clear();
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_name) {
+    if (DefaultObj* model = handle->m_Model->getCurrentObj()) {
+        if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
+            const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
+            s32 boneIndex = 0;
+            if (!node_name.empty()) {
+                boneIndex = skeleton->FindBoneIndex(node_name.c_str());
+                if (boneIndex == -1) {
+                    return;
+                }
+            }
+            s32 count = GetResModel(model)->GetShapeCount();
+            for (s32 i = 0; i < count; i++) {
+                const nn::g3d::ResShape* resShape = GetResModel(model)->GetShape(i);
+                if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
+                    continue;
+                }
+                reflection->addShape(i, false);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 static void SetBadgeColor(ChrHandle handle) {
     wld::chr::color::SetBadgeColor(handle);
     as::Context::current()->done();
@@ -698,15 +1237,136 @@ static s32 GetBadgeColor() {
 }
 
 HIDDEN void SetBadgeGold(ChrHandle);
-HIDDEN void SetDecalIntensity(ChrHandle, const as::string&, f32);
-HIDDEN f32 GetDecalIntensity(ChrHandle, const as::string&);
-HIDDEN void SetDecalVisible(ChrHandle, const as::string&, bool);
-HIDDEN void IsDecalVisible(ChrHandle, const as::string&);
-HIDDEN void ChangeDecalPass(ChrHandle, const as::string&);
-HIDDEN void SetSpecularIBL(ChrHandle, const as::string&, const as::string&);
-HIDDEN void SetMetalSpecularIBL(ChrHandle, const as::string&, const as::string&);
-HIDDEN void SetupChangeIBL(ChrHandle, const as::string&, const as::string&, const as::string&);
-HIDDEN void SetCastPeraShadowEnable(ChrHandle, bool);
+static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f32 intensity) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
+                std::string name(decal_name.c_str());
+                auto it = decal->m_DecalIndices.find(name);
+                if (it != decal->m_DecalIndices.end()) {
+                    decal->m_Decals[it->second].m_Intensity = intensity;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
+    f32 intensity = -1.0f;
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
+                std::string name(decal_name.c_str());
+                auto it = decal->m_DecalIndices.find(name);
+                intensity = it != decal->m_DecalIndices.end() ? decal->m_Decals[it->second].m_Intensity : -1.0f;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return intensity;
+}
+
+static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool visible) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
+                std::string name(decal_name.c_str());
+                auto it = decal->m_DecalIndices.find(name);
+                if (it != decal->m_DecalIndices.end()) {
+                    decal->m_Decals[it->second].m_Hidden = !visible;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Registered as returning void; the native returns the decal's hidden flag.
+static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
+    bool hidden = false;
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
+                std::string name(decal_name.c_str());
+                hidden = decal->m_Decals[decal->m_DecalIndices[name]].m_Hidden != 0;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return hidden;
+}
+
+static void ChangeDecalPass(ChrHandle handle, const as::string& pass_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
+                decal->changePass(pass_name.c_str());
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+static void SetSpecularIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl) {
+    ForEachModel(handle, [&node_name, &spec_ibl](DefaultObj* model) {
+        s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
+        if (boneIndex < 0) {
+            return;
+        }
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            if (GetResModel(model)->GetShape(i)->GetBoneIndex() == boneIndex) {
+                model->setChangeIbl(i, spec_ibl.c_str(), nullptr, nullptr);
+                return;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
+static void SetMetalSpecularIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl) {
+    ForEachModel(handle, [&node_name, &spec_ibl](DefaultObj* model) {
+        s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
+        if (boneIndex < 0) {
+            return;
+        }
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            if (GetResModel(model)->GetShape(i)->GetBoneIndex() == boneIndex) {
+                model->setChangeIbl(i, nullptr, nullptr, spec_ibl.c_str());
+                return;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
+static void SetupChangeIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl, const as::string& diff_ibl) {
+    ForEachModel(handle, [&node_name, &spec_ibl, &diff_ibl](DefaultObj* model) {
+        s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
+        if (boneIndex < 0) {
+            return;
+        }
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            if (GetResModel(model)->GetShape(i)->GetBoneIndex() == boneIndex) {
+                model->setChangeIbl(i, spec_ibl.c_str(), diff_ibl.c_str(), nullptr);
+                return;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
+static void SetCastPeraShadowEnable(ChrHandle handle, bool enable) {
+    ForEachModel(handle, [&enable](DefaultObj* model) {
+        if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(model)) {
+            shadow->m_CastShadow = enable;
+        }
+    });
+    as::Context::current()->done();
+}
+
 static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
@@ -718,12 +1378,77 @@ static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetDarknessFilter_ForceFar(ChrHandle, const as::string&);
-HIDDEN void SetDarknessFilter_NearFilterReceiver(ChrHandle, const as::string&);
-HIDDEN void SetEventFilterLayer(ChrHandle, s32);
-HIDDEN void SetForemostDrawCoating(ChrHandle, bool);
-HIDDEN void SetDepthRWType(ChrHandle, const as::string&, s32);
-HIDDEN void SetupDarknessEvent(ChrHandle);
+static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::DarknessEventComponent* event = model->getComponent<gfx::DarknessEventComponent>();
+            s32 shapeIndex = gfx::util::FindNodeShapeIndex(model, std::string(node_name.c_str()));
+            if (!event->m_MaskTypes.empty()) {
+                event->m_MaskTypes[shapeIndex] = gfx::DarknessEventComponent::MASK_TYPE_FORCE_FAR;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetDarknessFilter_NearFilterReceiver(ChrHandle handle, const as::string& node_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            gfx::DarknessEventComponent* event = model->getComponent<gfx::DarknessEventComponent>();
+            gfx::util::ForEachNodeShapeIndex(model, std::string(node_name.c_str()), [event](DefaultObj* model, s32 shapeIndex) {
+                if (!event->m_MaskTypes.empty()) {
+                    event->m_MaskTypes[shapeIndex] = gfx::DarknessEventComponent::MASK_TYPE_NEAR_FILTER_RECEIVER;
+                }
+            });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetEventFilterLayer(ChrHandle handle, s32 layer_id) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->getComponent<gfx::EventFilterComponent>()->m_LayerId = layer_id;
+        }
+    }
+    as::Context::current()->done();
+}
+static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
+    ForEachModel(handle, [&enable](DefaultObj* model) {
+        s32 count = GetResModel(model)->GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            gfx::Shape* shape = model->m_Shapes[i];
+            bool isDecal = shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_DECAL;
+            if (enable) {
+                if (!isDecal) {
+                    shape->m_SpecialMask |= gfx::Shape::SPECIAL_MASK_FOREMOST_COATING;
+                }
+            } else if (!isDecal) {
+                shape->m_SpecialMask &= ~gfx::Shape::SPECIAL_MASK_FOREMOST_COATING;
+            }
+        }
+    });
+    as::Context::current()->done();
+}
+
+static void SetDepthRWType(ChrHandle handle, const as::string& node_name, s32 depthRWType) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    gfx::util::ForEachNodeShape(model, std::string(node_name.c_str()), [depthRWType](gfx::Shape* shape) { shape->m_DepthRWType = depthRWType; });
+    as::Context::current()->done();
+}
+
+static void SetupDarknessEvent(ChrHandle handle) {
+    ForEachModel(handle, [](DefaultObj* model) {
+        gfx::util::ForEachNodeShape(model, std::string(), [](gfx::Shape* shape) {
+            shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_DARKNESS_HAND;
+        });
+        model->getComponent<gfx::DarknessHandComponent>();
+        gfx::g_Manager->m_Renderer->find<gfx::DarknessFilter>("DarknessFilter");
+    });
+    as::Context::current()->done();
+}
+
 HIDDEN void SetExEmissionParam(ChrHandle, f32, f32);
 HIDDEN void SetAlphaToTargetShapes(ChrHandle, f32);
 static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
@@ -734,7 +1459,21 @@ static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
     }
 }
 
-HIDDEN void SetSilhouetteVisibilitySource(ChrHandle);
+static void SetSilhouetteVisibilitySource(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            math::Vec3 size(chr->m_HitWidth, chr->m_HitHeight, chr->m_HitDepth);
+            model->m_SilhouetteVisibilitySource = true;
+            model->m_SilhouetteSize = size;
+            for (size_t i = 0; i < model->m_Shapes.size(); i++) {
+                gfx::models::ShapeDraw* draw = model->m_ShapeDraws[i].get();
+                if (!draw->m_CountsSamples) {
+                    draw->initializeQuery(model->m_BufferMemory);
+                }
+            }
+        }
+    }
+}
 
 static as::RegisterGlobalProperty s_UpdateOptimizeMode_Disable("chr", "const as_s32 UpdateOptimizeMode_Disable", &UpdateOptimizeMode_Disable);
 static as::RegisterGlobalProperty s_UpdateOptimizeMode_Enable_MdlSrt_BV("chr", "const as_s32 UpdateOptimizeMode_Enable_MdlSrt_BV", &UpdateOptimizeMode_Enable_MdlSrt_BV);

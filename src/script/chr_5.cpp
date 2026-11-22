@@ -5,7 +5,9 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/anim/anim_set.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/model.h"
 #include "wld/chr/handle.h"
 
 using wld::chr::Chr;
@@ -62,32 +64,124 @@ static void ChangeAnimeForce(ChrHandle handle, const as::string& anime, s32 anim
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN void SetBlendAnime(ChrHandle, s32, f32);
 HIDDEN void WaitAnimeEnd(ChrHandle, s32);
-HIDDEN bool IsAnimeEnd(ChrHandle, s32);
 HIDDEN void DestroyAnime(ChrHandle, s32);
 HIDDEN bool HasAnime(ChrHandle, const as::string&, bool);
-HIDDEN bool IsPlayingAnimeAny(ChrHandle, s32);
 HIDDEN as::string GetAnimeName(ChrHandle, s32);
 HIDDEN as::string GetAnimeMayaName(ChrHandle, s32);
-HIDDEN f32 GetAnimeSpeed(ChrHandle, s32);
-HIDDEN void SetAnimeSpeed(ChrHandle, f32, s32);
-HIDDEN void ResetAnimeSpeed(ChrHandle, s32);
-HIDDEN f32 GetTotalFrame(ChrHandle, s32);
-HIDDEN f32 GetAnimeFrame(ChrHandle, s32);
 HIDDEN void SetAnimeFrame(ChrHandle, f32, s32);
 HIDDEN void SetAnimeFrameNoSetSoundSignal(ChrHandle, f32, s32);
 HIDDEN void SetAnimeRandFrame(ChrHandle, f32, f32, s32);
-HIDDEN void SetAnimeAlpha(ChrHandle, f32, s32);
 HIDDEN void SetAnimeState(ChrHandle, const as::string&);
 HIDDEN as::string GetAnimeState(ChrHandle);
-HIDDEN s32 GetBlendCh(ChrHandle);
-HIDDEN void SetBlendCh(ChrHandle, s32);
 HIDDEN void ResizeCh(ChrHandle, s32);
-HIDDEN void SetAnimeStopSystemFlag(ChrHandle, u32);
-HIDDEN void FixAnime(ChrHandle, bool);
-HIDDEN bool IsFixAnime(ChrHandle);
 HIDDEN void ChangeLightAnime(ChrHandle, const as::string&, s32);
 HIDDEN void WaitLightAnimeEnd(ChrHandle, s32);
-HIDDEN void SetLightAnimeSpeed(ChrHandle, f32, s32);
+
+static bool IsAnimeEnd(ChrHandle handle, s32 index) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+        if (ctrl != nullptr) {
+            if (ctrl->m_EndFrame == 0.0f) {
+                return true;
+            }
+            return anim->m_IsLooped;
+        }
+    }
+    return true;
+}
+
+static bool IsPlayingAnimeAny(ChrHandle handle, s32 anime_index) {
+    return handle->m_Model->getObj()->m_AnimSet->m_Anims[anime_index] != nullptr;
+}
+
+static f32 GetAnimeSpeed(ChrHandle handle, s32 index) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    return anim != nullptr ? anim->m_Speed : 1.0f;
+}
+
+static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
+    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        anim->m_Speed = step;
+    }
+    as::Context::current()->done();
+}
+
+static void ResetAnimeSpeed(ChrHandle handle, s32 index) {
+    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        anim->m_Speed = 1.0f;
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetTotalFrame(ChrHandle handle, s32 index) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    f32 total = 0.0f;
+    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        total = anim->m_FrameCtrl->m_EndFrame;
+    }
+    return total;
+}
+
+static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    f32 frame = 0.0f;
+    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        frame = anim->m_FrameCtrl->m_Frame;
+    }
+    return frame;
+}
+
+static void SetAnimeAlpha(ChrHandle handle, f32 alpha, s32 index) {
+    gfx::ModelAnimSet* set = handle->m_Model->getObj()->m_AnimSet;
+    if (set->m_Anims[index] != nullptr) {
+        set->m_Alphas[index] = alpha;
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightAnimeSpeed(ChrHandle handle, f32 light_speed, s32 light_index) {
+    gfx::LightAnimSet* lights = handle->m_Model->getObj()->m_LightAnim;
+    if (lights != nullptr && lights->m_Anims[light_index].m_IsPlaying) {
+        lights->m_Anims[light_index].m_Speed = light_speed;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetBlendCh(ChrHandle handle) {
+    as::Context::current()->done();
+    return handle->m_BlendCh;
+}
+
+static void SetBlendCh(ChrHandle handle, s32 index) {
+    handle->m_BlendCh = index;
+    as::Context::current()->done();
+}
+
+static void SetAnimeStopSystemFlag(ChrHandle handle, u32 sys_flag) {
+    handle->m_SystemFlag = sys_flag;
+    as::Context::current()->done();
+}
+
+static void FixAnime(ChrHandle handle, bool is_fix) {
+    handle.unchecked()->m_FixAnime = is_fix;
+    as::Context::current()->done();
+}
+
+static bool IsFixAnime(ChrHandle handle) {
+    as::Context::current()->done();
+    return handle->m_FixAnime;
+}
 
 static as::RegisterGlobalFunction s_ChangeAnime("chr", asFUNCTIONPR(ChangeAnime, (ChrHandle, const as::string&, s32, bool), void), "void ChangeAnime(Handle handle, const string& anime, as_s32 anime_index=0, bool no_signal = false)");
 static as::RegisterGlobalFunction s_ChangeAnime2("chr", asFUNCTIONPR(ChangeAnime, (ChrHandle, const as::string&, s32, bool, bool), void), "void ChangeAnime(Handle handle, const string& anime, as_s32 anime_index, bool no_sound_signal, bool no_effect_signal)");

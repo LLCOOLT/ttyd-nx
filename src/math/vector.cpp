@@ -101,11 +101,11 @@ Vec3 Vec3Static::Transform(const Vec3& value, const Mtx43& transform) { return t
 Vec3 Vec3Static::TransformNormal(const Vec3& value, const Mtx43& transform) { return transform.TransformNormal(value); }
 Vec3 Vec3Static::TransformCoord(const Vec3& value, const Mtx44& transform) { return transform.TransformCoord(value); }
 Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
-    return Vec3(nn::util::neon::QuaternionRotate(rotation._v, value._v));
+    return Vec3(nn::util::neon::VectorRotate(value._v, rotation._v));
 }
 
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
-    return Vec3(nn::util::neon::QuaternionRotate(Quat::FromEulerianAngle(rotation)._v, value._v));
+    return Vec3(nn::util::neon::VectorRotate(value._v, Quat::FromEulerianAngle(rotation)._v));
 }
 
 f32 Vec3Static::Angle(const Vec3& a, const Vec3& b) { return a.Angle(b); }

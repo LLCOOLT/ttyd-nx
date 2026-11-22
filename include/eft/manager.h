@@ -17,8 +17,16 @@
 #include "gfx/handle.h"
 #include "nn/util/util_Vector.h"
 #include "nn/util/util_IntrusiveList.h"
+#include "nn/vfx/vfx_System.h"
 #include "types.h"
 #include "wld/chr/handle.h"
+
+namespace gfx {
+class RenderObj;
+namespace cam {
+class View;
+}
+}  // namespace gfx
 
 namespace eft {
 
@@ -85,6 +93,13 @@ public:
     void pushCategory(void* drawObj0, void* drawObj1, void* drawObj2);
     // Resets the last two categories and removes the last one (0x710022c694).
     void popCategory();
+    // Hands the effects the camera: view and projection matrices, the view, and the near and far
+    // planes (0x710022c268).
+    void setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx, const nn::util::MatrixRowMajor4x4fType& projMtx,
+                   const gfx::cam::View* view, f32 near, f32 far);
+    // Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the
+    // render object they are drawn for (0x710022c0a4).
+    bool draw(nn::gfx::CommandBuffer* cmd, u32 drawPathFlag, bool flag, gfx::RenderObj* drawObj);
     // Show or hide every effect of the group `groupId`, or every effect of the other groups
     // (0x710022d7dc, 0x710022d968, 0x710022dae8, 0x710022dc74).
     void showGroup(const std::string& groupId);
@@ -92,16 +107,23 @@ public:
     void showOtherGroup(const std::string& groupId);
     void hideOtherGroup(const std::string& groupId);
 
-    u8 pad_000[0x70];
+    u8 pad_000[0x68];
+    nn::vfx::System* m_System;     // 0x68: the vfx system the effects run in
     ResourceManager* m_Resources;  // 0x70
     DataTable* m_DataTable;        // 0x78
-    u8 pad_080[0xf1 - 0x80];
+    u8 pad_080[0xf0 - 0x80];
+    // Copied from the vfx system after each calculation; the effect draw objects' drawHidden runs
+    // the system's stream-out pass once and clears it.
+    bool m_HasStreamOut;  // 0xf0
     bool m_IsSkip;  // 0xf1: given to each new effect (script eft::SetSkip)
     u8 pad_0f2[0xf4 - 0xf2];
     s32 m_LastId;   // 0xf4: the id of the last effect entered
     u8 pad_0f8[0x100 - 0xf8];
     Effect* m_FreeEffects;  // 0x100
     std::vector<std::unique_ptr<Category> > m_Categories;  // 0x108
+    u8 pad_120[0x122 - 0x120];
+    // While set, the hidden vfx emitters are not calculated (unless they have a custom shader).
+    bool m_SkipsHiddenCalc;  // 0x122
 };
 
 // Requests the resource files the effect `label` needs, unless they are all loaded already

@@ -1,5 +1,7 @@
 // The script namespace `player`: changing Mario's paper mode, rides and partner abilities.
 
+#include <string_view>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
@@ -83,11 +85,7 @@ HIDDEN void BeginPartyAbilityStop();
 HIDDEN void EndPartyAbilityStop();
 HIDDEN void WaitStartPlaneMode();
 HIDDEN void ToShipMode(const math::Vec3&, f32);
-HIDDEN void ToShipMode();
 HIDDEN void EndShipMode(const math::Vec3&, f32);
-HIDDEN bool IsShipModeAll();
-HIDDEN bool IsJabaraGrab();
-HIDDEN bool IsJabaraGrabMove();
 HIDDEN bool IsKaitenHammerCharge();
 HIDDEN bool IsNormalMode();
 HIDDEN void RollModeMoveReset();
@@ -95,20 +93,126 @@ HIDDEN bool IsRollNarrowArea();
 HIDDEN void ToNormalMode();
 HIDDEN void WaitToNormalMode();
 HIDDEN void ToNormalModeImmediateEx(bool);
-HIDDEN void ToNormalModeImmediate();
-HIDDEN bool IsYoshiRide();
-HIDDEN bool IsBarrelLift();
 HIDDEN bool IsVivianShadow();
 HIDDEN bool IsVivianShadowAll();
-HIDDEN void SetDisableAAccessFromPartyAbility(bool);
 HIDDEN void SetFixedSlitMode(bool);
 HIDDEN bool IsSlitNarrowArea();
-HIDDEN bool IsStyleChanging();
-HIDDEN bool IsStyleCharging();
 HIDDEN bool IsBusyPartyHello();
 HIDDEN void CancelPartyHello();
 HIDDEN bool CheckLeftForEndRollMode();
-HIDDEN void WaitPartyChange();
+
+static void ToShipMode() {
+    Player* mario = GetMario();
+    math::Vec3 pos = mario->m_Position;
+    ToShipMode(pos, mario->m_Dir);
+}
+
+static bool IsShipModeAll() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (mario->m_Pera->m_Type == wld::chr::PERA_SHIP) {
+        return true;
+    }
+    State* state = mario->m_StateManager->m_Current;
+    return state != nullptr && (state->m_Id & ~1) == STATE_SHIP_MODE_START;
+}
+
+static void ToNormalModeImmediate() {
+    ToNormalModeImmediateEx(false);
+}
+
+static bool IsYoshiRide() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isYoshiRide();
+}
+
+static bool IsBarrelLift() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isBarrelLift();
+}
+
+static bool IsStyleChanging() {
+    State* state = GetMario()->m_StateManager->m_Current;
+    bool changing = false;
+    if (state != nullptr) {
+        switch (state->m_Id) {
+            case STATE_STYLE_CHANGE:
+            case STATE_SHIP_MODE_START:
+            case STATE_SHIP_MODE_START + 1:
+            case STATE_SHIP_MODE_START + 2:
+            case STATE_SHIP_MODE_START + 3:
+            case STATE_SHIP_MODE_START + 4:
+            case STATE_SHIP_MODE_START + 5:
+                changing = true;
+                break;
+        }
+    }
+    as::Context::current()->done();
+    return changing;
+}
+
+static bool IsStyleCharging() {
+    State* state = GetMario()->m_StateManager->m_Current;
+    bool charging = false;
+    if (state != nullptr) {
+        charging = state->m_Id == STATE_KAITEN_HAMMER_START || state->m_Id == STATE_JABARA_JUMP;
+    }
+    as::Context::current()->done();
+    return charging;
+}
+
+static void WaitPartyChange() {
+    u32 event = GetMario()->m_Flags->event;
+    as::Context* context = as::Context::current();
+    if ((event & EVENT_PARTY_CHANGE) != 0) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
+
+static bool IsJabaraGrab() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    PlayerStateManager* manager = mario->m_StateManager;
+    State* state = manager->m_Current;
+    if (state == nullptr) {
+        return false;
+    }
+    if (state->m_Id == STATE_JABARA_GRAB) {
+        return true;
+    }
+    if (state->m_Id == STATE_STYLE_CHANGE) {
+        return static_cast<StyleChangeState*>(state)->m_NextId == STATE_JABARA_GRAB;
+    }
+    if (state->m_Id == STATE_STOP) {
+        State* previous = manager->m_Prev;
+        return previous != nullptr && previous->m_Id == STATE_JABARA_GRAB;
+    }
+    return false;
+}
+
+static bool IsJabaraGrabMove() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    PlayerStateManager* manager = mario->m_StateManager;
+    State* state = manager->m_Current;
+    if (state == nullptr) {
+        return false;
+    }
+    if (state->m_Id == STATE_STOP) {
+        State* previous = manager->m_Prev;
+        return previous != nullptr && previous->m_Id == STATE_JABARA_GRAB;
+    }
+    return state->m_Id == STATE_JABARA_GRAB;
+}
+
+static void SetDisableAAccessFromPartyAbility(bool disable) {
+    g_Manager->m_Param->m_DisableAAccessFromPartyAbility = disable;
+    as::Context::current()->done();
+}
 
 static as::RegisterGlobalFunction s_BeginPartyAbilityStop("player", asFUNCTION(BeginPartyAbilityStop), "void BeginPartyAbilityStop(void)");
 static as::RegisterGlobalFunction s_EndPartyAbilityStop("player", asFUNCTION(EndPartyAbilityStop), "void EndPartyAbilityStop(void)");

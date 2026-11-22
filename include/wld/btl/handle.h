@@ -16,10 +16,10 @@ class Item;
 
 class ItemHandle : public Handle<Item> {
 public:
+    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    virtual ~ItemHandle();
     // The script's ItemHandle::opAssign (0x7100659d9c, member-wise).
-    // FAKE: only declared, with hidden visibility, until it is written (the registration takes
-    // its address with adrp/add).
-    __attribute__((visibility("hidden"))) ItemHandle& operator=(const ItemHandle& other);
+    ItemHandle& operator=(const ItemHandle& other) = default;
 };
 
 }  // namespace item
@@ -30,8 +30,10 @@ class Mobj;
 
 class MobjHandle : public Handle<Mobj> {
 public:
-    // The script's MobjHandle::opAssign (0x7100659f5c). FAKE: hidden declaration, as above.
-    __attribute__((visibility("hidden"))) MobjHandle& operator=(const MobjHandle& other);
+    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    virtual ~MobjHandle();
+    // The script's MobjHandle::opAssign (0x7100659f5c, member-wise).
+    MobjHandle& operator=(const MobjHandle& other) = default;
 };
 
 }  // namespace mobj
@@ -42,8 +44,10 @@ class Effect;
 
 class EffectHandle : public Handle<Effect> {
 public:
-    // The script's EffectHandle::opAssign (0x710065a17c). FAKE: hidden declaration, as above.
-    __attribute__((visibility("hidden"))) EffectHandle& operator=(const EffectHandle& other);
+    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    virtual ~EffectHandle();
+    // The script's EffectHandle::opAssign (0x710065a17c, member-wise).
+    EffectHandle& operator=(const EffectHandle& other) = default;
 };
 
 }  // namespace effect
@@ -54,8 +58,10 @@ class UIBase;
 
 class UIHandle : public Handle<UIBase> {
 public:
-    // The script's UIHandle::opAssign (0x710065a37c). FAKE: hidden declaration, as above.
-    __attribute__((visibility("hidden"))) UIHandle& operator=(const UIHandle& other);
+    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    virtual ~UIHandle();
+    // The script's UIHandle::opAssign (0x710065a37c, member-wise).
+    UIHandle& operator=(const UIHandle& other) = default;
 };
 
 }  // namespace ui

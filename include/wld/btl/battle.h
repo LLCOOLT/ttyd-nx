@@ -37,6 +37,9 @@ const s32 UNIT_MAX = 64;
 
 // The BattleWork::m_BattleFlags bit that IsACMasterMode tests (no script constant).
 const u32 BATTLE_FLAG_AC_MASTER = 0x200000;
+// The BattleWork::m_BattleFlags bit that EnableBattleNoInterrupt checks before it sets BATTLEFLAG_NO_INTERRUPT
+// (no script constant).
+const u32 BATTLE_FLAG_UNINTERRUPTIBLE = 0x2000000;
 // The BattleWork::m_BattleFlags bit that GuardOn and GuardOff set and clear.
 const u32 BATTLE_FLAG_GUARD = 4;
 
@@ -51,12 +54,34 @@ const u32 BATTLESET_FLAG_USE_ITEM_OFFSET_POSITION = 0x400;
 const u32 BATTLESET_FLAG_OBJECT_FALL_TUB_UNDEFAULT = 0x800;
 const u32 BATTLESET_FLAG_BOSS = 0x20000000;
 
+// The weapons of the background set's attacks (BattleSetData::m_BgSetAttack), by the belonging
+// of the objects (BTLBGSETBELONG_*; the sides together use the set's own).
+struct BgSetAttackData {
+    // The stage the set belongs to (the btl native GetBattleSetStageName).
+    const char* m_StageName;
+    u8 pad_8[0x40 - 0x8];
+    const char* m_WeaponA1P;
+    const char* m_WeaponA1E;
+    const char* m_WeaponA1;
+    const char* m_WeaponBP;
+    const char* m_WeaponBE;
+    const char* m_WeaponB;
+};
+
+// The group of battle sets a set belongs to (BattleSetData::m_Group).
+struct BattleSetGroup {
+    // The group's id (the btl native GetBattleSetGroupId).
+    const char* m_Id;
+};
+
 // The setup of the battle being fought (FieldBattleInfo::m_SetData).
 struct BattleSetData {
-    u8 pad_0[0x48];
+    u8 pad_0[0x40];
+    const BgSetAttackData* m_BgSetAttack;
     // BATTLESET_FLAG_*
     u32 m_Flags;
-    u8 pad_4c[0x90 - 0x4c];
+    u8 pad_4c[0x88 - 0x4c];
+    const BattleSetGroup* m_Group;
     // The items each party member holds and had stolen ("ITEM_NULL" for none), by party number.
     std::string m_PossessionItem[8];
     u8 pad_150[0x250 - 0x150];
@@ -72,6 +97,9 @@ struct FieldBattleInfo {
     BattleSetData* m_SetData;
     u8 pad_30[0x48c - 0x30];
     s32 m_StoredCoin;
+    // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
+    // with the status window.
+    s32 m_ArenaMatch;
 };
 
 class BattleWork {
@@ -161,7 +189,12 @@ public:
     u8 pad_1d54[0x1da0 - 0x1d54];
     s32 m_SuccessCountAC;
     s32 m_FailedCountAC;
-    u8 pad_1da8[0x2548 - 0x1da8];
+    u8 pad_1da8[0x24a4 - 0x1da8];
+    // The turns Mario's jump, hammer and item commands stay disabled (DisableMarioCommand).
+    s32 m_MarioJumpDisableTurn;
+    s32 m_MarioHammerDisableTurn;
+    s32 m_MarioItemDisableTurn;
+    u8 pad_24b0[0x2548 - 0x24b0];
     // Nonzero when the action command of Frankly's lecture succeeded (CheckSacFrankliACResult).
     s32 m_SacFrankliACResult;
     u32 m_LectureFlags;

@@ -7,7 +7,10 @@
 
 #include <memory>
 
+#include "gfx/command_buffer.h"
+#include "gfx/finalizer.h"
 #include "gfx/model_component.h"
+#include "gfx/uniform_buffer.h"
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
 #include "gfx/util/sampler.h"
@@ -21,12 +24,34 @@ namespace gfx {
 class DepthBuffer;
 class SceneObj;
 
-// The component of a model drawn by ModelTranslucentRenderer (RTTI name). Not mapped yet.
+// What a ModelTranslucentComponent shares with its copies (RTTI: the shared pointer's control
+// block). Only the members its owner's destructor finalizes are mapped.
+class ModelTranslucentCtrl {
+public:
+    Finalizer m_Finalizer;        // 0x000
+    u8 pad_18[0x20 - 0x18];
+    UniformBuffer m_Uniforms[2];  // 0x020
+    u8 pad_160[0x170 - 0x160];
+    nn::util::Vector3f m_BlendColor;  // 0x170 (chr::SetTranslucentBlendColor)
+    // The colour and its alpha the second chr::SetTranslucentBlendColor sets.
+    nn::util::Vector3f m_AlphaBlendColor;  // 0x180
+    f32 m_BlendAlpha;                      // 0x190
+    u8 pad_194[0x248 - 0x194];
+    GpuMemory* m_Memory;          // 0x248: what the uniform buffers are in
+};
+
+// The component of a model drawn by ModelTranslucentRenderer (RTTI name).
 class ModelTranslucentComponent : public ModelComponent {
 public:
     static const u16 KIND = 7;
 
     ~ModelTranslucentComponent() override;  // 0x7100a89834
+
+    // Draws the model's translucent pass (0x7100a8a588; the element DefaultObj::collect adds as
+    // "modelTranslucent").
+    void drawTranslucent(CommandBuffer& buffer);
+
+    std::shared_ptr<ModelTranslucentCtrl> m_Ctrl;  // 0x08
 };
 
 class ModelTranslucentRenderer : public ScreenSpaceObj, private UtilMixin {

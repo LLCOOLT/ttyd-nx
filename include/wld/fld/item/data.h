@@ -12,13 +12,16 @@ namespace item {
 struct ItemData {
     u8 pad_0[0x28];
     const char* labelName;  // 0x28 (item::GetLabelName)
-    u8 pad_30[0x42 - 0x30];
+    u8 pad_30[0x40 - 0x30];
+    s16 kindOrder;          // 0x40: the pause menu sorts by it ("msg_menu_sort_kind")
     u16 price;              // 0x42 (item::GetPrice, GetMontePrice)
     u8 pad_44[0x4a - 0x44];
     bool statField;         // 0x4a (item::IsStatField)
     u8 pad_4b[0x4d - 0x4b];
     s8 needBp;              // 0x4d (item::GetNeedBP)
+    u8 pad_4e[0xa0 - 0x4e];
 };
+static_assert(sizeof(ItemData) == 0xa0, "ItemData layout");
 
 // The data of the item called `id`, or null.
 const ItemData* GetData(const char* id);

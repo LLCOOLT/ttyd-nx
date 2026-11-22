@@ -38,6 +38,9 @@ public:
 
     void calc() override;                       // 0x710038062c
     void draw(CommandBuffer& buffer) override;  // 0x7100380770
+    // Draws the pass; draw passes false, the after-reflection copy true (0x7100380778; provisional
+    // name, the flag is not traced).
+    void drawEx(CommandBuffer& buffer, bool afterReflection);
     // Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1
     // resets the intensity (0x7100380f20).
     bool onEvent(s32 event, const void* arg) override;

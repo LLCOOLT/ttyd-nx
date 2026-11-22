@@ -38,6 +38,8 @@ struct WriteOption {
 const int ResultModule = 2;
 // The path does not exist.
 inline bool IsResultPathNotFound(Result result) { return result.Is(ResultModule, 1); }
+// The path exists already.
+inline bool IsResultPathAlreadyExists(Result result) { return result.Is(ResultModule, 2); }
 
 Result OpenFile(FileHandle* handle, const char* path, int mode);
 void CloseFile(FileHandle handle);

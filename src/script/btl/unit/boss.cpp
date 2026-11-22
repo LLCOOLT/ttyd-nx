@@ -5,45 +5,206 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/unit/boss/boss.h"
 #include "wld/btl/unit/boss/constants.h"
 
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void shadow_queen_1000();
-__attribute__((visibility("hidden"))) void queen_kankyaku_delete_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_entry_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_recovery_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_dead_evt();
+static void queen_kankyaku_delete_evt() {
+    wld::btl::unit::boss::QueenKankyakuDeleteEvt();
+    as::Context::current()->done();
+}
+static void queen_hand_small_entry_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallEntryEvt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_recovery_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallRecoveryEvt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_dead_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallDeadEvt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
 __attribute__((visibility("hidden"))) void queen_hand_small_1000hand_set_offset_evt(f32, f32, f32);
-__attribute__((visibility("hidden"))) void queen_hp_drain_1_evt();
+static void queen_hp_drain_1_evt() {
+    s32 result = wld::btl::unit::boss::QueenHpDrain1Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
 __attribute__((visibility("hidden"))) void queen_hp_drain_2_evt();
-__attribute__((visibility("hidden"))) void queen_hp_drain_3_evt();
-__attribute__((visibility("hidden"))) void queen_hp_drain_5_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_drag_1_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_drag_2_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_drag_3_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_1000hand_1_evt();
-__attribute__((visibility("hidden"))) void queen_hand_small_1000hand_2_evt();
-__attribute__((visibility("hidden"))) void peach_hand1000_dark_drag_1_evt();
+static void queen_hp_drain_3_evt() {
+    s32 result = wld::btl::unit::boss::QueenHpDrain3Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hp_drain_5_evt() {
+    s32 result = wld::btl::unit::boss::QueenHpDrain5Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_drag_1_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallDrag1Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_drag_2_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallDrag2Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_drag_3_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmallDrag3Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_1000hand_1_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmall1000hand1Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void queen_hand_small_1000hand_2_evt() {
+    s32 result = wld::btl::unit::boss::QueenHandSmall1000hand2Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
+static void peach_hand1000_dark_drag_1_evt() {
+    s32 result = wld::btl::unit::boss::PeachHand1000DarkDrag1Evt(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
 __attribute__((visibility("hidden"))) void evt_moamoa();
 __attribute__((visibility("hidden"))) void moamoa_set_bodyScale();
 __attribute__((visibility("hidden"))) void evt_moamoa_mainUnitIdClear();
-__attribute__((visibility("hidden"))) void moamoa_guruguru();
-__attribute__((visibility("hidden"))) void moamoa_bomb();
-__attribute__((visibility("hidden"))) void moamoa1_on();
-__attribute__((visibility("hidden"))) void moamoa2_on();
+static void moamoa_guruguru() {
+    wld::btl::unit::boss::MoamoaGuruguru();
+    as::Context::current()->done();
+}
+static void moamoa_bomb() {
+    s32 result = wld::btl::unit::boss::MoamoaBomb(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void moamoa1_on() {
+    wld::btl::unit::boss::Moamoa1On();
+    as::Context::current()->done();
+}
+static void moamoa2_on() {
+    wld::btl::unit::boss::Moamoa2On();
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void zakogun_entry();
-__attribute__((visibility("hidden"))) void zakogun_ext_init1();
-__attribute__((visibility("hidden"))) void zakogun_ext_init2();
-__attribute__((visibility("hidden"))) void zakogun_ext_init3();
-__attribute__((visibility("hidden"))) void up_ceil();
-__attribute__((visibility("hidden"))) void down_ceil();
-__attribute__((visibility("hidden"))) void zakogun_escape1();
-__attribute__((visibility("hidden"))) void zakogun_escape2();
+static void zakogun_ext_init1() {
+    wld::btl::unit::boss::ZakogunExtInit1();
+    as::Context::current()->done();
+}
+static void zakogun_ext_init2() {
+    wld::btl::unit::boss::ZakogunExtInit2();
+    as::Context::current()->done();
+}
+static void zakogun_ext_init3() {
+    wld::btl::unit::boss::ZakogunExtInit3();
+    as::Context::current()->done();
+}
+static void up_ceil() {
+    s32 result = wld::btl::unit::boss::UpCeil(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void down_ceil() {
+    s32 result = wld::btl::unit::boss::DownCeil(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void zakogun_escape1() {
+    s32 result = wld::btl::unit::boss::ZakogunEscape1(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void zakogun_escape2() {
+    s32 result = wld::btl::unit::boss::ZakogunEscape2(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void zakogun_escape3();
 __attribute__((visibility("hidden"))) void zakogun_damage_pose();
-__attribute__((visibility("hidden"))) void zakogun_start_sukima(s32);
+static void zakogun_start_sukima(s32 arg) {
+    wld::btl::unit::boss::ZakogunStartSukima(arg);
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void zakogun_damage_pose_cancel();
 __attribute__((visibility("hidden"))) void zakogun_end_sukima();
 __attribute__((visibility("hidden"))) void zakogun_dead1();
@@ -51,12 +212,36 @@ __attribute__((visibility("hidden"))) void zakogun_dead2();
 __attribute__((visibility("hidden"))) void zakogun_dead3();
 __attribute__((visibility("hidden"))) void zakogun_set_target_id(s32);
 __attribute__((visibility("hidden"))) void zakogun_attack1();
-__attribute__((visibility("hidden"))) void zakogun_attack2();
-__attribute__((visibility("hidden"))) void zakogun_attack2_yusuri();
+static void zakogun_attack2() {
+    s32 result = wld::btl::unit::boss::ZakogunAttack2(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void zakogun_attack2_yusuri() {
+    s32 result = wld::btl::unit::boss::ZakogunAttack2Yusuri(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void shake_ceil();
 __attribute__((visibility("hidden"))) s32 zakogun_get_kanbu_id_evtcmd();
 __attribute__((visibility("hidden"))) void zakogun_attack3_1();
-__attribute__((visibility("hidden"))) void zakogun_attack3_2();
+static void zakogun_attack3_2() {
+    s32 result = wld::btl::unit::boss::ZakogunAttack32(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void zakogun_attack3_3();
 __attribute__((visibility("hidden"))) void zakogun_kanbu_on_ball();
 __attribute__((visibility("hidden"))) void _gullible_party_init();

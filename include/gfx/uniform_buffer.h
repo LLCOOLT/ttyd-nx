@@ -22,14 +22,7 @@ public:
     static const s32 BUFFER_COUNT = 2;
 
     // Finalizes the buffers that were initialized.
-    void finalize() {
-        nn::gfx::Device* device = &g_Manager->m_Device;
-        for (nn::gfx::Buffer& buffer : m_Buffers) {
-            if (buffer.IsInitialized()) {
-                buffer.Finalize(device);
-            }
-        }
-    }
+    void finalize();
 
     // Gives both buffers `size` bytes of `memory`, as constant buffers.
     void initialize(GpuMemory* memory, size_t size) {

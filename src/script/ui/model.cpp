@@ -13,7 +13,9 @@
 #include "math/vector.h"
 #include "msg/manager.h"
 #include "pouch/pouch.h"
+#include "gfx/lct/locator.h"
 #include "gfx/model_component.h"
+#include "gfx/util/model.h"
 #include "gfx/vat_component.h"
 #include "script/game.h"
 #include "ui/hud/hud.h"
@@ -484,7 +486,17 @@ static void SetPos(u64& work, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetPos(u64& work, const as::string& node, math::Vec3& pos);
+static void SetPos(u64& work, const as::string& node, math::Vec3& pos) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = node.c_str();
+    math::Vec3 value(pos);
+    model->m_Layer.getPartModel(name)->m_Translate = value._v;
+    as::Context::current()->done();
+}
 
 static void SetScale(u64& work, math::Vec3& scale) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -507,9 +519,27 @@ static void SetRot(u64& work, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetRot(u64& work, math::Vec3& rotate);
+static void SetRot(u64& work, math::Vec3& rotate) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->m_Layer.m_Model->m_Rotate = (rotate * 0.017453292f)._v;
+    as::Context::current()->done();
+}
 
-HIDDEN void SetRot(u64& work, const as::string& node, math::Vec3& rotate);
+static void SetRot(u64& work, const as::string& node, math::Vec3& rotate) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = node.c_str();
+    math::Vec3 value(rotate);
+    model->m_Layer.getPartModel(name)->m_Rotate = (value * 0.017453292f)._v;
+    as::Context::current()->done();
+}
 
 static void SetTextLineHeight(u64& work, const as::string& node, s32 height) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -657,7 +687,21 @@ static void SetAnimeSpeed(u64& work, f32 speed, s32 index) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex);
+static void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
+    if (bound != nullptr) {
+        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+        if (anim != nullptr) {
+            anim->m_Speed = step;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -677,7 +721,16 @@ static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetAnimeFrame(u64& work, const as::string& lct, f32 frame, s32 dex);
+static void SetAnimeFrame(u64& work, const as::string& lct, f32 frame, s32 dex) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = lct.c_str();
+    model->m_Layer.setPartAnimFrame(name, dex, frame);
+    as::Context::current()->done();
+}
 
 static f32 GetAnimeFrameNum(u64& work, s32 index) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -692,7 +745,21 @@ static f32 GetAnimeFrameNum(u64& work, s32 index) {
     return frameNum;
 }
 
-HIDDEN f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex);
+static f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    f32 frameNum = 0.0f;
+    if (model->prepare()) {
+        ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
+        if (bound != nullptr) {
+            gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+                frameNum = anim->m_FrameCtrl->m_EndFrame;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return frameNum;
+}
 
 static bool HasAnime(u64& work, const as::string& name) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -708,19 +775,48 @@ static bool HasAnime(u64& work, const as::string& name) {
 
 static void WaitAnimeEnd(u64& work, s32 dex) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
-    bool waiting = !model->prepare();
-    if (!waiting && !model->m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[dex];
-        waiting = anim != nullptr && (anim->m_FrameCtrl != nullptr & !anim->m_IsEnded);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
     }
-    if (waiting) {
+    bool playing = false;
+    if (!model->m_Layer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[dex];
+        if (anim != nullptr) {
+            gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+            bool ended = anim->m_IsEnded;
+            playing = ctrl != nullptr && !ended;
+        }
+    }
+    if (playing) {
         as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
 }
 
-HIDDEN void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex);
+static void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    bool playing = false;
+    ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
+    if (bound != nullptr) {
+        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+        if (anim != nullptr) {
+            gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+            bool ended = anim->m_IsEnded;
+            playing = ctrl != nullptr && !ended;
+        }
+    }
+    if (playing) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 static void ChangeImage(u64& work, const as::string& label) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -743,9 +839,45 @@ static void ItemTextureReplace(u64& work, const as::string& itemId) {
     as::Context::current()->done();
 }
 
-HIDDEN void Show(u64& work, const as::string& node);
+static void Show(u64& work, const as::string& node) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = node.c_str();
+    gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
+    if (locator == nullptr) {
+        locator = model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
+    }
+    if (locator != nullptr && !locator->m_IsVisible) {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
+        locator->m_IsVisible = true;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Hide(u64& work, const as::string& node);
+static void Hide(u64& work, const as::string& node) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = node.c_str();
+    gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
+    if (locator == nullptr) {
+        locator = model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
+    }
+    if (locator != nullptr) {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
+        locator->m_IsVisible = false;
+    }
+    as::Context::current()->done();
+}
 
 static gfx::models::DefaultObj* GetObj(u64& work) {
     return reinterpret_cast<ui::hud::Model*>(work)->m_Layer.m_Model->m_Obj;
@@ -771,7 +903,16 @@ static void SetupCoin(u64& work, s32 num) {
     as::Context::current()->done();
 }
 
-HIDDEN void CreateLocator(u64& work, const as::string& node);
+static void CreateLocator(u64& work, const as::string& node) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* name = node.c_str();
+    model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
+    as::Context::current()->done();
+}
 
 static void CreateLocator(u64& work, const as::string& node, const as::string& lctNode) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -787,9 +928,38 @@ HIDDEN math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node);
 
 HIDDEN math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as::string& lctNode);
 
-HIDDEN void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& pos);
+static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& pos) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (model->prepare()) {
+        gfx::lct::Locator* locator = model->m_Layer.m_Model->findLocator(node.c_str());
+        if (locator != nullptr) {
+            locator->m_IsEnabled = true;
+            gfx::SrtOrderVec3* order = locator->m_Translate;
+            order->setX(pos.get_x());
+            order->setY(pos.get_y());
+            order->setZ(pos.get_z());
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3& rot);
+static void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3& rot) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (model->prepare()) {
+        gfx::lct::Locator* locator = model->m_Layer.m_Model->findLocator(node.c_str());
+        if (locator == nullptr) {
+            locator = model->m_Layer.m_Model->createLocator(node.c_str());
+        }
+        if (locator != nullptr) {
+            locator->m_IsEnabled = true;
+            gfx::SrtOrderVec3* order = locator->m_Rotate;
+            order->setX(rot.get_x());
+            order->setY(rot.get_y());
+            order->setZ(rot.get_z());
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void SetBillboard(u64& work) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -853,13 +1023,13 @@ static void MaskFromGfxFilter(u64& work) {
 
 static void UnmaskFromGfxFilter_Node(u64& work, const as::string& node) {
     const as::basic_string& name = node;
-    GetObj(work)->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
+    gfx::util::SetNodeCategory(GetObj(work), std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
     as::Context::current()->done();
 }
 
 static void MaskFromAfterUI_Node(u64& work, const as::string& node) {
     const as::basic_string& name = node;
-    GetObj(work)->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
+    gfx::util::SetNodeCategory(GetObj(work), std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
     as::Context::current()->done();
 }
 

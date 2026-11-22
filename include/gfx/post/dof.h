@@ -17,6 +17,7 @@ public:
 
     // The "dof" parameters (0x7100913664).
     void exchangeParams(ParamArchive& archive) override;
+    void draw(CommandBuffer& buffer) override;  // 0x7100912d04
 
     void setNearRange(f32 start, f32 end) {
         m_NearStart = start;

@@ -42,7 +42,7 @@ static NanNpc* Find(s32 index) {
     NanNpc* table;
     s32 i = 0;
     do {
-        table = wld::fld::nannpc::g_Table;
+        table = wld::fld::nannpc::g_Work.table;
         std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", index);
     } while (std::strcmp(table[i++].name, wld::fld::nannpc::g_NameBuffer) != 0);
     return &table[i - 1];
@@ -53,8 +53,8 @@ static NanNpc* Search(s32 index) {
     if (index == INDEX_DEFAULT) {
         index = 0;
     }
-    for (s32 i = 0; i < wld::fld::nannpc::g_TableSize; i++) {
-        NanNpc* npc = &wld::fld::nannpc::g_Table[i];
+    for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
+        NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
         std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", index);
         if (std::strcmp(npc->name, wld::fld::nannpc::g_NameBuffer) == 0) {
             return npc;
@@ -65,7 +65,7 @@ static NanNpc* Search(s32 index) {
 
 static s32 GetMaxNum() {
     as::Context::current()->done();
-    return wld::fld::nannpc::g_TableSize;
+    return wld::fld::nannpc::g_Work.tableSize;
 }
 
 static void SetPos(s32 index, const math::Vec3& pos) {
@@ -394,12 +394,12 @@ static bool NFlagCheck(s32 index, s32 flag_mask) {
 }
 
 static void WorkFlagOn(s32 flag) {
-    wld::fld::nannpc::g_WorkFlags |= flag;
+    wld::fld::nannpc::g_Work.flags |= flag;
     as::Context::current()->done();
 }
 
 static void WorkFlagOff(s32 flag) {
-    wld::fld::nannpc::g_WorkFlags &= ~flag;
+    wld::fld::nannpc::g_Work.flags &= ~flag;
     as::Context::current()->done();
 }
 

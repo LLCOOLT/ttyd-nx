@@ -13,6 +13,7 @@ class File;
 namespace eft {
 
 class Manager;
+struct EffectData;
 
 // One loaded resource file (by index in the effect data).
 struct Resource : public nn::util::IntrusiveListBaseNode<Resource> {
@@ -42,8 +43,16 @@ public:
         return nullptr;
     }
 
+    // The file of the first needed resource that has a model called `data->m_ModelName`, or
+    // null (also when a needed resource is about to be released) (0x710093326c).
+    fs::File* findModelFile(const EffectData* data);
+
     Manager* m_Manager;          // 0x00
     ResourceList m_Resources;    // 0x08
+    u8 pad_18[0x28 - 0x18];
+    // The vfx resources registered with the system, one bit per resource id (the bits of
+    // EffectData::m_Resources an effect emitter picks its resource id from).
+    u64 m_RegisteredResources[4];  // 0x28
 };
 
 }  // namespace eft

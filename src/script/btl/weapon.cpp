@@ -4,12 +4,80 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "snd/fnd/crc32.h"
+#include "snd/fnd/string_find.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/weapon/constants.h"
+
+using namespace wld::btl;
 
 static s32 GetWeaponPower(const as::string& weapon) {
     as::Context::current()->done();
     return 0;
+}
+
+// The weapon called `name` (taken to exist).
+static inline data::WEAPON* GetWeapon(const as::string& name) {
+    const char* str = name.c_str();
+    u32 hash = snd::fnd::CalcCrc32(str, 0);
+    snd::fnd::StringFind<data::WEAPON>& table = data::g_WeaponTable;
+    return (*snd::fnd::StringFind<data::WEAPON>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
+}
+
+static bool CheckWeaponPluralTarget(const as::string& name) {
+    u32 flags = GetWeapon(name)->m_TargetFlags;
+    as::Context::current()->done();
+    return (flags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
+}
+
+static bool CheckWeaponJumpAttack(const as::string& name) {
+    u32 flags = GetWeapon(name)->m_AttackFlags;
+    as::Context::current()->done();
+    return (flags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
+}
+
+static bool CheckWeaponHammerAttack(const as::string& name) {
+    u32 flags = GetWeapon(name)->m_AttackFlags;
+    as::Context::current()->done();
+    return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
+}
+
+static s32 GetWeaponActionLv(const as::string& name) {
+    s32 level = GetWeapon(name)->m_ActionLv;
+    as::Context::current()->done();
+    return level;
+}
+
+static s32 GetWeaponRawPower(const as::string& name, s32 index) {
+    s64 power = GetWeapon(name)->m_RawPower[index];
+    as::Context::current()->done();
+    return power;
+}
+
+static void UpdateWeaponAddStatusGuruguruRate(const as::string& name, s32 value) {
+    GetWeapon(name)->m_GuruguruRate = value;
+    as::Context::current()->done();
+}
+
+static void UpdateWeaponAddStatusBlowRate(const as::string& name, s32 value) {
+    GetWeapon(name)->m_BlowRate = value;
+    as::Context::current()->done();
+}
+
+static void UpdateWeaponAddStatusYokeyokeTurn(const as::string& name, s32 value) {
+    GetWeapon(name)->m_YokeyokeTurn = value;
+    as::Context::current()->done();
+}
+
+static void UpdateWeaponAddStatusBombCounterTurn(const as::string& name, s32 value) {
+    GetWeapon(name)->m_BombCounterTurn = value;
+    as::Context::current()->done();
+}
+
+static void UpdateWeaponAddStatusFireTurn(const as::string& name, s32 value) {
+    GetWeapon(name)->m_FireTurn = value;
+    as::Context::current()->done();
 }
 
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
@@ -21,22 +89,12 @@ __attribute__((visibility("hidden"))) void Aftereffect(const as::string&);
 __attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) bool CheckWeaponPluralTarget(const as::string&);
-__attribute__((visibility("hidden"))) bool CheckWeaponJumpAttack(const as::string&);
-__attribute__((visibility("hidden"))) bool CheckWeaponHammerAttack(const as::string&);
 __attribute__((visibility("hidden"))) bool CheckWeaponCost(s32, const as::string&);
 __attribute__((visibility("hidden"))) void PayWeaponCost(s32, const as::string&);
-__attribute__((visibility("hidden"))) s32 GetWeaponRawPower(const as::string&, s32);
-__attribute__((visibility("hidden"))) s32 GetWeaponActionLv(const as::string&);
 __attribute__((visibility("hidden"))) void GetACParam(const as::string&, s32, s32, s32&);
 __attribute__((visibility("hidden"))) void GetACParam2(const as::string&, s32, s32, s32&, s32&);
 __attribute__((visibility("hidden"))) void GetACParam3(const as::string&, s32, s32, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) void GetACGaugeParam4(const as::string&, s32&, s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) void UpdateWeaponAddStatusGuruguruRate(const as::string&, s32);
-__attribute__((visibility("hidden"))) void UpdateWeaponAddStatusBlowRate(const as::string&, s32);
-__attribute__((visibility("hidden"))) void UpdateWeaponAddStatusYokeyokeTurn(const as::string&, s32);
-__attribute__((visibility("hidden"))) void UpdateWeaponAddStatusBombCounterTurn(const as::string&, s32);
-__attribute__((visibility("hidden"))) void UpdateWeaponAddStatusFireTurn(const as::string&, s32);
 
 static as::RegisterNamespace s_Namespace("btl::weapon");
 static as::RegisterGlobalProperty s_ATTACKPATTERN_NULL("btl::weapon", "const as_s32 ATTACKPATTERN_NULL", &wld::btl::weapon::ATTACKPATTERN_NULL);

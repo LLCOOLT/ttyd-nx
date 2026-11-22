@@ -21,11 +21,29 @@ public:
     const ResType* m_Parent;
 };
 
+// A resource, kept in one of the resource manager's lists (its node at 0x10) and in a slot of its
+// pool (wld::res::Manager). The pool's slots have room for 64 more bytes, for the members of the
+// derived classes (RTTI util::FastAllocLite<wld::res::Res, 64u>).
 class Res : public HandlePtr, public nn::util::IntrusiveListBaseNode<Res> {
 public:
     // Slot 2: the node of the object's class.
     virtual const ResType* getType() const = 0;
+    // Slots 3 and 4 start loading the file (ResFile's call two different loaders), slot 5 frees
+    // it, slot 6 tells whether it has loaded (ResFile, ResElf: bit 2 of the file's flags).
+    virtual void load(const char* path) = 0;
+    virtual void loadAsync(const char* path) = 0;
+    virtual void unload() = 0;
+    virtual bool isLoaded() const = 0;
+
+    // The handles in use: the manager frees the resource when the last one is released.
+    u32 m_RefCount;  // 0x20
+    u8 pad_24[0xa4 - 0x24];
+    // The path it was loaded from; the manager finds a resource by it.
+    char m_Name[0x80];  // 0xa4
+    // The manager's list that holds it; 0 for the list current when it is released.
+    u32 m_Category;  // 0x124
 };
+static_assert(sizeof(Res) == 0x128, "wld::res::Res layout");
 
 // A data module (contents:/data/...elf) of the world.
 class ResElf : public Res {
@@ -35,12 +53,18 @@ public:
     // The module's exported object named `name`.
     void* getSymbol(const char* name) const { return m_File->getSymbol(name); }
 
-    u8 pad_20[0x128 - 0x20];
     fs::ElfFile* m_File;  // 0x128
 };
 
 class ResHandle : public Handle<Res> {
 public:
+    ResHandle() {}
+    explicit ResHandle(Res* res) : Handle<Res>(res) {}
+    // FAKE: out of line (src/wld/manager.cpp) so that the vtable is emitted there, where main
+    // has it with the handle's deleting destructor (0x71002f2dac); the resource manager reaches
+    // it through the GOT.
+    ~ResHandle() override;
+
     // The resource as a T, or null when the handle names none or another kind of resource. Out
     // of line, one copy per resource class (ResElf's is 0x71003fb6f8).
     template <class T>

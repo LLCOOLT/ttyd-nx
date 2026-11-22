@@ -85,6 +85,8 @@ MaskedModelRenderer::~MaskedModelRenderer() {
     m_MaskClear.Finalize(&g_Manager->m_Device);
 }
 
+void MaskedModelRenderer::calc() {}
+
 bool MaskedModelRenderer::destroy() {
     return true;
 }

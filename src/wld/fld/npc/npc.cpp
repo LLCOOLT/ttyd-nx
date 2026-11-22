@@ -48,6 +48,25 @@ void Npc::pushActionPrev() {
     m_PrevDir = m_Dir;
 }
 
+// Keeps the current animation and motion ("静止"/"通常", standing/normal, when there is no
+// animation) and the first direction.
+// FAKE: noinline keeps the call in npc::PushActionFirst, as in the game; the two default
+// branches are written out separately (see FAKES.md).
+__attribute__((noinline)) void Npc::pushActionFirst() {
+    const char* anime = m_AnimeNames[0].c_str();
+    if (anime == nullptr) {
+        m_PrevAnime = "静止";
+        m_PrevMotion = "通常";
+    } else if (anime[0] == '\0') {
+        m_PrevAnime = "静止";
+        m_PrevMotion = "通常";
+    } else {
+        m_PrevAnime = anime;
+        m_PrevMotion = getMotionName();
+    }
+    m_PrevDir = m_FirstDir;
+}
+
 void Npc::periodActionPrevAnim(const char* except) {
     if (m_PrevAnime.empty()) {
         return;

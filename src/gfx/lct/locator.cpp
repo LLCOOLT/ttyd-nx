@@ -9,6 +9,14 @@ Locator::~Locator() {}
 
 Manager::WorldCallback::~WorldCallback() {}
 
+Locator* Manager::find(const char* name) {
+    s32 boneIndex = FindBoneIndex(m_Skeleton, name);
+    if (boneIndex < 0) {
+        return nullptr;
+    }
+    return add(boneIndex);
+}
+
 void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
                                   nn::g3d::WorldMtxManip& manip) {
     Locator* locator = m_Manager->findLocator(arg.GetBoneIndex());

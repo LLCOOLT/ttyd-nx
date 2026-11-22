@@ -1,0 +1,122 @@
+// math::RoundedNonuniformSpline: a rounded nonuniform spline (RNS) through a list of nodes. Each
+// segment is a cubic Hermite curve; build() gives every inner node a unit velocity that splits
+// the angle between its neighbours, and the end velocities follow from the segment next to them.
+
+#include "math/rounded_nonuniform_spline.h"
+
+#include "math/matrix.h"
+
+namespace math {
+
+namespace {
+
+// The velocity of the first node, from the second node's.
+Vec3 GetStartVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32 index) {
+    Vec3 temp = 3.0f * (Vec3(nodes[index + 1].position) - nodes[index].position) / nodes[index].length;
+    return (temp - nodes[index + 1].tangent) * 0.5f;
+}
+
+// The velocity of the last node, from the one before.
+Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32 index) {
+    Vec3 temp = 3.0f * (Vec3(nodes[index].position) - nodes[index - 1].position) / nodes[index - 1].length;
+    return (temp - nodes[index - 1].tangent) * 0.5f;
+}
+
+Vec4 ToVec4(const Vec3& v) { return Vec4(v.get_x(), v.get_y(), v.get_z(), 0.0f); }
+
+// The Hermite blend of the two end points and velocities, with the weights `basis` applies to
+// (t^3, t^2, t, 1).
+Vec3 GetOnCubic(const Mtx44& basis, const Vec3& startPos, const Vec3& startVel, const Vec3& endPos,
+                const Vec3& endVel, f32 time) {
+    f32 time2 = time * time;
+    Vec4 weights = basis.Transform(Vec4(time * time2, time2, time, 1.0f));
+    Mtx44 m(ToVec4(startPos), ToVec4(endPos), ToVec4(startVel), ToVec4(endVel));
+    Vec4 result = m.Transform(weights);
+    return Vec3(result.get_x(), result.get_y(), result.get_z());
+}
+
+}  // namespace
+
+void RoundedNonuniformSpline::addNode(const Vec3& pos) {
+    if (m_Nodes->empty()) {
+        m_Distance = 0.0f;
+    } else {
+        size_t last = m_Nodes->size() - 1;
+        (*m_Nodes)[last].length = (Vec3((*m_Nodes)[last].position) - pos).Length();
+        m_Distance += (*m_Nodes)[last].length;
+    }
+    m_Nodes->push_back(Node(pos));
+}
+
+void RoundedNonuniformSpline::build() {
+    s32 count = m_Nodes->size();
+    for (s32 i = 1; i < count - 1; i++) {
+        std::vector<Node>& nodes = *m_Nodes;
+        Vec3 next = Vec3(nodes[i + 1].position) - nodes[i].position;
+        Vec3 prev = Vec3(nodes[i - 1].position) - nodes[i].position;
+        next.Normalize();
+        prev.Normalize();
+        nodes[i].tangent = next - prev;
+        Node& node = (*m_Nodes)[i];
+        f32 lengthSquared;
+        node.tangent._v = nn::util::neon::VectorNormalize(&lengthSquared, node.tangent._v);
+    }
+    (*m_Nodes)[0].tangent = GetStartVelocity(*m_Nodes, 0);
+    m_Nodes->back().tangent = GetEndVelocity(*m_Nodes, m_Nodes->size() - 1);
+}
+
+Vec3 RoundedNonuniformSpline::getPosition(f32 time) {
+    time = time > 1.0f ? 1.0f : time;
+    time = time < 0.0f ? 0.0f : time;
+    f32 distance = time * m_Distance;
+    const std::vector<Node>& nodes = *m_Nodes;
+    f32 current = 0.0f;
+    size_t i = 0;
+    for (; i < nodes.size() && current + nodes[i].length < distance; i++) {
+        current += nodes[i].length;
+    }
+    f32 t = (distance - current) / nodes[i].length;
+    Vec3 startVel = Vec3(nodes[i].tangent) * nodes[i].length;
+    Vec3 endVel = Vec3(nodes[i + 1].tangent) * nodes[i].length;
+    const Mtx44 hermite(2.0f, -2.0f, 1.0f, 1.0f, -3.0f, 3.0f, -2.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                        0.0f);
+    return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
+}
+
+Vec3 RoundedNonuniformSpline::getAcceleration(f32 time) {
+    time = time > 1.0f ? 1.0f : time;
+    time = time < 0.0f ? 0.0f : time;
+    f32 distance = time * m_Distance;
+    const std::vector<Node>& nodes = *m_Nodes;
+    f32 current = 0.0f;
+    size_t i = 0;
+    for (; i < nodes.size() && current + nodes[i].length < distance; i++) {
+        current += nodes[i].length;
+    }
+    f32 t = (distance - current) / nodes[i].length;
+    Vec3 startVel = Vec3(nodes[i].tangent) * nodes[i].length;
+    Vec3 endVel = Vec3(nodes[i + 1].tangent) * nodes[i].length;
+    const Mtx44 hermite(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 12.0f, -12.0f, 6.0f, 6.0f, -6.0f, 6.0f, -4.0f,
+                        -2.0f);
+    return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
+}
+
+Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
+    time = time > 1.0f ? 1.0f : time;
+    time = time < 0.0f ? 0.0f : time;
+    f32 distance = time * m_Distance;
+    const std::vector<Node>& nodes = *m_Nodes;
+    f32 current = 0.0f;
+    size_t i = 0;
+    for (; i < nodes.size() && current + nodes[i].length < distance; i++) {
+        current += nodes[i].length;
+    }
+    f32 t = (distance - current) / nodes[i].length;
+    Vec3 startVel = Vec3(nodes[i].tangent) * nodes[i].length;
+    Vec3 endVel = Vec3(nodes[i + 1].tangent) * nodes[i].length;
+    const Mtx44 hermite(0.0f, 0.0f, 0.0f, 0.0f, 6.0f, -6.0f, 3.0f, 3.0f, -6.0f, 6.0f, -4.0f, -2.0f, 0.0f, 0.0f, 1.0f,
+                        0.0f);
+    return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
+}
+
+}  // namespace math

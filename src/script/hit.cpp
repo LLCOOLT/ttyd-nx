@@ -7,6 +7,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/player/manager.h"
 
@@ -209,10 +210,14 @@ static math::Vec3 GetHammerHitNormal() {
     return GetMario()->m_Hammer->m_HitNormal;
 }
 
+static u32 GetFootMaterial(wld::chr::ChrHandle handle) {
+    as::Context::current()->done();
+    return handle.operator->()->getFootMaterial();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN bool IsPlayerHeadHitAny();
 HIDDEN bool IsPlayerFootHitAny();
-HIDDEN u32 GetFootMaterial(wld::chr::ChrHandle);
 HIDDEN bool IsHitChr(s32, as::string, s32, bool);
 HIDDEN bool IsHitChr(s32, as::string, bool);
 HIDDEN bool IsHitChr(as::string, bool);

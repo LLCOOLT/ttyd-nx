@@ -28,17 +28,21 @@ private:
     u8 pad_1a[0x20 - 0x1a];
 };
 
-// A material resource.
+// A material resource (0xa8 bytes).
 class ResMaterial {
 public:
+    const char* GetName() const { return m_pName->chars; }
     const ResShaderParam* GetShaderParam(int paramIndex) const { return &m_pShaderParamArray[paramIndex]; }
     // The names of the shader parameters, or null.
     const ResDic* GetShaderParamDic() const { return m_pShaderParamDic; }
 
 private:
-    u8 pad_0[0x50];
+    u8 pad_0[0x8];
+    const nn::util::BinString* m_pName;  // 0x8
+    u8 pad_10[0x50 - 0x10];
     ResShaderParam* m_pShaderParamArray;  // 0x50
     const ResDic* m_pShaderParamDic;       // 0x58
+    u8 pad_60[0xa8 - 0x60];
 };
 
 // A material instance of a model (0x80 bytes).

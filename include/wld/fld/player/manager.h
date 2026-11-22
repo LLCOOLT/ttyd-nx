@@ -10,12 +10,20 @@ namespace wld {
 namespace fld {
 namespace player {
 
+// The player's settings (the object at Manager + 0x50; the class is not mapped).
+struct PlayerParam {
+    u8 pad_0[0x11c];
+    bool m_DisableAAccessFromPartyAbility;  // 0x11c
+};
+
 class Manager : public chr::Manager {
 public:
     // The player called `name` ("mario"), or null (0x7100522814).
     Player* find(const char* name);
 
-    u8 pad_18[0x110 - 0x18];
+    u8 pad_18[0x50 - 0x18];
+    PlayerParam* m_Param;  // 0x50
+    u8 pad_58[0x110 - 0x58];
     f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
 };
 

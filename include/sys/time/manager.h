@@ -70,5 +70,14 @@ public:
 // The manager (0x710251c750).
 extern Manager* g_Manager;
 
+// The manager, as kept with the other start-up objects (0x7102525028; also declared in
+// script/game.h).
+extern Manager* g_TimeManager;
+
+// The timers under the fixed-rate root: the base timer, and the field's under it (the one whose
+// scale sys::SetFieldTimeStepScale sets).
+const s32 TIMER_BASE = 1;
+const s32 TIMER_FIELD = 2;
+
 }  // namespace time
 }  // namespace sys

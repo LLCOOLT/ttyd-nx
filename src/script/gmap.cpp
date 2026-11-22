@@ -12,6 +12,12 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "util/color.h"
+#include "wld/cam/road_data.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -44,45 +50,216 @@ const s32 LinkType_PitfallBG = 10;
 
 }  // namespace gmap
 
-HIDDEN wld::fld::gmap::GmapHandle Entry();
+using wld::fld::gmap::Gmap;
+using wld::fld::gmap::GmapHandle;
+using wld::fld::maplink::LinkNode;
 
-HIDDEN as::string GetMapId();
+// The map the calling script belongs to, or the field's map when it belongs to none.
+static Gmap* GetGmap(as::Context* context) {
+    Gmap* gmap = static_cast<Gmap*>(context->m_Gmap.get());
+    if (gmap != nullptr && gmap->m_Index != util::HANDLE_INDEX_NONE &&
+        util::g_HandleSlots[gmap->m_Type][gmap->m_Index].object == gmap) {
+        return gmap;
+    }
+    return wld::fld::g_Manager->m_GmapManager->getGmap();
+}
 
-HIDDEN as::string GetCourseId();
+// The animation in slot `index` of the map's current render object (null when the slot is empty).
+static gfx::ModelAnim* GetAnime(Gmap* gmap, s32 index) {
+    wld::base::Model* model = gmap->m_Model.operator->();
+    return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[index];
+}
+
+static GmapHandle Entry() {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_GmapManager->create("test", "Fld_AD_Town");
+}
+
+static as::string GetMapId() {
+    Gmap* gmap = GetGmap(as::Context::current());
+    if (gmap == nullptr) {
+        as::Context::current()->done();
+        return as::string("");
+    }
+    as::string id(gmap->m_Data->m_MapId);
+    as::Context::current()->done();
+    return id;
+}
+
+static as::string GetCourseId() {
+    Gmap* gmap = GetGmap(as::Context::current());
+    if (gmap == nullptr) {
+        as::Context::current()->done();
+        return as::string("");
+    }
+    as::string id(gmap->m_Data->m_CourseId);
+    as::Context::current()->done();
+    return id;
+}
 
 HIDDEN void WaitInitializeEvent();
 
 HIDDEN void WaitFieldMain();
 
-HIDDEN void LoadSettings(as::string& id);
+static void LoadSettings(as::string& id) {
+    g_Wld->m_GfxObj->loadSettings(0, id.c_str(), nullptr, false);
+}
 
-HIDDEN void ChangeAnime(const as::string& animeName, s32 idx);
+static void ChangeAnime(const as::string& anime_name, s32 idx) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->changeAnime(anime_name.c_str(), 0.0f, idx, true, false);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeAnimeForce(const as::string& animeName, s32 idx);
+static void ChangeAnimeForce(const as::string& anime_name, s32 idx) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        std::string& name = gmap->m_AnimeNames[idx];
+        if (!name.empty()) {
+            name = "";
+            gmap->m_Model->destroyAnime(idx);
+        }
+        gmap->changeAnime(anime_name.c_str(), 0.0f, idx, true, false);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void WaitAnimeEnd(s32 idx);
+static void WaitAnimeEnd(s32 idx) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gfx::ModelAnim* anime = GetAnime(gmap, idx);
+        if (anime != nullptr && anime->m_FrameCtrl != nullptr && anime->m_FrameCtrl->m_EndFrame != 0.0f) {
+            bool end = anime->m_IsLooped;
+            as::Context* context = as::Context::current();
+            if (end) {
+                context->done();
+            } else {
+                context->wait();
+            }
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void DestroyAnime(s32 idx);
+static void DestroyAnime(s32 idx) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        std::string& name = gmap->m_AnimeNames[idx];
+        if (!name.empty()) {
+            name = "";
+            gmap->m_Model->destroyAnime(idx);
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool IsAnimeContinue(s32 idx);
+static bool IsAnimeContinue(s32 idx) {
+    if (as::Context::running()->isFirstCall()) {
+        Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+        as::Context* context = as::Context::current();
+        if (gmap == nullptr) {
+            context->done();
+            return false;
+        }
+        context->m_NativeWork.setPointer(gmap);
+    }
+    as::Context::current()->done();
+    return false;
+}
 
-HIDDEN void WaitAnimeNextLoop(s32 idx);
+static void WaitAnimeNextLoop(s32 idx) {
+    if (as::Context::running()->isFirstCall()) {
+        Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+        as::Context* context = as::Context::current();
+        if (gmap == nullptr) {
+            context->done();
+            return;
+        }
+        context->m_NativeWork.setPointer(gmap);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetAnimeFrame(f32 frame, s32 dex);
+static void SetAnimeFrame(f32 frame, s32 index) {
+    if (Gmap* gmap = GetGmap(as::Context::current())) {
+        gmap->m_Model->setAnimeFrame(frame, index);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN f32 GetAnimeFrame(s32 dex);
+static f32 GetAnimeFrame(s32 index) {
+    Gmap* gmap = GetGmap(as::Context::current());
+    f32 frame = 0.0f;
+    gfx::ModelAnim* anime = GetAnime(gmap, index);
+    if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
+        frame = anime->m_FrameCtrl->m_Frame;
+    }
+    as::Context::current()->done();
+    return frame;
+}
 
-HIDDEN void SetAnimeSpeed(f32 frame, s32 dex);
+static void SetAnimeSpeed(f32 frame, s32 index) {
+    if (Gmap* gmap = GetGmap(as::Context::current())) {
+        if (gfx::ModelAnim* anime = GetAnime(gmap, index)) {
+            anime->m_Speed = frame;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN f32 GetAnimeSpeed(s32 dex);
+static f32 GetAnimeSpeed(s32 index) {
+    Gmap* gmap = GetGmap(as::Context::current());
+    f32 speed;
+    if (gfx::ModelAnim* anime = GetAnime(gmap, index)) {
+        speed = anime->m_Speed;
+    } else {
+        speed = 1.0f;
+    }
+    as::Context::current()->done();
+    return speed;
+}
 
-HIDDEN f32 GetTotalAnimeFrame(s32 dex);
+static f32 GetTotalAnimeFrame(s32 index) {
+    f32 total = 0.0f;
+    if (Gmap* gmap = GetGmap(as::Context::current())) {
+        gfx::ModelAnim* anime = GetAnime(gmap, index);
+        if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
+            total = anime->m_FrameCtrl->m_EndFrame;
+        }
+    }
+    as::Context::current()->done();
+    return total;
+}
 
-HIDDEN as::string GetAnimeName(s32 dex);
+static as::string GetAnimeName(s32 index) {
+    Gmap* gmap = GetGmap(as::Context::current());
+    if (gmap == nullptr) {
+        as::Context::current()->done();
+        return as::string("");
+    }
+    const char* name = gmap->m_AnimeNames[index].c_str();
+    as::Context::current()->done();
+    return as::string(name != nullptr ? name : "");
+}
 
-HIDDEN void WaitAnimeFrame(f32 frame, s32 dex);
+static void WaitAnimeFrame(f32 frame, s32 index) {
+    if (GetGmap(as::Context::current()) == nullptr || GetTotalAnimeFrame(index) < frame) {
+        as::Context::current()->done();
+        return;
+    }
+    f32 now = GetAnimeFrame(index);
+    f32 total = GetTotalAnimeFrame(index);
+    as::Context* context = as::Context::current();
+    if (now < frame && now < total && frame < total) {
+        context->end(as::NATIVE_SUSPEND);
+    } else {
+        context->done();
+    }
+}
 
-HIDDEN void SetAnimeStopSystemFlag(bool stop, s32 dex, s32 sysFlag);
+static void SetAnimeStopSystemFlag(bool stop, s32 index, s32 sys_flag) {
+    GetGmap(as::Context::current());
+    as::Context::current()->done();
+}
 
 HIDDEN math::Vec3 GetLctPos(const as::string& lctName);
 
@@ -90,73 +267,252 @@ HIDDEN bool IsLctVisible(const as::string& lctName, bool recursive);
 
 HIDDEN void SetLctVisible(const as::string& lctName, bool visible);
 
-HIDDEN void Exit(const as::string& id, bool disableNoAutoCinema, bool disablePushDeathGroupLog);
+static void Exit(const as::string& id, bool disable_no_auto_cinema, bool disable_push_death_group_log) {
+    const char* name = id.c_str();
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    if (disable_no_auto_cinema) {
+        field->m_DisableNoAutoCinema = true;
+    }
+    if (disable_push_death_group_log) {
+        field->m_DisablePushDeathGroupLog = true;
+    }
+    field->m_MaplinkManager->exit(name, true);
+    as::Context::current()->done();
+}
 
-HIDDEN void ExitEvent(const as::string& id, bool disableNoAutoCinema, bool disablePushDeathGroupLog);
+static void ExitEvent(const as::string& id, bool disable_no_auto_cinema, bool disable_push_death_group_log) {
+    const char* name = id.c_str();
+    Gmap* gmap = GetGmap(as::Context::current());
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    if (disable_no_auto_cinema) {
+        field->m_DisableNoAutoCinema = true;
+    }
+    if (disable_push_death_group_log) {
+        field->m_DisablePushDeathGroupLog = true;
+    }
+    field->m_MaplinkManager->exitEvent(gmap, name, wld::fld::maplink::Manager::EXIT_EVENT_PRIORITY);
+    as::Context::current()->done();
+}
 
-HIDDEN void DisablePushDeathGroupLog();
+static void DisablePushDeathGroupLog() {
+    wld::fld::g_Manager->m_DisablePushDeathGroupLog = true;
+    as::Context::current()->done();
+}
 
-HIDDEN void LinkGetPos(const as::string& id, f32& x, f32& y, f32& z, bool checkGround);
+static void LinkGetPos(const as::string& id, f32& x, f32& y, f32& z, bool check_ground) {
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    links->getPos(links->findIndex(id.c_str()), x, y, z, check_ground);
+    as::Context::current()->done();
+}
 
-HIDDEN bool LinkGetGoalPos(const as::string& id, f32& x, f32& y, f32& z, bool checkGround);
+static bool LinkGetGoalPos(const as::string& id, f32& x, f32& y, f32& z, bool check_ground) {
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    bool found = links->getGoalPos(links->findIndex(id.c_str()), x, y, z, check_ground);
+    as::Context::current()->done();
+    return found;
+}
 
-HIDDEN void LinkGetDirection(const as::string& id, f32& dir);
+static void LinkGetDirection(const as::string& id, f32& dir) {
+    const char* name = id.c_str();
+    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name)) {
+        dir = link->getDirection();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN as::string LinkGetLocate(const as::string& id);
+static as::string LinkGetLocate(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    return as::string(link != nullptr ? link->locateOrNull() : "");
+}
 
-HIDDEN bool LinkCheckWalk(const as::string& id);
+static bool LinkCheckWalk(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    if (link == nullptr) {
+        return false;
+    }
+    u32 event = wld::fld::player::GetMario()->m_Flags->event;
+    if (event & 2) {
+        return link->m_Walk[0];
+    }
+    if (event & 4) {
+        return link->m_Walk[1];
+    }
+    return false;
+}
 
-HIDDEN as::string LinkGetType(const as::string& id);
+static as::string LinkGetType(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    return as::string(link != nullptr ? link->m_Kind.c_str() : "");
+}
 
-HIDDEN s32 LinkGetDoorType(const as::string& id);
+static s32 LinkGetDoorType(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    return link != nullptr ? link->m_DoorType : 0;
+}
 
-HIDDEN bool LinkCheckDoorToDoor(const as::string& id);
+static bool LinkCheckDoorToDoor(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    return link != nullptr ? link->m_DoorToDoor : false;
+}
 
-HIDDEN bool LinkCheckDoorDown(const as::string& id);
+static bool LinkCheckDoorDown(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    return link != nullptr ? link->m_DoorDown : false;
+}
 
-HIDDEN as::string LinkGetMarioDir(const as::string& id);
+static as::string LinkGetMarioDir(const as::string& id) {
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    LinkNode* link = links->find(id.c_str());
+    as::string dir;
+    if (link != nullptr) {
+        dir = link->m_Dir.c_str();
+    } else {
+        dir = "none";
+    }
+    as::Context::current()->done();
+    return dir;
+}
 
 HIDDEN void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::string& anim, as::string& camera, s32& animIndex, bool& isReverse);
 
-HIDDEN as::string LinkGetFuncEnterName(const as::string& id);
+static as::string LinkGetFuncEnterName(const as::string& id) {
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
+    return as::string(link->getEnterFunc());
+}
 
-HIDDEN as::string LinkGetFuncExitName(const as::string& id);
+static as::string LinkGetFuncExitName(const as::string& id) {
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
+    return as::string(link->getExitFunc());
+}
 
-HIDDEN as::string LinkGetFuncEnterNameDefault(const as::string& id);
+static as::string LinkGetFuncEnterNameDefault(const as::string& id) {
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
+    return as::string(wld::fld::maplink::GetDefaultEnterFunc(link->getType()));
+}
 
-HIDDEN as::string LinkGetFuncExitNameDefault(const as::string& id);
+static as::string LinkGetFuncExitNameDefault(const as::string& id) {
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
+    return as::string(wld::fld::maplink::GetDefaultExitFunc(link->getType()));
+}
 
-HIDDEN as::string LinkGetExitName();
+static as::string LinkGetExitName() {
+    as::Context::current()->done();
+    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->getExitLink()) {
+        return as::string(link->nameOrNull());
+    }
+    return as::string();
+}
 
-HIDDEN as::string LinkGetNextName();
+static as::string LinkGetNextName() {
+    as::Context::current()->done();
+    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->getExitLink()) {
+        return as::string(link->nextNameOrNull());
+    }
+    return as::string();
+}
 
-HIDDEN void LinkCancel(const as::string& id);
+static void LinkCancel(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    if (link != nullptr) {
+        as::string func(link->getExitFunc());
+        wld::fld::g_Manager->m_CasesManager->cancel(link->nameOrNull(), nullptr, func.c_str());
+    }
+}
 
-HIDDEN void LinkUncancel(const as::string& id);
+static void LinkUncancel(const as::string& id) {
+    const char* name = id.c_str();
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
+    as::Context::current()->done();
+    if (link != nullptr) {
+        as::string func(link->getExitFunc());
+        wld::fld::g_Manager->m_CasesManager->uncancel(link->nameOrNull(), nullptr, func.c_str());
+    }
+}
 
-HIDDEN void LinkExitCancel();
+static void LinkExitCancel() {
+    wld::fld::g_Manager->m_MaplinkManager->m_Flags |= wld::fld::maplink::Manager::FLAG_EXIT_CANCEL;
+    as::Context::current()->done();
+}
 
-HIDDEN void LinkExitUncancel();
+static void LinkExitUncancel() {
+    wld::fld::g_Manager->m_MaplinkManager->m_Flags &= ~wld::fld::maplink::Manager::FLAG_EXIT_CANCEL;
+    as::Context::current()->done();
+}
 
-HIDDEN bool LinkCheckSameMap();
+// The game tests the exit-cancel bit here.
+static bool LinkCheckSameMap() {
+    u32 flags = wld::fld::g_Manager->m_MaplinkManager->m_Flags;
+    as::Context::current()->done();
+    return (flags & wld::fld::maplink::Manager::FLAG_EXIT_CANCEL) != 0;
+}
 
 HIDDEN bool LinkCheckSameGroup();
 
-HIDDEN as::string GetLastEnterNode();
+static as::string GetLastEnterNode() {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_MaplinkManager->m_LastEnterNode;
+}
 
-HIDDEN as::string GetLastExitNode();
+static as::string GetLastExitNode() {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_MaplinkManager->m_LastExitNode;
+}
 
-HIDDEN void DisableCourseCaption();
+static void DisableCourseCaption() {
+    as::Context::current()->done();
+    wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption = false;
+}
 
-HIDDEN void EnableCourseCaption();
+static void EnableCourseCaption() {
+    as::Context::current()->done();
+    wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption = true;
+}
 
-HIDDEN bool CheckCourseCaption();
+static bool CheckCourseCaption() {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption;
+}
 
-HIDDEN as::string GetArriveID();
+static as::string GetArriveID() {
+    as::Context::current()->done();
+    const char* id = wld::fld::g_Manager->m_MaplinkManager->m_ArriveId.c_str_or_null();
+    if (id != nullptr) {
+        return as::string(id);
+    }
+    return as::string("");
+}
 
-HIDDEN as::string LinkGetExitFadeOut(const as::string& linkId);
+static as::string LinkGetExitFadeOut(const as::string& link_id) {
+    as::Context::current()->done();
+    const char* fade = wld::fld::g_Manager->m_MaplinkManager->getExitFadeOut(link_id.c_str());
+    if (fade != nullptr) {
+        return as::string(fade);
+    }
+    return as::string("");
+}
 
-HIDDEN as::string LinkGetNextFadeIn(const as::string& linkId);
+static as::string LinkGetNextFadeIn(const as::string& link_id) {
+    as::Context::current()->done();
+    const char* fade = wld::fld::g_Manager->m_MaplinkManager->getNextFadeIn(link_id.c_str());
+    if (fade != nullptr) {
+        return as::string(fade);
+    }
+    return as::string("");
+}
 
 HIDDEN void LinkSetFade(const as::string& linkId, const as::string& exitFadeOut, const as::string& nextFadeIn);
 
@@ -164,59 +520,136 @@ HIDDEN bool IsEnterMapBG(const as::string& linkId);
 
 HIDDEN void LinkSetNextName(const as::string& linkId, const as::string& nextMap);
 
-HIDDEN as::string GetLastMapId();
+static as::string GetLastMapId() {
+    return wld::fld::g_Manager->m_MaplinkManager->m_LastMapId;
+}
 
-HIDDEN as::string GetLastCourseId();
+static as::string GetLastCourseId() {
+    return wld::fld::g_Manager->m_MaplinkManager->m_LastCourseId;
+}
 
-HIDDEN as::string GetLastStageId();
+static as::string GetLastStageId() {
+    return wld::fld::g_Manager->m_MaplinkManager->m_LastStageId;
+}
 
 HIDDEN void SetIgnoreDokanName();
 
-HIDDEN void SetDisableMeshCollision(const as::string& mesh, bool ignore, bool copyToChildren);
+static void SetDisableMeshCollision(const as::string& mesh, bool ignore, bool copyToChildren) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->setDisableMeshCollision(mesh.c_str(), ignore, copyToChildren);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void EnableMeshCollision(const as::string& mesh, bool copyToChildren);
+static void EnableMeshCollision(const as::string& mesh, bool copyToChildren) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->enableMeshCollision(mesh.c_str(), copyToChildren);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableMeshCollision(const as::string& mesh, bool copyToChildren);
+static void DisableMeshCollision(const as::string& mesh, bool copyToChildren) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->disableMeshCollision(mesh.c_str(), copyToChildren);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool IsExistBoundingShape(const as::string& shapeName);
+static bool IsExistBoundingShape(const as::string& shape_name) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->isExistBoundingShape(shape_name.c_str());
+}
 
-HIDDEN math::Vec3 GetBoundingShapePos(const as::string& shapeName);
+static math::Vec3 GetBoundingShapePos(const as::string& shape_name) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->getBoundingShapePos(shape_name.c_str());
+}
 
-HIDDEN math::Vec3 GetBoundingShapeSize(const as::string& shapeName);
+static math::Vec3 GetBoundingShapeSize(const as::string& shape_name) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->getBoundingShapeSize(shape_name.c_str());
+}
 
 HIDDEN bool IsContainBoundingBox(const as::string& boxName, const math::Vec3& pos);
 
-HIDDEN bool IsContainBoundingBox(const as::string& boxName, const math::Vec3& pos, f32 expand);
+static bool IsContainBoundingBox(const as::string& box_name, const math::Vec3& pos, f32 expand) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->isContainBoundingBox(box_name.c_str(), pos, expand);
+}
 
-HIDDEN bool SetBoundingShapePos(const as::string& boxName, const math::Vec3& pos);
+static bool SetBoundingShapePos(const as::string& box_name, const math::Vec3& pos) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->setBoundingShapePos(box_name.c_str(), pos);
+}
 
-HIDDEN bool AddBoundingBox(const as::string& boxName, const math::Vec3& center, const math::Vec3& bounds, const math::Mtx43& rotmtx);
+static bool AddBoundingBox(const as::string& box_name, const math::Vec3& center, const math::Vec3& bounds,
+                           const math::Mtx43& rotmtx) {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->m_ColManager->addBoundingBox(box_name.c_str(), center, bounds, rotmtx);
+}
 
 HIDDEN void RemoveBoundingShape(const as::string& boxName);
 
-HIDDEN void SetEnabledBoundingShape(const as::string& boxName, bool enabled);
+static void SetEnabledBoundingShape(const as::string& box_name, bool enabled) {
+    as::Context::current()->done();
+    wld::fld::g_Manager->m_ColManager->setEnabledBoundingShape(box_name.c_str(), enabled);
+}
 
-HIDDEN void RoadCurveOff(as::string curveName);
+static void RoadCurveOff(as::string curveName) {
+    ::g_Wld->m_Field->m_RoadData->CurveOff(curveName.c_str(), false, false);
+}
 
-HIDDEN void RoadCurveOn(as::string curveName);
+static void RoadCurveOn(as::string curveName) {
+    ::g_Wld->m_Field->m_RoadData->CurveOn(curveName.c_str(), false, false);
+}
 
-HIDDEN void RoadCurveStartWithOnly(as::string curveNameStartWith);
+static void RoadCurveStartWithOnly(as::string curveNameStartWith) {
+    ::g_Wld->m_Field->m_RoadData->CurveOn(curveNameStartWith.c_str(), true, true);
+}
 
-HIDDEN void RoadCurveNotStartWithOnly(as::string curveNameStartWith);
+static void RoadCurveNotStartWithOnly(as::string curveNameStartWith) {
+    ::g_Wld->m_Field->m_RoadData->CurveOff(curveNameStartWith.c_str(), true, true);
+}
 
-HIDDEN void RoadCurveSetOffsetRotY_Deg(as::string curveName, f32 deg);
+static void RoadCurveSetOffsetRotY_Deg(as::string curveName, f32 deg) {
+    ::g_Wld->m_Field->m_RoadData->CurveSetOffsetRotateY(curveName.c_str(), deg, false);
+}
 
 HIDDEN void RoadPlayModelOff(as::string curveName);
 
 HIDDEN void RoadPlayModelOn(as::string curveName);
 
-HIDDEN void HideNode(const as::string& name, bool copyToChildren);
+static void HideNode(const as::string& name, bool copyToChildren) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->hideNode(name.c_str(), copyToChildren);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void ShowNode(const as::string& name, bool copyToChildren);
+static void ShowNode(const as::string& name, bool copyToChildren) {
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        gmap->showNode(name.c_str(), copyToChildren);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool IsHideNode(const as::string& name);
+static bool IsHideNode(const as::string& name) {
+    bool hidden = true;
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        hidden = gmap->isHideNode(name.c_str());
+    }
+    as::Context::current()->done();
+    return hidden;
+}
 
-HIDDEN bool IsShowNode(const as::string& name);
+static bool IsShowNode(const as::string& name) {
+    bool shown = false;
+    if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
+        shown = gmap->isShowNode(name.c_str());
+    }
+    as::Context::current()->done();
+    return shown;
+}
 
 HIDDEN void TranslateNode(const as::string& name, const math::Vec3& pos);
 
@@ -228,9 +661,19 @@ HIDDEN void ScaleNode(const as::string& name, const math::Vec3& scale);
 
 HIDDEN void RotateNode(const as::string& name, const math::Vec3& rot);
 
-HIDDEN as::string GetEntryBeroName();
+static as::string GetEntryBeroName() {
+    as::Context::current()->done();
+    const char* name = wld::fld::g_Manager->m_MaplinkManager->m_EntryBeroName.c_str_or_null();
+    if (name != nullptr) {
+        return as::string(name);
+    }
+    return as::string("");
+}
 
-HIDDEN bool IsSaveEntry();
+static bool IsSaveEntry() {
+    as::Context::current()->done();
+    return strcmp(wld::fld::g_Manager->m_MaplinkManager->m_EntryBeroName.c_str_or_null(), "__save") == 0;
+}
 
 static void KillAnimeSound(s32 idx) {
     as::Context::current()->done();
@@ -240,17 +683,34 @@ static void KillAnimeEffect(s32 idx) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetBlendColor(s32 r, s32 g, s32 b, s32 a);
+static void SetBlendColor(s32 r, s32 g, s32 b, s32 a) {
+    wld::fld::g_Manager->m_GmapManager->getGmap()->m_BlendColor = util::Color4u8(r, g, b, a);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetBlendColor2(s32 r, s32 g, s32 b, s32 a);
+static void SetBlendColor2(s32 r, s32 g, s32 b, s32 a) {
+    wld::fld::g_Manager->m_GmapManager->getGmap()->m_BlendColor2 = util::Color4u8(r, g, b, a);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetBoundingTypeDynamic();
+static void SetBoundingTypeDynamic() {
+    Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    wld::base::Model* model = gmap->m_Model.operator->();
+    model->m_Objs.data()[model->m_CurrentObj]->obj->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DYNAMIC;
+}
 
-HIDDEN void SetBoundingTypeDefault();
+static void SetBoundingTypeDefault() {
+    Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    wld::base::Model* model = gmap->m_Model.operator->();
+    model->m_Objs.data()[model->m_CurrentObj]->obj->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DEFAULT;
+}
 
 HIDDEN as::ScriptHandle GetScript();
 
-HIDDEN void SelectSameLocateLink(const as::string& linkId);
+static void SelectSameLocateLink(const as::string& link_id) {
+    wld::fld::g_Manager->m_MaplinkManager->selectSameLocateLink(link_id.c_str());
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterGlobalProperty s_LeftPull("gmap", "const as_s32 LeftPull", &gmap::LeftPull);

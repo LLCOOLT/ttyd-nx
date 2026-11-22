@@ -6,9 +6,12 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/event_distortion_filter.h"
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/stage/constants.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 using namespace wld::btl;
 
@@ -343,24 +346,24 @@ static as::ContextHandle NozzleDirTurnCheck(s32 nozzle) {
 static bool IsNozzleDirTopCheck(s32 nozzle) {
     BattleWork* wp = g_BattleWork;
     bool top;
-    s32 dir;
     switch (nozzle) {
     case 0:
-        dir = wp->m_StageWork->m_NozzleDir[0];
+        top = wp->m_StageWork->m_NozzleDir[0] == wld::btl::stage::NOZZLE_DIR_TOP;
         break;
     case 1:
-        dir = wp->m_StageWork->m_NozzleDir[1];
+        top = wp->m_StageWork->m_NozzleDir[1] == wld::btl::stage::NOZZLE_DIR_TOP;
         break;
-    case 2:
+    case 2: {
         // Both nozzles.
-        dir = wp->m_StageWork->m_NozzleDir[1] | wp->m_StageWork->m_NozzleDir[0];
+        s32 left = wp->m_StageWork->m_NozzleDir[0];
+        s32 right = wp->m_StageWork->m_NozzleDir[1];
+        top = left == wld::btl::stage::NOZZLE_DIR_TOP && right == wld::btl::stage::NOZZLE_DIR_TOP;
         break;
+    }
     default:
         top = false;
-        goto done;
+        break;
     }
-    top = dir == 0;
-done:
     as::Context::current()->done();
     return top;
 }
@@ -371,42 +374,292 @@ static as::ContextHandle ObjectFallCheck() {
     return as::ContextHandle(handle.get());
 }
 
+static void GetFloorPosition(f32& x, f32& y, f32& z) {
+    StageData* stage = g_BattleWork->m_StageData;
+    y = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
+    as::Context::current()->done();
+}
+
+static f32 GetFloorHeight(f32 x, f32 y, f32 z) {
+    StageData* stage = g_BattleWork->m_StageData;
+    f32 height = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
+    as::Context::current()->done();
+    return height;
+}
+
+static as::string _nozzle_work_get_weapon_address(s32 index) {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    as::Context::current()->done();
+    const data::WEAPON* weapon = stage->m_Weapons[index];
+    return as::string(weapon != nullptr ? weapon->m_Name : "");
+}
+
+static s32 GetNozzleNo() {
+    s32 no = as::Context::current()->m_BattleUnitId;
+    as::Context::current()->done();
+    return no;
+}
+
+static as::string _fall_frame_get_weapon() {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    as::Context::current()->done();
+    return as::string(stage->m_FallData->m_FrameWeapon);
+}
+
+static as::string _fog_work_get_weapon_address() {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    as::Context::current()->done();
+    const data::WEAPON* weapon = stage->m_Weapons[0];
+    return as::string(weapon != nullptr ? weapon->m_Name : "");
+}
+
+static void DispellFogFromBomb(const math::Vec3& pos) {
+    g_BattleWork->m_StageWork->dispellFogFromBomb(pos);
+    as::Context::current()->done();
+}
+
+static void DispellFogFromBomb(f32 x, f32 y, f32 z) {
+    math::Vec3 pos(x, y, z);
+    g_BattleWork->m_StageWork->dispellFogFromBomb(pos);
+    as::Context::current()->done();
+}
+
+// The index of the stage object named `name`, or -1.
+static inline s32 FindObject(const as::string& name) {
+    StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
+    const char* str = name.c_str();
+    s32 index = -1;
+    for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
+        if (objects[i].m_Id != 0 && strcmp(objects[i].m_FixData->m_Name, str) == 0) {
+            index = i;
+            break;
+        }
+    }
+    return index;
+}
+
+static bool CheckObject(const as::string& name) {
+    s32 index = FindObject(name);
+    as::Context::current()->done();
+    return index >= 0;
+}
+
+// Whether an object of belonging `objectBelong` belongs to `belong`: a belonging that covers
+// both sides also takes each side.
+static inline bool IsSameBelong(s32 objectBelong, s32 belong) {
+    using namespace wld::btl::stage;
+    if (objectBelong == belong) {
+        return true;
+    }
+    switch (belong) {
+    case BTLBGSETBELONG_A1PE:
+        switch (objectBelong) {
+        case BTLBGSETBELONG_A1P:
+        case BTLBGSETBELONG_A1E:
+            return true;
+        }
+        break;
+    case BTLBGSETBELONG_A2PE:
+        switch (objectBelong) {
+        case BTLBGSETBELONG_A2P:
+        case BTLBGSETBELONG_A2E:
+            return true;
+        }
+        break;
+    case BTLBGSETBELONG_A2RPE:
+        switch (objectBelong) {
+        case BTLBGSETBELONG_A2RP:
+        case BTLBGSETBELONG_A2RE:
+            return true;
+        }
+        break;
+    case BTLBGSETBELONG_BPE:
+        switch (objectBelong) {
+        case BTLBGSETBELONG_BP:
+        case BTLBGSETBELONG_BE:
+            return true;
+        }
+        break;
+    }
+    return false;
+}
+
+static bool CheckSameBelong(s32 index, s32 belong) {
+    bool same = IsSameBelong(g_BattleWork->m_StageWork->m_Objects[index].m_Belong, belong);
+    as::Context::current()->done();
+    return same;
+}
+
+static s32 GetObjectIndex(const as::string& name) {
+    s32 index = FindObject(name);
+    as::Context::current()->done();
+    return index;
+}
+
+// The iron frame (the stage object "if_body", which the iron frame stages always have).
+static inline StageObject* FindIronFrame() {
+    StageObject* object = g_BattleWork->m_StageWork->m_Objects;
+    while (object->m_Id == 0 || strcmp(object->m_FixData->m_Name, "if_body") != 0) {
+        object++;
+    }
+    return object;
+}
+
+static void GetPositionIronFrame(f32& x, f32& y, f32& z) {
+    StageObject* object = FindIronFrame();
+    x = object->m_Position.get_x();
+    y = object->m_Position.get_y();
+    z = object->m_Position.get_z();
+    as::Context::current()->done();
+}
+
+static void SetPositionIronFrame(f32 x, f32 y, f32 z) {
+    StageObject* object = FindIronFrame();
+    object->m_Position = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+// The wire moves with the frame: the same position.
+static void GetPositionIronFrameWire(f32& x, f32& y, f32& z) {
+    StageObject* object = FindIronFrame();
+    x = object->m_Position.get_x();
+    y = object->m_Position.get_y();
+    z = object->m_Position.get_z();
+    as::Context::current()->done();
+}
+
+static void SetPositionIronFrameWire(f32 x, f32 y, f32 z) {
+    StageObject* object = FindIronFrame();
+    object->m_Position = math::Vec3(x, y, z);
+    as::Context::current()->done();
+}
+
+static mobj::MobjHandle GetObjectMobj(s32 index) {
+    StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
+    as::Context::current()->done();
+    return object.m_Mobj;
+}
+
+static void ChangeSubRenderParams(const as::string& id, f32 msec) {
+    g_BattleWork->m_StageData->changeSubRenderParams(id.c_str(), msec);
+    as::Context::current()->done();
+}
+
+static as::string GetPrevSubRenderParams() {
+    as::Context::current()->done();
+    return as::string(g_BattleWork->m_StageData->m_PrevSubRenderParams);
+}
+
+static void EnableDistortionFilter() {
+    g_Wld->m_GfxObj->applyDistortionFilter(
+        [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_PARAMS; });
+    as::Context::current()->done();
+}
+
+static void DisableDistortionFilter() {
+    g_Wld->m_GfxObj->applyDistortionFilter(
+        [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
+    as::Context::current()->done();
+}
+
+// Copies the weapon called `name` into `weapon` (the weapon is taken to exist).
+static inline void CopyWeapon(data::WEAPON* weapon, const char* name) {
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    snd::fnd::StringFind<data::WEAPON>& table = data::g_WeaponTable;
+    memcpy(weapon, (*snd::fnd::StringFind<data::WEAPON>::Search(table.m_Sorted, table.m_Count, hash, name, 0))->m_Data,
+           sizeof(*weapon));
+}
+
+static void _nozzle_work_attack_set() {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    const data::WEAPON** weapons = stage->m_Weapons;
+    data::WEAPON* left = &stage->m_WeaponData[0];
+    data::WEAPON* right = &stage->m_WeaponData[1];
+    // Both weapon pointers and both weapons.
+    memset(weapons, 0, sizeof(stage->m_Weapons) + sizeof(stage->m_WeaponData));
+    CopyWeapon(left, stage->m_AttackData->m_WeaponNames[stage->m_NozzleType]);
+    CopyWeapon(right, stage->m_AttackData->m_WeaponNames[stage->m_NozzleType + 1]);
+    // A nozzle turned away from the top attacks.
+    if (g_BattleWork->m_StageWork->m_NozzleDir[0] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[0] == nullptr) {
+        weapons[0] = &stage->m_WeaponData[0];
+    }
+    if (g_BattleWork->m_StageWork->m_NozzleDir[1] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[1] == nullptr) {
+        weapons[1] = right;
+    }
+    as::Context::current()->done();
+}
+
+static void _fog_work_attack_set() {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    data::WEAPON* weapon = &stage->m_WeaponData[0];
+    stage->m_Weapons[0] = weapon;
+    memset(weapon, 0, sizeof(*weapon));
+    CopyWeapon(weapon, stage->m_AttackData->m_WeaponNames[stage->m_FogType]);
+    as::Context::current()->done();
+}
+
+static as::string _get_bgset_attack_data(s32 belong) {
+    using namespace wld::btl::stage;
+    const char* name = nullptr;
+    switch (belong) {
+    case BTLBGSETBELONG_A1:
+    case BTLBGSETBELONG_A1PE:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponA1;
+        break;
+    case BTLBGSETBELONG_A1P:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponA1P;
+        break;
+    case BTLBGSETBELONG_A1E:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponA1E;
+        break;
+    case BTLBGSETBELONG_B:
+    case BTLBGSETBELONG_BPE:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponB;
+        break;
+    case BTLBGSETBELONG_BP:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponBP;
+        break;
+    case BTLBGSETBELONG_BE:
+        name = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_WeaponBE;
+        break;
+    }
+    const data::WEAPON* weapon = data::g_WeaponTable.Find(name);
+    as::string result("");
+    // Only a weapon that does damage.
+    if (weapon != nullptr && data::GetDamageFunction(weapon->m_DamageFunction) != nullptr) {
+        result = weapon->m_Name;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+static as::string _object_fall_get_weapon(s32 kind) {
+    as::string weapon(g_BattleWork->m_StageWork->m_FallData->m_ObjectWeapons[kind]);
+    as::Context::current()->done();
+    return weapon;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void GetFloorPosition(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) f32 GetFloorHeight(f32, f32, f32);
 __attribute__((visibility("hidden"))) void _set_mobj_shake_wait();
 __attribute__((visibility("hidden"))) void _bgset_audience_bgset_access();
-__attribute__((visibility("hidden"))) as::string _get_bgset_attack_data(s32);
 __attribute__((visibility("hidden"))) void _mobj_destroy(s32);
-__attribute__((visibility("hidden"))) as::string _nozzle_work_get_weapon_address(s32);
-__attribute__((visibility("hidden"))) void _nozzle_work_attack_set();
 __attribute__((visibility("hidden"))) void _nozzle_work_wait(bool);
-__attribute__((visibility("hidden"))) s32 GetNozzleNo();
 __attribute__((visibility("hidden"))) void _nozzle_turn_wait();
 __attribute__((visibility("hidden"))) void _fall_frame_wait();
 __attribute__((visibility("hidden"))) void _fall_frame_wait_unit_ready();
-__attribute__((visibility("hidden"))) as::string _fall_frame_get_weapon();
-__attribute__((visibility("hidden"))) as::string _fog_work_get_weapon_address();
-__attribute__((visibility("hidden"))) void _fog_work_attack_set();
 __attribute__((visibility("hidden"))) void _fog_work_wait();
 __attribute__((visibility("hidden"))) void _object_fall_wait();
 __attribute__((visibility("hidden"))) s32 _object_fall_lots_type();
 __attribute__((visibility("hidden"))) bool _object_fall_choice_targe(s32, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 _object_fall_check_easy(s32, s32, s32&);
-__attribute__((visibility("hidden"))) as::string _object_fall_get_weapon(s32);
 __attribute__((visibility("hidden"))) bool _object_fall_setup_weapon(const as::string&, s32, s32, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 _object_fall_precheck(const as::string&, s32, bool, bool, s32, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack(const as::string&, s32, s32, s32, bool, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack_statue(const as::string&, s32, bool, bool, s32);
 __attribute__((visibility("hidden"))) void _object_fall_attack_meteo(const as::string&, s32, bool, s32);
 __attribute__((visibility("hidden"))) void DispellFog();
-__attribute__((visibility("hidden"))) void DispellFogFromBomb(const math::Vec3&);
-__attribute__((visibility("hidden"))) void DispellFogFromBomb(f32, f32, f32);
-__attribute__((visibility("hidden"))) bool CheckObject(const as::string&);
-__attribute__((visibility("hidden"))) bool CheckSameBelong(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetObjectIndex(const as::string&);
 __attribute__((visibility("hidden"))) bool CheckObjectHasAnime(s32, const as::string&);
 __attribute__((visibility("hidden"))) as::string CheckObjectFindMayaAnime(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ChangeObjectAnime(s32, const as::string&);
@@ -430,18 +683,9 @@ __attribute__((visibility("hidden"))) void WaitObjectLoopedLightAnime(s32);
 __attribute__((visibility("hidden"))) void WaitReadyObject(s32);
 __attribute__((visibility("hidden"))) void SetBakeFade(s32, const as::string&, f32);
 __attribute__((visibility("hidden"))) void CreateLocatorObject(s32, const as::string&);
-__attribute__((visibility("hidden"))) void EnableDistortionFilter();
-__attribute__((visibility("hidden"))) void DisableDistortionFilter();
-__attribute__((visibility("hidden"))) void GetPositionIronFrame(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetPositionIronFrame(f32, f32, f32);
-__attribute__((visibility("hidden"))) void GetPositionIronFrameWire(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetPositionIronFrameWire(f32, f32, f32);
 __attribute__((visibility("hidden"))) void SetObjectDrawTranslucent(s32);
 __attribute__((visibility("hidden"))) void SetObjectModelFadeModeToOriginalOpacity(s32);
-__attribute__((visibility("hidden"))) wld::btl::mobj::MobjHandle GetObjectMobj(s32);
 __attribute__((visibility("hidden"))) void SunlightSetup(wld::btl::mobj::MobjHandle, const as::string&, f32, f32, const math::Vec3&);
-__attribute__((visibility("hidden"))) void ChangeSubRenderParams(const as::string&, f32);
-__attribute__((visibility("hidden"))) as::string GetPrevSubRenderParams();
 
 static as::RegisterNamespace s_Namespace("btl::stage");
 static as::RegisterGlobalProperty s_BATSTAGE_SYSLIGHT_TYPE_DEFAULT("btl::stage", "as_s32 BATSTAGE_SYSLIGHT_TYPE_DEFAULT", &wld::btl::stage::BATSTAGE_SYSLIGHT_TYPE_DEFAULT);

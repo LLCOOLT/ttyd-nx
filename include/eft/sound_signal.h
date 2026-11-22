@@ -10,6 +10,7 @@
 #include "snd/sound_signal.h"
 #include "snd/sound_signal_target.h"
 #include "eft/handle.h"
+#include "mem/manager.h"
 #include "nn/vfx/vfx_Emitter.h"
 #include "types.h"
 
@@ -44,6 +45,9 @@ public:
         : m_Effect(effect), m_Position(0.0f, -10000.0f, 0.0f), m_IsActive(false) {
         m_Signal = snd::g_Manager->CreateSoundSignal();
     }
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main
+    // reloads the new target's handle after storing the pointer.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~SoundSignalTarget() override;                // 0x71003bb104
     bool isAlive() override;                      // 0x71003bb190
     bool isEnd() override;                        // 0x71003bb1a4

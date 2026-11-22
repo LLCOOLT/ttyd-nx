@@ -41,6 +41,47 @@ public:
     SrtOrderVec3(Srt* owner, float32x4_t vec)
         : SrtOrder(owner), m_Vec(vec) {}
 
+    // Set one component; the owner is marked dirty only when the value changes.
+    void setX(f32 x) {
+        if (m_Vec[0] != x) {
+            m_Vec[0] = x;
+            *m_OwnerDirty = true;
+        }
+    }
+    void setY(f32 y) {
+        if (m_Vec[1] != y) {
+            m_Vec[1] = y;
+            *m_OwnerDirty = true;
+        }
+    }
+    void setZ(f32 z) {
+        if (m_Vec[2] != z) {
+            float32x4_t v = m_Vec;
+            v[2] = z;
+            v[3] = 0.0f;
+            m_Vec = v;
+            *m_OwnerDirty = true;
+        }
+    }
+    // Sets the three components one by one (each compared with the vector read anew).
+    void set(const nn::util::Vector3fType& value) {
+        if (m_Vec[0] != value._v[0]) {
+            m_Vec[0] = value._v[0];
+            *m_OwnerDirty = true;
+        }
+        if (m_Vec[1] != value._v[1]) {
+            m_Vec[1] = value._v[1];
+            *m_OwnerDirty = true;
+        }
+        if (m_Vec[2] != value._v[2]) {
+            float32x4_t v = m_Vec;
+            v[2] = value._v[2];
+            v[3] = 0.0f;
+            m_Vec = v;
+            *m_OwnerDirty = true;
+        }
+    }
+
     float32x4_t m_Vec;  // 0x40
 };
 
@@ -94,18 +135,28 @@ typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<
 // A transform: a world matrix rebuilt from its orders.
 class Srt {
 public:
+    // Inlined into the derived classes' constructors (eft::EffectEmitter's, 0x710092eb68).
+    Srt() : m_KeepMatrix(false) {
+        m_IsDirty = true;
+        m_IsMatrixSet = false;
+        m_Billboard = nullptr;
+        m_BillboardType = 0;
+        m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        m_IsIdentity = true;
+    }
     virtual ~Srt();  // 0x710024d1b8
     // Rebuilds the world matrix if an order changed; true when it did.
     virtual bool update();  // 0x710024d6bc
 
     // Factories: each order is appended to the list. With a buffer, the order is built in it.
     SrtOrderVec3* createSrtOrder_SetTranslateVec3();
-    SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);  // 0x710024d2f4
+    // FAKE: noinline keeps the three factories eft::Srt's constructor uses out of line, as in main.
+    __attribute__((noinline)) SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);  // 0x710024d2f4
     SrtOrder* createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate);
     SrtOrderMtx43* createSrtOrder_SetMtx43();
     SrtOrderMtx43* createSrtOrder_MulMtx43(void* buffer);
-    SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
-    SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
+    __attribute__((noinline)) SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
+    __attribute__((noinline)) SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
 
     // Sets the world matrix directly; update() then keeps it (once, or for good with
     // m_KeepMatrix).
@@ -121,6 +172,21 @@ public:
             } else {
                 order.~SrtOrder();
             }
+        }
+    }
+
+    // Billboard the transform towards `camera` (null for none), with billboard type `type`; the
+    // matrix is rebuilt only when they change.
+    void setBillboard(const void* camera) {
+        if (m_Billboard != camera) {
+            m_Billboard = camera;
+            m_IsDirty = true;
+        }
+    }
+    void setBillboardType(s32 type) {
+        if (m_BillboardType != type) {
+            m_BillboardType = type;
+            m_IsDirty = true;
         }
     }
 

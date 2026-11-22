@@ -51,6 +51,14 @@ public:
         m_Changed = true;
     }
 
+    // Runs the current state's postCollision.
+    void postCollision() {
+        m_Changed = false;
+        if (m_Current != nullptr) {
+            m_Current->postCollision(m_Owner);
+        }
+    }
+
     std::vector<std::unique_ptr<State<T>>> m_States;  // 0x08: by Id
     T* m_Owner;            // 0x20
     State<T>* m_Current;   // 0x28

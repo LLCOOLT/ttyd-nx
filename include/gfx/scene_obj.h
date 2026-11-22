@@ -22,6 +22,9 @@
 namespace gfx {
 
 class Camera;
+class LightGroup;
+class DepthBuffer;
+class MemoryPoolSet;
 class ModelObj;
 class Renderer;
 class UpdateObj;
@@ -69,7 +72,9 @@ public:
 
     Renderer* m_Renderer;  // 0x598: the manager's
     Camera* m_Camera;      // 0x5a0
-    u8 pad_5a8[0x5c0 - 0x5a8];
+    u8 pad_5a8[0x5b8 - 0x5a8];
+    // The depth buffer the scene draws with in place of its own (provisional name).
+    DepthBuffer* m_DepthBuffer;  // 0x5b8
     // Another scene whose models this scene draws, or null for its own.
     SceneObj* m_ModelScene;     // 0x5c0
     // The model scene's models are collected into this scene's element manager; otherwise its
@@ -79,11 +84,14 @@ public:
     std::vector<ModelObj*> m_Models;  // 0x5d0: the models the scene draws
     std::vector<UpdateObj*> m_UpdateObjs;  // 0x5e8: deleted with the scene
     element::List* m_Elements;  // 0x600: what _pickupCore picked
-    u8 pad_608[0x628 - 0x608];
+    u8 pad_608[0x620 - 0x608];
+    // The point and spot lights of the scene (eft::Emitter makes and destroys its lights in it).
+    LightGroup* m_LightGroup;  // 0x620
     // The draw elements of the scene (prepareDraw passes them to _pickupCore); other render
     // objects pick from them too.
     element::Manager* m_ElementManager;  // 0x628
-    u8 pad_630[0x638 - 0x630];
+    // A second element manager given the same view, if any (provisional name).
+    element::Manager* m_SubElementManager;  // 0x630
     // The collect types (element::Element::m_CollectType bits) the scene picks.
     u32 m_CollectMask;  // 0x638
     u8 pad_63c[0x640 - 0x63c];
@@ -96,7 +104,9 @@ public:
     u8 pad_649[0x658 - 0x649];
     // The distances where the models switch to their level-of-detail models 1-3 ("start_lod1"...).
     f32* m_LodStarts;  // 0x658
-    u8 pad_660[0x680 - 0x660];
+    u8 pad_660[0x678 - 0x660];
+    // The GPU memory of the scene's render objects (wld::GfxObj::createMemoryPoolSet).
+    MemoryPoolSet* m_MemoryPoolSet;  // 0x678
     bool m_HasCustomSize;  // 0x680
     s32 m_CustomWidth;     // 0x684
     s32 m_CustomHeight;    // 0x688
@@ -145,8 +155,9 @@ public:
     // Set by SceneObjAfterPP2D::_setup (its lambda has this signature; provisional name).
     std::function<void(CommandBuffer&)> m_DrawHook;  // 0x6f0
     u8 pad_720[0x770 - 0x720];
-    UniformBuffer m_Uniform;  // 0x770
-    u8 pad_810[0x818 - 0x810];
+    UniformBuffer m_Uniform;  // 0x770: bound to constant buffer slot 10 by drawMain
+    // drawMain draws into the manager's cleared "full_d24s8" depth buffer (provisional name).
+    bool m_UsesSharedDepth;  // 0x810
 };
 
 class SceneObjAfterPP2D : public SceneObjAfterPP, private UtilMixin {

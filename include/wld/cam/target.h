@@ -31,6 +31,12 @@ public:
 // A fixed point (vtable 0x7100ecb2a0).
 class StaticTarget : public Target {
 public:
+    nn::util::Vector3f getPos() override;        // 0x71003ccad4
+    nn::util::Vector3f getRaisedPos() override;  // 0x71003ccadc
+    f32 getOffsetY() override;                   // 0x71003ccb0c
+    f32 getOffsetZ() override;                   // 0x71003ccb14
+    chr::Chr* getChr() override;                 // 0x71003ccb1c
+
     nn::util::Vector3f m_Pos;
 };
 
@@ -43,8 +49,20 @@ public:
 
 namespace chr {
 
-// A character as a camera target (vtable 0x7100eccde0).
-class Target : public cam::Target {};
+// A character as a camera target (vtable 0x7100eccde0; every character makes one, Chr::m_CamTarget).
+class Target : public cam::Target {
+public:
+    ~Target() override;  // 0x710041d518 (deleting)
+    // The character's position, and its centre (the Chr virtuals getPosX ... getCenterZ).
+    nn::util::Vector3f getPos() override;        // 0x710041d5a8
+    nn::util::Vector3f getRaisedPos() override;  // 0x710041d620
+    // Half the character's hit offsets.
+    f32 getOffsetY() override;                   // 0x710041d698
+    f32 getOffsetZ() override;                   // 0x710041d6c0
+    chr::Chr* getChr() override;                 // 0x710041d6e8
+
+    Chr* m_Chr;  // 0x10
+};
 
 }  // namespace chr
 }  // namespace wld

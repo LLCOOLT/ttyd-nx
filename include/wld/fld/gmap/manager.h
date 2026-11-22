@@ -14,7 +14,14 @@ class Manager : public chr::Manager {
 public:
     // The map of the field (0x71005157dc).
     Gmap* getGmap();
+    // Creates the field's map `name` from the data table's entry `dataName` (0x710051569c).
+    GmapHandle create(const char* name, const char* dataName);
+    // The map called `name`, or null (0x7100515584).
+    Gmap* find(const char* name);
 };
+
+// The map called `name` (0x71003f8600).
+GmapHandle GetHandle(const char* name, GmapHandle owner);
 
 // The map manager, while a field is loaded (0x7102578e58).
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;

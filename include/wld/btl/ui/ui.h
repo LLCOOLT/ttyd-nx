@@ -4,7 +4,15 @@
 // the Manager that keeps them (BattleWork::m_UIManager). The classes are defined in units not
 // decompiled yet; only the members the btl::ui natives use are mapped.
 
+#include <list>
+#include <memory>
+#include <vector>
+
+#include "gfx/anim/anim_set.h"
+#include "gfx/handle.h"
+#include "gfx/lct/locator.h"
 #include "math/vector.h"
+#include "wld/base/model.h"
 #include "wld/handle.h"
 
 namespace wld {
@@ -60,17 +68,54 @@ public:
     bool m_Ready;
     bool m_Visible;
     bool m_DeleteRequested;
-    u8 pad_1c[0x40 - 0x1c];
-    math::Vec3 m_Position;
-    u8 pad_50[0x80 - 0x50];
-    math::Vec3 m_Rotate;
+    u8 pad_1c[0x20 - 0x1c];
+    // The objects drawn relative to this one; owned (release() deletes them).
+    std::list<UIBase*> m_Children;  // 0x20
+    u8 pad_38[0x40 - 0x38];
+    math::Vec3 m_Position;  // 0x40
+    // The move update() plays: from m_MoveFrom to m_MoveTo along curve m_MoveType, giving
+    // m_MoveOffset, over m_MoveFrames frames.
+    math::Vec3 m_MoveFrom;    // 0x50
+    math::Vec3 m_MoveTo;      // 0x60
+    math::Vec3 m_MoveOffset;  // 0x70
+    math::Vec3 m_Rotate;      // 0x80
     u8 pad_90[0xa0 - 0x90];
-    math::Vec3 m_Scale;
+    math::Vec3 m_Scale;  // 0xa0
+    u8 pad_b0[0x110 - 0xb0];
+    // UIModel's draw turns the model's Y angle m_AngleY a quarter of the way towards
+    // m_TargetAngleY each frame, unless m_FixAngle is set.
+    bool m_FixAngle;      // 0x110
+    f32 m_TargetAngleY;   // 0x114
+    f32 m_AngleY;         // 0x118
+    u8 pad_11c[0x120 - 0x11c];
+    // The parent's place, which draw() hands each child.
+    math::Vec3 m_ParentPosition;  // 0x120
+    math::Vec3 m_ParentRotate;    // 0x130
+    math::Vec3 m_ParentScale;     // 0x140
+    u8 pad_150[0x1a0 - 0x150];
+    s32 m_MoveType;    // 0x1a0: a math::MOVE_TYPE_*
+    f32 m_MoveFrame;   // 0x1a4
+    f32 m_MoveFrames;  // 0x1a8
+    s32 m_MoveState;   // 0x1ac: MOVE_STATE_*
+    u8 pad_1b0[0x1f0 - 0x1b0];
 };
+
+// UIBase::m_MoveState: no move, showing (shown on its first frame), shown, hiding (hidden at
+// its end), moving.
+const s32 MOVE_STATE_NONE = 0;
+const s32 MOVE_STATE_SHOW = 1;
+const s32 MOVE_STATE_SHOWN = 2;
+const s32 MOVE_STATE_HIDE = 3;
+const s32 MOVE_STATE_MOVE = 4;
+
+// How many animation slots a UIModel names.
+const s32 ANIME_SLOT_COUNT = 16;
 
 // A UI object drawn with a model (vtable 0x7100edc650).
 class UIModel : public UIBase {
 public:
+    ~UIModel() override;  // 0x71006a9bbc
+
     // Slot 14 (0x71006aac10): plays animation `anime` on channel `ch`.
     virtual void changeAnime(const char* anime, s32 ch, s32 mode, f32 frame);
     virtual void deleteAnime(s32 ch);         // slot 15 (0x71006aad3c)
@@ -81,10 +126,61 @@ public:
     virtual f32 getAnimeFrame(s32 ch);              // slot 20 (0x71006aaf54)
     virtual f32 getAnimeEndFrame(s32 ch);           // slot 21 (0x71006aafc4)
 
+    // Slot 22 (0x71006ab034): the blend weight of the animation on channel `ch`.
+    virtual void setAnimeAlpha(f32 alpha, s32 ch);
+    // Slot 23 (0x71006ab0a0): the name of the animation on channel `ch`, "" without a model.
+    virtual const char* getAnimeName(s32 ch);
+    // Slot 24 (0x71006ad048): the model, or null.
+    virtual base::Model* getModel();
+    // Slot 25 (0x71006ab0d0, not decompiled yet): puts the model's first rotation in axis
+    // order 3.
+    virtual void setDefaultRotateOrder();
+    // Slot 26 (0x71006ab128): the locator on the bone called `name`, created if needed; null
+    // without a model.
+    virtual gfx::lct::Locator* createLocator(const char* name);
+    // Slot 27 (0x71006ab178): the locator on the bone called `name`, or null.
+    virtual gfx::lct::Locator* findLocator(const char* name);
+    // Slots 28 and 29 (0x71006ab270, 0x71006ab2b8): shows or hides the locator `name`.
+    virtual void showLocator(const char* name);
+    virtual void hideLocator(const char* name);
+
+    // Slot 2 (0x71006acfb0) and slot 9 (0x71006aa788, the same code as UIBase's).
+    const UIType* getType() override;
+    bool isReady() override;
+    // Slot 3 (0x71006a9c44): forgets the animations and faces the model forward.
+    void entry() override;
+    // Slot 4 (0x71006a9cac, not decompiled yet): frees the model and the children.
+    void release() override;
+    // Slot 6 (0x71006a9fe4, not decompiled yet): moves, then blends the animations of slots 0
+    // and 1.
+    void update() override;
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    // The model slot of channel `ch`: channel 0 plays in the default slot.
+    s32 getAnimeIndex(s32 ch) const {
+        s32 index = m_DefaultAnimeIndex;
+        if (ch != 0) {
+            index = ch + 1;
+        }
+        return index;
+    }
+
+    // The animation in slot `index` of the model's current object.
+    gfx::ModelAnim* getAnime(s32 index) { return m_Model->getObj()->m_AnimSet->m_Anims[index]; }
+
+    u8 pad_1f0[0x250 - 0x1f0];
+    gfx::Handle<base::Model> m_Model;  // 0x250
+    u8 pad_270[0x27c - 0x270];
+    bool m_ModelCreated;  // 0x27c: the model exists
+    u8 pad_27d;
+    // The name of the animation in each model slot.
+    char m_AnimeNames[ANIME_SLOT_COUNT][0x40];  // 0x27e
+    u8 pad_67e[0x690 - 0x67e];
+    s32 m_DefaultAnimeIndex;  // 0x690
 };
 
 // A UI object drawn with a layout (vtable 0x7100edc860).
@@ -95,6 +191,12 @@ public:
         return &s_Type;
     }
 
+    // Slot 2 (0x71006b0020).
+    const UIType* getType() override;
+    // Slots 3 and 6 (0x71006ad3c8, 0x71006addb8): UIModel's.
+    void entry() override;
+    void update() override;
+
     // Replaces the item icon with `itemId`'s on material `mtName` (0x71006afc6c).
     void changeItemIcon(const char* itemId, const char* mtName);
     // Creates the scissor that clips it (0x71006afb5c).
@@ -104,13 +206,141 @@ public:
 };
 
 // The UI objects the Manager keeps one of.
-class UIArena;
-class UIElementAP;
+
+// RTTI wld::btl::ui::UICommandList; only its type node is mapped.
+class UICommandList : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIEnemyName; only its type node is mapped.
+class UIEnemyName : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIStatusIcon; only its type node is mapped.
+class UIStatusIcon : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIStarPoint; only its type node is mapped.
+class UIStarPoint : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIResultStarPoint; only its type node is mapped.
+class UIResultStarPoint : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UILevelUp; only its type node is mapped.
+class UILevelUp : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIMonosiriView; only its type node is mapped.
+class UIMonosiriView : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIElementAP; only its type node is mapped.
+class UIElementAP : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIHelpAC; only its type node is mapped.
+class UIHelpAC : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIAC; only its type node is mapped.
+class UIAC : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIACEffect; only its type node is mapped.
+class UIACEffect : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIAcrobat; only its type node is mapped.
+class UIAcrobat : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIKeyAssign; only its type node is mapped.
+class UIKeyAssign : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
+
+// RTTI wld::btl::ui::UIGuard; only its type node is mapped.
+class UIGuard : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+};
 
 // The audience window of the command menu (vtable 0x7100ee2b00).
 class UIAudience : public UIBase {
 public:
-    u8 pad_b0[0x1f0 - 0xb0];
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
     bool m_WindowVisible;
     u8 pad_1f1[0x220 - 0x1f1];
     // The glow around the window (Command_Layout_Audience_Glow).
@@ -120,8 +350,26 @@ public:
 // The break slot (vtable 0x7100ee0b90).
 class UIBreakSlot : public UIBase {
 public:
-    u8 pad_b0[0x1f8 - 0xb0];
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    u8 pad_1f0[0x1f8 - 0x1f0];
     UIModel* m_Slot;
+};
+
+// The Glitz Pit's battle UI (getUI 0x71006a8ba8).
+class UIArena : public UIBase {
+public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    u8 pad_1f0[0x214 - 0x1f0];
+    // Shown with the status window (btl::ui::StatusWindowOn, StatusWindowOff).
+    bool m_Visible;
 };
 
 // One enemy's HP gauge (UIEnemyHP::m_Gauges).
@@ -135,10 +383,14 @@ const s32 ENEMY_HP_GAUGE_MAX = 16;
 // The HP gauges of the enemies (vtable 0x7100ee2a60).
 class UIEnemyHP : public UIBase {
 public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
     // Takes the gauges away (0x71007db9c8).
     void end();
 
-    u8 pad_b0[0x1f0 - 0xb0];
     UIEnemyHPGauge m_Gauges[ENEMY_HP_GAUGE_MAX];
     // 1 once StartEnemyHP has reset the gauges.
     s32 m_State;
@@ -147,6 +399,11 @@ public:
 // The numbers that rise from a unit (vtable 0x7100ee4658).
 class UIDamage : public UIBase {
 public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
     // Shows `num` HP or FP healed, or HP lost, at a display position (0x710083e31c, 0x710083e54c
     // with a scale, 0x710083e784, 0x710083d5ec).
     void healHP(f32 x, f32 y, f32 z, s32 num, bool mode);
@@ -158,7 +415,11 @@ public:
 // The button the audience attack shows (vtable 0x7100ee5038).
 class UIAudienceAttack : public UIBase {
 public:
-    u8 pad_b0[0x1f0 - 0xb0];
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
     UIModel* m_Button;
     // 0: off, 1: started by AudienceAttackButtonStart, 3: ended.
     s32 m_State;
@@ -167,6 +428,11 @@ public:
 // The ring of commands (vtable 0x7100ee2878).
 class UIRingCommand : public UIBase {
 public:
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
     // Closes the ring (0x71007cf59c).
     void end(s32 mode, s32 wait);
 };
@@ -208,25 +474,135 @@ T* DynamicCast(UIBase* ui) {
 }
 
 // Where the Manager keeps each of the objects it holds one of (Manager::m_UIs).
+const s32 UI_INDEX_NONE = 0;
+const s32 UI_INDEX_RING_COMMAND = 1;
+const s32 UI_INDEX_COMMAND_LIST = 2;
+const s32 UI_INDEX_ENEMY_NAME = 3;
+const s32 UI_INDEX_ENEMY_HP = 4;
+const s32 UI_INDEX_STATUS_ICON = 5;
+const s32 UI_INDEX_AUDIENCE = 6;
+const s32 UI_INDEX_BREAK_SLOT = 7;
+const s32 UI_INDEX_STAR_POINT = 8;
+const s32 UI_INDEX_RESULT_STAR_POINT = 9;
+const s32 UI_INDEX_LEVEL_UP = 10;
+const s32 UI_INDEX_MONOSIRI_VIEW = 11;
+const s32 UI_INDEX_MESSAGE = 12;
+const s32 UI_INDEX_ELEMENT_AP = 13;
+const s32 UI_INDEX_HELP_AC = 14;
+const s32 UI_INDEX_AC = 15;
+const s32 UI_INDEX_AC_EFFECT = 16;
+const s32 UI_INDEX_ACROBAT = 17;
+const s32 UI_INDEX_CAPTION = 18;
+const s32 UI_INDEX_KEY_ASSIGN = 19;
+const s32 UI_INDEX_DAMAGE = 20;
+const s32 UI_INDEX_TIMING_A = 21;
+const s32 UI_INDEX_KEEP_LEFT = 22;
+const s32 UI_INDEX_MONOSIRI_TARGET = 23;
+const s32 UI_INDEX_GAUGE_TIMING = 24;
+const s32 UI_INDEX_REPEAT_DLY = 25;
+const s32 UI_INDEX_REPEAT_DLY_LV = 26;
+const s32 UI_INDEX_SHOT_TARGET = 27;
+const s32 UI_INDEX_AIR_GAUGE = 28;
+const s32 UI_INDEX_SIGNAL_TIMING = 29;
+const s32 UI_INDEX_POWER_GAUGE = 30;
+const s32 UI_INDEX_SHOT = 31;
+const s32 UI_INDEX_PENDULUM_CRANE_TIMING = 32;
+const s32 UI_INDEX_POWER_GAUGE_LV2 = 33;
+const s32 UI_INDEX_GAUGE_TIMING2 = 34;
+const s32 UI_INDEX_BUTTON_DOWN = 35;
+const s32 UI_INDEX_TIMING_WIDE = 36;
+const s32 UI_INDEX_GENKI = 37;
+const s32 UI_INDEX_DEKA = 38;
+const s32 UI_INDEX_BAKUGAME = 39;
+const s32 UI_INDEX_MUKI = 40;
+const s32 UI_INDEX_SCISSOR = 41;
+const s32 UI_INDEX_SUKI = 42;
+const s32 UI_INDEX_ZUBASTAR = 43;
+const s32 UI_INDEX_ARENA = 44;
+const s32 UI_INDEX_GUARD = 45;
 const s32 UI_INDEX_SCRIPT = 46;
+const s32 UI_INDEX_AUDIENCE_ATTACK = 47;
+const s32 UI_INDEX_UP_DOWN = 48;
+// The size of Manager::m_UIs (the last entry is not used).
+const s32 UI_COUNT = 50;
 
 class Manager {
 public:
-    virtual ~Manager();
+    virtual ~Manager();  // 0x71006a5078
 
-    // The one object of class T that the manager keeps, or null (0x7100462640 for UIDamage,
-    // 0x71006a762c UIBreakSlot, 0x71006a8ba8 UIArena, 0x71006a81a8 UIAudienceAttack, 0x71006a7fa8
-    // UIRingCommand, 0x71006a752c UIAudience, 0x71006a83a8 UIEnemyHP, 0x71006a89a8 UIElementAP,
-    // 0x7100787ff0 UIScript).
+    // Deletes the UI objects (0x71006a512c).
+    void deleteUIs();
+    // Whether the objects that load something have finished (0x71006a8da8).
+    bool isReady();
+    // Clears the work of the battle (0x71006a70c0, not decompiled yet).
+    void clearWork();
+    // Starts the objects that load something, and the sequence of entries update() runs
+    // (0x71006a72b8).
+    void entry();
+
+    // The one object of class T that the manager keeps, or null (0x7100462640 for UIDamage; the
+    // specializations below).
     template <class T>
     T* getUI();
 
-    UIBase** m_UIs;
+    // The objects, by UI_INDEX_*.
+    std::vector<std::unique_ptr<UIBase> > m_UIs;  // 0x08
+    // Set once the objects are created; deleteUIs() only works then.
+    bool m_Created;  // 0x20
+    u8 pad_21[0x1e40 - 0x21];
+    // The step of the entry sequence update() runs (-1: none) and its state (0: enter the
+    // step's object, 1: wait until it is ready).
+    s32 m_EntryStep;   // 0x1e40
+    s32 m_EntryState;  // 0x1e44
 };
 
 // Defined in src/script/btl/ui.cpp, where main has it.
 template <>
 UIScript* Manager::getUI<UIScript>();
+
+// Defined in src/wld/btl/ui/ui_layer.cpp.
+// Defined in another unit (0x710046a378).
+template <>
+UIAC* Manager::getUI<UIAC>();
+
+template <>
+UIAudience* Manager::getUI<UIAudience>();  // 0x71006a752c
+template <>
+UIBreakSlot* Manager::getUI<UIBreakSlot>();  // 0x71006a762c
+template <>
+UIStarPoint* Manager::getUI<UIStarPoint>();  // 0x71006a772c
+template <>
+UIACEffect* Manager::getUI<UIACEffect>();  // 0x71006a782c
+template <>
+UIAcrobat* Manager::getUI<UIAcrobat>();  // 0x71006a792c
+template <>
+UIRingCommand* Manager::getUI<UIRingCommand>();  // 0x71006a7fa8
+template <>
+UICommandList* Manager::getUI<UICommandList>();  // 0x71006a80a8
+template <>
+UIAudienceAttack* Manager::getUI<UIAudienceAttack>();  // 0x71006a81a8
+template <>
+UIEnemyName* Manager::getUI<UIEnemyName>();  // 0x71006a82a8
+template <>
+UIEnemyHP* Manager::getUI<UIEnemyHP>();  // 0x71006a83a8
+template <>
+UIStatusIcon* Manager::getUI<UIStatusIcon>();  // 0x71006a84a8
+template <>
+UIResultStarPoint* Manager::getUI<UIResultStarPoint>();  // 0x71006a85a8
+template <>
+UILevelUp* Manager::getUI<UILevelUp>();  // 0x71006a86a8
+template <>
+UIHelpAC* Manager::getUI<UIHelpAC>();  // 0x71006a87a8
+template <>
+UIMonosiriView* Manager::getUI<UIMonosiriView>();  // 0x71006a88a8
+template <>
+UIElementAP* Manager::getUI<UIElementAP>();  // 0x71006a89a8
+template <>
+UIKeyAssign* Manager::getUI<UIKeyAssign>();  // 0x71006a8aa8
+template <>
+UIArena* Manager::getUI<UIArena>();  // 0x71006a8ba8
+template <>
+UIGuard* Manager::getUI<UIGuard>();  // 0x71006a8ca8
 
 }  // namespace ui
 }  // namespace btl

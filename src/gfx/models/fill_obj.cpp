@@ -2,6 +2,7 @@
 
 #include "gfx/models/fill_obj.h"
 
+#include "gfx/element.h"
 #include "gfx/manager.h"
 
 namespace gfx {
@@ -20,6 +21,20 @@ FillObj::~FillObj() {
     m_DepthStencilState.Finalize(&g_Manager->m_Device);
     m_BlendState.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();
+}
+
+bool FillObj::collect(element::Manager& manager, CollectType type) const {
+    element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
+        const_cast<FillObj*>(this)->draw(buffer);
+    };
+    element::ElementArg arg;
+    arg.m_Name = m_Name;
+    arg.m_CollectType = 2;
+    arg.m_SubType = 2;
+    arg.m_Pass = 2;
+    arg.m_Depth = m_ElementDepth;
+    manager.add(std::move(draw), arg);
+    return true;
 }
 
 }  // namespace models

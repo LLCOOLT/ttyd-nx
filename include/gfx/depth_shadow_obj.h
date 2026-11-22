@@ -45,7 +45,14 @@ public:
     f32 m_CascadeSplitMiddleFar;    // 0x9f4
     u8 pad_9f8[0x9fc - 0x9f8];
     f32 m_CascadeSplitFarFadeOut;   // 0x9fc
-    u8 pad_a00[0xe20 - 0xa00];
+    u8 pad_a00[0xb80 - 0xa00];
+    // Gives the box the shadow cascades cover (wld::GfxObj sets one from the map's collision).
+    std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)> m_GetCastBox;  // 0xb80
+    u8 pad_bb0[0xbe0 - 0xbb0];
+    // Draw other shadow casters into the map, true when something was drawn (wld::GfxObj sets
+    // the effects' (0), the grass's (1 and 4)).
+    std::function<bool(CommandBuffer&)> m_ExtraCasters[5];  // 0xbe0
+    u8 pad_cd0[0xe20 - 0xcd0];
     f32 m_VolumeExtrudeDist;        // 0xe20
     u8 pad_e24[0xe25 - 0xe24];
     bool m_AutoSplitsCascade;       // 0xe25

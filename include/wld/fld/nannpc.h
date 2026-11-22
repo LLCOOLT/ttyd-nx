@@ -50,16 +50,51 @@ struct NanNpc {
     f32 width;                // 0x64
     u8 pad_68[0x7c - 0x68];
     f32 dir;                  // 0x7c
-    u8 pad_80[0xd8 - 0x80];
+    void (*update)(NanNpc*);  // 0x80: the map's own behaviour of this NPC (muj_00, muj_20, gor_00)
+    s32 mode;                 // 0x88: its state, set by the map's natives
+    u8 pad_8c[0xd8 - 0x8c];
     s32 work[WORK_COUNT];     // 0xd8
 };
 
-// The table (0x710255aaf0) and its size (0x710255ab08).
-extern __attribute__((visibility("hidden"))) NanNpc* g_Table;
-extern __attribute__((visibility("hidden"))) s32 g_TableSize;
-// The flags of the crowd (nannpc::WorkFlagOn, WorkFlagOff, 0x710255ab0c).
-extern __attribute__((visibility("hidden"))) s32 g_WorkFlags;
-// The name buffer the natives format an index into (0x710255ab28).
+// One crowd NPC of a map's list (0x18 bytes): its character, motion and motion frame. A null
+// character ends the list.
+struct Entry {
+    const char* chr;    // 0x00
+    const char* anime;  // 0x08
+    f32 frame;          // 0x10
+};
+
+// The crowd's set-up (0x710045c600; not decompiled yet): `count` NPCs from `entries`, with the
+// motion pairs `animeIds` (optional) and the crowd's draw and update functions (null: the
+// defaults, 0x710045ca00 and 0x710045cb60). It clears g_Work and installs the default main hook.
+void Setup(const Entry* entries, const u16* animeIds, void (*draw)(), void (*update)(), s32 count);
+// The main hook the maps install after the set-up (0x710045c470; not decompiled yet): each NPC's
+// update, then its motion stepped through its motion table.
+void UpdateWithAnime();
+
+// The draw order of a crowd NPC (Work::sortTable): its index and depth.
+struct SortEntry {
+    s32 index;  // 0x0
+    f32 depth;  // 0x4: the NPC's position z
+};
+
+// The crowd's work (0x710255aaf0, 0x38 bytes). The crowd's set-up (0x710045c600) clears it,
+// allocates the three tables and installs the hooks; the crowd's update (0x710045cb60) calls
+// the three hooks in order.
+struct Work {
+    NanNpc* table;          // 0x00
+    SortEntry* sortTable;   // 0x08: one per NPC
+    u16* animeIds;          // 0x10: ten values, copied in pairs up to an 0xffff
+    s32 tableSize;          // 0x18 (nannpc::GetMaxNum)
+    s32 flags;              // 0x1c (nannpc::WorkFlagOn, WorkFlagOff; NANNPCWORK_FLAG_*)
+    void (*preFunc)();      // 0x20
+    void (*mainFunc)();     // 0x28: by default runs each NPC's update; the maps' set-ups replace it
+    void (*subFunc)();      // 0x30: set by the maps' subfunc natives
+};
+
+extern __attribute__((visibility("hidden"))) Work g_Work;
+// The name buffer the natives format an index into ("%06x", 0x710255ab28). Not part of the
+// work: the set-up clears only 0x38 bytes, and the natives address it on its own.
 extern __attribute__((visibility("hidden"))) char g_NameBuffer[0x10];
 
 }  // namespace nannpc

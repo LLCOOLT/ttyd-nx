@@ -22,11 +22,6 @@ HIDDEN void BottakuruInc();
 HIDDEN void BottakuruDec();
 HIDDEN void BunnyTeresaInc();
 HIDDEN void BunnyTeresaDec();
-HIDDEN void GetThrowKindCount();
-HIDDEN void GetBottakuruKindCount();
-HIDDEN void GetBottakuruZaikoKindCount();
-HIDDEN void GetBunnyTeresaKindCount();
-HIDDEN void GetStarmaniacKindCount();
 HIDDEN void GetSpecialZaikoCount();
 HIDDEN void GetBargainZaikoCount();
 HIDDEN void GetBargainKind();
@@ -38,6 +33,95 @@ HIDDEN void UIEnd();
 }  // namespace badgeshop_native
 
 using namespace badgeshop_native;
+
+namespace badgeshop {
+
+// The badges on sale, as the shop's undecompiled code keeps them: two bits per badge (512 of
+// them), four to a byte, in tables of 0x80 bytes.
+struct Data {
+    u8 pad_0[0x80];
+    u8 throwKinds[0x80];        // 0x80: the thrown items on sale and how many of each
+    u8 starmaniacKinds[0x80];   // 0x100
+    u8 bottakuruZaiko[0x80];    // 0x180
+    u8 bunnyTeresaKinds[0x80];  // 0x200
+};
+
+// The shop's data while it runs.
+extern Data* g_Data;
+
+// How many kinds the Bottakuru (the badge seller of Rogueport) has (0x71009bb4d0).
+s32 GetBottakuruKinds();
+
+// The two bits of badge `index` in `bits`.
+inline s32 GetKind(const u8* bits, s32 index) {
+    s32 slot = index & 3;
+    u16 mask;
+    switch (slot) {
+    case 0:
+        mask = 0x3;
+        break;
+    case 1:
+        mask = 0xc;
+        break;
+    case 2:
+        mask = 0x30;
+        break;
+    default:
+        mask = 0xc0;
+        break;
+    }
+    return (bits[(s16)index / 4] & mask) >> (slot * 2);
+}
+
+}  // namespace badgeshop
+
+static s32 GetThrowKindCount() {
+    as::Context::current()->done();
+    s32 count = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        count += badgeshop::GetKind(badgeshop::g_Data->throwKinds, i);
+    }
+    return count;
+}
+
+static s32 GetBottakuruKindCount() {
+    as::Context::current()->done();
+    return badgeshop::GetBottakuruKinds();
+}
+
+static s32 GetBottakuruZaikoKindCount() {
+    as::Context::current()->done();
+    s32 count = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        if (badgeshop::GetKind(badgeshop::g_Data->bottakuruZaiko, i) != 0) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static s32 GetBunnyTeresaKindCount() {
+    as::Context::current()->done();
+    s32 count = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        if (badgeshop::GetKind(badgeshop::g_Data->bunnyTeresaKinds, i) != 0) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static s32 GetStarmaniacKindCount() {
+    as::Context::current()->done();
+    s32 count = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        if (badgeshop::GetKind(badgeshop::g_Data->starmaniacKinds, i) != 0) {
+            count++;
+        }
+    }
+    return count;
+}
+
 
 
 // The script API of namespace `badgeshop`.

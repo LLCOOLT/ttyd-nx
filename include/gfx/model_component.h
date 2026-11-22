@@ -6,8 +6,10 @@
 // 0x71003a96d0, 0x71003a96d4); their names describe how the overrides use them.
 
 #include <functional>
+#include <vector>
 
 #include "gfx/command_buffer.h"
+#include "gfx/uniform_buffer.h"
 #include "math/vector.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
@@ -36,14 +38,32 @@ public:
     ~ReplaceAlbedoComponent() override;  // 0x71003aa478
 };
 
+// Clips the model at a height (key 0xf; chr::SetPlaneClipLessThan, SetPlaneClipGreaterThan).
 class PlaneClipComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0xf;
+
     ~PlaneClipComponent() override;  // 0x71003ad3e0
+
+    // Binds the component to `model` (inlined into DefaultObj::getComponent).
+    void attach(models::DefaultObj* model) { m_Model = model; }
+
+    models::DefaultObj* m_Model = nullptr;  // 0x08
 };
 
+// Clips the model at the ocean's surface (key 0x10; chr::ChangeDisplayTypeToOceanClip*).
 class OceanClipComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x10;
+
     ~OceanClipComponent() override;  // 0x71003af724
+
+    // Binds the component to `model` (inlined into DefaultObj::getComponent).
+    void attach(models::DefaultObj* model) { m_Model = model; }
+
+    models::DefaultObj* m_Model = nullptr;                       // 0x08
+    nn::util::Vector3f m_FillColor = {{{1.0f, 1.0f, 1.0f, 0.0f}}};  // 0x10
+    s32 m_Mode = 0;  // 0x20: 1 clipped, 2 clipped and filled, 0 off
 };
 
 class SparklyCoatingComponent : public ModelComponent {
@@ -123,7 +143,13 @@ class AfterReflectionComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x38;
 
+    // Adds shape `shapeIndex` to m_Shapes, or to m_AlternateShapes (0x7100a8cf84).
+    void addShape(s32 shapeIndex, bool alternate);
+
     AfterReflectionSetting* m_Setting;  // 0x08
+    u8 pad_10[0x18 - 0x10];
+    std::vector<s32> m_Shapes;           // 0x18 (chr::AddAfterReflectionShape)
+    std::vector<s32> m_AlternateShapes;  // 0x30
 };
 
 // A colour drawn over the model (key 0x2d; vtable 0x7100efa9b0). The member names follow the
@@ -131,23 +157,38 @@ public:
 class OverWriteColorComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x2d;
+    // The size of the constants of the colour's draw.
+    static const size_t CONSTANTS_SIZE = 0x20;
 
-    models::DefaultObj* m_Model;  // 0x08
-    s32 m_BlendType;              // 0x10
-    u8 pad_14[0xc0 - 0x14];
-    nn::util::Vector3f m_Albedo;  // 0xc0
-    f32 m_Alpha;                  // 0xd0
-    f32 m_Emission;               // 0xd4
-    f32 m_EmissionAlpha;          // 0xd8: 0 while m_Emission is not set
-    bool m_Enable;                // 0xdc
-    bool m_EnableToTargetNode;    // 0xdd: cleared with m_Enable
+    // Binds the component to `model` and gives it its constants (inlined into
+    // DefaultObj::getComponent).
+    inline void attach(models::DefaultObj* model);
+
+    models::DefaultObj* m_Model = nullptr;  // 0x08
+    s32 m_BlendType = 0;                    // 0x10
+    UniformBuffer m_UniformBuffer;          // 0x18
+    u8 pad_b8[0xc0 - 0xb8];
+    nn::util::Vector3f m_Albedo = {{{1.0f, 1.0f, 1.0f, 0.0f}}};  // 0xc0
+    f32 m_Alpha = 0.0f;                     // 0xd0
+    f32 m_Emission = 0.0f;                  // 0xd4
+    f32 m_EmissionAlpha = 1.0f;             // 0xd8: 0 while m_Emission is not set
+    bool m_Enable = false;                  // 0xdc
+    bool m_EnableToTargetNode = false;      // 0xdd: cleared with m_Enable
     u8 pad_de[0xe0 - 0xde];
 };
 
+// Puts the model in a layer of gfx::EventFilter (key 0x3d; chr::SetEventFilterLayer).
 class EventFilterComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x3d;
+
     ~EventFilterComponent() override;  // 0x71009f3aec
     void setupShader(CommandBuffer& buffer, ModelShaderType type) override;  // 0x71009f3b18
+
+    // Nothing to set up (DefaultObj::getComponent).
+    void attach(models::DefaultObj* model) {}
+
+    s32 m_LayerId = 0;  // 0x08
 };
 
 // The component of a layout shown on a monitor (key 0x25; RTTI gfx::MonitorComponent). The

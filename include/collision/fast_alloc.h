@@ -17,7 +17,12 @@ namespace util {
 template <class T, u32 N, class Index>
 class FastAllocBase {
 public:
-    // The storage: slots of sizeof(T) bytes and the indices of the free ones.
+    // The size of a slot: a T and N more bytes, so that one pool can hold any class derived from
+    // T that adds at most N bytes (wld::res::Res's pool has 64, every other pool 0).
+    // (A function, so that T may still be incomplete where the pool is declared.)
+    static constexpr size_t SlotSize() { return sizeof(T) + N; }
+
+    // The storage: slots of SlotSize() bytes and the indices of the free ones.
     struct Pool {
         // Called by the pool's owner after the pool was cleared (0x7100227570 for ObjRoot).
         // FAKE: main keeps it out of line where clang inlines it.
@@ -25,7 +30,7 @@ public:
 
         void Initialize(Index capacity, u32 alignment) {
             Clear();
-            m_Buffer.reset(static_cast<u8*>(mem::g_Manager->Alloc(sizeof(T) * capacity, alignment, 0)));
+            m_Buffer.reset(static_cast<u8*>(mem::g_Manager->Alloc(SlotSize() * capacity, alignment, 0)));
             m_FreeList.reset(new Index[capacity]);
             m_Used = 0;
             m_Capacity = capacity;
@@ -65,6 +70,12 @@ public:
     void Finalize() {
         m_Pool.Clear();
         m_Initialized = false;
+    }
+
+    // Gives the slot of `object` back (its destructor has run).
+    void Free(T* object) {
+        Index slot = static_cast<size_t>(reinterpret_cast<u8*>(object) - m_Pool.m_Buffer.get()) / SlotSize();
+        m_Pool.m_FreeList[--m_Pool.m_Used] = slot;
     }
 
     Pool m_Pool;

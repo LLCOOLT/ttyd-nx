@@ -83,6 +83,9 @@ struct AudienceItem {
     u8 pad_18[0xe0 - 0x18];
 };
 
+// AudienceWork::m_BaseFlags: the audience is not drawn (btl::sac::aud_set_draw).
+const u32 AUDIENCE_BASE_FLAG_NO_DRAW = 1u << 17;
+
 class AudienceWork {
 public:
     // The audience's sound effects (0x71006d76cc and on); the natives' frame arguments are not

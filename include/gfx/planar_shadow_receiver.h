@@ -14,6 +14,8 @@ public:
     bool destroy() override;
     // The parameters, under the object's name (0x71009f81e0).
     void exchangeParams(ParamArchive& archive) override;
+    // Draws the receivers (0x71009f7c14; name from its lambda).
+    void drawEx(CommandBuffer& buffer);
 
     u8 pad_630[0x760 - 0x630];
     bool m_ReceivesShadowOnBackground;  // 0x760: "useReceiveShadowToBackGround"

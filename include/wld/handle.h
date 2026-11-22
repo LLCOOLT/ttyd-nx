@@ -37,6 +37,17 @@ public:
         return slot.serial == this->m_Serial ? static_cast<T*>(slot.object) : nullptr;
     }
 
+    // The same as operator->, reading the serial number first (the order of the character
+    // natives that store through the object: chr::FixAnime, DisableChrPush, ...).
+    T* unchecked() const {
+        u64 serial = this->m_Serial;
+        u32 index = this->m_Index;
+        util::HandleSlot* slots = util::g_HandleSlots[this->m_Type];
+        util::HandleSlot& slot = slots[index];
+        T* object = static_cast<T*>(slot.object);
+        return slot.serial == serial ? object : nullptr;
+    }
+
     // The same without testing for an empty handle or slot.
     T* operator->() const {
         u32 index = this->m_Index;

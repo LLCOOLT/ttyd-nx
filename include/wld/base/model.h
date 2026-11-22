@@ -1,0 +1,103 @@
+#pragma once
+
+// The model of a world object (RTTI wld::base::Model), as characters reach it through the handle
+// at Chr + 0x7d0 (RTTI gfx::Handle<wld::base::Model>), and the sound signal target that follows
+// it (RTTI wld::base::SoundSignalTarget). Model only spells out the members its users read so
+// far. Member names are invented (NAME_PROVENANCE.md).
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "gfx/handle.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/srt.h"
+#include "nn/util/util_MathTypes.h"
+#include "nn/util/util_Vector.h"
+#include "snd/sound_signal_target.h"
+#include "types.h"
+#include "util/handle.h"
+
+namespace wld {
+namespace base {
+
+// One of a model's render objects (the elements of Model::m_Objs; the class is not mapped).
+struct ModelUnit {
+    gfx::models::DefaultObj* obj;
+};
+
+// A model of the world (RTTI wld::base::Model: gfx::HandlePtr at 0, gfx::UpdateObj at 0x10 and
+// wld::base::Srt, a gfx::Srt, at 0x40).
+class Model : public gfx::HandlePtr {
+public:
+    // The node of Model in the graphics library's type tree, under gfx::HandlePtr's.
+    static const gfx::RuntimeTypeInfo* getRuntimeTypeInfoStatic() {
+        static const gfx::RuntimeTypeInfo s_TypeInfo(gfx::HandlePtr::getRuntimeTypeInfoStatic());
+        return &s_TypeInfo;
+    }
+    const gfx::RuntimeTypeInfo* getRuntimeTypeInfo() const override;  // 0x71003c8e18
+
+    // The render object shown now, or null.
+    gfx::models::DefaultObj* getCurrentObj() const { return m_Objs.empty() ? nullptr : m_Objs[m_CurrentObj]->obj; }
+
+    // Replaces the texture `base` of the render object shown now by `sub` (0x710026d6b8).
+    void replaceTexture(const char* base, const char* sub) { getObj()->replaceTexture(base, sub); }
+    // The render object shown now, without testing for none.
+    gfx::models::DefaultObj* getObj() const {
+        ModelUnit* const* objs = m_Objs.data();
+        return objs[m_CurrentObj]->obj;
+    }
+
+    // Removes the animation in slot `index` (0x71003c8950).
+    void destroyAnime(s32 index);
+    // Moves the animation in slot `index` to `frame` (0x71003c8b58).
+    void setAnimeFrame(f32 frame, s32 index);
+
+    u8 pad_10[0x40 - 0x10];
+    // The transform (RTTI wld::base::Srt, a gfx::Srt).
+    gfx::Srt m_Srt;  // 0x40
+    u8 pad_c0[0xf8 - 0xc0];
+    u32 m_CurrentObj;  // 0xf8
+    u8 pad_fc[0x100 - 0xfc];
+    std::vector<ModelUnit*> m_Objs;  // 0x100
+    bool m_Visible;  // 0x118 (chr::IsShow)
+};
+
+// Sounds that follow a model: their positions come from the model's bones, or from the named
+// points of the model's resource ("*" + name) collected in m_Points (0x38 bytes).
+class SoundSignalTarget : public snd::SoundSignalTarget {
+public:
+    // A named point of the model, found by the CRC-32 of "*" + its name.
+    struct Point {
+        std::string m_Name;
+        u8 pad_18[0x20 - 0x18];
+        nn::util::Float3 m_Pos;  // 0x20
+        u8 pad_2c[0x30 - 0x2c];
+        u64 m_Hash;  // 0x30
+        u8 pad_38[0x40 - 0x38];
+    };
+
+    ~SoundSignalTarget() override;          // 0x71003c9b20
+    bool isAlive() override;                // 0x71003c92a8
+    bool isEnd() override;                  // 0x71003c92b0
+    bool isEffect() override;               // 0x71003c9cd4
+    f32 getAnimeFrame(s32 index) override;  // 0x71003c92d4
+    f32 getAnimeSpeed(s32 index) override;  // 0x71003c930c
+    f32 getAnimeStartFrame(s32 index) override;  // 0x71003c9344
+    f32 getAnimeEndFrame(s32 index) override;    // 0x71003c938c
+    bool isVisible() override;              // 0x71003c93d4
+    const char* getName() override;         // 0x71003c93dc
+    const char* getAnimeName() override;    // 0x71003c940c
+    snd::fnd::Vec3 getPosition() override;  // 0x71003c9440
+    snd::fnd::Vec3 getBonePosition(const char* bone) override;  // 0x71003c9478
+    void updateBones() override;            // 0x71003c95e4
+    void update() override;                 // 0x71003c9628
+
+    Model* m_Model;  // 0x08
+    bool m_IsActive;  // 0x10: true from creation
+    std::vector<Point> m_Points;  // 0x18
+    void* m_Owner;  // 0x30
+};
+
+}  // namespace base
+}  // namespace wld

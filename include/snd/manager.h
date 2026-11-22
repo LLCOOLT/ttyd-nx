@@ -112,6 +112,8 @@ public:
     // Makes a sound signal and starts it (0x710003a0d4); takes one back (0x710003ab48).
     Handle CreateSoundSignal(const char* name = nullptr, s32 group = 1, s32 index = 1);
     void ReleaseSoundSignal(SoundSignal* signal);
+    // Takes back the sound signal a handle names (0x710003a2a0).
+    void ReleaseSoundSignal(Handle& signal);
     // Plays the voice `name` with the replace flag `flag_name` (hashed with fnd::CalcCrc32), for
     // `actor`, or at a position (0x7100033470, 0x710003697c).
     VoiceHandle PlayVoice(const Handle& owner, const char* name, const char* flag_name, const char* sub_name,

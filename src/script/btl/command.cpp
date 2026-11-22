@@ -5,6 +5,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/target.h"
 #include "wld/btl/command/constants.h"
 
 using namespace wld::btl;
@@ -16,36 +17,119 @@ static s32 GetActKind() {
 }
 
 static void SetCommandActClassCursor(s32 pos) {
-    g_BattleWork->m_Command->m_MarioActClassCursor = pos;
+    g_BattleWork->m_Command->m_MarioActClass.m_Index = pos;
     as::Context::current()->done();
+}
+
+static void GetSelectEnemy(s32& id, s32& parts) {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 current = work->m_Current;
+    work->m_Selected = current;
+    if (work->m_TargetCount <= 0) {
+        id = -1;
+        parts = -1;
+    } else {
+        WeaponTarget* target = &work->m_Targets[work->m_Order[current]];
+        id = target->m_UnitId;
+        parts = target->m_PartsId;
+    }
+    as::Context::current()->done();
+}
+
+static void GetSelectNextEnemy(s32& id, s32& parts) {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 current = ++work->m_Current;
+    if (current < work->m_TargetCount) {
+        WeaponTarget* target = &work->m_Targets[work->m_Order[current]];
+        id = target->m_UnitId;
+        parts = target->m_PartsId;
+    } else {
+        id = -1;
+        parts = 0;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetTargetEnemyNum() {
+    as::Context::current()->done();
+    return g_WeaponTargetWork.m_TargetCount;
+}
+
+static s32 GetTargetEnemySelectNo() {
+    as::Context::current()->done();
+    return g_WeaponTargetWork.m_Selected;
+}
+
+static void GetTargetEnemy(s32 no, s32& id, s32& parts) {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    if (no < work->m_TargetCount) {
+        WeaponTarget* target = &work->m_Targets[work->m_Order[no]];
+        id = target->m_UnitId;
+        parts = target->m_PartsId;
+    } else {
+        id = -1;
+        parts = -1;
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckCommandUnit(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    bool result = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY);
+    as::Context::current()->done();
+    return result;
+}
+
+static as::string DisableMarioCommand(s32 kind, s32 turn) {
+    as::string icon("ICON_ID_NONE");
+    if (kind == 0) {
+        g_BattleWork->m_MarioJumpDisableTurn = turn;
+        icon = "JUMP";
+    } else if (kind == 1) {
+        g_BattleWork->m_MarioHammerDisableTurn = turn;
+        icon = "HAMMER";
+    } else if (kind == 2) {
+        g_BattleWork->m_MarioItemDisableTurn = turn;
+        icon = "ITEM";
+    }
+    as::Context::current()->done();
+    return icon;
+}
+
+static as::string DisablePartyCommand(s32 id, s32 kind, s32 turn) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    as::string icon("ICON_ID_NONE");
+    if (unit != nullptr) {
+        if (kind == 0) {
+            unit->m_SkillDisableTurn = turn;
+            icon = "SKILL";
+        } else if (kind == 1) {
+            unit->m_ItemDisableTurn = turn;
+            icon = "ITEM";
+        }
+    }
+    as::Context::current()->done();
+    return icon;
 }
 
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void DisableRestoreCommandCursor();
-__attribute__((visibility("hidden"))) void GetSelectEnemy(s32&, s32&);
-__attribute__((visibility("hidden"))) void GetSelectNextEnemy(s32&, s32&);
-__attribute__((visibility("hidden"))) s32 GetTargetEnemyNum();
-__attribute__((visibility("hidden"))) s32 GetTargetEnemySelectNo();
-__attribute__((visibility("hidden"))) void GetTargetEnemy(s32, s32&, s32&);
 __attribute__((visibility("hidden"))) as::string GetWeaponAddress(s32);
 __attribute__((visibility("hidden"))) as::string GetWeaponItemId(s32);
 __attribute__((visibility("hidden"))) as::string GetWeaponItemId(const as::string&);
 __attribute__((visibility("hidden"))) s32 GetWeaponActionLv();
-__attribute__((visibility("hidden"))) s32 CheckCommandUnit(s32);
 __attribute__((visibility("hidden"))) as::string GetFlyItem(s32);
 __attribute__((visibility("hidden"))) as::string GetConsumeItem();
 __attribute__((visibility("hidden"))) void PayWeaponCost(s32);
 __attribute__((visibility("hidden"))) bool CheckWeaponPluralTarget();
 __attribute__((visibility("hidden"))) bool CheckWeaponJumpAttack();
 __attribute__((visibility("hidden"))) bool CheckWeaponHammerAttack();
+__attribute__((visibility("hidden"))) s32 GetMonosiriListId(s32);
 __attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) as::string DisableMarioCommand(s32, s32);
-__attribute__((visibility("hidden"))) as::string DisablePartyCommand(s32, s32, s32);
-__attribute__((visibility("hidden"))) s32 GetMonosiriListId(s32);
 
 static as::RegisterNamespace s_Namespace("btl::command");
 static as::RegisterGlobalProperty s_ACTCLASS_JUMP("btl::command", "const as_s32 ACTCLASS_JUMP", &wld::btl::command::ACTCLASS_JUMP);

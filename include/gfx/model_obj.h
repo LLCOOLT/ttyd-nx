@@ -67,8 +67,8 @@ public:
     virtual void* getResFile() const { return nullptr; }
     virtual void* getG3dModel() { return nullptr; }
 
-    // The component of type T, created and set up when the model has none yet. Inlined in main
-    // with T's constructor and set-up; not written yet.
+    // The component of type T, created and set up when the model has none yet (defined in
+    // gfx/models/default_obj.h).
     template <class T>
     T* getComponent();
 
@@ -87,8 +87,14 @@ T* FindComponent(const ModelObj* model) {
     return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
-// Lets every shown model of `models` collect its draw elements for `pass` into `manager`, after
-// emptying the manager when `clear` is set (0x71002514e0).
-void CollectModels(const std::vector<ModelObj*>& models, element::Manager* manager, size_t pass, bool clear);
+namespace util {
+// include/gfx/util/model.h (0x71002514e0).
+void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear);
+}  // namespace util
+
+// The name gfx::util::Collect had before RTTI gave it, kept for the callers not renamed yet.
+inline void CollectModels(const std::vector<ModelObj*>& models, element::Manager* manager, size_t pass, bool clear) {
+    util::Collect(models, manager, static_cast<CollectType>(pass), clear);
+}
 
 }  // namespace gfx

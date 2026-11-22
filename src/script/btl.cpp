@@ -7,6 +7,11 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "pouch/pouch.h"
+#include "snd/battle.h"
+#include "snd/fade.h"
+#include "snd/gogo_s.h"
+#include "snd/snd.h"
+#include "snd/voice.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/handle.h"
 #include "wld/btl/constants.h"
@@ -293,7 +298,7 @@ static void GuardOn() {
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
     ac->m_GuardInputTime = 0;
-    memset(ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
     as::Context::current()->done();
 }
 
@@ -305,7 +310,7 @@ static void GuardOff() {
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
     ac->m_GuardInputTime = 0;
-    memset(ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
     as::Context::current()->done();
 }
 
@@ -502,14 +507,115 @@ __attribute__((visibility("hidden"))) bool IsBattleNow();
 __attribute__((visibility("hidden"))) bool CallBattle(npc::Handle, s32, s32, s32);
 __attribute__((visibility("hidden"))) void ExitCallBattle(npc::Handle);
 __attribute__((visibility("hidden"))) void Drop(npc::Handle);
-__attribute__((visibility("hidden"))) s32 GetResult();
+static s32 GetMarioLv() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->level;
+}
+
+static u32 GetVCount() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->vCount;
+}
+
+static bool IsNormalBGM() {
+    as::Context::current()->done();
+    return snd::g_GogoS->m_Battle->m_NormalBGM;
+}
+
+static void SetVolumeBGM(f32 vol, f32 fade) {
+    snd::g_GogoS->m_Battle->SetVolume(vol, fade);
+    as::Context::current()->done();
+}
+
+static void StopBGM(f32 fade) {
+    snd::g_GogoS->m_Battle->Stop(fade);
+    as::Context::current()->done();
+}
+
+static as::string GetBattleSetGroupId() {
+    BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
+    as::Context::current()->done();
+    return as::string(set->m_Group->m_Id);
+}
+
+static as::string GetBattleSetStageName() {
+    BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
+    as::Context::current()->done();
+    return as::string(set->m_BgSetAttack->m_StageName);
+}
+
+static void EnableBattleNoInterrupt() {
+    u32 flags = g_BattleWork->m_BattleFlags;
+    if (!(flags & BATTLE_FLAG_UNINTERRUPTIBLE)) {
+        g_BattleWork->m_BattleFlags = flags | BATTLEFLAG_NO_INTERRUPT;
+        as::Context::current()->done();
+        return;
+    }
+    as::Context::running()->wait();
+}
+
+static void RecordRenzokuJumpCount(s32 count) {
+    BattleWork* work = g_BattleWork;
+    if (work->m_RenzokuJumpCount < (u32)count) {
+        if (pouch::g_PouchData->renzokuJumpRecord < count) {
+            pouch::g_PouchData->renzokuJumpRecord = count;
+        }
+        if (count > 99) {
+            count = 100;
+        }
+        work->m_RenzokuJumpCount = count;
+    }
+    as::Context::current()->done();
+}
+
+static void SetLpfBGM(f32 lpf, f32 fade) {
+    snd::Battle* battle = snd::g_GogoS->m_Battle;
+    if (battle->m_Voice.isValid()) {
+        battle->m_Voice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
+    }
+    if (battle->m_SubVoice.isValid()) {
+        battle->m_SubVoice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
+    }
+    as::Context::current()->done();
+}
+
+static snd::VoiceHandle PlaySE(const as::string& flag, f32 x, f32 y, f32 z) {
+    snd::VoiceHandle handle;
+    handle = snd::se::PlayPos("", flag.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+static snd::VoiceHandle PlaySE(const as::string& flag) {
+    snd::VoiceHandle handle;
+    handle = snd::se::Play("", flag.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+static s32 GetResult() {
+    s32 result = pouch::g_PouchData->battleResult;
+    as::Context::current()->done();
+    return result;
+}
+
+static void InterruptStop(s32 kind) {
+    if (as::Context::running()->isFirstCall()) {
+        if (kind == 0) {
+            g_BattleWork->m_BattleFlags |= BATTLEFLAG_ESCAPE;
+        } else if (kind == 1) {
+            g_BattleWork->m_BattleFlags |= BATTLEFLAG_INTERRUPT;
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void InviteApInfoReport();
 __attribute__((visibility("hidden"))) void GetFirstAttackTarget(s32&, s32&);
 __attribute__((visibility("hidden"))) void GetItemRecoverParam(const as::string&, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 DrawLots(s32, s32, s32, s32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void UpdateBadgeParty(s32);
 __attribute__((visibility("hidden"))) bool _check_pose_stay();
-__attribute__((visibility("hidden"))) void InterruptStop(s32);
 __attribute__((visibility("hidden"))) s32 CheckSpace(f32, f32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) s32 SpawnUnit(const as::string&, s32);
 __attribute__((visibility("hidden"))) bool PadCHeckTrigger(s32, s32);
@@ -520,26 +626,14 @@ __attribute__((visibility("hidden"))) as::string GetParameterString(const as::st
 __attribute__((visibility("hidden"))) s32 _get_escape_rate();
 __attribute__((visibility("hidden"))) void MissEscape();
 __attribute__((visibility("hidden"))) void SuccessEscape();
-__attribute__((visibility("hidden"))) s32 GetMarioLv();
-__attribute__((visibility("hidden"))) void RecordRenzokuJumpCount(s32);
 __attribute__((visibility("hidden"))) void MajinaiPowerupDone();
 __attribute__((visibility("hidden"))) void MajinaiDefenseupDone();
 __attribute__((visibility("hidden"))) bool GetItem(const as::string&);
-__attribute__((visibility("hidden"))) u32 GetVCount();
-__attribute__((visibility("hidden"))) void SetVolumeBGM(f32, f32);
-__attribute__((visibility("hidden"))) void SetLpfBGM(f32, f32);
-__attribute__((visibility("hidden"))) bool IsNormalBGM();
-__attribute__((visibility("hidden"))) as::string GetBattleSetGroupId();
-__attribute__((visibility("hidden"))) void StopBGM(f32);
-__attribute__((visibility("hidden"))) as::string GetBattleSetStageName();
 __attribute__((visibility("hidden"))) as::string GetBattleSetStageID();
 __attribute__((visibility("hidden"))) void DropCoin(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void EnableBattleNoInterrupt();
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&, f32, f32, f32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(const as::string&);
 
 static as::RegisterNamespace s_Namespace("btl");
 static as::RegisterGlobalProperty s_ENCOUNTTYPE_NULL("btl", "const as_s32 ENCOUNTTYPE_NULL", &wld::btl::ENCOUNTTYPE_NULL);

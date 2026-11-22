@@ -16,14 +16,29 @@ using wld::chr::ChrHandle;
 HIDDEN void SetFollow(ChrHandle, ChrHandle, const as::string&, bool, bool);
 HIDDEN void SetFollow(ChrHandle, ChrHandle, bool);
 HIDDEN void SetFollow(ChrHandle, const as::string&, ChrHandle, const as::string&, bool);
-HIDDEN void SetFollow(ChrHandle, const as::string&, ChrHandle, bool);
 HIDDEN void SetFollow(ChrHandle, const as::string&, const as::string&, bool, bool);
-HIDDEN void SetIgnoreVisibleOfFollow(ChrHandle, bool);
-HIDDEN void SetIgnoreHitOfFollow(ChrHandle, bool);
 HIDDEN void ForceEnableFollowFade(ChrHandle);
 HIDDEN void ClearRelativeFollowMtx(ChrHandle);
 HIDDEN void ClearRelativeFollowTranslate(ChrHandle);
 HIDDEN void ClearFollow(ChrHandle);
+
+static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle target, bool only_translate) {
+    SetFollow(handle, my_lct, target, as::string(""), only_translate);
+}
+
+static void SetIgnoreVisibleOfFollow(ChrHandle handle, bool ignore) {
+    if (wld::chr::Ride* follow = handle->m_Ride) {
+        follow->ignoreVisible = ignore;
+    }
+    as::Context::current()->done();
+}
+
+static void SetIgnoreHitOfFollow(ChrHandle handle, bool ignore) {
+    if (wld::chr::Ride* follow = handle->m_Ride) {
+        follow->keepHitMap = ignore;
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterGlobalFunction s_SetFollow("chr", asFUNCTIONPR(SetFollow, (ChrHandle, ChrHandle, const as::string&, bool, bool), void), "void SetFollow(Handle handle, Handle target, const ::string& lct_name, bool keep_relative=false, bool only_translate=false)");
 static as::RegisterGlobalFunction s_SetFollow2("chr", asFUNCTIONPR(SetFollow, (ChrHandle, ChrHandle, bool), void), "void SetFollow(Handle handle, Handle target, bool keep_relative=false)");

@@ -12,6 +12,8 @@ class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
     // Hands the object to the manager's delayed deletion (0x71009e43a0).
     bool destroy() override;
+    // Draws the shadows (0x71009e6f10; name from its lambdas, the flag is not traced).
+    void _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
 
     // The shadow settings of one channel (the pera shadow natives' `channel`).
     struct Channel {

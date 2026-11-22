@@ -3,6 +3,7 @@
 // The field's map as a character (RTTI wld::fld::gmap::Gmap, derived from wld::map::MapBase;
 // constructor 0x7100513b1c). Only what the natives use is mapped.
 
+#include "nn/util/util_Color.h"
 #include "types.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
@@ -12,9 +13,35 @@ namespace wld {
 namespace fld {
 namespace gmap {
 
+// The map's entry in the field's data table (the array `wld::fld::data::s_data`, 0x98-byte
+// entries found by name; 0x710051569c).
+struct MapData {
+    const char* m_Name;
+    u8 pad_8[0x10 - 0x8];
+    const char* m_MapId;     // 0x10 (gmap::GetMapId)
+    const char* m_CourseId;  // 0x18 (gmap::GetCourseId)
+};
+
 class Gmap : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Gmap, chr::Chr>(); }
+
+    // The model nodes called `name` (gmap::HideNode, ShowNode, IsHideNode, IsShowNode; 0x7100514940,
+    // 0x7100514b28, 0x7100514d10, 0x7100514e20).
+    void hideNode(const char* name, bool copyToChildren);
+    void showNode(const char* name, bool copyToChildren);
+    bool isHideNode(const char* name);
+    bool isShowNode(const char* name);
+    // The collision of the mesh `mesh` (0x71005151b0, 0x710051527c, 0x710051533c).
+    void setDisableMeshCollision(const char* mesh, bool ignore, bool copyToChildren);
+    void enableMeshCollision(const char* mesh, bool copyToChildren);
+    void disableMeshCollision(const char* mesh, bool copyToChildren);
+
+    u8 pad_chr[0xf50 - sizeof(chr::Chr)];
+    // The colours blended over the map (gmap::SetBlendColor, SetBlendColor2).
+    nn::util::Color4u8 m_BlendColor;   // 0xf50
+    nn::util::Color4u8 m_BlendColor2;  // 0xf54
+    const MapData* m_Data;             // 0xf58
 };
 
 // The script type gmap::Handle (0x20 bytes; RTTI wld::fld::gmap::GmapHandle). Its vtable is defined

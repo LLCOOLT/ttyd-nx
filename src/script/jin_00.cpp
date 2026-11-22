@@ -1,5 +1,7 @@
 // The script namespace `jin_00`.
 
+#include <algorithm>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
@@ -19,8 +21,6 @@ HIDDEN void DispOff();
 HIDDEN void Huttobu();
 HIDDEN void Turiageru();
 HIDDEN void End();
-HIDDEN void MarioSpd();
-HIDDEN void Effect();
 }  // namespace jin_00_native
 
 using namespace jin_00_native;
@@ -86,6 +86,16 @@ static math::Vec3 GetRotCenter() {
     center = jin_00::g_RotCenter;
     as::Context::current()->done();
     return center;
+}
+
+static void MarioSpd() {
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    mario->m_StickMoveScale = (f32)std::min(jin_00::g_HaritukiNum, 20) / -20.0f + 1.0f;
+    as::Context::current()->done();
+}
+
+static void Effect(const math::Vec3& pos) {
+    as::Context::current()->done();
 }
 
 const s32 NUM_TERESA = 200;  // 0x7100d50580

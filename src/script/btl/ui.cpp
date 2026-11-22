@@ -10,6 +10,7 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "ui/hud/hud.h"
+#include "ui/manager.h"
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/handle.h"
@@ -33,7 +34,7 @@ namespace ui {
 
 template <>
 UIScript* Manager::getUI<UIScript>() {
-    return DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT]);
+    return DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get());
 }
 
 }  // namespace ui
@@ -50,7 +51,15 @@ HIDDEN void StatusWindowOn();
 
 HIDDEN void StatusWindowOff();
 
-HIDDEN void StatusWindowOffNoWait();
+static void StatusWindowOffNoWait() {
+    BattleWork* wp = g_BattleWork;
+    wp->m_StatusWindowOn = false;
+    wp->updateStatusWindow();
+    if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
+        g_BattleWork->m_UIManager->getUI<btlui::UIArena>()->m_Visible = false;
+    }
+    as::Context::current()->done();
+}
 
 static void StatusWindowSystemOn() {
     BattleWork* wp = g_BattleWork;
@@ -66,13 +75,42 @@ static void StatusWindowSystemOff() {
     as::Context::current()->done();
 }
 
-HIDDEN void StatusBlinkClear();
+static void StatusBlinkClear() {
+    ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
+    ::ui::hud::g_StatusBlink.flags = 0;
+    status->setPartAnimEnd("Lct_Hp_MAR", 1);
+    status->setPartAnimEnd("Lct_Hp_Party", 1);
+    status->setPartAnimEnd("Lct_Fp", 1);
+    status->removeAnime(5);
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusMarioHPBlink(f32 frame);
+static void StatusMarioHPBlink(f32 frame) {
+    ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
+    s32 frames = frame;
+    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_MARIO_HP;
+    ::ui::hud::g_StatusBlink.frames = frames;
+    status->setPartAnimFrame("Lct_Hp_MAR", 1, 0.0f);
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusPartyHPBlink(f32 frame);
+static void StatusPartyHPBlink(f32 frame) {
+    ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
+    s32 frames = frame;
+    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_PARTY_HP;
+    ::ui::hud::g_StatusBlink.frames = frames;
+    status->setPartAnimFrame("Lct_Hp_Party", 1, 0.0f);
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusFPBlink(f32 frame);
+static void StatusFPBlink(f32 frame) {
+    ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
+    s32 frames = frame;
+    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_FP;
+    ::ui::hud::g_StatusBlink.frames = frames;
+    status->setPartAnimFrame("Lct_Fp", 1, 0.0f);
+    as::Context::current()->done();
+}
 
 static void StatusFlashCoin() {
     ::ui::hud::StatusFlashCoin();
@@ -114,7 +152,10 @@ static bool IsStatusWindowAPRecoveryOn() {
     return g_BattleWork->m_StatusWindowAPRecovery;
 }
 
-HIDDEN void StatusWinStopCheckValue(bool v);
+static void StatusWinStopCheckValue(bool v) {
+    ::ui::hud::g_StatusWinStopCheck = v;
+    as::Context::current()->done();
+}
 
 static s32 BreakSlotGetBreakTurn() {
     as::Context::current()->done();

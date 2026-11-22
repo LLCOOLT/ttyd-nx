@@ -20,6 +20,7 @@ public:
 
     // Nothing to wait for: the caller may delete the object at once (0x710094cbc0).
     bool destroy() override;
+    void calc() override;                       // 0x710094a690 (not decompiled yet)
     void draw(CommandBuffer& buffer) override;  // 0x710094b920
 
     u8 pad_5b0[0x5c0 - 0x5b0];

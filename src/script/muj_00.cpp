@@ -5,6 +5,7 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/fld/nannpc.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
@@ -14,7 +15,6 @@
 namespace muj_00_native {
 HIDDEN void nannpc_mode_setup();
 HIDDEN void muj_00_suifu_random_sub();
-HIDDEN void muj_00_suifu_random_loop();
 HIDDEN void suifu_kyorokyoro_start();
 HIDDEN void suifu_kyorokyoro_end();
 HIDDEN void suifu_set_anime();
@@ -22,10 +22,8 @@ HIDDEN void suifu_set_anime_lag();
 HIDDEN void nannpc_change_anime_dai3_fall();
 HIDDEN void nannpc_change_anime_suifu_glad();
 HIDDEN void nannpc_main_func();
-HIDDEN void nannpc_adjus_elmost_init();
 HIDDEN void tobikakaru_init();
 HIDDEN void tobikakaru_end();
-HIDDEN void tobikakaru_avoid_camera_on();
 }  // namespace muj_00_native
 
 using namespace muj_00_native;
@@ -40,6 +38,12 @@ extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0x710260b9
 extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride;   // 0x710260b8a8
 extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride;  // 0x710260b848
 extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;   // 0x710260b44c
+extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;    // 0x710260b448
+// FAKE: `used` keeps the stores while the camera code that reads them is not written (0x710260b920, 0x710260b930).
+__attribute__((used)) math::Vec3 g_AvoidEye;
+__attribute__((used)) math::Vec3 g_AvoidDir;
+// The adjustment rates of the five crowds of Elmos' followers.
+extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];  // 0x710260b130
 
 }  // namespace muj_00
 
@@ -65,6 +69,41 @@ static void nannpc_change_anime_suifu_default(s32 phase) {
         muj_00::g_SuifuAnimeOverride = nullptr;
     }
     as::Context::current()->done();
+}
+
+static void muj_00_suifu_random_loop() {
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    wld::fld::nannpc::NanNpc* npc = wld::fld::nannpc::g_Work.table;
+    f32 x = mario->m_Position.get_x();
+    npc->pos.set_x(x);
+    npc->prevPos.set_x(x);
+    f32 y = mario->m_Position.get_y();
+    npc->pos.set_y(y);
+    npc->prevPos.set_y(y);
+    npc->pos.set_z(mario->m_Position.get_z());
+    // FAKE: z copied as a lane of the new position (`mov v.s[2], v.s[2]`); prevPos.set_z(pos.get_z())
+    // reuses the loaded scalar for both
+    npc->prevPos._v = vcopyq_laneq_f32(npc->prevPos._v, 2, npc->pos._v, 2);
+    npc->prevPos._v = vsetq_lane_f32(0.0f, npc->prevPos._v, 3);
+    as::Context::running()->wait();
+}
+
+static void nannpc_adjus_elmost_init(f32 adjustRate) {
+    for (s32 i = 0; i < 5; i++) {
+        muj_00::g_AdjustRates[i] = adjustRate;
+    }
+}
+
+static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius) {
+    if (!(eye == at)) {
+        math::Vec3 dir = at - eye;
+        math::Vec3 from = eye;
+        muj_00::g_AvoidEye = from;
+        dir.Normalize();
+        muj_00::g_AvoidDir = dir;
+        muj_00::g_AvoidCamera = true;
+        muj_00::g_AvoidRadius = radius;
+    }
 }
 
 static void tobikakaru_avoid_camera_off() { muj_00::g_AvoidCamera = false; }

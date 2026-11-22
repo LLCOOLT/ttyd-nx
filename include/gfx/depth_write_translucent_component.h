@@ -11,6 +11,8 @@ namespace gfx {
 
 class DepthWriteTranslucentComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x37;
+
     DepthWriteTranslucentComponent();            // 0x710095d430
     ~DepthWriteTranslucentComponent() override;  // 0x710095d64c
     void calc() override;                        // 0x710095d774

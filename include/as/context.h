@@ -95,11 +95,20 @@ public:
     void wait() { m_ScriptContext->SetCustomInt(NATIVE_WAIT); }
 
     enum Flag {
+        // Two bits that hold a running context (they come from createContext's flags; what
+        // sets them is not known yet).
+        FLAG_HOLD = 0x3,
+        FLAG_SUSPENDED = 0x4,  // never runs while set
+        FLAG_STEP = 0x8,       // runs only once FLAG_STEP_ONCE is set, which the run clears
+        FLAG_STEP_ONCE = 0x10,
+        FLAG_EXECUTED = 0x20,  // ran this frame (the manager's update clears it)
+        FLAG_STOP_RESET = 0x80,  // cleared when the context is stopped (what sets it is not known)
         FLAG_EXIT = 0x100,          // the exit function runs when the context is stopped
         FLAG_MULTI_THREAD = 0x200,  // enable_multi_thread
         FLAG_LINE_DEBUG = 0x400,    // enable_line_debug
         FLAG_CHILD = 0x1000,           // started by run() or post_run() from another context
         FLAG_FIXED_RUN_CTRL = 0x2000,  // fixed_run_ctrl: run_ctrl changes nothing
+        FLAG_EXECUTING = 0x800,        // inside asIScriptContext::Execute
         FLAG_INHERITED = 0x4000,       // took over its parent's characters and work
     };
 
@@ -107,6 +116,7 @@ public:
     enum State {
         STATE_NONE = 0,
         STATE_RUNNING = 1,
+        STATE_ENDED = 2,  // the function returned, was aborted or raised an exception
     };
 
     Manager* m_Manager;
@@ -119,7 +129,8 @@ public:
     s32 m_State;
     // The script the context runs: its shared work variables are the script's slw.
     ScriptHandle m_Script;
-    u8 pad_50[0x150 - 0x50];
+    // The name the context was created with (as::Manager::createContext, findContext).
+    char m_Name[0x150 - 0x50];
     // The function exit() set to run when the context is stopped, and its argument.
     char m_ExitFunc[0x1d0 - 0x150];
     Variable m_ExitArg;
@@ -128,18 +139,25 @@ public:
     // The work variable of the native being called: a native that waits keeps its state here
     // between NATIVE_WAIT calls (a frame count, a pointer to what it waits for).
     Variable m_NativeWork;
-    u8 pad_500[0x730 - 0x500];
+    // A second work variable of the native being called (the chr FlyPos natives set it to
+    // whether _FlyPos goes on to the next move at once).
+    Variable m_NativeWork2;
+    u8 pad_528[0x730 - 0x528];
     // The time left of start_timer, in milliseconds.
     Variable m_TimerWork;
     u8 pad_758[0x898 - 0x758];
     // Nested pause requests (the script's pause() and resume()).
     s32 m_PauseCount;
-    u8 pad_89c[0x8a0 - 0x89c];
+    // Run control bits that hold the context while the frame's run control has them too (the
+    // battle code sets and clears them).
+    s32 m_HeldRunCtrl;
     // The run control value of the frame (update_run_ctrl copies as::Manager's) and the one the
     // script set (run_ctrl).
     s32 m_FrameRunCtrl;
     s32 m_RunCtrl;
-    u8 pad_8a8[0x8b8 - 0x8a8];
+    // The tick the last execution started at, and how many ticks it took.
+    s64 m_ExecuteTick;
+    s64 m_ExecuteTicks;
     // set_skip_counter's values.
     u32 m_SkipCounter;
     u32 m_SkipMask;
@@ -161,12 +179,34 @@ public:
     s32 m_BattleUnitId;
     Variable m_InheritWork[2];
     u64 m_InheritData;
-    u8 pad_9f0[0xa08 - 0x9f0];
+    // The context that started this one with run_brother: stopping it stops this one too.
+    ContextHandle m_Brother;
     // The context that started this one (run), cleared by clear_parent().
     ContextHandle m_Parent;
-    u8 pad_a20[0xa30 - 0xa20];
+    // The next context of the manager's list for m_Priority.
+    Context* m_Next;
+    u8 pad_a28[0xa30 - 0xa28];
     std::function<void()> m_AbortHandler;
     u8 pad_a60[0xa70 - 0xa60];
 };
+
+// Defined here: it reads the context's AngelScript context.
+inline void Manager::pushContext(Context* context) {
+    // FAKE: as in getCurrentContext.
+    u32 thread = g_ProxyAS->GetThreadIndex();
+    g_Manager->m_ContextDepths[thread]++;
+    if (context == nullptr) {
+        g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
+        g_Manager->m_CurrentContexts[thread] = nullptr;
+    } else {
+        // FAKE: the slot is named before the value is read, so the context's AngelScript
+        // context is loaded after the slot address, as in main (stopContext).
+        asIScriptContext*& slot =
+            g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+        slot = context->m_ScriptContext;
+        g_Manager->m_CurrentContexts[thread] =
+            g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+    }
+}
 
 }  // namespace as

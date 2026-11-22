@@ -8,8 +8,10 @@
 #include <memory>
 #include <string>
 
+#include "gfx/frame_buffer.h"
 #include "gfx/model_component.h"
 #include "gfx/scene_obj.h"
+#include "gfx/shader.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -65,6 +67,16 @@ public:
     nn::gfx::BlendState m_AlphaMaxBlend;        // 0x790: the alpha is the largest written
     nn::gfx::BlendState m_Blend;                // 0x7b8
     util::Sampler m_Sampler;                    // 0x7e0
+    std::shared_ptr<Shader> m_ClearDepthShader;  // 0x860: "filter", "clear_depth"
+    std::shared_ptr<Shader> m_MipmapShader;      // 0x870: "reflection", "make_mipmap"
+    // The frame buffers the albedo is drawn into, by the texture name they are bound as
+    // ("SlitTex", ...).
+    struct Target {
+        std::string m_Name;
+        std::unique_ptr<FrameBuffer> m_FrameBuffer;
+    };
+    Target m_Targets[4];                         // 0x880
+    s32 m_TargetCount;                           // 0x900
 };
 
 }  // namespace gfx

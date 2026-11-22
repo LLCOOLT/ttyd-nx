@@ -9,6 +9,7 @@
 #include "math/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/chr/handle.h"
 
 using namespace wld::btl;
 using namespace wld::btl::unit;
@@ -68,7 +69,7 @@ static inline const char* FindPose(UNITPARTS* p, s32 type) {
     } else {
         return nullptr;
     }
-    const PoseTableEntry* entry = p->m_PoseTable;
+    const data::BATTLEPOSE* entry = p->m_PoseTable;
     if (entry == nullptr) {
         return nullptr;
     }
@@ -84,7 +85,7 @@ static inline const char* FindPose(UNITPARTS* p, s32 type) {
 // its fallback.
 static inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
     s32 fallback = type <= STATUS_NORMAL ? STATUS_NORMAL : (type <= POSETYPE_DMG_DEFAULT ? POSETYPE_DMG_DEFAULT : POSETYPE_DEFAULT);
-    const PoseTableEntry* entry = p->m_PoseTable;
+    const data::BATTLEPOSE* entry = p->m_PoseTable;
     while (entry->m_Type != type && entry->m_Type != fallback) {
         entry++;
     }
@@ -1221,16 +1222,108 @@ static bool CheckSetupModel(s32 id, s32 parts) {
     return ready;
 }
 
-__attribute__((visibility("hidden"))) void ChangeDefence(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChangeDefenceFromPartsData(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChangeDefenceFromPartsData(s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) void ChangeDefenceAttr(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChangeDefenceAttrFromPartsData(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChangeDefenceAttrFromPartsData(s32, s32, const as::string&, s32);
+// The part `parts` of the unit's fixed data `fix`: its entries are consecutive, and the part is
+// known to be among them.
+static inline const data::UNITPARTSFIXDATA* FindFixParts(const data::UNITPARTSFIXDATA* fix, s32 parts) {
+    while (fix->m_Id != parts) {
+        fix++;
+    }
+    return fix;
+}
+
+static void ChangeDefence(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const s32* defence = data::g_DefenceTable.Find(name.c_str())) {
+            memcpy(p->m_Defence, defence, sizeof(p->m_Defence));
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            if (const s32* defence = data::g_DefenceTable.Find(fix->m_Defence)) {
+                memcpy(p->m_Defence, defence, sizeof(p->m_Defence));
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            fix = FindFixParts(fix, fixParts);
+            if (const s32* defence = data::g_DefenceTable.Find(fix->m_Defence)) {
+                memcpy(p->m_Defence, defence, sizeof(p->m_Defence));
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDefenceAttr(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        // Unlike ChangeDefence, the entry is taken to exist.
+        const char* str = name.c_str();
+        u32 hash = snd::fnd::CalcCrc32(str, 0);
+        snd::fnd::StringFind<s32>& table = data::g_DefenceAttrTable;
+        const s32* attr = (*snd::fnd::StringFind<s32>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
+        memcpy(p->m_DefenceAttr, attr, sizeof(p->m_DefenceAttr));
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            if (const s32* attr = data::g_DefenceAttrTable.Find(fix->m_DefenceAttr)) {
+                memcpy(p->m_DefenceAttr, attr, sizeof(p->m_DefenceAttr));
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            fix = FindFixParts(fix, fixParts);
+            if (const s32* attr = data::g_DefenceAttrTable.Find(fix->m_DefenceAttr)) {
+                memcpy(p->m_DefenceAttr, attr, sizeof(p->m_DefenceAttr));
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) as::Variable GetPartsWork(s32, s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetPartsWorkString(s32, s32, s32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle GetPartsWorkVoiceHandle(s32, s32, s32);
-__attribute__((visibility("hidden"))) void SetPartsWorkVoiceHandle(s32, s32, s32, const snd::VoiceHandle&);
+static snd::VoiceHandle GetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no) {
+    UNITPARTS* p = GetParts(id, parts);
+    snd::VoiceHandle handle;
+    if (p != nullptr) {
+        handle = p->m_PartsWorkVoiceHandle[no];
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+static void SetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no, const snd::VoiceHandle& vh) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->m_PartsWorkVoiceHandle[no] = vh;
+    }
+    as::Context::current()->done();
+}
+
 static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1262,9 +1355,39 @@ static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
 __attribute__((visibility("hidden"))) void AnimeSetTalkPoseType(s32, s32);
 __attribute__((visibility("hidden"))) void AnimeSetStayPoseType(s32, s32);
 __attribute__((visibility("hidden"))) bool AnimeCmpPoseType(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void AnimeSetPoseTable(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void AnimeSetPoseTableFromPartsData(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void AnimeSetPoseTableFromPartsData(s32, s32, const as::string&, s32);
+static void AnimeSetPoseTable(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->m_PoseTable = data::g_PoseTable.Find(name.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            if (const data::BATTLEPOSE* table = data::g_PoseTable.Find(fix->m_PoseTable)) {
+                p->m_PoseTable = table;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (const data::UNITPARTSFIXDATA* fix = data::g_UnitPartsFixDataTable.Find(name.c_str())) {
+            fix = FindFixParts(fix, fixParts);
+            if (const data::BATTLEPOSE* table = data::g_PoseTable.Find(fix->m_PoseTable)) {
+                p->m_PoseTable = table;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void AnimeGetNamePoseType(s32, s32, s32, as::string&);
 __attribute__((visibility("hidden"))) void AnimeGetNameCurrent(s32, s32, as::string&);
 __attribute__((visibility("hidden"))) bool AnimeCmpNameCurrent(s32, s32, as::string);
@@ -1319,7 +1442,18 @@ static void MaskFromGfxFilter(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) chr::Handle GetChrHandle(s32, s32);
+static wld::chr::ChrHandle GetChrHandle(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    wld::chr::ChrHandle handle;
+    if (p != nullptr) {
+        if (Model* model = p->m_Model.get()) {
+            handle.set(model);
+        }
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
 static void SetDepthWriteTranslucentOpacity(s32 id, s32 parts, s32 opacity) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {

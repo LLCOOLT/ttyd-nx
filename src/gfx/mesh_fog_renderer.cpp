@@ -38,10 +38,14 @@ MeshFogRenderer::MeshFogRenderer(Manager& manager) : RenderObj(manager) {
 }
 
 MeshFogRenderer::~MeshFogRenderer() {
-    m_DepthTest.Finalize(&g_Manager->m_Device);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    m_DepthTest.Finalize(device);
     util::FinalizeBlendState(&m_Blend);
     m_Sampler.m_Sampler.Finalize(&g_Manager->m_Device);
+    m_Finalizer.finalize();
 }
+
+void MeshFogRenderer::calc() {}
 
 bool MeshFogRenderer::destroy() {
     return true;

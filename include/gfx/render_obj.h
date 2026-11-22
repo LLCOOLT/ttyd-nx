@@ -70,9 +70,13 @@ public:
     static const u32 HIDE_BY_SCRIPT = 1 << 0;
     // Hide flag 1: the "visible" parameter is off.
     static const u32 HIDE_BY_PARAMS = 1 << 1;
+    // Hide flag 2: the ui::Layer that owns the model hid it (Layer::refresh, hideLocator).
+    static const u32 HIDE_BY_LAYER = 1 << 2;
     void setHiddenByScript(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_SCRIPT) | hidden; }
     bool isHiddenByParams() const { return (m_HideFlags & HIDE_BY_PARAMS) != 0; }
     void setHiddenByParams(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_PARAMS) | (hidden << 1); }
+    // Any of the three hide flags is set.
+    bool isHidden() const { return (m_HideFlags & 7) != 0; }
     // Exchanges the "visible" parameter as hide flag 1; true when the object is visible.
     bool exchangeVisible(ParamArchive& archive);
 

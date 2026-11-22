@@ -14,6 +14,9 @@ class ShadowReceiver : public ScreenSpaceObj, private UtilMixin {
 public:
     // The "receiveShadow" parameters (0x7100963a78). Three of them are the renderer's.
     void exchangeParams(ParamArchive& archive) override;
+    // Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false,
+    // the after-reflection copy -1 and true (0x710096280c; provisional name).
+    void drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
 
     u8 pad_630[0x8a91 - 0x630];
     bool m_UsesDisableSunShadowMask;          // 0x8a91

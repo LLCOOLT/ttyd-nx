@@ -1,0 +1,28 @@
+#pragma once
+
+// wld::base::Srt (RTTI name, derived from gfx::Srt): the transform of a world model. Its
+// constructor (0x71003c9d08) builds the fixed orders, named in Japanese by the game: scale
+// (スケール), the offset before the rotation (回転前のオフセット), two rotations (回転（１）,
+// 回転（２）), the offset undone after them (回転後のオフセット戻す) and the position (座標).
+// Member names are invented after those (NAME_PROVENANCE.md).
+
+#include "gfx/srt.h"
+#include "types.h"
+
+namespace wld {
+namespace base {
+
+class Srt : public gfx::Srt {
+public:
+    ~Srt() override;  // 0x71003ca0b4
+
+    gfx::SrtOrderVec3* m_Pos;               // 0x78: 座標
+    gfx::SrtOrderVec3* m_Scale;             // 0x80: スケール
+    gfx::SrtOrderRotateVec3* m_Rotate1;     // 0x88: 回転（１）
+    gfx::SrtOrderRotateVec3* m_Rotate2;     // 0x90: 回転（２）
+    gfx::SrtOrderVec3* m_RotateOffset;      // 0x98: 回転前のオフセット
+    u8 pad_a0[0xa8 - 0xa0];                 // 0xa0: cleared by the constructor
+};
+
+}  // namespace base
+}  // namespace wld

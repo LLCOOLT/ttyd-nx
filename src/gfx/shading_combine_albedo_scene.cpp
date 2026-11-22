@@ -16,13 +16,19 @@ bool ShadingCombineAlbedoScene::destroy() {
     return false;
 }
 
+void ShadingCombineAlbedoScene::calc() {}
+
 void ShadingCombineAlbedoScene::draw(CommandBuffer& buffer) {
     m_Scene->drawShading(buffer, -1);
 }
+
+void ShadingCombineAlbedoScene::prepareDraw() {}
 
 bool ShadingCombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     m_Scene->drawShading(buffer, taskIndex);
     return true;
 }
+
+void ShadingCombineAlbedoScene::drawPost(CommandBuffer& buffer) {}
 
 }  // namespace gfx

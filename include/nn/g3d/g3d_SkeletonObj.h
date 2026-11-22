@@ -9,6 +9,16 @@
 #include "types.h"
 
 namespace nn {
+namespace util {
+
+// A length-prefixed name in a resource file: the characters follow the 16-bit length.
+struct BinString {
+    u16 length;
+    char chars[1];
+};
+
+}  // namespace util
+
 namespace g3d {
 
 // What a world-matrix callback is told about the bone being computed.
@@ -91,14 +101,10 @@ private:
         return 0;
     }
 
-    struct BinString {
-        u16 length;
-        char chars[1];
-    };
     struct Entry {
         s32 refBit;
         u16 children[2];
-        const BinString* pKey;
+        const nn::util::BinString* pKey;
     };
 
     u32 m_Signature;  // 0x0
@@ -106,26 +112,59 @@ private:
     Entry m_Entries[1];  // 0x8
 };
 
+// A bone resource (0x60 bytes).
+class ResBone {
+public:
+    static const u16 InvalidIndex = 0xffff;
+
+    // The parent bone, or InvalidIndex for the root.
+    int GetParentIndex() const { return m_ParentIndex; }
+
+private:
+    u8 pad_0[0x2a];
+    u16 m_ParentIndex;  // 0x2a
+    u8 pad_2c[0x60 - 0x2c];
+};
+
 // A skeleton resource.
 class ResSkeleton {
 public:
     // The names of the bones, or null.
     const ResDic* GetBoneDic() const { return m_pBoneDic; }
+    // The bones, or null.
+    const ResBone* GetBoneArray() const { return m_pBoneArray; }
+    // The index of the bone called `name`, or -1 (0x7100252280).
+    int FindBoneIndex(const char* name) const;
+    const ResBone* GetBone(int boneIndex) const { return &m_pBoneArray[boneIndex]; }
 
 private:
     u8 pad_0[0x8];
     const ResDic* m_pBoneDic;  // 0x8
+    ResBone* m_pBoneArray;     // 0x10
+};
+
+// The local transform of a bone (0x60 bytes).
+struct LocalMtx {
+    // The flags that say the transform is known to be an identity; editing it clears them.
+    static const u32 FLAG_IDENTITY_MASK = 0x0f000000;
+
+    u32 flag;                             // 0x00
+    u8 pad_4[0x10 - 0x4];
+    nn::util::Vector3fType scale;         // 0x10
+    nn::util::MatrixRowMajor4x3fType mtx;  // 0x20
 };
 
 // A skeleton instance of a model.
 class SkeletonObj {
 public:
     const ResSkeleton* GetResource() const { return m_pRes; }
+    LocalMtx* GetLocalMtxArray() const { return m_pLocalMtxArray; }
     const nn::util::MatrixRowMajor4x3fType* GetWorldMtxArray() const { return m_pWorldMtxArray; }
 
 private:
     const ResSkeleton* m_pRes;  // 0x0
-    u8 pad_8[0x20 - 0x8];
+    u8 pad_8[0x18 - 0x8];
+    LocalMtx* m_pLocalMtxArray;  // 0x18
     nn::util::MatrixRowMajor4x3fType* m_pWorldMtxArray;  // 0x20
 };
 

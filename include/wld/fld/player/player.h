@@ -110,6 +110,9 @@ const u32 STOP_KEEP_HAMMER = 0x400;  // player::HammerKeep
 // Bits of Player::m_PartyAbilityButtons.
 const u8 PARTY_ABILITY_BUTTON_KEEP = 0x2;
 
+// Bits of Flags::event.
+const u32 EVENT_PARTY_CHANGE = 0x8000000;  // set while the party change runs (WaitPartyChange)
+
 // Bits of Flags::action.
 const u32 ACTION_OTOTO = 0x4;  // set while the Ototo state runs
 
@@ -177,6 +180,11 @@ struct Flags {
     u32 outside;  // OUTSIDE_*
 };
 
+// The player's current style (the object at 0x1000; the class is not mapped).
+struct PlayerStyle {
+    const char* m_Name;  // "MarioYoshiRide", "MarioBarrelLift"
+};
+
 // A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
 typedef base::State<Player> State;
 
@@ -190,6 +198,12 @@ public:
     f32 m_RollCharge;  // 0x4c: GetRollModeChargeLevel: 360 per level
     u8 pad_50[0x84 - 0x50];
     bool m_RollDirLeft;  // 0x84: the roll mode faces left (Player::isModeDirLeft)
+};
+
+// The state of the style change (state 0xf), which knows the state it leads to.
+class StyleChangeState : public State {
+public:
+    s32 m_NextId;  // 0x50
 };
 
 class Player : public chr::Chr {
@@ -257,6 +271,10 @@ public:
     bool isDisableMoveStickX() const;
     bool isDisableMoveStickY() const;
     bool isStar() const;
+    // Mario rides Yoshi (style "MarioYoshiRide"; player::IsYoshiRide). src/wld/fld/player/style.cpp.
+    bool isYoshiRide() const;
+    // Mario carries Bobbery's barrel (style "MarioBarrelLift"; player::IsBarrelLift). The same file.
+    bool isBarrelLift() const;
     void setDisableMenu(bool disable, bool withShortcut);
     void setDisableMoveX(bool negative, bool positive);
     void setDisableMoveStickX(bool disable);
@@ -323,7 +341,7 @@ public:
     u32 m_ModeMask;                 // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
     u8 pad_fe4[0xff8 - 0xfe4];
     PlayerStateManager* m_StateManager;  // 0xff8
-    u8 pad_1000[0x1008 - 0x1000];
+    PlayerStyle* m_Style;           // 0x1000
     SystemCtrl* m_SystemCtrl;       // 0x1008
     u8 pad_1010[0x1018 - 0x1010];
     Flags* m_Flags;                 // 0x1018

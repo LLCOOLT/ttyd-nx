@@ -612,12 +612,13 @@ static const math::Vec3& GetOriginalPos(NpcHandle handle) {
 }
 
 static void GetOriginalPos(NpcHandle handle, math::Vec3& pos) {
-    pos = handle->m_FirstPos;
+    math::Vec3 first = handle->m_FirstPos;
+    pos = first;
     as::Context::current()->done();
 }
 
 static void GetOriginalPos(NpcHandle handle, f32& x, f32& y, f32& z) {
-    const math::Vec3& pos = handle->m_FirstPos;
+    math::Vec3 pos = handle->m_FirstPos;
     x = pos.get_x();
     y = pos.get_y();
     z = pos.get_z();
@@ -738,10 +739,10 @@ static void EnableFreeFall(NpcHandle handle) {
 static as::string GetFieldExitItemSet(NpcHandle handle) {
     as::Context::current()->done();
     const char* set = handle->m_Data->fieldExitItemSet;
-    if (set == nullptr) {
-        set = "";
+    if (set != nullptr) {
+        return as::string(set);
     }
-    return as::string(set);
+    return as::string("");
 }
 
 static bool IsAdditionalEntry(NpcHandle handle) {
@@ -942,7 +943,9 @@ static void SetAnimeOnTalk(NpcHandle handle, const as::string& anime) {
 static as::string GetDamageAnim(NpcHandle handle) {
     as::Context::current()->done();
     const std::string& anim = handle->m_DamageAnim;
-    return as::string(anim.empty() ? "\u30c0\u30e1\u30fc\u30b8" : anim.c_str());
+    bool empty = anim.empty();
+    const char* name = anim.c_str();
+    return as::string(empty ? "\u30c0\u30e1\u30fc\u30b8" : name);
 }
 
 static void SetDamageAnim(NpcHandle handle, as::string damage_anim) {
@@ -971,18 +974,22 @@ static void SetBattleSetID_Direct(NpcHandle handle, const as::string& battle_set
 
 static as::string GetEncountPattern(NpcHandle handle) {
     as::Context::current()->done();
-    Npc* npc = handle.get();
-    if (npc->m_Data != nullptr && npc->m_Data->encountPattern != nullptr) {
-        return as::string(npc->m_Data->encountPattern);
+    if (handle.m_Index != util::HANDLE_INDEX_NONE) {
+        const auto* data = handle->m_Data;
+        if (data != nullptr && data->encountPattern != nullptr) {
+            return as::string(data->encountPattern);
+        }
     }
     return as::string();
 }
 
 static as::string GetStampSE(NpcHandle handle) {
     as::string se("");
-    Npc* npc = handle.get();
-    if (npc != nullptr && npc->m_Data != nullptr && npc->m_Data->stampSE != nullptr) {
-        se = npc->m_Data->stampSE;
+    if (handle.m_Index != util::HANDLE_INDEX_NONE) {
+        const auto* data = handle->m_Data;
+        if (data != nullptr && data->stampSE != nullptr) {
+            se = data->stampSE;
+        }
     }
     as::Context::current()->done();
     return se;
@@ -990,9 +997,11 @@ static as::string GetStampSE(NpcHandle handle) {
 
 static as::string GetHammerSE(NpcHandle handle) {
     as::string se("");
-    Npc* npc = handle.get();
-    if (npc != nullptr && npc->m_Data != nullptr && npc->m_Data->hammerSE != nullptr) {
-        se = npc->m_Data->hammerSE;
+    if (handle.m_Index != util::HANDLE_INDEX_NONE) {
+        const auto* data = handle->m_Data;
+        if (data != nullptr && data->hammerSE != nullptr) {
+            se = data->hammerSE;
+        }
     }
     as::Context::current()->done();
     return se;
@@ -1000,9 +1009,11 @@ static as::string GetHammerSE(NpcHandle handle) {
 
 static as::string GetDeadSE(NpcHandle handle) {
     as::string se("");
-    Npc* npc = handle.get();
-    if (npc != nullptr && npc->m_Data != nullptr && npc->m_Data->deadSE != nullptr) {
-        se = npc->m_Data->deadSE;
+    if (handle.m_Index != util::HANDLE_INDEX_NONE) {
+        const auto* data = handle->m_Data;
+        if (data != nullptr && data->deadSE != nullptr) {
+            se = data->deadSE;
+        }
     }
     as::Context::current()->done();
     return se;
@@ -1010,9 +1021,11 @@ static as::string GetDeadSE(NpcHandle handle) {
 
 static as::string GetTogeSE(NpcHandle handle) {
     as::string se("");
-    Npc* npc = handle.get();
-    if (npc != nullptr && npc->m_Data != nullptr && npc->m_Data->togeSE != nullptr) {
-        se = npc->m_Data->togeSE;
+    if (handle.m_Index != util::HANDLE_INDEX_NONE) {
+        const auto* data = handle->m_Data;
+        if (data != nullptr && data->togeSE != nullptr) {
+            se = data->togeSE;
+        }
     }
     as::Context::current()->done();
     return se;

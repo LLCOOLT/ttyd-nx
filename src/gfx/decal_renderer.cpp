@@ -9,6 +9,7 @@
 #include "gfx/make_function.h"
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
+#include "gfx/shader.h"
 #include "gfx/util/state.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -21,6 +22,8 @@ static_assert(offsetof(DecalRenderer, m_OnForwardShadowOpacity) == 0xd610, "");
 static_assert(offsetof(DecalRenderer, m_KururinDraw) == 0xd700, "");
 static_assert(offsetof(DecalRenderer, m_KururinEdgeColor) == 0xd730, "");
 static_assert(offsetof(DecalRendererOnOcclusion, m_Pass) == 0x650, "");
+static_assert(offsetof(DecalRendererOnShadow, m_Renderer) == 0x5b0, "");
+static_assert(offsetof(DecalRendererOnShadow, m_ShadowSampler) == 0x648, "");
 static_assert(offsetof(DecalRendererOnOcclusion, m_Opacity) == 0x828, "");
 
 namespace {
@@ -28,7 +31,7 @@ namespace {
 // The decal shader's constant buffer (its fill function's signature names it; the fields are
 // named after the values the constructor writes).
 struct UniformBlock {
-    f32 m_Matrices[2][3][4];      // 0x000: two identity matrices, column-major
+    nn::util::FloatColumnMajor4x3 m_Matrices[2];  // 0x000: two identity matrices
     u8 pad_060[0x360 - 0x060];
     nn::util::Float4 m_Params[6];  // 0x360
     f32 m_Extra[8];               // 0x3c0: cleared
@@ -341,19 +344,20 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager) {
         &m_Finalizer);
 
     m_Uniform.fill<UniformBlock>(MakeFunction<void(UniformBlock*)>([](UniformBlock* block) {
-        for (s32 i = 0; i < 2; i++) {
-            for (s32 row = 0; row < 3; row++) {
-                for (s32 column = 0; column < 4; column++) {
-                    block->m_Matrices[i][row][column] = row == column ? 1.0f : 0.0f;
-                }
-            }
-        }
-        block->m_Params[0] = {0.0f, 1.0f, 0.0f, 0.0f};
-        block->m_Params[1] = {1.0f, 1.0f, 0.0f, 0.0f};
-        block->m_Params[2] = {0.0f, 0.0f, 0.0f, 0.0f};
-        block->m_Params[3] = {0.0f, 1.0f, 0.0f, 1.0f};
-        block->m_Params[4] = {1.0f, 0.0f, 0.0f, 1.0f};
-        block->m_Params[5] = {1.0f, 0.0f, 0.0f, 1.0f};
+        nn::util::MatrixStore(&block->m_Matrices[0], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        nn::util::Vector4fType params0 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f)};
+        nn::util::VectorStore(&block->m_Params[0], params0);
+        nn::util::Vector4fType params1 = {nn::util::neon::VectorSet(1.0f, 1.0f, 0.0f, 0.0f)};
+        nn::util::VectorStore(&block->m_Params[1], params1);
+        nn::util::Vector4fType params2 = {nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f, 0.0f)};
+        nn::util::VectorStore(&block->m_Params[2], params2);
+        nn::util::Vector4fType params3 = {nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 1.0f)};
+        nn::util::VectorStore(&block->m_Params[3], params3);
+        nn::util::Vector4fType params4 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
+        nn::util::VectorStore(&block->m_Params[4], params4);
+        nn::util::Vector4fType params5 = {nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 1.0f)};
+        nn::util::VectorStore(&block->m_Params[5], params5);
+        nn::util::MatrixStore(&block->m_Matrices[1], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         for (f32& value : block->m_Extra) {
             value = 0.0f;
         }
@@ -475,6 +479,24 @@ void DecalRendererOnShadow::draw(CommandBuffer& buffer) {
     drawShadow(buffer, false);
 }
 
+DecalRendererOnShadow::~DecalRendererOnShadow() {
+    m_Finalizer.finalize();
+}
+
+void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsSecond) {
+    if ((m_Renderer->m_HideFlags & 7) != 0) {
+        return;
+    }
+    m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, false, skipsSecond, nullptr);
+    if (!skipsSecond) {
+        m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, true, false, nullptr);
+    }
+    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
+                                          m_ShadowSampler.m_Slot);
+    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Compute, m_ShadowTexture->getSlot(),
+                                          m_ShadowSampler.m_Slot);
+}
+
 // Incomplete: only the states and the constant buffer's fill are written; the samplers and the
 // shader are not decompiled yet (the function stays U).
 DecalRendererOnOcclusion::DecalRendererOnOcclusion(Manager& manager, ::util::PtrHolder<DecalRenderer> renderer,
@@ -496,6 +518,27 @@ DecalRendererOnOcclusion::DecalRendererOnOcclusion(Manager& manager, ::util::Ptr
     m_Uniform.fill<OcclusionBlock>(MakeFunction<void(OcclusionBlock*)>([](OcclusionBlock* block) {
         block->m_Color = {1.0f, 0.0f, 0.0f, 0.0f};
     }));
+}
+
+DecalRendererOnOcclusion::~DecalRendererOnOcclusion() {
+    util::FinalizeBlendState(&m_Blend);
+    m_Rasterizer.Finalize(&g_Manager->m_Device);
+    m_DepthTest.Finalize(&g_Manager->m_Device);
+    m_DepthTestOff.Finalize(&g_Manager->m_Device);
+    m_Samplers[0].finalize();
+    m_Samplers[1].finalize();
+    m_Uniform.finalize();
+}
+
+void DecalRendererOnOcclusion::calc() {
+    OcclusionBlock* block = m_Uniform.map<OcclusionBlock>();
+    if (block == nullptr) {
+        return;
+    }
+    const DecalRendererOnOcclusion* source = m_OpacitySource != nullptr ? m_OpacitySource : this;
+    vst1q_f32(&block->m_Color.x, vld1q_lane_f32(&source->m_Opacity, vdupq_n_f32(0.0f), 0));
+    // Stays U: main keeps the mapped buffer in x19 (this) rather than x20 for the unmap.
+    m_Uniform.unmap();
 }
 
 bool DecalRendererOnOcclusion::destroy() {

@@ -28,6 +28,7 @@ void SetThreadName(ThreadType* thread, const char* name);
 void SetThreadCoreMask(ThreadType* thread, int idealCore, uint64_t affinityMask);
 uint64_t GetThreadAvailableCoreMask();
 ThreadType* GetCurrentThread();
+int GetThreadCurrentPriority(const ThreadType* thread);
 void YieldThread();
 void SleepThread(TimeSpan time);
 

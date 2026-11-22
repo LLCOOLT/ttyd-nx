@@ -6,7 +6,9 @@
 #include <functional>
 
 #include "gfx/render_obj.h"
+#include "gfx/texture.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
@@ -23,8 +25,13 @@ public:
     explicit DecalRenderer(Manager& manager);  // 0x710039ae04
     // Which decals drawEx draws (RTTI names the type; the values are invented after their callers).
     enum DrawPass : s32 {
-        DRAW_PASS_DEFAULT = 0,  // draw's
-        DRAW_PASS_SHADOW = 3,   // DecalRendererOnShadow's
+        DRAW_PASS_DEFAULT = 0,          // draw's
+        DRAW_PASS_KURURIN = 1,          // "KururinDecal"
+        DRAW_PASS_AFTER_GRASS = 2,      // "DeferredDecalAfterGrass"
+        DRAW_PASS_SHADOW = 3,           // DecalRendererOnShadow's
+        DRAW_PASS_POST_LIGHTING = 4,    // "PostLightingDecal", "AR_PostLightingDecal"
+        DRAW_PASS_POST_REFLECTION = 5,  // "PostReflectionDecal"
+        DRAW_PASS_FORWARD = 6,          // "ForwardDecal"
     };
     // What drawEx passes its filter for each decal (not mapped).
     struct LocalData;
@@ -75,6 +82,7 @@ public:
 
 class DecalRendererOnShadow : public RenderObj, private UtilMixin {
 public:
+    ~DecalRendererOnShadow() override;  // 0x71003a422c
     // Nothing to wait for: the caller may delete the object at once (0x71003a57d4).
     bool destroy() override;
     // Nothing to update (0x71003a444c).
@@ -85,6 +93,14 @@ public:
     // Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the
     // second drawEx (0x71003a4458; provisional name).
     void drawShadow(CommandBuffer& buffer, bool skipsSecond);
+
+    DecalRenderer* m_Renderer;  // 0x5b0: the decal renderer it belongs to
+    u8 pad_5b8[0x5c0 - 0x5b8];
+    // The shadow texture bound to texture slot 11 after the decals, with m_ShadowSampler
+    // (provisional names; the use of m_Sampler is not traced).
+    Texture* m_ShadowTexture;       // 0x5c0
+    util::Sampler m_Sampler;        // 0x5c8
+    util::Sampler m_ShadowSampler;  // 0x648
 };
 
 }  // namespace gfx

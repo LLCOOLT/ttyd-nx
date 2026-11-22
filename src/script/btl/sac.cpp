@@ -6,6 +6,7 @@
 #include "as/string.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/sac/constants.h"
+#include "wld/btl/sac/sac.h"
 
 using namespace wld::btl;
 
@@ -46,77 +47,308 @@ __attribute__((visibility("hidden"))) void sac_enemy_slide_go();
 __attribute__((visibility("hidden"))) void sac_enemy_slide_return();
 __attribute__((visibility("hidden"))) void sac_koura_hide();
 __attribute__((visibility("hidden"))) void sac_koura_show();
-__attribute__((visibility("hidden"))) void sac_bomzou_hide();
-__attribute__((visibility("hidden"))) void sac_bomzou_show();
-__attribute__((visibility("hidden"))) void sac_tankobu_hide();
-__attribute__((visibility("hidden"))) void sac_tankobu_show();
+static void sac_bomzou_hide() {
+    sac::BomzouHide();
+    as::Context::current()->done();
+}
+static void sac_bomzou_show() {
+    sac::BomzouShow();
+    as::Context::current()->done();
+}
+static void sac_tankobu_hide() {
+    sac::TankobuHide();
+    as::Context::current()->done();
+}
+static void sac_tankobu_show() {
+    sac::TankobuShow();
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void sac_cheer(s32);
 __attribute__((visibility("hidden"))) void sac_cheer_end();
 __attribute__((visibility("hidden"))) void sac_handbeat();
 __attribute__((visibility("hidden"))) void sac_handbeat_end();
 __attribute__((visibility("hidden"))) void main_genki(s32, s32);
 __attribute__((visibility("hidden"))) void end_genki();
-__attribute__((visibility("hidden"))) void start_game_genki();
-__attribute__((visibility("hidden"))) void wait_game_end_genki();
-__attribute__((visibility("hidden"))) void get_score_genki(s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) void star_appear_genki();
-__attribute__((visibility("hidden"))) void star_stone_appear_genki();
+static void start_game_genki() {
+    g_BattleWork->m_AC->m_GenkiStep = 1;
+    as::Context::current()->done();
+}
+static void wait_game_end_genki() {
+    s32 step = g_BattleWork->m_AC->m_GenkiStep;
+    as::Context* context = as::Context::current();
+    if (step != 3) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void get_score_genki(s32& hp, s32& fp, s32& php) {
+    ACWork* ac = g_BattleWork->m_AC;
+    hp = ac->m_GenkiHp;
+    php = ac->m_GenkiPhp;
+    fp = ac->m_GenkiFp;
+    as::Context::current()->done();
+}
+static void star_appear_genki() {
+    ACWork* ac = g_BattleWork->m_AC;
+    for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
+        ac->m_GenkiStars[i].m_Active = 1;
+        ac->m_GenkiStars[i].m_IsStarStone = 0;
+    }
+    as::Context::current()->done();
+}
+static void star_stone_appear_genki() {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_GenkiStars[0].m_Active = 1;
+    ac->m_GenkiStars[0].m_IsStarStone = 1;
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void recover_cmd_disable_genki();
-__attribute__((visibility("hidden"))) void init_bakugame();
-__attribute__((visibility("hidden"))) void main_star();
-__attribute__((visibility("hidden"))) void star_stone_appear();
+static void init_bakugame() {
+    sac::BakuGameInit();
+    as::Context::current()->done();
+}
+static void main_star() {
+    s32 finished = sac::MainStar();
+    as::Context* context = as::Context::current();
+    if (finished == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void star_stone_appear() {
+    g_BattleWork->m_AC->m_BakuStarStoneStep = 1;
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void bakuGameMain(s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) void end_bakugame();
+static void end_bakugame() {
+    sac::BakuGameEnd();
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void bakuGameHeihoReturn();
 __attribute__((visibility("hidden"))) as::string bakuGameDecideWeapon(s32, s32);
-__attribute__((visibility("hidden"))) s32 get_result();
-__attribute__((visibility("hidden"))) void wait_star_stone_take_on();
-__attribute__((visibility("hidden"))) void start_game_deka();
-__attribute__((visibility("hidden"))) void wait_game_end();
+static s32 get_result() {
+    s32 value = g_BattleWork->m_AC->m_DekaResult;
+    as::Context::current()->done();
+    return value;
+}
+static void wait_star_stone_take_on() {
+    s32 step = g_BattleWork->m_AC->m_DekaStarStoneStep;
+    as::Context* context = as::Context::current();
+    if (step != 4) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void start_game_deka() {
+    g_BattleWork->m_AC->m_DekaStep = 1;
+    as::Context::current()->done();
+}
+static void wait_game_end() {
+    s32 step = g_BattleWork->m_AC->m_DekaStep;
+    as::Context* context = as::Context::current();
+    if (step != 6) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void star_stone_attack_deka();
 __attribute__((visibility("hidden"))) void yuka_end();
 __attribute__((visibility("hidden"))) void main_deka(s32);
 __attribute__((visibility("hidden"))) void end_deka();
 __attribute__((visibility("hidden"))) void get_ride_pos(s32, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void star_stone_appear_deka();
-__attribute__((visibility("hidden"))) void star_stone_appear_muki();
-__attribute__((visibility("hidden"))) void start_game_muki();
-__attribute__((visibility("hidden"))) void wait_game_end_muki(s32&, s32&);
+static void star_stone_appear_deka() {
+    g_BattleWork->m_AC->m_DekaStarStoneStep = 1;
+    as::Context::current()->done();
+}
+static void star_stone_appear_muki() {
+    g_BattleWork->m_AC->m_MukiStarStoneStep = 1;
+    as::Context::current()->done();
+}
+static void start_game_muki() {
+    g_BattleWork->m_AC->m_MukiStep = 1;
+    as::Context::current()->done();
+}
+static void wait_game_end_muki(s32& pow, s32& def) {
+    ACWork* ac = g_BattleWork->m_AC;
+    s32 step = ac->m_MukiStep;
+    if (step == 7) {
+        pow = ac->m_MukiPow;
+        def = ac->m_MukiDef;
+    }
+    as::Context* context = as::Context::current();
+    if (step != 7) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) as::string set_weapon(s32, s32);
 __attribute__((visibility("hidden"))) void end_muki();
 __attribute__((visibility("hidden"))) void main_muki(s32);
-__attribute__((visibility("hidden"))) void zubastar_init();
-__attribute__((visibility("hidden"))) void main_star_zubastar();
-__attribute__((visibility("hidden"))) void star_stone_appear_zubastar();
-__attribute__((visibility("hidden"))) void wait_star_stone_up();
+static void zubastar_init() {
+    sac::ZubaStarInit();
+    as::Context::current()->done();
+}
+static void main_star_zubastar() {
+    s32 finished = sac::MainStarZubaStar();
+    as::Context* context = as::Context::current();
+    if (finished == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void star_stone_appear_zubastar() {
+    g_BattleWork->m_AC->m_ZubaStarStarStoneStep = 1;
+    as::Context::current()->done();
+}
+static void wait_star_stone_up() {
+    s32 step = g_BattleWork->m_AC->m_ZubaStarStarStoneStep;
+    as::Context* context = as::Context::current();
+    if (step != 4) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void zubastar_main();
-__attribute__((visibility("hidden"))) s32 zubastar_ac_count();
+static s32 zubastar_ac_count() {
+    s32 value = g_BattleWork->m_AC->m_ZubaStarACCount;
+    as::Context::current()->done();
+    return value;
+}
 __attribute__((visibility("hidden"))) void zubastar_bomb();
-__attribute__((visibility("hidden"))) void zubastar_end();
-__attribute__((visibility("hidden"))) void scissor_init();
-__attribute__((visibility("hidden"))) void star_control_scissor();
-__attribute__((visibility("hidden"))) void star_stone_appear_scissor();
-__attribute__((visibility("hidden"))) void wait_star_standby_scissor();
-__attribute__((visibility("hidden"))) s32 scissor_timer_get();
-__attribute__((visibility("hidden"))) void scissor_timer_main();
+static void zubastar_end() {
+    sac::ZubaStarEnd();
+    as::Context::current()->done();
+}
+static void scissor_init() {
+    sac::ScissorInit();
+    as::Context::current()->done();
+}
+static void star_control_scissor() {
+    s32 finished = sac::StarControlScissor();
+    as::Context* context = as::Context::current();
+    if (finished == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void star_stone_appear_scissor() {
+    g_BattleWork->m_AC->m_ScissorStep = 1;
+    as::Context::current()->done();
+}
+static void wait_star_standby_scissor() {
+    s32 step = g_BattleWork->m_AC->m_ScissorStep;
+    as::Context* context = as::Context::current();
+    if (step != 5) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static s32 scissor_timer_get() {
+    ACWork* ac = g_BattleWork->m_AC;
+    s32 time = ac->m_ScissorTimer;
+    if (time < 60) {
+        ac->m_ScissorStep = 6;
+    }
+    as::Context::current()->done();
+    return time;
+}
+static void scissor_timer_main() {
+    s32 finished = sac::ScissorTimerMain();
+    as::Context* context = as::Context::current();
+    if (finished == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void scissor_control();
 __attribute__((visibility("hidden"))) void scissor_tess();
-__attribute__((visibility("hidden"))) void scissor_offscreen(math::Vec3&, math::Vec3&);
+static void scissor_offscreen(math::Vec3& min, math::Vec3& max) {
+    sac::ScissorOffscreen(min, max);
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) s32 scissor_ofscreen_ok();
-__attribute__((visibility("hidden"))) s32 scissor_pre_damage();
-__attribute__((visibility("hidden"))) s32 scissor_damage();
-__attribute__((visibility("hidden"))) void scissor_end();
-__attribute__((visibility("hidden"))) void aud_set_draw(s32);
+static s32 scissor_pre_damage() {
+    s32 damage = sac::ScissorDamage(true);
+    as::Context::current()->done();
+    return damage;
+}
+static s32 scissor_damage() {
+    s32 damage = sac::ScissorDamage(false);
+    as::Context::current()->done();
+    return damage;
+}
+static void scissor_end() {
+    sac::ScissorEnd();
+    as::Context::current()->done();
+}
+static void aud_set_draw(s32 onoff) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->m_BaseFlags = (audience->m_BaseFlags & ~AUDIENCE_BASE_FLAG_NO_DRAW) |
+                            (onoff == 0 ? AUDIENCE_BASE_FLAG_NO_DRAW : 0);
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) void main_suki(s32);
-__attribute__((visibility("hidden"))) void star_stone_appear_suki();
-__attribute__((visibility("hidden"))) void wait_star_stone_up_end();
-__attribute__((visibility("hidden"))) void start_game_suki();
-__attribute__((visibility("hidden"))) s32 wait_game_end_suki();
+static void star_stone_appear_suki() {
+    g_BattleWork->m_AC->m_SukiStarStoneStep = 1;
+    as::Context::current()->done();
+}
+static void wait_star_stone_up_end() {
+    s32 step = g_BattleWork->m_AC->m_SukiStarStoneStep;
+    as::Context* context = as::Context::current();
+    if (step != 4) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+static void start_game_suki() {
+    g_BattleWork->m_AC->m_SukiStep = 1;
+    as::Context::current()->done();
+}
+static s32 wait_game_end_suki() {
+    ACWork* ac = g_BattleWork->m_AC;
+    s32 step = ac->m_SukiStep;
+    s32 rank;
+    if (step == 7) {
+        rank = ac->m_SukiResult + 1;
+    }
+    as::Context* context = as::Context::current();
+    if (step != 7) {
+        context->wait();
+        return rank;
+    }
+    context->done();
+    return rank;
+}
 __attribute__((visibility("hidden"))) as::string set_weapon_suki(s32, const as::string&);
-__attribute__((visibility("hidden"))) void star_stone_get_attack_point(s32, f32&, f32&, f32&);
+static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
+    math::Vec3& point = g_BattleWork->m_AC->m_SukiAttackPoints[count];
+    x = point.get_x();
+    y = point.get_y();
+    z = point.get_z();
+    as::Context::current()->done();
+}
 __attribute__((visibility("hidden"))) as::string get_img_name(s32);
 __attribute__((visibility("hidden"))) void star_stone_attack_suki(s32);
-__attribute__((visibility("hidden"))) void wait_star_stone_attack_end();
+static void wait_star_stone_attack_end() {
+    s32 step = g_BattleWork->m_AC->m_SukiStarStoneStep;
+    as::Context* context = as::Context::current();
+    if (step != 8) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 __attribute__((visibility("hidden"))) void end_suki();
 
 static as::RegisterNamespace s_Namespace("btl::sac");

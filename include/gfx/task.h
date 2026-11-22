@@ -112,23 +112,29 @@ public:
 // The threads that run the scenes' parallel updates (SceneObj::_update).
 class WorkerPool {
 public:
-    // Runs `function` on every worker and on the calling thread, and waits for the workers.
-    // Only inlined copies exist.
-    void run(const WorkerFunction& function) {
-        std::atomic<int> counter(0);
-        for (size_t i = 0; i < m_Workers.size(); i++) {
+    // Hands `function` and `counter` to every worker and wakes it. Only inlined copies exist.
+    void start(const WorkerFunction* function, std::atomic<int>* counter) {
+        size_t count = m_Workers.size();
+        for (size_t i = 0; i < count; i++) {
             Worker* worker = m_Workers[i];
             worker->m_Idle.wait();
-            worker->m_Function = &function;
-            worker->m_Counter = &counter;
+            worker->m_Function = function;
+            worker->m_Counter = counter;
             worker->m_Idle.clear();
             worker->m_Start.signal();
         }
-        function(&counter);
-        for (size_t i = 0; i < m_Workers.size(); i++) {
+    }
+    // Waits until every worker is idle again. Only inlined copies exist.
+    void waitIdle() {
+        size_t count = m_Workers.size();
+        for (size_t i = 0; i < count; i++) {
             m_Workers[i]->m_Idle.wait();
         }
     }
+
+    // Runs `function` on every worker of the pool in use and on the calling thread, and waits
+    // for the workers (defined after g_WorkerPool). Only inlined copies exist.
+    static void run(const WorkerFunction& function);
 
     u8 pad_00[0x10];
     std::vector<Worker*> m_Workers;  // 0x10
@@ -136,5 +142,14 @@ public:
 
 // The pool in use (0x710251c818). Defined in a unit not decompiled yet.
 extern WorkerPool* g_WorkerPool;
+
+// FAKE: always_inline; main inlines all three calls in SceneObj::_update, which clang keeps out of
+// line as too costly (FAKES.md).
+__attribute__((always_inline)) inline void WorkerPool::run(const WorkerFunction& function) {
+    std::atomic<int> counter(0);
+    g_WorkerPool->start(&function, &counter);
+    function(&counter);
+    g_WorkerPool->waitIdle();
+}
 
 }  // namespace gfx

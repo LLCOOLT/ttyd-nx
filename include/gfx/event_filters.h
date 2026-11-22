@@ -30,12 +30,21 @@ class SceneObj;
 // A radial blur around a point of the screen.
 class EventRadialBlurFilter : public ScreenSpaceObj {
 public:
+    ~EventRadialBlurFilter() override;  // 0x710094974c
+
     void setCenter(f32 x, f32 y) {
         m_CenterX = x;
         m_CenterY = y;
     }
 
-    u8 pad_614[0x790 - 0x614];
+    u8 pad_614[0x620 - 0x614];
+    std::shared_ptr<Shader> m_Shader;       // 0x620: "filter"/"event_radialblur"
+    std::shared_ptr<Shader> m_CopyShader;   // 0x630: "filter"/"copy"
+    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x640
+    nn::gfx::Sampler m_Sampler;             // 0x648
+    nn::gfx::BlendState m_Blend;            // 0x6c0
+    ColorBuffer* m_Target;                  // 0x6e8: the manager's "full_r11g11b10"
+    UniformBuffer m_UniformBuffer;          // 0x6f0
     f32 m_CenterX;   // 0x790: in screen coordinates, 0 to 1
     f32 m_CenterY;   // 0x794
     f32 m_Alpha;     // 0x798

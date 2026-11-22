@@ -29,6 +29,11 @@ public:
     void Stop();
     // Stops the signal and gives it back to the manager (0x7100052e64).
     static void Destroy(SoundSignal* signal);
+    // Plays the sounds of animation `name` of `target` on channel `index` (0x71000530e0), and
+    // stops those of channel `index`, killing them at once if `kill`, else over `fade` frames
+    // (0x71000533f4).
+    static void StartAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
+    static void StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade);
 
     u8 pad_8a0[0x8b0 - 0x8a0];
     SoundSignalTarget* m_Target;

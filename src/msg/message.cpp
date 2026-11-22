@@ -1,10 +1,28 @@
 // msg::Message: the states of a message window and the queries on them.
 
 #include "msg/message.h"
+#include "msg/manager.h"
 
 #include <string.h>
 
+#include <algorithm>
+#include <wctype.h>
+
+#include "font/manager.h"
+#include "fs/crc32.h"
+#include "nn/util/util_CharacterEncoding.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "util/split.h"
+
 namespace msg {
+
+// The tag of a page break: group 0 (the system tags), type 4.
+static const u16 TAG_GROUP_SYSTEM = 0;
+static const u16 TAG_PAGE_BREAK = 4;
+
+// The timer the page timer reads.
+static const s32 MESSAGE_TIMER = 1;
 
 static IconData s_IconData[] = {
     {"black_key", "ICON_ID_EVENT_BLACK_KEY", 10.0f, 40.0f, {}, nullptr, {}},
@@ -36,6 +54,33 @@ void Message::stateReady() {
     }
 }
 
+void Message::stateOpenWait() {
+    gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
+    gfx::ModelAnim* anim = animSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd()) {
+        return;
+    }
+    if (m_Style->waitAnime != nullptr) {
+        animSet->play(m_Style->waitAnime, 0, 0);
+    }
+    m_State = STATE_PRINT;
+}
+
+void Message::statePageKey() {
+    if (m_KeyLock > 0) {
+        return;
+    }
+    if (!isNextKey() && !m_HintMode) {
+        return;
+    }
+    playSE(m_PageLastSE);
+    if (!m_KeyWaitDisabled) {
+        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+    }
+    m_WaitFrame = g_Manager->m_KeyDelayFrame;
+    m_State = STATE_PAGE_DELAY;
+}
+
 void Message::statePageDelay() {
     if (m_WaitFrame != 0) {
         m_WaitFrame--;
@@ -49,13 +94,79 @@ void Message::statePageDelay() {
     m_State = STATE_TEXT_END;
 }
 
+void Message::stateKey() {
+    if (m_KeyLock > 0) {
+        return;
+    }
+    if (!isNextKey() && !m_HintMode) {
+        return;
+    }
+    if (m_Text[m_TextPos] == 0) {
+        playSE(m_PageLastSE);
+    } else {
+        playSE(m_PageSE);
+    }
+    if (!m_KeyWaitDisabled) {
+        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+    }
+    m_State = STATE_PRINT;
+}
+
+void Message::statePageTimer() {
+    if (m_PageTimerMsec != 0) {
+        nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_TotalTicks - m_PageTimerStart.m_Value};
+        s64 msec = nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
+        if (msec < m_PageTimerExtraMsec + m_PageTimerMsec) {
+            return;
+        }
+    }
+    m_PageTimerMsec = 0;
+    m_State = STATE_TEXT_END;
+}
+
 void Message::stateTextEnd() {}
+
+void Message::stateClose() {
+    clearIcons();
+    if (m_Style->outAnime != nullptr) {
+        m_Model->m_AnimSet->play(m_Style->outAnime, 0, 0);
+    }
+    m_State = STATE_CLOSE_WAIT;
+}
+
+void Message::stateCloseWait() {
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd()) {
+        return;
+    }
+    m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    m_State = STATE_FINISH;
+}
 
 void Message::stateFinish() {
     if (m_StopOnFinish) {
         m_StopOnFinish = false;
         m_Stopped = true;
     }
+}
+
+void Message::stateNextKey() {
+    if (m_NextKeyWait && m_Style->nextKeyWait && !m_KeyWaitDisabled) {
+        if (m_KeyLock > 0) {
+            return;
+        }
+        if (!isNextKey() && !m_HintMode) {
+            return;
+        }
+        playSE(m_PageSE);
+        if (!m_KeyWaitDisabled) {
+            m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+        }
+        m_WaitFrame = g_Manager->m_KeyDelayFrame;
+    } else {
+        m_WaitFrame = 0;
+    }
+    m_State = STATE_NEXT_DELAY;
 }
 
 void Message::stateNextDelay() {
@@ -69,12 +180,194 @@ void Message::stateNextDelay() {
 
 void Message::stateIdle() {}
 
+void Message::stateScrollKey() {
+    if (m_KeyLock > 0) {
+        return;
+    }
+    if (!isNextKey() && !m_HintMode) {
+        return;
+    }
+    if (!m_KeyWaitDisabled) {
+        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+    }
+    m_WaitFrame = g_Manager->m_KeyDelayFrame;
+    m_State = STATE_SCROLL_DELAY;
+}
+
 void Message::stateScrollDelay() {
     if (m_WaitFrame != 0) {
         m_WaitFrame--;
         return;
     }
     m_State = STATE_SCROLL_OUT;
+}
+
+void Message::stateScrollOut() {
+    const MessageStyle* style = m_Style;
+    const char* name = style->name;
+    if (strcmp(name, "Echo") == 0 || strcmp(name, "Ending") == 0) {
+        m_Model->m_AnimSet->play("Txt_Out", 0, 0);
+    } else if (style->outAnime != nullptr) {
+        m_Model->m_AnimSet->play(style->outAnime, 0, 0);
+    }
+    m_State = STATE_SCROLL_OUT_WAIT;
+}
+
+void Message::stateScroll() {
+    if (m_AnimeLines.count == 0) {
+        m_State = STATE_SCROLL_IN;
+        return;
+    }
+    if (m_AnimeLines.count > 0) {
+        setMotion(m_AnimeLines.lines[0]);
+        if (m_AnimeLines.count == Lines::MAX) {
+            setChrAnime(m_AnimeLines.lines[1].c_str(), m_AnimeLines.lines[2].c_str());
+        }
+    }
+    m_AnimeLines.count = 0;
+    m_StateDelay = 8;
+    m_State = STATE_SCROLL_IN;
+}
+
+void Message::stateScrollIn() {
+    const MessageStyle* style = m_Style;
+    const char* name = style->name;
+    if (strcmp(name, "Echo") == 0 || strcmp(name, "Ending") == 0) {
+        m_Model->m_AnimSet->play("Txt_In", 0, 0);
+    } else {
+        if (style->inAnime != nullptr) {
+            m_Model->m_AnimSet->play(style->inAnime, 0, 0);
+        }
+        m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
+    m_State = STATE_SCROLL_IN_WAIT;
+}
+
+void Message::stateScrollInWait() {
+    gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
+    gfx::ModelAnim* anim = animSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd()) {
+        return;
+    }
+    if (m_Style->waitAnime != nullptr) {
+        animSet->play(m_Style->waitAnime, 0, 0);
+    }
+    m_State = STATE_PRINT;
+}
+
+s32 GetPageNum(const char* label) {
+    nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    reader.Set(g_Manager->getText(BaseLabel(label).c_str()));
+    s32 pages = 1;
+    for (;;) {
+        u16 c = reader.Next();
+        if (c == LMS_CHAR_TAG_END) {
+            reader.Next();
+            reader.Next();
+            continue;
+        }
+        if (c == 0) {
+            break;
+        }
+        if (c == LMS_CHAR_TAG) {
+            u16 group = reader.Next();
+            u16 type = reader.Next();
+            u16 size = reader.Next();
+            for (u32 n = size / 2; n != 0; n--) {
+                reader.Next();
+            }
+            if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
+                pages++;
+            }
+        }
+    }
+    return pages;
+}
+
+bool Message::isSmallTalk() const {
+    const char* name = m_Style->name;
+    return strcmp(name, "FaceSmallTalk") == 0 || strcmp(name, "Audience") == 0 || strcmp(name, "small") == 0 ||
+           strcmp(name, "small_ghost") == 0 || strcmp(name, "small_3d") == 0 || strcmp(name, "SmallTalk") == 0;
+}
+
+// The hash a flag name is kept under in the switch's list.
+static inline u32 FlagHash(const char* name) { return crc32(0, name, strlen(name)); }
+
+// Whether `name` has only ASCII characters.
+static inline bool IsAscii(const std::string& name) {
+    for (char c : name) {
+        if (c < 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool GetSkipFlag(const char* label) {
+    // The game flag of the label.
+    std::string name;
+    name = "GF_MSG_";
+    name += BaseLabel(label);
+    pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
+    u32 hash = FlagHash(name.c_str());
+    return std::find(hashes.begin(), hashes.end(), hash) != hashes.end();
+}
+
+void SetReadFlag(const char* label) {
+    // The game flag of the label.
+    std::string name;
+    name = "GF_MSG_";
+    name += BaseLabel(label);
+    if (!IsAscii(name)) {
+        return;
+    }
+    pouch::g_Switch->setGswf(name.c_str(), true);
+    pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
+    u32 hash = FlagHash(name.c_str());
+    if (std::find(hashes.begin(), hashes.end(), hash) == hashes.end()) {
+        hashes.push_back(hash);
+    }
+}
+
+std::string BaseLabel(const char* label) {
+    std::vector<std::string> parts;
+    util::Split(parts, std::string(label), '#');
+    if (parts.empty()) {
+        return std::string();
+    }
+    return parts[0];
+}
+
+void ClearSkipFlag(const char* label) {
+    // The game flag of the label.
+    std::string name;
+    name = "GF_MSG_";
+    name += BaseLabel(label);
+    if (!IsAscii(name)) {
+        return;
+    }
+    pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
+    u32 hash = FlagHash(name.c_str());
+    auto it = std::find(hashes.begin(), hashes.end(), hash);
+    if (it != hashes.end()) {
+        hashes.erase(it);
+    }
+}
+
+bool GetReadFlag(const char* label) {
+    // The game flag of the label.
+    std::string name;
+    name = "GF_MSG_";
+    name += BaseLabel(label);
+    return pouch::g_Switch->getGswf(name.c_str());
+}
+
+void ClearReadFlag(const char* label) {
+    // The game flag of the label.
+    std::string name;
+    name = "GF_MSG_";
+    name += BaseLabel(label);
+    pouch::g_Switch->setGswf(name.c_str(), false);
 }
 
 bool Message::isEchoOrEnding() const {
@@ -103,5 +396,193 @@ bool Message::isNextPageWait() const { return m_State == STATE_NEXT_KEY || m_Sta
 bool Message::isFinish() const { return m_State == STATE_FINISH; }
 
 bool Message::isSelect() const { return m_State == STATE_SELECT_WAIT || m_State == STATE_SELECT; }
+
+// The character after the end of the line at `text` (a line feed or the terminator).
+static inline const u16* NextLine(const u16* text) {
+    nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    reader.Set(text);
+    for (;;) {
+        switch (reader.Next()) {
+        case 0:
+        case '\n':
+            return static_cast<const u16*>(reader.GetCurrentPos());
+        case LMS_CHAR_TAG: {
+            reader.Next();
+            reader.Next();
+            u32 size = reader.Next();
+            for (u32 n = size / 2; n != 0; n--) {
+                reader.Next();
+            }
+            break;
+        }
+        case LMS_CHAR_TAG_END:
+            reader.Next();
+            reader.Next();
+            break;
+        }
+    }
+}
+
+void Message::Lines::load(const char* label) {
+    count = 0;
+    const u16* text = g_Manager->getText(label);
+    s32 size = g_Manager->getTextSize(label);
+    if (size >= 2) {
+        s32 left = size / 2;
+        do {
+            const u16* next = NextLine(text);
+            u16 line[0x100];
+            g_Manager->copyText(line, sizeof(line), text, static_cast<s32>(next - text - 1) * sizeof(u16), false,
+                                false);
+            char utf8[0x100];
+            nn::util::ConvertStringUtf16NativeToUtf8(utf8, sizeof(utf8), line);
+            if (count < MAX) {
+                lines[count++] = utf8;
+            }
+            left -= next - text;
+            text = next;
+        } while (left > 0);
+    }
+}
+
+void Message::setMotion(const std::string& motion) {
+    bool found;
+    switch (m_TargetType) {
+    case TARGET_POS:
+        found = m_TargetSet;
+        break;
+    case TARGET_CHR:
+        found = m_TargetChr.get() != nullptr;
+        break;
+    case TARGET_UNIT:
+        found = m_TargetUnit.get() != nullptr;
+        break;
+    default:
+        found = true;
+        break;
+    }
+    if (found) {
+        m_Motion = motion.c_str();
+        if (!m_Motion.empty()) {
+            const char* name = m_Motion.c_str();
+            if (m_TargetType == TARGET_CHR) {
+                wld::chr::Chr* chr = m_TargetChr.get();
+                if (chr != nullptr) {
+                    chr->changeMotion(name);
+                }
+            }
+        }
+    }
+}
+
+void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
+    // Whether the speaker is there: its character or unit still lives, or the position was set.
+    // (Written out in each function: as an inline function the switch is lowered differently.)
+    bool found;
+    switch (m_TargetType) {
+    case TARGET_POS:
+        found = m_TargetSet;
+        break;
+    case TARGET_CHR:
+        found = m_TargetChr.get() != nullptr;
+        break;
+    case TARGET_UNIT:
+        found = m_TargetUnit.get() != nullptr;
+        break;
+    default:
+        found = true;
+        break;
+    }
+    if (found) {
+        m_StayAnime = stayAnime;
+        m_TalkAnime = talkAnime;
+    }
+}
+
+void Message::stopTalk() {
+    // Whether the speaker is there: its character or unit still lives, or the position was set.
+    // (Written out in each function: as an inline function the switch is lowered differently.)
+    bool found;
+    switch (m_TargetType) {
+    case TARGET_POS:
+        found = m_TargetSet;
+        break;
+    case TARGET_CHR:
+        found = m_TargetChr.get() != nullptr;
+        break;
+    case TARGET_UNIT:
+        found = m_TargetUnit.get() != nullptr;
+        break;
+    default:
+        found = true;
+        break;
+    }
+    if (found) {
+        stopTalkAnime();
+    }
+    if (m_PeraChara != nullptr) {
+        stopTalkAnime();
+    }
+    if (m_VoiceHandle.isValid()) {
+        snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
+    }
+}
+
+void Toge::setDir(s32 dir) {
+    m_Dir = dir;
+    if (!m_Created) {
+        return;
+    }
+    if (m_Owner->m_Style->fixedToge) {
+        updateFixed();
+    } else {
+        updateFree();
+    }
+}
+
+const u16* NextChar(const u16* text) {
+    nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    reader.Set(text);
+    for (;;) {
+        u32 c = reader.Next();
+        if (c == LMS_CHAR_TAG) {
+            reader.Next();
+            reader.Next();
+            u32 size = reader.Next();
+            for (u32 n = size / 2; n != 0; n--) {
+                reader.Next();
+            }
+        } else if (c == LMS_CHAR_TAG_END) {
+            reader.Next();
+            reader.Next();
+        } else {
+            break;
+        }
+    }
+    return static_cast<const u16*>(reader.GetCurrentPos());
+}
+
+bool IsSpace(const char* label, s32 count) {
+    const u16* text = g_Manager->getText(label);
+    s32 size = g_Manager->getTextSize(label);
+    bool space = false;
+    if (size >= 2) {
+        s32 index = 0;
+        s32 left = size / 2;
+        do {
+            space = iswspace(*text) && index == count;
+            if (space) {
+                break;
+            }
+            const u16* next = NextChar(text);
+            left -= next - text;
+            if (*text != '\n') {
+                index++;
+            }
+            text = next;
+        } while (left > 0);
+    }
+    return space;
+}
 
 }  // namespace msg

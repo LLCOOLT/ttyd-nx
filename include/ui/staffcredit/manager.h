@@ -39,7 +39,14 @@ public:
     // The name the manager runs under.
     static constexpr const char* NAME = "StaffCreditsMgr";
 
-    u8 pad_48[0x64 - sizeof(sys::proc::Proc)];
+    // Rebuilds the credits from the start (0x71008bb394); shows or hides them (0x71008bb204).
+    void reload();
+    void setCreditVisible(bool visible);
+
+    bool m_Loaded;  // 0x58 (Create waits until it is set)
+    u8 pad_59[0x5c - 0x59];
+    s32 m_Phase;  // 0x5c: 1 ended, 2 running (Begin, End), 3 and 4 while Next advances
+    f32 m_PlayTime;  // 0x60 (SetPlayTimeFrame)
     s32 m_CurrentId;
     u8 pad_68[0x74 - 0x68];
     s32 m_Region;
@@ -49,9 +56,13 @@ public:
     u8 pad_9c[0xa8 - 0x9c];
     f32 m_CenterSpace;
     f32 m_Time;
-    u8 pad_b0[0x12c - 0xb0];
+    u8 pad_b0[0x128 - 0xb0];
+    s32 m_DebugRegion;  // 0x128: the region shown while m_UseDebugRegion is set
     bool m_UseDebugRegion;
 };
+
+// Starts the credits' process unless it runs already (0x71008bad0c).
+void StartProcess();
 
 }  // namespace staffcredit
 }  // namespace ui

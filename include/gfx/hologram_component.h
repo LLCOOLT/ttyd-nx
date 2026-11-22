@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/shader.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
@@ -18,7 +19,10 @@ namespace gfx {
 
 class HologramComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x2c;
     static const s32 LEVEL_COUNT = 6;
+    // The size of the constants of the hologram's draw.
+    static const size_t CONSTANTS_SIZE = 0x34;
 
     // The first eight shader constants of a level (copied whole; calc replaces the last with the
     // hide rate).
@@ -34,6 +38,10 @@ public:
 
     HologramComponent();            // 0x7100951280
     ~HologramComponent() override;  // 0x71009514e0
+
+    // Binds the component to `model` and gives it its constants; the model casts no shadow while
+    // it is a hologram (inlined into DefaultObj::getComponent).
+    inline void attach(models::DefaultObj* model);
 
     models::DefaultObj* m_Model = nullptr;      // 0x008
     std::shared_ptr<Shader> m_Shader;           // 0x010
@@ -62,5 +70,12 @@ public:
         {{0.65f, 1.0f}, {{0.03f, 0.3f, 0.33f, 10.0f, 1.0f, 2.0f, 0.05f, 0.0f}}},
     };
 };
+
+inline void HologramComponent::attach(models::DefaultObj* model) {
+    m_Model = model;
+    m_UniformBuffer.initialize(model->m_BufferMemory, CONSTANTS_SIZE);
+    m_UniformBuffer.zero();
+    m_Model->m_CastShadow = false;
+}
 
 }  // namespace gfx

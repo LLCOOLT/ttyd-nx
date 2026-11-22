@@ -4,11 +4,13 @@
 // Only what the natives use is mapped.
 
 #include <string>
+#include <vector>
 
 #include "as/handle.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "types.h"
+#include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/handle.h"
@@ -28,15 +30,69 @@ public:
 struct FloatState {
     u8 pad_0[0x24];
     bool floating;  // 0x24 (IsFloating)
+    u8 pad_25[0x68 - 0x25];
+    void* keyControl;  // 0x68: what Party::getKeyControl returns
+};
+
+class Party;
+
+// A flag of the partner that scripts request (three bytes; the class name is not known). While the
+// value changes (m_Prev and m_Current differ) the new value counts, else the request.
+struct Flag {
+    bool get() const { return m_Prev ? (m_Current && m_Request) : (m_Current || m_Request); }
+
+    bool m_Prev;
+    bool m_Current;
+    bool m_Request;
+};
+
+// Partner states (PartyStateManager's current state id; RTTI wld::fld::party::PartyStateId). Only
+// the ids the code tests are listed.
+enum PartyStateId {
+    STATE_BEGIN_SLIT_MODE = 13,  // RTTI wld::fld::party::state::BeginSlitMode
+    STATE_END_SLIT_MODE = 14,    // RTTI wld::fld::party::state::EndSlitMode
+};
+
+// A state of the partner's state machine (RTTI wld::base::State<wld::fld::party::Party>).
+typedef base::State<Party> State;
+
+// The partner's state machine (RTTI wld::fld::party::PartyStateManager, the object at 0xf20).
+class PartyStateManager : public base::StateManager<Party, PartyStateId> {
+public:
+    ~PartyStateManager() override;  // 0x7100577174
 };
 
 class Party : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Party, chr::Chr>(); }
 
+    // Declared first so that it stays the key function: the vtable is not emitted until the
+    // destructor is written.
+    ~Party() override;  // 0x71004236fc
+    void onUpdateBegin() override;   // 0x710042cc10: empty
+    void updateChildren() override;  // 0x7100429f58
+    void show() override;            // 0x710042cc3c
+    void hide() override;            // 0x710042cce4
+    void updateDispModel(bool on) override;  // 0x710042cd7c
+    void setCheckToHitMap(bool enable) override;       // 0x71004368a4
+    void setCheckToHitMapUpper(bool enable) override;  // 0x71004368f8
+    void setCheckToHitMapLower(bool enable) override;  // 0x7100436908
+    void setCheckToHitMapSide(bool enable) override;   // 0x7100436918
+    bool isCheckToHitMapUpper() override;  // 0x7100436928
+    bool isCheckToHitMapLower() override;  // 0x7100436934
+    bool isCheckToHitMapSide() override;   // 0x7100436940
+    bool isBeginSlitMode() override;  // 0x710043694c
+    bool isEndSlitMode() override;    // 0x7100436970
+    bool isSlitMode() override;       // 0x7100436994
+    bool isModeDirLeft() override;    // 0x71004369e8
+    math::Vec3 getPos() override;     // 0x710042d0c4: Mario's
+    void* getKeyControl() override;   // 0x710042f6c4
+
     // Runs the script function `funcName` as the partner's action (0x710042f4b4).
     void switchAction(std::string funcName);
     void stopActionScript();  // 0x710042f5cc
+    // Stops the partner for the stop called `stopName` (party::Stop, StopWait). 0x710042e5dc.
+    void stop(bool waitGround, bool noMove, std::string stopName);
     // Ends the stop called `stopName` (party::Restart; "#no_name" for an unnamed one). 0x710042e7dc.
     void restart(std::string stopName);
     // Ends the partner's action; `forceResetFollow` also resets its following (party::StopWait's
@@ -56,7 +112,8 @@ public:
     void setNearFollow(bool near) { m_NearFollow = near; }
     void setStepEffectWhileStop(bool enable) { m_StepEffectWhileStop = enable; }
 
-    u8 pad_f20[0x12a0 - 0xf20];
+    PartyStateManager* m_StateManager;  // 0xf20
+    u8 pad_f28[0x12a0 - 0xf28];
     as::ContextHandle m_SubCommand;  // 0x12a0 (SetSubCommand)
     u8 pad_12b8[0x12f0 - 0x12b8];
     FloatState* m_FloatState;     // 0x12f0
@@ -75,10 +132,19 @@ public:
     u8 pad_2449[0x2598 - 0x2449];
     as::ContextHandle m_ActionContext;  // 0x2598: the action script (IsActioinBusy)
     u8 pad_25b0[0x25d0 - 0x25b0];
-    std::string m_HammerHitFunc;  // 0x25d0: ResetAction sets "void hammer_hit(string)"
+    // The declaration of the action script's function: "void <name>(string)" (switchAction;
+    // party::ResetAction sets "void hammer_hit(string)").
+    std::string m_ActionFunc;     // 0x25d0
     u8 pad_25e8[0x2610 - 0x25e8];
     s32 m_PartyMemberType;        // 0x2610 (GetPartyMemberType)
-    u8 pad_2614[0x2630 - 0x2614];
+    u8 pad_2614[0x261a - 0x2614];
+    // The stop of scripts (party::Stop, StopWait, Restart): requested by the first stop and cleared
+    // by the restart of the last one, with the stop's options.
+    Flag m_StopRequest;           // 0x261a (IsStopRequest)
+    Flag m_StopWaitGround;        // 0x261d: wait_ground
+    u8 pad_2620[0x2626 - 0x2620];
+    bool m_StopNoMove;            // 0x2626: no_move
+    u8 pad_2627[0x2630 - 0x2627];
     s32 m_LostLevel;              // 0x2630 (ResetLostLevel)
     bool m_StepEffectWhileStop;   // 0x2634 (EnableStepEffectWhileStop)
     u8 pad_2635[0x2638 - 0x2635];
@@ -88,7 +154,15 @@ public:
     bool m_NearFollow;            // 0x263b
     s32 m_LostTime;               // 0x263c (ResetLostLevel)
     bool m_FollowTakingPlayer;    // 0x2640 (EnableFollowTakingPlayer)
-    u8 pad_2641[0x2748 - 0x2641];
+    // Which sides of the map the partner collides with (setCheckToHitMapUpper, ...).
+    bool m_CheckToHitMapUpper;    // 0x2641
+    bool m_CheckToHitMapLower;    // 0x2642
+    bool m_CheckToHitMapSide;     // 0x2643
+    u8 pad_2644[0x2678 - 0x2644];
+    // The names of the stops in force ("#no_name" for an unnamed one).
+    std::vector<std::string> m_StopNames;  // 0x2678
+    s32 m_StopTime;               // 0x2690: reset by the first stop
+    u8 pad_2694[0x2748 - 0x2694];
     bool m_MoveSound;             // 0x2748 (EnableMoveSound)
     u8 pad_2749[0x2758 - 0x2749];
     chr::ChrHandle m_KouraHitChr;  // 0x2758 (GetKouraHitChr, ResetKouraHitChr)
