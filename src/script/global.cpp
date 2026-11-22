@@ -127,15 +127,48 @@ static void put_val(bool val) {}
 
 static void put_val(const as::string& val) {}
 
-HIDDEN void print(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+// The buffers of the formatting natives (0x710251e328): one conversion of the format at a time
+// (then sprint's result), the format with every conversion turned into %s, and the converted
+// arguments.
+static char s_FormatSpec[0x100];
+static char s_Format[0x100];
+static char s_FormatArgs[10][0x100];
 
-HIDDEN s32 sprint(as::string& str, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+// Converts the arguments the conversions of `fmt` name (strings the script passes, read back
+// with sscanf) into `args`, and writes the format that prints them into `format`
+// (0x7100317410; not decompiled yet).
+const char* FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string& fmt,
+                       const as::string& p0, const as::string& p1, const as::string& p2,
+                       const as::string& p3, const as::string& p4, const as::string& p5,
+                       const as::string& p6, const as::string& p7, const as::string& p8,
+                       const as::string& p9);
 
-HIDDEN void warning(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+static void print(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+}
+
+static s32 sprint(as::string& str, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    s32 length = sprintf(s_FormatSpec, s_Format, s_FormatArgs[0], s_FormatArgs[1], s_FormatArgs[2], s_FormatArgs[3],
+                         s_FormatArgs[4], s_FormatArgs[5], s_FormatArgs[6], s_FormatArgs[7], s_FormatArgs[8],
+                         s_FormatArgs[9]);
+    str = s_FormatSpec;
+    return length;
+}
+
+static void warning(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    if (!exp) {
+        FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    }
+}
 
 static void assert(bool exp) {}
 
-HIDDEN void assertmsg(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+static void assertmsg(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    if (!exp) {
+        FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    }
+}
 
 static as::Variable& lw(s32 no) {
     as::Context::current()->done();

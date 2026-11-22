@@ -5,9 +5,12 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
 #include "wld/fld/mobj/mobj.h"
 
+using wld::fld::item::Item;
 using wld::fld::item::ItemHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -68,14 +71,116 @@ static const s32 ItemType_Trash = 6;
 static const s32 ITEM_DELETE_SOFT = 0;
 static const s32 ITEM_DELETE_DIRECT = 1;
 
+static void Undisplay(ItemHandle handle) {
+    handle->m_ItemFlags &= ~wld::fld::item::ITEM_FLAG_DISPLAY;
+    as::Context::current()->done();
+}
+
+static bool isDisplay(ItemHandle handle) {
+    as::Context::current()->done();
+    return (handle->m_ItemFlags & wld::fld::item::ITEM_FLAG_DISPLAY) != 0;
+}
+
+static void SetVanishMsec(ItemHandle handle, f32 msec) {
+    handle->m_VanishFrames = msec * 30.0f / 1000.0f;
+    as::Context::current()->done();
+}
+
+static void DisableVanish(ItemHandle handle) {
+    Item* item = handle.operator->();
+    item->m_VanishState = 0;
+    item->m_VanishActive = false;
+    item->m_VanishFlag = 0;
+    item->m_VanishTimer = {};
+    item->m_Blink = {};
+    item->m_BlinkTimer = {};
+    as::Context::current()->done();
+}
+
 static bool IsGetItem(ItemHandle handle) {
     as::Context::current()->done();
     return handle->m_GetItem;
 }
 
+static void SetItemFlgs(ItemHandle handle, u32 flgs, bool set) {
+    Item* item = handle.operator->();
+    item->m_ItemFlags = !set ? item->m_ItemFlags & ~flgs : item->m_ItemFlags | flgs;
+    as::Context::current()->done();
+}
+
+static void SetVanishCountFlag(bool flag) {
+    wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
+    manager->m_VanishCount = flag;
+    as::Context::current()->done();
+}
+
+static void DeleteAllDropItem() {
+    auto& list = wld::fld::item::g_Manager->m_ChrList;
+    for (auto it = list.begin(); it != list.end(); ++it) {
+        Item* item = static_cast<Item*>(&*it);
+        if (item->m_Dispos == nullptr) {
+            item->m_StatusFlags |= 0x20000000;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void DisableDropItem() {
+    wld::fld::item::g_Manager->m_DropDisabled = true;
+    as::Context::current()->done();
+}
+
+static void EnableDropItem() {
+    wld::fld::item::g_Manager->m_DropDisabled = false;
+    as::Context::current()->done();
+}
+
+static void DisableCommonEvent(bool disable) {
+    wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
+    manager->m_CommonEventDisabled = disable;
+    as::Context::current()->done();
+}
+
+static void SetItemMax(s32 drop_item_num, s32 dispos_item_num) {
+    wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
+    manager->m_DropItemMax = drop_item_num;
+    manager->m_DisposItemMax = dispos_item_num;
+    as::Context::current()->done();
+}
+
+static s32 GetPrice(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return data != nullptr ? data->price : -1;
+}
+
+static s32 GetMontePrice(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return data != nullptr ? (data->price * 2 + 2) / 3 : -1;
+}
+
+static s32 GetNeedBP(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return data != nullptr ? data->needBp : 0;
+}
+
+static as::string GetLabelName(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return as::string(data != nullptr ? data->labelName : nullptr);
+}
+
 static void SetCheckWaitFall(ItemHandle handle) {
     handle->m_CheckWaitFall = true;
     as::Context::current()->done();
+}
+
+static bool IsStatField(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return data->statField;
 }
 
 static void GetItemManual(ItemHandle handle) {
@@ -93,15 +198,11 @@ HIDDEN ItemHandle EntryDropForMobj(const as::string&, const as::string&, const m
 HIDDEN ItemHandle EntryDropRecycle(ItemHandle, const math::Vec3&);
 HIDDEN void WaitIsReady(ItemHandle);
 HIDDEN void Display(ItemHandle);
-HIDDEN void Undisplay(ItemHandle);
-HIDDEN bool isDisplay(ItemHandle);
 HIDDEN s32 GetNumDispos(const as::string&);
 HIDDEN as::string GetNameDispos(s32, const as::string&);
 HIDDEN ItemHandle GetHandleDispos(s32, const as::string&);
 HIDDEN void Delete(ItemHandle, s32);
-HIDDEN void SetVanishMsec(ItemHandle, f32);
 HIDDEN void EnableVanish(ItemHandle);
-HIDDEN void DisableVanish(ItemHandle);
 HIDDEN void PlayGetEffect(ItemHandle, bool, bool);
 HIDDEN void Stop(ItemHandle);
 HIDDEN s32 GetItemLotCount(const as::string&);
@@ -114,7 +215,6 @@ HIDDEN bool TryAddPouch(const as::string&, bool);
 HIDDEN bool RemovePouch(const as::string&);
 HIDDEN bool IsStatKeyItem(ItemHandle);
 HIDDEN bool IsStatField(ItemHandle);
-HIDDEN bool IsStatField(const as::string&);
 HIDDEN bool IsStatBattle(ItemHandle);
 HIDDEN void UsePouchItem(ItemHandle, const as::string&);
 HIDDEN bool IsCollected(const as::string&);
@@ -130,7 +230,6 @@ HIDDEN void GetFieldItem(ItemHandle);
 HIDDEN void WaitEvent(ItemHandle);
 HIDDEN bool IsWait(ItemHandle);
 HIDDEN bool IsEntryState(ItemHandle);
-HIDDEN void SetItemFlgs(ItemHandle, u32, bool);
 HIDDEN void SetItemGetFlag(ItemHandle, bool);
 HIDDEN void ResetFlagAll(const as::string&);
 HIDDEN as::string GetContentsLabel(const as::string&);
@@ -142,17 +241,7 @@ HIDDEN void SetItemGetFunc(ItemHandle, const as::string&);
 HIDDEN void SetBoundSE(ItemHandle, const as::string&);
 HIDDEN void SetStayEffect(ItemHandle, const as::string&);
 HIDDEN void SetGettableEffect(ItemHandle, const as::string&);
-HIDDEN void SetVanishCountFlag(bool);
-HIDDEN void DeleteAllDropItem();
-HIDDEN void DisableDropItem();
-HIDDEN void EnableDropItem();
-HIDDEN void DisableCommonEvent(bool);
-HIDDEN void SetItemMax(s32, s32);
-HIDDEN s32 GetPrice(const as::string&);
 HIDDEN s32 GetPrice(s32);
-HIDDEN s32 GetMontePrice(const as::string&);
-HIDDEN s32 GetNeedBP(const as::string&);
-HIDDEN as::string GetLabelName(const as::string&);
 HIDDEN as::string GetLabelName(s32);
 HIDDEN as::string GetId(s32);
 HIDDEN s32 GetItemKind(as::string);

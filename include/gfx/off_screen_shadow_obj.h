@@ -55,6 +55,12 @@ public:
     u8 pad_630[0x6c0 - 0x630];
     Params m_Params;         // 0x6c0
     Params m_AppliedParams;  // 0x740: the parameters the object draws with
+    u8 pad_7c0[0x844 - 0x7c0];
+    bool m_ReversesLightDir;  // 0x844: the OffscreenShadow_SetReverseLightDir native
+    u8 pad_845[0xbc8 - 0x845];
+    bool m_IsEnabled;         // 0xbc8: OffscreenShadow_SetEnabled
+    bool m_OverwritesParams;  // 0xbc9: OffscreenShadow_EnableOverwriteParams
+    bool m_TightClipsFar;     // 0xbca: OffscreenShadow_TightClipFar
 };
 
 }  // namespace gfx

@@ -1,14 +1,24 @@
 // The script namespace `player`: Mario on the field (what he may do, his hammer, damage, game
 // over and the side being played).
 
+#include <algorithm>
+#include <cmath>
+
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/script_targets.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
+#include "wld/chr/pera_calculator.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/player/handle.h"
 #include "wld/fld/player/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 using wld::fld::player::GetMario;
 using wld::fld::player::Player;
@@ -224,7 +234,7 @@ static bool IsStar() {
 
 static bool IsBlink() {
     as::Context::current()->done();
-    return GetMario()->m_Blink;
+    return GetMario()->m_Blink.enabled;
 }
 
 static s32 GetDamageType() {
@@ -465,6 +475,168 @@ static const s32 StickState_Stay = 0;
 static const s32 StickState_Walk = 1;
 static const s32 StickState_Run = 2;
 
+static bool IsStop() {
+    bool stop = GetMario()->m_StopWait->isStop();
+    as::Context::current()->done();
+    return stop;
+}
+
+static void SetStealth(bool stealth) {
+    Player* mario = GetMario();
+    if (mario->m_StopWait->isStop()) {
+        mario->m_Flags->event = (mario->m_Flags->event & ~EVENT_STEALTH) | (stealth ? EVENT_STEALTH : 0);
+    }
+    as::Context::current()->done();
+}
+
+static void HammerKeep(bool keep) {
+    wld::fld::player::StopWait* stop = GetMario()->m_StopWait;
+    stop->keepFlags = (stop->keepFlags & ~wld::fld::player::STOP_KEEP_HAMMER) |
+                      (keep ? wld::fld::player::STOP_KEEP_HAMMER : 0);
+    as::Context::current()->done();
+}
+
+static bool ActionFlgCheck(s32 flg) {
+    Player* mario = GetMario();
+    bool set = mario != nullptr && (mario->m_Flags->action & flg) != 0;
+    as::Context::current()->done();
+    return set;
+}
+
+static void SetActionFlg(s32 flg, bool set) {
+    if (Player* mario = GetMario()) {
+        wld::fld::player::Flags* flags = mario->m_Flags;
+        flags->action = !set ? flags->action & ~flg : flags->action | flg;
+    }
+    as::Context::current()->done();
+}
+
+static wld::chr::ChrHandle GetDamageChr() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->m_DamageChr;
+}
+
+static void SetRecoverPos(const math::Vec3& pos) {
+    as::Context::current()->done();
+    GetMario()->m_RecoverPos = pos;
+}
+
+static bool IsBackGround() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->m_Pera->m_Type == wld::chr::PERA_BACKGROUND;
+}
+
+static bool IsDotMode() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->m_Pera->m_Type == wld::chr::PERA_DOT;
+}
+
+static void RequestEntryNormalMode() {
+    as::Context::current()->done();
+    pouch::g_PouchData->entryMode = 0;
+}
+
+static void RequestMarioSide() {
+    as::Context::current()->done();
+    pouch::g_PouchData->requestSide = pouch::SIDE_MARIO;
+}
+
+static void RequestPeachSide() {
+    as::Context::current()->done();
+    pouch::g_PouchData->requestSide = pouch::SIDE_PEACH;
+}
+
+static void RequestKoopaSide() {
+    as::Context::current()->done();
+    pouch::g_PouchData->requestSide = pouch::SIDE_KOOPA;
+}
+
+static bool IsMarioSide() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->side == pouch::SIDE_MARIO;
+}
+
+static bool IsPeachSide() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->side == pouch::SIDE_PEACH;
+}
+
+static bool IsKoopaSide() {
+    as::Context::current()->done();
+    return pouch::g_PouchData->side == pouch::SIDE_KOOPA;
+}
+
+static bool IsKaitenHammer() {
+    Player* mario = GetMario();
+    if (mario == nullptr) {
+        return false;
+    }
+    s32 state = mario->m_StateManager->m_Current->m_Id;
+    as::Context::current()->done();
+    return state == wld::fld::player::STATE_KAITEN_HAMMER_START || state == wld::fld::player::STATE_KAITEN_HAMMER_SWING;
+}
+
+static bool IsPartyAbility() {
+    Player* mario = GetMario();
+    if (mario == nullptr) {
+        return false;
+    }
+    as::Context::current()->done();
+    return mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY;
+}
+
+static math::Vec3 GetRecoverPos() {
+    as::Context::current()->done();
+    return GetMario()->getRecoverPos();
+}
+
+static bool IsEnableCallPartyHint() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isEnableCallPartyHint();
+}
+
+static void SetKoopa2DMode(s32 mode) {
+    as::Context::current()->done();
+    GetMario()->setKoopa2DMode(mode);
+}
+
+static s32 GetKoopa2DLevel() {
+    as::Context::current()->done();
+    return std::max(GetMario()->getKoopa2DLevel(), 0);
+}
+
+static void SetPeachSizeNormal() {
+    as::Context::current()->done();
+    if (pouch::g_PouchData->side == pouch::SIDE_PEACH) {
+        GetMario()->setPeachSizeNormal();
+    }
+}
+
+static void SetPeachSizeBig() {
+    as::Context::current()->done();
+    if (pouch::g_PouchData->side == pouch::SIDE_PEACH) {
+        GetMario()->setPeachSizeBig();
+    }
+}
+
+static void SetPeachSizeSmall() {
+    as::Context::current()->done();
+    if (pouch::g_PouchData->side == pouch::SIDE_PEACH) {
+        GetMario()->setPeachSizeSmall();
+    }
+}
+
+static void ApplyYoshiColor() {
+    if (Player* mario = GetMario()) {
+        mario->applyYoshiColor();
+    }
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN void CustomStop(const as::string&, bool, bool, bool, bool, s32, bool, bool, bool, bool, bool, bool);
 HIDDEN void CustomStopNoResetPlayer(const as::string&, bool, bool, bool, bool, s32, bool, bool, bool, bool, bool);
@@ -479,43 +651,136 @@ HIDDEN void StopKeepUI(const as::string&);
 HIDDEN void StopKeepUINoResetPlayer(const as::string&);
 HIDDEN void StopWaitKeepUI(const as::string&);
 HIDDEN bool WeakStopWaitKeepUI(const as::string&, bool, bool, s32, bool, bool, bool);
-HIDDEN bool IsStop();
 HIDDEN as::string GetStopName();
-HIDDEN as::string GetStopRequestName();
+static as::string GetStopRequestName() {
+    wld::fld::player::StopWait* stop = GetMario()->m_StopWait;
+    bool request = stop->request;
+    as::string name(stop->name.c_str());
+    as::Context::current()->done();
+    if (request) {
+        return name;
+    }
+    return as::string("");
+}
+
 HIDDEN bool IsRestart(const as::string&);
 HIDDEN void Restart(const as::string&, bool);
 HIDDEN void AutoRestart(const as::string&, as::ContextHandle);
 HIDDEN bool IsEnableReaction();
-HIDDEN bool IsPinch();
+static bool IsPinch() {
+    as::Context::current()->done();
+    if (GetMario()->m_StatusFlags & wld::chr::STATUS_NO_PINCH) {
+        return false;
+    }
+    s16 hp = pouch::g_PouchData->hp;
+    s16 maxHp = pouch::g_PouchData->maxHp;
+    return hp < 6 && hp < maxHp;
+}
+
 HIDDEN bool CheckFreeSpace();
 HIDDEN void SetGameOverFunc(const as::string&);
-HIDDEN void EnableSilhouette();
-HIDDEN void DisableSilhouette();
-HIDDEN void SetStealth(bool);
+static void EnableSilhouette() {
+    GetMario()->m_StopWait->silhouette = true;
+    gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
+    // Shown again: the silhouette fades in (as gfx::SetPlayerSilhouetteVisibility does).
+    if ((silhouette->m_HideFlags & 7) != 0) {
+        silhouette->m_FadeAlpha = 1.0f;
+        silhouette->m_FadeTime = 0.0f;
+        silhouette->m_FadeElapsed = 0.0f;
+        silhouette->m_FadeState = 2;
+    }
+    silhouette->setHiddenByScript(false);
+    as::Context::current()->done();
+}
+
+static void DisableSilhouette() {
+    GetMario()->m_StopWait->silhouette = false;
+    g_Wld->m_GfxObj->m_PlayerSilhouette->setHiddenByScript(true);
+    as::Context::current()->done();
+}
+
 HIDDEN void Fall(const as::string&, const as::string&, f32, bool);
 HIDDEN void ChangeJumpParamOnce(const as::string&);
 HIDDEN void Jump();
 HIDDEN void JumpRollLow();
 HIDDEN void JumpStandJump(f32);
 HIDDEN void Hammer();
-HIDDEN void HammerKeep(bool);
 HIDDEN void StarCancel();
 HIDDEN void StartBlink(s32);
 HIDDEN void EndBlink();
-HIDDEN bool ActionFlgCheck(s32);
-HIDDEN void SetActionFlg(s32, bool);
-HIDDEN wld::chr::ChrHandle GetDamageChr();
 HIDDEN void Damage(s32, s32, s32, f32, wld::chr::ChrHandle, as::string&, bool, bool);
 HIDDEN void DamageKnockBack(s32, s32, s32, f32, f32, bool, bool);
-HIDDEN math::Vec3 GetRecoverPos();
-HIDDEN void SetRecoverPos(const math::Vec3&);
 HIDDEN math::Vec3 GetGroundPos(const math::Vec3&, const math::Vec3&);
 HIDDEN void DamageAndRecover(s32, s32, math::Vec3, f32, f32, bool, bool);
 HIDDEN void DamageAndRecover2D(s32, s32, math::Vec3, f32, f32, bool, bool);
-HIDDEN bool IsDamageEvent();
-HIDDEN void WaitDamageEvent();
-HIDDEN void ExitDamageEvent();
-HIDDEN void WaitSystemCtrlTypeDamage();
+static bool IsDamageEvent() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (mario->m_InDamageEvent) {
+        return true;
+    }
+    as::Context* context = mario->m_DamageEvent.get();
+    if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+        return true;
+    }
+    context = mario->m_SystemCtrlEvent.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+static void WaitDamageEvent() {
+    Player* mario = GetMario();
+    bool busy;
+    if (mario->m_InDamageEvent) {
+        busy = true;
+    } else {
+        as::Context* context = mario->m_DamageEvent.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            busy = true;
+        } else {
+            context = mario->m_SystemCtrlEvent.get();
+            busy = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
+
+static void ExitDamageEvent() {
+    Player* mario = GetMario();
+    if (mario->m_InDamageEvent) {
+        mario->m_InDamageEvent = false;
+        if (mario->m_DamageEvent.get() != nullptr) {
+            mario->m_DamageType = 0;
+            as::g_Manager->stopContext(mario->m_DamageEvent, true);
+        }
+        mario->m_InDamageEvent = false;
+        mario->m_DamageType = 0;
+        mario->m_DamageEvent.reset();
+        mario->m_DamageChr.reset();
+        mario->m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM;
+        // A damage parameter requested meanwhile takes effect now.
+        if (mario->m_Flags->event & EVENT_SET_DAMAGE_PARAM_REQUEST) {
+            mario->m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM_REQUEST;
+            mario->m_Flags->event |= EVENT_SET_DAMAGE_PARAM;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void WaitSystemCtrlTypeDamage() {
+    s32 type = GetMario()->m_SystemCtrl->type;
+    as::Context* context = as::Context::current();
+    if (type == wld::fld::player::SYSTEM_CTRL_DAMAGE) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
+
 HIDDEN math::Vec3 GetAveragePos();
 HIDDEN bool IsCollisionFootHit();
 HIDDEN math::Vec3 GetCollisionFootHitPos();
@@ -526,34 +791,82 @@ HIDDEN wld::fld::player::PlayerHandle GetFrontMobj();
 HIDDEN bool CheckAccessWaitObject(wld::chr::ChrHandle);
 HIDDEN as::string GetCaseMonoshiriLabel();
 HIDDEN s32 CheckStickState();
-HIDDEN void SetStickLimit(f32);
+static void SetStickLimit(f32 dir) {
+    Player* mario = GetMario();
+    f32 rad = nn::util::DegreeToRadian(-dir);
+    f32 sin = std::sin(rad);
+    f32 cos = std::cos(rad);
+    mario->m_StickLimit = true;
+    // The stick's up direction (0, 1) turned by -dir.
+    mario->m_StickLimitDir.x = cos * 0.0f - sin;
+    mario->m_StickLimitDir.y = sin * 0.0f + cos;
+    as::Context::current()->done();
+}
+
 HIDDEN bool CheckRun();
 HIDDEN f32 GetFallPower();
 HIDDEN void SetMovePower(f32, f32, bool);
-HIDDEN bool IsEnableCallPartyHint();
-HIDDEN bool IsBackGround();
-HIDDEN bool IsDotMode();
-HIDDEN void RequestEntryNormalMode();
-HIDDEN void RequestMarioSide();
-HIDDEN void RequestPeachSide();
-HIDDEN void RequestKoopaSide();
-HIDDEN bool IsMarioSide();
-HIDDEN bool IsPeachSide();
-HIDDEN bool IsKoopaSide();
-HIDDEN void SetKoopa2DMode(s32);
-HIDDEN s32 GetKoopa2DLevel();
-HIDDEN f32 GetKoopa2DScale(s32);
+static f32 GetKoopa2DScale(s32 level) {
+    as::Context::current()->done();
+    GetMario();
+    switch (level) {
+    case 0:
+        return 0.3f;
+    case 1:
+        return 1.0f;
+    case 2:
+        return 1.4f;
+    case 3:
+        return 3.1f;
+    default:
+        return 1.0f;
+    }
+}
+
 HIDDEN bool IsKoopaBreath();
 HIDDEN void ResetKoopaBreath();
-HIDDEN void SetPeachSizeNormal();
-HIDDEN void SetPeachSizeBig();
-HIDDEN void SetPeachSizeSmall();
-HIDDEN bool IsJump();
+static bool IsJump() {
+    as::Context::current()->done();
+    Player* mario = GetMario();
+    if (mario == nullptr) {
+        return false;
+    }
+    switch (mario->m_StateManager->m_Current->m_Id) {
+    case wld::fld::player::STATE_JUMP:
+    case wld::fld::player::STATE_FALL:
+    case wld::fld::player::STATE_AIR_UP:
+    case wld::fld::player::STATE_AIR_DOWN:
+    case wld::fld::player::STATE_HIP_ATTACK:
+    case wld::fld::player::STATE_JABARA_HIT_FALL:
+        return true;
+    default:
+        return false;
+    }
+}
+
 HIDDEN bool IsJumpStandJump();
-HIDDEN bool IsMoving();
-HIDDEN bool IsKaitenHammer();
-HIDDEN bool IsPartyAbility();
-HIDDEN void ApplyYoshiColor();
+static bool IsMoving() {
+    Player* mario = GetMario();
+    if (mario == nullptr) {
+        return false;
+    }
+    s32 state = mario->m_StateManager->m_Current->m_Id;
+    as::Context::current()->done();
+    switch (state) {
+    case wld::fld::player::STATE_WALK:
+    case wld::fld::player::STATE_RUN:
+    case wld::fld::player::STATE_JUMP:
+    case wld::fld::player::STATE_FALL:
+    case wld::fld::player::STATE_AIR_UP:
+    case wld::fld::player::STATE_AIR_DOWN:
+    case wld::fld::player::STATE_HIP_ATTACK:
+    case wld::fld::player::STATE_JABARA_HIT_FALL:
+        return true;
+    default:
+        return false;
+    }
+}
+
 HIDDEN void EnableBalloonForceOff();
 HIDDEN void DisableBalloonForceOff();
 HIDDEN bool IsNoGroundNoRecverPos();

@@ -3,6 +3,7 @@
 // gfx::UniformBuffer (RTTI name, from the Finalizer's lambdas): a double-buffered nn::gfx buffer.
 // Member names are invented (NAME_PROVENANCE.md).
 
+#include <cstring>
 #include <functional>
 #include <memory>
 
@@ -50,6 +51,15 @@ public:
     void clear() {
         for (s32 i = 0; i < BUFFER_COUNT; i++) {
             *static_cast<T*>(m_Buffers[m_Current].Map()) = T();
+            m_Buffers[m_Current].Unmap();
+            m_Current ^= 1;
+        }
+    }
+
+    // Fills both buffers with zeros.
+    void zero() {
+        for (s32 i = 0; i < BUFFER_COUNT; i++) {
+            std::memset(m_Buffers[m_Current].Map(), 0, m_Size);
             m_Buffers[m_Current].Unmap();
             m_Current ^= 1;
         }

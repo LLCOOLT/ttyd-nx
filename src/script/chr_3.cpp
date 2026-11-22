@@ -938,3 +938,10 @@ static as::RegisterGlobalFunction s_FlyPosMsecQuickNext("chr", asFUNCTION(FlyPos
 static as::RegisterGlobalFunction s_SetFlgJump("chr", asFUNCTION(SetFlgJump), "void SetFlgJump(Handle handle)");
 static as::RegisterGlobalFunction s_SetFlgFall("chr", asFUNCTION(SetFlgFall), "void SetFlgFall(Handle handle)");
 static as::RegisterGlobalFunction s_SetFlgOnGround("chr", asFUNCTION(SetFlgOnGround), "void SetFlgOnGround(Handle handle)");
+
+// FAKE: an explicit instantiation of as::basic_string::append(const char*, size_t) (0x710055a538).
+// The game's copy belongs to the wld/fld/maplink/link_node unit, earlier in the link than dbg, so
+// the dbg natives call it without knowing that it returns its string; with dbg's own copy
+// prevailing, the optimiser knows it. This unit comes before dbg and holds it until link_node is
+// written.
+template as::basic_string& as::basic_string::append(const char* s, size_t n);

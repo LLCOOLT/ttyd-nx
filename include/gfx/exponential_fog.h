@@ -44,6 +44,11 @@ public:
         f32 m_HeightFogAltitude;       // 0x44
     };
 
+    void setDistFogRange(f32 start, f32 end) {
+        m_Params.m_DistFogStart = start;
+        m_Params.m_DistFogEnd = end;
+    }
+
     u8 pad_614[0x620 - 0x614];
     Params m_Params;               // 0x620
     u8 pad_670[0x810 - 0x670];

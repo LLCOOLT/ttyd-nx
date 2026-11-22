@@ -1,0 +1,2213 @@
+// The script namespace `cam`: the field camera (wld::cam::Manager and its states), its shakes,
+// view, projection and sound listener.
+//
+// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
+// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
+// adrp/add, as from this file.
+
+#include <cstring>
+
+#include "../add_on/scriptarray/scriptarray.h"
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "math/bezier.h"
+#include "math/rounded_nonuniform_spline.h"
+#include "math/vector.h"
+#include "nn/util/util_MathEst.h"
+#include "wld/cam/constants.h"
+#include "wld/cam/manager.h"
+#include "wld/chr/handle.h"
+#include "wld/fld/player/manager.h"
+
+using namespace wld::cam;
+using wld::chr::ChrHandle;
+
+#define HIDDEN __attribute__((visibility("hidden")))
+
+// Script times in milliseconds become frames (60 per second).
+static const f32 MSEC_TO_FRAMES = 0.060000002f;
+
+static f32 MsecToFrames(f32 msec) {
+    return msec * MSEC_TO_FRAMES;
+}
+
+namespace wld {
+namespace cam {
+
+math::Vec3 GetDirRight() {
+    f32 sin;
+    f32 cos;
+    nn::util::SinCosEst(&sin, &cos, nn::util::DegreeToRadian(-GetCamera()->m_View->m_RotDeg._v[1]));
+    return math::Vec3(cos, 0.0f, sin);
+}
+
+}  // namespace cam
+}  // namespace wld
+
+// The screen position of `world`, or zero when it is behind the camera.
+static math::Vec3 ScreenPos(const math::Vec3& world, bool* result) {
+    math::Vec3 screen;
+    bool ok = GetCamera()->calcScreenPos(&screen, world);
+    if (result != nullptr) {
+        *result = ok;
+    }
+    if (!ok) {
+        screen = math::Vec3();
+    }
+    as::Context::current()->done();
+    return screen;
+}
+
+static math::Vec3 ScreenPosNoEft(const math::Vec3& world, bool* result) {
+    math::Vec3 screen;
+    bool ok = GetCamera()->calcScreenPosNoEft(&screen, world);
+    if (result != nullptr) {
+        *result = ok;
+    }
+    if (!ok) {
+        screen = math::Vec3();
+    }
+    as::Context::current()->done();
+    return screen;
+}
+
+// A rotation from degrees to radians and back, component by component.
+static math::Vec3 DegreeToRadian(const nn::util::Vector3f& deg) {
+    math::Vec3 v(deg);
+    return math::Vec3(nn::util::DegreeToRadian(v.get_x()), nn::util::DegreeToRadian(v.get_y()),
+                      nn::util::DegreeToRadian(v.get_z()));
+}
+
+static math::Vec3 RadianToDegree(const nn::util::Vector3f& rad) {
+    math::Vec3 v(rad);
+    return math::Vec3(nn::util::RadianToDegree(v.get_x()), nn::util::RadianToDegree(v.get_y()),
+                      nn::util::RadianToDegree(v.get_z()));
+}
+
+// The view the getters read: the current state, or the camera itself before the
+// field has a camera manager.
+static gfx::cam::Viewproj* GetViewproj() {
+    gfx::Camera* camera = GetCamera();
+    Manager* manager = static_cast<Manager*>(camera->m_Controller->m_State);
+    if (manager != nullptr) {
+        return manager->current();
+    }
+    return camera;
+}
+
+static gfx::cam::View* GetView() {
+    gfx::Camera* camera = GetCamera();
+    Manager* manager = static_cast<Manager*>(camera->m_Controller->m_State);
+    return manager != nullptr ? manager->current()->m_View : camera->m_View;
+}
+
+
+static void StartShake_Step(f32 w, f32 h, f32 steps, u32 channel) {
+    gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    shake.m_Width = w;
+    shake.m_Height = h;
+    shake.m_Count = steps;
+    shake.m_Frames = steps;
+    shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+    as::Context::current()->done();
+}
+
+
+static void StartShake_Msec(f32 w, f32 h, f32 msec, u32 channel) {
+    gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    shake.m_Width = w;
+    shake.m_Height = h;
+    shake.m_Count = msec * MSEC_TO_FRAMES;
+    shake.m_Frames = msec * MSEC_TO_FRAMES;
+    shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+    as::Context::current()->done();
+}
+
+
+static void SetShakeModeDefault() {
+    GetCamera()->m_Shake->m_Mode = gfx::cam::Shake::MODE_DEFAULT;
+    as::Context::current()->done();
+}
+
+
+static void SetShakeModeBlur() {
+    GetCamera()->m_Shake->m_Mode = gfx::cam::Shake::MODE_BLUR;
+    as::Context::current()->done();
+}
+
+
+static void StartShakeTypeWind_Step(f32 w, f32 h, f32 steps, u32 channel) {
+    gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    shake.m_Width = w;
+    shake.m_Height = h;
+    shake.m_Count = steps;
+    shake.m_Frames = steps;
+    shake.m_Type = gfx::cam::Shake::TYPE_WIND;
+    as::Context::current()->done();
+}
+
+
+static void StartShakeTypeWind_Msec(f32 w, f32 h, f32 msec, u32 channel) {
+    gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    shake.m_Width = w;
+    shake.m_Height = h;
+    shake.m_Count = msec * MSEC_TO_FRAMES;
+    shake.m_Frames = msec * MSEC_TO_FRAMES;
+    shake.m_Type = gfx::cam::Shake::TYPE_WIND;
+    as::Context::current()->done();
+}
+
+
+static void StopShake(u32 channel) {
+    GetCamera()->m_Shake->m_Channels[channel].m_Count = -1.0f;
+    as::Context::current()->done();
+}
+
+
+static void SetCharacterBlendPhase(ChrHandle handle) {
+    GetManager()->m_CharacterBlend->m_Chr.set(handle.get());
+    GetManager()->m_CharacterBlend->m_Changed = true;
+    as::Context::current()->done();
+}
+
+
+static s32 GetStateLevel() {
+    as::Context::current()->done();
+    return GetManager()->m_Level;
+}
+
+
+static void SetStateName(as::string name) {
+    MainCamera* state = GetManager()->current();
+    const char* s = name.c_str();
+    size_t length = strlen(s);
+    if (length >= sizeof(state->m_Name)) {
+        length = sizeof(state->m_Name) - 1;
+    }
+    memcpy(state->m_Name, s, length);
+    state->m_Name[length] = '\0';
+    as::Context::current()->done();
+}
+
+
+static as::string GetStateName() {
+    as::Context::current()->done();
+    return as::string(GetManager()->current()->m_Name);
+}
+
+
+static void UseRoad(bool use) {
+    MainCamera* state = GetManager()->current();
+    if (state->m_UseRoad != use) {
+        state->m_UseRoad = use;
+        if (use) {
+            state->reset(-1);
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void SetRoadTargetChr(ChrHandle chr) {
+    if (wld::chr::Chr* c = chr.get()) {
+        GetManager()->current()->m_Target.set(c->m_CamTarget);
+    }
+    as::Context::current()->done();
+}
+
+
+static ChrHandle GetRoadTargetChr() {
+    as::Context::current()->done();
+    MainCamera* state = GetManager()->current();
+    Target* target = state->m_Target.get();
+    if (target == nullptr) {
+        target = &state->m_StaticTarget;
+    }
+    return ChrHandle(target->getChr());
+}
+
+
+static void SetRoadTargetPos(math::Vec3& pos) {
+    MainCamera* state = GetManager()->current();
+    state->m_Target.set(nullptr);
+    state->m_StaticTarget.m_Pos = pos;
+    as::Context::current()->done();
+}
+
+
+static math::Vec3 GetRoadTargetPos() {
+    as::Context::current()->done();
+    MainCamera* state = GetManager()->current();
+    Target* target = state->m_Target.get();
+    if (target == nullptr) {
+        target = &state->m_StaticTarget;
+    }
+    return target->getPos();
+}
+
+
+static void RoadReset(bool callResetCameraTarget) {
+    GetManager()->current()->reset(-1);
+    if (callResetCameraTarget) {
+        ChrHandle mario(wld::fld::player::GetMario());
+        if (wld::chr::Chr* chr = mario.get()) {
+            chr->onPosSet();
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
+    Manager* manager = GetManager();
+    manager->current()->reset(-1);
+    if (callResetCameraTarget) {
+        ChrHandle mario(wld::fld::player::GetMario());
+        if (wld::chr::Chr* chr = mario.get()) {
+            chr->onPosSet();
+        }
+    }
+    if (recoverPlaySearch) {
+        manager->current()->m_Road->m_RecoverPlaySearch = true;
+    }
+    as::Context::current()->done();
+}
+
+
+static void ResetCameraTarget(ChrHandle chr_handle) {
+    if (wld::chr::Chr* chr = chr_handle.get()) {
+        chr->onPosSet();
+    }
+    as::Context::current()->done();
+}
+
+
+static as::string GetCurrentRoadCurveName() {
+    as::Context::current()->done();
+    RoadPlay* play = GetManager()->current()->m_Road->m_Play;
+    const char* name;
+    if (!play->m_Curve.m_Valid || (name = play->m_Curve.m_Name) == nullptr) {
+        name = "";
+    }
+    return as::string(name);
+}
+
+
+static as::string GetCurrentCompStartRoadCurveName() {
+    as::Context::current()->done();
+    RoadPlay* play = GetManager()->current()->m_Road->m_Play;
+    const char* name;
+    if (!play->m_InComp || !play->m_CompStart.m_Valid || (name = play->m_CompStart.m_Name) == nullptr) {
+        name = "";
+    }
+    return as::string(name);
+}
+
+
+static as::string GetCurrentCompEndRoadCurveName() {
+    as::Context::current()->done();
+    RoadPlay* play = GetManager()->current()->m_Road->m_Play;
+    const char* name;
+    if (!play->m_InComp || !play->m_CompEnd.m_Valid || (name = play->m_CompEnd.m_Name) == nullptr) {
+        name = "";
+    }
+    return as::string(name);
+}
+
+
+static f32 GetCurrentCompRate() {
+    as::Context::current()->done();
+    RoadPlay* play = GetManager()->current()->m_Road->m_Play;
+    if (!play->m_InComp) {
+        return -1.0f;
+    }
+    return play->m_CompRate;
+}
+
+
+static void SetIgnoreCompOnce() {
+    GetManager()->current()->m_Road->m_Play->m_IgnoreCompOnce = true;
+    as::Context::current()->done();
+}
+
+
+static bool IsUseShiftTranslateX() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftTranslateX.m_Use;
+}
+
+
+static void SetUseShiftTranslateX(bool v) {
+    GetManager()->current()->m_ShiftTranslateX.m_Use = v;
+    as::Context::current()->done();
+}
+
+
+static bool IsAutoCenteringShiftTranslateX() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftTranslateX.m_AutoCentering;
+}
+
+
+static void SetAutoCenteringShiftTranslateX(bool v) {
+    GetManager()->current()->m_ShiftTranslateX.m_AutoCentering = v;
+    as::Context::current()->done();
+}
+
+
+static void ResetShiftTranslateX() {
+    // FAKE: through a reference, which keeps the call virtual.
+    Shift& shift = GetManager()->current()->m_ShiftTranslateX;
+    shift.reset();
+    as::Context::current()->done();
+}
+
+
+static f32 GetShiftXReserveCount() {
+    as::Context::current()->done();
+    // The game returns the maximum acceleration here.
+    return GetManager()->current()->m_ShiftXMaxAccel;
+}
+
+
+static f32 GetShiftXMaxSpeed() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftXMaxSpeed;
+}
+
+
+static f32 GetShiftXMaxAccel() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftXMaxAccel;
+}
+
+
+static void SetShiftXReserveCount(f32 v) {
+    GetManager()->current()->m_ShiftXReserveCount = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftXMaxSpeed(f32 v) {
+    GetManager()->current()->m_ShiftXMaxSpeed = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftXMaxAccel(f32 v) {
+    GetManager()->current()->m_ShiftXMaxAccel = v;
+    as::Context::current()->done();
+}
+
+
+static void SetUseShiftX(bool v) {
+    GetManager()->current()->m_DisableShiftX = !v;
+    as::Context::current()->done();
+}
+
+
+static bool IsUseShiftX() {
+    as::Context::current()->done();
+    return !GetManager()->current()->m_DisableShiftX;
+}
+
+
+static bool IsUseShiftTranslateY() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftTranslateY.m_Use;
+}
+
+
+static void SetUseShiftTranslateY(bool v) {
+    GetManager()->current()->m_ShiftTranslateY.m_Use = v;
+    as::Context::current()->done();
+}
+
+
+static bool IsAutoCenteringShiftTranslateY() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftTranslateY.m_AutoCentering;
+}
+
+
+static void SetAutoCenteringShiftTranslateY(bool v) {
+    GetManager()->current()->m_ShiftTranslateY.m_AutoCentering = v;
+    as::Context::current()->done();
+}
+
+
+static void ResetShiftTranslateY() {
+    // FAKE: through a reference, which keeps the call virtual.
+    Shift& shift = GetManager()->current()->m_ShiftTranslateY;
+    shift.reset();
+    as::Context::current()->done();
+}
+
+
+static f32 GetShiftYRate() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftYRate;
+}
+
+
+static f32 GetShiftYRateZScale() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftYRateZScale;
+}
+
+
+static f32 GetShiftYReserveCount() {
+    as::Context::current()->done();
+    // The game returns the maximum acceleration here.
+    return GetManager()->current()->m_ShiftYMaxAccel;
+}
+
+
+static f32 GetShiftYMaxSpeed() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftYMaxSpeed;
+}
+
+
+static f32 GetShiftYMaxAccel() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_ShiftYMaxAccel;
+}
+
+
+static void SetShiftYRate(f32 v) {
+    GetManager()->current()->m_ShiftYRate = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftYRateZScale(f32 v) {
+    GetManager()->current()->m_ShiftYRateZScale = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftYReserveCount(f32 v) {
+    GetManager()->current()->m_ShiftYReserveCount = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftYMaxSpeed(f32 v) {
+    GetManager()->current()->m_ShiftYMaxSpeed = v;
+    as::Context::current()->done();
+}
+
+
+static void SetShiftYMaxAccel(f32 v) {
+    GetManager()->current()->m_ShiftYMaxAccel = v;
+    as::Context::current()->done();
+}
+
+
+static void SetUseShiftY(bool v) {
+    GetManager()->current()->m_DisableShiftY = !v;
+    as::Context::current()->done();
+}
+
+
+static bool IsUseShiftY() {
+    as::Context::current()->done();
+    return !GetManager()->current()->m_DisableShiftY;
+}
+
+
+static f32 GetShiftPartyTranslateX() {
+    as::Context::current()->done();
+    MainCamera* state = GetManager()->current();
+    // FAKE: the shifts are named through references, which keeps the calls virtual.
+    Shift& party = state->m_PartyShift;
+    f32 x = party.getValue();
+    Shift& translate = state->m_ShiftTranslateX;
+    return x + translate.getValue();
+}
+
+
+static void SetRoadProjectionNearForBg(f32 v) {
+    GetManager()->m_States[0]->m_RoadProjectionNear = v;
+    as::Context::current()->done();
+}
+
+
+static void ResetRoadProjectionNear() {
+    GetManager()->m_States[0]->m_RoadProjectionNear = 1.0f;
+    as::Context::current()->done();
+}
+
+HIDDEN void SetMayaParam(f32, f32, f32, f32, f32, f32, f32, f32, f32);  // 0x71002bb990
+HIDDEN void SetMayaParam_old(f32, f32, f32, f32, f32, f32, f32, f32, f32);  // 0x71002bbde0
+HIDDEN void SetEventParam(const math::Vec3&, const math::Vec3&);  // 0x71002bbfb0
+HIDDEN void SetEventParamRecastAt(const math::Vec3&, const math::Vec3&, const math::Vec3&);  // 0x71002bc120
+static void RecastAt(const math::Vec3& target_pos) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    SetEventParamRecastAt(math::Vec3(view->m_Eye), math::Vec3(view->m_At), target_pos);
+}
+HIDDEN void SetEventAtParam(const math::Vec3&, f32);  // 0x71002bc590
+
+static void SetListenerSmoothMove(bool v) {
+    GetManager()->current()->m_Listener.m_SmoothMove = v;
+    as::Context::current()->done();
+}
+
+
+static void SetListenerMode_Default() {
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_DEFAULT;
+    listener.m_Param[0] = 0.0f;
+    listener.m_Param[1] = 0.0f;
+    listener.m_Param[2] = 0.0f;
+    listener.m_AlwaysHomingPlayer = false;
+    listener.m_SmoothMove = false;
+    as::Context::current()->done();
+}
+
+
+static void SetListenerMode_HomingY() {
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_HOMING_Y;
+    listener.m_Param[2] = 0.0f;
+    listener.m_Param[0] = 0.0f;
+    listener.m_Param[1] = 0.0f;
+    listener.m_SmoothMove = false;
+    as::Context::current()->done();
+}
+
+
+static void SetListenerMode_Scale(f32 scale) {
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_SCALE;
+    listener.m_Param[0] = scale;
+    listener.m_Param[1] = 0.0f;
+    listener.m_Param[2] = 0.0f;
+    listener.m_SmoothMove = false;
+    as::Context::current()->done();
+}
+
+
+static void SetListenerMode_NearXZ(f32 x, f32 z) {
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_NEAR_XZ;
+    listener.m_Param[0] = x;
+    listener.m_Param[1] = z;
+    listener.m_Param[2] = 0.0f;
+    listener.m_SmoothMove = false;
+    as::Context::current()->done();
+}
+
+
+static void SetListenerMode_FixXYZ(f32 x, f32 y, f32 z) {
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_FIX_XYZ;
+    listener.m_Param[0] = x;
+    listener.m_Param[1] = y;
+    listener.m_Param[2] = z;
+    listener.m_SmoothMove = false;
+    as::Context::current()->done();
+}
+
+
+static void SetModeDefaultAlwaysHomingPlayer(bool v) {
+    GetManager()->current()->m_Listener.m_AlwaysHomingPlayer = v;
+    as::Context::current()->done();
+}
+
+HIDDEN void MoveListener(f32, f32, f32, f32, f32, f32, f32, s32);  // 0x71002bce60
+
+static void EnableListener() {
+    GetManager()->current()->m_Listener.m_Disable = false;
+    as::Context::current()->done();
+}
+
+
+static math::Vec3 GetListenerPos() {
+    as::Context::current()->done();
+    return GetManager()->m_ListenerPos;
+}
+
+
+static void UseAnim(bool use) {
+    MainCamera* state = GetManager()->current();
+    state->m_UseAnim = use;
+    if (use) {
+        state->m_View->m_ExtTargetRotDegOffset = math::Vec3();
+        state->m_View->m_ExtPosOffset = math::Vec3();
+        state->m_View->m_ExtTargetDistanceScale = 1.0f;
+        state->m_Projection->clearZoom();
+    }
+    as::Context::current()->done();
+}
+
+HIDDEN void SetAnim(ChrHandle, s32, as::string);  // 0x71002bd6b0
+
+static math::Vec3 GetViewEye() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_Eye);
+}
+
+
+static math::Vec3 GetViewAt() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_At);
+}
+
+
+static math::Vec3 GetViewUp() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_Up);
+}
+
+
+static f32 GetViewTwistDeg() {
+    as::Context::current()->done();
+    return GetViewproj()->m_View->m_TwistDeg;
+}
+
+
+static f32 GetViewTwistRad() {
+    as::Context::current()->done();
+    return GetViewproj()->m_View->m_TwistRad;
+}
+
+
+static math::Vec3 GetRotDeg() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_RotDeg);
+}
+
+
+static math::Vec3 GetRotRad() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_RotRad);
+}
+
+
+static math::Vec3 GetViewTargetRotDeg() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_TargetRotDeg);
+}
+
+
+static math::Vec3 GetViewTargetRotRad() {
+    as::Context::current()->done();
+    return math::Vec3(GetView()->m_TargetRotRad);
+}
+
+
+static f32 GetViewTargetDistance() {
+    as::Context::current()->done();
+    return GetViewproj()->m_View->m_TargetDistance;
+}
+
+
+static math::Vec3 GetViewExtPosOffset() {
+    as::Context::current()->done();
+    return GetView()->m_ExtPosOffset;
+}
+
+
+static f32 GetViewExtTargetDistanceScale() {
+    as::Context::current()->done();
+    return GetViewproj()->m_View->m_ExtTargetDistanceScale;
+}
+
+
+static math::Vec3 GetViewExtTargetRotDegOffset() {
+    as::Context::current()->done();
+    return GetView()->m_ExtTargetRotDegOffset;
+}
+
+
+static void SetViewLookAt(math::Vec3 eye, math::Vec3 up, math::Vec3 at) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = at;
+    view->m_Up = up;
+    view->m_Eye = eye;
+    view->calcLookAt();
+    as::Context::current()->done();
+}
+
+
+static void SetViewAimDeg(math::Vec3 eye, math::Vec3 at, f32 twistDeg) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_Eye = eye;
+    view->m_At = at;
+    view->m_TwistDeg = twistDeg;
+    view->m_TwistRad = nn::util::DegreeToRadian(twistDeg);
+    view->calcAim();
+    as::Context::current()->done();
+}
+
+
+static void SetViewAimRad(math::Vec3 eye, math::Vec3 at, f32 twistRad) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_Eye = eye;
+    view->m_At = at;
+    view->m_TwistRad = twistRad;
+    view->m_TwistDeg = nn::util::RadianToDegree(twistRad);
+    view->calcAim();
+    as::Context::current()->done();
+}
+
+
+static void SetViewRotCamDeg(math::Vec3 eye, math::Vec3 rotDeg) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_Eye = eye;
+    view->m_RotDeg = rotDeg;
+    view->m_RotRad = DegreeToRadian(view->m_RotDeg);
+    view->calcRotCam();
+    as::Context::current()->done();
+}
+
+
+static void SetViewRotCamRad(math::Vec3 eye, math::Vec3 rotRad) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_Eye = eye;
+    view->m_RotRad = rotRad;
+    view->m_RotDeg = RadianToDegree(view->m_RotRad);
+    view->calcRotCam();
+    as::Context::current()->done();
+}
+
+
+static void SetViewTargetDeg(math::Vec3 at, math::Vec3 targetRotDeg, f32 targetDistance) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = at;
+    view->m_TargetRotDeg = targetRotDeg;
+    view->m_TargetDistance = targetDistance;
+    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    view->calcTarget();
+    as::Context::current()->done();
+}
+
+
+static void SetViewTargetRad(math::Vec3 at, math::Vec3 targetRotRad, f32 targetDistance) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = at;
+    view->m_TargetRotRad = targetRotRad;
+    view->m_TargetDistance = targetDistance;
+    view->m_TargetRotDeg = RadianToDegree(view->m_TargetRotRad);
+    view->calcTarget();
+    as::Context::current()->done();
+}
+
+
+static void SetViewEye(math::Vec3 eye) {
+    GetManager()->current()->m_View->m_Eye = eye;
+    as::Context::current()->done();
+}
+
+
+static void SetViewAt(math::Vec3 at) {
+    GetManager()->current()->m_View->m_At = at;
+    as::Context::current()->done();
+}
+
+
+static void SetViewUp(math::Vec3 up) {
+    GetManager()->current()->m_View->m_Up = up;
+    as::Context::current()->done();
+}
+
+
+static void SetViewTwistDeg(f32 deg) {
+    GetManager()->current()->m_View->m_TwistDeg = deg;
+    as::Context::current()->done();
+}
+
+
+static void SetViewTwistRad(f32 rad) {
+    GetManager()->current()->m_View->m_TwistRad = rad;
+    as::Context::current()->done();
+}
+
+
+static void SetViewRotDeg(math::Vec3 deg) {
+    GetManager()->current()->m_View->m_RotDeg = deg;
+    as::Context::current()->done();
+}
+
+
+static void SetViewRotRad(math::Vec3 rad) {
+    GetManager()->current()->m_View->m_RotRad = rad;
+    as::Context::current()->done();
+}
+
+
+static void SetViewTargetRotDeg(math::Vec3 deg) {
+    GetManager()->current()->m_View->m_TargetRotDeg = deg;
+    as::Context::current()->done();
+}
+
+
+static void SetViewTargetRotRad(math::Vec3 rad) {
+    GetManager()->current()->m_View->m_TargetRotRad = rad;
+    as::Context::current()->done();
+}
+
+
+static void SetViewTargetDistance(f32 distance) {
+    GetManager()->current()->m_View->m_TargetDistance = distance;
+    as::Context::current()->done();
+}
+
+
+static void SetViewExtPosOffset(math::Vec3 offset) {
+    GetManager()->current()->m_View->m_ExtPosOffset._v = offset._v;
+    as::Context::current()->done();
+}
+
+
+static void SetViewExtTargetDistanceScale(f32 scale) {
+    GetManager()->current()->m_View->m_ExtTargetDistanceScale = scale;
+    as::Context::current()->done();
+}
+
+
+static void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg) {
+    GetManager()->current()->m_View->m_ExtTargetRotDegOffset._v = offsetDeg._v;
+    as::Context::current()->done();
+}
+
+
+static void CalcViewLookAt() {
+    GetManager()->current()->m_View->calcLookAt();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewAimDeg() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_TwistRad = nn::util::DegreeToRadian(view->m_TwistDeg);
+    view->calcAim();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewAimRad() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_TwistDeg = nn::util::RadianToDegree(view->m_TwistRad);
+    view->calcAim();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewRotCamDeg() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_RotRad = DegreeToRadian(view->m_RotDeg);
+    view->calcRotCam();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewRotCamRad() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_RotDeg = RadianToDegree(view->m_RotRad);
+    view->calcRotCam();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewTargetDeg() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    view->calcTarget();
+    as::Context::current()->done();
+}
+
+
+static void CalcViewTargetRad() {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_TargetRotDeg = RadianToDegree(view->m_TargetRotRad);
+    view->calcTarget();
+    as::Context::current()->done();
+}
+
+
+static f32 GetProjectionFovyDeg() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_FovyDeg;
+}
+
+
+static f32 GetProjectionFovyRad() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_FovyRad;
+}
+
+
+static f32 GetProjectionNear() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_Near;
+}
+
+
+static f32 GetProjectionFar() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_Far;
+}
+
+
+static f32 GetProjectionZoomCenterX() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_ZoomCenterX;
+}
+
+
+static f32 GetProjectionZoomCenterY() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_ZoomCenterY;
+}
+
+
+static f32 GetProjectionZoomScale() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_ZoomScale;
+}
+
+
+static f32 GetProjectionZoomAlpha() {
+    as::Context::current()->done();
+    return GetManager()->current()->m_Projection->m_ZoomAlpha;
+}
+
+
+static void SetProjectionFovyDeg(f32 deg) {
+    GetManager()->current()->m_Projection->m_FovyDeg = deg;
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_FovyRad = nn::util::DegreeToRadian(projection->m_FovyDeg);
+    projection->setTypeToPerspective(false);
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionFovyRad(f32 rad) {
+    GetManager()->current()->m_Projection->m_FovyRad = rad;
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_FovyDeg = nn::util::RadianToDegree(projection->m_FovyRad);
+    projection->setTypeToPerspective(false);
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionNear(f32 v) {
+    GetManager()->current()->m_Projection->m_Near = v;
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionFar(f32 v) {
+    GetManager()->current()->m_Projection->m_Far = v;
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionZoom(f32 centerX, f32 centerY, f32 scale, f32 alpha, bool clipping) {
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_ZoomCenterX = centerX;
+    projection->m_ZoomCenterY = centerY;
+    projection->m_ZoomScale = scale;
+    projection->m_ZoomAlpha = alpha;
+    projection->m_ZoomClipping = clipping;
+    as::Context::current()->done();
+}
+
+
+static void ClearProjectionZoom() {
+    GetManager()->current()->m_Projection->clearZoom();
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionTypeToOrtho() {
+    GetManager()->current()->m_Projection->setTypeToOrtho(true);
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionOrthoParamByHeight(f32 h) {
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    f32 w = projection->m_Aspect * h;
+    projection->m_OrthoBottom = h * -0.5f;
+    projection->m_OrthoTop = h * 0.5f;
+    projection->m_OrthoLeft = w * -0.5f;
+    projection->m_OrthoRight = w * 0.5f;
+    as::Context::current()->done();
+}
+
+
+static void SetProjectionTypeToPersepective() {
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_FovyRad = nn::util::DegreeToRadian(projection->m_FovyDeg);
+    projection->setTypeToPerspective(false);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
+    GetManager()->pushState(MsecToFrames(changeMsec), moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->pushState(MsecToFrames(changeMsec), moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
+    GetManager()->pushState(changeStep, moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->pushState(changeStep, moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns) {
+    GetManager()->pushState(changeStep, 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->pushState(changeStep, 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, CScriptArray& bezier_array) {
+    GetManager()->pushState(changeStep, 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->pushState(changeStep, 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, math::bezier::EasingParam& bezier) {
+    GetManager()->pushState(changeStep, 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void PushState_Step(f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->pushState(changeStep, 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
+    GetManager()->popState(MsecToFrames(changeMsec), moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->popState(MsecToFrames(changeMsec), moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
+    GetManager()->popState(changeStep, moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->popState(changeStep, moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns) {
+    GetManager()->popState(changeStep, 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->popState(changeStep, 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, CScriptArray& bezier_array) {
+    GetManager()->popState(changeStep, 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->popState(changeStep, 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, math::bezier::EasingParam& bezier) {
+    GetManager()->popState(changeStep, 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void PopState_Step(f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->popState(changeStep, 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, u32 moveType, f32 moveTypePow) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::RoundedNonuniformSpline& rns) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, CScriptArray& bezier_array) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::bezier::EasingParam& bezier) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, u32 moveType, f32 moveTypePow) {
+    GetManager()->revertState(stateLevel, changeStep, moveTypePow, moveType);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    GetManager()->revertState(stateLevel, changeStep, moveTypePow, moveType, moveTypeRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, math::RoundedNonuniformSpline& rns) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, rns);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, rns, rnsRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, CScriptArray& bezier_array) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier_array);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier_array, bezier_arrayRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, math::bezier::EasingParam& bezier) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(s32 stateLevel, f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier, bezierRot);
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, u32 moveType, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, moveTypePow, moveType);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            // The game passes 1 for the power here.
+            manager->revertState(level, frames, 1.0f, moveType, moveTypeRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, math::RoundedNonuniformSpline& rns) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, rns);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, rns, rnsRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, CScriptArray& bezier_array) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, bezier_array);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, bezier_array, bezier_arrayRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, math::bezier::EasingParam& bezier) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, bezier);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Msec(as::string stateName, f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    f32 frames = MsecToFrames(changeMsec);
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, frames, 0.0f, bezier, bezierRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, u32 moveType, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, moveTypePow, moveType);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            // The game passes 1 for the power here.
+            manager->revertState(level, changeStep, 1.0f, moveType, moveTypeRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, math::RoundedNonuniformSpline& rns) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, 0.0f, rns);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            // The game reverts with `rns` alone here.
+            manager->revertState(level, changeStep, 0.0f, rns);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, CScriptArray& bezier_array) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, 0.0f, bezier_array);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, 0.0f, bezier_array, bezier_arrayRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, math::bezier::EasingParam& bezier) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, 0.0f, bezier);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void RevertState_Step(as::string stateName, f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    Manager* manager = GetManager();
+    const char* name = stateName.c_str();
+    for (s32 level = 0; level < manager->m_Level; level++) {
+        if (strcmp(name, manager->m_States[level]->m_Name) == 0) {
+            manager->revertState(level, changeStep, 0.0f, bezier, bezierRot);
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, moveTypePow, moveType);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, moveTypePow, moveType, moveTypeRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, rns);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, rns, rnsRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier_array);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier_array, bezier_arrayRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    Manager* manager = GetManager();
+    f32 frames = MsecToFrames(changeMsec);
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier, bezierRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, moveTypePow, moveType);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 moveTypePow) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, moveTypePow, moveType, moveTypeRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, rns);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, rns, rnsRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, CScriptArray& bezier_array) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier_array);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, CScriptArray& bezier_array, CScriptArray& bezier_arrayRot) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier_array, bezier_arrayRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, math::bezier::EasingParam& bezier) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static void PeriodState_Step(f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
+    Manager* manager = GetManager();
+    f32 frames = changeStep;
+    f32 count = manager->m_ChangeCount;
+    f32 length = manager->m_ChangeFrames;
+    manager->periodState(frames, 0.0f, bezier, bezierRot);
+    manager->endChange(count < length, frames);
+    as::Context::current()->done();
+}
+
+
+static bool IsChangeState() {
+    as::Context::current()->done();
+    return GetManager()->isChanging();
+}
+
+
+static void WaitChangeState() {
+    bool changing = GetManager()->isChanging();
+    as::Context* context = as::Context::current();
+    if (changing) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
+
+HIDDEN void WaitChangeMove();  // 0x71002c7620
+
+static void ForceUpdatePera() {
+    GetManager()->m_ForceUpdatePera = true;
+    as::Context::current()->done();
+}
+
+
+static f32 GetResultDir() {
+    as::Context::current()->done();
+    return -GetCamera()->m_View->m_RotDeg._v[1];
+}
+
+static math::Vec3 GetResultDirRight() {
+    as::Context::current()->done();
+    return GetDirRight();
+}
+HIDDEN math::Vec3 GetResultDirFoward();  // 0x71002c8c90
+HIDDEN s32 GetVectorLook(f32, math::Vec3, f32, f32, f32);  // 0x71002c8eb0
+
+static f32 GetResultRoll() {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_RotDeg._v[0];
+}
+
+
+static math::Vec3 GetResultViewEye() {
+    as::Context::current()->done();
+    // The game ends the native twice here.
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_Eye);
+}
+
+
+static math::Vec3 GetResultViewAt() {
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_At);
+}
+
+
+static math::Vec3 GetResultViewUp() {
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_Up);
+}
+
+
+static f32 GetResultViewTwistDeg() {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_TwistDeg;
+}
+
+
+static f32 GetResultViewTwistRad() {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_TwistRad;
+}
+
+
+static math::Vec3 GetResultViewRotDeg() {
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_RotDeg);
+}
+
+
+static math::Vec3 GetResultViewRotRad() {
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_RotRad);
+}
+
+
+static math::Vec3 GetResultViewTargetRotDeg() {
+    as::Context::current()->done();
+    // The game ends the native twice here.
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_TargetRotDeg);
+}
+
+
+static math::Vec3 GetResultViewTargetRotRad() {
+    as::Context::current()->done();
+    return math::Vec3(GetCamera()->m_View->m_TargetRotRad);
+}
+
+
+static f32 GetResultViewTargetDistance() {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_TargetDistance;
+}
+
+
+static math::Vec3 GetResultViewExtPosOffset(math::Vec3 offset) {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_ExtPosOffset;
+}
+
+
+static f32 GetResultViewExtTargetDistanceScale(f32 scale) {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_ExtTargetDistanceScale;
+}
+
+
+static math::Vec3 GetResultViewExtTargetRotDegOffset() {
+    as::Context::current()->done();
+    return GetCamera()->m_View->m_ExtTargetRotDegOffset;
+}
+
+
+static f32 GetResultProjectionFovyDeg() {
+    as::Context::current()->done();
+    return GetCamera()->m_Projection->m_FovyDeg;
+}
+
+
+static f32 GetResultProjectionFovyRad() {
+    as::Context::current()->done();
+    return GetCamera()->m_Projection->m_FovyRad;
+}
+
+
+static f32 GetResultProjectionNear() {
+    as::Context::current()->done();
+    return GetCamera()->m_Projection->m_Near;
+}
+
+
+static f32 GetResultProjectionFar() {
+    as::Context::current()->done();
+    return GetCamera()->m_Projection->m_Far;
+}
+
+
+static math::Vec3 GetScreenPos(const math::Vec3& world, bool& result) {
+    return ScreenPos(world, &result);
+}
+
+
+static math::Vec3 GetScreenPos(const math::Vec3& world) {
+    return ScreenPos(world, nullptr);
+}
+
+
+static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result) {
+    return ScreenPosNoEft(world, &result);
+}
+
+
+static math::Vec3 GetScreenPosNoEft(const math::Vec3& world) {
+    return ScreenPosNoEft(world, nullptr);
+}
+
+
+static bool IsScreenPos(const math::Vec3& world) {
+    math::Vec3 screen;
+    bool result = GetCamera()->calcScreenPos(&screen, world);
+    if (screen.get_x() < -1.0f || screen.get_x() > 1.0f) {
+        return false;
+    }
+    if (screen.get_y() < -1.0f || screen.get_y() > 1.0f) {
+        return false;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+
+static bool IsScreenPosNoEft(const math::Vec3& world) {
+    math::Vec3 screen;
+    bool result = GetCamera()->calcScreenPosNoEft(&screen, world);
+    if (screen.get_x() < -1.0f || screen.get_x() > 1.0f) {
+        return false;
+    }
+    if (screen.get_y() < -1.0f || screen.get_y() > 1.0f) {
+        return false;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+HIDDEN math::Vec3 GetScreenToWorldPos(const math::Vec3&, ChrHandle, const math::Vec3&, f32);  // 0x71002caa20
+
+static void MainProcess() {
+    GetCamera()->m_Controller->m_State->update(0.0f);
+    GetCamera()->m_Controller->update(0.0f);
+    GetManager()->current()->update(0.0f);
+    as::Context::current()->done();
+}
+
+
+static void PausePartyShift() {
+    GetManager()->current()->m_PausePartyShift = true;
+    as::Context::current()->done();
+}
+
+
+static void ResumePartyShift() {
+    GetManager()->current()->m_PausePartyShift = false;
+    as::Context::current()->done();
+}
+
+
+static as::RegisterGlobalProperty s_VECTOR_LOOK_NONE("cam", "const as_s32 VECTOR_LOOK_NONE", &VECTOR_LOOK_NONE);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_BACK("cam", "const as_s32 VECTOR_LOOK_BACK", &VECTOR_LOOK_BACK);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_RIGHT_BACK("cam", "const as_s32 VECTOR_LOOK_RIGHT_BACK", &VECTOR_LOOK_RIGHT_BACK);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_RIGHT("cam", "const as_s32 VECTOR_LOOK_RIGHT", &VECTOR_LOOK_RIGHT);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_RIGHT_FRONT("cam", "const as_s32 VECTOR_LOOK_RIGHT_FRONT", &VECTOR_LOOK_RIGHT_FRONT);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_FRONT("cam", "const as_s32 VECTOR_LOOK_FRONT", &VECTOR_LOOK_FRONT);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_LEFT_FRONT("cam", "const as_s32 VECTOR_LOOK_LEFT_FRONT", &VECTOR_LOOK_LEFT_FRONT);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_LEFT("cam", "const as_s32 VECTOR_LOOK_LEFT", &VECTOR_LOOK_LEFT);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_LEFT_BACK("cam", "const as_s32 VECTOR_LOOK_LEFT_BACK", &VECTOR_LOOK_LEFT_BACK);
+static as::RegisterGlobalProperty s_VECTOR_LOOK_num("cam", "const as_s32 VECTOR_LOOK_num", &VECTOR_LOOK_num);
+static as::RegisterGlobalFunction s_StartShake_Step("cam", asFUNCTION(StartShake_Step), "void StartShake_Step(as_f32 w, as_f32 h, as_f32 steps, u32 channel=0)");
+static as::RegisterGlobalFunction s_StartShake_Msec("cam", asFUNCTION(StartShake_Msec), "void StartShake_Msec(as_f32 w, as_f32 h, as_f32 msec, u32 channel=0)");
+static as::RegisterGlobalFunction s_SetShakeModeDefault("cam", asFUNCTION(SetShakeModeDefault), "void SetShakeModeDefault()");
+static as::RegisterGlobalFunction s_SetShakeModeBlur("cam", asFUNCTION(SetShakeModeBlur), "void SetShakeModeBlur()");
+static as::RegisterGlobalFunction s_StartShakeTypeWind_Step("cam", asFUNCTION(StartShakeTypeWind_Step), "void StartShakeTypeWind_Step(as_f32 w, as_f32 h, as_f32 steps, u32 channel=0)");
+static as::RegisterGlobalFunction s_StartShakeTypeWind_Msec("cam", asFUNCTION(StartShakeTypeWind_Msec), "void StartShakeTypeWind_Msec(as_f32 w, as_f32 h, as_f32 msec, u32 channel=0)");
+static as::RegisterGlobalFunction s_StopShake("cam", asFUNCTION(StopShake), "void StopShake(u32 channel=0)");
+static as::RegisterGlobalFunction s_SetCharacterBlendPhase("cam", asFUNCTION(SetCharacterBlendPhase), "void SetCharacterBlendPhase(chr::Handle handle)");
+static as::RegisterGlobalFunction s_GetStateLevel("cam", asFUNCTION(GetStateLevel), "int GetStateLevel()");
+static as::RegisterGlobalFunction s_SetStateName("cam", asFUNCTION(SetStateName), "void SetStateName(::string name)");
+static as::RegisterGlobalFunction s_GetStateName("cam", asFUNCTION(GetStateName), "::string GetStateName()");
+static as::RegisterGlobalFunction s_UseRoad("cam", asFUNCTION(UseRoad), "void UseRoad(bool use)");
+static as::RegisterGlobalFunction s_SetRoadTargetChr("cam", asFUNCTION(SetRoadTargetChr), "void SetRoadTargetChr(chr::Handle chr)");
+static as::RegisterGlobalFunction s_GetRoadTargetChr("cam", asFUNCTION(GetRoadTargetChr), "chr::Handle GetRoadTargetChr()");
+static as::RegisterGlobalFunction s_SetRoadTargetPos("cam", asFUNCTION(SetRoadTargetPos), "void SetRoadTargetPos( math::Vec3 &pos )");
+static as::RegisterGlobalFunction s_GetRoadTargetPos("cam", asFUNCTION(GetRoadTargetPos), "math::Vec3 GetRoadTargetPos( void )");
+static as::RegisterGlobalFunction s_RoadReset("cam", asFUNCTIONPR(RoadReset, (bool), void), "void RoadReset(bool callResetCameraTarget = true)");
+static as::RegisterGlobalFunction s_RoadReset2("cam", asFUNCTIONPR(RoadReset, (bool, bool), void), "void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch)");
+static as::RegisterGlobalFunction s_ResetCameraTarget("cam", asFUNCTION(ResetCameraTarget), "void ResetCameraTarget(chr::Handle chr_handle = player::GetHandle())");
+static as::RegisterGlobalFunction s_GetCurrentRoadCurveName("cam", asFUNCTION(GetCurrentRoadCurveName), "::string GetCurrentRoadCurveName()");
+static as::RegisterGlobalFunction s_GetCurrentCompStartRoadCurveName("cam", asFUNCTION(GetCurrentCompStartRoadCurveName), "::string GetCurrentCompStartRoadCurveName()");
+static as::RegisterGlobalFunction s_GetCurrentCompEndRoadCurveName("cam", asFUNCTION(GetCurrentCompEndRoadCurveName), "::string GetCurrentCompEndRoadCurveName()");
+static as::RegisterGlobalFunction s_GetCurrentCompRate("cam", asFUNCTION(GetCurrentCompRate), "as_f32 GetCurrentCompRate()");
+static as::RegisterGlobalFunction s_SetIgnoreCompOnce("cam", asFUNCTION(SetIgnoreCompOnce), "void SetIgnoreCompOnce()");
+static as::RegisterGlobalFunction s_IsUseShiftTranslateX("cam", asFUNCTION(IsUseShiftTranslateX), "bool IsUseShiftTranslateX()");
+static as::RegisterGlobalFunction s_SetUseShiftTranslateX("cam", asFUNCTION(SetUseShiftTranslateX), "void SetUseShiftTranslateX(bool v)");
+static as::RegisterGlobalFunction s_IsAutoCenteringShiftTranslateX("cam", asFUNCTION(IsAutoCenteringShiftTranslateX), "bool IsAutoCenteringShiftTranslateX()");
+static as::RegisterGlobalFunction s_SetAutoCenteringShiftTranslateX("cam", asFUNCTION(SetAutoCenteringShiftTranslateX), "void SetAutoCenteringShiftTranslateX(bool v)");
+static as::RegisterGlobalFunction s_ResetShiftTranslateX("cam", asFUNCTION(ResetShiftTranslateX), "void ResetShiftTranslateX()");
+static as::RegisterGlobalFunction s_GetShiftXReserveCount("cam", asFUNCTION(GetShiftXReserveCount), "float GetShiftXReserveCount()");
+static as::RegisterGlobalFunction s_GetShiftXMaxSpeed("cam", asFUNCTION(GetShiftXMaxSpeed), "float GetShiftXMaxSpeed()");
+static as::RegisterGlobalFunction s_GetShiftXMaxAccel("cam", asFUNCTION(GetShiftXMaxAccel), "float GetShiftXMaxAccel()");
+static as::RegisterGlobalFunction s_SetShiftXReserveCount("cam", asFUNCTION(SetShiftXReserveCount), "void SetShiftXReserveCount(float v)");
+static as::RegisterGlobalFunction s_SetShiftXMaxSpeed("cam", asFUNCTION(SetShiftXMaxSpeed), "void SetShiftXMaxSpeed(float v)");
+static as::RegisterGlobalFunction s_SetShiftXMaxAccel("cam", asFUNCTION(SetShiftXMaxAccel), "void SetShiftXMaxAccel(float v)");
+static as::RegisterGlobalFunction s_SetUseShiftX("cam", asFUNCTION(SetUseShiftX), "void SetUseShiftX(bool v)");
+static as::RegisterGlobalFunction s_IsUseShiftX("cam", asFUNCTION(IsUseShiftX), "bool IsUseShiftX()");
+static as::RegisterGlobalFunction s_IsUseShiftTranslateY("cam", asFUNCTION(IsUseShiftTranslateY), "bool IsUseShiftTranslateY()");
+static as::RegisterGlobalFunction s_SetUseShiftTranslateY("cam", asFUNCTION(SetUseShiftTranslateY), "void SetUseShiftTranslateY(bool v)");
+static as::RegisterGlobalFunction s_IsAutoCenteringShiftTranslateY("cam", asFUNCTION(IsAutoCenteringShiftTranslateY), "bool IsAutoCenteringShiftTranslateY()");
+static as::RegisterGlobalFunction s_SetAutoCenteringShiftTranslateY("cam", asFUNCTION(SetAutoCenteringShiftTranslateY), "void SetAutoCenteringShiftTranslateY(bool v)");
+static as::RegisterGlobalFunction s_ResetShiftTranslateY("cam", asFUNCTION(ResetShiftTranslateY), "void ResetShiftTranslateY()");
+static as::RegisterGlobalFunction s_GetShiftYRate("cam", asFUNCTION(GetShiftYRate), "float GetShiftYRate()");
+static as::RegisterGlobalFunction s_GetShiftYRateZScale("cam", asFUNCTION(GetShiftYRateZScale), "float GetShiftYRateZScale()");
+static as::RegisterGlobalFunction s_GetShiftYReserveCount("cam", asFUNCTION(GetShiftYReserveCount), "float GetShiftYReserveCount()");
+static as::RegisterGlobalFunction s_GetShiftYMaxSpeed("cam", asFUNCTION(GetShiftYMaxSpeed), "float GetShiftYMaxSpeed()");
+static as::RegisterGlobalFunction s_GetShiftYMaxAccel("cam", asFUNCTION(GetShiftYMaxAccel), "float GetShiftYMaxAccel()");
+static as::RegisterGlobalFunction s_SetShiftYRate("cam", asFUNCTION(SetShiftYRate), "void SetShiftYRate(float v)");
+static as::RegisterGlobalFunction s_SetShiftYRateZScale("cam", asFUNCTION(SetShiftYRateZScale), "void SetShiftYRateZScale(float v)");
+static as::RegisterGlobalFunction s_SetShiftYReserveCount("cam", asFUNCTION(SetShiftYReserveCount), "void SetShiftYReserveCount(float v)");
+static as::RegisterGlobalFunction s_SetShiftYMaxSpeed("cam", asFUNCTION(SetShiftYMaxSpeed), "void SetShiftYMaxSpeed(float v)");
+static as::RegisterGlobalFunction s_SetShiftYMaxAccel("cam", asFUNCTION(SetShiftYMaxAccel), "void SetShiftYMaxAccel(float v)");
+static as::RegisterGlobalFunction s_SetUseShiftY("cam", asFUNCTION(SetUseShiftY), "void SetUseShiftY(bool v)");
+static as::RegisterGlobalFunction s_IsUseShiftY("cam", asFUNCTION(IsUseShiftY), "bool IsUseShiftY()");
+static as::RegisterGlobalFunction s_GetShiftPartyTranslateX("cam", asFUNCTION(GetShiftPartyTranslateX), "float GetShiftPartyTranslateX()");
+static as::RegisterGlobalFunction s_SetRoadProjectionNearForBg("cam", asFUNCTION(SetRoadProjectionNearForBg), "void SetRoadProjectionNearForBg(as_f32 v = 10.f)");
+static as::RegisterGlobalFunction s_ResetRoadProjectionNear("cam", asFUNCTION(ResetRoadProjectionNear), "void ResetRoadProjectionNear()");
+static as::RegisterGlobalFunction s_SetMayaParam("cam", asFUNCTION(SetMayaParam), "void SetMayaParam(as_f32 x, as_f32 y, as_f32 z, as_f32 rx, as_f32 ry, as_f32 rz, as_f32 fovy=0.0f, as_f32 near=0.0f, as_f32 far=0.0f)");
+static as::RegisterGlobalFunction s_SetMayaParam_old("cam", asFUNCTION(SetMayaParam_old), "void SetMayaParam_old(as_f32 x, as_f32 y, as_f32 z, as_f32 rx, as_f32 ry, as_f32 rz, as_f32 fovy=0.0f, as_f32 near=0.0f, as_f32 far=0.0f)");
+static as::RegisterGlobalFunction s_SetEventParam("cam", asFUNCTION(SetEventParam), "void SetEventParam(const math::Vec3& eye, const math::Vec3& at)");
+static as::RegisterGlobalFunction s_SetEventParamRecastAt("cam", asFUNCTION(SetEventParamRecastAt), "void SetEventParamRecastAt(const math::Vec3& eye, const math::Vec3& at, const math::Vec3& target_pos)");
+static as::RegisterGlobalFunction s_RecastAt("cam", asFUNCTION(RecastAt), "void RecastAt(const math::Vec3& target_pos)");
+static as::RegisterGlobalFunction s_SetEventAtParam("cam", asFUNCTION(SetEventAtParam), "void SetEventAtParam(const math::Vec3& at, float zoom)");
+static as::RegisterGlobalFunction s_SetListenerSmoothMove("cam", asFUNCTION(SetListenerSmoothMove), "void SetListenerSmoothMove(bool v)");
+static as::RegisterGlobalFunction s_SetListenerMode_Default("cam", asFUNCTION(SetListenerMode_Default), "void SetListenerMode_Default()");
+static as::RegisterGlobalFunction s_SetListenerMode_HomingY("cam", asFUNCTION(SetListenerMode_HomingY), "void SetListenerMode_HomingY()");
+static as::RegisterGlobalFunction s_SetListenerMode_Scale("cam", asFUNCTION(SetListenerMode_Scale), "void SetListenerMode_Scale( as_f32 scale )");
+static as::RegisterGlobalFunction s_SetListenerMode_NearXZ("cam", asFUNCTION(SetListenerMode_NearXZ), "void SetListenerMode_NearXZ( as_f32 x, as_f32 z )");
+static as::RegisterGlobalFunction s_SetListenerMode_FixXYZ("cam", asFUNCTION(SetListenerMode_FixXYZ), "void SetListenerMode_FixXYZ( as_f32 x, as_f32 y, as_f32 z )");
+static as::RegisterGlobalFunction s_SetModeDefaultAlwaysHomingPlayer("cam", asFUNCTION(SetModeDefaultAlwaysHomingPlayer), "void SetModeDefaultAlwaysHomingPlayer(bool v)");
+static as::RegisterGlobalFunction s_MoveListener("cam", asFUNCTION(MoveListener), "void MoveListener( as_f32 x0, as_f32 y0, as_f32 z0, as_f32 x1, as_f32 y1, as_f32 z1, as_f32 ms, int type )");
+static as::RegisterGlobalFunction s_EnableListener("cam", asFUNCTION(EnableListener), "void EnableListener()");
+static as::RegisterGlobalFunction s_GetListenerPos("cam", asFUNCTION(GetListenerPos), "math::Vec3 GetListenerPos()");
+static as::RegisterGlobalFunction s_UseAnim("cam", asFUNCTION(UseAnim), "void UseAnim(bool use)");
+static as::RegisterGlobalFunction s_SetAnim("cam", asFUNCTION(SetAnim), "void SetAnim(chr::Handle asChrHandle, int animIdx=0, ::string sceneAnimCameraName=\"\")");
+static as::RegisterGlobalFunction s_GetViewEye("cam", asFUNCTION(GetViewEye), "math::Vec3 GetViewEye()");
+static as::RegisterGlobalFunction s_GetViewAt("cam", asFUNCTION(GetViewAt), "math::Vec3 GetViewAt()");
+static as::RegisterGlobalFunction s_GetViewUp("cam", asFUNCTION(GetViewUp), "math::Vec3 GetViewUp()");
+static as::RegisterGlobalFunction s_GetViewTwistDeg("cam", asFUNCTION(GetViewTwistDeg), "as_f32 GetViewTwistDeg()");
+static as::RegisterGlobalFunction s_GetViewTwistRad("cam", asFUNCTION(GetViewTwistRad), "as_f32 GetViewTwistRad()");
+static as::RegisterGlobalFunction s_GetRotDeg("cam", asFUNCTION(GetRotDeg), "math::Vec3 GetRotDeg()");
+static as::RegisterGlobalFunction s_GetRotRad("cam", asFUNCTION(GetRotRad), "math::Vec3 GetRotRad()");
+static as::RegisterGlobalFunction s_GetViewTargetRotDeg("cam", asFUNCTION(GetViewTargetRotDeg), "math::Vec3 GetViewTargetRotDeg()");
+static as::RegisterGlobalFunction s_GetViewTargetRotRad("cam", asFUNCTION(GetViewTargetRotRad), "math::Vec3 GetViewTargetRotRad()");
+static as::RegisterGlobalFunction s_GetViewTargetDistance("cam", asFUNCTION(GetViewTargetDistance), "as_f32 GetViewTargetDistance()");
+static as::RegisterGlobalFunction s_GetViewExtPosOffset("cam", asFUNCTION(GetViewExtPosOffset), "math::Vec3 GetViewExtPosOffset()");
+static as::RegisterGlobalFunction s_GetViewExtTargetDistanceScale("cam", asFUNCTION(GetViewExtTargetDistanceScale), "as_f32 GetViewExtTargetDistanceScale()");
+static as::RegisterGlobalFunction s_GetViewExtTargetRotDegOffset("cam", asFUNCTION(GetViewExtTargetRotDegOffset), "math::Vec3 GetViewExtTargetRotDegOffset(void)");
+static as::RegisterGlobalFunction s_SetViewLookAt("cam", asFUNCTION(SetViewLookAt), "void SetViewLookAt( const math::Vec3 eye, const math::Vec3 up, const math::Vec3 at )");
+static as::RegisterGlobalFunction s_SetViewAimDeg("cam", asFUNCTION(SetViewAimDeg), "void SetViewAimDeg( const math::Vec3 eye, const math::Vec3 at, as_f32 twistDeg )");
+static as::RegisterGlobalFunction s_SetViewAimRad("cam", asFUNCTION(SetViewAimRad), "void SetViewAimRad( const math::Vec3 eye, const math::Vec3 at, as_f32 twistRad )");
+static as::RegisterGlobalFunction s_SetViewRotCamDeg("cam", asFUNCTION(SetViewRotCamDeg), "void SetViewRotCamDeg( const math::Vec3 eye, const math::Vec3 rotDeg )");
+static as::RegisterGlobalFunction s_SetViewRotCamRad("cam", asFUNCTION(SetViewRotCamRad), "void SetViewRotCamRad( const math::Vec3 eye, const math::Vec3 rotRad )");
+static as::RegisterGlobalFunction s_SetViewTargetDeg("cam", asFUNCTION(SetViewTargetDeg), "void SetViewTargetDeg( const math::Vec3 at, const math::Vec3 targetRotDeg, as_f32 targetDistance )");
+static as::RegisterGlobalFunction s_SetViewTargetRad("cam", asFUNCTION(SetViewTargetRad), "void SetViewTargetRad( const math::Vec3 at, const math::Vec3 targetRotRad, as_f32 targetDistance )");
+static as::RegisterGlobalFunction s_SetViewEye("cam", asFUNCTION(SetViewEye), "void SetViewEye(math::Vec3 eye)");
+static as::RegisterGlobalFunction s_SetViewAt("cam", asFUNCTION(SetViewAt), "void SetViewAt(math::Vec3 at)");
+static as::RegisterGlobalFunction s_SetViewUp("cam", asFUNCTION(SetViewUp), "void SetViewUp(math::Vec3 up)");
+static as::RegisterGlobalFunction s_SetViewTwistDeg("cam", asFUNCTION(SetViewTwistDeg), "void SetViewTwistDeg(as_f32 deg)");
+static as::RegisterGlobalFunction s_SetViewTwistRad("cam", asFUNCTION(SetViewTwistRad), "void SetViewTwistRad(as_f32 rad)");
+static as::RegisterGlobalFunction s_SetViewRotDeg("cam", asFUNCTION(SetViewRotDeg), "void SetViewRotDeg(math::Vec3 deg)");
+static as::RegisterGlobalFunction s_SetViewRotRad("cam", asFUNCTION(SetViewRotRad), "void SetViewRotRad(math::Vec3 rad)");
+static as::RegisterGlobalFunction s_SetViewTargetRotDeg("cam", asFUNCTION(SetViewTargetRotDeg), "void SetViewTargetRotDeg(math::Vec3 deg)");
+static as::RegisterGlobalFunction s_SetViewTargetRotRad("cam", asFUNCTION(SetViewTargetRotRad), "void SetViewTargetRotRad(math::Vec3 rad)");
+static as::RegisterGlobalFunction s_SetViewTargetDistance("cam", asFUNCTION(SetViewTargetDistance), "void SetViewTargetDistance(as_f32 distance)");
+static as::RegisterGlobalFunction s_SetViewExtPosOffset("cam", asFUNCTION(SetViewExtPosOffset), "void SetViewExtPosOffset(math::Vec3 offset)");
+static as::RegisterGlobalFunction s_SetViewExtTargetDistanceScale("cam", asFUNCTION(SetViewExtTargetDistanceScale), "void SetViewExtTargetDistanceScale(as_f32 scale)");
+static as::RegisterGlobalFunction s_SetViewExtTargetRotDegOffset("cam", asFUNCTION(SetViewExtTargetRotDegOffset), "void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg)");
+static as::RegisterGlobalFunction s_CalcViewLookAt("cam", asFUNCTION(CalcViewLookAt), "void CalcViewLookAt()");
+static as::RegisterGlobalFunction s_CalcViewAimDeg("cam", asFUNCTION(CalcViewAimDeg), "void CalcViewAimDeg()");
+static as::RegisterGlobalFunction s_CalcViewAimRad("cam", asFUNCTION(CalcViewAimRad), "void CalcViewAimRad()");
+static as::RegisterGlobalFunction s_CalcViewRotCamDeg("cam", asFUNCTION(CalcViewRotCamDeg), "void CalcViewRotCamDeg()");
+static as::RegisterGlobalFunction s_CalcViewRotCamRad("cam", asFUNCTION(CalcViewRotCamRad), "void CalcViewRotCamRad()");
+static as::RegisterGlobalFunction s_CalcViewTargetDeg("cam", asFUNCTION(CalcViewTargetDeg), "void CalcViewTargetDeg()");
+static as::RegisterGlobalFunction s_CalcViewTargetRad("cam", asFUNCTION(CalcViewTargetRad), "void CalcViewTargetRad()");
+static as::RegisterGlobalFunction s_GetProjectionFovyDeg("cam", asFUNCTION(GetProjectionFovyDeg), "as_f32 GetProjectionFovyDeg()");
+static as::RegisterGlobalFunction s_GetProjectionFovyRad("cam", asFUNCTION(GetProjectionFovyRad), "as_f32 GetProjectionFovyRad()");
+static as::RegisterGlobalFunction s_GetProjectionNear("cam", asFUNCTION(GetProjectionNear), "as_f32 GetProjectionNear()");
+static as::RegisterGlobalFunction s_GetProjectionFar("cam", asFUNCTION(GetProjectionFar), "as_f32 GetProjectionFar()");
+static as::RegisterGlobalFunction s_GetProjectionZoomCenterX("cam", asFUNCTION(GetProjectionZoomCenterX), "as_f32 GetProjectionZoomCenterX( void )");
+static as::RegisterGlobalFunction s_GetProjectionZoomCenterY("cam", asFUNCTION(GetProjectionZoomCenterY), "as_f32 GetProjectionZoomCenterY( void )");
+static as::RegisterGlobalFunction s_GetProjectionZoomScale("cam", asFUNCTION(GetProjectionZoomScale), "as_f32 GetProjectionZoomScale( void )");
+static as::RegisterGlobalFunction s_GetProjectionZoomAlpha("cam", asFUNCTION(GetProjectionZoomAlpha), "as_f32 GetProjectionZoomAlpha( void )");
+static as::RegisterGlobalFunction s_SetProjectionFovyDeg("cam", asFUNCTION(SetProjectionFovyDeg), "void SetProjectionFovyDeg(as_f32 deg)");
+static as::RegisterGlobalFunction s_SetProjectionFovyRad("cam", asFUNCTION(SetProjectionFovyRad), "void SetProjectionFovyRad(as_f32 rad)");
+static as::RegisterGlobalFunction s_SetProjectionNear("cam", asFUNCTION(SetProjectionNear), "void SetProjectionNear(as_f32 v)");
+static as::RegisterGlobalFunction s_SetProjectionFar("cam", asFUNCTION(SetProjectionFar), "void SetProjectionFar(as_f32 v)");
+static as::RegisterGlobalFunction s_SetProjectionZoom("cam", asFUNCTION(SetProjectionZoom), "void SetProjectionZoom(as_f32 centerX, as_f32 centerY, as_f32 scale, as_f32 alpha, bool clipping )");
+static as::RegisterGlobalFunction s_ClearProjectionZoom("cam", asFUNCTION(ClearProjectionZoom), "void ClearProjectionZoom( void )");
+static as::RegisterGlobalFunction s_SetProjectionTypeToOrtho("cam", asFUNCTION(SetProjectionTypeToOrtho), "void SetProjectionTypeToOrtho()");
+static as::RegisterGlobalFunction s_SetProjectionOrthoParamByHeight("cam", asFUNCTION(SetProjectionOrthoParamByHeight), "void SetProjectionOrthoParamByHeight(as_f32 h)");
+static as::RegisterGlobalFunction s_SetProjectionTypeToPersepective("cam", asFUNCTION(SetProjectionTypeToPersepective), "void SetProjectionTypeToPersepective()");
+static as::RegisterGlobalFunction s_PushState_Msec("cam", asFUNCTIONPR(PushState_Msec, (f32, u32, f32), void), "void PushState_Msec(as_f32 changeMsec=0.0f, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PushState_Msec2("cam", asFUNCTIONPR(PushState_Msec, (f32, u32, u32, f32), void), "void PushState_Msec(as_f32 changeMsec, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PushState_Msec3("cam", asFUNCTIONPR(PushState_Msec, (f32, math::RoundedNonuniformSpline&), void), "void PushState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PushState_Msec4("cam", asFUNCTIONPR(PushState_Msec, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PushState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PushState_Msec5("cam", asFUNCTIONPR(PushState_Msec, (f32, CScriptArray&), void), "void PushState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PushState_Msec6("cam", asFUNCTIONPR(PushState_Msec, (f32, CScriptArray&, CScriptArray&), void), "void PushState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PushState_Msec7("cam", asFUNCTIONPR(PushState_Msec, (f32, math::bezier::EasingParam&), void), "void PushState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PushState_Msec8("cam", asFUNCTIONPR(PushState_Msec, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PushState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_PushState_Step("cam", asFUNCTIONPR(PushState_Step, (f32, u32, f32), void), "void PushState_Step(as_f32 changeStep=0.0f, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PushState_Step2("cam", asFUNCTIONPR(PushState_Step, (f32, u32, u32, f32), void), "void PushState_Step(as_f32 changeStep, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PushState_Step3("cam", asFUNCTIONPR(PushState_Step, (f32, math::RoundedNonuniformSpline&), void), "void PushState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PushState_Step4("cam", asFUNCTIONPR(PushState_Step, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PushState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PushState_Step5("cam", asFUNCTIONPR(PushState_Step, (f32, CScriptArray&), void), "void PushState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PushState_Step6("cam", asFUNCTIONPR(PushState_Step, (f32, CScriptArray&, CScriptArray&), void), "void PushState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PushState_Step7("cam", asFUNCTIONPR(PushState_Step, (f32, math::bezier::EasingParam&), void), "void PushState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PushState_Step8("cam", asFUNCTIONPR(PushState_Step, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PushState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_PopState_Msec("cam", asFUNCTIONPR(PopState_Msec, (f32, u32, f32), void), "void PopState_Msec(as_f32 changeMsec, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PopState_Msec2("cam", asFUNCTIONPR(PopState_Msec, (f32, u32, u32, f32), void), "void PopState_Msec(as_f32 changeMsec, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PopState_Msec3("cam", asFUNCTIONPR(PopState_Msec, (f32, math::RoundedNonuniformSpline&), void), "void PopState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PopState_Msec4("cam", asFUNCTIONPR(PopState_Msec, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PopState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PopState_Msec5("cam", asFUNCTIONPR(PopState_Msec, (f32, CScriptArray&), void), "void PopState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PopState_Msec6("cam", asFUNCTIONPR(PopState_Msec, (f32, CScriptArray&, CScriptArray&), void), "void PopState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PopState_Msec7("cam", asFUNCTIONPR(PopState_Msec, (f32, math::bezier::EasingParam&), void), "void PopState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PopState_Msec8("cam", asFUNCTIONPR(PopState_Msec, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PopState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_PopState_Step("cam", asFUNCTIONPR(PopState_Step, (f32, u32, f32), void), "void PopState_Step(as_f32 changeStep, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PopState_Step2("cam", asFUNCTIONPR(PopState_Step, (f32, u32, u32, f32), void), "void PopState_Step(as_f32 changeStep, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PopState_Step3("cam", asFUNCTIONPR(PopState_Step, (f32, math::RoundedNonuniformSpline&), void), "void PopState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PopState_Step4("cam", asFUNCTIONPR(PopState_Step, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PopState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PopState_Step5("cam", asFUNCTIONPR(PopState_Step, (f32, CScriptArray&), void), "void PopState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PopState_Step6("cam", asFUNCTIONPR(PopState_Step, (f32, CScriptArray&, CScriptArray&), void), "void PopState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PopState_Step7("cam", asFUNCTIONPR(PopState_Step, (f32, math::bezier::EasingParam&), void), "void PopState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PopState_Step8("cam", asFUNCTIONPR(PopState_Step, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PopState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, u32, f32), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Msec2("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, u32, u32, f32), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Msec3("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, math::RoundedNonuniformSpline&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_RevertState_Msec4("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec5("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, CScriptArray&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_RevertState_Msec6("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, CScriptArray&, CScriptArray&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec7("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, math::bezier::EasingParam&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_RevertState_Msec8("cam", asFUNCTIONPR(RevertState_Msec, (s32, f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void RevertState_Msec(int stateLevel, as_f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_RevertState_Step("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, u32, f32), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, u32 moveType=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Step2("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, u32, u32, f32), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, u32 moveType, u32 moveTypeRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Step3("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, math::RoundedNonuniformSpline&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_RevertState_Step4("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_RevertState_Step5("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, CScriptArray&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_RevertState_Step6("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, CScriptArray&, CScriptArray&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_RevertState_Step7("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, math::bezier::EasingParam&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_RevertState_Step8("cam", asFUNCTIONPR(RevertState_Step, (s32, f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void RevertState_Step(int stateLevel, as_f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec9("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, u32, f32), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, u32 channel=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Msec10("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, u32, u32, f32), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, u32 channel, u32 channelRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Msec11("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, math::RoundedNonuniformSpline&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_RevertState_Msec12("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec13("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, CScriptArray&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_RevertState_Msec14("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, CScriptArray&, CScriptArray&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_RevertState_Msec15("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, math::bezier::EasingParam&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_RevertState_Msec16("cam", asFUNCTIONPR(RevertState_Msec, (as::string, f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void RevertState_Msec(::string stateName, as_f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_RevertState_Step9("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, u32, f32), void), "void RevertState_Step(::string stateName, as_f32 changeStep, u32 channel=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Step10("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, u32, u32, f32), void), "void RevertState_Step(::string stateName, as_f32 changeStep, u32 channel, u32 channelRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_RevertState_Step11("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, math::RoundedNonuniformSpline&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_RevertState_Step12("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_RevertState_Step13("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, CScriptArray&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_RevertState_Step14("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, CScriptArray&, CScriptArray&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_RevertState_Step15("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, math::bezier::EasingParam&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_RevertState_Step16("cam", asFUNCTIONPR(RevertState_Step, (as::string, f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void RevertState_Step(::string stateName, as_f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_PeriodState_Msec("cam", asFUNCTIONPR(PeriodState_Msec, (f32, u32, f32), void), "void PeriodState_Msec(as_f32 changeMsec, u32 channel=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PeriodState_Msec2("cam", asFUNCTIONPR(PeriodState_Msec, (f32, u32, u32, f32), void), "void PeriodState_Msec(as_f32 changeMsec, u32 channel, u32 channelRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PeriodState_Msec3("cam", asFUNCTIONPR(PeriodState_Msec, (f32, math::RoundedNonuniformSpline&), void), "void PeriodState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PeriodState_Msec4("cam", asFUNCTIONPR(PeriodState_Msec, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PeriodState_Msec(as_f32 changeMsec, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PeriodState_Msec5("cam", asFUNCTIONPR(PeriodState_Msec, (f32, CScriptArray&), void), "void PeriodState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PeriodState_Msec6("cam", asFUNCTIONPR(PeriodState_Msec, (f32, CScriptArray&, CScriptArray&), void), "void PeriodState_Msec(as_f32 changeMsec, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PeriodState_Msec7("cam", asFUNCTIONPR(PeriodState_Msec, (f32, math::bezier::EasingParam&), void), "void PeriodState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PeriodState_Msec8("cam", asFUNCTIONPR(PeriodState_Msec, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PeriodState_Msec(as_f32 changeMsec, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_PeriodState_Step("cam", asFUNCTIONPR(PeriodState_Step, (f32, u32, f32), void), "void PeriodState_Step(as_f32 changeStep, u32 channel=math::MOVE_TYPE_SIN, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PeriodState_Step2("cam", asFUNCTIONPR(PeriodState_Step, (f32, u32, u32, f32), void), "void PeriodState_Step(as_f32 changeStep, u32 channel, u32 channelRot, as_f32 moveTypePow=1.0f)");
+static as::RegisterGlobalFunction s_PeriodState_Step3("cam", asFUNCTIONPR(PeriodState_Step, (f32, math::RoundedNonuniformSpline&), void), "void PeriodState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns)");
+static as::RegisterGlobalFunction s_PeriodState_Step4("cam", asFUNCTIONPR(PeriodState_Step, (f32, math::RoundedNonuniformSpline&, math::RoundedNonuniformSpline&), void), "void PeriodState_Step(as_f32 changeStep, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot)");
+static as::RegisterGlobalFunction s_PeriodState_Step5("cam", asFUNCTIONPR(PeriodState_Step, (f32, CScriptArray&), void), "void PeriodState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array)");
+static as::RegisterGlobalFunction s_PeriodState_Step6("cam", asFUNCTIONPR(PeriodState_Step, (f32, CScriptArray&, CScriptArray&), void), "void PeriodState_Step(as_f32 changeStep, array<math::bezier::EasingParam>& bezier_array, array<math::bezier::EasingParam>& bezier_arrayRot)");
+static as::RegisterGlobalFunction s_PeriodState_Step7("cam", asFUNCTIONPR(PeriodState_Step, (f32, math::bezier::EasingParam&), void), "void PeriodState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier)");
+static as::RegisterGlobalFunction s_PeriodState_Step8("cam", asFUNCTIONPR(PeriodState_Step, (f32, math::bezier::EasingParam&, math::bezier::EasingParam&), void), "void PeriodState_Step(as_f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot)");
+static as::RegisterGlobalFunction s_IsChangeState("cam", asFUNCTION(IsChangeState), "bool IsChangeState()");
+static as::RegisterGlobalFunction s_WaitChangeState("cam", asFUNCTION(WaitChangeState), "void WaitChangeState()");
+static as::RegisterGlobalFunction s_WaitChangeMove("cam", asFUNCTION(WaitChangeMove), "void WaitChangeMove()");
+static as::RegisterGlobalFunction s_ForceUpdatePera("cam", asFUNCTION(ForceUpdatePera), "void ForceUpdatePera()");
+static as::RegisterGlobalFunction s_GetResultDir("cam", asFUNCTION(GetResultDir), "as_f32 GetResultDir()");
+static as::RegisterGlobalFunction s_GetResultDirRight("cam", asFUNCTION(GetResultDirRight), "math::Vec3 GetResultDirRight()");
+static as::RegisterGlobalFunction s_GetResultDirFoward("cam", asFUNCTION(GetResultDirFoward), "math::Vec3 GetResultDirFoward()");
+static as::RegisterGlobalFunction s_GetVectorLook("cam", asFUNCTION(GetVectorLook), "as_s32 GetVectorLook(as_f32 dir, math::Vec3 vec, as_f32 diagonal_dir = 45.0f, as_f32 scale_whidth = 1.0f, as_f32 scale_depth = 1.0f)");
+static as::RegisterGlobalFunction s_GetResultRoll("cam", asFUNCTION(GetResultRoll), "as_f32 GetResultRoll()");
+static as::RegisterGlobalFunction s_GetResultViewEye("cam", asFUNCTION(GetResultViewEye), "math::Vec3 GetResultViewEye()");
+static as::RegisterGlobalFunction s_GetResultViewAt("cam", asFUNCTION(GetResultViewAt), "math::Vec3 GetResultViewAt()");
+static as::RegisterGlobalFunction s_GetResultViewUp("cam", asFUNCTION(GetResultViewUp), "math::Vec3 GetResultViewUp()");
+static as::RegisterGlobalFunction s_GetResultViewTwistDeg("cam", asFUNCTION(GetResultViewTwistDeg), "as_f32 GetResultViewTwistDeg()");
+static as::RegisterGlobalFunction s_GetResultViewTwistRad("cam", asFUNCTION(GetResultViewTwistRad), "as_f32 GetResultViewTwistRad()");
+static as::RegisterGlobalFunction s_GetResultViewRotDeg("cam", asFUNCTION(GetResultViewRotDeg), "math::Vec3 GetResultViewRotDeg()");
+static as::RegisterGlobalFunction s_GetResultViewRotRad("cam", asFUNCTION(GetResultViewRotRad), "math::Vec3 GetResultViewRotRad()");
+static as::RegisterGlobalFunction s_GetResultViewTargetRotDeg("cam", asFUNCTION(GetResultViewTargetRotDeg), "math::Vec3 GetResultViewTargetRotDeg()");
+static as::RegisterGlobalFunction s_GetResultViewTargetRotRad("cam", asFUNCTION(GetResultViewTargetRotRad), "math::Vec3 GetResultViewTargetRotRad()");
+static as::RegisterGlobalFunction s_GetResultViewTargetDistance("cam", asFUNCTION(GetResultViewTargetDistance), "as_f32 GetResultViewTargetDistance()");
+static as::RegisterGlobalFunction s_GetResultViewExtPosOffset("cam", asFUNCTION(GetResultViewExtPosOffset), "math::Vec3 GetResultViewExtPosOffset(math::Vec3 offset)");
+static as::RegisterGlobalFunction s_GetResultViewExtTargetDistanceScale("cam", asFUNCTION(GetResultViewExtTargetDistanceScale), "as_f32 GetResultViewExtTargetDistanceScale(as_f32 scale)");
+static as::RegisterGlobalFunction s_GetResultViewExtTargetRotDegOffset("cam", asFUNCTION(GetResultViewExtTargetRotDegOffset), "math::Vec3 GetResultViewExtTargetRotDegOffset(void)");
+static as::RegisterGlobalFunction s_GetResultProjectionFovyDeg("cam", asFUNCTION(GetResultProjectionFovyDeg), "as_f32 GetResultProjectionFovyDeg()");
+static as::RegisterGlobalFunction s_GetResultProjectionFovyRad("cam", asFUNCTION(GetResultProjectionFovyRad), "as_f32 GetResultProjectionFovyRad()");
+static as::RegisterGlobalFunction s_GetResultProjectionNear("cam", asFUNCTION(GetResultProjectionNear), "as_f32 GetResultProjectionNear()");
+static as::RegisterGlobalFunction s_GetResultProjectionFar("cam", asFUNCTION(GetResultProjectionFar), "as_f32 GetResultProjectionFar()");
+static as::RegisterGlobalFunction s_GetScreenPos("cam", asFUNCTIONPR(GetScreenPos, (const math::Vec3&, bool&), math::Vec3), "math::Vec3 GetScreenPos(const math::Vec3& world, bool& result)");
+static as::RegisterGlobalFunction s_GetScreenPos2("cam", asFUNCTIONPR(GetScreenPos, (const math::Vec3&), math::Vec3), "math::Vec3 GetScreenPos(const math::Vec3& world)");
+static as::RegisterGlobalFunction s_GetScreenPosNoEft("cam", asFUNCTIONPR(GetScreenPosNoEft, (const math::Vec3&, bool&), math::Vec3), "math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result)");
+static as::RegisterGlobalFunction s_GetScreenPosNoEft2("cam", asFUNCTIONPR(GetScreenPosNoEft, (const math::Vec3&), math::Vec3), "math::Vec3 GetScreenPosNoEft(const math::Vec3& world)");
+static as::RegisterGlobalFunction s_IsScreenPos("cam", asFUNCTION(IsScreenPos), "bool IsScreenPos(const math::Vec3& world)");
+static as::RegisterGlobalFunction s_IsScreenPosNoEft("cam", asFUNCTION(IsScreenPosNoEft), "bool IsScreenPosNoEft(const math::Vec3& world)");
+static as::RegisterGlobalFunction s_GetScreenToWorldPos("cam", asFUNCTION(GetScreenToWorldPos), "math::Vec3 GetScreenToWorldPos(const math::Vec3& screen, chr::Handle handle, const math::Vec3& offset, as_f32 scale )");
+static as::RegisterGlobalFunction s_MainProcess("cam", asFUNCTION(MainProcess), "void MainProcess()");
+static as::RegisterGlobalFunction s_PausePartyShift("cam", asFUNCTION(PausePartyShift), "void PausePartyShift()");
+static as::RegisterGlobalFunction s_ResumePartyShift("cam", asFUNCTION(ResumePartyShift), "void ResumePartyShift()");
+static as::RegisterGlobalProperty s_M_FULL_RENDER_WIDTH("cam", "int M_FULL_RENDER_WIDTH", &M_FULL_RENDER_WIDTH);
+static as::RegisterGlobalProperty s_M_FULL_RENDER_HEIGHT("cam", "int M_FULL_RENDER_HEIGHT", &M_FULL_RENDER_HEIGHT);
+static as::RegisterGlobalProperty s_M_UI_RENDER_WIDTH("cam", "int M_UI_RENDER_WIDTH", &M_UI_RENDER_WIDTH);
+static as::RegisterGlobalProperty s_M_UI_RENDER_HEIGHT("cam", "int M_UI_RENDER_HEIGHT", &M_UI_RENDER_HEIGHT);

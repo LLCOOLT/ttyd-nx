@@ -3,18 +3,19 @@
 // The field's players (RTTI wld::fld::player::Manager, derived from wld::chr::Manager).
 
 #include "types.h"
+#include "wld/chr/manager.h"
 #include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
 namespace player {
 
-class Manager {
+class Manager : public chr::Manager {
 public:
     // The player called `name` ("mario"), or null (0x7100522814).
     Player* find(const char* name);
 
-    u8 pad_0[0x110];
+    u8 pad_18[0x110 - 0x18];
     f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
 };
 

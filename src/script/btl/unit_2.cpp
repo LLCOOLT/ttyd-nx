@@ -1145,17 +1145,82 @@ static void JumpPartsSetting(s32 id, s32 parts, f32 count, f32 speed, f32 fallac
     as::Context::current()->done();
 }
 
+// FAKE: wld::Handle::get() with the handle's serial read into a local: the natives that reach
+// a part's model load it before the slot's, as in script/chr_11 (docs/FAKES.md).
+template <class T>
+static T* GetObject(const util::Handle<T>& handle) {
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    u64 serial = handle.m_Serial;
+    return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
 __attribute__((visibility("hidden"))) void BlendMM(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void WaitSetupReady(s32, s32);
+static void WaitSetupReady(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr && !p->isSetupReady()) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void CreateFloatLocator(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void OffDecalShadow(s32, s32);
 __attribute__((visibility("hidden"))) void OnDecalShadow(s32, s32);
-__attribute__((visibility("hidden"))) void SetTranslucencyRenderOrder(s32, s32, s32);
-__attribute__((visibility("hidden"))) void AfterReflectionDisableTexture(s32, s32);
-__attribute__((visibility("hidden"))) bool CheckSetupModel(s32, s32);
+static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            if (wld::base::Model* base = GetObject(model->m_Model)) {
+                base->getObj()->m_TranslucencyRenderOrder = order;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void AfterReflectionDisableTexture(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            gfx::models::DefaultObj* obj = model->m_Model->getCurrentObj();
+            if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(obj)) {
+                reflection->m_Setting->m_DisableTexture = true;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static bool CheckSetupModel(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    bool ready;
+    if (p != nullptr && p->m_Model.get() != nullptr) {
+        ready = p->isSetupReady();
+    } else {
+        ready = false;
+    }
+    as::Context::current()->done();
+    return ready;
+}
+
 __attribute__((visibility("hidden"))) void ChangeDefence(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void ChangeDefenceFromPartsData(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void ChangeDefenceFromPartsData(s32, s32, const as::string&, s32);
@@ -1166,13 +1231,34 @@ __attribute__((visibility("hidden"))) as::Variable GetPartsWork(s32, s32, s32);
 __attribute__((visibility("hidden"))) as::Variable GetPartsWorkString(s32, s32, s32);
 __attribute__((visibility("hidden"))) snd::VoiceHandle GetPartsWorkVoiceHandle(s32, s32, s32);
 __attribute__((visibility("hidden"))) void SetPartsWorkVoiceHandle(s32, s32, s32, const snd::VoiceHandle&);
-__attribute__((visibility("hidden"))) void AnimeChangePoseCh(s32, s32, s32, const as::string&);
+static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->changePoseCh(ch, pose.c_str(), false);
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void AnimeDeletePoseCh(s32, s32, s32);
+static void AnimeDeletePoseCh(s32 id, s32 parts, s32 ch) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->deletePoseCh(ch);
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void AnimeWaitPlayComplete(s32, s32);
 __attribute__((visibility("hidden"))) void AnimeWaitPlayLoopTiming(s32, s32);
-__attribute__((visibility("hidden"))) void AnimeChangeGroup(s32, s32, const as::string&);
+static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->changeGroup(group.c_str());
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void AnimeSetTalkPoseType(s32, s32);
 __attribute__((visibility("hidden"))) void AnimeSetStayPoseType(s32, s32);
 __attribute__((visibility("hidden"))) bool AnimeCmpPoseType(s32, s32, s32, s32);
@@ -1182,7 +1268,12 @@ __attribute__((visibility("hidden"))) void AnimeSetPoseTableFromPartsData(s32, s
 __attribute__((visibility("hidden"))) void AnimeGetNamePoseType(s32, s32, s32, as::string&);
 __attribute__((visibility("hidden"))) void AnimeGetNameCurrent(s32, s32, as::string&);
 __attribute__((visibility("hidden"))) bool AnimeCmpNameCurrent(s32, s32, as::string);
-__attribute__((visibility("hidden"))) void SetPoseSoundTable(s32, s32, const as::string&);
+// The part is looked up, but this version does nothing with the table.
+static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
+    GetParts(id, parts);
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) s32 AnimeGetLocalFrame(s32, s32);
 __attribute__((visibility("hidden"))) void SetGfxCharge(s32, s32, bool);
 __attribute__((visibility("hidden"))) void AddPartsRotate(s32, s32, f32, f32, f32);
@@ -1198,25 +1289,135 @@ __attribute__((visibility("hidden"))) void SetLocatorScale(s32, s32, const as::s
 __attribute__((visibility("hidden"))) void GetLocatorScale(s32, s32, const as::string&, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void SetLocatorRotate(s32, s32, const as::string&, f32, f32, f32);
 __attribute__((visibility("hidden"))) void GetLocatorRotate(s32, s32, const as::string&, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetPeraTypeNothing(s32, s32);
+static void SetPeraTypeNothing(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (Model* model = p->m_Model.get()) {
+            model->m_Direction.setPeraType(wld::chr::PERA_TYPE_NOTHING);
+            p->m_Model->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void SetFollow(s32, s32, s32, s32, const as::string&, bool);
-__attribute__((visibility("hidden"))) void ClearFollow(s32, s32);
-__attribute__((visibility("hidden"))) void MaskFromGfxFilter(s32, s32);
+static void ClearFollow(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        ClearFollowTarget(p);
+    }
+    as::Context::current()->done();
+}
+
+static void MaskFromGfxFilter(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (Model* model = GetObject(p->m_Model)) {
+            model->m_Model->getObj()->m_MaskFromGfxFilter = true;
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) chr::Handle GetChrHandle(s32, s32);
-__attribute__((visibility("hidden"))) void SetDepthWriteTranslucentOpacity(s32, s32, s32);
-__attribute__((visibility("hidden"))) void UnmaskFromGfxFilter(s32, s32);
+static void SetDepthWriteTranslucentOpacity(s32 id, s32 parts, s32 opacity) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (Model* model = GetObject(p->m_Model)) {
+            model->m_Model->getObj()->setDepthWriteTranslucentOpacity(opacity / 255.0f);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void UnmaskFromGfxFilter(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (Model* model = GetObject(p->m_Model)) {
+            model->m_Model->getObj()->m_MaskFromGfxFilter = false;
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void SetBadgeColor(s32, s32, s32);
 __attribute__((visibility("hidden"))) void EnableGoldColor(s32, s32);
 __attribute__((visibility("hidden"))) void DisableGoldColor(s32, s32);
 __attribute__((visibility("hidden"))) void GetBarrelBombHitArea(s32, s32, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetBakeFade(s32, s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void SetBakeFadeSrcTextureForBattle(s32, s32, const as::string&, const as::string&);
-__attribute__((visibility("hidden"))) void SetBakeFadeDstTextureForBattle(s32, s32, const as::string&, const as::string&);
-__attribute__((visibility("hidden"))) void SetDetailTextureForBattle(s32, s32, const as::string&, const as::string&);
+static void SetBakeFade(s32 id, s32 parts, const as::string& name, f32 bake_fade) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* material = name.c_str();
+        if (Model* model = p->m_Model.get()) {
+            if (gfx::models::DefaultObj* obj = model->m_Model->getCurrentObj()) {
+                obj->setBakeFade(material, bake_fade);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetBakeFadeSrcTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* m = material.c_str();
+        const char* t = texture.c_str();
+        if (Model* model = p->m_Model.get()) {
+            model->setBakeFadeSrcTexture(m, t);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetBakeFadeDstTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* m = material.c_str();
+        const char* t = texture.c_str();
+        if (Model* model = p->m_Model.get()) {
+            model->setBakeFadeDstTexture(m, t);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetDetailTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        const char* m = material.c_str();
+        const char* t = texture.c_str();
+        if (Model* model = p->m_Model.get()) {
+            model->setDetailTexture(m, t);
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void StopSoundSignal(s32, s32, f32);
-__attribute__((visibility("hidden"))) void SetSoundSignalAddName(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ClearSoundSignalAddName(s32, s32);
+static void StopSoundSignal(s32 id, s32 parts, f32 fade) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->stopSoundSignal(fade);
+    }
+    as::Context::current()->done();
+}
+
+static void SetSoundSignalAddName(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->setSoundSignalAddName(name.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void ClearSoundSignalAddName(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->clearSoundSignalAddName();
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void JumpPartsPosition(s32, s32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) void JumpPartsContinue(s32, s32);
 __attribute__((visibility("hidden"))) void FallPartsPosition(s32, s32, f32, f32, f32, f32);

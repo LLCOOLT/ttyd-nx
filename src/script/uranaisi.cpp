@@ -4,6 +4,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "msg/manager.h"
 #include "script/game.h"
 #include "pouch/switch.h"
 #include "pouch/pouch.h"
@@ -58,9 +59,6 @@ as::string GetSupercoinLabel(s32 speakNo);
 
 }  // namespace uranaisi
 
-// Marks the message `label` read (0x710029a994).
-void SetMessageRead(const char* label);
-
 static void DataAlloc(s32 mode, as::string& meshead) {
     as::Context::current()->done();
     uranaisi::DataAlloc(mode, meshead);
@@ -99,7 +97,7 @@ static void SetStarpieceReadFlag() {
     s32 index = uranaisi::g_Data.m_Index;
     char label[128];
     sprintf(label, "%s_%04d", "un_starpiece", uranaisi::g_Data.m_Entries[index].m_No);
-    SetMessageRead(label);
+    msg::SetReadFlag(label);
 }
 
 static s32 GetSupercoinCountRemain() {
@@ -117,7 +115,7 @@ static void SetSupercoinReadFlag() {
     s32 index = uranaisi::g_Data.m_Index;
     char label[128];
     sprintf(label, "%s_%04d", "un_supercoin", uranaisi::g_Data.m_Entries[index].m_No);
-    SetMessageRead(label);
+    msg::SetReadFlag(label);
 }
 
 static s32 GetPrice(s32 mode) {

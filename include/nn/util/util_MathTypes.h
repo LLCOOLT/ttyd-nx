@@ -21,6 +21,33 @@ struct Float3 {
     float z;
 };
 
+struct Float4 {
+    float x;
+    float y;
+    float z;
+    float w;
+};
+
+// Loads x, y and z lane by lane into a zeroed vector.
+inline void VectorLoad(Vector3fType* pOutValue, const Float3& value) {
+    float32x4_t v = vdupq_n_f32(0.0f);
+    v = vld1q_lane_f32(&value.x, v, 0);
+    v = vld1q_lane_f32(&value.y, v, 1);
+    v = vld1q_lane_f32(&value.z, v, 2);
+    pOutValue->_v = v;
+}
+
+inline void VectorLoad(Vector4fType* pOutValue, const Float4& value) {
+    float32x4_t v = vdupq_n_f32(0.0f);
+    v = vld1q_lane_f32(&value.x, v, 0);
+    v = vld1q_lane_f32(&value.y, v, 1);
+    v = vld1q_lane_f32(&value.z, v, 2);
+    v = vld1q_lane_f32(&value.w, v, 3);
+    pOutValue->_v = v;
+}
+
+inline void VectorStore(Float4* pOutValue, const Vector4fType& vector) { vst1q_f32(&pOutValue->x, vector._v); }
+
 // Stores the x, y and z of a vector: an 8-byte store of x and y, then z.
 inline void VectorStore(Float3* pOutValue, const Vector3fType& vector) {
     vst1_f32(&pOutValue->x, vget_low_f32(vector._v));

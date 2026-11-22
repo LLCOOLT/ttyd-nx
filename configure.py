@@ -21,7 +21,25 @@ import ninja_syntax  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 from paths import COMPILERS  # noqa: E402
-DEFAULT_ZIG = os.path.join(COMPILERS, "zig-windows-x86_64-0.9.1")
+
+
+def _default_zig():
+    """The Zig 0.9.1 install: the Windows release, the Linux/macOS release, or `pip install ziglang==0.9.1`."""
+    for name, exe in (("zig-windows-x86_64-0.9.1", "zig.exe"), ("zig-linux-x86_64-0.9.1", "zig"),
+                      ("zig-macos-x86_64-0.9.1", "zig"), ("zig-macos-aarch64-0.9.1", "zig")):
+        if os.path.exists(os.path.join(COMPILERS, name, exe)):
+            return os.path.join(COMPILERS, name), exe
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("ziglang")
+        if spec and spec.origin:
+            return os.path.dirname(spec.origin), "zig"
+    except (ImportError, ValueError):
+        pass
+    return os.path.join(COMPILERS, "zig-windows-x86_64-0.9.1"), "zig.exe"
+
+
+DEFAULT_ZIG, DEFAULT_ZIG_EXE = _default_zig()
 
 # Code generation flags shared by every unit (measured, docs/TOOLCHAIN.md).
 CODEGEN = [
@@ -35,8 +53,9 @@ CODEGEN = [
 AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_35_0/"
 
 # Game code: a non-GNU target. On GNU targets clang treats fma() as a pure builtin and emits
-# fmadd; the game calls fmaf (math::Fma). The C headers are musl's either way.
-GAME_FLAGS = ["--target=aarch64-linux-musl", "-std=gnu++17", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
+# fmadd; the game calls fmaf (math::Fma). The C headers are musl's either way. main imports
+# memcmp but no bcmp, so clang must not turn equality-only memcmp calls into bcmp.
+GAME_FLAGS = ["--target=aarch64-linux-musl", "-fno-builtin-bcmp", "-std=gnu++17", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
 
 # The sound library (namespace snd, 0x7100016de8-0x71000b4ee0) was linked from a library built
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
@@ -59,7 +78,8 @@ AREAS = [
                                                    "-Ilib/angelscript/include",
                                                    f"-fmacro-prefix-map=lib/angelscript/={AS_ORIGINAL_ROOT}"], False),
     # as::string is built with the AngelScript library, outside the LTO set: game code never inlines it.
-    ("src/as/*.cpp", "libcxx", GAME_FLAGS, False),
+    # The rest of src/as (as::Variable, the script manager) is game code, built with LTO.
+    ("src/as/string.cpp", "libcxx", GAME_FLAGS, False),
     *[(f"src/snd/{name}.cpp", "libcxx", GAME_FLAGS, True) for name in SND_GAME],
     ("src/snd/**/*.cpp", "libcxx", GAME_FLAGS, False),
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
@@ -84,7 +104,7 @@ def posix(p):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--compiler", default=os.path.join(DEFAULT_ZIG, "zig.exe"),
+    ap.add_argument("--compiler", default=os.path.join(DEFAULT_ZIG, DEFAULT_ZIG_EXE),
                     help="zig.exe (used as 'zig clang') or a clang++ 13 executable")
     ap.add_argument("--clang-headers", default=os.path.join(DEFAULT_ZIG, "lib", "include"),
                     help="clang builtin headers (stddef.h, stdarg.h, ...)")

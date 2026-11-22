@@ -12,16 +12,44 @@ namespace wld {
 namespace fld {
 namespace item {
 
+// The bit of Item::m_ItemFlags that Display sets and Undisplay clears.
+const u32 ITEM_FLAG_DISPLAY = 0x40;
+
 class Item : public chr::Chr {
 public:
+    // A frame counter and the frame it runs to.
+    struct Timer {
+        s32 elapsed;
+        s32 limit;
+    };
+    // The frame the item starts to blink at and the interval of its blinks.
+    struct BlinkSpan {
+        s32 start;
+        s32 interval;
+    };
+
     // Its node has wld::item::ItemBase's between it and Chr's.
     static const chr::ChrType* GetStaticType();
 
     void getItemManual();  // 0x7100459c70
 
-    u8 pad_f20[0xfbc - 0xf20];
+    u8 pad_f20[0xf30 - 0xf20];
+    void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
+    u8 pad_f38[0xf40 - 0xf38];
+    u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)
+    u8 pad_f44[0xf94 - 0xf44];
+    s32 m_VanishState;      // 0xf94 (item::DisableVanish)
+    bool m_VanishActive;    // 0xf98
+    u8 pad_f99[0xf9c - 0xf99];
+    Timer m_VanishTimer;    // 0xf9c
+    BlinkSpan m_Blink;      // 0xfa4
+    Timer m_BlinkTimer;     // 0xfac
+    s32 m_VanishFlag;       // 0xfb4
+    u8 pad_fb8[0xfbc - 0xfb8];
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
-    u8 pad_fbd[0x1089 - 0xfbd];
+    u8 pad_fbd[0xfc4 - 0xfbd];
+    f32 m_VanishFrames;     // 0xfc4 (item::SetVanishMsec)
+    u8 pad_fc8[0x1089 - 0xfc8];
     bool m_CheckWaitFall;   // 0x1089 (item::SetCheckWaitFall)
 };
 

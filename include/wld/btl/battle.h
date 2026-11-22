@@ -29,6 +29,9 @@ class ItemHandle;
 namespace mobj {
 class MobjHandle;
 }  // namespace mobj
+namespace ui {
+class Manager;
+}  // namespace ui
 
 const s32 UNIT_MAX = 64;
 
@@ -141,7 +144,15 @@ public:
     s32 m_Phase;
     u8 pad_568[0x578 - 0x568];
     FieldBattleInfo* m_FieldBattleInfo;
-    u8 pad_580[0x1d40 - 0x580];
+    u8 pad_580[0x18e4 - 0x580];
+    // What keeps the status window up (updateStatusWindow): the epilogue, a lecture, the system,
+    // the script (btl::ui::StatusWindowOn/Off); and whether it shows the AP recovery.
+    bool m_StatusWindowEpilogue;
+    bool m_StatusWindowLecture;
+    bool m_StatusWindowSystem;
+    bool m_StatusWindowOn;
+    bool m_StatusWindowAPRecovery;
+    u8 pad_18e9[0x1d40 - 0x18e9];
     u32 m_RenzokuJumpCount;
     u32 m_MarioAtItemUseCount;
     u32 m_MarioSpItemUseCount;
@@ -167,6 +178,12 @@ public:
     StageWork* m_StageWork;
     ACWork* m_AC;
     BattleCamera* m_Camera;
+    u8 pad_2598[0x25c0 - 0x2598];
+    ui::Manager* m_UIManager;
+
+    // Shows or hides the status window by the m_StatusWindow* flags, and lowers the music while
+    // something talks (0x710044cd10).
+    void updateStatusWindow();
 };
 
 // The battle (0x7100ece680).

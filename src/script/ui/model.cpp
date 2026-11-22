@@ -12,6 +12,9 @@
 #include "as/variable.h"
 #include "math/vector.h"
 #include "msg/manager.h"
+#include "pouch/pouch.h"
+#include "gfx/model_component.h"
+#include "gfx/vat_component.h"
 #include "script/game.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
@@ -67,9 +70,26 @@ static void WinOpenDisable() {
     as::Context::current()->done();
 }
 
-HIDDEN void WaitStatus();
+static void WaitStatus() {
+    bool idle = ui::hud::StatusIsIdle();
+    as::Context* context = as::Context::current();
+    if (!idle) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
-HIDDEN bool WinCheck();
+static bool WinCheck() {
+    as::Context::current()->done();
+    if (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) {
+        return false;
+    }
+    if (ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) {
+        return true;
+    }
+    return ui::hud::g_WinWork.openRequested;
+}
 
 HIDDEN void StatusForceUpdate();
 
@@ -77,15 +97,52 @@ HIDDEN bool StatusCoinIsStabled();
 
 HIDDEN void StatusCoinHold(bool flag);
 
-HIDDEN void StatusForceOpen();
+static void StatusForceOpen() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusFlags = (ui::hud::g_StatusFlags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusForceOff();
+static void StatusForceOff() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        u32 flags = ui::hud::g_StatusFlags;
+        if (flags & ui::hud::STATUS_OPENED) {
+            flags = (flags & 0xfde0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            ui::hud::g_StatusFlags = flags;
+        } else if (flags & ui::hud::STATUS_OPENING) {
+            flags = (flags & 0xfdf0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            ui::hud::g_StatusFlags = flags;
+        }
+        if (flags & ui::hud::STATUS_CLOSED) {
+            ui::hud::g_StatusFlags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+        } else if (flags & ui::hud::STATUS_CLOSING) {
+            ui::hud::g_StatusFlags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusForceClose();
+static void StatusForceClose() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusFlags = (ui::hud::g_StatusFlags & 0xff0a) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusWinDispOn();
+static void StatusWinDispOn() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusFlags = ui::hud::g_StatusFlags & ~ui::hud::STATUS_WIN_HIDDEN;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusWinDispOff();
+static void StatusWinDispOff() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusFlags = ui::hud::g_StatusFlags | ui::hud::STATUS_WIN_HIDDEN;
+    }
+    as::Context::current()->done();
+}
 
 static bool StatusIsClose() {
     as::Context::current()->done();
@@ -112,14 +169,30 @@ static void StatusFlashStarPoint() {
     as::Context::current()->done();
 }
 
-HIDDEN void StatusFlashWait();
+static void StatusFlashWait() {
+    bool ended = ui::hud::StatusFlashIsEnd();
+    as::Context* context = as::Context::current();
+    if (!ended) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 static void StatusMonteOn(bool onlyLayout) {
     ui::g_Manager->m_Status->monteOn(true, onlyLayout);
     as::Context::current()->done();
 }
 
-HIDDEN void StatusMonteOff();
+static void StatusMonteOff() {
+    ui::hud::Status* status = ui::g_Manager->m_Status;
+    status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Monte", 0, false, false, false);
+    if (status->m_TokenState != 0) {
+        status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
+        status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
+    }
+    as::Context::current()->done();
+}
 
 static s32 StatusMonteGetChanging() {
     s32 changing = ui::g_Manager->m_Status->m_MonteChanging;
@@ -132,29 +205,65 @@ static void StatusShineOn() {
     as::Context::current()->done();
 }
 
-HIDDEN void StatusShineOff();
+static void StatusShineOff() {
+    ui::hud::Status* status = ui::g_Manager->m_Status;
+    if (status->m_TokenState != 0) {
+        status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
+        status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
+    }
+    as::Context::current()->done();
+}
 
 static void StatusStarPieceOn() {
     ui::g_Manager->m_Status->starPieceOn();
     as::Context::current()->done();
 }
 
-HIDDEN void StatusStarPieceOff();
+static void StatusStarPieceOff() {
+    ui::hud::Status* status = ui::g_Manager->m_Status;
+    if (status->m_TokenState != 0) {
+        status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
+        status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
+    }
+    as::Context::current()->done();
+}
 
 static void StatusItemOn() {
     ui::g_Manager->m_Status->itemOn(0);
     as::Context::current()->done();
 }
 
-HIDDEN void StatusItemOff();
+static void StatusItemOff() {
+    ui::g_Manager->m_Status->m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Out", 1, false, false, false);
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusItemOn_yuu();
+static void StatusItemOn_yuu() {
+    ui::hud::Status* status = ui::g_Manager->m_Status;
+    status->m_ShopItemOn = true;
+    status->setupItem();
+    status->m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Item", 0, false, false, false);
+    status->m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 1, false, false, false);
+    as::Context::current()->done();
+}
 
-HIDDEN void StatusItemOff_yuu();
+static void StatusItemOff_yuu() {
+    ui::hud::Status* status = ui::g_Manager->m_Status;
+    status->m_ShopItemOn = false;
+    status->m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Out", 1, false, false, false);
+    as::Context::current()->done();
+}
 
 HIDDEN void ExplainSetItem(const as::string& itemId);
 
-HIDDEN void ExplainIn();
+static void ExplainIn() {
+    ui::hud::Explain* explain = ui::g_Manager->m_Explain;
+    explain->m_InRequested = true;
+    explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    explain->m_Ending = false;
+    explain->m_Shown = true;
+    as::Context::current()->done();
+}
 
 static void ExplainOut() {
     ui::g_Manager->m_Explain->out(0);
@@ -207,9 +316,22 @@ static void OpenCaptionEvent() {
     as::Context::current()->done();
 }
 
-HIDDEN void SetCaption(const as::string& msgLabel, const as::string& stayMsgLabel, bool overwrite, bool openRequest);
+static void SetCaption(const as::string& msgLabel, const as::string& stayMsgLabel, bool overwrite, bool openRequest) {
+    bool hasStay = !stayMsgLabel.empty();
+    ui::hud::Caption* caption = ui::g_Manager->m_Caption;
+    const char* msg = msgLabel.c_str();
+    const char* stay = (hasStay ? stayMsgLabel : msgLabel).c_str();
+    caption->setMessage(msg, stay, overwrite, openRequest);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetCaption(const as::string& msgLabel, bool overwrite, bool openRequest);
+static void SetCaption(const as::string& msgLabel, bool overwrite, bool openRequest) {
+    ui::hud::Caption* caption = ui::g_Manager->m_Caption;
+    const char* msg = msgLabel.c_str();
+    const char* stay = msgLabel.c_str();
+    caption->setMessage(msg, stay, overwrite, openRequest);
+    as::Context::current()->done();
+}
 
 static void CloseCaption() {
     ui::hud::Caption* caption = ui::g_Manager->m_Caption;
@@ -237,7 +359,15 @@ HIDDEN void BeginKeyboard(s32 type);
 
 HIDDEN as::string WaitKeyboard();
 
-HIDDEN void EndKeyboard();
+static void EndKeyboard() {
+    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Keyboard* keyboard = manager->m_Keyboard;
+    if (keyboard != nullptr) {
+        keyboard->close();
+        manager->m_Keyboard = nullptr;
+    }
+    as::Context::current()->done();
+}
 
 static void SetupToOffScreenKeyboard() {
     ui::g_Manager->m_Keyboard->setupToOffScreen();
@@ -246,15 +376,35 @@ static void SetupToOffScreenKeyboard() {
 
 HIDDEN void BeginTouRanking(s32 type);
 
-HIDDEN s32 WaitTouRanking();
+static s32 WaitTouRanking() {
+    bool finished = ui::g_Manager->m_TouRanking->m_Finished;
+    as::Context* context = as::Context::current();
+    if (!finished) {
+        context->wait();
+        return -1;
+    }
+    context->done();
+    return ui::g_Manager->m_TouRanking->m_Result;
+}
 
-HIDDEN void EndTouRanking();
+static void EndTouRanking() {
+    ui::Manager* manager = ui::g_Manager;
+    ui::hud::TouRanking* ranking = manager->m_TouRanking;
+    if (ranking != nullptr) {
+        ranking->close();
+        manager->m_TouRanking = nullptr;
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN as::string GetAcMasterMessage(s32 dex);
 
 HIDDEN bool IsAcMasterAllOpen();
 
-HIDDEN void AcMasterSetFlag();
+static void AcMasterSetFlag() {
+    ui::hud::SetAcMasterFlag();
+    as::Context::current()->done();
+}
 
 HIDDEN s32 GetAcMasterPictureIndex(s32 dex);
 
@@ -262,14 +412,25 @@ HIDDEN void OpenMap(const as::string& mapId);
 
 HIDDEN void UseItemOpen(const as::string& itemId);
 
-HIDDEN void UseItemWait();
+static void UseItemWait() {
+    s32 busy = ui::g_Manager->m_UseItem->m_Busy;
+    as::Context* context = as::Context::current();
+    if (busy != 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 static s32 UseItemGetResult() {
     as::Context::current()->done();
     return ui::g_Manager->m_UseItem->m_Result;
 }
 
-HIDDEN void UseItemClose();
+static void UseItemClose() {
+    ui::g_Manager->m_UseItem->close();
+    as::Context::current()->done();
+}
 
 HIDDEN void Create(u64& work, const as::string& modelID, bool priority);
 
@@ -302,81 +463,325 @@ static void Hide(u64& work) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetPos(u64& work, f32 x, f32 y, f32 z);
+static void SetPos(u64& work, f32 x, f32 y, f32 z) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->m_Layer.m_Model->m_Translate = math::Vec3(x, y, z)._v;
+    as::Context::current()->done();
+}
 
-HIDDEN void SetPos(u64& work, math::Vec3& pos);
+static void SetPos(u64& work, math::Vec3& pos) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    math::Vec3 value(pos);
+    model->m_Layer.m_Model->m_Translate = value._v;
+    as::Context::current()->done();
+}
 
 HIDDEN void SetPos(u64& work, const as::string& node, math::Vec3& pos);
 
-HIDDEN void SetScale(u64& work, math::Vec3& scale);
+static void SetScale(u64& work, math::Vec3& scale) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    math::Vec3 value(scale);
+    model->m_Layer.m_Model->m_Scale = value._v;
+    as::Context::current()->done();
+}
 
-HIDDEN void SetRot(u64& work, f32 x, f32 y, f32 z);
+static void SetRot(u64& work, f32 x, f32 y, f32 z) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->m_Layer.m_Model->m_Rotate = (math::Vec3(x, y, z) * 0.017453292f)._v;
+    as::Context::current()->done();
+}
 
 HIDDEN void SetRot(u64& work, math::Vec3& rotate);
 
 HIDDEN void SetRot(u64& work, const as::string& node, math::Vec3& rotate);
 
-HIDDEN void SetTextLineHeight(u64& work, const as::string& node, s32 height);
+static void SetTextLineHeight(u64& work, const as::string& node, s32 height) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setTextLineHeight(node.c_str(), -height);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetTextCursor(u64& work, const as::string& node, f32 x, f32 y);
+static void SetTextCursor(u64& work, const as::string& node, f32 x, f32 y) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setTextCursor(node.c_str(), x, y);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetTextDrawFlagLeft(u64& work, const as::string& node);
+static void SetTextDrawFlagLeft(u64& work, const as::string& node) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setTextDrawFlagLeft(node.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void SetText(u64& work, const as::string& node, const as::string& msgLabel);
+static void SetText(u64& work, const as::string& node, const as::string& msgLabel) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setText(node.c_str(), msgLabel.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value);
+static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setText(node.c_str(), msgLabel.c_str(), value);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2);
+static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setText(node.c_str(), msgLabel.c_str(), value1, value2);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2, s32 value3);
+static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2, s32 value3) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setText(node.c_str(), msgLabel.c_str(), value1, value2, value3);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetText(u64& work, const as::string& node, const as::string& msgLabel, const as::string& value1, s32 value2);
+static void SetText(u64& work, const as::string& node, const as::string& msgLabel, const as::string& value1, s32 value2) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setText(node.c_str(), msgLabel.c_str(), value1.c_str(), value2);
+    as::Context::current()->done();
+}
 
 HIDDEN f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 count, s32 value0);
 
 HIDDEN void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel);
 
-HIDDEN void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 value, s32 value1, s32 value2);
+static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 value, s32 value1, s32 value2) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setBindText(lct.c_str(), node.c_str(), msgLabel.c_str(), value, value1, value2);
+    as::Context::current()->done();
+}
 
-HIDDEN s32 CalcTextWidth(u64& work, const as::string& node, const as::string& msgLabel);
+static s32 CalcTextWidth(u64& work, const as::string& node, const as::string& msgLabel) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    bool ready = model->prepare();
+    as::Context* context = as::Context::current();
+    if (!ready) {
+        context->wait();
+        return 0;
+    }
+    context->done();
+    return model->calcTextWidth(node.c_str(), msgLabel.c_str());
+}
 
-HIDDEN void ChangeAnime(u64& work, const as::string& anime, s32 dex, bool force);
+static void ChangeAnime(u64& work, const as::string& anime, s32 index, bool force) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* animeName = anime.c_str();
+    model->m_Visible = true;
+    model->m_Layer.playAnim(animeName, index, force, false, false);
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeAnime(u64& work, const as::string& lct, const as::string& anime, s32 dex, bool force);
+static void ChangeAnime(u64& work, const as::string& lct, const as::string& anime, s32 index, bool force) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* lctName = lct.c_str();
+    const char* animeName = anime.c_str();
+    model->m_Visible = true;
+    model->m_Layer.playPartAnim(lctName, animeName, index, force, false, false);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetAnimeSpeed(u64& work, f32 step, s32 dex);
+static void SetAnimeSpeed(u64& work, f32 speed, s32 index) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    if (!model->m_Layer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        if (anim != nullptr) {
+            anim->m_Speed = speed;
+        }
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex);
 
-HIDDEN void SetAnimeFrame(u64& work, f32 frame, s32 dex);
+static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    if (!model->m_Layer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+            gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+            ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
+            anim->m_IsEnded = false;
+            anim->m_IsLooped = false;
+        }
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN void SetAnimeFrame(u64& work, const as::string& lct, f32 frame, s32 dex);
 
-HIDDEN f32 GetAnimeFrameNum(u64& work, s32 dex);
+static f32 GetAnimeFrameNum(u64& work, s32 index) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    f32 frameNum = 0.0f;
+    if (model->prepare() && !model->m_Layer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+            frameNum = anim->m_FrameCtrl->m_EndFrame;
+        }
+    }
+    as::Context::current()->done();
+    return frameNum;
+}
 
 HIDDEN f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex);
 
-HIDDEN bool HasAnime(u64& work, const as::string& name);
+static bool HasAnime(u64& work, const as::string& name) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return false;
+    }
+    const char* animeName = name.c_str();
+    bool result = model->m_Layer.m_Model->m_Obj->m_AnimSet->hasAnime(animeName);
+    as::Context::current()->done();
+    return result;
+}
 
-HIDDEN void WaitAnimeEnd(u64& work, s32 dex);
+static void WaitAnimeEnd(u64& work, s32 dex) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    bool waiting = !model->prepare();
+    if (!waiting && !model->m_Layer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[dex];
+        waiting = anim != nullptr && (anim->m_FrameCtrl != nullptr & !anim->m_IsEnded);
+    }
+    if (waiting) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex);
 
-HIDDEN void ChangeImage(u64& work, const as::string& label);
+static void ChangeImage(u64& work, const as::string& label) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    const char* image = label.c_str();
+    model->m_Layer.m_Model->m_Obj->replaceTexture("Main_Albedo", image);
+    as::Context::current()->done();
+}
 
-HIDDEN void ItemTextureReplace(u64& work, const as::string& itemId);
+static void ItemTextureReplace(u64& work, const as::string& itemId) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->itemTextureReplace(itemId.c_str());
+    as::Context::current()->done();
+}
 
 HIDDEN void Show(u64& work, const as::string& node);
 
 HIDDEN void Hide(u64& work, const as::string& node);
 
-HIDDEN void ChangeLayer(u64& work);
+static gfx::models::DefaultObj* GetObj(u64& work) {
+    return reinterpret_cast<ui::hud::Model*>(work)->m_Layer.m_Model->m_Obj;
+}
 
-HIDDEN void SetupCoin(u64& work, s32 num);
+static void ChangeLayer(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    as::Context::current()->done();
+}
+
+static void SetupCoin(u64& work, s32 num) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->setupCoin(num);
+    as::Context::current()->done();
+}
 
 HIDDEN void CreateLocator(u64& work, const as::string& node);
 
-HIDDEN void CreateLocator(u64& work, const as::string& node, const as::string& lctNode);
+static void CreateLocator(u64& work, const as::string& node, const as::string& lctNode) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->createLocator(node.c_str(), lctNode.c_str());
+    as::Context::current()->done();
+}
 
 HIDDEN math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node);
 
@@ -386,71 +791,289 @@ HIDDEN void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& p
 
 HIDDEN void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3& rot);
 
-HIDDEN void SetBillboard(u64& work);
+static void SetBillboard(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->m_Layer.setBillboard(nullptr);
+    as::Context::current()->done();
+}
 
-HIDDEN void Close(u64& work);
+static void Close(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (model == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (!model->prepare()) {
+        as::Context::running()->wait();
+        return;
+    }
+    model->close();
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeLayer_Ldr(u64& work);
+static void ChangeLayer_Ldr(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeLayer_AfterPP2D(u64& work);
+static void ChangeLayer_AfterPP2D(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_AFTER_PP_2D;
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeLayer_AfterPPLate(u64& work);
+static void ChangeLayer_AfterPPLate(u64& work) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_AFTER_PP_LATE;
+    as::Context::current()->done();
+}
 
-HIDDEN void ChangeLayer_Default(u64& work);
+static void ChangeLayer_Default(u64& work) {
+    GetObj(work)->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
+    as::Context::current()->done();
+}
 
-HIDDEN void SetBaseToChangeLayer(u64& work);
+static void SetBaseToChangeLayer(u64& work) {
+    GetObj(work)->m_ChangeLayerBase = nullptr;
+    as::Context::current()->done();
+}
 
-HIDDEN void MaskFromGfxFilter(u64& work);
+static void MaskFromGfxFilter(u64& work) {
+    GetObj(work)->m_MaskFromGfxFilter = true;
+    as::Context::current()->done();
+}
 
-HIDDEN void UnmaskFromGfxFilter_Node(u64& work, const as::string& nodeName);
+static void UnmaskFromGfxFilter_Node(u64& work, const as::string& node) {
+    const as::basic_string& name = node;
+    GetObj(work)->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
+    as::Context::current()->done();
+}
 
-HIDDEN void MaskFromAfterUI_Node(u64& work, const as::string& nodeName);
+static void MaskFromAfterUI_Node(u64& work, const as::string& node) {
+    const as::basic_string& name = node;
+    GetObj(work)->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
+    as::Context::current()->done();
+}
 
 HIDDEN void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply);
 
-HIDDEN void SetTargetMonitorID(u64& work, s32 targetMonitorId);
+static void SetTargetMonitorID(u64& work, s32 targetMonitorId) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    for (size_t i = 0; i < model->m_Layer.m_Parts.size(); i++) {
+        gfx::MonitorComponent* monitor = gfx::FindComponent<gfx::MonitorComponent>(model->m_Layer.m_Parts[i]->m_Obj);
+        if (monitor != nullptr) {
+            monitor->m_TargetMonitorId = targetMonitorId;
+        }
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN void OffScreenBindCaptureTex(u64& work, const as::string& node, s32 captureIndex, bool isBeforeTex);
 
 HIDDEN void OffScreenSetVisible(u64& work, const as::string& node, bool isVisible);
 
-HIDDEN void OffscreenChangeRenderType(u64& work, s32 renderType);
+static void OffscreenChangeRenderType(u64& work, s32 renderType) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_RenderType = renderType;
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenChangeDepthCompType(u64& work, s32 depthCompType);
+static void OffscreenChangeDepthCompType(u64& work, s32 depthCompType) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_DepthCompType = depthCompType;
+    as::Context::current()->done();
+}
 
-HIDDEN void Offscreen_BlendCaptureTex(u64& work, f32 blendRate, bool isBeforeTex);
+static void Offscreen_BlendCaptureTex(u64& work, f32 blendRate, bool isBeforeTex) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_BlendRate[!isBeforeTex] = blendRate;
+    part->m_BlendRateSet = true;
+    as::Context::current()->done();
+}
 
-HIDDEN void Offscreen_EnableBlendToFrameBuffer(u64& work, bool enable);
+static void Offscreen_EnableBlendToFrameBuffer(u64& work, bool enable) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_BlendToFrameBuffer = enable;
+    as::Context::current()->done();
+}
 
-HIDDEN void Offscreen_BlendPixelPattern(u64& work, s32 blendPixelPattern);
+static void Offscreen_BlendPixelPattern(u64& work, s32 blendPixelPattern) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_BlendPixelPattern = blendPixelPattern;
+    as::Context::current()->done();
+}
 
-HIDDEN void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaType);
+static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaType) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_NonBlendPixelAlphaType = nonBlendPixelAlphaType;
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale);
+static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_UvScale = mulUvScale;
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale);
+static void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_ModelScale = mulUvScale;
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenSetModelScaleZ(u64& work, f32 mulModelScaleZ);
+static void OffscreenSetModelScaleZ(u64& work, f32 mulModelScaleZ) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_ModelScaleZ = mulModelScaleZ;
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize);
+static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->m_SettingSize = offscreenSize;
+    part->m_SettingCenter = math::Vec2(960.0f, 540.0f);
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCalcEveryTime);
+static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCalcEveryTime) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    math::Vec3 clipPos(pos);
+    math::Vec3 clipScale(scale);
+    part->m_Clip.m_EveryTime = isCalcEveryTime;
+    part->m_Clip.m_Dirty = true;
+    part->m_Clip.m_Pos = clipPos;
+    part->m_Clip.m_Scale = clipScale;
+    part->updateClip();
+    as::Context::current()->done();
+}
 
-HIDDEN void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin, bool isCalcEveryTime);
+static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin, bool isCalcEveryTime) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    math::Vec3 clipPos = (aabbMax + aabbMin) * 0.5f;
+    math::Vec3 clipScale = aabbMax - aabbMin;
+    part->m_Clip.m_EveryTime = isCalcEveryTime;
+    part->m_Clip.m_Dirty = true;
+    part->m_Clip.m_Pos = clipPos;
+    part->m_Clip.m_Scale = clipScale;
+    part->updateClip();
+    as::Context::current()->done();
+}
 
 HIDDEN void OffscreenClip_Translate(u64& work, math::Vec3 pos);
 
-HIDDEN void VAT_Play(u64& work, f32 timeScale);
+static void VAT_Play(u64& work, f32 timeScale) {
+    gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
+    if (vat == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    vat->m_Speed = timeScale;
+    vat->m_Time = 0.0f;
+    vat->m_IsPlaying = true;
+    vat->m_Frame = 0.0f;
+    as::Context::current()->done();
+}
 
 HIDDEN void VAT_ChangeAnime(u64& work, const as::string& animName);
 
-HIDDEN void VAT_WaitAnimeEnd(u64& work);
+static void VAT_WaitAnimeEnd(u64& work) {
+    gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
+    if (vat == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    bool atStart = vat->m_Frame <= 0.0f;
+    bool atEnd = vat->m_Frame >= vat->m_LastFrame;
+    bool ended = vat->m_Speed < 0.0f ? atStart : atEnd;
+    if (!ended) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void VAT_SetFrame(u64& work, f32 frame);
+static void VAT_SetFrame(u64& work, f32 frame) {
+    gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
+    if (vat != nullptr) {
+        vat->m_Frame = frame;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN f32 VAT_CurFrame(u64& work);
+static f32 VAT_CurFrame(u64& work) {
+    gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
+    if (vat == nullptr) {
+        as::Context::running()->wait();
+        return 0.0f;
+    }
+    as::Context::current()->done();
+    return vat->m_Frame;
+}
 
-HIDDEN f32 VAT_EndFrame(u64& work);
+static f32 VAT_EndFrame(u64& work) {
+    gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
+    if (vat == nullptr) {
+        as::Context::running()->wait();
+        return 0.0f;
+    }
+    as::Context::current()->done();
+    return vat->m_LastFrame;
+}
 
 static void Show() {
     ui::g_Manager->m_KpaUI->show();
@@ -489,17 +1112,57 @@ static void KeySettingPlane() {
     as::Context::current()->done();
 }
 
-HIDDEN void SetScore(s32 score);
+static void SetScore(s32 score) {
+    ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
+    body.setText("Txt_Score_Num", "KPA_Info_Score_Num", score, 0, 0, 0, 0);
+    body.setText("Txt_Score_Num_Sdw", "KPA_Info_Score_Num", score, 0, 0, 0, 0);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetCoin(s32 coin);
+static void SetCoin(s32 coin) {
+    ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
+    body.setText("Txt_Coin_Num", "KPA_Info_Coin_Num", coin, 0, 0, 0, 0);
+    body.setText("Txt_Coin_Num_Sdw", "KPA_Info_Coin_Num", coin, 0, 0, 0, 0);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetAnimeSpeed(f32 speed);
+static void SetAnimeSpeed(f32 speed) {
+    ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
+    if (!kpa->m_KeyLayer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = kpa->m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        if (anim != nullptr) {
+            anim->m_Speed = speed;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetTime(s32 time);
+static void SetTime(s32 time) {
+    ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
+    body.setText("Txt_Time_Num", "KPA_Info_Time_Num", time, 0, 0, 0, 0);
+    body.setText("Txt_Time_Num_Sdw", "KPA_Info_Time_Num", time, 0, 0, 0, 0);
+    as::Context::current()->done();
+}
 
-HIDDEN void SetWorld(s32 world, s32 stage);
+static void SetWorld(s32 world, s32 stage) {
+    ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
+    body.setText("Txt_World_Num", "KPA_Info_World_Num", world, stage, 0, 0, 0);
+    body.setText("Txt_World_Num_Sdw", "KPA_Info_World_Num", world, stage, 0, 0, 0);
+    as::Context::current()->done();
+}
 
-HIDDEN void DispLife(bool enable);
+static void DispLife(bool enable) {
+    ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
+    kpa->m_LifeShown = enable;
+    ui::Layer& body = kpa->m_KeyLayer;
+    body.playAnim(enable ? "Info_kpa_Life_On" : "Info_kpa_Life_Off", 1, false, false, false);
+    if (enable) {
+        body.showLocator("Lct_KPA");
+    } else {
+        body.hideLocator("Lct_KPA");
+    }
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterNamespace s_Namespace("ui::hud");

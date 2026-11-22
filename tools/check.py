@@ -208,6 +208,12 @@ def compare(orig, addr, fn, name_to_addr):
         if typ in CALL:
             dest = pc + sext(w & 0x3FFFFFF, 26) * 4
             want = set(name_to_addr.get(tgt["name"], ()))
+            if not want:
+                # Without virtual bases the complete and base constructors (C1/C2) and destructors
+                # (D1/D2) are one body, emitted once under either name: accept the one main has.
+                alt = re.sub(r"([CD])([12])E", lambda m: m.group(1) + ("2" if m.group(2) == "1" else "1") + "E",
+                             tgt["name"], count=1)
+                want = set(name_to_addr.get(alt, ()))
             if tgt["name"] in orig.plt:
                 want.add(orig.plt[tgt["name"]])
             if not want:

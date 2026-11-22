@@ -26,6 +26,11 @@ enum StencilOperation {
     StencilOperation_Keep = 0,
     StencilOperation_Zero = 1,
     StencilOperation_Replace = 2,
+    StencilOperation_IncrementClamp = 3,
+    StencilOperation_DecrementClamp = 4,
+    StencilOperation_Invert = 5,
+    StencilOperation_IncrementWrap = 6,
+    StencilOperation_DecrementWrap = 7,
 };
 
 // One face's stencil test.

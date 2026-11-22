@@ -76,6 +76,16 @@ public:
 
     // The sound to play when the part lands, for the ground below it ("" for none; 0x7100721c04).
     const char* getLandSound();
+    // The sound signal of the part's character (0x710072222c onward).
+    void stopSoundSignal(f32 fade);                // 0x710072222c
+    void setSoundSignalAddName(const char* name);  // 0x7100722300
+    void clearSoundSignalAddName();                // 0x71007223c8
+    // True once the part's model is set up (btl::unit::WaitSetupReady, CheckSetupModel).
+    bool isSetupReady();  // 0x7100720c08
+    // The animation of the part's character (btl::unit::Anime*).
+    void changeGroup(const char* group);                    // 0x71007a6908
+    void changePoseCh(s32 ch, const char* pose, bool force);  // 0x71007a69e8
+    void deletePoseCh(s32 ch);                              // 0x71007a6b80
 
     UNITPARTS* m_Next;
     const data::UNITPARTSFIXDATA* m_Data;
@@ -153,6 +163,9 @@ public:
     f32 m_BarrelBombHitRight;
     u8 pad_9fc[0xa00 - 0x9fc];
 };
+
+// Stops the part's character following another (btl::unit::ClearFollow; 0x71007a7178).
+void ClearFollowTarget(UNITPARTS* parts);
 
 }  // namespace unit
 }  // namespace btl

@@ -28,8 +28,16 @@ public:
 
     ImageFormat GetImageFormat() const { return static_cast<ImageFormat>(m_ImageFormat); }
     s32 GetArrayLength() const { return m_ArrayLength; }
+    s32 GetWidth() const { return m_Width; }
+    s32 GetHeight() const { return m_Height; }
     void SetWidth(s32 value) { m_Width = value; }
     void SetHeight(s32 value) { m_Height = value; }
+    void SetDepth(s32 value) { m_Depth = value; }
+    void SetArrayLength(s32 value) { m_ArrayLength = value; }
+    void SetImageFormat(ImageFormat value) { m_ImageFormat = value; }
+    void SetGpuAccessFlags(s32 value) { m_GpuAccessFlags = value; }
+    void SetTileMode(s32 value) { m_TileMode = static_cast<u8>(value); }
+    void SetMultisampleCount(s32 value) { m_MultisampleCount = static_cast<u16>(value); }
 
 private:
     u8 m_ImageStorageDimension;  // 0x00

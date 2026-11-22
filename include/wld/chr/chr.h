@@ -5,10 +5,13 @@
 // list at 0x10 and its parameters (wld::chr::Param) at 0x20. The constructor is at 0x710040f238.
 // Only the members the script natives use are mapped; offsets in comments are from the character.
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "as/context.h"
 #include "eft/handle.h"
 #include "math/vector.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -27,16 +30,44 @@ class Variable;
 namespace wld {
 namespace chr {
 
+// The character as a camera target (include/wld/cam/target.h).
+class Target;
+
 // Which way a character faces (the object at 0x8a0; the class name is not known).
 class Direction {
 public:
     bool isLeft() const;  // 0x710050cfe4
+    // The paper turn has ended: within 10 degrees of its target (0x710050cefc; chr::WaitPeraEnd).
+    bool isPeraEnd() const;
+    // How the paper character turns (chr::SetPeraType; btl::unit::SetPeraTypeNothing passes
+    // PERA_TYPE_NOTHING; 0x710050bab0).
+    void setPeraType(s32 type);
+
+    s32 m_PeraType;   // 0x0 (PeraType_*; chr::GetPeraType)
+    u8 pad_4[0xc - 0x4];
+    u32 m_Flags;      // 0xc (DIRECTION_*)
+    u8 pad_10[0x40 - 0x10];
+    // The side the paper model is flipped to: 1 left, -1 right (chr::FlipLeft, FlipRight).
+    f32 m_FlipDir;    // 0x40
+    u8 pad_44[0x54 - 0x44];
+    f32 m_CorrectAngleMax;  // 0x54 (chr::SetCorrectAngleMax)
 };
+
+// Bits of Direction::m_Flags.
+const u32 DIRECTION_FIX_PERA_DIR = 0x400000;  // chr::IsFixPeraDir
+// Cleared whenever a direction is set (chr::SetDir, Look).
+const u32 DIRECTION_DIR_OVERRIDE = 0x2000000;
+
+// Direction::setPeraType: no paper turning.
+const s32 PERA_TYPE_NOTHING = 0;
 
 // What a character is and how it moves (RTTI wld::chr::Param; battle effects have one too). Where
 // it ends is not known: the members up to 0x200 are placed here.
 class Param {
 public:
+    // The unit vector of m_Dir (0x71005109f0; chr::GetDirVec).
+    math::Vec3 getDirVec() const;
+
     math::Vec3 m_FirstPos;  // 0x20: where the character was placed
     math::Vec3 m_Position;  // 0x30
     math::Vec3 m_DispOffsetPos;  // 0x40: where the model is drawn, from the position
@@ -89,15 +120,47 @@ struct HitObj {
     bool isResolved;
     u8 pad_21[0xc0 - 0x21];
     math::Vec3 prevPos;
+    u8 pad_d0[0x12cf4 - 0xd0];
+    f32 stayTime;  // 0x12cf4: frames the player has stood still, up to 1000 (the stop state)
+    u8 pad_12cf8[0x17f50 - 0x12cf8];
+    // Which sides of the map the character collides with (Chr::setCheckToHitMapUpper, ...).
+    bool checkUpper;  // 0x17f50
+    bool checkSide;   // 0x17f51
+    bool checkLower;  // 0x17f52
 };
 
 // The collision shape of a character (the object at 0xaf0; the class is not mapped).
 struct HitShape {
     // One named shape of the set (the class is not mapped).
     struct Part {
-        u8 pad_0[0x20];
+        // The collision object the part was registered as (the class is not mapped).
+        struct Shape {
+            u8 pad_0[0x10a];
+            bool dirty;  // 0x10a: the part changed and is registered again
+        };
+
+        // The part's own group and the groups it collides with; changing them marks the
+        // registered shape.
+        void setGroup(u32 group) {
+            if (shape != nullptr) {
+                shape->dirty = true;
+            }
+            this->group = group;
+        }
+        void setCollideMask(u32 mask) {
+            if (shape != nullptr) {
+                shape->dirty = true;
+            }
+            collideMask = mask;
+        }
+
+        u8 pad_0[0x18];
+        Shape* shape;  // 0x18
         bool enabled;  // 0x20
-        u8 pad_21[0xa4 - 0x21];
+        u8 pad_21[0x90 - 0x21];
+        u32 group;        // 0x90
+        u32 collideMask;  // 0x94: the groups it collides with
+        u8 pad_98[0xa4 - 0x98];
         // What the part reacts to: all bits clear or set (npc::SetSwingHammerHit), bit 0 the
         // player's push (npc::SetHitShapeNoPushForPlayer).
         u32 reaction;  // 0xa4
@@ -110,6 +173,14 @@ struct HitShape {
     bool enabled;  // chr::EnableHit, DisableHit
 };
 
+// The tail a character can trail (the object at 0xae8; the class is not mapped).
+struct Tail {
+    u8 pad_0[0x10];
+    std::vector<math::Vec3> points;  // 0x10: cleared when the tail is turned on or off
+    u8 pad_28[0x40 - 0x28];
+    bool enabled;  // 0x40
+};
+
 // The access balloon and state of a character (the object at 0xb08; the class is not mapped).
 struct Access {
     u8 pad_0[0x14];
@@ -118,7 +189,24 @@ struct Access {
     s32 state;       // 0x1c: 0 when enabled, -1 when disabled
 };
 
+// How a character jumps: an entry of the table the executable exports as the symbol
+// "wld::chr::s_jumpData" (0x48 bytes each, ended by a null name; the class name is not known).
+struct JumpData {
+    const char* name;  // "mario_jumpstand", ...
+    u8 pad_8[0x48 - 0x8];
+};
+
 // The ground contact of a character (the object at 0x350; the class is not mapped).
+class Chr;
+
+// What a character rides on (the object at 0xde0; the class is not mapped). Chr::updateAttached
+// recurses into the character it names.
+struct Ride {
+    Handle<Chr> chr;  // the character ridden
+    u8 pad_20[0x75 - 0x20];
+    bool keepHitMap;  // 0x75: the rider still collides with the map itself
+};
+
 struct GroundInfo {
     bool isResolved;
 };
@@ -138,8 +226,11 @@ const s32 STATUS_JUMP = 0x2;
 const s32 STATUS_FALL = 0x4;
 // The bits of the ground, jump and fall state (chr::SetFlgJump keeps one of them).
 const s32 STATUS_AIR_MASK = STATUS_GROUND | STATUS_JUMP | STATUS_FALL;
+const s32 STATUS_MUTEKI = 0x40;
 const s32 STATUS_NO_HIP_ATTACK = 0x400;
+const s32 STATUS_NO_HIT_MAP = 0x20000;  // Chr::isCheckToHitMap
 const s32 STATUS_NO_CTRL = 0x40000;
+const s32 STATUS_NO_PINCH = 0x80000;
 
 // Pera types (script constants chr::PeraType_*).
 enum PeraType {
@@ -157,8 +248,10 @@ enum PeraType {
 
 // Bits of Chr::m_StyleFlags.
 const u32 STYLE_SPEEDUP = 0x40;        // chr::EnableSpeedup
+const u32 STYLE_BLINK = 0x10;          // cleared by player::EndBlink
 const u32 STYLE_SLOWDOWN = 0x80;       // chr::EnableSlowdown
 const u32 STYLE_BACKGROUND = 0x100;    // chr::EnableBackGroundMode
+const u32 STYLE_SLIT_MODE = 0x200;     // party::IsSlitModeStyle
 const u32 STYLE_YOSHI_RIDE = 0x1000;   // player::BeginYoshiRide
 const u32 STYLE_BARREL_LIFT = 0x2000;  // player::BeginBarrelLift
 const u32 STYLE_DOT = 0x4000;          // chr::EnableDotMode
@@ -256,10 +349,11 @@ public:
     virtual void setCheckToHitMapUpper(bool enable);  // slot 54
     virtual void setCheckToHitMapLower(bool enable);  // slot 55
     virtual void setCheckToHitMapSide(bool enable);   // slot 56
-    virtual bool isOnRide();           // slot 57 (0x710041a2c0)
-    virtual bool isOnRideMove();       // slot 58
-    virtual bool isOnRideRotate();     // slot 59
-    virtual bool isOnRideScale();      // slot 60
+    // Whether the character collides with the map at all, and with each side (slots 57-60).
+    virtual bool isCheckToHitMap();       // slot 57 (0x710041a2c0)
+    virtual bool isCheckToHitMapUpper();  // slot 58 (0x710041a32c)
+    virtual bool isCheckToHitMapLower();  // slot 59 (0x710041a398)
+    virtual bool isCheckToHitMapSide();   // slot 60 (0x710041a404)
     virtual void setCheckMapWaterSurface(bool enable);  // slot 61 (0x710041a470)
     virtual bool isCheckMapWaterSurface();              // slot 62
     virtual void setCheckMapAdhere(bool enable);        // slot 63 (0x710041a484)
@@ -269,11 +363,11 @@ public:
     virtual void onEncount();          // slot 67: empty
     virtual void forceHitMapFoot(bool on);  // slot 68 (0x710041a4a0): chr::ForceHitMapFoot
     virtual void setupHitObj();        // slot 69 (0x710041a4e4)
-    virtual bool isNpc();              // slot 70: false
-    virtual bool isMobj();             // slot 71: false
-    virtual bool isItem();             // slot 72: false
-    virtual bool isGmap();             // slot 73: false
-    virtual bool isEffect();           // slot 74: false
+    virtual bool isBeginSlitMode();  // slot 70: false (the player: beginning the slit mode)
+    virtual bool isEndSlitMode();    // slot 71: false (the player: ending it)
+    virtual bool isSlitMode();       // slot 72: false (the player: in it, neither)
+    virtual bool isRollMode();       // slot 73: false
+    virtual bool isModeDirLeft();    // slot 74: false (the player: facing left in those modes)
     virtual void onAnimeEvent(s32 event);  // slot 75 (0x710041a7ac)
     virtual void onRemove();           // slot 76: empty
     virtual bool isDrawn();            // slot 77 (0x710041b5d4)
@@ -287,6 +381,11 @@ public:
     virtual f32 getModelFrame();       // slot 85 (0x710041c47c)
 
     static const ChrType* GetStaticType() { return StaticChrType<Chr, NoBase>(); }
+
+    // The model fade (chr::StartModelFadeIn, StartModelFadeOut, SetModelFadeToDefault).
+    void startModelFadeIn();       // 0x710041cbe8
+    void startModelFadeOut();      // 0x710041cf80
+    void setModelFadeToDefault();  // 0x710041d350
 
     // The talk animation's state, created on first use.
     TalkAnim* getTalkAnim() {
@@ -319,6 +418,24 @@ public:
         m_PosChangeFrame = sys::g_Counter;
     }
 
+    // The base isCheckToHitMap (inlined into the overrides): the map collision is not turned
+    // off, and the character rides on nothing that carries it.
+    bool checksHitMap() const {
+        if (m_HitMapDisabled) {
+            return false;
+        }
+        Ride* ride = m_Ride;
+        if (ride != nullptr && ride->chr.get() != nullptr && !ride->keepHitMap) {
+            return false;
+        }
+        return !(m_StatusFlags & STATUS_NO_HIT_MAP);
+    }
+
+    // The motion's name, or null when there is none.
+    const char* getMotionName() const {
+        return m_MotionName.empty() ? nullptr : m_MotionName.c_str();
+    }
+
     void setHouseId(const std::string& id) { m_HouseId = id; }
     void setHelpLabel(const std::string& label) { m_HelpLabel = label; }
 
@@ -338,6 +455,13 @@ public:
     // 0x7100419dfc: moves what is attached to the character after its position changed.
     void updateAttached();
 
+    // 0x71004183e4: plays the animation `name` on channel `index` (chr::ChaseLoopInit, the jump
+    // natives).
+    void changeAnime(const char* name, f32, s32 index, bool, bool);
+
+    // 0x7100415b9c: turns the character to m_Dir, at once when `direct` (chr::SetDir, Look).
+    void applyDir(bool direct, bool);
+
     u32 m_PosChangeFrame;  // 0x200
     u32 m_PosChangeCount;  // 0x204
     u8 pad_208[0x210 - 0x208];
@@ -350,13 +474,16 @@ public:
     math::Vec3 m_HitMapSideNormal; // 0x240
     u8 pad_250[0x2d8 - 0x250];
     u64 m_HitFootFlag;             // 0x2d8
-    u8 pad_2e0[0x324 - 0x2e0];
+    u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
+    u8 pad_2e8[0x324 - 0x2e8];
     f32 m_SurfaceHeight;           // 0x324
     s32 m_SurfaceMaterial;         // 0x328 (SURFACE_*)
     u8 pad_32c[0x348 - 0x32c];
     HitObj* m_HitObj;          // 0x348
     GroundInfo* m_GroundInfo;  // 0x350
-    u8 pad_358[0x364 - 0x358];
+    u8 pad_358[0x35c - 0x358];
+    bool m_FixAnime;           // 0x35c (chr::FixAnime, IsFixAnime)
+    u8 pad_35d[0x364 - 0x35d];
     // Sound and effect switches and labels (EnableSE, SetLandingSE, EnableEffect, ...).
     bool m_SE;                    // 0x364
     bool m_FootstepSE;            // 0x365
@@ -403,7 +530,8 @@ public:
     u8 pad_62c[0x630 - 0x62c];
     s32 m_SystemFlag;  // 0x630 (chr::SetSystemFlag)
     f32 m_DistanceHideLength;  // 0x634
-    u8 pad_638[0x640 - 0x638];
+    f32 m_LOD1Dist;  // 0x638 (chr::SetLOD1)
+    f32 m_LOD2Dist;  // 0x63c (chr::SetLOD2)
     s32 m_HouseDoorRefCnt;  // 0x640
     u8 pad_644[0x648 - 0x644];
     std::string m_HouseId;          // 0x648
@@ -413,42 +541,64 @@ public:
     std::string m_DistEraseParent;  // 0x680
     bool m_CorrectOverlapPlayer;    // 0x698
     bool m_CorrectOverlapParty;     // 0x699
-    u8 pad_69a[0x6f8 - 0x69a];
+    u8 pad_69a[0x6b0 - 0x69a];
+    bool m_UpdateEnabled;  // 0x6b0: the NPC runs the base updateBefore and updateChildren
+    u8 pad_6b1[0x6f8 - 0x6b1];
     char m_Name[0x40];  // 0x6f8
     u8 pad_738[0x7d0 - 0x738];
     gfx::Handle<base::Model> m_Model;  // 0x7d0
-    u8 pad_7f0[0x8a0 - 0x7f0];
+    u8 pad_7f0[0x808 - 0x7f0];
+    std::string* m_AnimeNames;  // 0x808: the animation playing, by anime index (changeAnime)
+    u8 pad_810[0x870 - 0x810];
+    std::string m_MotionName;   // 0x870: the motion the animations follow (npc::PopActionPrev)
+    u8 pad_888[0x8a0 - 0x888];
     Direction m_Direction;  // 0x8a0
-    u8 pad_8a1[0x984 - 0x8a1];
+    u8 pad_8f8[0x984 - 0x8f8];
     u32 m_StatusFlags;  // 0x984 (chr::STATUS_*)
     u32 m_StyleFlags;   // 0x988 (STYLE_*)
     u32 m_AttributeFlags;  // 0x98c (chr::ATTR_*)
     u32 m_HitResultFlags;  // 0x990 (chr::CheckHits)
     u32 m_HitCheckFlags;  // 0x994 (chr::CHECK_FLG_*)
     u32 m_ReactionFlags;  // 0x998
-    u8 pad_99c[0xab0 - 0x99c];
+    u8 pad_99c[0x9b8 - 0x99c];
+    const JumpData* m_JumpData;  // 0x9b8: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
+    u8 pad_9c0[0x9d0 - 0x9c0];
+    as::ContextHandle m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
+    u8 pad_9e8[0xab0 - 0x9e8];
     bool m_GetPlayerAction;  // 0xab0
     u8 pad_ab1[0xab4 - 0xab1];
     s32 m_PlayerActionCounts[PLAYER_ACTION_COUNT_MAX];  // 0xab4
-    u8 pad_ad8[0xaf0 - 0xad8];
+    u8 pad_ad8[0xae0 - 0xad8];
+    Target* m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
+    Tail* m_Tail;          // 0xae8 (party::VivianTailOn)
     HitShape* m_HitShape;  // 0xaf0
     u8 pad_af8[0xb08 - 0xaf8];
     Access* m_Access;      // 0xb08 (chr::CreateAccess)
     s32 m_AccessDirType;   // 0xb10
     u8 pad_b14[0xc58 - 0xb14];
     as::Variable** m_Works;  // 0xc58: PRIV_WORK_COUNT private variables, then the script's
-    u8 pad_c60[0xc7e - 0xc60];
+    u8 pad_c60[0xc7a - 0xc60];
+    bool m_HitMapDisabled;       // 0xc7a: no collision with the map at all
+    bool m_StateReady;           // 0xc7b: state changes run at once (else an NPC keeps the request)
+    bool m_Visible;              // 0xc7c (show, hide, isHidden)
+    bool m_BlinkEnded;           // 0xc7d: set by player::EndBlink
     bool m_ForceShowEffect;      // 0xc7e
     bool m_DisableDistanceHide;  // 0xc7f
     bool m_DistanceHidden;       // 0xc80: hidden by its distance from the camera
     u8 pad_c81[0xc88 - 0xc81];
     std::unique_ptr<Wind> m_Wind;  // 0xc88
     PeraCalculator* m_Pera;  // 0xc90
-    u8 pad_c98[0xdb8 - 0xc98];
+    u8 pad_c98[0xcdc - 0xc98];
+    bool m_LockLook;             // 0xcdc: chr::LockLook, UnlockLook
+    u8 pad_cdd[0xce0 - 0xcdd];
+    math::Vec3 m_LockLookPos;    // 0xce0: the position chr::LockLook keeps the character facing
+    u8 pad_cf0[0xdb8 - 0xcf0];
     std::string m_EffectLctName;  // 0xdb8
     u8 pad_dd0[0xddd - 0xdd0];
     bool m_OverrideMaterialSet;   // 0xddd
-    u8 pad_dde[0xef0 - 0xdde];
+    u8 pad_dde[0xde0 - 0xdde];
+    Ride* m_Ride;  // 0xde0: what the character rides on, or null
+    u8 pad_de8[0xef0 - 0xde8];
     std::unique_ptr<TalkAnim> m_TalkAnim;  // 0xef0 (chr::SetupTalk*)
     s32 m_HitMoveReaction;        // 0xef8 (chr::HIT_MOVE_REACTION_*)
     bool m_BomBreath;             // 0xefc
@@ -475,6 +625,10 @@ T* DynamicCast(Chr* chr) {
     }
     return nullptr;
 }
+
+// Calls `func` with each of the character's render objects, making each the current one in turn
+// (nothing when `chr` is null; 0x7100510ec0).
+void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>& func);
 
 }  // namespace chr
 }  // namespace wld

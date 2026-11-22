@@ -1,13 +1,21 @@
 // The script namespace `party`: the partners on the field (members, following, stops, actions).
 
+#include <algorithm>
+#include <cstring>
+#include <list>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "pouch/pouch.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
+#include "wld/fld/player/manager.h"
 
+using wld::fld::party::Party;
 using wld::fld::party::PartyHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -36,6 +44,10 @@ static const s32 EXPARTY_CLOUD = 18;
 static const s32 EXPARTY_VIVIAN = 19;
 static const s32 EXPARTY_CHUCHULINA = 20;
 static const s32 EXPARTY_MAX = 21;
+
+// Mario's actions while a partner acts on its own: player::ACTION_KOURA_ATTACK, _HOLD, _RET and
+// ACTION_BARREL_MOVE (IsUsingIndependentlyAction).
+static const u32 INDEPENDENT_ACTIONS = 0x800 | 0x1000 | 0x2000 | 0x8000;
 
 static void EnableStopFall(PartyHandle handle) {
     as::Context::current()->done();
@@ -97,18 +109,365 @@ static void StopActionScript(PartyHandle handle) {
     as::Context::current()->done();
 }
 
+static bool CheckInParty(as::string name) {
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    as::Context::current()->done();
+    const char* id = name.c_str_or_null();
+    for (Party* party : manager->m_PartyList) {
+        if (std::strcmp(party->m_Name, id) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static math::Vec3 CalcHomePos(PartyHandle handle) {
+    as::Context::current()->done();
+    return handle.get()->m_ValidHomePos;
+}
+
+static math::Vec3 GetValidHomePos(PartyHandle handle) {
+    as::Context::current()->done();
+    return handle.get()->m_ValidHomePos;
+}
+
+static void SetValidHomePos(PartyHandle handle, const math::Vec3& pos) {
+    handle->m_ValidHomePos = pos;
+    as::Context::current()->done();
+}
+
+static void ResetLostLevel(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_LostLevel = 0;
+    handle->m_LostTime = 0;
+}
+
+static void EnableStepEffectWhileStop(PartyHandle handle, bool enable) {
+    handle->setStepEffectWhileStop(enable);
+    as::Context::current()->done();
+}
+
+static void ResetAction(PartyHandle handle) {
+    handle.get()->m_HammerHitFunc = "void hammer_hit(string)";
+    as::Context::current()->done();
+}
+
+static bool IsActioinBusy(PartyHandle handle) {
+    as::Context::current()->done();
+    as::Context* context = handle->m_ActionContext.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+static bool IsStay(PartyHandle handle) {
+    as::Context::current()->done();
+    return handle->m_StayCount > 2;
+}
+
+static void SetCheckToHitMapLower(PartyHandle handle, bool enable) {
+    handle->setCheckToHitMapLower(enable);
+    as::Context::current()->done();
+}
+
+static void SetCheckToHitMapUpper(PartyHandle handle, bool enable) {
+    handle->setCheckToHitMapUpper(enable);
+    as::Context::current()->done();
+}
+
+static void SetCheckToHitMapSide(PartyHandle handle, bool enable) {
+    handle->setCheckToHitMapSide(enable);
+    as::Context::current()->done();
+}
+
+static void SetNearFollow(PartyHandle handle, bool near) {
+    handle->setNearFollow(near);
+    as::Context::current()->done();
+}
+
+static s32 GetPartyMemberType(PartyHandle handle) {
+    as::Context::current()->done();
+    Party* party = handle.get();
+    if (party == nullptr) {
+        return 0;
+    }
+    return party->m_PartyMemberType;
+}
+
+static s32 GetPartyId(as::string name) {
+    return pouch::GetPartyId(name.c_str());
+}
+
+static as::string GetPartyNameLabel(s32 id) {
+    return as::string(pouch::g_PouchData->getPartyName(id));
+}
+
+static s32 GetExPartyId(as::string name) {
+    return pouch::GetExPartyId(name.c_str());
+}
+
+static PartyHandle GetFollowingPartyHandle() {
+    as::Context::current()->done();
+    return PartyHandle(wld::fld::party::g_Manager->m_Following);
+}
+
+static wld::chr::ChrHandle GetKouraHitChr(PartyHandle handle) {
+    as::Context::current()->done();
+    return handle->m_KouraHitChr;
+}
+
+static void StopCloudWind() {
+    as::Context::current()->done();
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    manager->m_CloudWindTime = 0.0f;
+    manager->m_CloudWindPowerMax = 0.0f;
+}
+
+static f32 GetCloudWindTime() {
+    as::Context::current()->done();
+    return wld::fld::party::g_Manager->m_CloudWindTime;
+}
+
+static void SetCloudWindTime(f32 time) {
+    as::Context::current()->done();
+    wld::fld::party::g_Manager->m_CloudWindTime = time;
+}
+
+static f32 GetCloudWindPower() {
+    as::Context::current()->done();
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    f32 power = manager->m_CloudWindTime / manager->m_CloudWindTimeMax * 0.8f + 0.2f;
+    if (power > manager->m_CloudWindPowerMax) {
+        power = manager->m_CloudWindPowerMax;
+    }
+    return power;
+}
+
+static void DamageKnockBack(f32 dir) {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageKnockBack(dir);
+    }
+    as::Context::current()->done();
+}
+
+static void DamageYoko() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageYoko();
+    }
+    as::Context::current()->done();
+}
+
+static void DamageToge() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageToge();
+    }
+    as::Context::current()->done();
+}
+
+static void DamageToge(math::Vec3 return_pos) {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageToge(return_pos);
+    }
+    as::Context::current()->done();
+}
+
+static void DamageElectric() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageElectric();
+    }
+    as::Context::current()->done();
+}
+
+static void DamageElectric(math::Vec3 return_pos0, math::Vec3 return_pos1) {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageElectric(return_pos0, return_pos1);
+    }
+    as::Context::current()->done();
+}
+
+static void DamageWaterDeep() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageWaterDeep();
+    }
+    as::Context::current()->done();
+}
+
+static void DamageWaterDeep(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->damageWaterDeep();
+    }
+    as::Context::current()->done();
+}
+
+static void DamageFire() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->damageFire();
+    }
+    as::Context::current()->done();
+}
+
+static void CancelDamage() {
+    if (Party* party = wld::fld::party::g_Manager->m_Following) {
+        party->resetAction(false);
+    }
+    as::Context::current()->done();
+}
+
+static void VivianTailOn() {
+    Party* party = wld::fld::party::g_Manager->m_Following;
+    if (party != nullptr && party->m_Tail != nullptr) {
+        party->m_Tail->enabled = true;
+        party->m_Tail->points.clear();
+    }
+    as::Context::current()->done();
+}
+
+static void VivianTailOn(wld::chr::ChrHandle handle) {
+    wld::chr::Chr* chr = handle.get();
+    if (chr->m_Tail != nullptr) {
+        chr->m_Tail->enabled = true;
+        chr->m_Tail->points.clear();
+    }
+    as::Context::current()->done();
+}
+
+static void VivianTailOff() {
+    Party* party = wld::fld::party::g_Manager->m_Following;
+    if (party != nullptr && party->m_Tail != nullptr) {
+        party->m_Tail->enabled = false;
+        party->m_Tail->points.clear();
+    }
+    as::Context::current()->done();
+}
+
+static void VivianTailOff(wld::chr::ChrHandle handle) {
+    wld::chr::Chr* chr = handle.get();
+    if (chr->m_Tail != nullptr) {
+        chr->m_Tail->enabled = false;
+        chr->m_Tail->points.clear();
+    }
+    as::Context::current()->done();
+}
+
+static bool IsSlitModeStyle() {
+    Party* party = wld::fld::party::g_Manager->m_Following;
+    bool slit = party != nullptr && (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) != 0;
+    as::Context::current()->done();
+    return slit;
+}
+
+static void EnableMoveSound(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_MoveSound = true;
+    }
+    as::Context::current()->done();
+}
+
+static void DisableMoveSound(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_MoveSound = false;
+    }
+    as::Context::current()->done();
+}
+
+static bool IsNormalMode(PartyHandle handle) {
+    Party* party = handle.get();
+    bool normal = party == nullptr || (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) == 0;
+    as::Context::current()->done();
+    return normal;
+}
+
+static void SetFollowOffsetPosition(PartyHandle handle, const math::Vec3& pos) {
+    if (Party* party = handle.get()) {
+        party->m_FollowOffsetPosition = pos;
+    }
+    as::Context::current()->done();
+}
+
+static void EnableFollowTakingPlayer(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_FollowTakingPlayer = true;
+    }
+    as::Context::current()->done();
+}
+
+static void DisableFollowTakingPlayer(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_FollowTakingPlayer = false;
+    }
+    as::Context::current()->done();
+}
+
+static bool IsFloating(PartyHandle handle) {
+    Party* party = handle.get();
+    bool floating = party != nullptr && party->m_FloatState != nullptr && party->m_FloatState->floating;
+    as::Context::current()->done();
+    return floating;
+}
+
+static void ResetFootCollision(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_HitFootFlag = 0;
+        party->m_HitFootMaterials[0] = 0;
+        party->m_HitFootMaterials[1] = 0;
+    }
+    as::Context::current()->done();
+}
+
+static void Update_m_nowDir(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->m_NowDir = party->m_Dir;
+    }
+    as::Context::current()->done();
+}
+
+static bool IsUsingIndependentlyAction() {
+    as::Context::current()->done();
+    return (wld::fld::player::GetMario()->m_Flags->action & INDEPENDENT_ACTIONS) != 0;
+}
+
+static void StartCloudWind() {
+    as::Context::current()->done();
+    wld::fld::party::g_Manager->startCloudWind();
+}
+
+static void AddCloudWindTime(f32 time) {
+    as::Context::current()->done();
+    wld::fld::party::g_Manager->addCloudWindTime(time);
+}
+
+static bool IsDispDebugArea() {
+    as::Context::current()->done();
+    return false;
+}
+
+static bool IsDamageEvent() {
+    Party* party = wld::fld::party::g_Manager->m_Following;
+    as::Context* context = party != nullptr ? party->m_DamageEvent.get() : nullptr;
+    bool busy = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+    as::Context::current()->done();
+    return busy;
+}
+
+static bool IsDamageEvent(PartyHandle handle) {
+    Party* party = handle.get();
+    as::Context* context = party != nullptr ? party->m_DamageEvent.get() : nullptr;
+    bool busy = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+    as::Context::current()->done();
+    return busy;
+}
+
+static void SetAffect(PartyHandle handle, s32 affect_type, s32 msec) {
+    Party* party = handle.get();
+    party->m_Affect.start(party, affect_type, msec < 0 ? -1 : static_cast<s32>(msec / (1000.0f / 60.0f)));
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN PartyHandle Entry(const as::string&);
 HIDDEN void AddParty(PartyHandle);
 HIDDEN void AddExParty(PartyHandle);
-HIDDEN bool CheckInParty(as::string);
 HIDDEN void RemoveParty(PartyHandle);
 HIDDEN void Delete(PartyHandle);
-HIDDEN math::Vec3 CalcHomePos(PartyHandle);
-HIDDEN math::Vec3 GetValidHomePos(PartyHandle);
-HIDDEN void SetValidHomePos(PartyHandle, const math::Vec3&);
 HIDDEN wld::chr::ChrHandle GetTargetChr(PartyHandle);
-HIDDEN void ResetLostLevel(PartyHandle);
 HIDDEN void ResetDestination(PartyHandle);
 HIDDEN void Stop(bool);
 HIDDEN void Stop(as::string, bool);
@@ -120,106 +479,95 @@ HIDDEN void StopWait(PartyHandle, bool, bool, bool);
 HIDDEN void StopWait(PartyHandle, as::string, bool, bool, bool);
 HIDDEN void Restart();
 HIDDEN void Restart(as::string);
-HIDDEN void Restart(PartyHandle);
-HIDDEN void Restart(PartyHandle, as::string);
+static void Restart(PartyHandle handle) {
+    if (Party* party = handle.get()) {
+        party->restart("#no_name");
+    }
+    as::Context::current()->done();
+}
+
+static void Restart(PartyHandle handle, as::string name) {
+    if (Party* party = handle.get()) {
+        party->restart(name.c_str());
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN bool IsStop();
 HIDDEN bool IsStop(PartyHandle);
 HIDDEN bool IsStopRequest(PartyHandle);
 HIDDEN PartyHandle GetAllFollowingPartyFromIndex(s32);
-HIDDEN PartyHandle GetParty(s32);
+static PartyHandle GetParty(s32 index) {
+    return GetAllFollowingPartyFromIndex(index);
+}
+
 HIDDEN s32 GetPartyNum();
 HIDDEN s32 GetAllFollowingPartyNum();
-HIDDEN void EnableStepEffectWhileStop(PartyHandle, bool);
-HIDDEN void SetAffect(PartyHandle, s32, s32);
-HIDDEN void ResetAction(PartyHandle);
 HIDDEN void StopHammerHitScript(PartyHandle);
-HIDDEN bool IsActioinBusy(PartyHandle);
-HIDDEN bool IsStay(PartyHandle);
-HIDDEN void SetCheckToHitMapLower(PartyHandle, bool);
-HIDDEN void SetCheckToHitMapUpper(PartyHandle, bool);
-HIDDEN void SetCheckToHitMapSide(PartyHandle, bool);
 HIDDEN void WarpFollow(PartyHandle);
 HIDDEN void MoveBehind(PartyHandle);
-HIDDEN void SetNearFollow(PartyHandle, bool);
 HIDDEN void JumpDir(PartyHandle, f32);
 HIDDEN void ChangeEffectSESet(PartyHandle, as::string);
-HIDDEN s32 GetPartyMemberType(PartyHandle);
-HIDDEN s32 GetPartyId(as::string);
-HIDDEN as::string GetPartyName(s32);
-HIDDEN as::string GetPartyNameLabel(s32);
-HIDDEN s32 GetExPartyId(as::string);
-HIDDEN as::string GetExPartyName(s32);
-HIDDEN PartyHandle GetFollowingPartyHandle();
+static as::string GetPartyName(s32 id) {
+    if (static_cast<u32>(id) >= pouch::PARTY_COUNT) {
+        return as::string("不明");
+    }
+    return as::string(wld::fld::party::g_PartyNames[id]);
+}
+
+static as::string GetExPartyName(s32 id) {
+    if (static_cast<u32>(id - EXPARTY_NONE) >= wld::fld::party::EX_PARTY_NAME_COUNT) {
+        return as::string("不明");
+    }
+    return as::string(wld::fld::party::g_ExPartyNames[id - EXPARTY_NONE]);
+}
+
 HIDDEN PartyHandle GetExPartyHandle(s32);
-HIDDEN PartyHandle GetExPartyHandle();
+static PartyHandle GetExPartyHandle() {
+    as::Context::current()->done();
+    return GetExPartyHandle(0);
+}
+
 HIDDEN void EnableBodyHitShape(PartyHandle);
 HIDDEN void DisableBodyHitShape(PartyHandle);
 HIDDEN void EnableAbilityHitShape(PartyHandle);
 HIDDEN void DisableAbilityHitShape(PartyHandle);
 HIDDEN void SetNokotaroHit(PartyHandle);
 HIDDEN void UnsetNokotaroHit(PartyHandle);
-HIDDEN wld::chr::ChrHandle GetKouraHitChr(PartyHandle);
 HIDDEN wld::fld::item::ItemHandle GetKouraHitItem(PartyHandle);
-HIDDEN PartyHandle ResetKouraHitChr(PartyHandle);
+// Registered as returning a Handle, but returns nothing.
+HIDDEN void ResetKouraHitChr(PartyHandle);
 HIDDEN void UseAbility(PartyHandle, bool);
 HIDDEN bool IsUsingAbility(PartyHandle);
 HIDDEN bool IsUsingAbility();
 HIDDEN bool IsUsingAbilityWithIndependentlyAction(PartyHandle);
-HIDDEN bool IsUsingIndependentlyAction();
 HIDDEN bool IsAbilityKeep(PartyHandle);
 HIDDEN as::string GetCurrentHint();
-HIDDEN void StartCloudWind();
-HIDDEN void StopCloudWind();
-HIDDEN f32 GetCloudWindTime();
-HIDDEN void SetCloudWindTime(f32);
-HIDDEN void AddCloudWindTime(f32);
-HIDDEN f32 GetCloudWindPower();
 HIDDEN f32 GetCloudaWindPower(const math::Vec3&);
 HIDDEN f32 GetCloudaWindPowerFix(const math::Vec3&);
 HIDDEN f32 GetCloudaWindDist();
 HIDDEN void CancelAction();
 HIDDEN void CancelActionWithIndependentlyAction();
 HIDDEN void ForceCancelAction();
-HIDDEN void DamageKnockBack(f32);
-HIDDEN void DamageYoko();
-HIDDEN void DamageToge();
-HIDDEN void DamageToge(math::Vec3);
-HIDDEN void DamageElectric();
-HIDDEN void DamageElectric(math::Vec3, math::Vec3);
-HIDDEN void DamageWaterDeep();
-HIDDEN void DamageWaterDeep(PartyHandle);
-HIDDEN void DamageFire();
-HIDDEN void CancelDamage();
-HIDDEN bool IsDispDebugArea();
 HIDDEN void ResetDestination();
 HIDDEN bool CheckDangerPos(const math::Vec3&);
 HIDDEN bool CheckNoRecoverPos(const math::Vec3&);
 HIDDEN bool isFall();
-HIDDEN bool IsDamageEvent();
-HIDDEN bool IsDamageEvent(PartyHandle);
 HIDDEN bool LvUpCheck();
-HIDDEN void VivianTailOn();
-HIDDEN void VivianTailOn(wld::chr::ChrHandle);
-HIDDEN void VivianTailOff();
-HIDDEN void VivianTailOff(wld::chr::ChrHandle);
-HIDDEN bool IsSlitModeStyle();
 HIDDEN bool IsPinchAnim();
 HIDDEN bool IsPinchAnim(PartyHandle);
-HIDDEN void EnableMoveSound(PartyHandle);
-HIDDEN void DisableMoveSound(PartyHandle);
 HIDDEN void ToNormalModeImmediate(PartyHandle);
 HIDDEN void ToNormalModeImmediateEx(PartyHandle, bool);
 HIDDEN void ToSlitModeImmediate(PartyHandle);
-HIDDEN bool IsNormalMode(PartyHandle);
 HIDDEN bool IsBusyHelloAndBye();
-HIDDEN void SetFollowOffsetPosition(PartyHandle, const math::Vec3&);
-HIDDEN void SetSubCommand(PartyHandle, const as::ContextHandle&);
+static void SetSubCommand(PartyHandle handle, const as::ContextHandle& ch) {
+    if (Party* party = handle.get()) {
+        party->m_SubCommand = ch;
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void SetDamageEvent(PartyHandle, const as::ContextHandle&);
-HIDDEN void EnableFollowTakingPlayer(PartyHandle);
-HIDDEN void DisableFollowTakingPlayer(PartyHandle);
-HIDDEN bool IsFloating(PartyHandle);
-HIDDEN void ResetFootCollision(PartyHandle);
-HIDDEN void Update_m_nowDir(PartyHandle);
 HIDDEN void ChangeSlitAnime(PartyHandle, const as::string&);
 
 static as::RegisterGlobalFunction s_Entry("party", asFUNCTION(Entry), "Handle Entry(const string& party_id)");

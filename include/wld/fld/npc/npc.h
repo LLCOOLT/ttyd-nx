@@ -5,11 +5,13 @@
 // offsets in comments are from the NPC.
 
 #include <string>
+#include <vector>
 
 #include "as/context.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
+#include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/chr/script_func.h"
@@ -23,14 +25,30 @@ namespace npc {
 const s32 ACTION_TYPE_NUM = 19;
 
 // Bits of Npc::m_MapCheckFlags.
+const u16 MAP_CHECK_SIDE = 0x1;   // Npc::setCheckToHitMapSide
+const u16 MAP_CHECK_UPPER = 0x2;  // Npc::setCheckToHitMapUpper
+const u16 MAP_CHECK_LOWER = 0x4;  // Npc::setCheckToHitMapLower
 const u16 MAP_CHECK_LOWER_POS_HIGH = 0x8;  // npc::setCheckMapLowerPosHigh
+
+// The ids of an NPC's states (the state manager's NpcStateId) that the NPC code changes to.
+enum NpcStateId {
+    NPC_STATE_EXIT = 0xc,
+    NPC_STATE_EXIT_BY_FIRST_ATTACK = 0xd,
+    NPC_STATE_EXIT_BY_DASH_ATTACK = 0xe,
+    NPC_STATE_DEAD = 0x17,
+};
+
+// Npc::m_ExitReason values that pick a state of their own (changeStateExit).
+const s32 EXIT_REASON_FIRST_ATTACK = 3;
+const s32 EXIT_REASON_DASH_ATTACK = 4;
 
 // The number of prowl points (GetProwlPointCount).
 const s32 PROWL_POINT_MAX = 4;
 
 // The setup record of an NPC kind (the object at 0x10f8; the class is not mapped).
 struct NpcData {
-    u8 pad_0[0x38];
+    const char* id;  // 0x00: what the NPC is known by (Npc::getId)
+    u8 pad_8[0x38 - 0x8];
     f32 chaseSpeed;  // ResetChaseSpeed
     u8 pad_3c[0x4c - 0x3c];
     bool floating;   // InitFloating
@@ -60,12 +78,30 @@ public:
     void setDefeat(bool defeat);  // 0x710054a7f8
     bool isDefeated();            // 0x710054ab08
 
-    u8 pad_0[0x10];
+    const char* m_EntryFlagPrefix;  // 0x00 (Npc + 0x1100): the start of the pre-entry flag's name
+    u8 pad_8[0x10 - 0x8];
 };
 
 class Npc : public chr::Chr, public nn::util::IntrusiveListBaseNode<Npc> {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Npc, chr::Chr>(); }
+
+    // Declared first so that it stays the key function: the vtable is not emitted until the
+    // destructor is written.
+    ~Npc() override;  // 0x7100402498
+    void* getDefaultParam() override;  // 0x710040d348: the type node (GetStaticType)
+    void onUpdateBegin() override;   // 0x710040457c: empty
+    void updateBefore() override;    // 0x7100403504
+    void updateChildren() override;  // 0x7100403514
+    const char* getId() override;    // 0x7100404580
+    void show() override;            // 0x710040458c
+    void hide() override;            // 0x71004045d4
+    void setCheckToHitMapUpper(bool enable) override;  // 0x710040cc68
+    void setCheckToHitMapLower(bool enable) override;  // 0x710040cc8c
+    void setCheckToHitMapSide(bool enable) override;   // 0x710040ccb0
+    bool isCheckToHitMapUpper() override;  // 0x710040ccc8
+    bool isCheckToHitMapLower() override;  // 0x710040cd34
+    bool isCheckToHitMapSide() override;   // 0x710040cda0
 
     void resetSwitch();                        // 0x7100409f3c
     void resetSwitch(s32 actionType);          // 0x710040a040
@@ -80,6 +116,16 @@ public:
     void setTalkEvent(const char* name, const as::ScriptHandle& script);
     void endEvent();                           // 0x7100408854
     void changeStateExit(s32 reason);          // 0x7100408464
+    // Changes to the state `id`; unless `force`, not away from the dead state, and only kept
+    // for later while the states do not run yet (0x7100403430).
+    void changeState(NpcStateId id, bool force);
+
+    // Whether the state machine is in the state `id`.
+    bool isState(NpcStateId id) const {
+        base::State<Npc>* state = m_StateMachine->m_Current;
+        return state != nullptr && state->m_Id == id;
+    }
+    void pushActionPrev();                     // 0x7100409470
     void pushActionFirst();                    // 0x71004094f8
     void popActionPrev(bool state, bool anime, bool dir, bool prevClear);  // 0x7100409590
     void periodActionPrevAnim(const char* except);                         // 0x71004096c0
@@ -96,7 +142,10 @@ public:
     void setUrouroMoving(bool flg);
     void setTraceProwlEnd(bool inProwlEnd);
 
-    u8 pad_f30[0xf64 - 0xf30];
+    // The animation, motion and direction kept by pushActionPrev (0xf30).
+    std::string m_PrevAnime;
+    std::string m_PrevMotion;  // 0xf48
+    f32 m_PrevDir;             // 0xf60
     bool m_StateLocked;     // 0xf64
     u8 pad_f65;
     bool m_IsEnemy;         // 0xf66
@@ -136,12 +185,19 @@ public:
     f32 m_ProwlInterval;          // 0x1060
     bool m_TraceRecord;           // 0x1064
     bool m_TraceProwlContinue;    // 0x1065
-    u8 pad_1066[0x10f0 - 0x1066];
+    bool m_NoHitMapSide;  // 0x1066: no collision with the map's sides (isCheckToHitMapSide)
+    u8 pad_1067[0x1080 - 0x1067];
+    s32 m_PrevStateId;     // 0x1080: the state left by the last changeState
+    s32 m_ReservedStateId;  // 0x1084: a change requested before the states ran (m_StateReady)
+    u8 pad_1088[0x1090 - 0x1088];
+    std::vector<Npc*> m_Children;  // 0x1090 (exitChild)
+    u8 pad_10a8[0x10f0 - 0x10a8];
     bool m_IsChild;  // 0x10f0 (npc::IsChild)
     u8 pad_10f1[0x10f8 - 0x10f1];
     NpcData* m_Data;              // 0x10f8
     NpcStateManager m_StateManager;  // 0x1100
-    void* m_Prowl;                // 0x1110: the prowl route, or null
+    // 0x1110: the prowl route's name, or null (the middle of the pre-entry flag's name).
+    const char* m_Prowl;
     u8 pad_1118[0x1200 - 0x1118];
     const char* m_TraceActionType;  // 0x1200 (npc::GetTraceActionType)
     u8 pad_1208[0x1388 - 0x1208];
@@ -160,7 +216,10 @@ public:
     s32 m_ActionFlags;            // 0x22d0
     u8 pad_22d4[0x22d8 - 0x22d4];
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
-    u8 pad_22da[0x2330 - 0x22da];
+    u8 pad_22da[0x22f0 - 0x22da];
+    // The state machine (RTTI wld::fld::npc::NpcStateManager), 0x22f0.
+    base::StateManager<Npc, NpcStateId>* m_StateMachine;
+    u8 pad_22f8[0x2330 - 0x22f8];
     bool m_FindDisabled;          // 0x2330
     bool m_FindPaused;            // 0x2331
     bool m_ProwlDisabled;         // 0x2332

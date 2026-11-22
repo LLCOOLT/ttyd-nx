@@ -140,6 +140,11 @@ struct YuuRanking {
 };
 const s32 YUU_RANKING_COUNT = 5;
 
+// PouchData::side values (player::IsMarioSide, IsPeachSide, IsKoopaSide).
+const u8 SIDE_MARIO = 0;
+const u8 SIDE_PEACH = 1;
+const u8 SIDE_KOOPA = 2;
+
 struct PouchData {
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 
@@ -160,6 +165,8 @@ struct PouchData {
     void equipBadge(const char* id);              // 0x71002ad628
     void unequipBadge(const char* id);            // 0x71002ad724
     const char* getYoshiName();                   // 0x71002a9460
+    // The display name of partner `id` (the Yoshi's own name for PARTY_YOSHI; 0x71002a9388).
+    const char* getPartyName(s32 id);
     void setYoshiName(const char* name, bool b);  // 0x71002a90ac
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
     void reviseMarioParam();
@@ -230,7 +237,8 @@ struct PouchData {
     u16 starStones;
     s16 maxHpBase;
     s16 maxFpBase;
-    u8 pad_3a[2];
+    // The badge points the equipped badges leave (negative once a level-down overspends them).
+    s16 unallocatedBp;
     s16 maxBp;
     u8 pad_3e[2];
     u8 bootsLv;
@@ -247,7 +255,10 @@ struct PouchData {
     std::string equipBadges[BADGE_COUNT];
     u8 pad_36b0[0x3778 - 0x36b0];
     std::string mails[MAIL_COUNT];
-    u8 pad_40c0[0x4768 - 0x40c0];
+    u8 pad_40c0[0x4762 - 0x40c0];
+    // The shop points (shop::GetShopPoint, at most shop::SHOP_POINT_MAX).
+    s16 shopPoint;
+    u8 pad_4764[0x4768 - 0x4764];
     u8 majinaiCount;
     u8 majinaiLeft;
     u8 majinaiUsed;
@@ -265,7 +276,9 @@ struct PouchData {
     std::string courseName;
     std::string mapName;
     std::string beroName;
-    u8 pad_4860[3];
+    u8 side;           // 0x4860: the side being played (SIDE_*)
+    u8 requestSide;    // 0x4861: the side to play next (player::Request*Side)
+    u8 entryMode;      // 0x4862: player::RequestEntryNormalMode clears it
     bool kagemarioMode;
     u8 pad_4864[0x4868 - 0x4864];
     CountDown countDown;
@@ -349,5 +362,9 @@ extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
 // through this address).
 extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;
 
+// The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name (0x71002a950c,
+// 0x71002a9600).
+s32 GetPartyId(const char* name);
+s32 GetExPartyId(const char* name);
 
 }  // namespace pouch

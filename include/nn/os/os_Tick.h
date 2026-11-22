@@ -8,6 +8,11 @@ namespace nn {
 
 class TimeSpan {
 public:
+    static TimeSpan FromMilliSeconds(int64_t milliSeconds) {
+        TimeSpan span = {milliSeconds * 1000000};
+        return span;
+    }
+
     int64_t m_NanoSeconds;
 };
 

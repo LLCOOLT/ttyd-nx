@@ -15,7 +15,9 @@ namespace nannpc {
 // The paper model of a crowd NPC (the class has no RTTI).
 struct Paper {
     u32 flags;                // 0x00 (nannpc::PpFlagOn, PpFlagOff)
-    u8 pad_4[0x58 - 0x4];
+    u8 pad_4[0x8 - 0x4];
+    f32 shadowY;              // 0x08 (nannpc::SetShadowPos)
+    u8 pad_c[0x58 - 0xc];
     f32 ry;                   // 0x58 (nannpc::GetPaperRy)
     u8 pad_5c[0x60 - 0x5c];
     f32 reqRy;                // 0x60 (nannpc::GetPaperReqRy)
@@ -27,6 +29,8 @@ struct Paper {
     f32 rotZ;                 // 0x9c
     f32 rotCenterX;           // 0xa0
     f32 rotCenterY;           // 0xa4
+    bool fixPeraDir;          // 0xa8 (nannpc::FixPeraDir)
+    bool fixPeraDirChanged;   // 0xa9
 };
 
 // The number of script work values of a crowd NPC (nannpc::GetWork, SetWork).
@@ -42,8 +46,8 @@ struct NanNpc {
     math::Vec3 hpos;          // 0x30 (nannpc::SetHPos)
     math::Vec3 prevPos;       // 0x40: set with the position
     u8 pad_50[0x60 - 0x50];
-    f32 width;                // 0x60 (nannpc::SetSize)
-    f32 height;               // 0x64
+    f32 height;               // 0x60 (nannpc::SetSize)
+    f32 width;                // 0x64
     u8 pad_68[0x7c - 0x68];
     f32 dir;                  // 0x7c
     u8 pad_80[0xd8 - 0x80];
@@ -53,6 +57,8 @@ struct NanNpc {
 // The table (0x710255aaf0) and its size (0x710255ab08).
 extern __attribute__((visibility("hidden"))) NanNpc* g_Table;
 extern __attribute__((visibility("hidden"))) s32 g_TableSize;
+// The flags of the crowd (nannpc::WorkFlagOn, WorkFlagOff, 0x710255ab0c).
+extern __attribute__((visibility("hidden"))) s32 g_WorkFlags;
 // The name buffer the natives format an index into (0x710255ab28).
 extern __attribute__((visibility("hidden"))) char g_NameBuffer[0x10];
 

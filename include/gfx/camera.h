@@ -1,0 +1,40 @@
+#pragma once
+
+// gfx::Camera (RTTI: gfx::cam::Viewproj at 0, gfx::DelayDelete at 0x218), the renderer's camera
+// (0x370 bytes). Its controller (no RTTI, 0x48 bytes) holds the camera state that drives it: the
+// field camera's wld::cam::Manager for the 3D cameras. The controller's class and member names are
+// invented (NAME_PROVENANCE.md); only the members the cam script natives use are spelled out.
+
+#include "gfx/cam/viewproj.h"
+#include "gfx/render_obj.h"
+#include "types.h"
+
+namespace gfx {
+
+namespace cam {
+class CameraState;  // RTTI name; the base of wld::cam::Manager
+}  // namespace cam
+
+class Camera;
+
+// The object at Camera::m_Controller.
+class CameraController {
+public:
+    // Moves the camera to its state, by `step` frames (0x710023af60).
+    void update(f32 step);
+
+    cam::CameraState* m_State;
+    Camera* m_Camera;
+    u8 pad_10[0x48 - 0x10];
+};
+
+class Camera : public cam::Viewproj, public DelayDelete {
+public:
+    ~Camera() override;  // 0x710024832c
+
+    u8 pad_220[0x2f8 - 0x220];
+    CameraController* m_Controller;
+    u8 pad_300[0x370 - 0x300];
+};
+
+}  // namespace gfx

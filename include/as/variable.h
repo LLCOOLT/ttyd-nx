@@ -3,8 +3,9 @@
 // A script value of any of the script's basic types (RTTI class as::Variable, registered to the
 // script as `as::Variable`, 0x28 bytes). It holds one value and its type; a string or an `any`
 // is owned through a pointer and freed when the value changes or the variable is destroyed.
-// The getters and setters are inline: every user inlines them, and the copies the script calls
-// are out of line next to the registration (getInt 0x71002082f8, setInt 0x7100314dec, ...).
+// The getters, the reference accessors and the type tests are defined in src/as/variable.cpp
+// (0x71002082f8 onward), and other units inline them at link time; clear() and the setters are
+// inline here (the script's setInt 0x7100314dec is a copy next to the registration).
 //
 // Natives that keep state across NATIVE_WAIT calls store it in the context's work variable
 // (as::Context::m_NativeWork) or in a Variable the script passes back to them.
@@ -12,6 +13,7 @@
 #include <new>
 
 #include "../add_on/scriptany/scriptany.h"
+#include "as/handle.h"
 #include "as/string.h"
 #include "mem/manager.h"
 #include "types.h"
@@ -38,62 +40,50 @@ public:
         TYPE_BOOL = 5,
         TYPE_POINTER = 6,
         TYPE_ANY = 7,
+        TYPE_HANDLE = 8,
     };
 
     Variable() {
         m_Type = TYPE_NONE;
         m_Value.pointer = nullptr;
     }
+    // Defined in src/as/variable.cpp: users inline it at link time, and the vtable is emitted
+    // there too.
+    explicit Variable(s32 value);
     // A pointer value (TYPE_POINTER): the work objects of natives that wait on something.
     explicit Variable(void* pointer) {
         m_Type = TYPE_POINTER;
         m_Value.pointer = pointer;
     }
-    virtual ~Variable();
+    // Inline: the vtable is emitted by every unit that uses a Variable, and main reaches it
+    // through the GOT even from the destructors (0x71002081ac).
+    virtual ~Variable() { clear(); }
 
-    // The conversions test the other types in the order of their values. clang turns such a
-    // chain into a switch that it lowers in reverse source order, which gives the game's
-    // `cmp #5`, `cmp #3` and the dead `cmp #2` of the last case (getInt 0x71002082f8).
-    s32 getInt() const {
-        if (m_Type == TYPE_HEX) {
-            return static_cast<s32>(m_Value.hex);
-        }
-        if (m_Type == TYPE_FLOAT) {
-            return static_cast<s32>(m_Value.f);
-        }
-        if (m_Type == TYPE_BOOL) {
-            return m_Value.boolean;
-        }
-        return m_Value.i;
-    }
-
-    u32 getHex() const {
-        if (m_Type == TYPE_INT) {
-            return static_cast<u32>(m_Value.i);
-        }
-        if (m_Type == TYPE_FLOAT) {
-            return static_cast<u32>(m_Value.f);
-        }
-        if (m_Type == TYPE_BOOL) {
-            return m_Value.boolean;
-        }
-        return m_Value.hex;
-    }
-
-    f32 getFloat() const {
-        if (m_Type == TYPE_INT) {
-            return static_cast<f32>(m_Value.i);
-        }
-        if (m_Type == TYPE_HEX) {
-            return static_cast<f32>(m_Value.hex);
-        }
-        if (m_Type == TYPE_BOOL) {
-            return static_cast<f32>(m_Value.boolean);
-        }
-        return m_Value.f;
-    }
+    // The value converted to the type asked for. The conversions test the other types in the
+    // order of their values; clang turns such a chain into a switch that it lowers in reverse
+    // source order, which gives the game's `cmp #5`, `cmp #3` and the dead `cmp #2` of the last
+    // case (getInt). Defined in src/as/variable.cpp: other units inline them at link time.
+    s32 getInt() const;
+    u32 getHex() const;
+    f32 getFloat() const;
+    bool getBool() const;
 
     void* getPointer() const { return m_Value.pointer; }
+
+    // A new handle to the context a TYPE_HANDLE value names (null if it is gone).
+    ContextHandle getHandle() const;
+
+    // The owned string or `any` of a TYPE_STRING or TYPE_ANY value (the script's getString and
+    // getAny).
+    string& getString() const;
+    CScriptAny& getAny() const;
+
+    bool isInt() const;
+    bool isHex() const;
+    bool isFloat() const;
+    bool isString() const;
+    bool isBool() const;
+    bool isAny() const;
 
     bool isPointer() const { return m_Type == TYPE_POINTER; }
 
@@ -121,8 +111,10 @@ public:
     // Copies another variable's value (an owned string or `any` is copied too; 0x71002a58c4).
     void setVariable(const Variable& variable);
 
-    // Holds a copy of `any` (0x71002087b8). Not decompiled yet.
+    // Holds a copy of `any`, or of a value of any script type (the script's constructor from
+    // `?&in`).
     void setAny(const CScriptAny& any);
+    void setRef(void* ref, s32 typeId);
 
     void setFloat(f32 value) {
         clear();
@@ -138,12 +130,8 @@ public:
 
     // The value as a reference of the given type, for the script to read and write (the
     // global lw_* natives). An owned string or `any` is freed first; any other value keeps its
-    // bits. Out of line at 0x7100208494 (int), 0x7100208524 (float), 0x7100208638 (bool).
-    s32& refInt() {
-        clear();
-        m_Type = TYPE_INT;
-        return m_Value.i;
-    }
+    // bits. refInt, refFloat, refBool and refPointer are defined in src/as/variable.cpp.
+    s32& refInt();
 
     u32& refHex() {
         clear();
@@ -151,35 +139,12 @@ public:
         return m_Value.hex;
     }
 
-    f32& refFloat() {
-        clear();
-        m_Type = TYPE_FLOAT;
-        return m_Value.f;
-    }
+    f32& refFloat();
+    bool& refBool();
+    void*& refPointer();
 
-    bool& refBool() {
-        clear();
-        m_Type = TYPE_BOOL;
-        return m_Value.boolean;
-    }
-
-    // An owned string, made empty if the value was not one (0x71002085b4).
-    string& refString() {
-        if (m_Type != TYPE_STRING) {
-            if (m_Type == TYPE_ANY) {
-                m_Value.any->Release();
-                m_Value.pointer = nullptr;
-                m_Type = TYPE_NONE;
-            }
-            string* str = static_cast<string*>(
-                mem::g_Manager->Alloc(sizeof(string), 0x20, VARIABLE_STRING_HEAP));
-            new (str) string();
-            m_Value.str = str;
-            *str = "";
-        }
-        m_Type = TYPE_STRING;
-        return *m_Value.str;
-    }
+    // An owned string, made empty if the value was not one.
+    string& refString();
 
     // An owned `any`, made empty if the value was not one.
     CScriptAny* refAny() {
@@ -197,7 +162,11 @@ public:
         return m_Value.any;
     }
 
-    union {
+    // The value; a handle fills the whole union, the other types only its first word.
+    union Value {
+        Value() {}
+        ~Value() {}
+
         s32 i;
         u32 hex;
         f32 f;
@@ -205,8 +174,8 @@ public:
         string* str;
         CScriptAny* any;
         void* pointer;
+        ContextHandle handle;
     } m_Value;
-    u8 pad_10[0x20 - 0x10];
     s32 m_Type;
 };
 

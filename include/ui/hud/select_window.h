@@ -3,14 +3,64 @@
 // The item and option selection window (RTTI ui::hud::SelectWindow; its code is the unit at
 // 0x71009915f0). Only the members the window natives use are mapped.
 
+#include <string>
+
+#include "math/vector.h"
 #include "types.h"
+#include "ui/hud/item.h"
+#include "ui/layer.h"
 
 namespace ui {
 namespace hud {
 
+// The type tags of SelectValue (the battle's wld::btl::unit::UNITWORK_* values).
+const s32 SELECT_VALUE_INT = -10000000;
+const s32 SELECT_VALUE_FLOAT = -230000000;
+const s32 SELECT_VALUE_STRING = -260000000;
+
+// A value as the window natives pass it, with the type tag of a battle UnitWork
+// (wld::btl::unit::UNITWORK_INT, UNITWORK_FLOAT, UNITWORK_STRING).
+struct SelectValue {
+    s32 type;
+    union {
+        s64 i;
+        f32 f;
+    } value;  // 0x8
+};
+
+// One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf).
+struct UISelectWindowData {
+    u8 pad_0[0x28];
+    const char* animPrefix;  // 0x28: put before the window's animation names
+    u8 pad_30[0x5c - 0x30];
+    s32 offsetX;   // 0x5c: added to the window's base x
+    s32 rowCount;  // 0x60: rows shown before the list scrolls
+    u8 pad_64[0x68 - 0x64];
+};
+
 // The state of the select window's list (the object at SelectWindow + 0xa50; the class name is
 // not known).
 struct SelectWork {
+    // The entry of s_UISelectWindowData for the window's kind, or null (0x71009a5d58).
+    const UISelectWindowData* getWindowData() const;
+    // The kind as an index into s_UISelectWindowData.
+    s32 getKindIndex() const {
+        s32 index;
+        if (kind.type == SELECT_VALUE_INT) {
+            index = kind.value.i;
+        } else if (kind.type == SELECT_VALUE_FLOAT) {
+            index = kind.value.f;
+        } else if (kind.type == SELECT_VALUE_STRING) {
+            index = kind.value.i;
+        } else {
+            index = 0;
+        }
+        return index;
+    }
+    // Moves the cursor towards the selected row, half the way each frame unless `immediate`
+    // (0x71009aab34).
+    void updateCursorPos(bool immediate);
+
     struct Item {
         u16 flags;  // ITEM_CHECKED, ITEM_CHECKED_MANY
         u8 pad_2[4];
@@ -22,9 +72,20 @@ struct SelectWork {
     u8 pad_2[2];
     s32 closeRequests;
     s32 cursor;
-    u8 pad_c[0x2c - 0xc];
-    Item items[1];
+    s32 top;  // 0xc: the first row shown
+    math::Vec2 cursorPos;  // 0x10
+    u8 pad_18[0x2c - 0x18];
+    Item items[300];
+    s32 itemCount;  // 0x98c
+    u8 pad_990[0x9a0 - 0x990];
+    math::Vec3 basePos;  // 0x9a0: where the cursor points at the first row shown
+    u8 pad_9b0[0x9c0 - 0x9b0];
+    f32 rowHeight;       // 0x9c0
+    u8 pad_9c4[0x9c8 - 0x9c4];
+    // The window's kind, an index into s_UISelectWindowData, as the script passed it.
+    SelectValue kind;  // 0x9c8
 };
+static_assert(offsetof(SelectWork, kind) == 0x9c8, "SelectWork layout");
 
 const u16 WORK_CLOSED = 0x4000;
 const u16 WORK_PRESS_Y = 0x8000;
@@ -62,20 +123,31 @@ const s32 WINMGR_SELECT_MODE_QUEST = 26;
 const s32 WINMGR_SELECT_MODE_ACMASTER = 27;
 const s32 WINMGR_SELECT_BADGE_DISCARD = 28;
 
-class SelectWindow {
+class SelectWindow : public Item {
 public:
-    virtual ~SelectWindow();
+    ~SelectWindow() override;  // 0x71009a62e0
+    void update() override;    // 0x71009a6e54
+    bool prepare() override;   // 0x71009a6e4c
+    void close() override;     // 0x71009a6688
 
+    // `name` with the animation prefix of the window's kind (0x71009a5af8).
+    std::string getAnimName(const char* name);
+    // Shows the scroll bar when the list has more items than rows (0x71009aac2c).
+    void updateScrollAnim();
     // The title shown with the next window (0x71009a68e4).
     void setArgTitle(const char* title);
     void setSelectable(s32 index, bool selectable, bool sameMode);  // 0x71009a7e10
 
-    u8 pad_8[0x60 - 0x8];
     s32 m_Price;
     u8 pad_64[0xa50 - 0x64];
     SelectWork* m_Work;
     u8 pad_a58[0xa68 - 0xa58];
     s32 m_Arg;
+    u8 pad_a6c[0xa70 - 0xa6c];
+    std::string m_ArgTitle;  // 0xa70: setArgTitle's title
+    SceneNode* m_Node;     // 0xa88: "SelectWindow"
+    Layer m_Layer;         // 0xa90
+    Layer m_WindowLayer;   // 0xbf0: the window buildWindow sets up (Wdw_Select_Item_Key, ...)
 };
 
 }  // namespace hud

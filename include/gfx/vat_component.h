@@ -13,6 +13,9 @@ namespace gfx {
 
 class VatComponent : public ModelComponent, private UtilMixin {
 public:
+    // The key of the component in gfx::ModelObj::m_Components.
+    static const u16 KIND = 0x32;
+
     VatComponent();            // 0x71009ed214
     ~VatComponent() override;  // 0x71009ed328
 

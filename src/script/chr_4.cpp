@@ -12,6 +12,15 @@ using wld::chr::ChrHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
+// FAKE: the unchecked lookup reading the serial first, as some natives' code does.
+static Chr* LookupSerialFirst(const ChrHandle& handle) {
+    u64 serial = handle.m_Serial;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    util::HandleSlot& slot = slots[handle.m_Index];
+    Chr* chr = static_cast<Chr*>(slot.object);
+    return slot.serial == serial ? chr : nullptr;
+}
+
 static void DisableBackFace(ChrHandle handle) {
     handle->disableBackFace();
     as::Context::current()->done();
@@ -57,14 +66,14 @@ static f32 GetRotZ(ChrHandle handle) {
 }
 
 static void SetRotX(ChrHandle handle, f32 x) {
-    Chr* chr = handle.operator->();
+    Chr* chr = LookupSerialFirst(handle);
     chr->m_Rot.set_x(x);
     chr->updateAttached();
     as::Context::current()->done();
 }
 
 static void SetRotY(ChrHandle handle, f32 y) {
-    Chr* chr = handle.operator->();
+    Chr* chr = LookupSerialFirst(handle);
     chr->m_Rot.set_y(y);
     chr->updateAttached();
     as::Context::current()->done();
@@ -177,16 +186,103 @@ static void SetImageFlip(ChrHandle handle, bool flip) {
     as::Context::current()->done();
 }
 
+static bool IsFixPeraDir(ChrHandle handle) {
+    as::Context::current()->done();
+    return (handle->m_Direction.m_Flags & wld::chr::DIRECTION_FIX_PERA_DIR) != 0;
+}
+
+static void FlipLeft(ChrHandle handle) {
+    Chr* chr = LookupSerialFirst(handle);
+    if (chr->m_Direction.m_PeraType != wld::chr::PeraType_HaveBackModel) {
+        chr->m_Direction.m_FlipDir = 1.0f;
+    }
+    as::Context::current()->done();
+}
+
+static void FlipRight(ChrHandle handle) {
+    Chr* chr = LookupSerialFirst(handle);
+    if (chr->m_Direction.m_PeraType != wld::chr::PeraType_HaveBackModel) {
+        chr->m_Direction.m_FlipDir = -1.0f;
+    }
+    as::Context::current()->done();
+}
+
+static f32 GetRotX(ChrHandle handle) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    return chr->m_Rot.get_x();
+}
+
+static f32 Get2ndRotX(ChrHandle handle) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    return chr->m_2ndRot.get_x();
+}
+
+static s32 GetPeraType(ChrHandle handle) {
+    s32 type = LookupSerialFirst(handle)->m_Direction.m_PeraType;
+    as::Context::current()->done();
+    return type;
+}
+
+static void SetPeraType(ChrHandle handle, s32 type) {
+    handle.get()->m_Direction.setPeraType(type);
+    as::Context::current()->done();
+}
+
+static void SetCorrectAngleMax(ChrHandle handle, f32 max) {
+    handle->m_Direction.m_CorrectAngleMax = max;
+    as::Context::current()->done();
+}
+
+static void SetRot(ChrHandle handle, math::Vec3& rot) {
+    Chr* chr = handle.operator->();
+    chr->m_Rot = rot;
+    chr->updateAttached();
+    as::Context::current()->done();
+}
+
+static void SetRotCenter(ChrHandle handle, math::Vec3 center) {
+    handle->m_RotCenter = center;
+    as::Context::current()->done();
+}
+
+static void Set2ndRot(ChrHandle handle, math::Vec3& rot) {
+    Chr* chr = handle.operator->();
+    chr->m_2ndRot = rot;
+    chr->updateAttached();
+    as::Context::current()->done();
+}
+
+static void SetRot_Fast(ChrHandle handle, const math::Vec3& rot) {
+    handle->m_Rot = rot;
+    as::Context::current()->done();
+}
+
+static void Set2ndRot_Fast(ChrHandle handle, const math::Vec3& rot) {
+    handle->m_2ndRot = rot;
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetDirVec(ChrHandle handle) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    return chr->getDirVec();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN void Rot(ChrHandle, f32, bool);
 HIDDEN void FixPeraDir(ChrHandle, bool, bool);
-HIDDEN bool IsFixPeraDir(ChrHandle);
 HIDDEN void FixFrontDir(ChrHandle, f32);
 HIDDEN void UnfixFrontDir(ChrHandle);
-HIDDEN void FaceFront(ChrHandle);
-HIDDEN void FaceBack(ChrHandle);
-HIDDEN void FlipLeft(ChrHandle);
-HIDDEN void FlipRight(ChrHandle);
+static void FaceFront(ChrHandle handle) {
+    as::Context::current()->done();
+}
+
+static void FaceBack(ChrHandle handle) {
+    as::Context::current()->done();
+}
+
 HIDDEN void SetFlat(ChrHandle, bool);
 HIDDEN void Look(ChrHandle, s32, bool);
 HIDDEN void LookSetMayaRotY(ChrHandle, const f32, s32, bool);
@@ -196,26 +292,55 @@ HIDDEN void LookTo(ChrHandle, const math::Vec3&, bool);
 HIDDEN void LookTo(ChrHandle, ChrHandle, bool);
 HIDDEN void LookToByCamDir(ChrHandle, ChrHandle, bool);
 HIDDEN void LockLook(ChrHandle, ChrHandle);
-HIDDEN void LockLook(ChrHandle, const math::Vec3&);
+static void LockLook(ChrHandle handle, const math::Vec3& target_pos) {
+    Chr* chr = handle.operator->();
+    chr->m_LockLook = true;
+    chr->m_LockLookPos = target_pos;
+    as::Context::current()->done();
+}
+
 HIDDEN void UnlockLook(ChrHandle);
 HIDDEN bool CheckLookFront(ChrHandle);
 HIDDEN bool CheckLookLeft(ChrHandle);
 HIDDEN bool IsDoingPeraFlip(ChrHandle);
-HIDDEN math::Vec3 GetDirVec(ChrHandle);
-HIDDEN void SetDir(ChrHandle, f32, bool);
-HIDDEN f32 GetRotX(ChrHandle);
-HIDDEN void SetRot(ChrHandle, math::Vec3&);
-HIDDEN void SetRotCenter(ChrHandle, math::Vec3);
-HIDDEN f32 Get2ndRotX(ChrHandle);
-HIDDEN void Set2ndRot(ChrHandle, math::Vec3&);
-HIDDEN void SetRot_Fast(ChrHandle, const math::Vec3&);
-HIDDEN void Set2ndRot_Fast(ChrHandle, const math::Vec3&);
+static void SetDir(ChrHandle handle, f32 dir, bool direct) {
+    Chr* chr = LookupSerialFirst(handle);
+    chr->m_Dir = dir;
+    chr->m_Direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
+    chr->applyDir(direct, false);
+    as::Context::current()->done();
+}
+
 HIDDEN math::Vec3 CalcRotVec(ChrHandle, math::Vec3&);
-HIDDEN void WaitPeraEnd(ChrHandle);
+static void WaitPeraEnd(ChrHandle handle) {
+    Chr* chr = handle.get();
+    if (chr != nullptr && !chr->m_Direction.isPeraEnd()) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void FinishPera(ChrHandle);
-HIDDEN s32 GetPeraType(ChrHandle);
-HIDDEN void SetPeraType(ChrHandle, s32);
-HIDDEN bool IsConvertPeraRotY(s32);
+// Only PeraType_Nothing: the listed types are cases of their own, which makes clang build an
+// 11-entry bit table (the `tst #0x7ff`).
+static bool IsConvertPeraRotY(s32 check_pera_type) {
+    as::Context::current()->done();
+    switch (check_pera_type) {
+    case wld::chr::PeraType_Nothing:
+        return true;
+    case wld::chr::PeraType_Normal:
+    case wld::chr::PeraType_HaveBackModel:
+    case wld::chr::PeraType_FixFront:
+    case wld::chr::PeraType_3D:
+    case wld::chr::PeraType_PaperMode:
+    case wld::chr::PeraType_Hammer:
+        return false;
+    default:
+        return false;
+    }
+}
+
 HIDDEN bool RotYConvertPeraDir(f32, s32, float &dir);
 HIDDEN bool DirConvertPeraRotY(f32, s32, float &rot_y);
 HIDDEN bool ChrConvertPeraDir(ChrHandle, s32, float &dir);
@@ -224,11 +349,20 @@ HIDDEN void SetUseFootNormal(ChrHandle, bool);
 HIDDEN void SpinYFrame(ChrHandle, f32, f32, s32);
 HIDDEN void SpinLandMSec(ChrHandle, f32, f32, const math::Vec3&, const math::Vec3&, s32, f32);
 HIDDEN void SpinLandFrame(ChrHandle, f32, f32, const math::Vec3&, const math::Vec3&, s32, f32);
-HIDDEN void SetCorrectAngleMax(ChrHandle, f32);
 HIDDEN void Chase(ChrHandle, ChrHandle);
 HIDDEN void ChaseForward(ChrHandle, ChrHandle, f32, f32);
 HIDDEN void ChaseHeight(ChrHandle, ChrHandle, f32);
-HIDDEN void ChaseLoopInit(ChrHandle);
+static void ChaseLoopInit(ChrHandle handle) {
+    Chr* chr = LookupSerialFirst(handle);
+    if (!chr->m_FixAnime) {
+        // FAKE: the move speed read first, as main loads it.
+        f32 speed = chr->m_MoveSpeed;
+        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0.0f, 0, false, false);
+    }
+    // The script yields here: ChaseLoop runs from the next frame.
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
 HIDDEN bool ChaseLoop(ChrHandle, ChrHandle);
 HIDDEN void RunAway(ChrHandle, ChrHandle, s32, s32);
 HIDDEN void ForceFrontDir(ChrHandle);

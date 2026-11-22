@@ -13,6 +13,11 @@ namespace unit {
 class Model : public chr::Chr {
 public:
     virtual ~Model();
+
+    // Textures of the material `material` (btl::unit::Set*TextureForBattle; 0x71007a1bbc onward).
+    void setBakeFadeSrcTexture(const char* material, const char* texture);  // 0x71007a1bbc
+    void setBakeFadeDstTexture(const char* material, const char* texture);  // 0x71007a1dac
+    void setDetailTexture(const char* material, const char* texture);       // 0x71007a1f9c
 };
 
 class ModelHandle : public Handle<Model> {

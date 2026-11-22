@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "nn/nn_Result.h"
+#include "nn/os/os_Tick.h"
 
 namespace nn {
 namespace os {
@@ -28,6 +29,7 @@ void SetThreadCoreMask(ThreadType* thread, int idealCore, uint64_t affinityMask)
 uint64_t GetThreadAvailableCoreMask();
 ThreadType* GetCurrentThread();
 void YieldThread();
+void SleepThread(TimeSpan time);
 
 }  // namespace os
 }  // namespace nn

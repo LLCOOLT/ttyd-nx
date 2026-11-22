@@ -11,6 +11,7 @@
 #include "wld/fld/nannpc.h"
 
 using wld::fld::nannpc::NanNpc;
+using wld::fld::nannpc::Paper;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -38,12 +39,13 @@ static NanNpc* Find(s32 index) {
     if (index == INDEX_DEFAULT) {
         index = 0;
     }
-    NanNpc* npc = wld::fld::nannpc::g_Table;
-    std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", index);
-    while (std::strcmp(npc->name, wld::fld::nannpc::g_NameBuffer) != 0) {
-        npc++;
-    }
-    return npc;
+    NanNpc* table;
+    s32 i = 0;
+    do {
+        table = wld::fld::nannpc::g_Table;
+        std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", index);
+    } while (std::strcmp(table[i++].name, wld::fld::nannpc::g_NameBuffer) != 0);
+    return &table[i - 1];
 }
 
 // The crowd NPC of a script index, or null (the getters' lookup).
@@ -74,13 +76,16 @@ static void SetPos(s32 index, const math::Vec3& pos) {
 }
 
 static math::Vec3 GetPos(s32 index) {
-    NanNpc* npc = Search(index);
+    math::Vec3 pos = Search(index)->pos;
     as::Context::current()->done();
-    return npc->pos;
+    return pos;
 }
 
 static void SetScale(s32 index, const math::Vec3& scale) {
-    Find(index)->paper->scale = scale;
+    NanNpc* npc = Find(index);
+    npc->paper->scale.set_x(scale.get_x());
+    npc->paper->scale.set_y(scale.get_y());
+    npc->paper->scale.set_z(scale.get_z());
     as::Context::current()->done();
 }
 
@@ -100,29 +105,44 @@ static void SetScaleZ(s32 index, const f32 sz) {
 }
 
 static void ArraySetScale(s32 start_index, s32 num, const math::Vec3& scale) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->scale = scale;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            NanNpc* npc = Find(start_index + i);
+            npc->paper->scale.set_x(scale.get_x());
+            npc->paper->scale.set_y(scale.get_y());
+            npc->paper->scale.set_z(scale.get_z());
+        }
     }
     as::Context::current()->done();
 }
 
 static void ArraySetScaleX(s32 start_index, s32 num, const f32 sx) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->scale.set_x(sx);
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->scale.set_x(sx);
+        }
     }
     as::Context::current()->done();
 }
 
 static void ArraySetScaleY(s32 start_index, s32 num, const f32 sy) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->scale.set_y(sy);
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->scale.set_y(sy);
+        }
     }
     as::Context::current()->done();
 }
 
 static void ArraySetScaleZ(s32 start_index, s32 num, const f32 sz) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->scale.set_z(sz);
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->scale.set_z(sz);
+        }
     }
     as::Context::current()->done();
 }
@@ -133,8 +153,11 @@ static void SetRotX(s32 index, const f32 rx) {
 }
 
 static void ArraySetRotX(s32 start_index, s32 num, const f32 rx) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->rotX = rx;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->rotX = rx;
+        }
     }
     as::Context::current()->done();
 }
@@ -145,8 +168,11 @@ static void SetRotZ(s32 index, const f32 rz) {
 }
 
 static void ArraySetRotZ(s32 start_index, s32 num, const f32 rz) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->rotZ = rz;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->rotZ = rz;
+        }
     }
     as::Context::current()->done();
 }
@@ -169,8 +195,11 @@ static void SetRotCenterX(s32 index, const f32 x) {
 }
 
 static void ArraySetRotCenterX(s32 start_index, s32 num, const f32 x) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->rotCenterX = x;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->rotCenterX = x;
+        }
     }
     as::Context::current()->done();
 }
@@ -181,8 +210,11 @@ static void SetRotCenterY(s32 index, const f32 y) {
 }
 
 static void ArraySetRotCenterY(s32 start_index, s32 num, const f32 y) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->rotCenterY = y;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->rotCenterY = y;
+        }
     }
     as::Context::current()->done();
 }
@@ -205,8 +237,11 @@ static void SetBasePosX(s32 index, const f32 x) {
 }
 
 static void ArraySetBasePosX(s32 start_index, s32 num, const f32 x) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->basePosX = x;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->basePosX = x;
+        }
     }
     as::Context::current()->done();
 }
@@ -217,8 +252,11 @@ static void SetBasePosY(s32 index, const f32 y) {
 }
 
 static void ArraySetBasePosY(s32 start_index, s32 num, const f32 y) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->basePosY = y;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->basePosY = y;
+        }
     }
     as::Context::current()->done();
 }
@@ -242,8 +280,8 @@ static void SetHPos(s32 index, const math::Vec3& pos) {
 
 static void SetSize(s32 index, const f32 w, const f32 h) {
     NanNpc* npc = Find(index);
-    npc->height = h;
     npc->width = w;
+    npc->height = h;
     as::Context::current()->done();
 }
 
@@ -294,8 +332,11 @@ static void NFlagOn(s32 index, s32 flag) {
 }
 
 static void ArrayNFlagOn(s32 start_index, s32 num, s32 flag) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->flags |= flag;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->flags |= flag;
+        }
     }
     as::Context::current()->done();
 }
@@ -306,8 +347,11 @@ static void NFlagOff(s32 index, s32 flag) {
 }
 
 static void ArrayNFlagOff(s32 start_index, s32 num, s32 flag) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->flags &= ~flag;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->flags &= ~flag;
+        }
     }
     as::Context::current()->done();
 }
@@ -318,8 +362,11 @@ static void PpFlagOn(s32 index, s32 flag) {
 }
 
 static void ArrayPpFlagOn(s32 start_index, s32 num, s32 flag) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->flags |= flag;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->flags |= flag;
+        }
     }
     as::Context::current()->done();
 }
@@ -330,21 +377,65 @@ static void PpFlagOff(s32 index, s32 flag) {
 }
 
 static void ArrayPpFlagOff(s32 start_index, s32 num, s32 flag) {
-    for (s32 i = 0; i < num; i++) {
-        Find(start_index + i)->paper->flags &= ~flag;
+    const s32 mask = ~flag;
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Find(start_index + i)->paper->flags &= mask;
+        }
     }
     as::Context::current()->done();
 }
 
+static bool NFlagCheck(s32 index, s32 flag_mask) {
+    NanNpc* npc = Search(index);
+    as::Context::current()->done();
+    return (flag_mask & ~npc->flags) == 0;
+}
+
+static void WorkFlagOn(s32 flag) {
+    wld::fld::nannpc::g_WorkFlags |= flag;
+    as::Context::current()->done();
+}
+
+static void WorkFlagOff(s32 flag) {
+    wld::fld::nannpc::g_WorkFlags &= ~flag;
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN bool NFlagCheck(s32, s32);
-HIDDEN void WorkFlagOn(s32);
-HIDDEN void WorkFlagOff(s32);
 HIDDEN void MovePosition2(bool&, s32, math::Vec3&, f32);
 HIDDEN void JumpPosition(bool&, s32, math::Vec3&, f32, f32);
-HIDDEN void SetShadowPos(s32, f32);
-HIDDEN void FixPeraDir(s32, bool);
-HIDDEN void ArrayFixPeraDir(s32, s32, bool);
+static void SetShadowPos(s32 index, f32 shadowY) {
+    NanNpc* npc = Find(index);
+    npc->paper->flags |= 0x10;
+    npc->paper->shadowY = shadowY;
+    as::Context::current()->done();
+}
+
+static void FixPeraDir(s32 index, bool is_fix) {
+    Paper* paper = Find(index)->paper;
+    if (paper->fixPeraDir != is_fix) {
+        paper->fixPeraDir = is_fix;
+        paper->fixPeraDirChanged = true;
+    }
+    as::Context::current()->done();
+}
+
+static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
+    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    if (num > 0) {
+        for (s64 i = 0; i < (u32)num; i++) {
+            Paper* paper = Find(start_index + i)->paper;
+            if (paper->fixPeraDir != is_fix) {
+                paper->fixPeraDir = is_fix;
+                paper->fixPeraDirChanged = true;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void Look(s32, s32, bool);
 HIDDEN void ArrayLook(s32, s32, s32);
 HIDDEN void ArrayLookWait(s32, s32, f32, s32);

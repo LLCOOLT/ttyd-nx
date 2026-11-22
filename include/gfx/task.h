@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <vector>
 
 #include "nn/os/os_LightEvent.h"
 #include "types.h"
@@ -15,6 +16,9 @@ namespace gfx {
 
 // What a task runs: called with the index of the worker running it.
 typedef std::function<void(int)> TaskFunction;
+// What a parallel task runs: every worker that runs the task calls it with the task's shared
+// counter, from which the calls take the indices of their items.
+typedef std::function<void(std::atomic<int>&)> ParallelTaskFunction;
 
 // A light event finalized with its owner (the shape of nn::os::LightEvent; include/nn here
 // only declares the C functions).
@@ -25,6 +29,7 @@ public:
 
     void signal() { nn::os::SignalLightEvent(&m_Event); }
     void wait() { nn::os::WaitLightEvent(&m_Event); }
+    bool tryWait() { return nn::os::TryWaitLightEvent(&m_Event); }
     void clear() { nn::os::ClearLightEvent(&m_Event); }
 
     nn::os::LightEventType m_Event;
@@ -37,7 +42,7 @@ struct TaskDesc {
     bool m_IsExclusive;    // 0x00
     bool m_IsIdle;         // 0x01: set while the task holds no function
     TaskFunction m_Main;   // 0x10
-    TaskFunction m_Sub;    // 0x40
+    ParallelTaskFunction m_Sub;  // 0x40: the parallel function
 };
 
 class Task {
@@ -49,6 +54,8 @@ public:
     void set(const TaskFunction& function);
     // The same, as an exclusive task (0x7100a8e214).
     void setExclusive(const TaskFunction& function);
+    // The same, as an exclusive task that runs `function` in parallel (0x7100a8e3dc).
+    void setParallel(const ParallelTaskFunction& function);
 
     bool hasFunction() const { return m_Desc.m_Main != nullptr || m_Desc.m_Sub != nullptr; }
 
@@ -63,6 +70,8 @@ public:
     }
 
     void wait() { m_Done.wait(); }
+    // True when the task is done; does not block.
+    bool tryWait() { return m_Done.tryWait(); }
 
     TaskEvent m_Done;               // 0x00
     TaskDesc m_Desc;                // 0x10
@@ -85,5 +94,47 @@ public:
 
 // The manager in use (0x71025250b0). Defined in a unit not decompiled yet.
 extern TaskManager* g_TaskManager;
+
+// What the workers of a WorkerPool run: called by each with the run's shared counter, from
+// which the calls take the indices of their items.
+typedef std::function<void(std::atomic<int>*)> WorkerFunction;
+
+// A thread of the worker pool. Only what WorkerPool::run uses is mapped.
+class Worker {
+public:
+    u8 pad_000[0x1c8];
+    TaskEvent m_Start;  // 0x1c8: signalled to make the worker run m_Function
+    TaskEvent m_Idle;   // 0x1d4: set while the worker waits for work
+    const WorkerFunction* m_Function;  // 0x1e0
+    std::atomic<int>* m_Counter;       // 0x1e8
+};
+
+// The threads that run the scenes' parallel updates (SceneObj::_update).
+class WorkerPool {
+public:
+    // Runs `function` on every worker and on the calling thread, and waits for the workers.
+    // Only inlined copies exist.
+    void run(const WorkerFunction& function) {
+        std::atomic<int> counter(0);
+        for (size_t i = 0; i < m_Workers.size(); i++) {
+            Worker* worker = m_Workers[i];
+            worker->m_Idle.wait();
+            worker->m_Function = &function;
+            worker->m_Counter = &counter;
+            worker->m_Idle.clear();
+            worker->m_Start.signal();
+        }
+        function(&counter);
+        for (size_t i = 0; i < m_Workers.size(); i++) {
+            m_Workers[i]->m_Idle.wait();
+        }
+    }
+
+    u8 pad_00[0x10];
+    std::vector<Worker*> m_Workers;  // 0x10
+};
+
+// The pool in use (0x710251c818). Defined in a unit not decompiled yet.
+extern WorkerPool* g_WorkerPool;
 
 }  // namespace gfx

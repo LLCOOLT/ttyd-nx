@@ -24,7 +24,9 @@ public:
     math::Vec3 m_HitPos;      // 0x60 (hit::GetHammerHitPos)
     u8 pad_70[0xd4 - 0x70];
     f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
-    u8 pad_d8[0xe8 - 0xd8];
+    u8 pad_d8[0xe6 - 0xd8];
+    bool m_Kept;              // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)
+    u8 pad_e7;
     std::string m_HitNode;    // 0xe8: the mesh the hammer hit (hit::GetHammerHitNode)
 };
 

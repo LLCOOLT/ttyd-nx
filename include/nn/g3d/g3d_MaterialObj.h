@@ -4,6 +4,7 @@
 // resource, its shader parameters, and the material object that holds their values. Only what
 // game code uses is here; the offsets are read off the inlined accessors.
 
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "types.h"
 
 namespace nn {
@@ -31,11 +32,13 @@ private:
 class ResMaterial {
 public:
     const ResShaderParam* GetShaderParam(int paramIndex) const { return &m_pShaderParamArray[paramIndex]; }
+    // The names of the shader parameters, or null.
+    const ResDic* GetShaderParamDic() const { return m_pShaderParamDic; }
 
 private:
     u8 pad_0[0x50];
     ResShaderParam* m_pShaderParamArray;  // 0x50
-    const void* m_pShaderParamDic;        // 0x58
+    const ResDic* m_pShaderParamDic;       // 0x58
 };
 
 // A material instance of a model (0x80 bytes).
@@ -43,6 +46,8 @@ class MaterialObj {
 public:
     // The index of the shader parameter called `name`, or -1 (0x710026cb58).
     int FindShaderParamIndex(const char* name) const;
+
+    const ResMaterial* GetResource() const { return m_pRes; }
 
     // The value of a shader parameter, to be written; marks it (and the parameter that depends on
     // it) for conversion.

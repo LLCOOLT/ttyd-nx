@@ -60,8 +60,11 @@ READ_BY_UNDECOMPILED static u32 s_TogeFlags;
 // Where the next message window goes (IndexSet*: one of the fixed positions).
 READ_BY_UNDECOMPILED static s32 s_Index;
 // The coins and Monte (star points) a selection window shows by each choice.
-READ_BY_UNDECOMPILED static s32 s_SelectCoins[8];
-READ_BY_UNDECOMPILED static s32 s_SelectMonte[8];
+// Separate variables: the natives store each with its own adrp, which an array merges into stp.
+READ_BY_UNDECOMPILED static s32 s_SelectCoin0, s_SelectCoin1, s_SelectCoin2, s_SelectCoin3, s_SelectCoin4,
+    s_SelectCoin5, s_SelectCoin6, s_SelectCoin7;
+READ_BY_UNDECOMPILED static s32 s_SelectMonte0, s_SelectMonte1, s_SelectMonte2, s_SelectMonte3, s_SelectMonte4,
+    s_SelectMonte5, s_SelectMonte6, s_SelectMonte7;
 
 namespace msg {
 namespace pm2 {
@@ -77,7 +80,11 @@ const s32 MSGCB_TYPE_CELL = 5;
 }  // namespace pm2
 }  // namespace msg
 
-HIDDEN void SetTalkPose(as::string& talk, const as::string& stay);
+static void SetTalkPose(as::string& talk, const as::string& stay) {
+    s32 window = as::Context::current()->m_InheritWork[0].refInt();
+    ui::hud::SetMessageTalkPose(window, talk.c_str(), stay.c_str());
+    as::Context::current()->done();
+}
 
 static void SetVoice(const as::string& voice) {
     const as::basic_string& text = voice;
@@ -123,27 +130,27 @@ static void SettingSelectCloseSE(const as::string& closeSE) {
 
 static void SettingSelectCoin(s32 coin0, s32 coin1, s32 coin2, s32 coin3, s32 coin4, s32 coin5, s32 coin6,
                               s32 coin7) {
-    s_SelectCoins[0] = coin0;
-    s_SelectCoins[1] = coin1;
-    s_SelectCoins[2] = coin2;
-    s_SelectCoins[3] = coin3;
-    s_SelectCoins[4] = coin4;
-    s_SelectCoins[5] = coin5;
-    s_SelectCoins[6] = coin6;
-    s_SelectCoins[7] = coin7;
+    s_SelectCoin0 = coin0;
+    s_SelectCoin1 = coin1;
+    s_SelectCoin2 = coin2;
+    s_SelectCoin3 = coin3;
+    s_SelectCoin4 = coin4;
+    s_SelectCoin5 = coin5;
+    s_SelectCoin6 = coin6;
+    s_SelectCoin7 = coin7;
     as::Context::current()->done();
 }
 
 static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s32 monte4, s32 monte5,
                                s32 monte6, s32 monte7) {
-    s_SelectMonte[0] = monte0;
-    s_SelectMonte[1] = monte1;
-    s_SelectMonte[2] = monte2;
-    s_SelectMonte[3] = monte3;
-    s_SelectMonte[4] = monte4;
-    s_SelectMonte[5] = monte5;
-    s_SelectMonte[6] = monte6;
-    s_SelectMonte[7] = monte7;
+    s_SelectMonte0 = monte0;
+    s_SelectMonte1 = monte1;
+    s_SelectMonte2 = monte2;
+    s_SelectMonte3 = monte3;
+    s_SelectMonte4 = monte4;
+    s_SelectMonte5 = monte5;
+    s_SelectMonte6 = monte6;
+    s_SelectMonte7 = monte7;
     as::Context::current()->done();
 }
 
@@ -177,7 +184,9 @@ HIDDEN void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
 
 HIDDEN s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, bool sel3, bool sel4, bool sel5, bool sel6, bool sel7);
 
-HIDDEN s32 Select(const as::string& msg);
+static s32 Select(const as::string& msg) {
+    return SelectFilter(msg, true, true, true, true, true, true, true, true);
+}
 
 HIDDEN s32 Select(const as::string& msg, const math::Vec3& pos);
 

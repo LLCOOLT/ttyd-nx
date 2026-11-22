@@ -17,6 +17,9 @@ enum ModelShaderType : s32;
 
 // A block of GPU memory carved from a memory pool.
 struct GpuMemory {
+    // Removes the memory from the manager's list and frees it (0x710024a7fc).
+    void destroy();
+
     // Takes `size` bytes at the next offset aligned to `alignment`; returns the offset.
     ptrdiff_t allocate(size_t alignment, size_t size) {
         ptrdiff_t offset = (m_Offset + alignment - 1) & -alignment;

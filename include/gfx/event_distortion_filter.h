@@ -15,13 +15,18 @@ public:
     // visible or kept for an event.
     void exchangeParams(ParamArchive& archive) override;
 
+    void setHorizontalDistortionCycle(f32 u, f32 v) {
+        m_HorizontalDistortionCycleU = u;
+        m_HorizontalDistortionCycleV = v;
+    }
+
     u8 pad_614[0x800 - 0x614];
     nn::util::Vector3fType m_Center;        // 0x800: in the world (calc projects it)
     nn::util::Vector3fType m_ScreenCenter;  // 0x810
     f32 m_InnerRadius;                      // 0x820
     f32 m_OuterRadius;                      // 0x824
     f32 m_Amplitude;                        // 0x828
-    u8 pad_82c[0x830 - 0x82c];
+    f32 m_Intensity;                        // 0x82c: set by the SetDistortionIntesity native
     f32 m_HorizontalDistortionCycleU;       // 0x830
     f32 m_HorizontalDistortionCycleV;       // 0x834
     f32 m_Speed;                            // 0x838

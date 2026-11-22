@@ -65,8 +65,12 @@ public:
     // Records drawMain into the next of the object's command buffers, as a task (0x710035823c).
     void makeDrawTask();
 
+    // Hide flag 0: a script switched the object off (the gfx natives' Disable* of the fog, depth
+    // of field and bloom).
+    static const u32 HIDE_BY_SCRIPT = 1 << 0;
     // Hide flag 1: the "visible" parameter is off.
     static const u32 HIDE_BY_PARAMS = 1 << 1;
+    void setHiddenByScript(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_SCRIPT) | hidden; }
     bool isHiddenByParams() const { return (m_HideFlags & HIDE_BY_PARAMS) != 0; }
     void setHiddenByParams(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_PARAMS) | (hidden << 1); }
     // Exchanges the "visible" parameter as hide flag 1; true when the object is visible.

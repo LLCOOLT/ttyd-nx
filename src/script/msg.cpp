@@ -11,13 +11,28 @@
 #include "as/variable.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "wld/chr/handle.h"
+#include "msg/manager.h"
+#include "msg/message.h"
+#include "ui/hud/items.h"
+#include "nn/util/util_CharacterEncoding.h"
 #include "script/game.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
-// The script type msg::MessageHandle (0x7100610fa0, 0x7100610fc0; not decompiled yet).
-HIDDEN void ConstructMessageHandle(msg::Handle<msg::Message>* self);
-HIDDEN void DestructMessageHandle(msg::Handle<msg::Message>* self);
+// The script type msg::MessageHandle: its construct and destruct behaviours and opAssign.
+static void ConstructMessageHandle(msg::Handle<msg::Message>* self) {
+    new (self) msg::Handle<msg::Message>();
+}
+
+static void DestructMessageHandle(msg::Handle<msg::Message>* self) {
+    self->~Handle();
+}
+
+template <class T>
+msg::Handle<T>& msg::Handle<T>::operator=(const Handle& other) = default;
+
+template msg::Handle<msg::Message>& msg::Handle<msg::Message>::operator=(const msg::Handle<msg::Message>& other);
 
 namespace msg {
 
@@ -64,11 +79,35 @@ const s32 DOWN = -300;
 }  // namespace y
 }  // namespace msg
 
-HIDDEN s32 Print(const as::string& label);
+// Opens the message `label` for `chr` (none: no speaker), with or without the balloon's tail, and
+// keeps it in the context's native work (0x7100611200); then waits for it to close and returns
+// the choice, or -1 (0x7100611670). Not decompiled yet.
+HIDDEN void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge);
+HIDDEN s32 PrintWait();
 
-HIDDEN s32 Print(wld::chr::ChrHandle handle, const as::string& label);
+static s32 Print(const as::string& label) {
+    if (as::Context::running()->isFirstCall()) {
+        PrintStart(wld::chr::ChrHandle(), label, true);
+        return -1;
+    }
+    return PrintWait();
+}
 
-HIDDEN s32 PrintHideToge(wld::chr::ChrHandle handle, const as::string& label);
+static s32 Print(wld::chr::ChrHandle handle, const as::string& label) {
+    if (as::Context::running()->isFirstCall()) {
+        PrintStart(handle, label, true);
+        return -1;
+    }
+    return PrintWait();
+}
+
+static s32 PrintHideToge(wld::chr::ChrHandle handle, const as::string& label) {
+    if (as::Context::running()->isFirstCall()) {
+        PrintStart(handle, label, false);
+        return -1;
+    }
+    return PrintWait();
+}
 
 HIDDEN s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label);
 
@@ -82,167 +121,748 @@ HIDDEN msg::Handle<msg::Message> Create3D(const as::string& label);
 
 HIDDEN void Add(msg::Handle<msg::Message> handle, const as::string& label);
 
-HIDDEN math::Vec2 CalcWindowPos(math::Vec3 pos, const as::string& label);
-
-HIDDEN math::Vec2 CalcWindowSize(const as::string& label);
-
-HIDDEN math::Vec3 GetPos(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetCenteringY(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void SetTarget(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z);
-
-HIDDEN void SetTarget(msg::Handle<msg::Message> handle, const math::Vec3& pos);
-
-HIDDEN void SetTargetOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos);
-
-HIDDEN void SetPriority(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetPosIndex(msg::Handle<msg::Message> handle, s32 dex);
-
-HIDDEN void SetPosAuto(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z);
-
-HIDDEN void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y);
-
-HIDDEN void SetPos(msg::Handle<msg::Message> handle, math::Vec2& pos);
-
-HIDDEN void SetPosZ(msg::Handle<msg::Message> handle, f32 z);
-
-HIDDEN void SetValue(msg::Handle<msg::Message> handle, s32 no, s32 value);
-
-HIDDEN void SetValue(msg::Handle<msg::Message> handle, s32 no, const as::string& label);
-
-HIDDEN void SetSelectWaitFrame(msg::Handle<msg::Message> handle, s32 frame);
-
-HIDDEN void SetSelectDefaultCursor(msg::Handle<msg::Message> handle, s32 cursorPos);
-
-HIDDEN void SetSelectFilter(msg::Handle<msg::Message> handle, u32 flag);
-
-HIDDEN void SetSelectFilter(msg::Handle<msg::Message> handle, bool b0, bool b1, bool b2, bool b3, bool b4, bool b5, bool b6, bool b7, bool b8, bool b9, bool b10, bool b11);
-
-HIDDEN void SetScrollFrameNum(msg::Handle<msg::Message> handle, s32 frame);
-
-HIDDEN void SetTogeFixLong(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void SetToge4(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void SetTogeDir(msg::Handle<msg::Message> handle, s32 dir);
-
-HIDDEN void SetTogeFix(msg::Handle<msg::Message> handle, s32 dir);
-
-HIDDEN void SetTogeFixRotate(msg::Handle<msg::Message> handle, s32 dir, f32 deg);
-
-HIDDEN void ShowToge(msg::Handle<msg::Message> handle);
-
-HIDDEN void HideToge(msg::Handle<msg::Message> handle);
-
-HIDDEN void AutoToge(msg::Handle<msg::Message> handle, bool enable);
-
-HIDDEN void SetFollow(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void SetFollowOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos);
-
-HIDDEN void SetFollowClamp(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void SetBillboard(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetScale(msg::Handle<msg::Message> handle, const math::Vec3& scale);
-
-HIDDEN void EnableFaceLeft(msg::Handle<msg::Message> handle);
-
-HIDDEN void EnableFaceRight(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetFaceState(msg::Handle<msg::Message> handle, const as::string& state);
-
-HIDDEN void SetVoice(msg::Handle<msg::Message> handle, const as::string& label);
-
-HIDDEN void SetSmallVoice2DMode(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void EnableSmallVoice(msg::Handle<msg::Message> handle);
-
-HIDDEN void DisableVoice(msg::Handle<msg::Message> handle);
-
-HIDDEN void EnableVoice(msg::Handle<msg::Message> handle);
-
-HIDDEN void EnableSmallTalkAnime(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetOpenSE(msg::Handle<msg::Message> handle, const as::string& openSE);
-
-HIDDEN void SetCloseSE(msg::Handle<msg::Message> handle, const as::string& closeSE);
-
-HIDDEN void SetScrollSE(msg::Handle<msg::Message> handle, const as::string& scrollSE);
-
-HIDDEN void SetPageLastSE(msg::Handle<msg::Message> handle, const as::string& pageLastSE);
-
-HIDDEN s32 GetPageNum(const as::string& label);
-
-HIDDEN void SetPage(msg::Handle<msg::Message> handle, s32 page);
-
-HIDDEN void EnableHintMode(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetTextOnly(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetAutoHide(msg::Handle<msg::Message> handle, bool flag);
-
-HIDDEN void Open(msg::Handle<msg::Message> handle);
-
-HIDDEN s32 GetLifeTime(msg::Handle<msg::Message> handle);
-
-HIDDEN void WaitLife(msg::Handle<msg::Message> handle);
-
-HIDDEN void CloseAll();
-
-HIDDEN void Close(msg::Handle<msg::Message> handle);
-
-HIDDEN void SetChrAnime(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime);
-
-HIDDEN void CloseQuick(msg::Handle<msg::Message> handle);
-
-HIDDEN bool IsValid(msg::Handle<msg::Message> handle);
-
-HIDDEN bool IsOnceStop(msg::Handle<msg::Message> handle);
-
-HIDDEN void Restart(msg::Handle<msg::Message> handle);
-
-HIDDEN bool IsTextEnd(msg::Handle<msg::Message> handle);
-
-HIDDEN bool IsFinish(msg::Handle<msg::Message> handle);
-
-HIDDEN s32 WaitNoAnime(msg::Handle<msg::Message> handle);
-
-HIDDEN s32 Wait(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime);
-
-HIDDEN s32 WaitMsec(msg::Handle<msg::Message> handle, f32 waitMsec, const as::string& talkAnime, const as::string& stayAnime);
-
-HIDDEN s32 WaitScript(msg::Handle<msg::Message> handle, const as::string& talkScript, const as::string& stayScript);
-
-HIDDEN void DisableKeyWait(msg::Handle<msg::Message> handle);
+static math::Vec2 CalcWindowPos(math::Vec3 pos, const as::string& label) {
+    as::Context::current()->done();
+    math::Vec2 windowPos;
+    math::Vec2 windowSize;
+    msg::CalcWindow(windowPos, windowSize, pos, label.c_str());
+    return windowPos;
+}
+
+static math::Vec2 CalcWindowSize(const as::string& label) {
+    as::Context::current()->done();
+    math::Vec2 windowPos;
+    math::Vec2 windowSize;
+    msg::CalcWindow(windowPos, windowSize, math::Vec3(), label.c_str());
+    return windowSize;
+}
+
+static math::Vec3 GetPos(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        return message->m_Pos;
+    }
+    return math::Vec3Static::Zero();
+}
+
+static void SetCenteringY(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_CenteringY = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTarget(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setTarget(math::Vec3(x, y, z));
+    }
+    as::Context::current()->done();
+}
+
+static void SetTarget(msg::Handle<msg::Message> handle, const math::Vec3& pos) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setTarget(pos);
+    }
+    as::Context::current()->done();
+}
+
+static void SetTargetOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setTargetOffset(offsetPos);
+    }
+    as::Context::current()->done();
+}
+
+static void SetPriority(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Priority = true;
+    }
+    as::Context::current()->done();
+}
+
+// The window positions SetPosIndex chooses from (0x7100d18698): the centre, a 3 x 3 grid, below
+// the status bar, in the action command monitor, the tutorial mail.
+static const f32 s_IndexPos[][2] = {
+    {0.0f, 0.0f},      {-350.0f, -300.0f}, {0.0f, -300.0f}, {350.0f, -300.0f}, {-350.0f, 0.0f},
+    {0.0f, 0.0f},      {350.0f, 0.0f},     {-350.0f, 350.0f}, {0.0f, 350.0f},  {350.0f, 350.0f},
+    {0.0f, 250.0f},    {0.0f, 242.0f},     {-100.0f, 350.0f},
+};
+
+static void SetPosIndex(msg::Handle<msg::Message> handle, s32 dex) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setPos(s_IndexPos[dex][0], s_IndexPos[dex][1]);
+    }
+    as::Context::current()->done();
+}
+
+static void SetPosAuto(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setPosAuto();
+    }
+    as::Context::current()->done();
+}
+
+static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Pos = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setPos(x, y);
+    }
+    as::Context::current()->done();
+}
+
+static void SetPos(msg::Handle<msg::Message> handle, math::Vec2& pos) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setPos(pos.x, pos.y);
+    }
+    as::Context::current()->done();
+}
+
+static void SetPosZ(msg::Handle<msg::Message> handle, f32 z) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Pos.set_z(z);
+        handle.get()->m_PosZSet = true;
+    }
+    as::Context::current()->done();
+}
+
+static void SetValue(msg::Handle<msg::Message> handle, s32 no, s32 value) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Values[no] = msg::Message::Value(value);
+    }
+    as::Context::current()->done();
+}
+
+static void SetValue(msg::Handle<msg::Message> handle, s32 no, const as::string& label) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setValue(no, label.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void SetSelectWaitFrame(msg::Handle<msg::Message> handle, s32 frame) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SelectWaitFrame = frame;
+    }
+    as::Context::current()->done();
+}
+
+static void SetSelectDefaultCursor(msg::Handle<msg::Message> handle, s32 cursorPos) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SelectDefaultCursor = cursorPos;
+        message->m_SelectDefaultCursorSet = true;
+    }
+    as::Context::current()->done();
+}
+
+static void SetSelectFilter(msg::Handle<msg::Message> handle, u32 flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SelectFilter = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetSelectFilter(msg::Handle<msg::Message> handle, bool b0, bool b1, bool b2, bool b3, bool b4, bool b5,
+                            bool b6, bool b7, bool b8, bool b9, bool b10, bool b11) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SelectFilter = (b0 ? 1 : 0) | (b1 ? 2 : 0) | (b2 ? 4 : 0) | (b3 ? 8 : 0) | (b4 ? 0x10 : 0) |
+                                  (b5 ? 0x20 : 0) | (b6 ? 0x40 : 0) | (b7 ? 0x80 : 0) | (b8 ? 0x100 : 0) |
+                                  (b9 ? 0x200 : 0) | (b10 ? 0x400 : 0) | (b11 ? 0x800 : 0) | 0xfffff000;
+    }
+    as::Context::current()->done();
+}
+
+static void SetScrollFrameNum(msg::Handle<msg::Message> handle, s32 frame) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_ScrollFrameNum = frame;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTogeFixLong(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_TogeFixLong = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetToge4(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge4 = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTogeDir(msg::Handle<msg::Message> handle, s32 dir) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        msg::Toge& toge = message->m_Toge;
+        toge.m_Dir = dir;
+        if (toge.m_Created) {
+            if (toge.m_Owner->m_Style->fixedToge) {
+                toge.updateFixed();
+            } else {
+                toge.updateFree();
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetTogeFix(msg::Handle<msg::Message> handle, s32 dir) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge.m_Fix = dir;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTogeFixRotate(msg::Handle<msg::Message> handle, s32 dir, f32 deg) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge.m_Fix = dir;
+        message = handle.get();
+        message->m_Toge.m_FixRotate = true;
+        message->m_Toge.m_FixRotateDeg = deg;
+    }
+    as::Context::current()->done();
+}
+
+static void ShowToge(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge.m_Visible = true;
+    }
+    as::Context::current()->done();
+}
+
+static void HideToge(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge.m_Visible = false;
+    }
+    as::Context::current()->done();
+}
+
+static void AutoToge(msg::Handle<msg::Message> handle, bool enable) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Toge.m_Auto = enable;
+    }
+    as::Context::current()->done();
+}
+
+static void SetFollow(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        if (!message->m_Follow && flag) {
+            message->m_FollowStarted = false;
+        }
+        message->m_Follow = flag;
+        message->m_FollowClamp = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetFollowOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_FollowOffset.set_x(offsetPos.get_x());
+        message->m_FollowOffset.set_y(offsetPos.get_y());
+        message->m_FollowOffset.set_z(offsetPos.get_z());
+    }
+    as::Context::current()->done();
+}
+
+static void SetFollowClamp(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_FollowClamp = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void SetBillboard(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Billboard = true;
+    }
+    as::Context::current()->done();
+}
+
+static void SetScale(msg::Handle<msg::Message> handle, const math::Vec3& scale) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setScale(scale);
+    }
+    as::Context::current()->done();
+}
+
+static void EnableFaceLeft(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_FaceLeft = true;
+        message->m_FaceRight = false;
+        const char* voice = msg::g_Manager->getVoice(message->m_Label);
+        if (voice != nullptr) {
+            message->setVoice(voice);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void EnableFaceRight(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_FaceLeft = false;
+        message->m_FaceRight = true;
+        const char* voice = msg::g_Manager->getVoice(message->m_Label);
+        if (voice != nullptr) {
+            message->setVoice(voice);
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetFaceState(msg::Handle<msg::Message> handle, const as::string& state) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_FaceState = state.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void SetVoice(msg::Handle<msg::Message> handle, const as::string& label) {
+    if (handle.get() != nullptr) {
+        bool empty = label.empty();
+        msg::Message* message = handle.get();
+        if (empty) {
+            const char* voice = msg::g_Manager->getVoice(message->m_Label);
+            if (voice != nullptr) {
+                message->setVoice(voice);
+            }
+        } else {
+            const char* voice = label.c_str();
+            if (voice != nullptr) {
+                message->setVoice(voice);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetSmallVoice2DMode(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SmallVoice2DMode = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void EnableSmallVoice(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_SmallVoice = true;
+    }
+    as::Context::current()->done();
+}
+
+static void DisableVoice(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_VoiceDisabled = true;
+    }
+    as::Context::current()->done();
+}
+
+static void EnableVoice(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_VoiceDisabled = false;
+    }
+    as::Context::current()->done();
+}
+
+static void EnableSmallTalkAnime(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_TalkAnimeFrame = 20;
+    }
+    as::Context::current()->done();
+}
+
+static void SetOpenSE(msg::Handle<msg::Message> handle, const as::string& openSE) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_OpenSE = openSE.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void SetCloseSE(msg::Handle<msg::Message> handle, const as::string& closeSE) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_CloseSE = closeSE.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void SetScrollSE(msg::Handle<msg::Message> handle, const as::string& scrollSE) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_ScrollSE = scrollSE.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static void SetPageLastSE(msg::Handle<msg::Message> handle, const as::string& pageLastSE) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_PageLastSE = pageLastSE.c_str();
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetPageNum(const as::string& label) {
+    as::Context::current()->done();
+    return msg::GetPageNum(label.c_str());
+}
+
+static void SetPage(msg::Handle<msg::Message> handle, s32 page) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Page = page;
+    }
+    as::Context::current()->done();
+}
+
+static void EnableHintMode(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_HintMode = true;
+    }
+    as::Context::current()->done();
+}
+
+static void SetTextOnly(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_TextOnly = true;
+    }
+    as::Context::current()->done();
+}
+
+static void SetAutoHide(msg::Handle<msg::Message> handle, bool flag) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_AutoHide = flag;
+    }
+    as::Context::current()->done();
+}
+
+static void Open(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_OpenRequest = true;
+    }
+    as::Context::current()->done();
+}
+
+static s32 GetLifeTime(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        return message->m_PageWaitMsec;
+    }
+    return 0;
+}
+
+static void WaitLife(msg::Handle<msg::Message> handle) {
+    if (handle.get() == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::current()->m_NativeWork.setInt(0);
+    }
+    if (handle->isTextEnd()) {
+        s32 life = as::Context::current()->m_NativeWork.getInt();
+        as::Variable& work = as::Context::current()->m_NativeWork;
+        if (life <= 0) {
+            work.setInt(handle.get()->m_PageWaitMsec);
+        } else {
+            s32 rest = work.getInt();
+            as::Context::current()->m_NativeWork.setInt(rest - 1);
+            if (rest <= 1) {
+                as::Context::current()->done();
+                return;
+            }
+        }
+    }
+    as::Context::running()->wait();
+}
+
+static void CloseAll() {
+    msg::Manager* manager = msg::g_Manager;
+    while (!manager->m_Messages.empty()) {
+        msg::Message& message = manager->m_Messages.back();
+        if (message.IsLinked()) {
+            manager->m_Messages.erase(message);
+        }
+        delete &message;
+    }
+    as::Context::current()->done();
+}
+
+static void Close(msg::Handle<msg::Message> handle) {
+    if (handle.get() != nullptr) {
+        if (as::Context::running()->isFirstCall()) {
+            handle->close();
+        }
+        if (handle->isFinish()) {
+            msg::Message* message = handle.get();
+            if (message->IsLinked()) {
+                message->m_Manager->m_Messages.erase(*message);
+            }
+            delete message;
+            as::Context::current()->done();
+        } else {
+            as::Context::running()->wait();
+        }
+        return;
+    }
+    as::Context::current()->done();
+}
+
+static void SetChrAnime(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->setChrAnime(talkAnime.c_str(), stayAnime.c_str());
+    }
+    as::Context::current()->done();
+}
+
+static void CloseQuick(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->close();
+        message->m_StopOnFinish = true;
+    }
+    as::Context::current()->done();
+}
+
+static bool IsValid(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    return handle.get() != nullptr;
+}
+
+static bool IsOnceStop(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        return message->m_State == msg::Message::STATE_IDLE;
+    }
+    return false;
+}
+
+static void Restart(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr && message->m_State == msg::Message::STATE_IDLE) {
+        message->m_State = msg::Message::STATE_PRINT;
+    }
+}
+
+static bool IsTextEnd(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        return message->isTextEnd();
+    }
+    return true;
+}
+
+static bool IsFinish(msg::Handle<msg::Message> handle) {
+    as::Context::current()->done();
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        return message->isFinish();
+    }
+    return true;
+}
+
+// Waits for the window to finish, playing the speaker's talk and stay animations or running the
+// talk and stay scripts while it prints; a positive `msec` ends each page after that time
+// (0x7100617ce0; not decompiled yet).
+HIDDEN s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime,
+                       const as::string& talkScript, const as::string& stayScript, f32 msec);
+
+static s32 WaitNoAnime(msg::Handle<msg::Message> handle) {
+    return WaitMessage(handle, as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
+}
+
+static s32 Wait(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime) {
+    return WaitMessage(handle, talkAnime, stayAnime, as::string(""), as::string(""), 0.0f);
+}
+
+static s32 WaitMsec(msg::Handle<msg::Message> handle, f32 waitMsec, const as::string& talkAnime,
+                    const as::string& stayAnime) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_KeyWaitDisabled = true;
+    }
+    return WaitMessage(handle, talkAnime, stayAnime, as::string(""), as::string(""), waitMsec);
+}
+
+static s32 WaitScript(msg::Handle<msg::Message> handle, const as::string& talkScript, const as::string& stayScript) {
+    return WaitMessage(handle, as::string(""), as::string(""), talkScript, stayScript, 0.0f);
+}
+
+static void DisableKeyWait(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_KeyWaitDisabled = true;
+    }
+    as::Context::current()->done();
+}
 
 HIDDEN as::string GetSelectItem(msg::Handle<msg::Message> handle);
 
-HIDDEN bool IsOpenWindow();
+static bool IsOpenWindow() {
+    as::Context::current()->done();
+    for (msg::Message& message : msg::g_Manager->m_Messages) {
+        if (!message.isSmallTalk()) {
+            return true;
+        }
+    }
+    return false;
+}
 
-HIDDEN void SetReadFlag(const as::string& msgLabel);
+static void SetReadFlag(const as::string& msgLabel) {
+    msg::SetReadFlag(msgLabel.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN bool GetReadFlag(const as::string& msgLabel);
+static bool GetReadFlag(const as::string& msgLabel) {
+    as::Context::current()->done();
+    return msg::GetReadFlag(msgLabel.c_str());
+}
 
-HIDDEN void ClearReadFlag(const as::string& msgLabel);
+static void ClearReadFlag(const as::string& msgLabel) {
+    msg::ClearReadFlag(msgLabel.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void ClearSkipFlag(const as::string& msgLabel);
+static void ClearSkipFlag(const as::string& msgLabel) {
+    msg::ClearSkipFlag(msgLabel.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void SetNoSkip(msg::Handle<msg::Message> handle);
+static void SetNoSkip(msg::Handle<msg::Message> handle) {
+    msg::Message* message = handle.get();
+    if (message != nullptr) {
+        message->m_Skippable = false;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Shake(msg::Handle<msg::Message> handle, s32 count, f32 ampX, f32 ampY);
+static void Shake(msg::Handle<msg::Message> handle, s32 count, f32 ampX, f32 ampY) {
+    if (handle.get() != nullptr) {
+        bool first = as::Context::running()->isFirstCall();
+        msg::Message* message = handle.get();
+        if (first) {
+            message->m_ShakeCount = count;
+            message->m_ShakeAmpX = ampX;
+            message->m_ShakeAmpY = ampY;
+            as::Context::running()->wait();
+            return;
+        }
+        s32 rest = message->m_ShakeCount;
+        as::Context* context = as::Context::current();
+        if (rest > 0) {
+            context->wait();
+        } else {
+            context->done();
+        }
+        return;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void LoadMapSlot(const as::string& fileName);
+static void LoadMapSlot(const as::string& fileName) {
+    msg::g_Manager->loadMapSlot(fileName.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN as::string GetText(const as::string& label);
+static as::string GetText(const as::string& label) {
+    char text[0x100] = {};
+    const u16* source = msg::g_Manager->getText(label.c_str());
+    s32 size = msg::g_Manager->getTextSize(label.c_str());
+    nn::util::ConvertStringUtf16NativeToUtf8(text, sizeof(text), source, size);
+    as::Context::current()->done();
+    return as::string(text);
+}
 
-HIDDEN s32 GetTextCharNum(const as::string& label);
+static s32 GetTextCharNum(const as::string& label) {
+    as::Context::current()->done();
+    const char* name = label.c_str();
+    const u16* text = msg::g_Manager->getText(name);
+    s32 rest = msg::g_Manager->getTextSize(name) / 2;
+    s32 count = 0;
+    if (rest > 0) {
+        do {
+            const u16* next = msg::NextChar(text);
+            rest -= next - text;
+            if (*text != '\n') {
+                count++;
+            }
+            text = next;
+        } while (rest > 0);
+    }
+    return count;
+}
 
-HIDDEN bool IsSpace(const as::string& label, s32 count);
+static bool IsSpace(const as::string& label, s32 count) {
+    as::Context::current()->done();
+    return msg::IsSpace(label.c_str(), count);
+}
+
+// Opens a ui::hud::NotificationItem with the message `baseMsg` about `itemMsg`, the sound `se`,
+// drawn into `scene` (null: the default layer), and keeps it in the context's native work
+// (0x7100619b40); then waits until it is closed (0x7100619f10). Not decompiled yet.
+HIDDEN void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, const as::string& se,
+                             gfx::SceneObj* scene, bool quick, bool isFull, bool isTransparent, f32 offsetPosY);
+HIDDEN void WaitNotification();
+
+// The jingle of getting the item `itemId`: "FF_Item_Get", "FF_Badge_Get", "FF_KeyItem_Get", ...
+// (0x71006196f0; not decompiled yet).
+HIDDEN const char* GetItemJingle(const as::string& itemId);
 
 HIDDEN void GetEvtCoin(s32 coinNum, wld::chr::ChrHandle chr);
 
@@ -254,23 +874,59 @@ HIDDEN void GetEvt(const as::string& baseMsg, wld::fld::item::ItemHandle handle,
 
 HIDDEN void GetEvt(const as::string& msg, wld::chr::ChrHandle chr);
 
-HIDDEN void GetEvt(const as::string& msg, const math::Vec3& pos);
+static void GetEvt(const as::string& msg, const math::Vec3& pos) {
+    if (as::Context::running()->isFirstCall()) {
+        const char* jingle = GetItemJingle(msg);
+        OpenNotification(as::string("Notification_Item"), msg, as::string(jingle), nullptr, false, false, false, 0.0f);
+        ui::hud::NotificationItem* item =
+            static_cast<ui::hud::NotificationItem*>(as::Context::running()->m_NativeWork.getPointer());
+        item->m_Pos = pos;
+        item->m_PosSet = true;
+    }
+    WaitNotification();
+}
 
 HIDDEN void GetEvtFade(const as::string& msg, const math::Vec3& pos);
 
 HIDDEN void GetEvt2(wld::fld::item::ItemHandle handle);
 
-HIDDEN void GetEvt2(const as::string& msg);
+static void GetEvt2(const as::string& msg) {
+    if (as::Context::running()->isFirstCall()) {
+        OpenNotification(as::string("Notification_UseItem_00"), msg, as::string("FF_SYS_NG"), nullptr, false, false,
+                         false, 0.0f);
+    }
+    WaitNotification();
+}
 
 HIDDEN void UseEvt(wld::fld::item::ItemHandle handle);
 
-HIDDEN void UseEvt(const as::string& msg);
+static void UseEvt(const as::string& msg) {
+    if (as::Context::running()->isFirstCall()) {
+        OpenNotification(as::string("Notification_UseItem"), msg, as::string("SE_SYS_Decide_Normal"), nullptr, false,
+                         false, false, 0.0f);
+        static_cast<ui::hud::NotificationItem*>(as::Context::running()->m_NativeWork.getPointer())->m_Use = true;
+    }
+    WaitNotification();
+}
 
-HIDDEN void UseEvt(const as::string& baseMsg, const as::string& itemMsg, const as::string& se, f32 offsetPosY);
+static void UseEvt(const as::string& baseMsg, const as::string& itemMsg, const as::string& se, f32 offsetPosY) {
+    if (as::Context::running()->isFirstCall()) {
+        OpenNotification(baseMsg, itemMsg, se, nullptr, false, false, false, offsetPosY);
+        static_cast<ui::hud::NotificationItem*>(as::Context::running()->m_NativeWork.getPointer())->m_Use = true;
+    }
+    WaitNotification();
+}
 
 HIDDEN void UseEvtSimple(wld::fld::item::ItemHandle handle);
 
-HIDDEN void UseEvtSimple(const as::string& msg);
+static void UseEvtSimple(const as::string& msg) {
+    if (as::Context::running()->isFirstCall()) {
+        OpenNotification(as::string("Notification_Item"), msg, as::string("SE_SYS_Decide_Normal"), nullptr, false,
+                         false, false, 0.0f);
+        static_cast<ui::hud::NotificationItem*>(as::Context::running()->m_NativeWork.getPointer())->m_Use = true;
+    }
+    WaitNotification();
+}
 
 // The script API.
 static as::RegisterObjectType s_MessageHandle("msg", "MessageHandle", sizeof(msg::Handle<msg::Message>), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);

@@ -8,7 +8,10 @@
 // member function pointers (0x7100ebdc58), one per State.
 
 #include <string>
+#include <string.h>
+#include <typeinfo>
 
+#include "math/vector.h"
 #include "msg/handle.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
@@ -22,7 +25,9 @@ struct MessageStyle {
     u8 pad_08[0x18 - 0x08];
     const char* outAnime;   // played when the window closes or the text scrolls out
     const char* waitAnime;  // played once the window is open
-    u8 pad_28[0x98 - 0x28];
+    u8 pad_28[0x69 - 0x28];
+    bool fixedToge;  // the balloon tail is drawn by Toge::updateFixed
+    u8 pad_6a[0x98 - 0x6a];
 };
 
 // A picture that a tag in a text can show next to the text (the table at 0x7100ebdfa0).
@@ -38,6 +43,28 @@ struct IconData {
 
 // The icon with this name (0x71002a35c0), or null.
 const IconData* SearchIconData(const char* name);
+
+class Manager;
+class Message;
+
+// The tail of a message window's balloon, which points at the speaker.
+struct Toge {
+    // Rebuilds the tail, for the styles with a fixed tail and for the others (0x71002a3ce4,
+    // 0x71002a4060; not decompiled yet).
+    void updateFixed();
+    void updateFree();
+
+    Message* m_Owner;
+    u8 pad_08[0xc - 0x8];
+    s32 m_Dir;
+    s32 m_Fix;
+    u8 pad_14[0x18 - 0x14];
+    bool m_Visible;
+    bool m_Auto;
+    bool m_Created;
+    bool m_FixRotate;
+    f32 m_FixRotateDeg;
+};
 
 class Message : private HandlePtr, public nn::util::IntrusiveListBaseNode<Message> {
 public:
@@ -78,6 +105,23 @@ public:
         u8 pad_18[0x40 - 0x18];
     };
 
+    // A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
+    struct Value {
+        Value(s32 value) : type(&typeid(s32)), intValue(value) {}
+        Value(const char* value) : type(&typeid(std::string)) {
+            char buffer[0x100];
+            strcpy(buffer, value);
+            text = buffer;
+        }
+
+        const std::type_info* type;
+        union {
+            s32 intValue;
+            u64 bits;  // what a copy moves
+        };
+        std::string text;
+    };
+
     virtual ~Message();
     virtual void update();             // 0x710029bbd4
     virtual bool isTextEnd() const;    // 0x71002a2c40
@@ -105,21 +149,99 @@ public:
 
     void setState(State state) { m_State = state; }
 
-private:
+    // Places the window by itself (0x71002a1d10; not decompiled yet).
+    void setPosAuto();
+    // The animations the speaker plays while talking and while waiting (0x71002a3074).
+    void setChrAnime(const char* talkAnime, const char* stayAnime);
+    // The small-talk styles ("FaceSmallTalk", "Audience", "small", "SmallTalk", ...), which do not
+    // count as an open window (0x710029a7a4).
+    bool isSmallTalk() const;
+
+    // The setters the script natives use. The vectors are taken by value: the natives read the
+    // whole argument before they store.
+    void setPos(f32 x, f32 y) {
+        m_Pos.set_x(x);
+        m_Pos.set_y(y);
+    }
+    void setTarget(math::Vec3 pos) {
+        m_TargetSet = true;
+        m_Toge.m_Visible = true;
+        m_Target = pos;
+    }
+    // Closes the window, or makes it close as soon as it is ready.
+    void close() {
+        m_OpenRequest = false;
+        if (m_State >= STATE_READY) {
+            m_State = STATE_CLOSE;
+        } else {
+            m_CloseRequest = true;
+        }
+    }
+    // "Enable" and "Disable" switch the voice on and off; anything else names it.
+    void setVoice(const char* voice) {
+        if (strcmp(voice, "Enable") == 0) {
+            m_VoiceDisabled = false;
+        } else if (strcmp(voice, "Disable") == 0) {
+            m_VoiceDisabled = true;
+        } else {
+            m_Voice = voice;
+        }
+    }
+    // Defined in src/msg/message.cpp: the native that calls it ends in a tail call, so the
+    // temporaries are not in its frame.
+    void setValue(s32 no, const char* text);
+    void setTargetOffset(math::Vec3 offset) { m_TargetOffset = offset; }
+    void setScale(math::Vec3 scale) { m_Scale = scale; }
+
+    // Handles reach the message through its private base.
+    template <class T>
+    friend class Handle;
+
+    // The members below are set by the script natives (src/script/msg.cpp) directly.
     u8 pad_20[0x70 - 0x20];
     Icon m_Icons[2];
-    u8 pad_f0[0xf8 - 0xf0];
+    Manager* m_Manager;  // the manager whose list holds the window
     bool m_Stopped;  // update does nothing
-    u8 pad_f9[0x241c - 0xf9];
+    u8 pad_f9[0x108 - 0xf9];
+    char m_Label[0x40];  // the label of the message text
+    u8 pad_148[0x180 - 0x148];
+    u32 m_SelectFilter;  // the choices a selection window offers, a bit each
+    u8 pad_184[0x2418 - 0x184];
+    s32 m_Page;
     s32 m_State;
     s32 m_StateDelay;  // frames before the state handler runs again
     u8 pad_2424[0x2434 - 0x2424];
     s32 m_PageTimerMsec;
-    u8 pad_2438[0x25f8 - 0x2438];
-    s32 m_KeyLock;     // while positive the key states do not react
-    u8 pad_25fc[0x2640 - 0x25fc];
+    s32 m_SelectWaitFrame;
+    s32 m_SelectDefaultCursor;
+    bool m_SelectDefaultCursorSet;
+    u8 pad_2441[0x2450 - 0x2441];
+    Toge m_Toge;
+    u8 pad_2470[0x24a0 - 0x2470];
+    math::Vec3 m_Target;  // where the tail points
+    math::Vec3 m_TargetOffset;
+    u8 pad_24c0[0x2504 - 0x24c0];
+    bool m_TargetSet;
+    bool m_TogeFixLong;
+    u8 pad_2506[0x25f8 - 0x2506];
+    s32 m_KeyLock;  // while positive the key states do not react
+    bool m_KeyWaitDisabled;  // pages do not wait for the key
+    u8 pad_25fd[0x2610 - 0x25fd];
+    s32 m_ShakeCount;  // the shakes left
+    f32 m_ShakeAmpX;
+    f32 m_ShakeAmpY;
+    u8 pad_261c[0x2640 - 0x261c];
     const MessageStyle* m_Style;
-    u8 pad_2648[0x2668 - 0x2648];
+    bool m_Follow;  // the window follows its target
+    bool m_FollowStarted;
+    u8 pad_264a[0x2650 - 0x264a];
+    math::Vec3 m_FollowOffset;
+    u8 pad_2660[0x2662 - 0x2660];
+    bool m_CenteringY;
+    bool m_FollowClamp;
+    bool m_PosZSet;
+    bool m_Billboard;
+    u8 pad_2666[0x2668 - 0x2666];
     s32 m_PageWaitMsec;  // set: a page ends by itself after this time
     u8 pad_266c[0x2670 - 0x266c];
     s32 m_WaitFrame;
@@ -128,6 +250,45 @@ private:
     bool m_CloseRequest;
     bool m_StopOnFinish;
     u8 pad_268f[0x2690 - 0x268f];
+    math::Vec3 m_Pos;
+    math::Vec3 m_Scale;
+    u8 pad_26b0[0x26d0 - 0x26b0];
+    bool m_Priority;
+    u8 pad_26d1[0x2720 - 0x26d1];
+    Value m_Values[4];  // the natives' insert arguments arg0..arg3
+    u8 pad_27c0[0x2890 - 0x27c0];
+    std::string m_Voice;
+    u8 pad_28a8[0x28c0 - 0x28a8];
+    std::string m_FaceState;
+    u8 pad_28d8[0x28dc - 0x28d8];
+    bool m_SmallVoice;
+    bool m_VoiceDisabled;
+    bool m_FaceLeft;
+    bool m_FaceRight;
+    u8 pad_28e0[0x28e1 - 0x28e0];
+    bool m_Skippable;  // the text can be skipped
+
+    bool m_HintMode;
+    bool m_TextOnly;
+    u8 pad_28e4[0x28e5 - 0x28e4];
+    bool m_AutoHide;
+    bool m_SmallVoice2DMode;
+    u8 pad_28e7[0x28e8 - 0x28e7];
+    s32 m_TalkAnimeFrame;  // EnableSmallTalkAnime sets 20
+    u8 pad_28ec[0x28f2 - 0x28ec];
+    bool m_Toge4;
+    u8 pad_28f3[0x28f4 - 0x28f3];
+    s32 m_ScrollFrameNum;
+    u8 pad_28f8[0x2938 - 0x28f8];
+    std::string m_OpenSE;
+    std::string m_CloseSE;
+    u8 pad_2968[0x2980 - 0x2968];
+    std::string m_PageLastSE;
+    std::string m_ScrollSE;
 };
 
 }  // namespace msg
+
+// FAKE: msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it
+// (main keeps the handle's deleting destructor next to msg::Message's code).
+extern template class msg::Handle<msg::Message>;

@@ -73,7 +73,9 @@ public:
     std::vector<nn::gfx::DescriptorSlot> m_ArrayViewSlots;  // 0x70
     std::vector<nn::gfx::DescriptorSlot> m_ImageSlots;      // 0x88
     bool m_HasImageSlots = false;                    // 0xa0: m_ImageSlots were registered
-    u8 pad_a1[0xc8 - 0xa1];
+    // Given to the nn::gfx texture by create when not empty (cleared by initialize).
+    char m_DebugLabel[0x20];                         // 0xa1
+    u8 pad_c1[0xc8 - 0xc1];
 };
 
 class ColorBuffer : public Texture {

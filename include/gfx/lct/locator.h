@@ -21,7 +21,10 @@ public:
 
     Manager* m_Manager;  // 0x88
     s32 m_BoneIndex;     // 0x90
-    u8 pad_94[0xf4 - 0x94];
+    u8 pad_94[0xa8 - 0x94];
+    // The holders of the locator (ui::UI nodes release theirs and delete it at 0).
+    s32 m_RefCount;      // 0xa8: 0 from the constructor (0x7100254354)
+    u8 pad_ac[0xf4 - 0xac];
     bool m_IsEnabled;          // 0xf4
     u8 pad_f5[0xf7 - 0xf5];
     bool m_SetsWorldMatrix;    // 0xf7: the bone takes the locator's world matrix
@@ -44,6 +47,9 @@ public:
 
         Manager* m_Manager;  // 0x08
     };
+
+    // The locator called `name` (0x7100254d60).
+    Locator* find(const char* name);
 
     // The locator on bone `boneIndex`, or null.
     Locator* findLocator(s32 boneIndex) {

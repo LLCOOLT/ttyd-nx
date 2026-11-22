@@ -1,16 +1,25 @@
 // The script namespace `chr`: a character's model (textures, locators, shadows, lights, clipping and
 // fades).
 
+#include <algorithm>
+#include <functional>
+#include <string>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/models/default_obj.h"
 #include "math/vector.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/color.h"
 #include "wld/chr/handle.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
+using gfx::models::DefaultObj;
+using gfx::models::ModelMaterial;
+using gfx::models::StencilShadow;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -19,9 +28,77 @@ static const s32 UpdateOptimizeMode_Disable = 0;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV = 1;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
 
+// FAKE: wld::Handle::get() and util::HandleBase::get() with the handle's serial read into a local:
+// the natives of this file load it before the slot's (docs/FAKES.md).
+template <class T>
+static T* GetObject(const util::Handle<T>& handle) {
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    u64 serial = handle.m_Serial;
+    return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
+}
+
+// Calls `func` with each of the character's render objects.
+static void ForEachModel(ChrHandle handle, const std::function<void(DefaultObj*)>& func) {
+    wld::chr::ForEachModel(GetObject(handle), func);
+}
+
+// Sets the colour drawn over the character's current render object, or over all of them.
+void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3& albedo, f32 alpha, f32 emission,
+                                   f32 emission_alpha) {
+    std::function<void(DefaultObj*)> func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
+        gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
+        color->m_Enable = true;
+        color->m_Albedo = albedo;
+        color->m_Alpha = alpha;
+        if (emission >= 0.0f) {
+            color->m_Emission = emission;
+            color->m_EmissionAlpha = emission_alpha;
+        } else {
+            color->m_EmissionAlpha = 0.0f;
+        }
+    };
+    if (all_model) {
+        wld::chr::ForEachModel(GetObject(handle), func);
+    } else if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            func(model);
+        }
+    }
+}
+
+// Removes that colour again.
+void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
+    std::function<void(DefaultObj*)> func = [](DefaultObj* model) {
+        gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
+        color->m_Enable = false;
+        color->m_EnableToTargetNode = false;
+    };
+    if (all_model) {
+        wld::chr::ForEachModel(GetObject(handle), func);
+    } else if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            func(model);
+        }
+    }
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void SetMainAlbedoTexture(ChrHandle, const as::string&);
-HIDDEN void ReplaceTexture(ChrHandle, as::string, as::string);
+static void SetMainAlbedoTexture(ChrHandle handle, const as::string& color) {
+    GetObject(GetObject(handle)->m_Model)->replaceTexture("Main_Albedo", color.c_str());
+    as::Context::current()->done();
+}
+
+static void ReplaceTexture(ChrHandle handle, as::string base_name, as::string sub_name) {
+    as::Context::current()->done();
+    GetObject(GetObject(handle)->m_Model)->replaceTexture(base_name.c_str(), sub_name.c_str());
+}
+
 HIDDEN math::Vec3 GetLctPos(ChrHandle, const as::string&);
 HIDDEN math::Vec3 GetLctRot(ChrHandle, const as::string&);
 HIDDEN math::Mtx43 GetLctMtx(ChrHandle, const as::string&);
@@ -44,37 +121,340 @@ HIDDEN void SetLctRotX(ChrHandle, const as::string&, f32);
 HIDDEN void SetLctRotY(ChrHandle, const as::string&, f32);
 HIDDEN void SetLctRotZ(ChrHandle, const as::string&, f32);
 HIDDEN void SetLctMatrix(ChrHandle, const as::string&, const math::Mtx43&);
-HIDDEN void SetCastShadowEnable(ChrHandle, bool);
-HIDDEN void SetStencilShadowLength(ChrHandle, f32);
-HIDDEN void SetStencilShadowDarkness(ChrHandle, f32);
-HIDDEN void SetStencilShadowBlur(ChrHandle, f32);
-HIDDEN void SetStencilShadowRadius(ChrHandle, f32);
-HIDDEN void SetCastSunShadowEnable(ChrHandle, bool);
-HIDDEN void SetCastOmniShadowEnable(ChrHandle, bool);
-HIDDEN void SetCastStencilShadowEnable(ChrHandle, bool);
-HIDDEN void SetReceiveStencilShadowEnable(ChrHandle, bool);
-HIDDEN void SetForceCalcBounding(ChrHandle);
-HIDDEN void ChangeLayer(ChrHandle);
-HIDDEN void ResetChangeLayer(ChrHandle);
-HIDDEN void RenderPassAfter2D(ChrHandle);
-HIDDEN void SetDrawType(ChrHandle, s32);
-HIDDEN void SetDefaultDrawType(ChrHandle);
-HIDDEN void UsePlayerSilhouette(ChrHandle);
-HIDDEN void NoUsePlayerSilhouette(ChrHandle);
-HIDDEN void SetLightCastShadowEnable(ChrHandle, const as::string&, bool);
-HIDDEN void SetLightApplyBackSurface(ChrHandle, const as::string&, bool);
-HIDDEN void FadeInLight(ChrHandle, const as::string&, s32);
-HIDDEN void FadeOutLight(ChrHandle, const as::string&, s32);
-HIDDEN void SetLightVisible(ChrHandle, const as::string&, bool);
-HIDDEN void SetLightVisibleAll(ChrHandle, bool);
-HIDDEN void SetLightIntensitySubMul(ChrHandle, const as::string&, f32);
-HIDDEN void SetLightIntensitySubMulAll(ChrHandle, f32);
-HIDDEN void EnableLightRadiusScale(ChrHandle);
-HIDDEN void MaskFromGfxFilter(ChrHandle);
-HIDDEN void UnmaskFromGfxFilter(ChrHandle);
-HIDDEN void MaskFromGfxFilter_Node(ChrHandle, const as::string&);
-HIDDEN void UnmaskFromGfxFilter_Node(ChrHandle, const as::string&);
-HIDDEN void MaskFromAfterUI_Node(ChrHandle, const as::string&);
+static void SetCastShadowEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_CastShadow = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetStencilShadowLength(ChrHandle handle, f32 length) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            for (StencilShadow& shadow : model->m_StencilShadows) {
+                shadow.m_Length = std::min(std::max(length, 0.5f), 1000.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetStencilShadowDarkness(ChrHandle handle, f32 darkness) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            for (StencilShadow& shadow : model->m_StencilShadows) {
+                shadow.m_Darkness = std::min(std::max(darkness, 0.0f), 1.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetStencilShadowBlur(ChrHandle handle, f32 blur) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            for (StencilShadow& shadow : model->m_StencilShadows) {
+                shadow.m_Blur = std::min(std::max(blur, 0.0f), 1.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetStencilShadowRadius(ChrHandle handle, f32 radius) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            for (StencilShadow& shadow : model->m_StencilShadows) {
+                shadow.m_Radius = std::max(radius, 0.0f);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetCastSunShadowEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_CastShadow = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetCastOmniShadowEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_CastOmniShadow = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetCastStencilShadowEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_CastStencilShadow = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetReceiveStencilShadowEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_ReceiveStencilShadow = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetForceCalcBounding(ChrHandle handle) {
+    as::Context::current()->done();
+}
+
+static void ChangeLayer(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_DisplayType = DefaultObj::DISPLAY_TYPE_LAYER;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void ResetChangeLayer(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void RenderPassAfter2D(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_RenderPass = DefaultObj::RENDER_PASS_AFTER_2D;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetDrawType(ChrHandle handle, s32 drawType) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            s32 count = model->m_G3dModel.GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                ModelMaterial* material = model->m_Materials[i];
+                if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
+                    (model->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
+                     model->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
+                    material->m_DrawType = drawType;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetDefaultDrawType(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            s32 count = model->m_G3dModel.GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                ModelMaterial* material = model->m_Materials[i];
+                if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
+                    (model->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
+                     model->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
+                    material->m_DrawType = -1;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void UsePlayerSilhouette(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_PlayerSilhouette = 0xff;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void NoUsePlayerSilhouette(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_PlayerSilhouette = 0;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightCastShadowEnable(ChrHandle handle, const as::string& light_name, bool enable_cast_shadow) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            std::string name = light_name.c_str();
+            model->forEachLight([name, enable_cast_shadow](const std::string& light, gfx::LightInfo& info) {
+                if (light == name) {
+                    info.m_CastShadow = enable_cast_shadow;
+                }
+            });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightApplyBackSurface(ChrHandle handle, const as::string& light_name, bool apply_back_surface) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            std::string name = light_name.c_str();
+            model->forEachLight([name, apply_back_surface](const std::string& light, gfx::LightInfo& info) {
+                if (light == name) {
+                    info.m_ApplyBackSurface = apply_back_surface;
+                }
+            });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 frame) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            const char* name = light_name.c_str();
+            if (model->m_LightAnim == nullptr) {
+                for (gfx::models::ModelLight& light : model->m_Lights) {
+                    if (light.m_Name == name) {
+        if (frame <= 0) {
+                            light.m_Fade = 1.0f;
+                        } else {
+                            light.m_Fade = 0.0f;
+                            light.m_FadeStep = 1.0f / frame;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void FadeOutLight(ChrHandle handle, const as::string& light_name, s32 frame) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            const char* name = light_name.c_str();
+            if (model->m_LightAnim == nullptr) {
+                for (gfx::models::ModelLight& light : model->m_Lights) {
+                    if (light.m_Name == name) {
+                        if (frame <= 0) {
+                            light.m_Fade = 0.0f;
+                        } else {
+                            light.m_Fade = 1.0f;
+                            light.m_FadeStep = -1.0f / frame;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool visible) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            std::string name = light_name.c_str();
+            model->forEachLight([name, visible](const std::string& light, gfx::LightInfo& info) {
+                if (light == name) {
+                    info.m_Visible = visible;
+                }
+            });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightVisibleAll(ChrHandle handle, bool visible) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->forEachLight([visible](const std::string& light, gfx::LightInfo& info) { info.m_Visible = visible; });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightIntensitySubMul(ChrHandle handle, const as::string& light_name, f32 intensity) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            std::string name = light_name.c_str();
+            model->forEachLight([name, intensity](const std::string& light, gfx::LightInfo& info) {
+                if (light == name) {
+                    info.m_IntensitySubMul = intensity;
+                }
+            });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetLightIntensitySubMulAll(ChrHandle handle, f32 intensity) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->forEachLight(
+                [intensity](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = intensity; });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void EnableLightRadiusScale(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->forEachLight([](const std::string& light, gfx::LightInfo& info) { info.m_RadiusScale = true; });
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void MaskFromGfxFilter(ChrHandle handle) {
+    ForEachModel(handle, [](DefaultObj* model) { model->m_MaskFromGfxFilter = true; });
+    as::Context::current()->done();
+}
+
+static void UnmaskFromGfxFilter(ChrHandle handle) {
+    ForEachModel(handle, [](DefaultObj* model) { model->m_MaskFromGfxFilter = false; });
+    as::Context::current()->done();
+}
+
+static void MaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
+    ForEachModel(handle, [&node_name](DefaultObj* model) {
+        const as::basic_string& name = node_name;
+        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_GFX_FILTER_MASK);
+    });
+    as::Context::current()->done();
+}
+
+static void UnmaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
+    ForEachModel(handle, [&node_name](DefaultObj* model) {
+        const as::basic_string& name = node_name;
+        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
+    });
+    as::Context::current()->done();
+}
+
+static void MaskFromAfterUI_Node(ChrHandle handle, const as::string& node_name) {
+    ForEachModel(handle, [&node_name](DefaultObj* model) {
+        const as::basic_string& name = node_name;
+        model->setNodeCategory(std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
+    });
+    as::Context::current()->done();
+}
+
 HIDDEN void SetLongSsrTarget(ChrHandle, const as::string&, bool);
 HIDDEN void EntryVirtualScene(ChrHandle, bool, f32, bool);
 HIDDEN void SetTargetMonitorID(ChrHandle, s32);
@@ -82,64 +462,241 @@ HIDDEN void SetMonitorId(ChrHandle, s32);
 HIDDEN void EnableMonitorFilter(ChrHandle);
 HIDDEN void DisableMonitorFilter(ChrHandle);
 HIDDEN void SetMonitorFilterParams(ChrHandle, math::Vec3, f32, f32);
-HIDDEN void ChangeDisplayTypeToPhoto(ChrHandle);
+static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PHOTO;
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void ChangeDisplayTypeToOceanClip(ChrHandle);
 HIDDEN void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle, math::Vec3);
 HIDDEN void ChangeDisplayTypeToDefault(ChrHandle);
-HIDDEN void SetUpdateOptimizedMode(ChrHandle, s32);
+static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_UpdateOptimizeMode = mode;
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void SetPlaneClipLessThan(ChrHandle, f32);
 HIDDEN void SetPlaneClipGreaterThan(ChrHandle, f32);
 HIDDEN void DisablePlaneClip(ChrHandle);
 HIDDEN void EnableModelFade_OriginalOpacity(ChrHandle);
-HIDDEN void SetModelFadeToDefault(ChrHandle);
-HIDDEN void StartModelFadeIn(ChrHandle);
-HIDDEN void StartModelFadeOut(ChrHandle);
+static void SetModelFadeToDefault(ChrHandle handle) {
+    if (Chr* chr = handle.get()) {
+        chr->setModelFadeToDefault();
+    }
+    as::Context::current()->done();
+}
+
+static void StartModelFadeIn(ChrHandle handle) {
+    if (Chr* chr = handle.get()) {
+        chr->startModelFadeIn();
+    }
+    as::Context::current()->done();
+}
+
+static void StartModelFadeOut(ChrHandle handle) {
+    if (Chr* chr = handle.get()) {
+        chr->startModelFadeOut();
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN bool IsModelFadeOut(ChrHandle);
 HIDDEN void LockModelFade(ChrHandle);
 HIDDEN void UnlockModelFadeOut(ChrHandle);
-HIDDEN void ShadowOffOnModelFade(ChrHandle);
-HIDDEN void SetRealIceModelMaskEnable(ChrHandle, bool);
-HIDDEN void SetRealIceDistortionOnMask(ChrHandle, f32);
+static void ShadowOffOnModelFade(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(model)) {
+                fade->m_OnFadeOutStart = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                    if (obj != nullptr) {
+                        obj->m_CastShadow = false;
+                    }
+                });
+                fade->m_OnFadeInEnd = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                    if (obj != nullptr) {
+                        obj->m_CastShadow = true;
+                    }
+                });
+                fade->m_OnFadeOutEnd = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                    if (obj != nullptr && obj->m_CastShadow) {
+                        obj->m_CastShadow = false;
+                    }
+                });
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetRealIceModelMaskEnable(ChrHandle handle, bool enable) {
+    as::Context::current()->done();
+}
+
+static void SetRealIceDistortionOnMask(ChrHandle handle, f32 distortion) {
+    as::Context::current()->done();
+}
+
 HIDDEN void SetLctForProbe(ChrHandle, const as::string&);
 HIDDEN void SetEnableReflectionMap(ChrHandle, bool);
 HIDDEN void GetBoudingBox(ChrHandle, math::Vec3&, math::Vec3&);
-HIDDEN void SetTranslucentOpacity(ChrHandle, f32);
+static void SetTranslucentOpacity(ChrHandle handle, f32 opacity) {
+    handle->m_Model->getObj()->setTranslucentOpacity(opacity);
+    as::Context::current()->done();
+}
+
 HIDDEN void SetTranslucentBlendColor(ChrHandle, const math::Vec3&);
 HIDDEN void SetTranslucentBlendColor(ChrHandle, const math::Vec3&, f32);
-HIDDEN void SetEmission(ChrHandle, const as::string&, f32);
-HIDDEN void SetOpacity(ChrHandle, const as::string&, f32);
-HIDDEN void SetBakeFade(ChrHandle, const as::string&, f32);
-HIDDEN void SetEmission_AllModel_AllMaterial(ChrHandle, f32);
-HIDDEN void SetFakeHighlight_AnisoSpin(ChrHandle, const as::string&, f32);
+static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    model->setEmission(name.c_str(), emission);
+    as::Context::current()->done();
+}
+
+static void SetOpacity(ChrHandle handle, const as::string& name, f32 opacity) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    model->setOpacity(name.c_str(), opacity);
+    as::Context::current()->done();
+}
+
+static void SetBakeFade(ChrHandle handle, const as::string& name, f32 bake_fade) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    model->setBakeFade(name.c_str(), bake_fade);
+    as::Context::current()->done();
+}
+
+static void SetEmission_AllModel_AllMaterial(ChrHandle handle, f32 emission) {
+    ForEachModel(handle, [&emission](DefaultObj* model) { model->setEmissionAllMaterial(emission); });
+    as::Context::current()->done();
+}
+
+static void SetFakeHighlight_AnisoSpin(ChrHandle handle, const as::string& name, f32 fake_highlight_rate) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    model->setFakeHighlightAnisoSpin(name.c_str(), fake_highlight_rate);
+    as::Context::current()->done();
+}
+
 HIDDEN void SetOpacityToDecal(ChrHandle, const as::string&, f32);
-HIDDEN void SetParam0f(ChrHandle, const as::string&, f32);
-HIDDEN void SetLOD1(ChrHandle, f32);
-HIDDEN void SetLOD2(ChrHandle, f32);
-HIDDEN void SetStainEffectWrinkleAlpha(ChrHandle, f32);
-HIDDEN void SetStainEffectWhiteAlpha(ChrHandle, f32);
-HIDDEN void SetStainEffectDirtAlpha(ChrHandle, f32);
+static void SetParam0f(ChrHandle handle, const as::string& name, f32 param_0f) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    model->setParam0f(name.c_str(), param_0f);
+    as::Context::current()->done();
+}
+
+static void SetLOD1(ChrHandle handle, f32 dist) {
+    handle->m_LOD1Dist = dist;
+    as::Context::current()->done();
+}
+
+static void SetLOD2(ChrHandle handle, f32 dist) {
+    handle->m_LOD2Dist = dist;
+    as::Context::current()->done();
+}
+
+static void SetStainEffectWrinkleAlpha(ChrHandle handle, f32 alpha) {
+    as::Context::current()->done();
+}
+
+static void SetStainEffectWhiteAlpha(ChrHandle handle, f32 alpha) {
+    as::Context::current()->done();
+}
+
+static void SetStainEffectDirtAlpha(ChrHandle handle, f32 alpha) {
+    as::Context::current()->done();
+}
+
 HIDDEN void SetHologramEffectLevel(ChrHandle, s32, bool);
 HIDDEN void SetHologramEffectShow(ChrHandle, s32);
 HIDDEN void SetHologramEffectHide(ChrHandle, s32);
-HIDDEN void SkipFrustumCulling(ChrHandle, bool);
-HIDDEN void SetAlbedoAndEmission(ChrHandle, math::Vec3&, f32, f32);
-HIDDEN void SetAlbedoAndEmission(ChrHandle, math::Vec3&, f32, f32, f32);
-HIDDEN void SetAllModel_AlbedoAndEmission(ChrHandle, math::Vec3&, f32, f32, f32);
-HIDDEN void SetDisableAlbedoAndEmission(ChrHandle);
-HIDDEN void SetDisableAllModel_AlbedoAndEmission(ChrHandle);
+static void SkipFrustumCulling(ChrHandle handle, bool skip) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_SkipFrustumCulling = skip;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission) {
+    SetAlbedoAndEmission_Internal(handle, false, albedo, alpha, emission, 1.0f);
+    as::Context::current()->done();
+}
+
+static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission, f32 emission_alpha) {
+    SetAlbedoAndEmission_Internal(handle, false, albedo, alpha, emission, emission_alpha);
+    as::Context::current()->done();
+}
+
+static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission,
+                                          f32 emission_alpha) {
+    SetAlbedoAndEmission_Internal(handle, true, albedo, alpha, emission, emission_alpha);
+    as::Context::current()->done();
+}
+
+static void SetDisableAlbedoAndEmission(ChrHandle handle) {
+    SetDisableAlbedoAndEmission_Internal(handle, false);
+    as::Context::current()->done();
+}
+
+static void SetDisableAllModel_AlbedoAndEmission(ChrHandle handle) {
+    SetDisableAlbedoAndEmission_Internal(handle, true);
+    as::Context::current()->done();
+}
+
 HIDDEN void AlbedoAndEmissionToTargetNode(ChrHandle, const as::string&);
-HIDDEN void SetBlendType_OverWriteColor(ChrHandle, s32);
+static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
+    Chr* chr = GetObject(handle);
+    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
+        color->m_BlendType = blend_type;
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void SetMaskedOffscreenEnable(ChrHandle, const as::string&, bool, bool);
 HIDDEN void SetFixZEnable(ChrHandle, bool);
 HIDDEN void SetEffectGray(ChrHandle, bool, f32);
 HIDDEN void SetReflectionFaceTarget(ChrHandle, bool);
 HIDDEN void SetAfterReflectionEnable(ChrHandle, bool);
-HIDDEN void SetAfterReflectionIgnoreCategoryFlag(ChrHandle, bool);
+static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) {
+    if (Chr* chr = handle.get()) {
+        DefaultObj* model = chr->m_Model->getCurrentObj();
+        if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
+            reflection->m_Setting->m_IgnoreCategoryFlag = true;
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void ClearAfterReflectionShapeList(ChrHandle);
 HIDDEN void AddAfterReflectionShape(ChrHandle, const as::string&);
-HIDDEN void SetBadgeColor(ChrHandle);
-HIDDEN void SetBadgeColor(ChrHandle, s32);
-HIDDEN s32 GetBadgeColor();
+static void SetBadgeColor(ChrHandle handle) {
+    wld::chr::color::SetBadgeColor(handle);
+    as::Context::current()->done();
+}
+
+static void SetBadgeColor(ChrHandle handle, s32 color) {
+    wld::chr::color::SetBadgeColor(handle, color);
+    as::Context::current()->done();
+}
+
+static s32 GetBadgeColor() {
+    as::Context::current()->done();
+    return wld::chr::color::GetBadgeColor();
+}
+
 HIDDEN void SetBadgeGold(ChrHandle);
 HIDDEN void SetDecalIntensity(ChrHandle, const as::string&, f32);
 HIDDEN f32 GetDecalIntensity(ChrHandle, const as::string&);
@@ -150,7 +707,17 @@ HIDDEN void SetSpecularIBL(ChrHandle, const as::string&, const as::string&);
 HIDDEN void SetMetalSpecularIBL(ChrHandle, const as::string&, const as::string&);
 HIDDEN void SetupChangeIBL(ChrHandle, const as::string&, const as::string&, const as::string&);
 HIDDEN void SetCastPeraShadowEnable(ChrHandle, bool);
-HIDDEN void SetChannelPeraShadow(ChrHandle, s32);
+static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(model)) {
+                shadow->m_Channel = channel;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 HIDDEN void SetDarknessFilter_ForceFar(ChrHandle, const as::string&);
 HIDDEN void SetDarknessFilter_NearFilterReceiver(ChrHandle, const as::string&);
 HIDDEN void SetEventFilterLayer(ChrHandle, s32);
@@ -159,7 +726,14 @@ HIDDEN void SetDepthRWType(ChrHandle, const as::string&, s32);
 HIDDEN void SetupDarknessEvent(ChrHandle);
 HIDDEN void SetExEmissionParam(ChrHandle, f32, f32);
 HIDDEN void SetAlphaToTargetShapes(ChrHandle, f32);
-HIDDEN void ResetSilhouetteVisibilitySource(ChrHandle);
+static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+            model->m_SilhouetteVisibilitySource = false;
+        }
+    }
+}
+
 HIDDEN void SetSilhouetteVisibilitySource(ChrHandle);
 
 static as::RegisterGlobalProperty s_UpdateOptimizeMode_Disable("chr", "const as_s32 UpdateOptimizeMode_Disable", &UpdateOptimizeMode_Disable);

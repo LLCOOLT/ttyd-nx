@@ -8,6 +8,7 @@
 // invented after what DefaultObj's overrides do (NAME_PROVENANCE.md).
 
 #include <map>
+#include <vector>
 
 #include <arm_neon.h>
 
@@ -25,8 +26,9 @@ namespace element {
 class Manager;
 }
 
-// What a model is collected for (values not mapped yet).
-enum CollectType : s32;
+// What a model is collected for (values not mapped yet). 64 bits wide: the collect overrides
+// compare the whole register (PrimMaskObj, ExtObj).
+enum CollectType : u64;
 
 class ModelObj : public HandlePtr, public RenderObj {
 public:
@@ -65,10 +67,28 @@ public:
     virtual void* getResFile() const { return nullptr; }
     virtual void* getG3dModel() { return nullptr; }
 
+    // The component of type T, created and set up when the model has none yet. Inlined in main
+    // with T's constructor and set-up; not written yet.
+    template <class T>
+    T* getComponent();
+
     SceneObj* m_Scene;  // 0x5a8: the scene showing the model, if any
-    u8 pad_5b0[0x5b8 - 0x5b0];
+    f32 m_ElementDepth;  // 0x5b0: the depth of the elements of models that give no position
+    u8 pad_5b4[0x5b8 - 0x5b4];
     // The model's components by kind (created by 0x7100260558; deleted with the model).
     std::map<u16, ModelComponent*> m_Components;  // 0x5b8
 };
+
+// The component of type T of `model`, or null when it has none (T::KIND is its key). A free
+// function: the natives call it on a model they have not tested for null.
+template <class T>
+T* FindComponent(const ModelObj* model) {
+    auto it = model->m_Components.find(T::KIND);
+    return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
+}
+
+// Lets every shown model of `models` collect its draw elements for `pass` into `manager`, after
+// emptying the manager when `clear` is set (0x71002514e0).
+void CollectModels(const std::vector<ModelObj*>& models, element::Manager* manager, size_t pass, bool clear);
 
 }  // namespace gfx

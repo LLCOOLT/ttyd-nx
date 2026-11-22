@@ -6,6 +6,7 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "math/vector.h"
+#include "wld/fld/movefloor.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -40,16 +41,69 @@ HIDDEN void Free(as::Variable&);
 HIDDEN void Initialize(as::Variable&);
 HIDDEN math::Vec3 Main(as::Variable&);
 HIDDEN void Main2(as::Variable&);
-HIDDEN s32 GetMode(as::Variable&);
-HIDDEN s32 GetKind(as::Variable&);
-HIDDEN bool IsPause(as::Variable&);
 HIDDEN math::Vec3 GetPos(as::Variable&);
-HIDDEN f32 UpdateTurn(as::Variable&);
 HIDDEN math::Vec3 GetNowBPoint(as::Variable&);
-HIDDEN bool IsEnd(as::Variable&);
-HIDDEN f32 GetStopFrame(as::Variable&);
-HIDDEN f32 GetQuakeFrame(as::Variable&);
 HIDDEN void Delete(as::ContextHandle);
+
+using wld::fld::movefloor::Work;
+
+static s32 GetMode(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    return w->mode;
+}
+
+static s32 GetKind(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    return w->kind;
+}
+
+static bool IsPause(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    return (w->flags & wld::fld::movefloor::FLAG_PAUSE) != 0;
+}
+
+static f32 UpdateTurn(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    f32 turn = w->turnSpeed + w->turn;
+    if (turn < 0.0f) {
+        turn += 360.0f;
+    }
+    if (turn >= 360.0f) {
+        turn -= 360.0f;
+    }
+    w->turn = turn;
+    as::Context::current()->done();
+    return w->turn;
+}
+
+static bool IsEnd(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    f32 elapsed = w->elapsed;
+    f32 speed = w->speed;
+    return (s32)elapsed >= (s32)(speed * (f32)w->moveMsec[w->stage]);
+}
+
+static f32 GetStopFrame(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    if (w->flags & wld::fld::movefloor::FLAG_NO_STOP) {
+        return 0.0f;
+    }
+    return (f32)(w->stopMsec * 60 / 1000);
+}
+
+static f32 GetQuakeFrame(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context::current()->done();
+    if (w->flags & wld::fld::movefloor::FLAG_NO_STOP) {
+        return 0.0f;
+    }
+    return (f32)(w->quakeMsec * 60 / 1000);
+}
 
 static as::RegisterGlobalProperty s_MOVE_FLOOR_MODE_YOKO("movefloor", "const as_s32 MOVE_FLOOR_MODE_YOKO", &MOVE_FLOOR_MODE_YOKO);
 static as::RegisterGlobalProperty s_MOVE_FLOOR_MODE_TATE("movefloor", "const as_s32 MOVE_FLOOR_MODE_TATE", &MOVE_FLOOR_MODE_TATE);

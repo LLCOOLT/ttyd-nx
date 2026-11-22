@@ -10,8 +10,17 @@
 
 namespace ui {
 
+class Layer;
+
+namespace hud {
+
+// The class is ui::hud::Manager: the std::function lambdas of its addBind are named
+// ui::hud::Manager::addBind(char const*)::$_0.
 class Manager {
 public:
+    // A layer the manager keeps under `name`, created on first use (0x71006a3a50).
+    Layer* addBind(const char* name);
+
     u8 pad_0[0x70];
     hud::Caption* m_Caption;
     u8 pad_78[0x80 - 0x78];
@@ -23,10 +32,15 @@ public:
     hud::Skip* m_Skip;
     hud::SelectWindow* m_SelectWindow;
     hud::Keyboard* m_Keyboard;
-    u8 pad_c8[0xd8 - 0xc8];
+    hud::TouRanking* m_TouRanking;
+    u8 pad_d0[0xd8 - 0xd0];
 
     MailNotice* m_MailNotice;
 };
+
+}  // namespace hud
+
+using Manager = hud::Manager;
 
 // 0x7102525050.
 extern Manager* g_Manager;

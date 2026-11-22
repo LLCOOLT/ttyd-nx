@@ -47,7 +47,10 @@ HIDDEN void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string&
 
 HIDDEN as::string ItemSelectIndex_Select(u64& work, s32& dex);
 
-HIDDEN as::string ItemSelect_Select(s32& dex);
+static as::string ItemSelect_Select(s32& dex) {
+    u64 work;
+    return ItemSelectIndex_Select(work, dex);
+}
 
 static void ItemSelectIndex_SetSelectable(u64& work, s32& index, bool selectable, bool sameMode) {
     ui::g_Manager->m_SelectWindow->setSelectable(index, selectable, sameMode);
@@ -78,7 +81,10 @@ static bool ItemSelectIndex_IsCheck(u64& work, s32& index) {
 
 HIDDEN void ItemSelectIndex_Erase(u64& work, s32 dex);
 
-HIDDEN void ItemSelect_Erase(s32 dex);
+static void ItemSelect_Erase(s32 dex) {
+    u64 work;
+    ItemSelectIndex_Erase(work, dex);
+}
 
 static s32 ItemSelectIndex_GetPrice() {
     as::Context::current()->done();

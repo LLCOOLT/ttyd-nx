@@ -8,11 +8,13 @@
 // dbg::Graph that are defined here in main, are declared with hidden visibility (HIDDEN): the
 // registration records take their addresses with adrp/add, as from the file that defines them.
 
+#include <algorithm>
 #include <list>
 #include <vector>
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "dbg/debug_window.h"
@@ -24,7 +26,183 @@
 
 namespace dbg {
 
-std::vector<Graph*> g_Graphs;
+// Runs a getter script function in a new context of `script` until the context ends. G is the
+// script's return type: a value (nothing runs without a script) or a pointer to one.
+template <class G>
+struct Getter {
+    template <class T>
+    static T Call(asIScriptFunction* getter, const as::ScriptHandle& script);
+};
+
+template <class G>
+struct Getter<G*> {
+    template <class T>
+    static T Call(asIScriptFunction* getter, const as::ScriptHandle& script);
+};
+
+template <class G>
+template <class T>
+T Getter<G>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    G value = G();
+    if (script.get() == nullptr) {
+        return value;
+    }
+    const char* decl = getter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::g_Manager->executeContext(handle, &value);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+    return value;
+}
+
+// FAKE: always_inline; the game inlines every pointer getter into its lambda, where a plain
+// inline function stays a call.
+template <class G>
+template <class T>
+__attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    G* value = nullptr;
+    const char* decl = getter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::g_Manager->executeContext(handle, &value);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+    return *value;
+}
+
+// FAKE: the game reaches the new context's AngelScript context through three unchecked handle
+// table lookups, probably an accessor of the as/context unit that is not decompiled yet.
+inline asIScriptContext* ArgScriptContext(const as::ContextHandle& handle) {
+    as::HandlePtr* ptr = as::g_HandleTable[handle.m_Index].ptr;
+    ptr = as::g_HandleTable[ptr->m_HandleIndex].ptr;
+    ptr = as::g_HandleTable[ptr->m_HandleIndex].ptr;
+    return static_cast<as::Context*>(ptr)->m_ScriptContext;
+}
+
+// The setter's argument, by the value type.
+inline void SetArg(asIScriptContext* context, bool value) {
+    context->SetArgByte(0, value);
+}
+
+inline void SetArg(asIScriptContext* context, s32 value) {
+    context->SetArgDWord(0, value);
+}
+
+inline void SetArg(asIScriptContext* context, f32 value) {
+    context->SetArgFloat(0, value);
+}
+
+inline void SetArg(asIScriptContext* context, math::Vec3 value) {
+    context->SetArgObject(0, &value);
+}
+
+// Runs `setter` with `value` in a new context of `script` until the context ends (S is the
+// script's parameter type); nothing runs without a script.
+// FAKE: always_inline; the game inlines every setter into its lambda.
+template <class T, class S>
+__attribute__((always_inline)) inline void CallSetter(asIScriptFunction* setter, const as::ScriptHandle& script, const T& value) {
+    if (script.get() == nullptr) {
+        return;
+    }
+    const char* decl = setter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, setter, 0, 0x8000, 2);
+    SetArg(ArgScriptContext(handle), value);
+    as::g_Manager->executeContext(handle);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+}
+
+// A vector getter starts from the zero vector.
+template <>
+template <>
+math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    math::Vec3 value = math::Vec3Static::Zero();
+    if (script.get() == nullptr) {
+        return value;
+    }
+    const char* decl = getter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::g_Manager->executeContext(handle, &value);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+    return value;
+}
+
+// A script string getter's value as the C++ string the watch shows.
+template <>
+template <>
+std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    as::string value;
+    if (script.get() == nullptr) {
+        return std::string(value.c_str());
+    }
+    const char* decl = getter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::g_Manager->executeContext(handle, &value);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+    return std::string(value.c_str());
+}
+
+template <>
+template <>
+__attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    as::string* value = nullptr;
+    const char* decl = getter->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::g_Manager->executeContext(handle, &value);
+    for (;;) {
+        as::Context* context = handle.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+    return std::string(value->c_str());
+}
+
+
+// FAKE: always_inline, as for the pointer getters.
+template <class T, class G>
+__attribute__((always_inline)) inline T CallGetter(asIScriptFunction* getter, const as::ScriptHandle& script) {
+    return Getter<G>::template Call<T>(getter, script);
+}
+
+}  // namespace dbg
+
+namespace dbg {
+
+std::vector<GraphData*> g_Graphs;
 
 // The windows and buttons that EntryWindow and EntryButton add to the system root menu.
 static std::list<DebugWindow*> s_EntryWindows;
@@ -44,6 +222,31 @@ void _AddWatch(const as::string& path, const as::string& name, const std::functi
     AddEntry((path + name).c_str());
 }
 
+// The entry of a vector component; the release build drops it.
+static void AddComponentEntry(const std::string& path, const std::function<f32()>& getter) {}
+
+// A vector watch also adds an entry for each component, next to the vector's own entry.
+template <>
+inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name,
+                           const std::function<math::Vec3()>& getter, ui::ColorType displayColorType) {
+    AddEntry((path + name).c_str());
+    as::string dir = "";
+    size_t slash = name.find_last_of('/');
+    if (slash != as::string::npos) {
+        dir = name.substr(0, slash + 1);
+    }
+    AddComponentEntry(std::string((path + dir + "x").c_str()), [getter]() { return getter().get_x(); });
+    AddComponentEntry(std::string((path + dir + "y").c_str()), [getter]() { return getter().get_y(); });
+    AddComponentEntry(std::string((path + dir + "z").c_str()), [getter]() { return getter().get_z(); });
+}
+
+// FAKE: the colour is passed by reference: the game's labels, separators and breaks keep their
+// colour parameter live (the callers without one pass ColorType_num), which a by-value parameter
+// the release build drops would not.
+static void AddColorEntry(const char* path, const ui::ColorType& displayColorType) {
+    std::string entry(path);
+}
+
 // A usage entry also takes the format its value is shown with; the release build reads it and drops
 // it.
 static void AddUsageEntry(const char* path, const as::string& fmt) {
@@ -59,6 +262,294 @@ void _AddUsage(const as::string& path, const as::string& name, const as::string&
     } else {
         AddEntry((path + name).c_str());
     }
+}
+
+// A watch or usage entry of a value the script passes by reference.
+template <class T>
+inline void _AddWatch(const as::string& path, const as::string& name, T& value, ui::ColorType displayColorType) {
+    AddEntry((path + name).c_str());
+}
+
+// A string watch also reads the string.
+template <>
+inline void _AddWatch<as::string>(const as::string& path, const as::string& name, as::string& value,
+                                  ui::ColorType displayColorType) {
+    AddUsageEntry((path + name).c_str(), value);
+}
+
+template <>
+inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name, math::Vec3& value,
+                                  ui::ColorType displayColorType) {
+    AddEntry((path + name).c_str());
+    as::string dir = "";
+    size_t slash = name.find_last_of('/');
+    if (slash != as::string::npos) {
+        dir = name.substr(0, slash + 1);
+    }
+    AddComponentEntry(std::string((path + dir + "x").c_str()), [&value]() { return value.get_x(); });
+    AddComponentEntry(std::string((path + dir + "y").c_str()), [&value]() { return value.get_y(); });
+    AddComponentEntry(std::string((path + dir + "z").c_str()), [&value]() { return value.get_z(); });
+}
+
+void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt, s32& value, s32& max_value,
+               ui::ColorType displayColorType) {
+    if (fmt != "") {
+        AddUsageEntry((path + name).c_str(), fmt);
+    } else {
+        AddEntry((path + name).c_str());
+    }
+}
+
+inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, const std::function<s32()>& getter,
+                                 const std::function<void(const s32&)>& setter, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+DebugWindow::DebugWindow() : m_ParentDebugWindow(nullptr) {
+    m_WindowId = ScriptRootWindowID;
+    m_LastWindowId = 0;
+    m_RefCount = 1;
+    m_IsDeleted = false;
+}
+
+DebugWindow::DebugWindow(const as::string& windowName, u32 windowId)
+    : m_ParentDebugWindow(nullptr) {
+    m_WindowId = windowId;
+    m_WindowName = windowName;
+    m_PathName = windowName;
+    std::replace(m_PathName.begin(), m_PathName.end(), '/', '_');
+    m_LastWindowId = 0;
+    m_RefCount = 1;
+    m_IsDeleted = false;
+}
+
+DebugWindow* DebugWindow::Create() {
+    return new DebugWindow();
+}
+
+DebugWindow* DebugWindow::Create(const as::string& windowName) {
+    return new DebugWindow(windowName, InvalidWindowID);
+}
+
+void DebugWindow::AddRef() {
+    m_RefCount++;
+}
+
+as::string DebugWindow::GetWindowName() const {
+    return m_WindowName;
+}
+
+bool DebugWindow::IsScriptRoot() const {
+    return m_WindowId == ScriptRootWindowID;
+}
+
+// The path of the window's menu: the path names of its parents and its own, joined by '>'.
+as::string DebugWindow::GetFullPath() const {
+    if (m_WindowId == ScriptRootWindowID) {
+        return m_PathName;
+    }
+    return m_ParentDebugWindow->GetFullPath() + ">" + GetPathName();
+}
+
+as::string DebugWindow::GetButtonPath(const as::string& button_name) const {
+    return GetFullPath() + "/" + button_name;
+}
+
+// The next window ID of the script root, skipping the root's ID and the invalid one.
+u32 DebugWindow::GenerateWindowID() {
+    DebugWindow* root = GetScriptRoot();
+    u32 id = root->m_LastWindowId;
+    do {
+        id++;
+    } while (id == InvalidWindowID || id == ScriptRootWindowID);
+    root->m_LastWindowId = id;
+    return id;
+}
+
+void DebugWindow::DeleteWindow() {
+    AddEntry(GetFullPath().c_str());
+}
+
+bool DebugWindow::IsCreateWindow() {
+    AddEntry(GetFullPath().c_str());
+    return false;
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, s32& value,
+                                 ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddLabel(const as::string& button_name) {
+    AddLabel(button_name, ui::COLOR_TYPE_NUM);
+}
+
+void DebugWindow::AddLabel(const as::string& button_name, ui::ColorType displayColorType) {
+    AddColorEntry(GetButtonPath(button_name).c_str(), displayColorType);
+}
+
+void DebugWindow::AddSeparator(const as::string& path_name) {
+    AddSeparator(path_name, ui::COLOR_TYPE_NUM);
+}
+
+void DebugWindow::AddSeparator(const as::string& path_name, ui::ColorType displayColorType) {
+    AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
+}
+
+void DebugWindow::AddSeparatorLong(const as::string& path_name) {
+    AddSeparatorLong(path_name, ui::COLOR_TYPE_NUM);
+}
+
+void DebugWindow::AddSeparatorLong(const as::string& path_name, ui::ColorType displayColorType) {
+    AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
+}
+
+void DebugWindow::AddBr(const as::string& path_name) {
+    AddBr(path_name, ui::COLOR_TYPE_NUM);
+}
+
+void DebugWindow::AddBr(const as::string& path_name, ui::ColorType displayColorType) {
+    AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, bool& value, ui::ColorType displayColorType) {
+    _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, s32& value, ui::ColorType displayColorType) {
+    _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, f32& value, ui::ColorType displayColorType) {
+    _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType) {
+    _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
+}
+
+void DebugWindow::AddWatch(const as::string& button_name, as::string& value, ui::ColorType displayColorType) {
+    _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, s32& value, s32& max_value,
+                           ui::ColorType displayColorType) {
+    _AddUsage(GetButtonPath(""), button_name, "", value, max_value, displayColorType);
+}
+
+void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, s32& value, s32& max_value,
+                           ui::ColorType displayColorType) {
+    _AddUsage(GetButtonPath(""), button_name, fmt, value, max_value, displayColorType);
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, bool& value, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, s32& value, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, f32& value, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, s32& value, s32 min, s32 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, f32& value, f32 min, f32 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+void DebugWindow::AddEdit(const as::string& button_name, math::Vec3& value, math::Vec3 min, math::Vec3 max,
+                          ui::ColorType displayColorType) {
+    AddEntry(GetButtonPath(button_name).c_str());
+}
+
+// The radio buttons behind the script callback overloads.
+template <class G, class S>
+void DebugWindow::AddRadioButtonCore(const as::string& button_name, s32 index, asIScriptFunction* getter,
+                                     asIScriptFunction* setter, ui::ColorType displayColorType) {
+    CallbackIterator get = AddCallback(button_name, CALLBACK_RADIO_GET, getter, nullptr, displayColorType);
+    CallbackIterator set = AddCallback(button_name, CALLBACK_RADIO_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    AddRadioButton(
+        button_name, index, std::function<s32()>([get, script]() -> s32 { return CallGetter<s32, G>((*get)->m_Func, *script); }),
+        std::function<void(const s32&)>([set, script](auto value) { CallSetter<s32, S>((*set)->m_Func, *script, value); }),
+        displayColorType);
+    getter->Release();
+    setter->Release();
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetPtrS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetPtrS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetPtrS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetPtrS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
+}
+
+void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType) {
+    AddRadioButtonCore<s32*, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
 void DebugWindow::AddUsage(const as::string& button_name, const std::function<s32()>& getter,
@@ -103,7 +594,7 @@ void DebugWindow::AddEdit(const as::string& button_name, const std::function<f32
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
-void DebugWindow::AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
+inline void DebugWindow::AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                           const std::function<void(const math::Vec3&)>& setter, math::Vec3 min, math::Vec3 max,
                           ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
@@ -1634,6 +2125,163 @@ static bool IsReleaseRsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.rsRight;
 }
+
+namespace dbg {
+
+Graph* Graph::Create() {
+    Graph* graph = new Graph;
+    graph->m_Data = new GraphData;
+    graph->Initialize();
+    graph->m_RefCount = 0;
+    if (graph->m_Data != nullptr &&
+        std::find(g_Graphs.begin(), g_Graphs.end(), graph->m_Data) == g_Graphs.end()) {
+        g_Graphs.push_back(graph->m_Data);
+    }
+    graph->AddRef();
+    return graph;
+}
+
+void Graph::AddRef() {
+    asAtomicInc(m_RefCount);
+}
+
+void Graph::Release() {
+    if (asAtomicDec(m_RefCount) != 0) {
+        return;
+    }
+    if (m_Data != nullptr) {
+        std::vector<GraphData*>::iterator it = std::find(g_Graphs.begin(), g_Graphs.end(), m_Data);
+        if (it != g_Graphs.end()) {
+            g_Graphs.erase(it);
+        }
+    }
+    delete this;
+}
+
+void Graph::Initialize() {
+    DispOff();
+    ClearTitle();
+    SetTimeName("時間");
+    SetLevelName("度合");
+    SetGraphOutline(300.0f, 200.0f, 1200.0f, 640.0f);
+    SetTimeScaleMarks(1000.0f, 5, 0);
+    SetLevelScaleMarks(1.0f, 2, 1);
+    SetLineColor(nn::util::Color4f::ConstantRed);
+    SetTitleColor(nn::util::Color4f::ConstantWhite);
+    SetTimeColor(nn::util::Color4f::ConstantWhite);
+    SetLevelColor(nn::util::Color4f::ConstantWhite);
+    ClearAllPoint();
+    SetTimeLimit(0.0f, 3000.0f);
+    SetLevelLimit(0.0f, 3.0f);
+}
+
+void Graph::DispOn() {
+    m_Data->m_IsDisp = true;
+}
+
+void Graph::DispOff() {
+    m_Data->m_IsDisp = false;
+}
+
+bool Graph::IsDisp() {
+    return m_Data->m_IsDisp;
+}
+
+void Graph::ClearTitle() {
+    m_Data->m_Title = "";
+}
+
+void Graph::SetTitle(as::string title_name) {
+    m_Data->m_Title = title_name;
+}
+
+void Graph::ClearTimeName() {
+    SetTimeName("");
+}
+
+void Graph::SetTimeName(as::string time_name) {
+    m_Data->m_TimeName = time_name;
+}
+
+void Graph::ClearLevelName() {
+    SetLevelName("");
+}
+
+void Graph::SetLevelName(as::string level_name) {
+    m_Data->m_LevelName = level_name;
+}
+
+void Graph::SetGraphOutline(f32 x, f32 y, f32 width, f32 height) {
+    m_Data->m_Pos = math::Vec2(x, y);
+    m_Data->m_Size = math::Vec2(width, height);
+}
+
+void Graph::SetTimeScaleMarks(f32 time_tick, s32 time_tick_divide, s32 time_after_decimal_point) {
+    m_Data->m_TimeTick = time_tick;
+    m_Data->m_TimeTickDivide = time_tick_divide;
+    m_Data->m_TimeAfterDecimalPoint = time_after_decimal_point;
+}
+
+void Graph::SetLevelScaleMarks(f32 level_tick, s32 level_tick_divide, s32 level_after_decimal_point) {
+    m_Data->m_LevelTick = level_tick;
+    m_Data->m_LevelTickDivide = level_tick_divide;
+    m_Data->m_LevelAfterDecimalPoint = level_after_decimal_point;
+}
+
+// The colours are drawn opaque.
+void Graph::SetLineColor(nn::util::Color4f line_color) {
+    m_Data->m_LineColor = line_color;
+    m_Data->m_LineColor.v[3] = 1.0f;
+}
+
+void Graph::SetTitleColor(nn::util::Color4f line_color) {
+    m_Data->m_TitleColor = line_color;
+    m_Data->m_TitleColor.v[3] = 1.0f;
+}
+
+void Graph::SetTimeColor(nn::util::Color4f line_color) {
+    m_Data->m_TimeColor = line_color;
+    m_Data->m_TimeColor.v[3] = 1.0f;
+}
+
+void Graph::SetLevelColor(nn::util::Color4f line_color) {
+    m_Data->m_LevelColor = line_color;
+    m_Data->m_LevelColor.v[3] = 1.0f;
+}
+
+void Graph::ClearAllPoint() {
+    m_Data->m_Points.clear();
+}
+
+// Sets the level at `time`, or adds a point there, keeping the points sorted by time.
+void Graph::AddPoint(f32 time, f32 level) {
+    std::vector<std::pair<f32, f32> >& points = m_Data->m_Points;
+    std::vector<std::pair<f32, f32> >::iterator it = points.begin();
+    for (; it != points.end(); ++it) {
+        if (it->first > time) {
+            break;
+        }
+        if (it->first == time) {
+            if (it->second != level) {
+                it->second = level;
+            }
+            return;
+        }
+    }
+    points.insert(it, std::pair<f32, f32>(time, level));
+}
+
+void Graph::SetTimeLimit(f32 time_start, f32 time_end) {
+    m_Data->m_TimeStart = time_start;
+    m_Data->m_TimeEnd = time_end;
+}
+
+void Graph::SetLevelLimit(f32 level_start, f32 level_end) {
+    m_Data->m_LevelStart = level_start;
+    m_Data->m_LevelEnd = level_end;
+}
+
+}  // namespace dbg
 
 static void PressButtonA() {
     as::Context::current()->done();

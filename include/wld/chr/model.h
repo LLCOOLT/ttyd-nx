@@ -5,31 +5,40 @@
 // yet; Model is a minimal stand-in with the members the natives use, to move to
 // include/wld/base when that class is written.
 
+#include <functional>
 #include <vector>
 
 #include "gfx/handle.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/srt.h"
 #include "nn/util/util_Vector.h"
-#include "nn/g3d/g3d_ModelObj.h"
 #include "types.h"
 #include "util/handle.h"
 
 namespace wld {
 namespace base {
 
-// One of a model's g3d models (the elements of Model::m_Objs; the class is not mapped).
+// One of a model's render objects (the elements of Model::m_Objs; the class is not mapped).
 struct ModelUnit {
-    nn::g3d::ModelObj* g3d;
+    gfx::models::DefaultObj* obj;
 };
 
 // A model of the world (RTTI wld::base::Model: gfx::HandlePtr at 0, gfx::UpdateObj at 0x10 and
 // wld::base::Srt, a gfx::Srt, at 0x40).
-class Model {
+class Model : public gfx::HandlePtr {
 public:
-    // The g3d model shown now, or null.
-    nn::g3d::ModelObj* getCurrentG3d() const { return m_Objs.empty() ? nullptr : m_Objs[m_CurrentObj]->g3d; }
+    // The render object shown now, or null.
+    gfx::models::DefaultObj* getCurrentObj() const { return m_Objs.empty() ? nullptr : m_Objs[m_CurrentObj]->obj; }
 
-    u8 pad_0[0x40];
+    // Replaces the texture `base` of the render object shown now by `sub` (0x710026d6b8).
+    void replaceTexture(const char* base, const char* sub) { getObj()->replaceTexture(base, sub); }
+    // The render object shown now, without testing for none.
+    gfx::models::DefaultObj* getObj() const {
+        ModelUnit* const* objs = m_Objs.data();
+        return objs[m_CurrentObj]->obj;
+    }
+
+    u8 pad_10[0x40 - 0x10];
     // The transform (RTTI wld::base::Srt, a gfx::Srt).
     gfx::Srt m_Srt;  // 0x40
     u8 pad_c0[0xf8 - 0xc0];

@@ -1,0 +1,196 @@
+#pragma once
+
+// gfx::element: the draw elements that models collect each frame (ModelObj::collect) and that
+// the render objects pick and sort with std::function<bool(const gfx::element::Element*)>
+// filters (main's RTTI), and the lists the scenes pick them into. Only the parts the decompiled
+// code reads are mapped; the names are invented (NAME_PROVENANCE.md).
+
+#include <functional>
+#include <typeinfo>
+#include <vector>
+
+#include "types.h"
+
+namespace gfx {
+
+class CommandBuffer;
+enum ModelShaderType : s32;
+
+namespace element {
+
+// A pointer to the object that made an element, with the object's type.
+class Owner {
+public:
+    // The object, if it is a T.
+    template <class T>
+    T* get() const {
+        return m_Type == &typeid(T) ? static_cast<T*>(m_Object) : nullptr;
+    }
+
+    void* m_Object;                // 0x00
+    const std::type_info* m_Type;  // 0x08
+};
+
+class Element {
+public:
+    // Where the element goes in the scenes' draw order: 0 for the opaque ones, 1 and 2 for the
+    // blended ones by blend type, last (0xff) the elements with other render flags. Only inlined
+    // copies exist (ThinLTO imports it into the scenes' sort functions).
+    u32 getBlendRank() const;
+
+    // m_Flags: the element is drawn into gfx::post::Bloom's mask.
+    static const u8 FLAG_BLOOM_MASK = 1 << 5;
+    // m_FilterFlags: the element is drawn into gfx::GlowFilter's stencil mask.
+    static const u8 FILTER_FLAG_GLOW = 1 << 6;
+
+    u8 pad_00[0x08];
+    s32 m_CollectType;  // 0x08: what the element was collected for (1, 2, 0x100 are seen)
+    // How the element blends: 0 for an opaque element; the scenes' sorts put 1 before 2-4 and 6,
+    // 5 with the opaque ones.
+    s32 m_BlendType;    // 0x0c
+    u8 pad_10[0x44 - 0x10];
+    // The scenes read the word as render flags (only elements with none but 0x08, 0x40 and one of
+    // 0x20 or 0x80 are sorted by their blend type, the others after every such element);
+    // gfx::DepthShadowObj reads its low byte as a signed layer, negative for the elements it
+    // always skips.
+    union {
+        u32 m_RenderFlags;  // 0x44
+        s8 m_Layer;         // 0x44
+    };
+    u8 pad_48[0x4c - 0x48];
+    s32 m_ShaderType;   // 0x4c: the model shader the element draws with
+    // The scenes and gfx::ReflectionObj test bits of the word; gfx::GlowFilter reads its second
+    // byte.
+    union {
+        u32 m_Flags;  // 0x50
+        struct {
+            u8 pad_50;         // 0x50
+            u8 m_FilterFlags;  // 0x51
+        };
+    };
+    f32 m_Depth;        // 0x54: the sort key
+    u8 pad_58[0x5c - 0x58];
+    s32 m_SortOrder;    // 0x5c: the forward scenes draw the higher orders first
+    s32 m_Priority;     // 0x60: the default scene draws the lower priorities first
+    u8 pad_64[0x68 - 0x64];
+    Owner m_Owner;      // 0x68
+    u8 pad_78[0x80 - 0x78];
+};
+
+typedef std::function<bool(const Element*)> Filter;
+typedef std::function<bool(const Element*, const Element*)> Compare;
+// Draws an element's model.
+typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
+
+// What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
+// Element, where the offsets differ).
+struct ElementArg {
+    const char* m_Name = nullptr;      // 0x00: the model's render object name; Element 0x00
+    s32 m_CollectType = 0;             // 0x08: Element::m_CollectType
+    s32 m_SubType = 0;                 // 0x0c: Element 0x0c
+    s32 m_Pass = 0;                    // 0x10: Element 0x40
+    s32 m_Priority = 0;                // 0x14: Element 0x44
+    s32 m_Group = 0;                   // 0x18: Element 0x48
+    s32 m_ShaderType = 0;              // 0x1c: Element::m_ShaderType
+    s32 m_Flags = 0;                   // 0x20: Element::m_Flags
+    const void* m_Position = nullptr;  // 0x28: the point the depth is measured to, if any
+    f32 m_Depth = 0.0f;                // 0x30: the depth without a position
+    bool m_IsSorted = true;            // 0x34: Element 0x58
+    s32 m_SortIndex = -1;              // 0x38: Element 0x5c
+    s32 m_SortOffset = 0;              // 0x3c: Element 0x60
+    Owner m_Owner = {};                // 0x40: Element::m_Owner
+};
+
+// FAKE: a filter or compare lambda turned into its std::function by a function template with a
+// deduced return type, which clang instantiates (and mangles with the lambda's type) while the
+// caller is parsed. Main numbers such lambdas before the file's other lambdas, the order this
+// gives.
+template <class F>
+auto MakeFilter(F&& filter) {
+    return Filter(static_cast<F&&>(filter));
+}
+template <class F>
+auto MakeCompare(F&& compare) {
+    return Compare(static_cast<F&&>(compare));
+}
+
+class List;
+
+class Manager {
+public:
+    // Adds an element drawn by `draw` (0x71002439f8).
+    void add(DrawFunc&& draw, const ElementArg& arg);
+    // How a manager is built (passed to the constructor).
+    struct InitArg {
+        bool m_Flag;                // 0x00: kept at 0x8a0; its use is not traced
+        s32 m_FrontFace;            // 0x04: of the rasterizer states
+        bool m_DisablesDepthClip;   // 0x08
+        s32 m_Capacity;             // 0x0c: the number of elements
+        const char* m_Name;         // 0x10
+    };
+
+    explicit Manager(const InitArg& arg);  // 0x7100241624
+    ~Manager();                            // 0x7100241f84
+
+    // Gathers the elements `filter` accepts into the picked list and returns their number
+    // (0x7100242e98).
+    s32 pickup(const Filter& filter, s32 mode);
+    // The same, then sorts the picked list with `compare` (0x7100243054).
+    s32 pickup(const Filter& filter, const Compare& compare);
+    // Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns
+    // their number (0x71002433b4).
+    s32 pickup(List* list, const Filter& filter, const Compare& compare) const;
+    // The same, sorted farthest first. Only inlined copies exist.
+    inline s32 pickup(List* list, const Filter& filter) const;
+    // Draws the picked elements with model shader `shaderType`; returns how many were drawn
+    // (0x7100243498).
+    s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
+
+    u8 pad_0[0x20];
+    Element* m_Elements;  // 0x20: what the models collected
+    u8 pad_28[0x48 - 0x28];
+    s32 m_ElementCount;   // 0x48
+    u8 pad_4c[0x87c - 0x4c];
+    // How the elements are viewed: 0 with the camera's matrices, 1 from the camera's eye, 2 for an
+    // orthographic scene (set by the scenes' calc; provisional name).
+    s32 m_ViewMode;  // 0x87c
+    u8 pad_880[0x890 - 0x880];
+    // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
+    // into the lists picked from the manager (provisional name).
+    s32 m_DrawStep;  // 0x890
+    u8 pad_894[0xd20 - 0x894];
+};
+
+// The elements a scene picked from a manager, in draw order.
+class List {
+public:
+    // Appends `element` (0x7100240f74).
+    void add(const Element* element);
+
+    std::vector<const Element*> m_Elements;  // 0x00
+    const Manager* m_Manager;  // 0x18: the manager the elements were picked from
+    s32 m_DrawStep;            // 0x20: the manager's when they were picked
+    bool m_IsDrawn;            // 0x24: cleared by each pickup (provisional name)
+};
+
+// Sorts the elements of [first, last) farthest first (0x7100244040; libc++'s std::__sort
+// instantiated for the element unit's comparator, which takes no register).
+void SortByDepth(const Element** first, const Element** last);
+
+s32 Manager::pickup(List* list, const Filter& filter) const {
+    list->m_Manager = this;
+    list->m_Elements.clear();
+    list->m_DrawStep = m_DrawStep;
+    list->m_IsDrawn = false;
+    for (s32 i = 0; i < m_ElementCount; i++) {
+        const Element* element = &m_Elements[i];
+        if (filter(element)) {
+            list->add(element);
+        }
+    }
+    SortByDepth(list->m_Elements.data(), list->m_Elements.data() + list->m_Elements.size());
+    return list->m_Elements.size();
+}
+
+}  // namespace element
+}  // namespace gfx

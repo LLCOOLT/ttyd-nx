@@ -14,10 +14,20 @@ class HandlePtr : public util::HandlePtr {};
 template <class T>
 class Handle : public util::Handle<T> {
 public:
-    // The script's MessageHandle::opAssign (0x7100610fcc, member-wise).
-    // FAKE: only declared, with hidden visibility, until the msg natives' file defines it (the
-    // registration takes its address with adrp/add).
+    // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
+    // src/script/msg.cpp, which instantiates it).
+    // FAKE: hidden visibility, so that the registration takes its address with adrp/add.
     __attribute__((visibility("hidden"))) Handle& operator=(const Handle& other);
+
+    // The message, or null when it is gone.
+    T* get() const { return static_cast<T*>(static_cast<msg::HandlePtr*>(util::HandleBase::get())); }
+
+    // The same without the tests of an empty handle, for a handle known to be set.
+    T* operator->() const {
+        util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][this->m_Index];
+        T* object = static_cast<T*>(static_cast<msg::HandlePtr*>(slot.object));
+        return slot.serial == this->m_Serial ? object : nullptr;
+    }
 };
 
 class Message;

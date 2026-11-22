@@ -3,33 +3,70 @@
 // gfx::ParamArchive: what a render object's exchangeParams (RenderObj slot 14) reads its
 // parameters from or writes them to: a property set of an archive (fs::ArchiveProperties, keys
 // below a directory prefix) or a table of values by hashed name. No RTTI names either class;
-// the names are invented (NAME_PROVENANCE.md). The exchange functions (0x710032e96c-0x710032f05c)
-// are not decompiled yet.
+// the names are invented (NAME_PROVENANCE.md).
 
 #include <string>
 
 #include "fs/archive_property_file.h"
 #include "gfx/render_obj.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
 namespace gfx {
 
-// Up to 320 values by the hash of their name, and the directory prefix of the names.
+// Values by the hash of their name: up to 320 floats (bools and ints are stored as floats), 32
+// 3-vectors and 8 4-vectors, and the directory prefix of the names.
 class ParamTable {
 public:
     struct Entry {
         u32 m_Hash;
         f32 m_Value;
     };
+    struct Vector3Entry {
+        u32 m_Hash;
+        nn::util::Float3 m_Value;
+    };
+    struct Vector4Entry {
+        u32 m_Hash;
+        nn::util::Float4 m_Value;
+    };
 
     static const s32 ENTRY_COUNT = 320;
+    static const s32 VECTOR3_ENTRY_COUNT = 32;
+    static const s32 VECTOR4_ENTRY_COUNT = 8;
 
-    Entry m_Entries[ENTRY_COUNT];  // 0x000
-    u8 pad_a00[0xdc0 - 0xa00];
-    size_t m_Count;                // 0xdc0
-    u8 pad_dc8[0xe00 - 0xdc8];
-    std::string m_Prefix;          // 0xe00
+    // The CRC-32 of the prefix followed by `name` (0x7100967788).
+    u32 getHash(const char* name) const;
+    // The 3-vector entry of `hash`, or null (0x7100967508).
+    Vector3Entry* findVector3(u32 hash);
+
+    Entry* find(u32 hash) {
+        for (s32 i = 0; i < ENTRY_COUNT; i++) {
+            if (m_Entries[i].m_Hash == hash) {
+                return &m_Entries[i];
+            }
+        }
+        return nullptr;
+    }
+    Vector4Entry* findVector4(u32 hash) {
+        for (s32 i = 0; i < VECTOR4_ENTRY_COUNT; i++) {
+            if (m_Vector4Entries[i].m_Hash == hash) {
+                return &m_Vector4Entries[i];
+            }
+        }
+        return nullptr;
+    }
+
+    Entry m_Entries[ENTRY_COUNT];                       // 0x000
+    Vector3Entry m_Vector3Entries[VECTOR3_ENTRY_COUNT];  // 0xa00
+    Vector4Entry m_Vector4Entries[VECTOR4_ENTRY_COUNT];  // 0xc00
+    u8 pad_ca0[0xdc0 - 0xca0];
+    size_t m_Count;                                     // 0xdc0
+    size_t m_Vector3Count;                              // 0xdc8
+    size_t m_Vector4Count;                              // 0xdd0
+    u8 pad_dd8[0xe00 - 0xdd8];
+    std::string m_Prefix;                               // 0xe00
 };
 
 class ParamArchive {
@@ -77,6 +114,16 @@ public:
     void exchange(const char* name, bool* value, bool defaultValue);                // 0x710032ecec
     void exchange(const char* name, s32* value, s32 defaultValue);                  // 0x710032eeb8
     void exchange(const char* name, nn::util::Vector4fType* value, nn::util::Vector4fType defaultValue);  // 0x710032f05c
+
+    // Reads `*value` from the text of `entry` (keeping `defaultValue` without one) or writes it
+    // there. Only inlined copies exist.
+    void exchangeText(fs::ArchiveProperties::Value* entry, f32* value, f32 defaultValue);
+    void exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector3fType* value,
+                      nn::util::Vector3fType defaultValue);
+    void exchangeText(fs::ArchiveProperties::Value* entry, bool* value, bool defaultValue);
+    void exchangeText(fs::ArchiveProperties::Value* entry, s32* value, s32 defaultValue);
+    void exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector4fType* value,
+                      nn::util::Vector4fType defaultValue);
 
     fs::ArchiveProperties::Property* m_Property;  // 0x00
     ParamTable* m_Table;                          // 0x08

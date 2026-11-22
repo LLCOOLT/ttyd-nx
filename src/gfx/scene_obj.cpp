@@ -1,0 +1,1008 @@
+// gfx::ParamArchive's exchange functions, gfx::SceneObj and the scenes derived from it.
+
+#include "gfx/scene_obj.h"
+
+#include <stdio.h>
+
+#include <algorithm>
+
+#include "gfx/element.h"
+#include "gfx/manager.h"
+#include "gfx/model_obj.h"
+#include "gfx/param_archive.h"
+#include "gfx/scene_obj_offscreen.h"
+#include "gfx/script_targets.h"
+#include "gfx/shape.h"
+#include "gfx/task.h"
+#include "gfx/update_obj.h"
+#include "gfx/util/state.h"
+
+namespace gfx {
+
+// Reads `*value` from the text of `entry`, or writes it there.
+void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, f32* value, f32 defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else if (text[0] == '0' && text[1] == 'x') {
+            sscanf(text, "%x", value);
+        } else {
+            sscanf(text, "%f", value);
+        }
+    } else {
+        entry->set("0x%x (%f)", *reinterpret_cast<u32*>(value), *value);
+    }
+}
+
+void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector3fType* value,
+                                nn::util::Vector3fType defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else {
+            f32 x, y, z;
+            sscanf(text, "%f,%f,%f", &x, &y, &z);
+            float32x4_t read = vdupq_n_f32(0.0f);
+            read = vsetq_lane_f32(x, read, 0);
+            read = vsetq_lane_f32(y, read, 1);
+            read = vsetq_lane_f32(z, read, 2);
+            value->_v = read;
+        }
+    } else {
+        entry->set("%f,%f,%f", vgetq_lane_f32(value->_v, 0), vgetq_lane_f32(value->_v, 1),
+                   vgetq_lane_f32(value->_v, 2));
+    }
+}
+
+void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, bool* value, bool defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else {
+            s32 read;
+            sscanf(text, "%d", &read);
+            *value = read != 0;
+        }
+    } else {
+        entry->set("%d", *value);
+    }
+}
+
+void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, s32* value, s32 defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else {
+            sscanf(text, "%d", value);
+        }
+    } else {
+        entry->set("%d", *value);
+    }
+}
+
+void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector4fType* value,
+                                nn::util::Vector4fType defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else {
+            f32 x, y, z, w;
+            sscanf(text, "%f,%f,%f,%f", &x, &y, &z, &w);
+            float32x4_t read = vdupq_n_f32(0.0f);
+            read = vsetq_lane_f32(x, read, 0);
+            read = vsetq_lane_f32(y, read, 1);
+            read = vsetq_lane_f32(z, read, 2);
+            read = vsetq_lane_f32(w, read, 3);
+            value->_v = read;
+        }
+    } else {
+        entry->set("%f,%f,%f,%f", vgetq_lane_f32(value->_v, 0), vgetq_lane_f32(value->_v, 1),
+                   vgetq_lane_f32(value->_v, 2), vgetq_lane_f32(value->_v, 3));
+    }
+}
+
+void ParamArchive::exchange(const char* name, f32* value, f32 defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Entry* tableEntry = table->find(table->getHash(name));
+        *value = tableEntry != nullptr ? tableEntry->m_Value : defaultValue;
+    } else {
+        f32 written = *value;
+        u32 hash = table->getHash(name);
+        ParamTable::Entry* tableEntry = table->find(hash);
+        if (tableEntry != nullptr) {
+            tableEntry->m_Value = written;
+        } else if (table->m_Count < ParamTable::ENTRY_COUNT) {
+            table->m_Entries[table->m_Count].m_Hash = hash;
+            table->m_Entries[table->m_Count].m_Value = written;
+            table->m_Count++;
+        }
+    }
+}
+
+void ParamArchive::exchange(const char* name, nn::util::Vector3fType* value, nn::util::Vector3fType defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Vector3Entry* tableEntry = table->findVector3(table->getHash(name));
+        if (tableEntry != nullptr) {
+            nn::util::VectorLoad(value, tableEntry->m_Value);
+        } else {
+            *value = defaultValue;
+        }
+    } else {
+        nn::util::Float3 written;
+        nn::util::VectorStore(&written, *value);
+        u32 hash = table->getHash(name);
+        ParamTable::Vector3Entry* tableEntry = table->findVector3(hash);
+        if (tableEntry != nullptr) {
+            tableEntry->m_Value = written;
+        } else if (table->m_Vector3Count < ParamTable::VECTOR3_ENTRY_COUNT) {
+            table->m_Vector3Entries[table->m_Vector3Count].m_Hash = hash;
+            table->m_Vector3Entries[table->m_Vector3Count].m_Value = written;
+            table->m_Vector3Count++;
+        }
+    }
+}
+
+void ParamArchive::exchange(const char* name, bool* value, bool defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Entry* tableEntry = table->find(table->getHash(name));
+        *value = tableEntry != nullptr ? tableEntry->m_Value != 0.0f : defaultValue;
+    } else {
+        f32 written = *value;
+        u32 hash = table->getHash(name);
+        ParamTable::Entry* tableEntry = table->find(hash);
+        if (tableEntry != nullptr) {
+            tableEntry->m_Value = written;
+        } else if (table->m_Count < ParamTable::ENTRY_COUNT) {
+            table->m_Entries[table->m_Count].m_Hash = hash;
+            table->m_Entries[table->m_Count].m_Value = written;
+            table->m_Count++;
+        }
+    }
+}
+
+void ParamArchive::exchange(const char* name, s32* value, s32 defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Entry* tableEntry = table->find(table->getHash(name));
+        *value = tableEntry != nullptr ? static_cast<s32>(tableEntry->m_Value) : defaultValue;
+    } else {
+        f32 written = static_cast<f32>(*value);
+        u32 hash = table->getHash(name);
+        ParamTable::Entry* tableEntry = table->find(hash);
+        if (tableEntry != nullptr) {
+            tableEntry->m_Value = written;
+        } else if (table->m_Count < ParamTable::ENTRY_COUNT) {
+            table->m_Entries[table->m_Count].m_Hash = hash;
+            table->m_Entries[table->m_Count].m_Value = written;
+            table->m_Count++;
+        }
+    }
+}
+
+void ParamArchive::exchange(const char* name, nn::util::Vector4fType* value, nn::util::Vector4fType defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Vector4Entry* tableEntry = table->findVector4(table->getHash(name));
+        if (tableEntry != nullptr) {
+            nn::util::VectorLoad(value, tableEntry->m_Value);
+        } else {
+            *value = defaultValue;
+        }
+    } else {
+        nn::util::Vector4fType written = *value;
+        u32 hash = table->getHash(name);
+        ParamTable::Vector4Entry* tableEntry = table->findVector4(hash);
+        if (tableEntry != nullptr) {
+            nn::util::VectorStore(&tableEntry->m_Value, written);
+        } else if (table->m_Vector4Count < ParamTable::VECTOR4_ENTRY_COUNT) {
+            table->m_Vector4Entries[table->m_Vector4Count].m_Hash = hash;
+            nn::util::VectorStore(&table->m_Vector4Entries[table->m_Vector4Count].m_Value, written);
+            table->m_Vector4Count++;
+        }
+    }
+}
+
+namespace {
+
+// The model shaders the opaque passes draw (a bit test in main; the same set as ReflectionObj's
+// reflected shaders).
+bool IsOpaqueShader(s32 type) {
+    switch (type) {
+    case 0:
+    case 2:
+    case 4:
+    case 15:
+    case 17:
+    case 18:
+    case 19:
+    case 20:
+    case 21:
+    case 27:
+    case 32:
+    case 36:
+    case 37:
+    case 41:
+    case 42:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// By blend rank, then the opaque elements nearest first and the others farthest first.
+bool CompareByRank(const element::Element* a, const element::Element* b) {
+    u32 rankA = a->getBlendRank();
+    u32 rankB = b->getBlendRank();
+    if (rankA < rankB) {
+        return true;
+    }
+    if (rankA > rankB) {
+        return false;
+    }
+    if (rankA == 0) {
+        return a->m_Depth < b->m_Depth;
+    }
+    return a->m_Depth > b->m_Depth;
+}
+
+// A model's calcWorld is skipped while it is hidden when the manager's flag 11 is set.
+bool IsWorldCalculated(const ModelObj* model, bool skipsHidden) {
+    return !skipsHidden || (model->m_HideFlags & 7) == 0;
+}
+
+}  // namespace
+
+bool SceneObj::destroy() {
+    while (!m_UpdateObjs.empty()) {
+        UpdateObj* obj = m_UpdateObjs.back();
+        m_UpdateObjs.erase(std::remove(m_UpdateObjs.begin(), m_UpdateObjs.end(), obj), m_UpdateObjs.end());
+        delete obj;
+    }
+    while (!m_Models.empty()) {
+        removeModel(m_Models.back());
+    }
+    m_Manager->delayDelete(this);
+    return false;
+}
+
+void SceneObj::removeModel(ModelObj* model) {
+    m_Models.erase(std::remove(m_Models.begin(), m_Models.end(), model), m_Models.end());
+    m_Manager->delayDelete(model);
+}
+
+// Incomplete: only the updates are written; the element managers' view set-up after them is not
+// decompiled yet (the function stays U).
+void SceneObj::_update(bool serial) {
+    u64 flags = m_Manager->m_UpdateFlags;
+    bool parallel = !serial && (flags & 4) != 0;
+    bool parallelWorld = !serial && (flags & 8) != 0;
+    if ((flags & 1) != 0) {
+        parallel = false;
+        parallelWorld = false;
+    }
+    auto update = [](auto& objs, bool inParallel) {
+        if (objs.empty()) {
+            return;
+        }
+        if (!inParallel) {
+            for (auto* obj : objs) {
+                obj->calc();
+            }
+            return;
+        }
+        g_WorkerPool->run([&objs](std::atomic<int>* counter) {
+            s32 next = (*counter)++;
+            s32 index = 0;
+            for (auto* obj : objs) {
+                if (index == next) {
+                    obj->calc();
+                    next = (*counter)++;
+                }
+                index++;
+            }
+        });
+    };
+    update(m_UpdateObjs, parallel);
+    update(m_Models, parallel);
+    if (parallelWorld) {
+        if (!m_Models.empty()) {
+            g_WorkerPool->run([this](std::atomic<int>* counter) {
+                s32 next = (*counter)++;
+                s32 index = 0;
+                for (ModelObj* model : m_Models) {
+                    if (index == next) {
+                        if (IsWorldCalculated(model, (m_Manager->m_UpdateFlags & 0x800) != 0)) {
+                            model->calcWorld();
+                        }
+                        next = (*counter)++;
+                    }
+                    index++;
+                }
+            });
+        }
+    } else {
+        for (ModelObj* model : m_Models) {
+            if (IsWorldCalculated(model, (m_Manager->m_UpdateFlags & 0x800) != 0)) {
+                model->calcWorld();
+            }
+        }
+    }
+}
+
+// Incomplete: the queueing of the tasks is written as RenderObj::startTasks, whose test of the two
+// functions does not give main's instructions; the function stays U.
+void SceneObj::makeUpdateTask() {
+    m_UsesUpdateTasks = false;
+    m_TaskCount = 0;
+    if (m_UpdateMode == UPDATE_MODE_NONE) {
+        return;
+    }
+    if (!m_UpdateObjs.empty()) {
+        m_TaskCount = 1;
+        m_Tasks[0].setParallel([this](std::atomic<int>& counter) {
+            for (s32 i = counter++; static_cast<size_t>(i) < m_UpdateObjs.size(); i = counter++) {
+                m_UpdateObjs[i]->calc();
+            }
+        });
+    }
+    if (!m_Models.empty()) {
+        m_Tasks[m_TaskCount++].setParallel([this](std::atomic<int>& counter) {
+            for (s32 i = counter++; static_cast<size_t>(i) < m_Models.size(); i = counter++) {
+                m_Models[i]->calc();
+            }
+        });
+        bool skipsHidden = (m_Manager->m_UpdateFlags & 0x800) != 0;
+        m_Tasks[m_TaskCount++].setParallel([this, skipsHidden](std::atomic<int>& counter) {
+            for (s32 i = counter++; static_cast<size_t>(i) < m_Models.size(); i = counter++) {
+                ModelObj* model = m_Models[i];
+                if (IsWorldCalculated(model, skipsHidden)) {
+                    model->calcWorld();
+                }
+            }
+        });
+    }
+    m_UsesUpdateTasks = true;
+    startTasks();
+}
+
+void SceneObj::waitUpdateTask() {
+    if (!m_UsesUpdateTasks) {
+        return;
+    }
+    for (s32 i = 0; i < m_TaskCount; i++) {
+        if (!m_Tasks[i].tryWait()) {
+            for (s32 j = 0; j < m_TaskCount; j++) {
+                m_Tasks[j].wait();
+            }
+            return;
+        }
+    }
+}
+
+void SceneObj::draw(CommandBuffer& buffer) {
+    drawMain(buffer, -1);
+    drawPost(buffer);
+}
+
+void SceneObj::prepareDraw() {
+    if (m_ModelScene == nullptr) {
+        setRendererView();
+        CollectModels(m_Models, m_ElementManager, m_Pass, true);
+    } else if (m_CollectsModelScene) {
+        setRendererView();
+        SceneObj* scene = m_ModelScene;
+        scene->waitUpdateTask();
+        CollectModels(scene->m_Models, m_ElementManager, m_Pass, true);
+    }
+}
+
+void SceneObj::drawPost(CommandBuffer& buffer) {}
+
+s32 SceneObj::_pickupCore(const element::Manager* manager) {
+    element::List* list = m_Elements;
+    if (m_Pass == 10) {
+        return manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
+                                   return (m_CollectMask & e->m_CollectType) != 0;
+                               }));
+    }
+    return manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType);
+                           }),
+                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                               u32 rankA = a->getBlendRank();
+                               u32 rankB = b->getBlendRank();
+                               if (rankA < rankB) {
+                                   return true;
+                               }
+                               if (rankA > rankB) {
+                                   return false;
+                               }
+                               if (a->m_Priority < b->m_Priority) {
+                                   return true;
+                               }
+                               if (a->m_Priority > b->m_Priority) {
+                                   return false;
+                               }
+                               if (rankA == 0) {
+                                   return a->m_Depth < b->m_Depth;
+                               }
+                               return a->m_Depth > b->m_Depth;
+                           }));
+}
+
+void SceneObj::addModel(ModelObj* model) {
+    m_Models.push_back(model);
+}
+
+void SceneObj::addUpdateObj(UpdateObj* obj) {
+    m_UpdateObjs.push_back(obj);
+}
+
+f32 SceneObj::getWidth() const {
+    if (m_HasCustomSize) {
+        return m_CustomWidth;
+    }
+    return m_Manager->getScreenWidth();
+}
+
+f32 SceneObj::getHeight() const {
+    if (m_HasCustomSize) {
+        return m_CustomHeight;
+    }
+    return m_Manager->getScreenHeight();
+}
+
+// Incomplete: only the level-of-detail parameters are written; the anisotropic filtering levels
+// that follow (three per texture kind, from a table of names) are not decompiled yet (the function
+// stays U).
+void SceneObj::exchangeParams(ParamArchive& archive) {
+    if ((m_UsesSharedTarget || m_ModelScene != nullptr) && !m_HasOwnParams) {
+        return;
+    }
+    // FAKE: main has two lambdas without a std::function of their own between makeUpdateTask's
+    // and the ForwardDefault constructor's ($_28, $_29); these local ones keep the numbers of
+    // the later lambdas (FAKES.md).
+    auto resetLods = [this]() {
+        m_LodStarts[0] = 100.0f;
+        m_LodStarts[1] = 160.0f;
+        m_LodStarts[2] = 200.0f;
+    };
+    auto exchangeLods = [this, &archive]() {
+        archive.exchange("start_lod1", &m_LodStarts[0], m_LodStarts[0]);
+        archive.exchange("start_lod2", &m_LodStarts[1], m_LodStarts[1]);
+        archive.exchange("start_lod3", &m_LodStarts[2], m_LodStarts[2]);
+    };
+    if (archive.m_IsReading) {
+        resetLods();
+    }
+    archive.pushPrefix(m_Name);
+    exchangeLods();
+    archive.exchange("useAnisoSetting", &m_UsesAnisoSetting, m_UsesAnisoSetting);
+    archive.popPrefix();
+}
+
+s32 SceneObjForwardOpaque::_pickupCore(const element::Manager* manager) {
+    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
+                                      e->m_BlendType == 0;
+                           }),
+                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                               return a->m_Depth < b->m_Depth;
+                           }));
+}
+
+// Incomplete: only the depth state is written; the rest of the constructor (SceneObj's inlined
+// constructor and the set-up at 0x710032f32c) is not decompiled yet (the function stays U).
+SceneObjForwardDefault::SceneObjForwardDefault(Manager& manager) : SceneObj(manager) {
+    util::InitializeDepthStencilState(&m_DepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(true);
+        info.SetStencilTestEnabled(false);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        front.SetStencilRef(0);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        back.SetStencilRef(0);
+    });
+}
+
+SceneObjForwardDefault::~SceneObjForwardDefault() {
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    m_DepthStencil.Finalize(device);
+}
+
+s32 SceneObjForwardDefault::_pickupCore(const element::Manager* manager) {
+    u32 lateFlag = m_PicksLateElements ? 0x10000 : 0;
+    return manager->pickup(m_Elements, element::MakeFilter([this, lateFlag](const element::Element* e) {
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
+                                      e->m_BlendType != 0 && (e->m_Flags & 0x10000) == lateFlag;
+                           }),
+                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                               u32 rankA = a->getBlendRank();
+                               u32 rankB = b->getBlendRank();
+                               if (rankA < rankB) {
+                                   return true;
+                               }
+                               if (rankA > rankB) {
+                                   return false;
+                               }
+                               if (a->m_SortOrder > b->m_SortOrder) {
+                                   return true;
+                               }
+                               if (a->m_SortOrder < b->m_SortOrder) {
+                                   return false;
+                               }
+                               if ((a->m_Flags & 0x600) != 0 || (b->m_Flags & 0x600) != 0) {
+                                   Shape* shapeA = a->m_Owner.get<Shape>();
+                                   Shape* shapeB = b->m_Owner.get<Shape>();
+                                   if (shapeA != nullptr && shapeB != nullptr && shapeA->m_Model == shapeB->m_Model) {
+                                       u32 orderA = ((a->m_Flags & 0x400) ? 100 : 0) | ((a->m_Flags & 0x200) ? 10 : 0);
+                                       u32 orderB = ((b->m_Flags & 0x400) ? 100 : 0) | ((b->m_Flags & 0x200) ? 10 : 0);
+                                       if (orderA > orderB) {
+                                           return true;
+                                       }
+                                       if (orderA < orderB) {
+                                           return false;
+                                       }
+                                   }
+                               }
+                               return a->m_Depth > b->m_Depth;
+                           }));
+}
+
+// Incomplete: the drawing of the depth copy before the scene is not decompiled yet (the function
+// stays U).
+void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
+    drawMain(buffer, -1);
+    drawPost(buffer);
+    if (m_EnablesPostDraw) {
+        _postDraw(buffer, -1);
+    }
+}
+
+// Incomplete: only the pickup is written; the drawing of the picked elements is not decompiled yet.
+void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
+    element::List list;
+    getElementScene()->m_ElementManager->pickup(
+        &list, element::MakeFilter([this](const element::Element* e) {
+            return (e->m_CollectType & m_CollectMask) != 0 && e->m_BlendType == 2 && e->m_ShaderType == 13;
+        }),
+        element::MakeCompare([](const element::Element* a, const element::Element* b) {
+            u32 rankA = a->getBlendRank();
+            u32 rankB = b->getBlendRank();
+            if (rankA < rankB) {
+                return true;
+            }
+            if (rankA > rankB) {
+                return false;
+            }
+            if (a->m_SortOrder > b->m_SortOrder) {
+                return true;
+            }
+            if (a->m_SortOrder < b->m_SortOrder) {
+                return false;
+            }
+            if ((a->m_Flags & 0x600) != 0 || (b->m_Flags & 0x600) != 0) {
+                Shape* shapeA = a->m_Owner.get<Shape>();
+                Shape* shapeB = b->m_Owner.get<Shape>();
+                if (shapeA != nullptr && shapeB != nullptr && shapeA->m_Model == shapeB->m_Model) {
+                    u32 orderA = ((a->m_Flags & 0x400) ? 100 : 0) | ((a->m_Flags & 0x200) ? 10 : 0);
+                    u32 orderB = ((b->m_Flags & 0x400) ? 100 : 0) | ((b->m_Flags & 0x200) ? 10 : 0);
+                    if (orderA > orderB) {
+                        return true;
+                    }
+                    if (orderA < orderB) {
+                        return false;
+                    }
+                }
+            }
+            return a->m_Depth > b->m_Depth;
+        }));
+    // FAKE: main has a lambda without a std::function of its own between the ForwardDefault
+    // constructor's and SceneObjAfterPP2D::_setup's ($_31); this local one keeps the numbers of
+    // the later lambdas (FAKES.md).
+    auto setDepthStencil = [this, &buffer]() { buffer.current().SetDepthStencilState(&m_DepthStencil); };
+    setDepthStencil();
+}
+
+SceneObjAfterPP::~SceneObjAfterPP() {
+    m_Uniform.finalize();
+}
+
+void SceneObjAfterPP::draw(CommandBuffer& buffer) {
+    drawMain(buffer, -1);
+    drawPost(buffer);
+}
+
+void SceneObjAfterPP::prepareDraw() {
+    SceneObj::prepareDraw();
+}
+
+void SceneObjAfterPP::drawPost(CommandBuffer& buffer) {}
+
+void SceneObjAfterPP2D::_setup() {
+    util::InitializeDepthStencilState(
+        &m_MaskWrite,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(2);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(true);
+            info.SetStencilReadMask(2);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(2);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            back.SetStencilRef(2);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_MaskClear,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(2);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthTestEnabled(false);
+            info.SetStencilReadMask(2);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            front.SetStencilRef(2);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            back.SetStencilRef(2);
+        },
+        &m_Finalizer);
+    m_DrawHook = [this](CommandBuffer& buffer) { buffer.current().SetDepthStencilState(&m_MaskClear); };
+}
+
+s32 SceneObjAfterPP2D::_pickupCore(const element::Manager* manager) {
+    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+                               return (e->m_ShaderType != 0x25) & ((m_CollectMask & e->m_CollectType) != 0);
+                           }));
+}
+
+void SceneObjAfterPP2D::calc() {
+    SceneObjAfterPP::calc();
+}
+
+void SceneObjAfterPP2D::draw(CommandBuffer& buffer) {
+    drawMain(buffer, -1);
+    drawPost(buffer);
+}
+
+void SceneObjAfterPP2D::prepareDraw() {
+    SceneObj::prepareDraw();
+}
+
+// Incomplete: only the pickup of the masked elements is written; their drawing and the scene's are
+// not decompiled yet (the function stays U).
+bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
+    getElementScene()->m_ElementManager->pickup(
+        m_Elements, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
+        element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
+    return SceneObjAfterPP::drawMain(buffer, taskIndex);
+}
+
+void SceneObjAfterPP2D::drawPost(CommandBuffer& buffer) {}
+
+SceneObjOrthoClipZ::~SceneObjOrthoClipZ() {}
+
+void SceneObjOrthoClipZ::calc() {
+    SceneObj::calc();
+    m_ElementManager->m_ViewMode = 2;
+}
+
+void SceneObjOrthoClipZ::prepareDraw() {
+    SceneObj* scene = m_ModelScene;
+    if (scene == nullptr) {
+        CollectModels(m_Models, m_ElementManager, m_Pass, true);
+    } else if (m_CollectsModelScene) {
+        scene->waitUpdateTask();
+        CollectModels(scene->m_Models, m_ElementManager, m_Pass, true);
+    }
+}
+
+s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
+    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+                               if (e->m_Depth >= m_ClipDepthMax || e->m_Depth < m_ClipDepthMin) {
+                                   return false;
+                               }
+                               return (e->m_CollectType & m_CollectMask) != 0;
+                           }),
+                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                               return a->m_Depth < b->m_Depth;
+                           }));
+}
+
+// Incomplete: only the pickups of the clipped elements are written; the drawing around them (the
+// same steps as SceneObj::drawMain) is not decompiled yet (the function stays U).
+bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
+    element::Manager* manager = getElementScene()->m_ElementManager;
+    _pickupCore(manager);
+    if (m_ClipsDepth) {
+        element::List* list = m_ClipElements.get();
+        if (m_ModelScene == nullptr) {
+            manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
+                                return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
+                            }),
+                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                return a->m_Depth > b->m_Depth;
+                            }));
+        } else {
+            manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
+                                return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
+                            }),
+                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                return a->m_Depth > b->m_Depth;
+                            }));
+        }
+    }
+    // FAKE: main has a lambda without a std::function of its own between
+    // SceneObjAfterPP2D::_setup's and SceneObjOffscreen::_setup's ($_35); this local one keeps the
+    // numbers of the later lambdas (FAKES.md).
+    auto drawClipped = [this, &buffer, taskIndex]() { return SceneObj::drawMain(buffer, taskIndex); };
+    return drawClipped();
+}
+
+// Incomplete: the members' initial values are not written; only the call of _setup is (the
+// function stays U).
+SceneObjOffscreen::SceneObjOffscreen(Manager& manager) : SceneObj(manager) {
+    _setup();
+}
+
+void SceneObjOffscreen::_setup() {
+    util::InitializeDepthStencilState(
+        &m_MaskWrite,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(2);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(true);
+            info.SetStencilReadMask(2);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(2);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            back.SetStencilRef(2);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_MaskClear,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(1);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(false);
+            info.SetStencilReadMask(1);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            front.SetStencilRef(3);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            back.SetStencilRef(3);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_MaskMark,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(1);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(true);
+            info.SetStencilReadMask(2);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            front.SetStencilRef(3);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            back.SetStencilRef(3);
+        },
+        &m_Finalizer);
+}
+
+// Incomplete: only the pickup is written; the drawing of the picked elements is not decompiled yet
+// (the function stays U).
+void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
+    m_ElementManager->pickup(element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 13; }), 0);
+}
+
+// Incomplete: only the pickup is written; the drawing of the mask is not decompiled yet (the
+// function stays U).
+void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool second) {
+    getElementScene()->m_ElementManager->pickup(
+        m_Elements, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
+        element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
+}
+
+s32 SceneObjOffscreen::_pickupCore(const element::Manager* manager) {
+    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType);
+                           }),
+                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                               u32 rankA = a->getBlendRank();
+                               u32 rankB = b->getBlendRank();
+                               if (rankA < rankB) {
+                                   return true;
+                               }
+                               if (rankA > rankB) {
+                                   return false;
+                               }
+                               if (a->m_SortOrder > b->m_SortOrder) {
+                                   return true;
+                               }
+                               if (a->m_SortOrder < b->m_SortOrder) {
+                                   return false;
+                               }
+                               if (a->m_BlendType == 0) {
+                                   return a->m_Depth < b->m_Depth;
+                               }
+                               return a->m_Depth > b->m_Depth;
+                           }));
+}
+
+void SceneObjOffscreen::exchangeParams(ParamArchive& archive) {
+    archive.pushPrefix("offscreen_scene");
+    Params& params = m_Params;
+    archive.exchange("edgeColor", &params.m_EdgeColor, params.m_EdgeColor);
+    archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
+    archive.exchange("useDetailParam", &params.m_UsesDetailParam, params.m_UsesDetailParam);
+    archive.exchange("reflectance", &params.m_Reflectance, params.m_Reflectance);
+    archive.exchange("glosiness", &params.m_Glossiness, params.m_Glossiness);
+    archive.exchange("enableCustomParam", &params.m_EnablesCustomParam, params.m_EnablesCustomParam);
+    archive.exchange("customParamNear", &params.m_CustomParamNear, params.m_CustomParamNear);
+    archive.exchange("customParamFar", &params.m_CustomParamFar, params.m_CustomParamFar);
+    archive.popPrefix();
+    m_AppliedParams = m_Params;
+}
+
+SceneObjForwardOpaque::~SceneObjForwardOpaque() {}
+
+SceneObjAfterReflection::~SceneObjAfterReflection() {}
+
+void SceneObjAfterReflection::draw(CommandBuffer& buffer) {
+    if (m_Renderer->m_EnablesAfterReflection) {
+        drawMain(buffer, -1);
+        drawPost(buffer);
+    }
+}
+
+void SceneObjAfterReflection::prepareDraw() {
+    if (!m_Renderer->m_EnablesAfterReflection) {
+        return;
+    }
+    SceneObj::prepareDraw();
+    if (SceneObj::_pickupCore(getElementScene()->m_ElementManager) > 0) {
+        m_Renderer->m_HasAfterReflection = true;
+    }
+}
+
+bool SceneObjAfterReflection::drawMain(CommandBuffer& buffer, int taskIndex) {
+    bool drawn = m_Renderer->m_EnablesAfterReflection;
+    if (drawn) {
+        SceneObj::drawMain(buffer, taskIndex);
+    }
+    return drawn;
+}
+
+void SceneObjAfterReflection::drawPost(CommandBuffer& buffer) {}
+
+s32 SceneObjAfterReflection::_pickupCore(const element::Manager* manager) {
+    return m_Elements->m_Elements.size();
+}
+
+}  // namespace gfx

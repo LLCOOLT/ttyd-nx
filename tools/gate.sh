@@ -7,8 +7,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 pick() { [ -e "$ROOT/$1" ] && echo "$ROOT/$1" || echo "$MAIN/$1"; }
-PY="${PYTHON:-$(pick .venv/Scripts/python.exe)}"
-NINJA="${NINJA:-$(pick compilers/ninja/ninja.exe)}"
+# Windows layout first (venv, bundled ninja), then whatever is on PATH.
+first() { for c in "$@"; do [ -e "$c" ] && { echo "$c"; return; }; command -v "$c" && return; done; }
+PY="${PYTHON:-$(first "$(pick .venv/Scripts/python.exe)" "$(pick .venv/bin/python)" python3 python)}"
+NINJA="${NINJA:-$(first "$(pick compilers/ninja/ninja.exe)" "$(pick compilers/ninja/ninja)" ninja)}"
 # Leftover merge conflict markers in tracked text (docs and data are not compiled, so nothing else
 # would notice them).
 if git grep -qE '^(<<<<<<<|>>>>>>>) ' -- . ':!*.patch'; then

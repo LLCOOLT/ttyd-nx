@@ -4,24 +4,60 @@
 // 0x710052373c). Only the members the script natives use are mapped; offsets in comments are
 // from the player.
 
+#include <string>
+
+#include "as/context.h"
+#include "as/handle.h"
 #include "math/vector.h"
 #include "types.h"
+#include "wld/base/state.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/handle.h"
 #include "wld/fld/player/hammer.h"
 
 namespace wld {
 namespace fld {
 namespace player {
 
-// Player states the natives test (PlayerStateManager's current state id).
-enum StateId {
+class Player;
+
+// Player states (PlayerStateManager's current state id; RTTI wld::fld::player::PlayerStateId).
+// The ids are the indices the PlayerStateManager constructor (0x710053b324) stores each
+// wld::fld::player::state::* object at; the names follow those classes. The natives test these.
+enum PlayerStateId {
+    STATE_IDLE = 0,
+    STATE_INIT = 1,
     STATE_STAY = 2,
+    STATE_WALK = 3,
+    STATE_RUN = 4,
+    STATE_JUMP = 5,
+    STATE_FALL = 6,
+    STATE_AIR_UP = 7,
+    STATE_AIR_DOWN = 8,
+    STATE_HAMMER = 9,
+    STATE_DAMAGE = 0xa,
+    STATE_STOP = 0xb,
+    STATE_OTOTO = 0xc,
+    STATE_KNOCK_BACK = 0xd,
     STATE_PLANE_MODE = 0xe,
+    STATE_STYLE_CHANGE = 0xf,
+    STATE_HIP_ATTACK = 0x10,
     STATE_PARTY_ABILITY = 0x11,
-    STATE_KAITEN_HAMMER_START = 0x12,
+    STATE_KAITEN_HAMMER_START = 0x12,  // state::HammerKaiten
+    STATE_YOSHI_FLYING = 0x13,
+    STATE_KOOPA_BREATH = 0x14,
+    STATE_JABARA_JUMP = 0x15,
+    STATE_JABARA_HIT_FALL = 0x16,
+    STATE_JABARA_GRAB = 0x17,
+    STATE_SHIP_MODE_START = 0x18,  // state::BeginShipMode
+    STATE_SHIP_MODE_END = 0x19,
+    STATE_SLIT_MODE_START = 0x1a,
+    STATE_SLIT_MODE_END = 0x1b,
     STATE_ROLL_MODE_START = 0x1c,
     STATE_ROLL_MODE_END = 0x1d,
-    STATE_KAITEN_HAMMER_SWING = 0x20,
+    STATE_WATER_UP = 0x1e,
+    STATE_WATER_DOWN = 0x1f,
+    STATE_KAITEN_HAMMER_SWING = 0x20,  // state::HammerKaitenSwing
 };
 
 // What Player::m_LectureMask lets the player do in each lecture (SetLectureModeFor*).
@@ -50,29 +86,68 @@ const u32 MINIGAME_SHIP_MODE = 0x1fffaf;
 const u32 IRAI_HAMMER_ONLY = 0x1ffffb;
 const u32 LOCKER_OPEN_ONLY = 0x17ffe5;
 
+// The groups of the player's "." hit shape (HitShape::Part::group, collideMask): its own, and
+// while it hides in Vivian's shadow (beginVivianHide).
+const u32 PLAYER_GROUP = 1;
+const u32 PLAYER_COLLIDE_MASK = 0x8d5a;
+const u32 VIVIAN_HIDE_GROUP = 4;
+const u32 VIVIAN_HIDE_COLLIDE_MASK = 0x108;
+
 // SystemCtrl::type values.
 const s32 SYSTEM_CTRL_NONE = 0;
 const s32 SYSTEM_CTRL_DAMAGE = 6;
 
+// Player::m_BlinkMode values.
+const s32 BLINK_MODE_END = 1;     // EndBlink
+const s32 BLINK_MODE_SCRIPT = 3;  // StartBlink
+
 // Bits of StopWait::flags.
 const u32 STOP_WAIT_LANDING = 0x1;
 
+// Bits of StopWait::keepFlags.
+const u32 STOP_KEEP_HAMMER = 0x400;  // player::HammerKeep
+
 // Bits of Player::m_PartyAbilityButtons.
 const u8 PARTY_ABILITY_BUTTON_KEEP = 0x2;
+
+// Bits of Flags::action.
+const u32 ACTION_OTOTO = 0x4;  // set while the Ototo state runs
+
+// Bits of Flags::event (the script's EVENT_* constants).
+const u32 EVENT_FLAG_CAMERA_NO_SHIFT = 0x800;  // EVENT_CAMERA_NO_SHIFT
 
 // Bits of Flags::outside.
 const u32 OUTSIDE_NO_ENCOUNT = 0x80;
 const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 
+// The player's blinking (the object at 0x1088; the class is not mapped).
+struct Blink {
+    s32 mode;  // BLINK_MODE_*
+    s32 timer;
+    bool enabled;  // player::IsBlink
+    s32 frame;
+    s32 interval;  // frames shown or hidden
+    s32 period;    // twice the interval
+};
+
 // The stop-and-wait request of scripts (the object at 0x1028; the class is not mapped).
 struct StopWait {
-    u8 pad_0[0x34];
+    // Stopped, and not restarting (player::IsStop).
+    bool isStop() const { return stopped && !restarting; }
+
+    u8 pad_0[0x18];
+    std::string name;  // 0x18: the stop's name (GetStopName, GetStopRequestName)
+    u8 pad_30[0x34 - 0x30];
     u32 flags;  // STOP_WAIT_*
-    u8 pad_38[0x3c - 0x38];
+    u32 keepFlags;  // 0x38: STOP_KEEP_*
     bool request;
-    u8 pad_3d[0x40 - 0x3d];
+    bool stopped;
+    // 0x3e: also keeps the stop state from counting its stay time (player::state::Stop).
+    bool restarting;
+    u8 pad_3f;
     bool nextNoWaitAccess;
-    u8 pad_41[0x49 - 0x41];
+    u8 pad_41[0x48 - 0x41];
+    bool silhouette;  // player::EnableSilhouette, DisableSilhouette
     bool keepStar;
 };
 
@@ -82,34 +157,80 @@ struct SystemCtrl {
     s32 type;  // SYSTEM_CTRL_*
     u8 pad_84[0xe0 - 0x84];
     math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
+    u8 pad_f0[0x148 - 0xf0];
+    u32 blinkCount;  // 0x148 (StartBlink; cleared by EndBlink)
+    bool blinkBusy;  // 0x14c: StartBlink leaves the blink state alone while set; EndBlink clears it
+    u8 pad_14d[0x190 - 0x14d];
+    math::Vec3 pos;        // 0x190: the player's position (getPosX, ...)
+    math::Vec3 prevPos;    // 0x1a0
+    math::Vec3 centerPos;  // 0x1b0: one unit above the position
+    u8 pad_1c0[0x1c4 - 0x1c0];
+    f32 setPosY;           // 0x1c4: the height last set from outside
+    u8 pad_1c8[0x1e0 - 0x1c8];
+    s32 setPosCounter;     // 0x1e0: reset when the position is set
 };
 
 // Event and outside flags (the object at 0x1018; the class is not mapped).
 struct Flags {
-    u8 pad_0[4];
+    u32 action;   // the script's player::ACTION_* (ActionFlgCheck, SetActionFlg)
     u32 event;    // EventOn, EventOff, EventFlgCheck
     u32 outside;  // OUTSIDE_*
 };
 
 // A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
-struct State {
-    u8 pad_0[0x48];
-    s32 m_Id;  // StateId
-};
+typedef base::State<Player> State;
 
 // The player's state machine (RTTI wld::fld::player::PlayerStateManager, the object at 0xff8).
-struct PlayerStateManager {
-    u8 pad_0[0x28];
-    State* m_Current;
-    u8 pad_30[0x4c - 0x30];
-    f32 m_RollCharge;  // GetRollModeChargeLevel: 360 per level
+class PlayerStateManager : public base::StateManager<Player, PlayerStateId> {
+public:
+    ~PlayerStateManager() override;  // 0x710053c58c
+
+    Player* m_Player;  // 0x40
+    u8 pad_48[0x4c - 0x48];
+    f32 m_RollCharge;  // 0x4c: GetRollModeChargeLevel: 360 per level
+    u8 pad_50[0x84 - 0x50];
+    bool m_RollDirLeft;  // 0x84: the roll mode faces left (Player::isModeDirLeft)
 };
 
 class Player : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Player, chr::Chr>(); }
 
-    void damageOnlyHP(s32 damage, bool hpLimit1);  // 0x7100535700
+    // Declared first so that it stays the key function: the vtable is not emitted until the
+    // destructor is written.
+    ~Player() override;  // 0x7100523e34
+    void* getDefaultParam() override;  // 0x710053a67c: the type node (GetStaticType)
+    void onUpdateBegin() override;  // 0x710052ebf4: empty
+    f32 getPosX() override;     // 0x7100536054
+    f32 getPosY() override;     // 0x7100536060
+    f32 getPosZ() override;     // 0x710053606c
+    f32 getCenterX() override;  // 0x7100536078
+    f32 getCenterY() override;  // 0x7100536084
+    f32 getCenterZ() override;  // 0x71005360a0
+    void onPosSet() override;   // 0x71005360ac
+    f32 getHitOffsetY() override;  // 0x7100536130
+    f32 getHitOffsetZ() override;  // 0x7100536150
+    bool isWalkSpeed() override;  // 0x7100535ec4
+    void setCheckToHitMap(bool enable) override;       // 0x7100532984
+    void setCheckToHitMapUpper(bool enable) override;  // 0x71005329d8
+    void setCheckToHitMapLower(bool enable) override;  // 0x71005329f4
+    void setCheckToHitMapSide(bool enable) override;   // 0x7100532a10
+    bool isBeginSlitMode() override;  // 0x7100536d70
+    bool isEndSlitMode() override;    // 0x7100536da4
+    bool isSlitMode() override;       // 0x7100536ddc
+    bool isRollMode() override;       // 0x7100536e1c
+    bool isModeDirLeft() override;    // 0x7100536e30
+    bool isCheckToHitMapUpper() override;  // 0x7100532a2c
+    bool isCheckToHitMapLower() override;  // 0x7100532ab8
+    bool isCheckToHitMapSide() override;   // 0x7100532b44
+
+    // Whether the state machine is in the state `id`.
+    bool isState(PlayerStateId id) const {
+        State* state = m_StateManager->m_Current;
+        return state != nullptr && state->m_Id == id;
+    }
+
+    s32 damageOnlyHP(s32 damage, bool hpLimit1);   // 0x7100535700: returns the HP left
     f32 getWalkSpeed();                            // 0x7100535eec
     f32 getRunSpeed();                             // 0x71005391f8
     void playStampSE();                            // 0x7100530318
@@ -117,8 +238,21 @@ public:
     bool isJabaraJumpAll();                        // 0x7100538fa8
     void toPlaneMode(f32 dir);                     // 0x71005395c0
     void toRollModeImmediate();                    // 0x710053014c
+    // 0x7100519ca0: the hammer's hits while it swings (the hammer and stop states'
+    // postCollision).
+    void updateHammerHit();
+    // 0x710051bcc0: puts the hammer away (turns its hit shapes off).
+    void endHammer();
     void beginVivianHide();                        // 0x7100532bd0
     void endVivianHide();                          // 0x7100532c68
+    bool isEnableCallPartyHint();                  // 0x71005318c4
+    void setKoopa2DMode(s32 mode);                 // 0x7100538020
+    s32 getKoopa2DLevel();                         // 0x7100536ae4
+    void setPeachSizeNormal();                     // 0x7100538498
+    void setPeachSizeBig();                        // 0x7100538654
+    void setPeachSizeSmall();                      // 0x7100538810
+    void applyYoshiColor();                        // 0x710053a090
+    math::Vec3 getRecoverPos();                    // 0x710052e66c
     void setDisableJump(bool disable);
     bool isDisableMoveStickX() const;
     bool isDisableMoveStickY() const;
@@ -180,7 +314,12 @@ public:
     bool m_DisableSysAnime;         // 0xf64
     u8 pad_f65[0xfb2 - 0xf65];
     u8 m_PartyAbilityButtons;       // 0xfb2 (PARTY_ABILITY_BUTTON_*)
-    u8 pad_fb3[0xfe0 - 0xfb3];
+    u8 pad_fb3[0xfcc - 0xfb3];
+    f32 m_HitOffsetY;               // 0xfcc (getHitOffsetY)
+    f32 m_HitOffsetZ;               // 0xfd0 (getHitOffsetZ)
+    bool m_StickLimit;              // 0xfd4 (SetStickLimit)
+    u8 pad_fd5[0xfd8 - 0xfd5];
+    math::Vec2 m_StickLimitDir;     // 0xfd8: the stick direction the limit allows
     u32 m_ModeMask;                 // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
     u8 pad_fe4[0xff8 - 0xfe4];
     PlayerStateManager* m_StateManager;  // 0xff8
@@ -190,14 +329,17 @@ public:
     Flags* m_Flags;                 // 0x1018
     Hammer* m_Hammer;               // 0x1020
     StopWait* m_StopWait;           // 0x1028
-    u8 pad_1030[0x1034 - 0x1030];
+    bool m_InDamageEvent;           // 0x1030: cleared by ExitDamageEvent
+    u8 pad_1031[0x1034 - 0x1031];
     s32 m_DamageType;               // 0x1034
-    u8 pad_1038[0x1080 - 0x1038];
+    as::ContextHandle m_DamageEvent;  // 0x1038: the script player::Damage runs ("player_damage_event")
+    chr::ChrHandle m_DamageChr;     // 0x1050 (GetDamageChr)
+    u8 pad_1070[0x1080 - 0x1070];
     bool m_Star;                    // 0x1080
     bool m_StarRequest;             // 0x1081
-    u8 pad_1082[0x1090 - 0x1082];
-    bool m_Blink;                   // 0x1090
-    u8 pad_1091[0x10e1 - 0x1091];
+    u8 pad_1082[0x1088 - 0x1082];
+    Blink m_Blink;                  // 0x1088
+    u8 pad_10a0[0x10e1 - 0x10a0];
     bool m_PartyNoFollowArea;       // 0x10e1
     u8 pad_10e2[0x10f0 - 0x10e2];
     math::Vec3 m_PartyNoFollowWarpPos;  // 0x10f0
@@ -208,14 +350,20 @@ public:
     bool m_DisableGameOver;         // 0x1121
     u8 pad_1122[0x1148 - 0x1122];
     bool m_DisableFollowItem;       // 0x1148
-    u8 pad_1149[0x1160 - 0x1149];
+    u8 pad_1149[0x1150 - 0x1149];
+    math::Vec3 m_MovePower;         // 0x1150 (SetMovePower: x, 0, z)
     f32 m_MovePowerY;               // 0x1160
-    u8 pad_1164[0x1168 - 0x1164];
+    bool m_MovePowerForPaperModeGame;  // 0x1164
+    u8 pad_1165[0x1168 - 0x1165];
     f32 m_StickMoveScale;           // 0x1168
     bool m_DisableMoveX[2];         // 0x116c: negative, positive
     u8 pad_116e[0x1170 - 0x116e];
     f32 m_NoStickUpAngle;           // 0x1170
-    u8 pad_1174[0x1304 - 0x1174];
+    u8 pad_1174[0x1180 - 0x1174];
+    math::Vec3 m_RecoverPos;        // 0x1180 (SetRecoverPos)
+    u8 pad_1190[0x12a8 - 0x1190];
+    as::ContextHandle m_SystemCtrlEvent;  // 0x12a8: the script of a SYSTEM_CTRL_DAMAGE ("<name>_fall")
+    u8 pad_12c0[0x1304 - 0x12c0];
     bool m_UsePushAnime;            // 0x1304
     u8 pad_1305[0x1339 - 0x1305];
     bool m_EraseEffectForPlaceShip;  // 0x1339

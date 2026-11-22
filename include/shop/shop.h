@@ -1,0 +1,139 @@
+#pragma once
+
+// The shops: the script types shop::ShopperInfo, ObjInfo, GoodsInfo and TradeGoodsInfo (reference
+// types) and the state of the shop in use (shop::g_ShopWork). Only the members the natives use
+// are mapped.
+
+#include <vector>
+
+#include "../add_on/scriptarray/scriptarray.h"
+#include "angelscript.h"
+#include "as/handle.h"
+#include "as/string.h"
+#include "types.h"
+
+namespace wld {
+namespace fld {
+namespace npc {
+class Npc;
+}  // namespace npc
+}  // namespace fld
+}  // namespace wld
+
+namespace shop {
+
+// The shopkeeper (script type shop::ShopperInfo).
+class ShopperInfo {
+public:
+    ShopperInfo() : m_MsgLabel(nullptr), m_RefCount(0) {}
+
+    void AddRef();   // 0x710067b7bc
+    void Release();  // 0x710067b7c4
+
+    as::string m_Name;
+    as::string m_FookEvt;  // the event run when the player takes an item without paying
+    as::string m_BuyEvt;   // the event run when an item is bought
+    CScriptArray* m_MsgLabel;  // the message of each SHOP_MSG_KIND_*
+    s32 m_RefCount;
+};
+
+// A map object that shows one of the goods (script type shop::ObjInfo).
+class ObjInfo {
+public:
+    ObjInfo() : m_RefCount(0) {}
+
+    void AddRef();   // 0x710067b948
+    void Release();  // 0x710067b950
+
+    as::string m_MapObj;
+    s32 m_RefCount;
+};
+
+// One of the goods (script type shop::GoodsInfo).
+class GoodsInfo {
+public:
+    GoodsInfo() : m_RefCount(0) {}
+
+    void AddRef();   // 0x710067ba90
+    void Release();  // 0x710067ba98
+
+    as::string m_ItemNo;
+    s32 m_SellPrice;
+    bool m_SoldOut;
+    s32 m_ObjIndex;
+    s32 m_RefCount;
+};
+
+// One of the goods traded for shop points (script type shop::TradeGoodsInfo).
+class TradeGoodsInfo {
+public:
+    TradeGoodsInfo() : m_RefCount(0) {}
+
+    void AddRef();   // 0x710067bbdc
+    void Release();  // 0x710067bbe4
+
+    as::string m_ItemNo;
+    s32 m_TradePrice;
+    s32 m_OriginalTradePrice;
+    s32 m_RefCount;
+};
+
+// The goods of the shop in use (ShopWork::m_Goods, from Setup's goods list).
+struct Goods {
+    as::string m_ItemNo;
+    s32 m_SellPrice;
+    bool m_SoldOut;
+    // The map object that shows it, or -1.
+    s32 m_ObjIndex;
+};
+
+// The goods traded for shop points (ShopWork::m_TradeGoods).
+struct TradeGoods {
+    as::string m_ItemNo;
+    s32 m_TradePrice;
+    s32 m_OriginalTradePrice;
+    u8 pad_20[0x28 - 0x20];
+};
+
+// ShopWork::m_Flags
+const u16 SHOP_FLAG_DISPLAY = 0x1;
+const u16 SHOP_FLAG_SELECT_MSG = 0x4000;
+
+// The shop in use (0x71025adf48).
+struct ShopWork {
+    u16 m_Flags;
+    std::vector<ObjInfo*> m_Objs;
+    std::vector<Goods> m_Goods;
+    ShopperInfo* m_Shopper;
+    std::vector<TradeGoods> m_TradeGoods;
+    u8 pad_58[0x68 - 0x58];
+    wld::fld::npc::Npc* m_ShopperNpc = nullptr;
+    // The shop's main event (shop::main_evt) and the event it runs.
+    as::Handle<as::Context> m_MainEvt;
+    as::Handle<as::Context> m_SubEvt;
+    // The goods the cursor is on.
+    s32 m_CurrentGoods;
+    u8 pad_a4[0x148 - 0xa4];
+    as::string m_BuyItem;
+    bool m_PriceVisible;
+    u8 pad_161[0x178 - 0x161];
+};
+
+extern ShopWork g_ShopWork;
+
+// A reward for shop points (g_ShopPointItems, ended by point -1).
+struct ShopPointItem {
+    s32 m_Point;
+    as::string m_ItemId;
+};
+
+const s32 SHOP_POINT_ITEM_MAX = 11;
+
+// 0x71025ae0c0.
+extern ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX];
+
+}  // namespace shop
+
+// Sets up the shop: Setup and Mri07Setup (`mri07` true) forward here (0x710067bc60).
+void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
+                const as::string& tradeList, const as::string& houseMobjId, bool mri07);

@@ -77,6 +77,14 @@ public:
     // Names `object` (nothing when it is null or has no slot).
     void set(HandlePtr* object);
 
+    // Names nothing again.
+    void reset() {
+        m_Serial = 0;
+        m_Index = HANDLE_INDEX_NONE;
+        m_Type = HANDLE_TYPE_NONE;
+        m_Object = nullptr;
+    }
+
     u64 m_Serial;
     u32 m_Index;
     u32 m_Type;

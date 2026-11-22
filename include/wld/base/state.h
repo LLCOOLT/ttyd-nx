@@ -1,0 +1,71 @@
+#pragma once
+
+// The state machines of the field's characters (RTTI wld::base::State<T> and
+// wld::base::StateManager<T, Id>, with T the owner: wld::fld::player::Player, wld::fld::npc::Npc).
+
+#include <memory>
+#include <vector>
+
+#include "types.h"
+
+namespace wld {
+namespace base {
+
+// One state of the owner's machine. The manager calls enter when it changes to the state, update
+// and postCollision every frame (before and after the owner's collision), and exit when it
+// leaves it.
+template <class T>
+class State {
+public:
+    virtual ~State() {}
+    virtual void enter(T* owner) {}          // slot 2
+    virtual void update(T* owner) {}         // slot 3
+    virtual void postCollision(T* owner) {}  // slot 4
+    virtual void exit(T* owner) {}           // slot 5
+
+    char m_Name[0x40];  // 0x08: "Idle", "Init", ...
+    s32 m_Id;           // 0x48: the Id the manager knows the state by
+    bool m_Locked;      // 0x4c: no change away from the state while set
+};
+
+template <class T, class Id>
+class StateManager {
+public:
+    virtual ~StateManager();
+
+    // Leaves the current state for the state `id` (none while the current one is locked or is
+    // already `id`).
+    void change(Id id) {
+        m_Request = -1;
+        State<T>* current = m_Current;
+        if (current != nullptr) {
+            if (current->m_Locked || current->m_Id == id) {
+                return;
+            }
+            m_Request = id;
+            current->exit(m_Owner);
+            m_Prev = m_Current;
+        }
+        m_Current = m_States[id].get();
+        m_Current->enter(m_Owner);
+        m_Changed = true;
+    }
+
+    std::vector<std::unique_ptr<State<T>>> m_States;  // 0x08: by Id
+    T* m_Owner;            // 0x20
+    State<T>* m_Current;   // 0x28
+    State<T>* m_Prev;      // 0x30
+    bool m_Changed;        // 0x38: set by a change
+    s32 m_Request;         // 0x3c: the Id being changed to, -1 when none
+};
+
+// Deletes the states, then frees their table.
+template <class T, class Id>
+StateManager<T, Id>::~StateManager() {
+    for (u32 i = 0; i < m_States.capacity(); i++) {
+        m_States[i].reset();
+    }
+}
+
+}  // namespace base
+}  // namespace wld

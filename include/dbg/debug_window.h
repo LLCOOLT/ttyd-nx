@@ -16,6 +16,7 @@
 #include "as/handle.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "mem/manager.h"
 #include "nn/util/util_Color.h"
 #include "types.h"
 
@@ -97,6 +98,12 @@ class SetPtrVec3;
 class SetConstPtrVec3;
 }  // namespace Callback
 
+// The heap the debug menu allocates its windows and entries from.
+const s32 DEBUG_HEAP = 5;
+
+// A child window entry of a window (AddChildWindow), not decompiled yet.
+struct ChildWindow;
+
 // What a registered script callback is for (ScriptCallback::m_Kind).
 enum CallbackKind {
     CALLBACK_WATCH = 1,       // AddWatch: the value shown
@@ -104,6 +111,8 @@ enum CallbackKind {
     CALLBACK_USAGE_MAX = 3,   // AddUsage: its maximum
     CALLBACK_EDIT_GET = 4,    // AddEdit: reads the value
     CALLBACK_EDIT_SET = 5,    // AddEdit: writes it
+    CALLBACK_RADIO_GET = 6,   // AddRadioButton: reads the value
+    CALLBACK_RADIO_SET = 7,   // AddRadioButton: writes it
     CALLBACK_COLOR_GET = 8,   // AddFColorEdit: reads the colour
     CALLBACK_COLOR_SET = 9,   // AddFColorEdit: writes it
     CALLBACK_EDITABLE = 10,   // AddFColorEdit: whether the colour can be edited
@@ -112,9 +121,23 @@ enum CallbackKind {
 // A script function a menu entry calls (0x50 bytes from the debug heap), kept in its window's
 // callback list.
 struct ScriptCallback {
+    // The debug menu's objects come from heap 5.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, DEBUG_HEAP); }
+    static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(DEBUG_HEAP)->Free(ptr); }
+
+    ScriptCallback(asIScriptFunction* func, CScriptAny* arg, ui::ColorType displayColorType)
+        : m_Func(func), m_Arg(arg), m_DisplayColorType(displayColorType) {}
+    ~ScriptCallback() {
+        m_Func->Release();
+        if (m_Arg != nullptr) {
+            m_Arg->Release();
+        }
+    }
+
     asIScriptFunction* m_Func;
     CScriptAny* m_Arg;
-    u8 pad_10[0x18 - 0x10];
+    ui::ColorType m_DisplayColorType;
+    u8 pad_14[0x18 - 0x14];
     // The entry's name.
     as::string m_Name;
     s32 m_Kind;
@@ -155,6 +178,13 @@ public:
     // The script's root window, and no window (script properties of dbg::DebugWindow).
     static const u32 ScriptRootWindowID;
     static const u32 InvalidWindowID;
+
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, DEBUG_HEAP); }
+    static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(DEBUG_HEAP)->Free(ptr); }
+
+    // A script root window (Create()), and a window named `windowName` (0x7100880c78).
+    DebugWindow();
+    DebugWindow(const as::string& windowName, u32 windowId);
 
     static DebugWindow* Create();
     static DebugWindow* Create(const as::string& windowName);
@@ -446,6 +476,9 @@ public:
     // Registers `func` for the entry `name` (an entry's callback of the same kind is replaced).
     CallbackIterator AddCallback(const as::string& name, s32 kind, asIScriptFunction* func, CScriptAny* arg,
                                  ui::ColorType displayColorType);
+    // The window's path name.
+    as::string GetPathName() const { return m_PathName; }
+
     // The script root window this window belongs to (itself for a root).
     DebugWindow* GetScriptRoot() {
         DebugWindow* window = this;
@@ -473,6 +506,9 @@ public:
     template <class T, class G, class S>
     void AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter, T min,
                      T max, ui::ColorType displayColorType);
+    template <class G, class S>
+    void AddRadioButtonCore(const as::string& button_name, s32 index, asIScriptFunction* getter,
+                            asIScriptFunction* setter, ui::ColorType displayColorType);
     template <class T, class G, class S>
     void AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                            ui::ColorType displayColorType, asIScriptFunction* editableChecker);
@@ -480,6 +516,8 @@ public:
     void AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                            ui::ColorType displayColorType, bool& is_editable);
 
+    void AddRadioButton(const as::string& button_name, s32 index, const std::function<s32()>& getter,
+                        const std::function<void(const s32&)>& setter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const std::function<s32()>& getter,
                   const std::function<s32()>& max_getter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const as::string& fmt, const std::function<s32()>& getter,
@@ -508,12 +546,15 @@ public:
 
     bool m_IsDeleted;
     u32 m_WindowId;
-    u8 pad_8[0x10 - 0x8];
+    // The last window ID GenerateWindowID gave out (in a script root).
+    u32 m_LastWindowId;
+    u8 pad_c[0x10 - 0xc];
     // The script that created the window (callbacks run in their root window's script).
     as::ScriptHandle m_Script;
     u8 pad_28[0x30 - 0x28];
     DebugWindow* m_ParentDebugWindow;
-    u8 pad_38[0x50 - 0x38];
+    // The child windows AddChildWindow added.
+    std::list<ChildWindow*> m_ChildWindows;
     std::list<ScriptCallback*> m_Callbacks;
     as::string m_WindowName;
     // The window name with '/' replaced by '_'.

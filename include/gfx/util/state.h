@@ -48,5 +48,21 @@ inline void InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
     }
 }
 
+// Builds `state` from the default rasterizer description changed by `setup`; with a finalizer,
+// also hands the state to it.
+inline void InitializeRasterizerState(nn::gfx::RasterizerState* state,
+                                      const std::function<void(nn::gfx::RasterizerStateInfo&)>& setup,
+                                      Finalizer* finalizer = nullptr) {
+    nn::gfx::RasterizerStateInfo info = {};
+    info.SetDefault();
+    if (setup) {
+        setup(info);
+    }
+    state->Initialize(&g_Manager->m_Device, info);
+    if (finalizer != nullptr) {
+        *finalizer += state;
+    }
+}
+
 }  // namespace util
 }  // namespace gfx

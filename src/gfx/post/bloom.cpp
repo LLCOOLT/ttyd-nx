@@ -1,11 +1,231 @@
 // gfx::post::Bloom.
+//
+// Lambda numbers: main numbers the element filter of _writeBloomMask $_0, then one lambda that
+// left no code ($_1, taken here by the parameter buffer's fill), and the constructor's state
+// lambdas $_2-$_7, so the
+// constructor comes after _writeBloomMask here.
 
 #include "gfx/post/bloom.h"
 
+#include <cmath>
+
+#include "gfx/element.h"
+#include "gfx/manager.h"
 #include "gfx/param_archive.h"
+#include "gfx/scene_obj.h"
+#include "gfx/util/state.h"
 
 namespace gfx {
 namespace post {
+
+static_assert(offsetof(Bloom, m_BlurBuffers) == 0x790, "");
+static_assert(offsetof(Bloom, m_BlurTargets) == 0xd18, "");
+static_assert(offsetof(Bloom, m_BloomBlend) == 0x11e0, "");
+static_assert(offsetof(Bloom, m_PointSampler) == 0x1270, "");
+static_assert(offsetof(Bloom, m_DepthTest) == 0x130c, "");
+
+namespace {
+
+// Lets `setup` write both buffers of `buffer`, flushing each.
+template <class T>
+void FillFlushed(UniformBuffer& buffer, const std::function<void(T*)>& setup) {
+    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+        setup(static_cast<T*>(buffer.m_Buffers[buffer.m_Current].Map()));
+        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].Unmap();
+        buffer.m_Current ^= 1;
+    }
+}
+
+// Fills both buffers of `buffer` with the 9-tap Gaussian of blur size `level` (the deviation
+// doubles with each size) and the tap step.
+void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
+    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+        Bloom::BlurParams* params = static_cast<Bloom::BlurParams*>(buffer.m_Buffers[buffer.m_Current].Map());
+        params->m_TexelStep[0] = stepX;
+        params->m_TexelStep[1] = stepY;
+        f32 scale = std::ldexp(1.0, level);
+        f32 sigma = std::ldexp(1.0, level) * 0.25;
+        f32 weights[5];
+        for (s32 tap = 0; tap < 5; tap++) {
+            f32 x = sigma * tap;
+            weights[tap] = std::exp(x * -x) * scale;
+        }
+        f32 sum = 0.0f + weights[0];
+        for (s32 tap = 1; tap < 5; tap++) {
+            sum = sum + weights[tap] + weights[tap];
+        }
+        f32 norm = 1.0f / sum;
+        params->m_Weights[0] = weights[4] * norm;
+        params->m_Weights[1] = weights[3] * norm;
+        params->m_Weights[2] = weights[2] * norm;
+        params->m_Weights[3] = weights[1] * norm;
+        params->m_Weights[4] = weights[0] * norm;
+        params->m_Weights[5] = weights[0] * norm;
+        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].Unmap();
+        buffer.m_Current ^= 1;
+    }
+}
+
+}  // namespace
+
+// Incomplete: only the pickup and the draw of the picked elements are written; the states set
+// around them are not decompiled yet (the function is inlined into draw, which stays U).
+void Bloom::_writeBloomMask(CommandBuffer& buffer) {
+    m_DrawsMeshBloomMask = m_UsesMeshBloomMask;
+    if (!m_UsesMeshBloomMask) {
+        return;
+    }
+    s32 count = m_Scene->m_ElementManager->pickup(
+        [](const element::Element* e) { return (e->m_Flags & element::Element::FLAG_BLOOM_MASK) != 0; }, 0);
+    if (count >= 1) {
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+    }
+}
+
+// Incomplete: only the mask pass is written; the blur and bloom passes are not decompiled yet, so
+// the function stays U.
+void Bloom::draw(CommandBuffer& buffer) {
+    _writeBloomMask(buffer);
+}
+
+Bloom::Bloom(Manager& manager)
+    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    for (s32 i = 0; i < 10; i++) {
+        m_BloomShaders[i] = std::make_shared<Shader>("posteft", "bloom");
+        m_BloomShaders[i]->addOption("shader_pass", i);
+        m_BloomShaders[i]->addOption("is_mask_binarization", 0);
+        m_BloomShaders[i]->selectProgram();
+    }
+    m_MaskShader = std::make_shared<Shader>("posteft", "bloom");
+    m_MaskShader->addOption("shader_pass", 0);
+    m_MaskShader->addOption("is_mask_binarization", 1);
+    m_MaskShader->selectProgram();
+    m_CopyDepthShader = std::make_shared<Shader>("filter", "copy_depth2");
+    m_CopyDepthShader->selectProgram();
+
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_ParamBuffer.initialize(memory, sizeof(Params));
+    FillFlushed<Params>(m_ParamBuffer, [](Params* params) { *params = Params(); });
+    for (s32 level = 0; level < 4; level++) {
+        for (s32 dir = 0; dir < 2; dir++) {
+            UniformBuffer& buffer = m_BlurBuffers[level][dir];
+            buffer.initialize(memory, sizeof(BlurParams));
+            if (dir == 0) {
+                FillBlurParams(buffer, level, 1.0f / ((1600u >> (level + 1)) & ~1u), 0.0f);
+            } else {
+                FillBlurParams(buffer, level, 0.0f, 1.0f / ((900u >> (level + 1)) & ~1u));
+            }
+        }
+    }
+
+    m_HdrBuffer = m_Manager->findColorBuffer("full_r11g11b10");
+    m_LinearSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
+    for (s32 i = 0; i < 4; i++) {
+        s32 width = (800u >> i) & ~1u;
+        s32 height = (450u >> i) & ~1u;
+        m_BlurTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
+        m_BlurWorkTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
+    }
+    m_LdrBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
+
+    util::InitializeDepthStencilState(
+        &m_StencilWrite,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_StencilEqual,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            front.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            back.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_StencilNotEqual,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_DepthTest,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDefault();
+            info.SetDepthTestEnabled(true);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(false);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        },
+        &m_Finalizer);
+    util::InitializeBlendState(&m_BloomBlend, 0xb, 1, 0xf, false);
+    util::InitializeBlendState(&m_CopyBlend, 2, 1, 0xf, false);
+    util::InitializeBlendState(&m_MaskBlend, 5, 1, 0xf, false);
+    m_PointSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
+    m_Quality = QUALITY_CHEAP;
+}
+
+Bloom::~Bloom() {
+    m_PointSampler.finalize();
+    util::FinalizeBlendState(&m_BloomBlend);
+    util::FinalizeBlendState(&m_CopyBlend);
+    util::FinalizeBlendState(&m_MaskBlend);
+    for (s32 i = 0; i < 4; i++) {
+        m_BlurTargets[i].finalize();
+        m_BlurWorkTargets[i].finalize();
+    }
+    m_LinearSampler.finalize();
+    m_ParamBuffer.finalize();
+    for (s32 level = 0; level < 4; level++) {
+        for (s32 dir = 0; dir < 2; dir++) {
+            m_BlurBuffers[level][dir].finalize();
+        }
+    }
+    m_Finalizer.finalize();
+}
 
 void Bloom::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {

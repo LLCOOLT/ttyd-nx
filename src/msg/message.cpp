@@ -26,6 +26,8 @@ const IconData* SearchIconData(const char* name) {
     return nullptr;
 }
 
+void Message::setValue(s32 no, const char* text) { m_Values[no] = Value(text); }
+
 void Message::stateReady() {
     if (m_OpenRequest) {
         m_State = STATE_OPEN;
