@@ -15,12 +15,16 @@
 #include "gfx/light_base.h"
 #include "gfx/model_obj.h"
 #include "gfx/shape.h"
+#include "gfx/srt.h"
 #include "gfx/uniform_buffer.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "types.h"
 
 namespace gfx {
 class Shape;
+class Srt;
+class SrtOrderVec3;
+class SrtOrderMtx43;
 namespace lct {
 class Locator;
 class Manager;
@@ -61,7 +65,10 @@ struct ModelMaterial {
         }
     }
 
-    u8 pad_0[0x290];
+    u8 pad_0[0x248];
+    // The shader of the material's resource.
+    const nn::g3d::ResShaderAssign* m_ShaderAssign;  // 0x248
+    u8 pad_250[0x290 - 0x250];
     u32 m_DefaultDrawType;  // 0x290: the material's own draw type
     u8 pad_294[0x29c - 0x294];
     s32 m_DrawType;     // 0x29c: DRAW_TYPE_DEFAULT for the default (chr::SetDrawType, SetDefaultDrawType)
@@ -122,6 +129,22 @@ struct ShapeDraw {
     UniformBuffer m_ParamBuffer;  // 0x150: the shape's constants
     // Frames left in which m_Params is written to the constant buffers (2 after a change).
     s32 m_ParamsWriteCount;  // 0x1f0
+};
+
+// What calcView is given (its first field picks the query; only the bounds are mapped):
+// gfx::TracingPaperObj and gfx::models::ExtObj gather the bounding boxes of shapes in one.
+struct CalcViewArg {
+    // Grows the bounds by `box` and keeps the box in the list unless the list is off
+    // (0x710026b9ac).
+    void addBox(const nn::g3d::Aabb& box);
+
+    s32 m_Type;  // 0x00
+    bool m_HasBounds;  // 0x04: a box was added
+    u8 pad_05[0x10 - 0x05];
+    nn::g3d::Aabb m_Bounds;  // 0x10: around every box added
+    std::vector<nn::g3d::Aabb> m_Boxes;  // 0x30
+    u8 pad_48[0xc4 - 0x48];
+    bool m_SkipsBoxList;  // 0xc4: the boxes are not kept
 };
 
 class DefaultObj : public ModelObj {
@@ -226,6 +249,14 @@ public:
         RENDER_PASS_AFTER_PP_LATE = 0x200,
     };
 
+    // Moves the model to `pos`; a model whose transform changed has its locators recomputed.
+    void setTranslate(const nn::util::Vector3fType& pos) {
+        m_Translate->set(pos);
+        if (!m_LocatorChanged && m_Srt->m_IsDirty) {
+            m_LocatorChanged = true;
+        }
+    }
+
     // The animation part of calc (0x7100264868); ui::Layer runs it when it adds a locator.
     void calcAnim();
     // The locator on bone `boneIndex`, made if there is none yet; its holders count goes up
@@ -255,7 +286,11 @@ public:
     nn::g3d::ModelObj m_G3dModel;  // 0x600
     u8 pad_g3d[0x698 - 0x600 - sizeof(nn::g3d::ModelObj)];
     GpuMemory* m_BufferMemory;  // 0x698: the memory of the components' uniform buffers
-    u8 pad_6a0[0x6c0 - 0x6a0];
+    Srt* m_Srt;  // 0x6a0: the model's transform (eft::SrtBind copies its world matrix)
+    SrtOrderMtx43* m_Matrix;  // 0x6a8: the transform's matrix order (eft::ModelEmitter sets it)
+    u8 pad_6b0[0x6b8 - 0x6b0];
+    SrtOrderVec3* m_Translate;  // 0x6b8: the transform's translation order
+
     bool m_LocatorChanged;  // 0x6c0: a locator was moved or shown (the chr locator natives)
     u8 pad_6c1[0x6c4 - 0x6c1];
     s32 m_BoundingType;  // 0x6c4 (BOUNDING_TYPE_*; gmap::SetBoundingTypeDefault, SetBoundingTypeDynamic)

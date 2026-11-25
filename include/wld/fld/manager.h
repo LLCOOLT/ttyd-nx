@@ -4,6 +4,7 @@
 // (0x71002f179c). Only the members the natives use are mapped.
 
 #include "types.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace cam {
@@ -63,7 +64,15 @@ public:
     // Requests read by the field's update.
     bool m_ReturnTitle;
     bool m_ReturnStaffCredit;
-    u8 pad_7c[0x1ca - 0x7c];
+    u8 pad_7c[0xe8 - 0x7c];
+    // The data modules that hold the link table of the loaded map and the links every map has
+    // (the table's map "cmn").
+    res::ResElf* m_MapElf;     // 0xe8
+    res::ResElf* m_CommonElf;  // 0xf0
+    u8 pad_f8[0x188 - 0xf8];
+    // The script module the characters' common functions are looked up in last.
+    res::ResHandle m_ScriptRes;  // 0x188
+    u8 pad_1a8[0x1ca - 0x1a8];
     // The script's skip of the previous scene (skip::SetPrevSkip, ClearPrevSkip, IsPrevSkip).
     bool m_PrevSkip;
     bool m_RequestGameOver;

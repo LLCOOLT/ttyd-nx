@@ -17,10 +17,15 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -32,10 +37,19 @@ public:
     UILayer* m_Aim;  // 0x200: AC_KURS2_Aimicon
     UILayer* m_Point;  // 0x208: AC_KURS2_Cursor
     UILayer* m_Check;  // 0x210: AC_Parts_Check
-    u8 pad_218[0x248 - 0x218];
+    u8 pad_218[0x240 - 0x218];
+    // Frames left before the closing display goes away.
+    f32 m_EndTimer;  // 0x240
+    // Whether the button has been drawn pressed.
+    bool m_Pressed;  // 0x244
+    u8 pad_245[0x248 - 0x245];
     // The sound of the moving cursor.
     snd::Handle m_Sound;  // 0x248
-    u8 pad_258[0x25c - 0x258];
+    // Whether the cursor was on the target when last drawn, and whether the result's sound
+    // has been played.
+    bool m_OnTarget;  // 0x258
+    bool m_ResultShown;  // 0x259
+    u8 pad_25a[0x25c - 0x25a];
     // MONOSIRI_TARGET_STATE_*
     s32 m_State;  // 0x25c
 };

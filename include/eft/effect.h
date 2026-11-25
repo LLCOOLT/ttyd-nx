@@ -77,6 +77,22 @@ public:
         }
         return m_Emitters[index];
     }
+    // Forgets the emitter in slot `index`; the effect is empty once every slot is null.
+    void removeEmitter(s32 index) {
+        m_Emitters[index] = nullptr;
+        u32 count = m_EmitterCount;
+        size_t i = 0;
+        for (; i < count; i++) {
+            if (m_Emitters[i] != nullptr) {
+                break;
+            }
+        }
+        if (i == count) {
+            m_IsEmpty = true;
+        }
+    }
+    // Shown by its script and by its group. Both flags are read before either is tested.
+    bool isShown() const { return m_IsVisible && m_IsGroupVisible; }
     // Set the scale of every emitter (0x710092dd60), its x alone (0x710092de04) or the y of
     // their rotation (0x710092de64; wld::chr::Chr::updateHit turns effects with these).
     void setScale(f32 x, f32 y, f32 z);

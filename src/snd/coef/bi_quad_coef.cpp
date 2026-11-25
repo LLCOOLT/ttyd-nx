@@ -33,7 +33,7 @@ void BiQuadFilter::SetCoef(f32 a0, f32 a1, f32 a2, f32 b0, f32 b1, f32 b2) {
     }
 }
 
-BiQuadCoef::BiQuadCoef() : m_Type(FILTER_TYPE_NONE), m_Filters(), m_Work() {
+BiQuadCoef::BiQuadCoef() : m_Type(FILTER_TYPE_NONE), m_Filters(), m_Mix(), m_FadeInTime(), m_On(), m_HoldTime(), m_FadeOutTime(), pad_7c() {
     m_Filters[FILTER_TYPE_NONE] = NewFilter<None>(&m_Coef);
     m_Filters[FILTER_TYPE_LPF] = NewFilter<Lpf>(&m_Coef);
     m_Filters[FILTER_TYPE_HPF] = NewFilter<Hpf>(&m_Coef);

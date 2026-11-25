@@ -35,6 +35,17 @@ typedef void (*PFNNVNCOMMANDBUFFERBARRIERPROC)(NVNcommandBuffer* commandBuffer, 
 
 extern PFNNVNCOMMANDBUFFERBARRIERPROC pfnc_nvnCommandBufferBarrier;  // 0x7102502218
 
+struct NVNtexture;
+struct NVNtextureView;
+
+typedef void (*PFNNVNCOMMANDBUFFERSETRENDERTARGETSPROC)(NVNcommandBuffer* commandBuffer, int numColors,
+                                                        const NVNtexture* const* colors,
+                                                        const NVNtextureView* const* colorViews,
+                                                        const NVNtexture* depthStencil,
+                                                        const NVNtextureView* depthStencilView);
+
+extern PFNNVNCOMMANDBUFFERSETRENDERTARGETSPROC pfnc_nvnCommandBufferSetRenderTargets;  // 0x71025021e0
+
 // The SDK's inline wrappers around the pointers.
 inline void nvnCommandBufferDrawArrays(NVNcommandBuffer* commandBuffer, NVNdrawPrimitive mode, int first, int count) {
     pfnc_nvnCommandBufferDrawArrays(commandBuffer, mode, first, count);
@@ -110,6 +121,12 @@ inline void nvnDepthStencilStateSetStencilTestEnable(NVNdepthStencilState* state
 inline void nvnDepthStencilStateSetStencilOp(NVNdepthStencilState* state, NVNface faces, NVNstencilOp stencilFail,
                                              NVNstencilOp depthFail, NVNstencilOp depthPass) {
     pfnc_nvnDepthStencilStateSetStencilOp(state, faces, stencilFail, depthFail, depthPass);
+}
+inline void nvnCommandBufferSetRenderTargets(NVNcommandBuffer* commandBuffer, int numColors,
+                                            const NVNtexture* const* colors, const NVNtextureView* const* colorViews,
+                                            const NVNtexture* depthStencil, const NVNtextureView* depthStencilView) {
+    pfnc_nvnCommandBufferSetRenderTargets(commandBuffer, numColors, colors, colorViews, depthStencil,
+                                          depthStencilView);
 }
 
 }  // extern "C"

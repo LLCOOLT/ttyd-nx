@@ -2975,11 +2975,87 @@ __attribute__((visibility("hidden"))) void SetUnitWorkEftHandle(s32, s32, const 
 __attribute__((visibility("hidden"))) bool CheckGuardMotionEnable(s32);
 __attribute__((visibility("hidden"))) void GetHitHomePosition(s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void GetHitPosition(s32, s32, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetVivianTailEnable(s32, bool);
-__attribute__((visibility("hidden"))) void SetVivianTailPosY(s32, f32);
-__attribute__((visibility("hidden"))) void SetVivianTailFixPos(s32, const math::Vec3&);
-__attribute__((visibility("hidden"))) void SetVivianTailAutoPosY(s32);
-__attribute__((visibility("hidden"))) void ResetVivianTailFixPos(s32);
+// FAKE: wld::Handle::get() with the handle's serial read into a local, as in
+// src/script/btl/unit_2.cpp: the natives that reach the body's model load it before the slot's
+// (docs/FAKES.md).
+template <class T>
+static T* GetObject(const util::Handle<T>& handle) {
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    u64 serial = handle.m_Serial;
+    return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
+}
+
+// The model of the unit's body, or null.
+static Model* GetBodyModel(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (UNITPARTS* body = unit->findBodyParts()) {
+            return GetObject(body->m_Model);
+        }
+    }
+    return nullptr;
+}
+
+// Turns the character's tail on or off, if it has one, and clears the points it trails.
+static void SetTailEnabled(wld::chr::Chr* chr, bool enable) {
+    if (chr->m_Tail != nullptr) {
+        chr->m_Tail->enabled = enable;
+        chr->m_Tail->points.clear();
+    }
+}
+
+static void SetVivianTailEnable(s32 id, bool enable) {
+    if (Model* model = GetBodyModel(id)) {
+        SetTailEnabled(model, enable);
+    }
+    as::Context::current()->done();
+}
+
+static void SetVivianTailPosY(s32 id, f32 y) {
+    Model* model = GetBodyModel(id);
+    if (model != nullptr) {
+        if (wld::chr::Tail* tail = model->m_Tail) {
+            tail->posY = y;
+            tail->hasPosY = true;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetVivianTailFixPos(s32 id, const math::Vec3& pos) {
+    Model* model = GetBodyModel(id);
+    if (model != nullptr) {
+        if (wld::chr::Tail* tail = model->m_Tail) {
+            math::Vec3 fixPos = pos;
+            tail->fixPos = fixPos;
+            tail->hasFixPos = true;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void SetVivianTailAutoPosY(s32 id) {
+    Model* model = GetBodyModel(id);
+    if (model != nullptr && model->m_Tail != nullptr) {
+        model->m_Tail->hasPosY = false;
+    }
+    as::Context::current()->done();
+}
+
+static void ResetVivianTailFixPos(s32 id) {
+    Model* model = GetBodyModel(id);
+    if (model != nullptr && model->m_Tail != nullptr) {
+        model->m_Tail->hasFixPos = false;
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void StartAvoid(s32, s32);
 __attribute__((visibility("hidden"))) void RunHitEventDirect(s32, s32, const as::string&);
 __attribute__((visibility("hidden"))) void RunDataEventChild(s32, s32);

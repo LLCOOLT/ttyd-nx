@@ -25,12 +25,16 @@ namespace pouch {
 
 // One party member's entry (index = party id).
 struct PouchParty {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
     bool joined;   // JoinParty / RemoveParty / IsPartyAdded
     bool away;     // SetPartyAway / UnsetPartyAway
     u8 color;      // SetPartyColor / GetPartyColor
     u8 pad_3;
     s16 maxHp;     // GetPartyMaxHP
-    u8 pad_6[2];
+    s16 maxHpBase; // without the badges (BTLUNIT::reviseHpFp)
     s16 hp;        // GetPartyHP / SetPartyHP
     s16 lv;        // GetPartyLv / SetPartyLv
 };
@@ -38,7 +42,7 @@ struct PouchParty {
 const s32 PARTY_COUNT = 8;
 // The index of the Yoshi in PouchData::party.
 const s32 PARTY_YOSHI = 4;
-const size_t GSW_EVENT_LENGTH = 0x18;
+const size_t GSW_EVENT_LENGTH = 16;
 
 const s32 KEY_ITEM_COUNT = 128;
 const s32 HAVE_ITEM_COUNT = 20;
@@ -111,20 +115,33 @@ public:
 
 // One place of a yuu minigame's ranking (getRanking, setRanking).
 // The count-down of the sub natives (StartCountDown ... GetCountDownMsec).
+// The save data writes it as "countDownWork" (the keys are in the comments where the names
+// differ).
 struct CountDown {
-    u16 flags;  // COUNTDOWN_*
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    u16 flags;  // COUNTDOWN_* ("flag")
     u8 pad_2[0x8 - 0x2];
-    u64 elapsed;    // os ticks counted so far
-    u64 startTime;  // PouchData::fieldTime when it started
-    s32 msec;       // the length
-    s32 msec2;
-    f32 maxAngle;
-    f32 minAngle;
-    u64 lastTick;
+    s64 elapsed;    // os ticks counted so far ("time")
+    s64 startTime;  // PouchData::fieldTime when it started ("time_t")
+    u32 msec;       // the length
+    u32 msec2;
+    f32 maxAngle;  // "px"
+    f32 minAngle;  // "py"
+    // The position ("x", "y"); StartCountDown clears both as one word (lastTick).
+    union {
+        struct {
+            f32 x;
+            f32 y;
+        };
+        u64 lastTick;
+    };
     f32 angle;
     f32 scale;
-    s32 state;  // 2: EndCountDown asked to end it
-    s32 result;
+    s32 state;   // 2: EndCountDown asked to end it ("seq")
+    s32 result;  // "cnt"
 };
 
 // flags of a CountDown.
@@ -133,7 +150,14 @@ const u16 COUNTDOWN_ENDED = 2;
 const u16 COUNTDOWN_STOPPED = 8;
 const u16 COUNTDOWN_PAUSED = 0x10;
 
+// One best result of a yuu minigame. Each minigame has a record type of its own (`Game` is its
+// number): the save data has four identical writers for them.
+template <s32 Game>
 struct YuuRanking {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
     s32 rank;
     f32 record;
     s32 monte;
@@ -158,7 +182,160 @@ const s32 POUCH_SORT_BADGE_KIND = 5;
 const s32 POUCH_SORT_BADGE_BP = 6;
 const s32 POUCH_SORT_REVERSE = 7;
 
-struct PouchData {
+const s32 GALLERY_COUNT = 500;
+const s32 YOSHI_NAME_LENGTH = 25;
+
+// The start of the pouch: the current story event (sw::GswEvent), as its name.
+struct PouchEventName {
+    // FAKE: the u64 view makes the pouch's first member a u64 array for the optimiser, which then
+    // folds the step to the PouchStatus base into the field offsets (ReceiveMail, AddKeepItem).
+    union {
+        struct {
+            char gswEvent[GSW_EVENT_LENGTH];  // "sw_event_str"
+            // The version of the save data's layout.
+            u8 version;
+        };
+        u64 pad_0[3];
+    };
+};
+
+// Mario's status and belongings: the part of the pouch at 0x18 that the save data writes as one
+// object (the key of a field is in its comment where the name differs).
+struct PouchStatus {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    // Puts `id` in the first slot of the storage, moving the others down; fails when it is full.
+    bool addKeepItem(const char* id) {
+        s32 i = KEEP_ITEM_COUNT - 1;
+        while (keepItems[i] != ITEM_NULL) {
+            if (--i < 0) {
+                return false;
+            }
+        }
+        for (; i > 0; i--) {
+            keepItems[i] = keepItems[i - 1];
+        }
+        keepItems[0] = id;
+        return true;
+    }
+
+    s16 hp;
+    s16 maxHp;
+    s16 fp;
+    s16 maxFp;
+    s16 coin;
+    s16 ap;
+    s16 maxAp;
+    s16 pp;
+    s16 starRank;
+    u8 pad_2a[2];
+    f32 audienceCount;  // "audienceNum"
+    s16 batStageSet;
+    s16 level;  // Mario's level ("lv")
+    // One bit per crystal star (GetStarStone; "super_action").
+    u16 starStones;
+    s16 maxHpBase;
+    s16 maxFpBase;
+    // The badge points the equipped badges leave (negative once a level-down overspends them; "bp").
+    s16 unallocatedBp;
+    s16 maxBp;  // "bp_base"
+    s16 starPoint;
+    char bootsLv;  // "jump_lv"
+    char hammerLv;
+    s16 starPiece;
+    s16 superCoin;  // "powerUpPiece"
+    // The record of consecutive jumps (btl RecordRenzokuJumpCount; "renzokuJumpMaxCount").
+    u16 renzokuJumpRecord;
+    s16 escapeRate;
+    u8 pad_4a[0x50 - 0x4a];
+    std::string keyItems[KEY_ITEM_COUNT];
+    std::string haveItems[HAVE_ITEM_COUNT];
+    std::string keepItems[KEEP_ITEM_COUNT];
+    std::string haveBadges[BADGE_COUNT];
+    std::string equipBadges[BADGE_COUNT];
+    bool newBadge[BADGE_COUNT];
+    std::string mails[MAIL_COUNT];  // "mail_order_id"
+    bool mailOpen[MAIL_COUNT];
+    bool mailLook[MAIL_COUNT];
+    bool galleryArtOpen[GALLERY_COUNT];
+    bool gallerySoundOpen[GALLERY_COUNT];
+    bool gallerySoundNostalgicOpen[GALLERY_COUNT];
+    // The shop points (shop::GetShopPoint, at most shop::SHOP_POINT_MAX).
+    s16 shopPoint;
+    // The shop point rewards already exchanged, one bit per shop::g_ShopPointItems entry
+    // ("shop_point_flag").
+    u32 shopPointExchanged;
+    u8 majinaiCount;
+    s8 majinaiLeft;  // "majinai_turn_count"
+    u8 majinaiUsed;  // "majinai_effect_type"
+    char yoshiName[YOSHI_NAME_LENGTH];
+    u8 pad_4784[0x4788 - 0x4784];
+};
+
+// The maps of the last game overs, as the save data writes them ("deathInfo").
+struct DeathInfo {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    std::string mapIdLog[2];
+    std::string clearMapId;
+};
+
+// One entry of the badge shop's bargain table.
+struct BadgeBargain {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    s32 itemNo;  // "item_no"
+};
+const s32 BADGE_SHOP_TABLE_COUNT = 128;
+
+// The badge shops' stock ("badgeShopWork"; each field is saved under its name with the words
+// split by '_', e.g. "badge_table_special").
+struct BadgeShopWork {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    u8 badgeTableSpecial[BADGE_SHOP_TABLE_COUNT];
+    u8 badgeTableThrow[BADGE_SHOP_TABLE_COUNT];
+    u8 badgeTableStarmaniac[BADGE_SHOP_TABLE_COUNT];
+    u8 badgeItemTableBottakuru[BADGE_SHOP_TABLE_COUNT];
+    u8 badgeItemTableBteresa[BADGE_SHOP_TABLE_COUNT];
+    BadgeBargain badgeTableBargain[BADGE_SHOP_TABLE_COUNT];
+    s32 badgeSpecialSu;
+    s32 badgeThrowSu;
+    u16 badgeTableFlag;
+    s32 badgeBteresaHead;
+    s32 badgeBteresaNext;
+};
+
+// The information shop's tables ("johoyaSaveData"; "johoya_table_keti", ...).
+struct JohoyaSaveData {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
+
+    u8 johoyaTableKeti[13];
+    u8 johoyaTablePerfect[13];
+    u8 johoyaTableLuigi[13];
+};
+
+struct PouchData : PouchEventName, PouchStatus {
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it); the keys of the
+    // fields are in serialize.h.
+    template <class Archive>
+    void serialize(Archive& archive);
+    // The groups of fields the save data writes as one object (serialize.h).
+    struct FollowerWork;
+    struct KoopaWork;
+    struct NextFadeInfo;
+    struct YuugijouWork;
+
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 
     // How many of item `id` the pouch holds (0x71002abae0).
@@ -180,6 +357,8 @@ struct PouchData {
     const char* getYoshiName();                   // 0x71002a9460
     // The display name of partner `id` (the Yoshi's own name for PARTY_YOSHI; 0x71002a9388).
     const char* getPartyName(s32 id);
+    // How many partners joined the party and are not away (0x71002a92ec).
+    s32 getPartyCount();
     void setYoshiName(const char* name, bool b);  // 0x71002a90ac
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
     // Resets the pouch for a new game and names the event the story starts with ("DEMO",
@@ -212,21 +391,6 @@ struct PouchData {
         return bootsLv;
     }
 
-    // Puts `id` in the first slot of the storage, moving the others down; fails when it is full.
-    bool addKeepItem(const char* id) {
-        s32 i = KEEP_ITEM_COUNT - 1;
-        while (keepItems[i] != ITEM_NULL) {
-            if (--i < 0) {
-                return false;
-            }
-        }
-        for (; i > 0; i--) {
-            keepItems[i] = keepItems[i - 1];
-        }
-        keepItems[0] = id;
-        return true;
-    }
-
     // Stores mail `id` after the mail received so far.
     void receiveMail(const std::string& id) {
         s32 count = 0;
@@ -238,50 +402,6 @@ struct PouchData {
         mails[count] = id;
     }
 
-    // The current story event (sw::GswEvent), as its name.
-    char gswEvent[GSW_EVENT_LENGTH];
-    s16 hp;
-    s16 maxHp;
-    s16 fp;
-    s16 maxFp;
-    s16 coin;
-    s16 ap;
-    s16 maxAp;
-    u8 pad_26[0x2c - 0x26];
-    f32 audienceCount;
-    s16 batStageSet;
-    s16 level;  // Mario's level
-    // One bit per crystal star (GetStarStone).
-    u16 starStones;
-    s16 maxHpBase;
-    s16 maxFpBase;
-    // The badge points the equipped badges leave (negative once a level-down overspends them).
-    s16 unallocatedBp;
-    s16 maxBp;
-    u8 pad_3e[2];
-    u8 bootsLv;
-    u8 hammerLv;
-    s16 starPiece;
-    s16 superCoin;
-    // The record of consecutive jumps (btl RecordRenzokuJumpCount).
-    u16 renzokuJumpRecord;
-    u8 pad_48[0x50 - 0x48];
-    std::string keyItems[KEY_ITEM_COUNT];
-    std::string haveItems[HAVE_ITEM_COUNT];
-    std::string keepItems[KEEP_ITEM_COUNT];
-    std::string haveBadges[BADGE_COUNT];
-    std::string equipBadges[BADGE_COUNT];
-    u8 pad_36b0[0x3778 - 0x36b0];
-    std::string mails[MAIL_COUNT];
-    u8 pad_40c0[0x4762 - 0x40c0];
-    // The shop points (shop::GetShopPoint, at most shop::SHOP_POINT_MAX).
-    s16 shopPoint;
-    // The shop point rewards already exchanged, one bit per shop::g_ShopPointItems entry.
-    u32 shopPointExchanged;
-    u8 majinaiCount;
-    u8 majinaiLeft;
-    u8 majinaiUsed;
-    u8 pad_476b[0x4788 - 0x476b];
     PouchParty party[PARTY_COUNT];
     s32 followingParty;
     s32 exParty;
@@ -302,7 +422,7 @@ struct PouchData {
     u8 pad_4864[0x4868 - 0x4864];
     CountDown countDown;
     lottery::Lottery lottery;
-    u8 pad_48e8[0x4940 - 0x48e8];
+    DeathInfo deathInfo;
     // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
     std::string nextRunName;
     s32 nextRunMsec;
@@ -317,7 +437,15 @@ struct PouchData {
     u8 pad_498a[2];
     s32 configLuigiStory;
     s32 configYoshiColor;
-    u8 pad_4994[0x49a5 - 0x4994];
+    u8 pad_4994[0x4998 - 0x4994];
+    // The date and time of the last save.
+    u16 year;
+    u8 month;
+    u8 day;
+    u8 hour;
+    u8 minute;
+    u8 second;
+    u8 pad_499f[0x49a5 - 0x499f];
     // When set, a game over does not record which way Mario faced.
     bool gameoverNoCheck;
     u8 pad_49a6[2];
@@ -330,10 +458,11 @@ struct PouchData {
     u8 startMode;
     u8 pad_4a35[0x4a38 - 0x4a35];
     BoundingShapePositions boundingShapes;
-    u8 pad_4a50[0x4a68 - 0x4a50];
+    s64 playTime;
+    u8 pad_4a58[0x4a68 - 0x4a58];
     // The field clock (an os tick count) and its step per frame (the field scripts scale their
     // movement by it).
-    u64 fieldTime;
+    s64 fieldTime;  // "time"
     u8 pad_4a70[0x4a78 - 0x4a70];
     f32 fieldTimeStep;
     u8 pad_4a7c[0x4a8c - 0x4a7c];
@@ -356,24 +485,33 @@ struct PouchData {
     u8 pad_4ff8[0x5039 - 0x4ff8];
     // Set by btl::DisableMajinaiCoinUp.
     bool majinaiCoinUpDisabled;
-    u8 pad_503a[0x54dc - 0x503a];
-    s32 monteKeep;
-    s32 monte;
-    u8 pad_54e4[0x54ec - 0x54e4];
+    u8 pad_503a[0x5040 - 0x503a];
+    BadgeShopWork badgeShopWork;
+    u8 pad_54d4[0x54d8 - 0x54d4];
+    // The casino's records (the save data writes them and the yuu minigames' as "yuugijouWork").
+    u32 yuugijouFlag;     // "flag"
+    s32 monteKeep;        // "montemedal_keep"
+    s32 monte;            // "montemedal"
+    u32 monteCount;       // "montemedal_count"
+    s32 monteDisp;        // "montemedal_disp"
+
     // The records of the yuu minigames (yuu_00, yuu_01, yuu_02): how often each was played and
     // its best results.
     s32 yuu00PlayCount;
-    YuuRanking yuu00Ranking[YUU_RANKING_COUNT];
+    YuuRanking<0> yuu00Ranking[YUU_RANKING_COUNT];
     s32 yuu01PlayCount;
     u8 pad_55bc[0x55c0 - 0x55bc];
-    YuuRanking yuu01Ranking[YUU_RANKING_COUNT];
+    YuuRanking<1> yuu01Ranking[YUU_RANKING_COUNT];
     s32 yuu02PlayCount;
     u8 pad_568c[0x5690 - 0x568c];
-    YuuRanking yuu02Ranking[YUU_RANKING_COUNT];
+    YuuRanking<2> yuu02Ranking[YUU_RANKING_COUNT];
     s32 yuu03PlayCount;
     u8 pad_575c[0x5760 - 0x575c];
-    YuuRanking yuu03Ranking[YUU_RANKING_COUNT];
-    u8 pad_5828[0x5858 - 0x5828];
+    YuuRanking<3> yuu03Ranking[YUU_RANKING_COUNT];
+    JohoyaSaveData johoyaSaveData;
+    u8 pad_584f;
+    s32 gobjItemCount;
+    u8 pad_5854[0x5858 - 0x5854];
 };
 static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
 static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");
@@ -381,6 +519,14 @@ static_assert(offsetof(PouchData, party) == 0x4788, "PouchData layout");
 static_assert(offsetof(PouchData, stageName) == 0x4800, "PouchData layout");
 static_assert(offsetof(PouchData, configGswEvent) == 0x4970, "PouchData layout");
 static_assert(offsetof(PouchData, titleSeq) == 0x49a8, "PouchData layout");
+static_assert(offsetof(PouchData, deathInfo) == 0x48f8, "PouchData layout");
+static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
+static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
+static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
+static_assert(offsetof(PouchData, monteKeep) == 0x54dc, "PouchData layout");
+static_assert(offsetof(PouchData, yuu00PlayCount) == 0x54ec, "PouchData layout");
+static_assert(offsetof(PouchData, johoyaSaveData) == 0x5828, "PouchData layout");
+static_assert(offsetof(PouchData, gobjItemCount) == 0x5850, "PouchData layout");
 static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");
 
 // The pouch in use (0x7102525040).

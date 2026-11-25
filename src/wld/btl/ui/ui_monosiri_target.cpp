@@ -2,12 +2,34 @@
 
 #include "wld/btl/ui/ui_monosiri_target.h"
 
+#include <cmath>
+
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/ui/sound.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace btl {
 namespace ui {
+
+// Where the battle position `world` is on the screen, in the UI's units from the centre; the
+// centre when it is not in view.
+static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
+    math::Vec3 screen;
+    math::Vec3 pos;
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+        pos.set_x(1920.0f * screen.get_x() * 0.5f);
+        pos.set_y(1080.0f * screen.get_y() * 0.5f);
+    }
+    return pos;
+}
 
 UIMonosiriTarget::~UIMonosiriTarget() {}
 
@@ -40,6 +62,120 @@ void UIMonosiriTarget::release() {
     }
 }
 
+void UIMonosiriTarget::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == MONOSIRI_TARGET_STATE_END) {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (!(m_EndTimer > 0.0f)) {
+            hide();
+            m_State = MONOSIRI_TARGET_STATE_NONE;
+            m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
+    }
+}
+
+void UIMonosiriTarget::drawAC() {
+    if (m_State == MONOSIRI_TARGET_STATE_SHOWN || m_State == MONOSIRI_TARGET_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            math::Vec2 cursor(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriCursorPos._v)));
+            m_Point->m_Position = math::Vec3(cursor.get_x(), cursor.get_y(), 1.0f);
+            if (ac->m_Timer >= 1000) {
+                m_Point->show();
+                if (!m_Sound.isValid() && ac->m_Result == 1) {
+                    m_Sound = se::Play("cursor_move", "SE_BTL_SYS_KURS_Target", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            } else {
+                m_Point->hide();
+                if (m_Sound.isValid()) {
+                    se::Stop(m_Sound, snd::Fade(0.0f));
+                }
+            }
+            if (ac->m_Result != 1) {
+                if (m_Sound.isValid()) {
+                    se::Stop(m_Sound, snd::Fade(0.0f));
+                }
+            }
+            // The cursor's sound follows it across the screen.
+            if (m_Sound.isValid()) {
+                snd::se::SetPan(m_Sound, cursor.get_x() / 960.0f, 0.0f);
+            }
+            if (ac->m_MonosiriTargetEffect) {
+                m_Aim->changeAnime("AC_KURS2_Aimicon_Effect", 1, 0, 0.0f);
+            }
+            m_Aim->m_Position =
+                math::Vec3(math::Vec2(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriTargetPos._v))));
+            if (ac->m_Timer >= 1000) {
+                m_Aim->show();
+            } else {
+                m_Aim->hide();
+            }
+            // The button is pressed while the cursor is over the target.
+            s32 range = ac->m_Params[3];
+            f32 cursor_x = ac->m_MonosiriCursorPos.get_x();
+            f32 target_x = ac->m_MonosiriTargetPos.get_x();
+            f32 distance = std::fabs(cursor_x - target_x);
+            if (distance < static_cast<f32>(range) && m_Button->isShow()) {
+                m_Pressed = true;
+                m_Button->changeAnime("AC_Parts_Key_1Push", 1, 0, 0.0f);
+                m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                if (distance > 0.0f && !m_OnTarget) {
+                    m_OnTarget = true;
+                    snd::VoiceHandle sound =
+                        se::Play("target_in", "SE_BTL_SYS_KURS_Target_In", snd::Fade(0.0f), 0.0f, 1.0f);
+                    if (sound.isValid()) {
+                        snd::se::SetPan(sound, m_Aim->m_Position.get_x() / 960.0f, 0.0f);
+                    }
+                }
+            } else {
+                if (distance < static_cast<f32>(range - 4)) {
+                    m_Button->changeAnime("AC_Parts_Key_PressMotion", 2, 0, 0.0f);
+                } else {
+                    m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    if (m_Pressed) {
+                        m_Button->changeAnime("AC_Parts_Key_ReleaseMotion", 2, 0, 0.0f);
+                    } else {
+                        m_Button->deleteAnime(2);
+                    }
+                }
+                m_OnTarget = false;
+            }
+            if (ac->m_Timer >= 1000) {
+                m_Button->show();
+                m_ButtonBase->show();
+            } else {
+                m_Button->hide();
+                m_ButtonBase->hide();
+            }
+            if (ac->m_Result == AC_RESULT_SUCCESS) {
+                if (!m_ResultShown) {
+                    m_ResultShown = true;
+                }
+                m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                m_Aim->changeAnime("AC_KURS2_Aimicon_Glow", 3, 0, 0.0f);
+                m_Point->changeAnime("AC_KURS2_Cursor_Glow", 3, 0, 0.0f);
+                m_Check->show();
+            } else if (ac->m_Result == AC_RESULT_MISS) {
+                if (!m_ResultShown) {
+                    m_ResultShown = true;
+                    se::Play("ng", "SE_BTL_SYS_KURS_Target_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+        }
+    }
+}
+
+void UIMonosiriTarget::draw() {
+    drawAC();
+    UIBase::draw();
+}
+
 void UIMonosiriTarget::show() {}
 
 void UIMonosiriTarget::hide() {
@@ -49,7 +185,7 @@ void UIMonosiriTarget::hide() {
     m_Point->hide();
     m_Check->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

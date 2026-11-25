@@ -29,6 +29,8 @@ template <class TTarget>
 class TDepthStencilView;
 template <class TTarget>
 class TColorTargetView;
+template <class TTarget>
+class TViewportScissorState;
 class TextureArrayRange;
 class TextureCopyRegion;
 
@@ -57,6 +59,7 @@ public:
     void End();    // 0x71001fe47c
 
     void SetConstantBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff8d4
+    void SetUnorderedAccessBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff940
     // Binds the texture and the sampler in `textureSlot` and `samplerSlot` to `slot` (0x71001ff774).
     void SetTextureAndSampler(int slot, ShaderStage stage, const DescriptorSlot& textureSlot,
                               const DescriptorSlot& samplerSlot);
@@ -75,6 +78,13 @@ public:
     // Draws into `colorTargets` and `depthStencil` from now on (0x71001fe9c0).
     void SetRenderTargets(int colorTargetCount, const TColorTargetView<TTarget>* const* colorTargets,
                           const TDepthStencilView<TTarget>* depthStencil);
+
+    // Binds the image in `imageSlot` to `slot` (0x71001ff860).
+    void SetImage(int slot, ShaderStage stage, const DescriptorSlot& imageSlot);
+    // Runs the compute shader on a grid of work groups (0x71001fe4b8).
+    void Dispatch(int groupCountX, int groupCountY, int groupCountZ);
+    // Sets the viewports and scissor rectangles of `state` (0x71001feabc).
+    void SetViewportScissorState(const TViewportScissorState<TTarget>* state);
 
     // The NVN command buffer behind the object (the SDK's ToData()->pNvnCommandBuffer, at 0xb0).
     ::NVNcommandBuffer* GetNvnCommandBuffer() const {

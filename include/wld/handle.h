@@ -10,7 +10,14 @@
 
 namespace wld {
 
-class HandlePtr : public util::HandlePtr {};
+// The table of the world's objects.
+const u32 HANDLE_TYPE_WORLD = 1;
+
+class HandlePtr : public util::HandlePtr {
+public:
+    HandlePtr() = default;
+    explicit HandlePtr(u32 type) : util::HandlePtr(type) {}
+};
 
 // A world object that characters and the field's other objects are built on.
 class Object : public HandlePtr {};

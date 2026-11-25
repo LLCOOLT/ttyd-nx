@@ -55,6 +55,7 @@ const s32 ACTION_STOP_DEFAULT = 0x10;
 // Bits of Chr::m_StatusFlags that the NPC states change.
 const u32 NPC_STATUS_DRAW = 0x20;         // cleared when the Draw state is entered
 const u32 NPC_STATUS_TALKABLE = 0x8;      // cleared when the Talkable state is left
+const u32 NPC_STATUS_TALKING = 0x10;      // set by the Talking state's enter, cleared by its exit
 const u32 NPC_STATUS_ESCAPED = 0x10000;   // set when the Escaped state is entered
 
 // Bits of Npc::m_MapCheckFlags.
@@ -244,6 +245,15 @@ public:
     // moves it down (0x710054bd00; the Event and EventWait states' update).
     void updateFreeFall();
     void exitChild();                                    // 0x710040d09c
+    // Run the script functions "<name>_rangeaction_enter" and "_rangeaction_leave" of the NPC
+    // (0x7100408eb0, 0x7100409190).
+    void runRangeActionEnter();
+    void runRangeActionLeave();
+    // Stops the init, entry, reaction, find and lost actions if they run (0x7100408adc; the
+    // Talkable state's enter, for an NPC whose main action a talk pauses).
+    void stopActionsForTalk();
+    // Takes `child` out of the children (0x710040cf54).
+    void removeChild(Npc* child);
     void setBattleSetIdDirect(std::string battleSetId);  // 0x71004078e8
 
     // Defined in src/wld/fld/npc/npc.cpp; the game has no out-of-line copies.
@@ -260,7 +270,7 @@ public:
     std::string m_PrevMotion;  // 0xf48
     f32 m_PrevDir;             // 0xf60
     bool m_StateLocked;     // 0xf64
-    u8 pad_f65;
+    bool m_TalkCanceled;    // 0xf65: set by Talking's enter when the talk does not start; its exit then only clears it
     bool m_IsEnemy;         // 0xf66
     bool m_IsEnemyItem;     // 0xf67
     bool m_Undead;          // 0xf68
@@ -306,7 +316,7 @@ public:
     u8 pad_1067[0x1080 - 0x1067];
     s32 m_PrevStateId;     // 0x1080: the state left by the last changeState
     s32 m_ReservedStateId;  // 0x1084: a change requested before the states ran (m_StateReady)
-    u8 pad_1088[0x1090 - 0x1088];
+    Npc* m_Parent;                 // 0x1088: the NPC whose child this one is, or null
     std::vector<Npc*> m_Children;  // 0x1090 (exitChild)
     u8 pad_10a8[0x10f0 - 0x10a8];
     bool m_IsChild;  // 0x10f0 (npc::IsChild)
@@ -328,7 +338,9 @@ public:
     u8 pad_2058[0x22a8 - 0x2058];
     s32 m_ActionStopMode;         // 0x22a8: how the running actions are stopped for a new one
     s32 m_ExitReason;             // 0x22ac
-    u8 pad_22b0[0x22c0 - 0x22b0];
+    u8 pad_22b0[0x22b4 - 0x22b0];
+    s32 m_TalkablePhase;          // 0x22b4: 0 on entering Talkable, then 1 and 2 as its update follows the player
+    u8 pad_22b8[0x22c0 - 0x22b8];
     f32 m_WalkMoveSpeed;          // 0x22c0
     f32 m_ChaseMoveSpeed;         // 0x22c4
     f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground

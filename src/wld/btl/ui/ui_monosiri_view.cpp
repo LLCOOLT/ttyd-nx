@@ -31,6 +31,20 @@ void UIMonosiriView::release() {
     }
 }
 
+void UIMonosiriView::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == MONOSIRI_VIEW_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = MONOSIRI_VIEW_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
 void UIMonosiriView::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 80.0f);
     m_Base->show();

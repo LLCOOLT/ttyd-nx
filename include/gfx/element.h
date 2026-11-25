@@ -160,6 +160,9 @@ public:
     // Draws the picked elements with model shader `shaderType`; returns how many were drawn
     // (0x7100243498).
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
+    // The same on the worker pool when the manager is parallel (0x71002436b8; provisional name).
+    void drawPickedParallel(CommandBuffer& buffer, s32 shaderType, u64 flags);
+    void setDrawStep(s32 step) { m_DrawStep = step; }
     // Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null
     // for the first element drawn); `stateMask` bits 0-2 skip one of the three (0x71002411f0).
     // Sets the blend state of `element` in state set `variant` (inlined into applyStates).
@@ -173,7 +176,8 @@ public:
     u8 pad_4[0x20 - 0x4];
     Element* m_Elements;  // 0x20: what the models collected
     std::vector<const Element*> m_Picked;  // 0x28: what the last pickup chose, in draw order
-    u8 pad_40[0x48 - 0x40];
+    // A list drawPickedParallel draws in place of the picked elements, if set.
+    const List* m_List;   // 0x40
     s32 m_ElementCount;   // 0x48
     // The camera's view times its projection, for view mode 0 (set by SceneObj::_update).
     nn::util::FloatRowMajor4x4 m_ViewProjMtx;  // 0x4c
@@ -195,7 +199,9 @@ public:
     // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
     // into the lists picked from the manager (provisional name).
     s32 m_DrawStep;  // 0x890
-    u8 pad_894[0xca4 - 0x894];
+    u8 pad_894[0x8a0 - 0x894];
+    bool m_IsParallel;  // 0x8a0: InitArg::m_Flag; drawPickedParallel splits the draw into tasks
+    u8 pad_8a1[0xca4 - 0x8a1];
     bool m_DepthTest;  // 0xca4: the elements are depth tested
     u8 pad_ca5[0xcb0 - 0xca5];
     // Sets up the depth-stencil state of an element instead of the manager's own rules, when set.
@@ -217,6 +223,7 @@ public:
     // Draws the elements with the manager's state set `variant` and model shader `shaderType`;
     // returns how many were drawn (0x710024109c).
     s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
+    void setDrawStep(s32 step) { m_DrawStep = step; }
 
     std::vector<const Element*> m_Elements;  // 0x00
     const Manager* m_Manager;  // 0x18: the manager the elements were picked from

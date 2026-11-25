@@ -7,6 +7,7 @@
 
 namespace wld {
 namespace btl {
+class ACWork;
 namespace ui {
 
 class UIGuard : public UIBase {
@@ -26,6 +27,9 @@ public:
 
     // Shows the display (0x7100abdb08).
     void start();
+
+    // Places the button beside the player and shows whether it is pressed.
+    void drawButton(ACWork* ac);
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

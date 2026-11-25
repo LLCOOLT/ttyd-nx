@@ -7,6 +7,9 @@
 
 #include <cstring>
 
+#include <algorithm>
+
+#include "gfx/camera.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "gfx/util/state.h"
@@ -54,6 +57,29 @@ Dof::Dof(Manager& manager)
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
     });
+}
+
+// Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main), as
+// Tonemap::calc.
+void Dof::calc() {
+    ScreenSpaceObj::calc();
+    Params* params = m_ParamBuffer.map<Params>();
+    if (params != nullptr) {
+        const cam::Projection* projection = m_Camera->m_Projection;
+        f32 cameraNear = projection->m_Near;
+        f32 cameraFar = projection->m_Far;
+        params->m_NearStart = m_NearStart;
+        params->m_NearScale = m_NearEnd;
+        params->m_FarStart = m_FarStart;
+        params->m_FarScale = m_FarEnd;
+        params->m_NearScale = 1.0f / std::max(params->m_NearScale - params->m_NearStart, 0.1f);
+        params->m_FarScale = 1.0f / std::max(params->m_FarScale - params->m_FarStart, 0.1f);
+        params->m_CameraNear = cameraNear;
+        params->m_CameraFar = cameraFar;
+        params->m_BlurSize = m_BlurSize;
+        params->m_FarDiagonal = m_FarStart * 1.4142f;
+        m_ParamBuffer.unmap();
+    }
 }
 
 void Dof::exchangeParams(ParamArchive& archive) {

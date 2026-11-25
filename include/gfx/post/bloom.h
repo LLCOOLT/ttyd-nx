@@ -14,6 +14,7 @@
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/util/util_MathTypes.h"
 
 namespace gfx {
 
@@ -33,10 +34,11 @@ public:
 
     // The constant buffer of the bloom shader (only the values the constructor writes are mapped).
     struct Params {
-        Params() : m_Values{3.5f, 1.0f, 3.5f, 1.0f, 0.2f, 1.0f, 0.0f, 0.0f} {}
+        Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f, 0.0f, 0.0f} {}
 
-        f32 m_Values[8];  // 0x00
-        u8 pad_20[0x30 - 0x20];
+        nn::util::Float4 m_Threshold;  // 0x00: threshold, power, custom threshold, custom power
+        nn::util::Float4 m_Blend;      // 0x10: the blend factor, 1 when the bloom is enabled
+        nn::util::Float4 m_Unused;     // 0x20: zeros (written by calc only)
     };
     // The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the
     // centre weight twice) and the step between the taps.
@@ -71,15 +73,19 @@ public:
     nn::gfx::BlendState m_BloomBlend;           // 0x11e0: blend mode 11
     nn::gfx::BlendState m_CopyBlend;            // 0x1208: blend mode 2
     nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5
-    f32 m_Threshold = 1.0f;              // 0x1258
-    f32 m_Power = 1.0f;                  // 0x125c
-    f32 m_CustomThreshold = 1.0f;        // 0x1260
-    f32 m_CustomPower = 1.0f;            // 0x1264
-    f32 m_BlendFactor = 1.0f;            // 0x1268
-    bool m_IsMaskBinarization = false;   // 0x126c
-    bool m_EnablesFastMode = false;      // 0x126d
-    bool m_EnablesBloom = true;          // 0x126e
-    bool m_EnablesSmoothFilter = false;  // 0x126f
+    // The "bloom" settings the constant buffer is filled from.
+    struct Settings {
+        f32 m_Threshold = 1.0f;              // 0x1258
+        f32 m_Power = 1.0f;                  // 0x125c
+        f32 m_CustomThreshold = 1.0f;        // 0x1260
+        f32 m_CustomPower = 1.0f;            // 0x1264
+        f32 m_BlendFactor = 1.0f;            // 0x1268
+        bool m_IsMaskBinarization = false;   // 0x126c
+        bool m_EnablesFastMode = false;      // 0x126d
+        bool m_EnablesBloom = true;          // 0x126e
+        bool m_EnablesSmoothFilter = false;  // 0x126f
+    };
+    Settings m_Settings;  // 0x1258
     util::Sampler m_PointSampler;        // 0x1270
     s32 m_Quality = QUALITY_EXPENSIVE;   // 0x12f0: a Quality; the constructor ends with QUALITY_CHEAP
     SceneObj* m_Scene = nullptr;         // 0x12f8: whose elements mask the bloom

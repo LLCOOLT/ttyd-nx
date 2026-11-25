@@ -17,10 +17,14 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -32,10 +36,16 @@ public:
     UILayer* m_Check;  // 0x200: AC_Parts_Check
     UILayer* m_Base;  // 0x208: AC_SpSkill5_Layout
     UILayer* m_Stick;  // 0x210: AC_Parts_Stick
-    u8 pad_218[0x220 - 0x218];
+    // Counts down the closing display (update).
+    f32 m_EndTimer;  // 0x218
+    // Whether the stick is pushed (update).
+    bool m_StickPushed;  // 0x21c
+    u8 pad_21d[0x220 - 0x21d];
     // The sound of the moving cursor.
     snd::Handle m_Sound;  // 0x220
-    u8 pad_230[0x234 - 0x230];
+    // Whether the cursor was on the target when last drawn.
+    bool m_OnTarget;  // 0x230
+    u8 pad_231[0x234 - 0x231];
     // SHOT_TARGET_STATE_*
     s32 m_State;  // 0x234
 };

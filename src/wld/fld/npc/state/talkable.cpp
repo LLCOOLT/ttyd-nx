@@ -9,6 +9,19 @@ namespace state {
 
 Talkable::Talkable(const char* name, s32 id) : State(name, id) {}
 
+void Talkable::enter(Npc* npc) {
+    npc->pauseMainAction();
+    if (npc->m_PauseMainByTalkable) {
+        npc->stopActionsForTalk();
+    } else {
+        npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+    }
+    npc->m_StatusFlags |= NPC_STATUS_TALKABLE;
+    m_Locked = true;
+    npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0.0f, 0, false, false);
+    npc->m_TalkablePhase = 0;
+}
+
 void Talkable::exit(Npc* npc) {
     npc->m_StatusFlags &= ~NPC_STATUS_TALKABLE;
 }

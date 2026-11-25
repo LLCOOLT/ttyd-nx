@@ -50,6 +50,22 @@ public:
     // Defined in src/as/variable.cpp: users inline it at link time, and the vtable is emitted
     // there too.
     explicit Variable(s32 value);
+    // A hex value (the script's constructors from u8, u16 and u32).
+    explicit Variable(u32 value) {
+        m_Value.pointer = nullptr;
+        m_Type = TYPE_HEX;
+        m_Value.hex = value;
+    }
+    explicit Variable(f32 value) {
+        m_Value.pointer = nullptr;
+        m_Type = TYPE_FLOAT;
+        m_Value.f = value;
+    }
+    explicit Variable(bool value) {
+        m_Value.pointer = nullptr;
+        m_Type = TYPE_BOOL;
+        m_Value.boolean = value;
+    }
     // A pointer value (TYPE_POINTER): the work objects of natives that wait on something.
     explicit Variable(void* pointer) {
         m_Type = TYPE_POINTER;
@@ -57,7 +73,7 @@ public:
     }
     // Inline: the vtable is emitted by every unit that uses a Variable, and main reaches it
     // through the GOT even from the destructors (0x71002081ac).
-    virtual ~Variable() { clear(); }
+    virtual ~Variable() { reset(); }
 
     // The value converted to the type asked for. The conversions test the other types in the
     // order of their values; clang turns such a chain into a switch that it lowers in reverse
@@ -102,14 +118,15 @@ public:
         }
     }
 
-    // FAKE: clear() out of line (src/as/variable.cpp), for the code that clears a whole array
-    // of variables: main has one copy per variable there, which a loop of calls unrolled at
-    // compile time and inlined at link time gives (as::Context::finalize).
+    // FAKE: clear() out of line (src/as/context.cpp), for the code that clears or destroys a
+    // whole array of variables: main has one copy per variable there, which a loop of calls
+    // unrolled at compile time and inlined at link time gives (as::Context::finalize, the
+    // destructors of Context and Script). The destructor calls it for the same reason.
     void reset();
     void setInt(s32 value) {
         clear();
-        m_Value.i = value;
         m_Type = TYPE_INT;
+        m_Value.i = value;
     }
 
     // Copies another variable's value (an owned string or `any` is copied too; 0x71002a58c4).
@@ -119,6 +136,50 @@ public:
     // `?&in`).
     void setAny(const CScriptAny& any);
     void setRef(void* ref, s32 typeId);
+
+    void setHex(u32 value) {
+        clear();
+        m_Type = TYPE_HEX;
+        m_Value.hex = value;
+    }
+
+    void setString(const string& value) { refString() = value; }
+
+    void setBool(bool value) {
+        clear();
+        m_Type = TYPE_BOOL;
+        m_Value.boolean = value;
+    }
+
+    // The script's opAssign: the setters returning the variable.
+    Variable& operator=(s32 value) {
+        setInt(value);
+        return *this;
+    }
+    Variable& operator=(u32 value) {
+        setHex(value);
+        return *this;
+    }
+    Variable& operator=(f32 value) {
+        setFloat(value);
+        return *this;
+    }
+    Variable& operator=(const string& value) {
+        setString(value);
+        return *this;
+    }
+    Variable& operator=(bool value) {
+        setBool(value);
+        return *this;
+    }
+    Variable& operator=(const Variable& variable) {
+        setVariable(variable);
+        return *this;
+    }
+    Variable& operator=(const CScriptAny& any) {
+        setAny(any);
+        return *this;
+    }
 
     void setFloat(f32 value) {
         clear();

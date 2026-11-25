@@ -15,6 +15,9 @@ FxCpuI3dl2ReverbNX::~FxCpuI3dl2ReverbNX() {
     if (m_Work != nullptr) {
         BaseNX::GetInstance()->FreeFxBuffer(m_Work);
     }
+    if (m_Buffer != nullptr) {
+        BaseNX::GetInstance()->FreeFxBuffer(m_Buffer);
+    }
 }
 
 void FxCpuI3dl2ReverbNX::Enable() {

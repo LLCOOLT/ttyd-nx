@@ -4,6 +4,7 @@
 // Only what the game calls is declared; the info layouts are read off the game's inlined setters.
 
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_Nvn.h"
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
@@ -150,6 +151,14 @@ public:
 
     void Initialize(TDevice<TTarget>* device, const DepthStencilViewInfo& info);  // 0x71002071d4
     void Finalize(TDevice<TTarget>* device);
+
+    // The view's data (the SDK's ToData()): the NVN texture and the NVN view of it.
+    struct Data {
+        void* reserved;                   // 0x00
+        NVNtexture* pNvnTexture;          // 0x08
+        NVNtextureView* pNvnTextureView;  // 0x10
+    };
+    const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
 
 private:
     u8 m_Storage[0x48];

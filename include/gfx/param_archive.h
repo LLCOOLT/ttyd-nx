@@ -89,6 +89,21 @@ public:
         }
     }
 
+    // The same, for the numbered directories of a list ("eventData0").
+    // FAKE: a second copy of pushPrefix that reads m_Property plainly. The volatile load of the
+    // other is scheduled after the name's c_str() in DarknessFilter::exchangeParams, where main
+    // loads the property first (docs/FAKES.md).
+    void pushItemPrefix(const char* name) {
+        fs::ArchiveProperties::Property* property = m_Property;
+        if (property != nullptr) {
+            property->pushPrefix(name);
+        } else if (m_Table != nullptr) {
+            std::string& prefix = m_Table->m_Prefix;
+            prefix.append(name);
+            prefix.append("/");
+        }
+    }
+
     // Leaves the directory entered last.
     void popPrefix() {
         fs::ArchiveProperties::Property* property = loadProperty();

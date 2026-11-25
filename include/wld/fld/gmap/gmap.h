@@ -8,6 +8,7 @@
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/handle.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace fld {
@@ -55,6 +56,7 @@ public:
     nn::util::Color4u8 m_BlendColor2;  // 0xf54
     const MapData* m_Data;             // 0xf58
     GmapStateManager* m_StateManager;  // 0xf60
+    res::ResHandle m_ScriptRes;        // 0xf68: the map's script (the last place a partner's action is looked up)
 };
 
 // The script type gmap::Handle (0x20 bytes; RTTI wld::fld::gmap::GmapHandle). Its vtable is defined

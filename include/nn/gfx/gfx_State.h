@@ -198,6 +198,19 @@ class TViewportScissorState {
 public:
     void Finalize(TDevice<TTarget>* device);  // 0x7100206694
 
+    // The state's description, as the SDK's ToData() gives it (NVN build).
+    struct Data {
+        u8 state;
+        u8 flag;
+        u16 viewportCount;
+        u8 reserved[0x10 - 0x04];
+        float viewport[4];     // 0x10: x, y, width, height
+        double depthRange[2];  // 0x20: near, far
+        s32 scissor[4];        // 0x30: x, y, width, height
+        void* workMemory;      // 0x40
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+
 private:
     u8 m_Storage[0x48];
 };

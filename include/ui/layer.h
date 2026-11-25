@@ -128,16 +128,9 @@ public:
     // constructor was still a call, and inlined it at link time.
     Layer();
 
-    void setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible = true) {
-        finalize();
-        m_Root = root;
-        m_Scene = scene;
-        m_Name = name;
-        m_Visible = visible;
-        m_Model = nullptr;
-        m_State = 0;
-        load();
-    }
+    // Releases what the layer held and starts loading layout `name` under `root` in `scene`.
+    // Defined in src/ui/layer.cpp and inlined at link time, like the constructor.
+    void setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible = true);
 
     // Calls `onLoaded` once the layout is built (0x71002e9964).
     void setOnLoaded(const std::function<void()>& onLoaded);
@@ -183,6 +176,13 @@ public:
             m_ScissorBottom->m_Flags |= OBJECT_DIRTY;
         }
     }
+
+    // refresh() as a call: defined in src/ui/layer.cpp and inlined at link time, so that loops
+    // over layers that hide them are unrolled as main's are.
+    void hide();
+
+    // The layout is built and none of its model's hide flags is set.
+    bool isShown() const { return m_Model != nullptr && !m_Model->m_Obj->isHidden(); }
 
     // A layer put on a locator of this one (attach).
     struct Attachment {

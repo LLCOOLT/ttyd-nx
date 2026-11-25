@@ -85,5 +85,28 @@ private:
     u8 pad_50[0x80 - 0x50];
 };
 
+// The shader a material resource is drawn with: its shader archive, its shading model and the
+// values of its static options (0x48 bytes).
+class ResShaderAssign {
+public:
+    const char* GetShaderArchiveName() const { return m_pShaderArchiveName->chars; }
+    int GetShaderOptionCount() const { return m_ShaderOptionCount; }
+    // The value of option `optionIndex`, as a string.
+    const char* GetShaderOptionValue(int optionIndex) const { return m_pShaderOptionArray[optionIndex]->chars; }
+    // The name of option `optionIndex`, or null when the options have no names.
+    const char* GetShaderOptionName(int optionIndex) const {
+        return m_pShaderOptionDic != nullptr ? m_pShaderOptionDic->GetKeyString(optionIndex) : nullptr;
+    }
+
+private:
+    const nn::util::BinString* m_pShaderArchiveName;  // 0x0
+    const nn::util::BinString* m_pShadingModelName;   // 0x8
+    u8 pad_10[0x30 - 0x10];
+    const nn::util::BinString* const* m_pShaderOptionArray;  // 0x30
+    const ResDic* m_pShaderOptionDic;                         // 0x38
+    u8 pad_40[0x46 - 0x40];
+    u16 m_ShaderOptionCount;  // 0x46
+};
+
 }  // namespace g3d
 }  // namespace nn

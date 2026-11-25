@@ -113,40 +113,36 @@ public:
     void update(Npc* npc) override;  // 0x7100545860
     void postCollision(Npc* npc) override;  // 0x7100545868
 
-    u8 pad_50[0x58 - 0x50];
+    s32 m_Count;  // 0x50: a frame count that update advances; enter clears it
+    u8 pad_54[0x58 - 0x54];
 };
 
 class Exit : public base::State<Npc> {
 public:
-    Exit(const char* name, s32 id);
+    // `actionType` is the action the exit runs (the attack exits pass their own).
+    Exit(const char* name, s32 id, s32 actionType = ACTION_TYPE_EXIT);
     void postCollision(Npc* npc) override;  // 0x7100545bfc: empty
     void enter(Npc* npc) override;  // 0x71005459b8
     void update(Npc* npc) override;  // 0x7100545a6c
     void exit(Npc* npc) override;  // 0x7100545c00
 
-    u8 pad_50[0x58 - 0x50];
+    s32 m_ActionType;  // 0x50: the action the exit runs
+    u8 pad_54[0x58 - 0x54];
 };
 
-class ExitByDashAttack : public base::State<Npc> {
+class ExitByDashAttack : public Exit {
 public:
     ExitByDashAttack(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // 0x7100545e38: empty
     void exit(Npc* npc) override;  // 0x7100545e3c: empty
     void enter(Npc* npc) override;  // 0x7100545c44
     void update(Npc* npc) override;  // 0x7100545cc4
-
-    u8 pad_50[0x58 - 0x50];
 };
 
-class ExitByFirstAttack : public base::State<Npc> {
+// Runs the exit of its base with its own action.
+class ExitByFirstAttack : public Exit {
 public:
     ExitByFirstAttack(const char* name, s32 id);
-    void postCollision(Npc* npc) override;  // 0x7100545bfc: empty
-    void enter(Npc* npc) override;  // 0x71005459b8
-    void update(Npc* npc) override;  // 0x7100545a6c
-    void exit(Npc* npc) override;  // 0x7100545c00
-
-    u8 pad_50[0x58 - 0x50];
 };
 
 class Fall : public base::State<Npc> {
@@ -157,7 +153,8 @@ public:
     void exit(Npc* npc) override;  // 0x7100546160: empty
     void update(Npc* npc) override;  // 0x7100545e94
 
-    u8 pad_50[0x58 - 0x50];
+    f32 m_Angle;  // 0x50: grows by 3 a frame up to 90 while the NPC falls
+    u8 pad_54[0x58 - 0x54];
 };
 
 class FindPlayer : public base::State<Npc> {
@@ -213,7 +210,8 @@ public:
     void postCollision(Npc* npc) override;  // 0x7100547550
     void exit(Npc* npc) override;  // 0x71005476b0
 
-    u8 pad_50[0x58 - 0x50];
+    s32 m_Count;  // 0x50: a frame count that postCollision advances; enter clears it
+    u8 pad_54[0x58 - 0x54];
 };
 
 class Reaction : public base::State<Npc> {

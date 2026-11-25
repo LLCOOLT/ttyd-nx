@@ -7,7 +7,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id) {}
+BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id), m_Finished(false) {}
 
 }  // namespace state
 }  // namespace party

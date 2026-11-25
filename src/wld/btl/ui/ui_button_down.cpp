@@ -1,0 +1,151 @@
+// The display of an action command that presses a row of buttons in turn (unit wld/btl/ui/ui_button_down, 0x710081c96c).
+
+#include "wld/btl/ui/ui_button_down.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+UIButtonDown::~UIButtonDown() {}
+
+void UIButtonDown::entry() {
+    if (isEntried()) {
+        return;
+    }
+    m_State = BUTTON_DOWN_STATE_NONE;
+    m_Base = new UILayer(m_Manager);
+    addChild(m_Base);
+    m_Base->load("base", "ui/battle", "AC_Layout");
+    m_Plate = new UILayer(m_Manager);
+    addChild(m_Plate);
+    m_Plate->load("plate", "ui/battle", "AC_Input_Key");
+    m_Keys[0].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[0].m_Button);
+    m_Keys[0].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[0].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[0].m_Check);
+    m_Keys[0].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[1].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[1].m_Button);
+    m_Keys[1].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[1].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[1].m_Check);
+    m_Keys[1].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[2].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[2].m_Button);
+    m_Keys[2].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[2].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[2].m_Check);
+    m_Keys[2].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[3].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[3].m_Button);
+    m_Keys[3].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[3].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[3].m_Check);
+    m_Keys[3].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[4].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[4].m_Button);
+    m_Keys[4].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[4].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[4].m_Check);
+    m_Keys[4].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[5].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[5].m_Button);
+    m_Keys[5].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[5].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[5].m_Check);
+    m_Keys[5].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    m_Keys[6].m_Button = new UILayer(m_Manager);
+    addChild(m_Keys[6].m_Button);
+    m_Keys[6].m_Button->load("button", "ui/battle", "AC_Parts_Key");
+    m_Keys[6].m_Check = new UILayer(m_Manager);
+    addChild(m_Keys[6].m_Check);
+    m_Keys[6].m_Check->load("check", "ui/battle", "AC_Parts_Check");
+    UIBase::entry();
+}
+
+void UIButtonDown::release() {
+    if (isEntried()) {
+        UIBase::release();
+    }
+}
+
+void UIButtonDown::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == BUTTON_DOWN_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = BUTTON_DOWN_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
+void UIButtonDown::show() {}
+
+void UIButtonDown::hide() {
+    m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    m_Base->hide();
+    m_Plate->hide();
+    m_Keys[0].m_Button->hide();
+    m_Keys[0].m_Check->hide();
+    m_Keys[1].m_Button->hide();
+    m_Keys[1].m_Check->hide();
+    m_Keys[2].m_Button->hide();
+    m_Keys[2].m_Check->hide();
+    m_Keys[3].m_Button->hide();
+    m_Keys[3].m_Check->hide();
+    m_Keys[4].m_Button->hide();
+    m_Keys[4].m_Check->hide();
+    m_Keys[5].m_Button->hide();
+    m_Keys[5].m_Check->hide();
+    m_Keys[6].m_Button->hide();
+    m_Keys[6].m_Check->hide();
+}
+
+void UIButtonDown::setup() {
+    if (m_Base->isReady() && m_Plate->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady() && m_Keys[4].m_Button->isReady() && m_Keys[4].m_Check->isReady() && m_Keys[5].m_Button->isReady() && m_Keys[5].m_Check->isReady() && m_Keys[6].m_Button->isReady() && m_Keys[6].m_Check->isReady()) {
+        m_Base->createLocator("Lct_Input");
+        m_Base->createLocator("Lct_Jump_Tornado");
+        m_Base->hide();
+        m_Plate->createLocator("Lct_Key_1");
+        m_Plate->createLocator("Lct_Key_2");
+        m_Plate->createLocator("Lct_Key_3");
+        m_Plate->createLocator("Lct_Key_4");
+        m_Plate->createLocator("Lct_Key_5");
+        m_Plate->hide();
+        m_Keys[0].m_Button->createLocator("Lct_Check");
+        m_Keys[0].m_Button->hide();
+        m_Keys[0].m_Check->hide();
+        m_Keys[1].m_Button->createLocator("Lct_Check");
+        m_Keys[1].m_Button->hide();
+        m_Keys[1].m_Check->hide();
+        m_Keys[2].m_Button->createLocator("Lct_Check");
+        m_Keys[2].m_Button->hide();
+        m_Keys[2].m_Check->hide();
+        m_Keys[3].m_Button->createLocator("Lct_Check");
+        m_Keys[3].m_Button->hide();
+        m_Keys[3].m_Check->hide();
+        m_Keys[4].m_Button->createLocator("Lct_Check");
+        m_Keys[4].m_Button->hide();
+        m_Keys[4].m_Check->hide();
+        m_Keys[5].m_Button->createLocator("Lct_Check");
+        m_Keys[5].m_Button->hide();
+        m_Keys[5].m_Check->hide();
+        m_Keys[6].m_Button->createLocator("Lct_Check");
+        m_Keys[6].m_Button->hide();
+        m_Keys[6].m_Check->hide();
+        m_Ready = true;
+    }
+}
+
+const UIType* UIButtonDown::getType() {
+    return GetStaticType();
+}
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

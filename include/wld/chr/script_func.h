@@ -47,15 +47,14 @@ public:
 
     // Whether a started action is still running.
     bool isBusy() const {
-        ScriptFunc* func = m_Funcs;
-        for (u32 i = 0; i < m_Num; i++, func++) {
-            if (func->m_Started) {
-                as::Context* context = func->m_Context.get();
+        for (u32 i = 0; i < m_Num; i++) {
+            if (m_Funcs[i].m_Started) {
+                as::Context* context = m_Funcs[i].m_Context.get();
                 if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
                     return true;
                 }
             }
-            if (func == m_Last) {
+            if (&m_Funcs[i] == m_Last) {
                 return true;
             }
         }

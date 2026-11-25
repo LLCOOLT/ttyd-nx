@@ -10,8 +10,14 @@ namespace atk {
 
 class EffectI3dl2Reverb : public EffectBase {
 public:
+    EffectI3dl2Reverb();
+
+    // Fails (false) while the effect is on a bus.
+    bool SetChannelMode(ChannelMode mode);
     bool IsEnabled() const;
     bool SetEnabled(bool enabled);
+
+    uint8_t pad_20[0xa8 - 0x20];
 };
 
 }  // namespace atk

@@ -1,0 +1,45 @@
+#pragma once
+
+// A script module of the world (RTTI wld::res::ResScript).
+
+#include <string.h>
+
+#include "as/context.h"
+#include "as/handle.h"
+#include "as/manager.h"
+#include "as/script.h"
+#include "wld/res/res.h"
+
+// FAKE: util::Handle<Res>'s vtable is reached through the GOT, as when another unit defines it.
+extern template class util::Handle<wld::res::Res>;
+
+namespace wld {
+namespace res {
+
+class ResScript : public Res {
+public:
+    ~ResScript() override;  // 0x71003fa458
+
+    const ResType* getType() const override;  // 0x71003fb238
+    // The script named by the path, loaded in the background (with both flags false).
+    void load(const char* path) override;
+    // The same with the script's m_Persistent and m_GlobalSearch (wld::res::Manager::load).
+    void load(const char* path, bool persistent, bool globalSearch) {
+        strcpy(m_Name, path);
+        m_Script = as::g_Manager->openScript(path, persistent, globalSearch);
+    }
+    // The same, loaded and built before it returns.
+    void loadNow(const char* path) override;
+    // Drops the resource's use of the script.
+    void unload() override;
+    // Loads and builds the script as far as it can; true once it is built.
+    bool isLoaded() const override;
+
+    // A new handle to the script.
+    as::ScriptHandle getScript() const { return as::ScriptHandle(m_Script.get()); }
+
+    as::ScriptHandle m_Script;  // 0x128
+};
+
+}  // namespace res
+}  // namespace wld

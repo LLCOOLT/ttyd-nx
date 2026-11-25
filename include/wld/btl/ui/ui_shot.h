@@ -8,6 +8,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The number of throws.
+const s32 SHOT_BUTTON_COUNT = 3;
+
 class UIShot : public UIBase {
 public:
     ~UIShot() override;
@@ -15,6 +18,8 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
@@ -28,7 +33,7 @@ public:
     UILayer* m_Base;  // 0x1f0: AC_BOMB2_Layout
     UILayer* m_InputBase;  // 0x1f8: AC_Input_Key
     UILayer* m_Arrow;  // 0x200: AC_BOMB2_Arrow
-    UILayer* m_Buttons[3];  // 0x208: AC_Parts_Key
+    UILayer* m_Buttons[SHOT_BUTTON_COUNT];  // 0x208: AC_Parts_Key
     // SHOT_STATE_*
     s32 m_State;  // 0x220
 };

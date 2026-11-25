@@ -4,6 +4,12 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ui/sound.h"
+#include "pouch/pouch.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -37,6 +43,91 @@ void UIAirGauge::release() {
     }
 }
 
+void UIAirGauge::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == AIR_GAUGE_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Timer == 1000 && ac->m_AirMashing) {
+            if (ac->m_OutputParams[1] == 1 || m_PressTimer > 0.0f) {
+                m_PressTimer =
+                    ac->m_OutputParams[1] == 1 ? 10.0f : m_PressTimer - pouch::g_PouchData->fieldTimeStep;
+            }
+        }
+    } else if (m_State == AIR_GAUGE_STATE_END) {
+        if (m_Base->isAnimeLooped(0)) {
+            hide();
+            m_State = AIR_GAUGE_STATE_NONE;
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
+    }
+}
+
+void UIAirGauge::drawAC() {
+    if (m_State == AIR_GAUGE_STATE_SHOWN || m_State == AIR_GAUGE_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            m_Key->setAnimeFrame(0.0f, 0);
+            if (ac->m_AirMashing) {
+                if (ac->m_OutputParams[1] == 1) {
+                    m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    m_Key->changeAnime("AC_Parts_Key_Glow", 9, 0, 0.0f);
+                } else if (m_PressTimer > 0.0f) {
+                    // Up between presses.
+                    m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    m_Key->changeAnime("AC_Parts_Key_Glow_Off", 9, 0, 0.0f);
+                } else {
+                    m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    m_Key->changeAnime("AC_Parts_Key_Glow_Off", 9, 0, 0.0f);
+                }
+            } else {
+                m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                m_Key->changeAnime("AC_Parts_Key_Glow_Off", 9, 0, 0.0f);
+            }
+            m_Key->show();
+
+            f32 rate = ac->m_AirGauge / 100.0f;
+            m_Gauge->setAnimeFrame(0.0f, 0);
+            m_Gauge->setAnimeFrame(rate * 100.0f, 5);
+            // The gauge's sound rises with it.
+            if (rate <= 0.0f || ac->m_Result != 1) {
+                if (m_Sound.isValid()) {
+                    se::Stop(m_Sound, snd::Fade(0.0f));
+                }
+            } else {
+                if (!m_Sound.isValid()) {
+                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                if (m_Sound.isValid()) {
+                    se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
+                }
+            }
+            m_Gauge->setLocatorScale("Step1", 1.0f, 1.0f, 1.0f);
+            m_Step = 0;
+            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            m_Gauge->show();
+
+            if (ac->m_Result == AC_RESULT_SUCCESS) {
+                m_Check->isShow();
+                m_Check->m_FollowOffset = math::Vec3(0.0f, 150.0f, 0.0f);
+                m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                m_Check->show();
+            } else if (ac->m_Result == AC_RESULT_MISS) {
+                m_Check->isShow();
+            }
+        }
+    }
+}
+
+void UIAirGauge::draw() {
+    drawAC();
+    UIBase::draw();
+}
+
 void UIAirGauge::show() {}
 
 void UIAirGauge::hide() {
@@ -45,7 +136,7 @@ void UIAirGauge::hide() {
     m_Gauge->hide();
     m_Key->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

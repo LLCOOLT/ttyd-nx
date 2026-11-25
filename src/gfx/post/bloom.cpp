@@ -90,6 +90,55 @@ void Bloom::draw(CommandBuffer& buffer) {
     _writeBloomMask(buffer);
 }
 
+bool Bloom::onEvent(s32 event, const void* arg) {
+    if (event == 0) {
+        const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
+        s32 screenWidth = size->x;
+        s32 screenHeight = size->y;
+        for (s32 i = 0; i < 4; i++) {
+            s32 width = screenWidth / (2 << i) / 2 * 2;
+            s32 height = screenHeight / (2 << i) / 2 * 2;
+            m_BlurTargets[i].resize(width, height);
+            m_BlurWorkTargets[i].resize(width, height);
+        }
+    }
+    return event == 0;
+}
+
+void Bloom::calc() {
+    ScreenSpaceObj::calc();
+    m_ParamBuffer.m_Current ^= 1;
+    for (auto& sizes : m_BlurBuffers) {
+        for (UniformBuffer& buffer : sizes) {
+            buffer.m_Current ^= 1;
+        }
+    }
+    Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+    params->m_Threshold.x = m_Settings.m_Threshold;
+    params->m_Threshold.z = m_Settings.m_CustomThreshold;
+    params->m_Threshold.y = m_Settings.m_Power;
+    params->m_Threshold.w = m_Settings.m_CustomPower;
+    params->m_Blend = {m_Settings.m_BlendFactor, m_Settings.m_EnablesBloom ? 1.0f : 0.0f, 0.0f, 0.0f};
+    params->m_Unused = {0.0f, 0.0f, 0.0f, 0.0f};
+    m_ParamBuffer.unmap();
+    for (s32 level = 0; level < 4; level++) {
+        s32 width = m_Manager->m_Width / (2 << level) / 2 * 2;
+        s32 height = m_Manager->m_Height / (2 << level) / 2 * 2;
+        for (s32 dir = 0; dir < 2; dir++) {
+            UniformBuffer& buffer = m_BlurBuffers[level][dir];
+            BlurParams* blur = static_cast<BlurParams*>(buffer.m_Buffers[buffer.m_Current].Map());
+            if (dir == 0) {
+                blur->m_TexelStep[0] = 1.0f / width;
+                blur->m_TexelStep[1] = 0.0f;
+            } else {
+                blur->m_TexelStep[0] = 0.0f;
+                blur->m_TexelStep[1] = 1.0f / height;
+            }
+            buffer.unmap();
+        }
+    }
+}
+
 Bloom::Bloom(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     for (s32 i = 0; i < 10; i++) {
@@ -109,6 +158,8 @@ Bloom::Bloom(Manager& manager)
     m_ParamBuffer.initialize(memory, sizeof(Params));
     FillFlushed<Params>(m_ParamBuffer, [](Params* params) { *params = Params(); });
     for (s32 level = 0; level < 4; level++) {
+        s32 width = m_Manager->m_Width / (2 << level) / 2 * 2;
+        s32 height = m_Manager->m_Height / (2 << level) / 2 * 2;
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
             buffer.initialize(memory, sizeof(BlurParams));
@@ -229,32 +280,32 @@ Bloom::~Bloom() {
 
 void Bloom::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
-        m_Threshold = 1.0f;
-        m_Power = 1.0f;
-        m_CustomThreshold = 1.0f;
-        m_CustomPower = 1.0f;
-        m_BlendFactor = 1.0f;
-        m_IsMaskBinarization = false;
-        m_EnablesFastMode = false;
-        m_EnablesBloom = true;
-        m_EnablesSmoothFilter = false;
+        m_Settings.m_Threshold = 1.0f;
+        m_Settings.m_Power = 1.0f;
+        m_Settings.m_CustomThreshold = 1.0f;
+        m_Settings.m_CustomPower = 1.0f;
+        m_Settings.m_BlendFactor = 1.0f;
+        m_Settings.m_IsMaskBinarization = false;
+        m_Settings.m_EnablesFastMode = false;
+        m_Settings.m_EnablesBloom = true;
+        m_Settings.m_EnablesSmoothFilter = false;
         m_UsesMeshBloomMask = false;
     }
     archive.pushPrefix("bloom");
     bool visible = exchangeVisible(archive);
     bool expensive = !archive.m_IsReading && m_Quality != QUALITY_CHEAP;
     if (visible) {
-        archive.exchange("isMaskBinarization", &m_IsMaskBinarization, m_IsMaskBinarization);
-        archive.exchange("threshold", &m_Threshold, m_Threshold);
-        archive.exchange("power", &m_Power, m_Power);
-        archive.exchange("custom_threshold", &m_CustomThreshold, m_CustomThreshold);
-        archive.exchange("custom_power", &m_CustomPower, m_CustomPower);
-        archive.exchange("blendfactor", &m_BlendFactor, m_BlendFactor);
+        archive.exchange("isMaskBinarization", &m_Settings.m_IsMaskBinarization, m_Settings.m_IsMaskBinarization);
+        archive.exchange("threshold", &m_Settings.m_Threshold, m_Settings.m_Threshold);
+        archive.exchange("power", &m_Settings.m_Power, m_Settings.m_Power);
+        archive.exchange("custom_threshold", &m_Settings.m_CustomThreshold, m_Settings.m_CustomThreshold);
+        archive.exchange("custom_power", &m_Settings.m_CustomPower, m_Settings.m_CustomPower);
+        archive.exchange("blendfactor", &m_Settings.m_BlendFactor, m_Settings.m_BlendFactor);
         archive.exchange("expensiveOption", &expensive, expensive);
         archive.exchange("meshBloomMask", &m_UsesMeshBloomMask, m_UsesMeshBloomMask);
-        archive.exchange("enableFastMode", &m_EnablesFastMode, m_EnablesFastMode);
-        archive.exchange("enableSmoothFilter", &m_EnablesSmoothFilter, m_EnablesSmoothFilter);
-        archive.exchange("enableBloom", &m_EnablesBloom, m_EnablesBloom);
+        archive.exchange("enableFastMode", &m_Settings.m_EnablesFastMode, m_Settings.m_EnablesFastMode);
+        archive.exchange("enableSmoothFilter", &m_Settings.m_EnablesSmoothFilter, m_Settings.m_EnablesSmoothFilter);
+        archive.exchange("enableBloom", &m_Settings.m_EnablesBloom, m_Settings.m_EnablesBloom);
     }
     if (archive.m_IsReading) {
         m_Quality = expensive ? QUALITY_EXPENSIVE : QUALITY_CHEAP;

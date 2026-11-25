@@ -1,0 +1,597 @@
+// The field's map link manager (wld::fld::maplink::Manager).
+
+#include <string.h>
+
+#include <new>
+#include <stdio.h>
+
+#include "as/context.h"
+#include "as/manager.h"
+#include "as/string.h"
+#include "fade/fade.h"
+#include "fs/elf_file.h"
+#include "fs/manager.h"
+#include "nn/os/os_Thread.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/handle.h"
+#include "wld/fld/find_function.h"
+#include "wld/res/res.h"
+#include "wld/res/res_script.h"
+
+namespace wld {
+namespace fld {
+namespace maplink {
+
+s32 Manager::getLinkType(const char* kind) {
+    if (strncmp(kind, "ベロ", strlen("ベロ")) == 0) {
+        return LINK_TYPE_BERO;
+    }
+    if (strncmp(kind, "背景ベロ", strlen("背景ベロ")) == 0) {
+        return LINK_TYPE_BERO_BG;
+    }
+    if (strncmp(kind, "背景ドアベロ", strlen("背景ドアベロ")) == 0) {
+        return LINK_TYPE_BERO_DOOR_BG;
+    }
+    if (strncmp(kind, "土管", strlen("土管")) == 0) {
+        return LINK_TYPE_DOKAN;
+    }
+    if (strncmp(kind, "背景土管", strlen("背景土管")) == 0) {
+        return LINK_TYPE_DOKAN_BG;
+    }
+    if (strncmp(kind, "ドア", strlen("ドア")) == 0) {
+        return LINK_TYPE_DOOR;
+    }
+    if (strncmp(kind, "ゴール", strlen("ゴール")) == 0) {
+        return LINK_TYPE_GOAL;
+    }
+    if (strncmp(kind, "セーブ", strlen("セーブ")) == 0) {
+        return LINK_TYPE_SAVE;
+    }
+    if (strncmp(kind, "イベント", strlen("イベント")) == 0) {
+        return LINK_TYPE_EVENT;
+    }
+    if (strncmp(kind, "落とし穴", strlen("落とし穴")) == 0) {
+        return LINK_TYPE_PITFALL;
+    }
+    if (strncmp(kind, "背景落とし穴", strlen("背景落とし穴")) == 0) {
+        return LINK_TYPE_PITFALL_BG;
+    }
+    if (strncmp(kind, "階段：上り", strlen("階段：上り")) == 0) {
+        return LINK_TYPE_STAIR_UP;
+    }
+    if (strncmp(kind, "階段：下り", strlen("階段：下り")) == 0) {
+        return LINK_TYPE_STAIR_DOWN;
+    }
+    return -1;
+}
+
+bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
+    LinkNode* link = get(index);
+    if (link == nullptr) {
+        x = 0.0f;
+        y = 0.0f;
+        z = 0.0f;
+        return false;
+    }
+    wld::Handle<LinkNode> handle(link);
+    const char* goal = link->m_GoalLocate.c_str();
+    if (*goal == 0) {
+        return false;
+    }
+    if (strcmp(goal, "none") == 0) {
+        return false;
+    }
+    math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(goal);
+    LinkNode* node = handle.get();
+    math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(node->goalLocateOrNull());
+    if (!checkGround) {
+        x = pos.get_x();
+        y = pos.get_y() - size.get_y();
+        z = pos.get_z();
+        return true;
+    }
+    CollisionSegment segment;
+    segment.m_Start = pos;
+    math::Vec3 end = pos;
+    end.set_y(pos.get_y() + -100.0f);
+    segment.m_End = end;
+    CollisionResult result;
+    bool hit = g_CollisionScene->checkFloor(segment, &result);
+    if (hit) {
+        x = pos.get_x();
+        y = result.m_Pos.get_y();
+        z = pos.get_z();
+    } else {
+        z = 0.0f;
+        y = 0.0f;
+        x = 0.0f;
+    }
+    return hit;
+}
+
+// The side of the map a link of type `type` is on.
+static s32 GetLinkSide(s32 type) {
+    switch (type) {
+    case LINK_TYPE_BERO_BG:
+    case LINK_TYPE_BERO_DOOR_BG:
+    case LINK_TYPE_DOKAN_BG:
+    case LINK_TYPE_PITFALL_BG:
+        return Manager::SIDE_BACK;
+    default:
+        return Manager::SIDE_FRONT;
+    }
+}
+
+
+// Whether the player walks out through a link of type `type`.
+static bool IsWalkLink(s32 type) {
+    switch (type) {
+    case LINK_TYPE_BERO:
+    case LINK_TYPE_BERO_BG:
+    case LINK_TYPE_BERO_DOOR_BG:
+    case LINK_TYPE_DOKAN:
+    case LINK_TYPE_DOKAN_BG:
+    case LINK_TYPE_PITFALL:
+    case LINK_TYPE_PITFALL_BG:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void Manager::exit(const char* name, bool start) {
+    LinkNode* link = find(name);
+    m_Flags &= ~FLAG_EXIT_EVENT;
+    const char* nextMap = link->nextMapOrNull();
+    gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
+    // A link to the loaded map that the player walks through keeps what the player entered by.
+    bool keepEnter = false;
+    if (!link->m_ForceChange && strcmp(nextMap, gmap->m_Name) == 0) {
+        s32 type = link->getType();
+        if (start && IsWalkLink(type)) {
+            m_Flags |= FLAG_EXIT_CANCEL;
+            keepEnter = true;
+        } else if (type == LINK_TYPE_GOAL) {
+            m_Flags |= FLAG_EXIT_CANCEL;
+        } else {
+            m_Flags &= ~FLAG_EXIT_CANCEL;
+        }
+    } else {
+        m_Flags &= ~FLAG_EXIT_CANCEL;
+    }
+    if (!keepEnter) {
+        m_EnterName = static_cast<const char*>(nullptr);
+        m_EnterLink.clear();
+    }
+    switch (link->getType()) {
+    case LINK_TYPE_BERO:
+    case LINK_TYPE_BERO_BG:
+    case LINK_TYPE_BERO_DOOR_BG:
+    case LINK_TYPE_DOKAN:
+    case LINK_TYPE_DOKAN_BG:
+    case LINK_TYPE_DOOR:
+    case LINK_TYPE_PITFALL:
+    case LINK_TYPE_PITFALL_BG:
+    case LINK_TYPE_STAIR_UP:
+    case LINK_TYPE_STAIR_DOWN: {
+        m_ExitLink.copy(*link);
+        m_Flags |= FLAG_EXIT;
+        m_ArriveId = m_ExitLink.nameOrNull();
+        LinkNode* next = find(m_ExitLink.nextNameOrNull());
+        if (next != nullptr) {
+            m_ArriveSide = GetLinkSide(getLinkType(next->m_Kind.c_str()));
+        } else {
+            m_ArriveSide = SIDE_FRONT;
+        }
+        break;
+    }
+    case LINK_TYPE_GOAL:
+        m_ExitLink.copy(*link);
+        m_Flags |= FLAG_EXIT;
+        m_ArriveId = m_ExitLink.nameOrNull();
+        m_ArriveSide = SIDE_FRONT;
+        break;
+    case LINK_TYPE_EVENT:
+        m_ExitLink.copy(*link);
+        m_Flags |= FLAG_EXIT;
+        m_ArriveId = m_ExitLink.nameOrNull();
+        m_ArriveSide = SIDE_FRONT;
+        break;
+    default:
+        break;
+    }
+}
+
+// The declaration of the script function `func`.
+static inline as::string FunctionDecl(const char* func) {
+    char decl[256];
+    sprintf(decl, "void %s(void)", func);
+    return as::string(decl);
+}
+
+// The name of the script thread of the link event `kind` of the map `map`.
+static inline as::string EventName(const char* map, const char* kind) {
+    char name[256];
+    sprintf(name, "%s_%s", map, kind);
+    return as::string(name);
+}
+
+// FAKE: the body of as::Manager::findScript, which main inlines here, as in party.cpp.
+static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
+    if (name != nullptr && name[0] != '\0') {
+        manager->m_ScriptMutex.Lock();
+        for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+            if (script->m_BuildState >= 0 && strcmp(script->m_Name, name) == 0) {
+                manager->m_ScriptMutex.Unlock();
+                return as::ScriptHandle(script);
+            }
+        }
+        manager->m_ScriptMutex.Unlock();
+    }
+    return as::ScriptHandle();
+}
+
+void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
+    exit(name, false);
+    if (m_ExitLink.nameOrNull() == nullptr) {
+        return;
+    }
+    // FAKE: main looks the exit function up once here and drops it (docs/FAKES.md).
+    (void)m_ExitLink.getExitFunc();
+    if (m_ExitEventContext.get() != nullptr) {
+        return;
+    }
+    m_ExitEventContext.reset();
+    // The exit function is looked up in the map's script, then in the links' own.
+    as::ScriptHandle mapScript;
+    if (gmap != nullptr) {
+        mapScript = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    }
+    if (as::g_Manager->findFunction(mapScript, FunctionDecl(m_ExitLink.getExitFunc()).c_str()) != nullptr) {
+        m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), mapScript,
+                                                               FunctionDecl(m_ExitLink.getExitFunc()).c_str(),
+                                                               priority, 0x8000, 2);
+    } else {
+        as::string decl = FunctionDecl(m_ExitLink.getExitFunc());
+        as::ScriptHandle script = FindScript(as::g_Manager, "fld_map_mapLink");
+        if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
+            script.reset();
+        }
+        m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), script,
+                                                               decl.c_str(), priority, 0x8000, 2);
+    }
+    as::Context* context = m_ExitEventContext.get();
+    if (context == nullptr) {
+        return;
+    }
+    m_ExitContext = as::ContextHandle(context);
+    m_Ctrls[m_ExitLink.getType()]->setupExit(as::ContextHandle(m_ExitEventContext.get()), &m_ExitLink);
+    as::g_Manager->executeContext(m_ExitEventContext);
+}
+
+// FAKE: noinline (see FAKES.md): the gmap natives call these two.
+__attribute__((noinline)) const char* Manager::getExitFadeOut(const char* name) {
+    LinkNode* link = find(name);
+    if (link == nullptr) {
+        return nullptr;
+    }
+    const char* fade = link->m_ExitFadeOut.c_str();
+    return *fade != 0 ? fade : nullptr;
+}
+
+__attribute__((noinline)) const char* Manager::getNextFadeIn(const char* name) {
+    LinkNode* link = find(name);
+    if (link == nullptr) {
+        return nullptr;
+    }
+    const char* fade = link->m_NextFadeIn.c_str();
+    return *fade != 0 ? fade : nullptr;
+}
+
+void Manager::selectSameLocateLink(const char* name) {
+    if (name == nullptr) {
+        return;
+    }
+    LinkNode* link = find(name);
+    if (link == nullptr) {
+        return;
+    }
+    wld::Handle<LinkNode> handle(link);
+    const char* locate = link->locateOrNull();
+    if (locate == nullptr) {
+        return;
+    }
+    // Cancels the exit cases of every link at the same locator, then takes back the link's own.
+    for (size_t i = 0; i < m_Count; i++) {
+        LinkNode* other = m_Links[i];
+        const char* otherLocate = other->locateOrNull();
+        if (otherLocate != nullptr && strcmp(otherLocate, locate) == 0) {
+            const char* otherName = other->nameOrNull();
+            const char* func = other->getExitFunc();
+            g_Manager->m_CasesManager->cancel(otherName, nullptr, func);
+        }
+    }
+    LinkNode* self = handle.get();
+    const char* selfName = self->nameOrNull();
+    const char* func = self->getExitFunc();
+    g_Manager->m_CasesManager->uncancel(selfName, nullptr, func);
+}
+
+// The links of the map called `map` in the data module `file`, or null.
+static inline const MapLinkData* FindMapLinksIn(fs::ElfFile* file, const char* map) {
+    const MapLinkData* data =
+        static_cast<const MapLinkData*>(file->getSymbol("wld::fld::data::maplink::s_mapLink"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::maplink::mapLink_num"));
+    if (num == nullptr || *num >= 1) {
+        const MapLinkData* first =
+            static_cast<const MapLinkData*>(file->getSymbol("wld::fld::data::maplink::s_mapLink"));
+        if (first != nullptr && static_cast<s32>(first->m_Count) >= 1) {
+            for (; data->m_Map != nullptr; data++) {
+                if (strcmp(data->m_Map, map) == 0) {
+                    return data;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
+// FAKE: noinline. See docs/FAKES.md.
+__attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map) {
+    if (file == nullptr) {
+        return nullptr;
+    }
+    return FindMapLinksIn(file, map);
+}
+
+// The link every map has: the one the player arrives by after loading a save.
+static LinkData s_SaveLink = {
+    "map_default", "__save", "map_default", "",    false,  "マリオ", "セーブ",       "",    0.0f,  "none",
+    "none",        "",       "",            "",    false,  "none",   0,              false, false, "",
+    "",            "",       0,             false, "none", "none",   {false, false}, "OFF",
+};
+
+void Manager::setEnterLink(const char* map, const char* name) {
+    res::ResElf* mapElf = g_Manager->m_MapElf;
+    if (mapElf != nullptr && mapElf->m_File != nullptr) {
+        const MapLinkData* data = FindMapLinksIn(mapElf->m_File, map);
+        res::ResElf* commonElf = g_Manager->m_CommonElf;
+        const MapLinkData* common = FindMapLinks(commonElf != nullptr ? commonElf->m_File : nullptr, "cmn");
+        const LinkData* link = nullptr;
+        if (data != nullptr && name != nullptr) {
+            if (*name != 0) {
+                for (u32 i = 0; i < data->m_Count; i++) {
+                    if (strcmp(data->m_Links[i].m_Name, name) == 0) {
+                        link = &data->m_Links[i];
+                        break;
+                    }
+                }
+                if (link == nullptr) {
+                    for (u32 i = 0; i < common->m_Count; i++) {
+                        if (strcmp(common->m_Links[i].m_Name, name) == 0) {
+                            link = &common->m_Links[i];
+                            break;
+                        }
+                    }
+                }
+            }
+        } else if (data != nullptr) {
+            if (name == nullptr || *name == 0) {
+                link = data->m_Links;
+            }
+        }
+        if (link != nullptr) {
+            m_EnterLink.~LinkNode();
+            new (&m_EnterLink) LinkNode(*link);
+            m_EnterName = data->m_Map;
+            const char* nextMap = m_EnterLink.nextMapOrNull();
+            if (nextMap != nullptr && strncmp(nextMap, "WORLDMAP", 8) == 0) {
+                m_ArriveSide = ARRIVE_LINK;
+            }
+            m_ArriveSide = m_EnterLink.getType() == LINK_TYPE_SAVE ? ARRIVE_SAVE : ARRIVE_LINK;
+            switch (m_EnterLink.getType()) {
+            case LINK_TYPE_BERO_BG:
+            case LINK_TYPE_BERO_DOOR_BG:
+            case LINK_TYPE_DOKAN_BG:
+            case LINK_TYPE_PITFALL_BG:
+                pouch::g_PouchData->entryMode = 0;
+                break;
+            default:
+                break;
+            }
+            const char* kind = m_EnterLink.m_PlayerKind.c_str();
+            if (strcmp(kind, "ピーチ") == 0) {
+                pouch::g_PouchData->requestSide = pouch::SIDE_PEACH;
+            } else if (strcmp(kind, "クッパ") == 0 || strcmp(kind, "2Dクッパ") == 0) {
+                pouch::g_PouchData->requestSide = pouch::SIDE_KOOPA;
+            } else if (strcmp(kind, "ペーパー") == 0) {
+                pouch::g_PouchData->entryMode = 1;
+            } else if (strcmp(kind, "ロール") == 0) {
+                pouch::g_PouchData->entryMode = 2;
+            } else if (strcmp(kind, "ボート") == 0) {
+                pouch::g_PouchData->entryMode = 3;
+            }
+            return;
+        }
+        m_EnterName = map;
+        if (name != nullptr && *name == '*') {
+            sscanf(name, "*%f,%f,%f,%f", &m_ArrivePos[0], &m_ArrivePos[1], &m_ArrivePos[2], &m_ArrivePos[3]);
+        }
+    }
+    m_ArriveSide = ARRIVE_NONE;
+}
+
+void Manager::load(fs::ElfFile* file, const char* map) {
+    clearLinks();
+    const MapLinkData* data = FindMapLinks(file, map);
+    if (data == nullptr) {
+        return;
+    }
+    const LinkData* links = data->m_Links;
+    if (links->m_Name == nullptr) {
+        return;
+    }
+    u32 count = data->m_Count;
+    for (u32 i = 0; i < count; i++) {
+        addLink(links[i]);
+    }
+    addLink(s_SaveLink);
+    for (size_t i = 0; i < m_Count; i++) {
+        LinkNode* node = m_Links[i];
+        if (strcmp(node->getExitFunc(), "invalid") != 0) {
+            m_Ctrls[node->getType()]->entry(node);
+        }
+    }
+    for (size_t i = 0; i < m_Count; i++) {
+        selectSameLocateLink(m_Links[m_Count - 1 - i]->nameOrNull());
+    }
+}
+
+void Manager::start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name, bool keepLinks) {
+    loadScript();
+    switch (m_ArriveSide) {
+    case SIDE_FRONT:
+    case SIDE_BACK:
+        // The link the exit leads to, or the exit itself when it leads to the world map.
+        m_EntryBeroName = m_ExitLink.nextNameOrNull();
+        if (m_EntryBeroName.c_str_or_null() != nullptr && strcmp(m_EntryBeroName.c_str(), "WORLDMAP") == 0) {
+            m_EntryBeroName = m_ExitLink.nameOrNull();
+        }
+        break;
+    case ARRIVE_NONE:
+        m_EnterLink.m_Name = "__save";
+        // fallthrough
+    case ARRIVE_LINK:
+    case ARRIVE_SAVE: {
+        const char* enter = m_EnterLink.m_Name.c_str();
+        if (*enter != 0) {
+            m_EntryBeroName = enter;
+        } else {
+            m_Flags = (m_Flags & ~FLAG_EXIT_CANCEL) | FLAG_ENTER;
+            fade::Manager* fade = fade::g_Manager;
+            if (fade->m_HasNextRun && fade->m_NextRunChannel == 0) {
+                fade->run(0, fade->m_NextRunName.c_str(), fade->m_NextRunMsec, math::Vec3());
+                fade->m_HasNextRun = false;
+            } else {
+                fade->run(0, "black_in", 500, math::Vec3());
+            }
+        }
+        if (!keepLinks) {
+            // FAKE: main reads the map's name once more here and drops it (docs/FAKES.md).
+            (void)m_EnterName.c_str_or_null();
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    if (!keepLinks) {
+        load(file, m_EnterName.c_str());
+        loadCommon(commonFile);
+    }
+    m_Ready = true;
+}
+
+void Manager::startExit(const as::ContextHandle* context, LinkNode* link) {
+    if (link == nullptr || context == nullptr || context->get() == nullptr) {
+        return;
+    }
+    m_LastExitNode = link->nameOrNull();
+    m_Ctrls[link->getType()]->setupExit(as::ContextHandle(context->get()), link);
+}
+
+void Manager::placePlayer() {
+    if (m_EntryBeroName.empty()) {
+        return;
+    }
+    player::Player* mario = player::g_Manager->find("mario");
+    if (mario == nullptr) {
+        return;
+    }
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
+    mario->setPos(x, y, z);
+    if (mario->m_GroundInfo != nullptr) {
+        mario->m_GroundInfo->isResolved = false;
+    }
+    if (mario->m_HitObj != nullptr) {
+        mario->m_HitObj->isResolved = false;
+    }
+    mario->m_GroundHitIndex = -1;
+    mario->applyEntryMode();
+}
+
+void Manager::loadCommon(fs::ElfFile* file) {
+    const MapLinkData* data = FindMapLinks(file, "cmn");
+    if (data == nullptr) {
+        return;
+    }
+    size_t first = m_Count;
+    const LinkData* links = data->m_Links;
+    u32 count = data->m_Count;
+    for (u32 i = 0; i < count; i++) {
+        addLink(links[i]);
+    }
+    for (size_t i = first; i < m_Count; i++) {
+        LinkNode* node = m_Links[i];
+        if (strcmp(node->getExitFunc(), "invalid") != 0) {
+            m_Ctrls[node->getType()]->entry(node);
+        }
+    }
+}
+
+void Manager::loadScript() {
+    if (m_Script.get() != nullptr) {
+        as::g_Manager->releaseScript(m_Script);
+    }
+    m_Script = as::g_Manager->openScriptNow("contents:/script/wld/fld/map/fld_map_maplink.bin", false, true);
+    while (!as::g_Manager->buildScript(m_Script, false)) {
+        nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(1));
+    }
+}
+
+void Manager::reset() {
+    m_ArriveSide = 0;
+    m_Step = 0;
+    m_ExitLink.clear();
+    m_EnterLink.clear();
+    m_EnterName = static_cast<const char*>(nullptr);
+    if (m_Elf.m_File != nullptr) {
+        m_Elf.m_File->m_Manager->release(m_Elf.m_File);
+        m_Elf.m_File = nullptr;
+    }
+    clearLinks();
+    if (m_Flags & FLAG_ENTER) {
+        m_Flags &= ~FLAG_ENTER;
+        as::g_Manager->stopContext(m_EnterContext, true);
+        m_EnterContext.reset();
+    }
+    if (m_Flags & FLAG_EXIT) {
+        m_Flags &= ~FLAG_EXIT;
+        as::Context* context = m_ExitContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            as::g_Manager->stopContext(m_ExitContext, true);
+        }
+        m_ExitContext.reset();
+    }
+    m_EntryBeroName = static_cast<const char*>(nullptr);
+    m_ArriveId = static_cast<const char*>(nullptr);
+    m_Started = false;
+    m_LastStageId = "";
+    m_LastCourseId = "";
+    m_LastEnterNode = "";
+    m_LastExitNode = "";
+}
+
+}  // namespace maplink
+}  // namespace fld
+}  // namespace wld

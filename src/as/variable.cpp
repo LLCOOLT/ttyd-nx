@@ -9,12 +9,8 @@ namespace as {
 
 Variable::Variable(s32 value) {
     m_Value.pointer = nullptr;
-    m_Value.i = value;
     m_Type = TYPE_INT;
-}
-
-void Variable::reset() {
-    clear();
+    m_Value.i = value;
 }
 
 s32 Variable::getInt() const {

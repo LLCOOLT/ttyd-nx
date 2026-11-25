@@ -12,7 +12,12 @@ namespace player {
 
 // The player's settings (the object at Manager + 0x50; the class is not mapped).
 struct PlayerParam {
-    u8 pad_0[0x11c];
+    // 0x71008f49f0: back to the values a field starts with. Not decompiled.
+    void reset();
+
+    u8 pad_0[0x90];
+    f32 m_ShellTime;  // 0x90: while positive the partner of type 1 cannot start its ability
+    u8 pad_94[0x11c - 0x94];
     bool m_DisableAAccessFromPartyAbility;  // 0x11c
 };
 

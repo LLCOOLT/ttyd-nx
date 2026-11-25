@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 
+#include "pouch/pouch.h"
 #include "save/manager.h"
 
 namespace save {
@@ -114,3 +115,26 @@ void Pouch::checkTask() {
 
 }  // namespace data
 }  // namespace save
+
+#include "pouch/serialize.h"
+
+template void pouch::PouchStatus::serialize<save::data::JsonReader>(save::data::JsonReader&);
+template void pouch::PouchStatus::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
+template void save::data::JsonWriter::save<pouch::detail::string, s32>(
+    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, s32> >&);
+template void save::data::JsonWriter::save<pouch::detail::string, bool>(
+    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, bool> >&);
+template void save::data::JsonWriter::save<pouch::PouchParty>(save::data::NameValue<pouch::PouchParty>&);
+template void save::data::JsonWriter::save<pouch::YuuRanking<0>>(save::data::NameValue<pouch::YuuRanking<0>>&);
+template void save::data::JsonWriter::save<pouch::YuuRanking<1>>(save::data::NameValue<pouch::YuuRanking<1>>&);
+template void save::data::JsonWriter::save<pouch::YuuRanking<2>>(save::data::NameValue<pouch::YuuRanking<2>>&);
+template void save::data::JsonWriter::save<pouch::YuuRanking<3>>(save::data::NameValue<pouch::YuuRanking<3>>&);
+template void save::data::JsonWriter::save<u8, 128>(save::data::NameValue<u8[128]>&);
+template void save::data::JsonWriter::save<u8, 13>(save::data::NameValue<u8[13]>&);
+namespace save {
+namespace data {
+#define X(T) template void JsonReader::load<T>(NameValue<T>&); template void JsonWriter::save<T>(NameValue<T>&);
+X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32) X(std::string)
+}
+}
+template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);

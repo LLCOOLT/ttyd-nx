@@ -5,6 +5,7 @@
 // Which members are arrays shows in the destructor (one base register per array) and in the
 // unit's initialiser (0x7100493610), which keeps a loop only for the hundred item units.
 
+#include "eft/effect.h"
 #include "types.h"
 #include "ui/layer.h"
 #include "wld/res/res.h"
@@ -35,9 +36,15 @@ const s32 WIN_SOUND_BUTTON_COUNT = 7;
 const s32 WIN_PARTY_CHR_COUNT = 7;
 const s32 WIN_STONE_COUNT = 7;
 
-// One of the seven records at the end of WinModel: only their construction is decompiled.
+// The party menu's locators for the partners, by party id ("None" for id 0).
+extern const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
+
+// One of the seven effects the menu started, at the end of WinModel: an effect and its id, as
+// eft::Handle keeps them.
 struct WinSlot {
-    void* ptr = nullptr;
+    bool isValid() const { return ptr != nullptr && ptr->m_Id == count; }
+
+    eft::Effect* ptr = nullptr;
     s32 count = 0;
     u64 pad_10;
 };
@@ -102,6 +109,40 @@ extern __attribute__((visibility("hidden"))) WinModel g_WinModel;
 // opening menu (0x710047b790).
 void winModelInit();
 void winOpen();
+
+// Hides the menu's frame, fades, pages and item units (0x710047fe50).
+void winModelHide();
+
+// Hides the mail units that are shown (0x710048d70c).
+void winMailUnitsHide();
+// Opens the item window with the letter book over a thin black fade (0x710048c090).
+void winLugBookOpen();
+
+struct WinWork;
+
+// Lets go of what the emitters of `effect` follow (src/ui/hud/win_effect.cpp).
+void winEffectUnbind(eft::Effect* effect);
+// Hides the log's pages and kills the star stones' effects (0x710048173c).
+void winLogPagesHide();
+// Shows the log's enemy list in its window (0x71004846f4).
+void winLogEnemyListOpen();
+// Opens the log's crystal star page with the stars found sparkling (0x7100481258).
+void winLogStarStoneOpen();
+// Whether every layout of the menu has loaded (0x710047ccb0).
+bool winModelIsLoaded();
+// Starts the menu's closing animations and hides the page on screen (0x710047fc50).
+void winMenuOut(WinWork* wp);
+// Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths (0x7100489d3c).
+void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp);
+// Opens the item window at `pos` with nothing in it (0x710048bd6c), and hides what it showed
+// once its animation has ended, or at once (0x710048bef4).
+void winItemWindowOpen(WinWork* wp, const math::Vec3& pos);
+void winItemWindowClose(WinWork* wp, bool now);
+
+// Stops the log's sounds, the first one last (0x71004834fc).
+void winLogVoicesStop(WinWork* wp);
+// Closes the log's window, fades the menu's effects and stops the log's sounds (0x71004836bc).
+void winLogWindowOut();
 
 }  // namespace hud
 }  // namespace ui

@@ -4,6 +4,11 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/ui/sound.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -49,6 +54,144 @@ void UIRepeatDly::release() {
     }
 }
 
+void UIRepeatDly::drawAC() {
+    if (m_State == REPEAT_DLY_STATE_SHOWN || m_State == REPEAT_DLY_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
+                // Two buttons, mashed in turn: the one to press now is lit.
+                if (ac->m_Timer == 1000) {
+                    if (ac->m_MashKey == ac->m_MashKeys[0]) {
+                        m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                        m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                        m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                    } else {
+                        m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
+                        m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                        m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                    }
+                    m_Key->setAnimeFrame(0.0f, 0);
+                    m_Key->setAnimeSpeed(0.0f, 0);
+                    if (ac->m_MashKey == ac->m_MashKeys[1]) {
+                        m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                        m_Mash2->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                        m_Key2->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                    } else {
+                        m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
+                        m_Mash2->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                        m_Key2->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                    }
+                    m_Key2->setAnimeFrame(1.0f, 0);
+                    m_Key2->setAnimeSpeed(0.0f, 0);
+                } else {
+                    if (ac->m_MashKey == ac->m_MashKeys[0]) {
+                        m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
+                    } else {
+                        m_Key2->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
+                    }
+                    m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                    m_Mash2->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
+                }
+                m_Key->show();
+                m_Mash->show();
+                m_Key2->show();
+                m_Mash2->show();
+            } else {
+                // One button: the key's face shows which.
+                switch (ac->m_MashKey) {
+                case 0x100:
+                    m_Key->setAnimeFrame(0.0f, 0);
+                    break;
+                case 0x200:
+                    m_Key->setAnimeFrame(1.0f, 0);
+                    break;
+                case 0x800:
+                    m_Key->setAnimeFrame(2.0f, 0);
+                    break;
+                case 0x400:
+                    m_Key->setAnimeFrame(3.0f, 0);
+                    break;
+                case 0x5000:
+                    m_Key->setAnimeFrame(4.0f, 0);
+                    break;
+                case 0xa000:
+                    m_Key->setAnimeFrame(5.0f, 0);
+                    break;
+                default:
+                    m_Key->setAnimeFrame(6.0f, 0);
+                    break;
+                }
+                m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                m_Key->show();
+                m_Mash->show();
+            }
+            f32 gauge = ac->m_MashGauge;
+            f32 goal = ac->m_MashGoal;
+            if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
+                // The gauge stops at the goal, with a sound when it gets there.
+                if (gauge >= goal) {
+                    if (m_Escape2->getAnimeFrame(0) < goal) {
+                        se::Play("ok", "SE_BTL_SYS_Gauge_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    m_Escape2->setAnimeFrame(goal, 0);
+                } else {
+                    m_Escape2->setAnimeFrame(gauge, 0);
+                }
+                m_Escape2->setAnimeFrame(gauge, 2);
+                m_Escape2->setAnimeFrame(goal, 1);
+                m_Escape2->changeAnime(m_PressTimer > 0.0f ? "AC_KURS4_Glow" : "AC_KURS4_Glow_Off", 3, 0, 0.0f);
+                m_Escape2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+                m_Escape2->show();
+                if (gauge <= 0.0f || ac->m_Result != 1) {
+                    if (m_Sound.isValid()) {
+                        se::Stop(m_Sound, snd::Fade(0.0f));
+                    }
+                } else {
+                    if (!m_Sound.isValid()) {
+                        m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    if (m_Sound.isValid()) {
+                        se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                    }
+                }
+            } else {
+                m_Escape->setAnimeFrame(goal, 2);
+                m_Escape->setAnimeFrame(gauge, 1);
+                m_Escape->changeAnime(m_PressTimer > 0.0f ? "AC_Escape_Glow" : "AC_Escape_Glow_Off", 3, 0, 0.0f);
+                m_Escape->show();
+                m_Escape->setText("AC_Escape_OK", "Txt_OK", 0x10004, 1.0f);
+                m_Escape->setText("AC_Escape_NG", "Txt_NG", 0x10004, 1.0f);
+                m_Escape->changeAnime(gauge >= goal ? "AC_Escape_OK" : "AC_Escape_NG", 0, 0, 0.0f);
+                if (gauge <= 0.0f || ac->m_Result != 1) {
+                    if (m_Sound.isValid()) {
+                        se::Stop(m_Sound, snd::Fade(0.0f));
+                    }
+                } else {
+                    if (!m_Sound.isValid() && ac->m_Timer == 1000 &&
+                        (ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
+                        m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    if (m_Sound.isValid()) {
+                        se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                    }
+                }
+            }
+            if (ac->m_Result == AC_RESULT_MISS || ac->m_Result == AC_RESULT_SUCCESS) {
+                m_Check->isShow();
+            }
+        }
+    }
+}
+
+void UIRepeatDly::draw() {
+    drawAC();
+    UIBase::draw();
+}
+
 void UIRepeatDly::show() {}
 
 void UIRepeatDly::hide() {
@@ -61,7 +204,7 @@ void UIRepeatDly::hide() {
     m_Mash2->hide();
     m_Check->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

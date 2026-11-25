@@ -258,6 +258,19 @@ public:
     // (0x710071bef0, 0x710071bf50).
     s32 getFp();
     s32 getMaxFp();
+    // Stops every event context of the unit that runs (0x71007200e0).
+    void stopAllEvents();
+    // Counts the badge `item` among the unit's badges. `flags`: bit 1 set for Mario (his own
+    // badges and the item badges), clear for the partner (the _P badges); bit 2 set for a unit
+    // that takes no shared badge (0x710071d330).
+    void equipItem(u32 flags, std::string item);
+    // Takes the badge `item` off a unit other than the system NPC; then collects the party-wide
+    // badge flags from the pouch's equipped badges and works out the HP and FP limits again
+    // (0x710071dd10).
+    void unequipItem(u32 flags, const char* item);
+    // Works out the maximum HP and FP from the pouch and the badges; bit 0 of `flags` also
+    // takes the current values from the pouch (0x710071b718).
+    void reviseHpFp(bool fromPouch);
     as::ContextHandle startWaitEvent();
     as::ContextHandle startWaitSubEvent(const char* func);
     // The Koopa shell guarding this unit, or null (0x710071c410).
@@ -354,10 +367,12 @@ public:
     // UNITATTR_*
     u32 m_Attribute;
     s32 m_MaxHp;
-    u8 pad_468[0x46c - 0x468];
+    // The maximum HP and FP without the badges (reviseHpFp).
+    s32 m_BaseMaxHp;
     s32 m_Hp;
     s32 m_MaxFp;
-    u8 pad_474[0x47c - 0x474];
+    s32 m_BaseMaxFp;
+    u8 pad_478[0x47c - 0x478];
     s32 m_Fp;
     u8 pad_480[0x484 - 0x480];
     f32 m_StatusMg;
@@ -452,27 +467,29 @@ public:
     u8 pad_10dc[0x10e0 - 0x10dc];
     // The script module of the unit's kind, which holds its event functions.
     res::ResHandle m_ScriptRes;
-    u8 pad_1100[0x1118 - 0x1100];
+    as::ContextHandle m_InitEventContext;
     // The script functions run for the unit's events, each with the context running it.
     UnitEvent m_WaitEvent;
     as::ContextHandle m_WaitEventContext;
     as::ContextHandle m_WaitSubEventContext;
     UnitEvent m_UnisonPhaseEvent;
     UnitEvent m_PhaseEvent;
-    u8 pad_1238[0x1250 - 0x1238];
+    as::ContextHandle m_PhaseEventContext;
     UnitEvent m_AttackEvent;
     as::ContextHandle m_AttackEventContext;
-    u8 pad_12b8[0x12d8 - 0x12b8];
+    u8 pad_12b8[0x12c0 - 0x12b8];
+    as::ContextHandle m_AttackSubEventContext;
     UnitEvent m_ConfusionEvent;
-    u8 pad_1328[0x1340 - 0x1328];
+    as::ContextHandle m_ConfusionEventContext;
     UnitEvent m_DamageEvent;
     as::ContextHandle m_DamageEventContext;
     UnitEvent m_EntryEvent;
     as::ContextHandle m_EntryEventContext;
     UnitEvent m_CeilFallEvent;
-    u8 pad_1460[0x1478 - 0x1460];
+    as::ContextHandle m_CeilFallEventContext;
     UnitEvent m_ActEndEvent;
-    u8 pad_14c8[0x14f0 - 0x14c8];
+    as::ContextHandle m_ActEndEventContext;
+    u8 pad_14e0[0x14f0 - 0x14e0];
     // The child context RunDataEventChild started.
     as::ContextHandle m_DataEventChildContext;
     s32 m_TalkBodyId;
@@ -489,15 +506,49 @@ public:
     bool m_AnimeAutoBlend;
     u8 pad_15a9[0x15ac - 0x15a9];
     s32 m_AnimeAutoBlendCount;
-    u8 pad_15b0[0x1610 - 0x15b0];
+    u8 pad_15b0[0x15f8 - 0x15b0];
+    // How many of each badge the unit wears (equipItem), named after the items: ITEM_BADGE_<name>
+    // and, for the partner, ITEM_BADGE_<name>_P.
+    s32 m_BadgePinchDeLucky;
+    s32 m_BadgeTamaNiLucky;
+    s32 m_BadgeKekkouLucky;
+    u8 pad_1604[0x1608 - 0x1604];
+    s32 m_BadgePowerPlus;
+    s32 m_BadgeMorohaNoYaiba;
     s32 m_BadgeIchikaBachika;
-    u8 pad_1614[0x1654 - 0x1614];
+    s32 m_BadgeKikenDePower;
+    s32 m_BadgePinchDeGanbaru;
+    s32 m_BadgeNamakuraYaiba;
+    s32 m_Badge2baiDamage;
+    s32 m_BadgePinchDeMamoru;
+    s32 m_BadgeBougyoPlus;
+    s32 m_BadgeNiceDeBougyo;
+    s32 m_BadgeHappyHeart;
+    s32 m_BadgeHappyFlower;
+    s32 m_BadgeDamageGaeshi;
+    s32 m_BadgeHeartFueru;
+    s32 m_BadgeFlowerFueru;
+    // Two ITEM_BADGE_2KAI_ITEM count as one ITEM_BADGE_3KAI_ITEM.
+    u32 m_Badge2kaiItem;
+    u32 m_Badge3kaiItem;
+    s32 m_BadgeFlowerSetuyaku;
+    s32 m_BadgeItumoGenki;
     // Nonzero while a badge keeps the unit electrified (CheckStatus counts it as STATUS_BIRIBIRI).
     s32 m_BadgeBiribiri;
-    u8 pad_1658[0x165c - 0x1658];
+    s32 m_BadgeDamageFlower;
     s32 m_HeartSuitoruPoint;
     s32 m_FlowerSuitoruPoint;
-    u8 pad_1664[0x1690 - 0x1664];
+    s32 m_BadgeCoinModoru;
+    s32 m_BadgeCharge;
+    s32 m_BadgeSuperCharge;
+    s32 m_BadgeJumpOnly;
+    s32 m_BadgeHammerOnly;
+    s32 m_BadgeIcenoChikara;
+    s32 m_BadgeTogeWoGuard;
+    s32 m_BadgeSuperAppeal;
+    s32 m_BadgeNanikaLucky;
+    s32 m_BadgeAcEasy;
+    s32 m_BadgeAcDifficult;
     std::string m_PossessionItem;
     u8 pad_16a8[0x16c8 - 0x16a8];
     std::string m_HeldItem;
@@ -531,6 +582,25 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
     p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
 }
 
+// ChangePose for a pose that may be a damage pose (`damage`), which also sets bit 3 of the anime
+// flags.
+inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion, bool damage) {
+    strcpy(p->m_PoseName, pose);
+    p->m_Unit->m_AnimeAutoBlend = false;
+    p->m_Unit->m_AnimeAutoBlendCount = 0;
+    p->m_PoseBlend = blend;
+    p->m_PoseSpeedRate = 1.0f;
+    if (!keepMotion) {
+        p->m_MotionSpeed = 1.0f;
+        p->m_MotionFrame = 0.0f;
+    }
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | (damage ? flags | 8 : flags);
+    p->m_PoseFrameRate = 1.0f;
+}
+
+// True for the types of the damage poses.
+inline bool IsDamagePose(s32 type) { return type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT; }
+
 // Puts the talking part of the unit with index `id` in the unit's stay pose, if it has one
 // (0x710071b46c).
 void ChangeStayPose(u32 id);
@@ -558,6 +628,45 @@ inline const char* FindPose(UNITPARTS* p, s32 type) {
         }
     }
     return nullptr;
+}
+
+// FindPose with the walk of the table written as BTLUNIT's and UNITPARTS's members and the
+// pose type natives have it (the table is read first).
+inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
+    const data::BATTLEPOSE* entry = p->m_PoseTable;
+    s32 fallback;
+    if (type < POSETYPE_DMG_START) {
+        fallback = STATUS_NORMAL;
+    } else if (type <= POSETYPE_DMG_DEFAULT) {
+        fallback = POSETYPE_DMG_DEFAULT;
+    } else if (type <= POSETYPE_DEFAULT) {
+        fallback = POSETYPE_DEFAULT;
+    } else {
+        return nullptr;
+    }
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    for (;;) {
+        if (entry->m_Type > POSETYPE_DEFAULT) {
+            return nullptr;
+        }
+        if (entry->m_Type == type || entry->m_Type == fallback) {
+            return entry->m_Pose;
+        }
+        entry++;
+    }
+}
+
+// FindPose without the checks: the type is known to be in range and the table to hold it or
+// its fallback.
+inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
+    const data::BATTLEPOSE* entry = p->m_PoseTable;
+    s32 fallback = type <= STATUS_NORMAL ? STATUS_NORMAL : (type <= POSETYPE_DMG_DEFAULT ? POSETYPE_DMG_DEFAULT : POSETYPE_DEFAULT);
+    while (entry->m_Type != type && entry->m_Type != fallback) {
+        entry++;
+    }
+    return entry->m_Pose;
 }
 
 }  // namespace unit

@@ -10,12 +10,16 @@
 
 #include <cstring>
 
+#include "gfx/handle.h"
 #include "gfx/lct/locator.h"
 #include "types.h"
 
 namespace gfx {
 namespace models {
 class DefaultObj;
+}
+namespace shapes {
+class TextPane;
 }
 }
 
@@ -27,7 +31,9 @@ public:
 
     u8 pad_180[0x220 - 0x180];
     gfx::models::DefaultObj* m_Owner;  // 0x220: the model the locator is on
-    u8 pad_228[0x298 - 0x228];
+    // The text pane of a text locator ("Txt_" in a message window).
+    gfx::Handle<gfx::shapes::TextPane> m_TextPane;  // 0x228
+    u8 pad_248[0x298 - 0x248];
     UI* m_Next;  // 0x298: the next locator of the node
 };
 

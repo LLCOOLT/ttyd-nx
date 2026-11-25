@@ -4,6 +4,7 @@
 // archive and the program variation picked by its options. Only declared so far; the method
 // names are invented (NAME_PROVENANCE.md).
 
+#include "nn/g3d/g3d_ResShader.h"
 #include "types.h"
 
 namespace gfx {
@@ -18,7 +19,12 @@ public:
     // Picks the program for the options; false when the archive has none for them (0x7100367fc8).
     bool selectProgram();
 
-    u8 pad_00[0xa0];
+    // Makes the picked program the one `buffer` draws with. Only inlined copies exist.
+    void load(nn::gfx::CommandBuffer& buffer) const { m_Program->Load(&buffer); }
+
+    u8 pad_00[0x08];
+    nn::g3d::ResShaderProgram* m_Program;  // 0x08: what selectProgram picked
+    u8 pad_10[0xa0 - 0x10];
 };
 
 }  // namespace gfx

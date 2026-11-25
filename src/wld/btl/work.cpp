@@ -7,12 +7,20 @@
 #include <cstdlib>
 #include <cstring>
 #include <random>
+#include <string>
+#include <vector>
 
 #include "as/manager.h"
 #include "math/random.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/data/data.h"
+#include "snd/snd.h"
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/event.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/ui/ui.h"
 
 namespace wld {
 namespace btl {
@@ -291,6 +299,618 @@ void AudienceWork::joy(s32 raiseRate, s32 jumpRate, s32 jump2Rate, s32 kind) {
     }
 }
 
+// The suffix of the audience's voices for each stage set (PouchData::batStageSet).
+// FAKE: `used` keeps the table one of pointers (docs/FAKES.md).
+__attribute__((used)) static const char* const s_StageVoiceSuffix[] = {
+    "_Gymnasium",
+    "_SmallTheater",
+    "_LargeTheater",
+    "_OperaHouse",
+};
+
+// The name of one of the audience's voices: `name` with the suffix of the stage set, and
+// "_NoVoice" when 70% of the audience or more are Piranha Plants.
+static std::string MakeAudienceVoiceName(const char* name) {
+    s64 stageSet = pouch::g_PouchData->batStageSet;
+    std::string result(name);
+    result += s_StageVoiceSuffix[stageSet];
+    s32 num = 0;
+    s32 pakkun = 0;
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    s64 i = 0;
+    AudienceMember* member = audience->m_Members;
+    while (i < AUDIENCE_MAX) {
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
+            num++;
+            if (member->m_Kind == AUDIENCE_KIND_PAKKUN) {
+                pakkun++;
+            }
+        }
+        i++;
+        member++;
+    }
+    if (num > 0 && pakkun * 100 / num >= 70) {
+        result += "_NoVoice";
+    }
+    return result;
+}
+
+// The name of one of the audience's voices, made by MakeAudienceVoiceName (0x71006d78a0).
+class AudienceVoiceName {
+public:
+    explicit AudienceVoiceName(const char* name);
+
+    const char* c_str() const { return m_Name.c_str(); }
+
+    std::string m_Name;
+};
+
+AudienceVoiceName::AudienceVoiceName(const char* name) : m_Name(MakeAudienceVoiceName(name)) {}
+
+void AudienceWork::soundEnter() {
+    AudienceSound* sound = m_Sound;
+    s32 num = 0;
+    s64 i = 0;
+    AudienceMember* member = m_Members;
+    while (i < AUDIENCE_MAX) {
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+            !(member->m_Status >= AUDIENCE_STATUS_ESCAPE && member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE)) {
+            num++;
+        }
+        i++;
+        member++;
+    }
+    const char* name;
+    if (num == 0) {
+        return;
+    } else if (num == 1) {
+        name = "V_BTL_Audience_BattleStart_In1";
+    } else if (num < 6) {
+        name = "V_BTL_Audience_BattleStart_In2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_BattleStart_In3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_BattleStart_In4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_BattleStart_In5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_BattleStart_In6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_BattleStart_In7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_BattleStart_In8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_BattleStart_In9";
+    } else {
+        return;
+    }
+    sound->m_Enter =
+        snd::se::Play("audience_enter", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// Whether `member` is in the audience and awake: a sleeping member counts from its second turn
+// of sleep.
+static inline bool IsAwakeMember(const AudienceMember* member) {
+    return (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+           (member->m_Status != AUDIENCE_STATUS_SLEEP || member->m_Seq >= 2);
+}
+
+// The number of members in the audience that are awake.
+static inline s32 GetAwakeNum() {
+    s32 num = 0;
+    s64 i = 0;
+    AudienceMember* member = g_BattleWork->m_Audience->m_Members;
+    while (i < AUDIENCE_MAX) {
+        if (IsAwakeMember(member)) {
+            num++;
+        }
+        i++;
+        member++;
+    }
+    return num;
+}
+
+// The step of the audience's voices for `num` members: 1 for one, up to 9 for 151 to 200, 0 for
+// none or more.
+static inline s32 GetVoiceStep(s32 num) {
+    if (num == 0) {
+        return 0;
+    }
+    if (num < 2) {
+        return 1;
+    }
+    if (num < 6) {
+        return 2;
+    }
+    if (num < 16) {
+        return 3;
+    }
+    if (num < 31) {
+        return 4;
+    }
+    if (num < 51) {
+        return 5;
+    }
+    if (num < 76) {
+        return 6;
+    }
+    if (num < 101) {
+        return 7;
+    }
+    if (num < 151) {
+        return 8;
+    }
+    if (num <= AUDIENCE_MAX) {
+        return 9;
+    }
+    return 0;
+}
+
+// The number of the voices of each kind (AUDIENCE_KIND_*) out of a number, shared by the number
+// of awake members of each kind that are not entering (0x71006d8120). Luigi gets one voice at most.
+class AudienceVoiceNum {
+public:
+    explicit AudienceVoiceNum(s32 num);
+
+    std::vector<s32> m_Num;
+};
+
+// The body of AudienceVoiceNum's constructor.
+static inline std::vector<s32> CalcVoiceNum(s32 num) {
+    std::vector<s32> kindNum(AUDIENCE_KIND_NUM);
+    std::vector<s32> voiceNum(AUDIENCE_KIND_NUM);
+    for (s32 kind = 0; kind < AUDIENCE_KIND_NUM; kind++) {
+        kindNum[kind] = 0;
+        voiceNum[kind] = 0;
+    }
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[i];
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+            !(member->m_Status >= AUDIENCE_STATUS_ENTER && member->m_Status <= AUDIENCE_STATUS_ENTER_SIDE) &&
+            (member->m_Status != AUDIENCE_STATUS_SLEEP || member->m_Seq >= 2)) {
+            // main indexes with the kind zero-extended.
+            kindNum[static_cast<u32>(member->m_Kind)]++;
+        }
+    }
+    s32 total = 0;
+    for (s32 kind = 0; kind <= AUDIENCE_KIND_LUIGI; kind++) {
+        total += kindNum[kind];
+    }
+    s32 rest = num;
+    for (s32 kind = AUDIENCE_KIND_LUIGI; kind >= 0; kind--) {
+        f32 rate = static_cast<f32>(kindNum[kind]) / total;
+        s32 n = static_cast<s32>(rate * num);
+        if (kind == AUDIENCE_KIND_LUIGI && rate > 0.0f) {
+            n = 1;
+        }
+        voiceNum[kind] = n;
+        rest -= n;
+        if (rest <= 0) {
+            return voiceNum;
+        }
+    }
+    for (s32 i = 0; i < 1000; i++) {
+        std::uniform_int_distribution<s32> dist(0, AUDIENCE_KIND_LUIGI);
+        s32 kind = dist(math::g_RandomEngine);
+        if (static_cast<f32>(kindNum[kind]) / total > 0.0f) {
+            voiceNum[kind]++;
+            if (rest < 2) {
+                break;
+            }
+            rest--;
+        }
+    }
+    return voiceNum;
+}
+
+AudienceVoiceNum::AudienceVoiceNum(s32 num) : m_Num(CalcVoiceNum(num)) {}
+
+// Whether `member` is in the audience, has finished entering and is awake.
+static inline bool IsVoiceMember(const AudienceMember* member) {
+    return (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+           member->m_Status != AUDIENCE_STATUS_ENTER && member->m_Status != AUDIENCE_STATUS_ENTER_SIDE &&
+           (member->m_Status != AUDIENCE_STATUS_SLEEP || member->m_Seq >= 2);
+}
+
+// Swaps two members of `seats` picked at random.
+static inline void SwapRandomSeats(std::vector<AudienceMember*>& seats) {
+    s32 size = seats.size();
+    if (size != 0) {
+        s32 a = irand(size);
+        s32 b = irand(size);
+        AudienceMember* member = seats[a];
+        seats[a] = seats[b];
+        seats[b] = member;
+    }
+}
+
+// Sorts the members in the front rows into `groups` by where they sit, `num`
+// (AudienceVoiceNum) of each kind; Luigi goes first in his group. With `noEscaping` the members
+// that are escaping are not counted for the middle seats (0x71006d85a0).
+void SortVoiceMembers(std::vector<s32> num, std::vector<std::vector<AudienceMember*>>* groups, bool noEscaping) {
+    s32 count = 0;
+    s64 i = 0;
+    AudienceMember* member = g_BattleWork->m_Audience->m_Members;
+    while (i < AUDIENCE_MAX) {
+        if (IsAwakeMember(member)) {
+            if (!noEscaping) {
+                count++;
+            } else if (!(member->m_Status >= AUDIENCE_STATUS_ESCAPE &&
+                         member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE)) {
+                count++;
+            }
+        }
+        i++;
+        member++;
+    }
+    std::vector<AudienceMember*> seats[AUDIENCE_VOICE_GROUP_NUM];
+    s32 stageSet = pouch::g_PouchData->batStageSet;
+    for (s32 no = 0; no < AUDIENCE_VOICE_ROW_NUM * AUDIENCE_COLUMNS; no++) {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+        if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
+            continue;
+        }
+        if (member->m_Status == AUDIENCE_STATUS_ENTER || member->m_Status == AUDIENCE_STATUS_ENTER_SIDE) {
+            continue;
+        }
+        if (member->m_Status == AUDIENCE_STATUS_SLEEP && member->m_Seq < 2) {
+            continue;
+        }
+        f32 x = member->m_Position.get_x() * ui::g_DispScale;
+        if (x < -20.0f) {
+            if (stageSet >= 3) {
+                seats[3].push_back(member);
+            }
+        } else if (x < -16.25f) {
+            if (stageSet >= 2) {
+                seats[7].push_back(member);
+            }
+        } else if (x < -10.5f) {
+            if (stageSet >= 1) {
+                seats[5].push_back(member);
+            }
+        } else if (x < -3.75f) {
+            seats[1].push_back(member);
+        } else if (x < 3.75f) {
+            if (count < 15 || member->m_Kind == AUDIENCE_KIND_LUIGI) {
+                seats[9].push_back(member);
+            }
+        } else if (x < 10.5f) {
+            seats[2].push_back(member);
+        } else if (x < 16.25f) {
+            if (stageSet >= 1) {
+                seats[6].push_back(member);
+            }
+        } else if (x < 20.0f) {
+            if (stageSet >= 2) {
+                seats[8].push_back(member);
+            }
+        } else {
+            if (stageSet >= 3) {
+                seats[4].push_back(member);
+            }
+        }
+    }
+    for (s32 g = 1; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
+        SwapRandomSeats(seats[g]);
+    }
+    for (s32 kind = 0; kind < AUDIENCE_KIND_LUIGI; kind++) {
+        s32 rest = num[kind];
+        while (rest > 0) {
+            s32 prev = rest;
+            for (s32 g = 1; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
+                s32 size = seats[g].size();
+                if (size == 0) {
+                    continue;
+                }
+                if ((*groups)[g].empty()) {
+                    for (s32 j = 0; j < size; j++) {
+                        AudienceMember* member = seats[g][j];
+                        if (member->m_Kind == kind) {
+                            (*groups)[g].push_back(member);
+                            rest--;
+                            break;
+                        }
+                    }
+                }
+                if (rest != prev) {
+                    break;
+                }
+            }
+            if (rest == prev) {
+                for (s32 g = 1; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
+                    s32 size = seats[g].size();
+                    if (size == 0) {
+                        continue;
+                    }
+                    for (s32 j = 0; j < size; j++) {
+                        AudienceMember* member = seats[g][j];
+                        if (member->m_Kind == kind) {
+                            (*groups)[g].push_back(member);
+                            rest--;
+                            break;
+                        }
+                    }
+                    if (rest != prev) {
+                        break;
+                    }
+                }
+                if (rest == prev) {
+                    rest--;
+                }
+            }
+        }
+    }
+    if (num[AUDIENCE_KIND_LUIGI] != 0) {
+        for (s32 g = 1; g < AUDIENCE_VOICE_GROUP_NUM; g++) {
+            s32 size = seats[g].size();
+            for (s32 j = 0; j < size; j++) {
+                AudienceMember* luigi = seats[g][j];
+                if (luigi->m_Kind == AUDIENCE_KIND_LUIGI) {
+                    std::vector<AudienceMember*>& group = (*groups)[g];
+                    if (group.size() == 0) {
+                        group.push_back(luigi);
+                    } else {
+                        AudienceMember* first = group[0];
+                        group[0] = luigi;
+                        (*groups)[g].push_back(first);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+}
+
+// Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member.
+static inline snd::VoiceHandle PlayMemberVoice(const AudienceMember* member, const char* voice, f32 wait, f32 vol) {
+    s64 stageSet = pouch::g_PouchData->batStageSet;
+    std::string name(voice);
+    name += s_StageVoiceSuffix[stageSet];
+    return snd::se::Play("", name.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, vol);
+}
+
+void AudienceWork::soundCheer() {
+    AudienceSound* sound = m_Sound;
+    s32 num = GetAwakeNum();
+    const char* name = nullptr;
+    if (num == 1) {
+        name = "V_BTL_Audience_Cheers1";
+    } else if (num == 0) {
+    } else if (num < 6) {
+        name = "V_BTL_Audience_Cheers2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_Cheers3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_Cheers4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_Cheers5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_Cheers6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_Cheers7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_Cheers8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_Cheers9";
+    }
+    if (name != nullptr) {
+        sound->m_ReactionVoice =
+            snd::se::Play("audience_cheers", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 step = GetVoiceStep(GetAwakeNum());
+    AudienceVoiceNum voiceNum(step);
+    std::vector<std::vector<AudienceMember*>> groups(AUDIENCE_VOICE_GROUP_NUM);
+    SortVoiceMembers(voiceNum.m_Num, &groups, false);
+    f32 wait = 0.0f;
+    s32 no = 0;
+    for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
+        s32 memberNum = groups[i].size();
+        for (s32 j = 0; j < memberNum; j++) {
+            AudienceMember* member = groups[i][j];
+            f32 vol = IntplValue(1.0f, snd::data::GetDefineData("SND_AUDIENCE_VOICE_COMP_VOL")->value.f, 0, no,
+                                 step - 1, false);
+            no++;
+            PlayMemberVoice(member, member->m_KindData->m_CheerVoice, wait, vol);
+            wait += snd::data::GetDefineData("SND_WAIT_BATTLE_AUDIENCE_VOICE")->value.f;
+        }
+    }
+}
+
+void AudienceWork::soundGreatCheersEx() {
+    AudienceSound* sound = m_Sound;
+    if (sound->m_GreatCheers.isValid()) {
+        snd::se::Stop(sound->m_GreatCheers, snd::Fade(0.0f));
+        sound->m_GreatCheers.clear();
+    }
+    if (!sound->m_GreatCheers.isValid()) {
+        s32 num = GetAwakeNum();
+        const char* name = nullptr;
+        if (num == 0) {
+        } else if (num == 1) {
+            name = "V_BTL_Audience_GreatCheers1";
+        } else if (num < 6) {
+            name = "V_BTL_Audience_GreatCheers2";
+        } else if (num < 16) {
+            name = "V_BTL_Audience_GreatCheers3";
+        } else if (num < 31) {
+            name = "V_BTL_Audience_GreatCheers4";
+        } else if (num < 51) {
+            name = "V_BTL_Audience_GreatCheers5";
+        } else if (num < 76) {
+            name = "V_BTL_Audience_GreatCheers6";
+        } else if (num < 101) {
+            name = "V_BTL_Audience_GreatCheers7";
+        } else if (num < 151) {
+            name = "V_BTL_Audience_GreatCheers8";
+        } else if (num <= AUDIENCE_MAX) {
+            name = "V_BTL_Audience_GreatCheers9";
+        }
+        if (name != nullptr) {
+            sound->m_GreatCheers =
+                snd::se::Play("audience_cheers", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+    }
+    s32 step = GetVoiceStep(GetAwakeNum());
+    AudienceVoiceNum voiceNum(step);
+    std::vector<std::vector<AudienceMember*>> groups(AUDIENCE_VOICE_GROUP_NUM);
+    SortVoiceMembers(voiceNum.m_Num, &groups, false);
+    f32 wait = 0.0f;
+    s32 no = 0;
+    for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
+        s32 memberNum = groups[i].size();
+        for (s32 j = 0; j < memberNum; j++) {
+            AudienceMember* member = groups[i][j];
+            f32 vol = IntplValue(1.0f, snd::data::GetDefineData("SND_AUDIENCE_VOICE_COMP_VOL")->value.f, 0, no,
+                                 step - 1, false);
+            no++;
+            member->m_GreatCheers = PlayMemberVoice(member, member->m_KindData->m_GreatCheerVoice, wait, vol);
+            wait += snd::data::GetDefineData("SND_WAIT_BATTLE_AUDIENCE_VOICE")->value.f;
+        }
+    }
+}
+
+void AudienceWork::soundBooing() {
+    AudienceSound* sound = m_Sound;
+    s32 num = GetAwakeNum();
+    const char* name = nullptr;
+    if (num == 1) {
+        name = "V_BTL_Audience_Booing1";
+    } else if (num == 0) {
+    } else if (num < 6) {
+        name = "V_BTL_Audience_Booing2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_Booing3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_Booing4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_Booing5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_Booing6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_Booing7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_Booing8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_Booing9";
+    }
+    if (name != nullptr) {
+        sound->m_ReactionVoice =
+            snd::se::Play("audience_booing", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 step = GetVoiceStep(GetAwakeNum());
+    AudienceVoiceNum voiceNum(step);
+    std::vector<std::vector<AudienceMember*>> groups(AUDIENCE_VOICE_GROUP_NUM);
+    SortVoiceMembers(voiceNum.m_Num, &groups, false);
+    f32 wait = 0.0f;
+    s32 no = 0;
+    for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
+        s32 memberNum = groups[i].size();
+        for (s32 j = 0; j < memberNum; j++) {
+            AudienceMember* member = groups[i][j];
+            f32 vol = IntplValue(1.0f, snd::data::GetDefineData("SND_AUDIENCE_VOICE_COMP_VOL")->value.f, 0, no,
+                                 step - 1, false);
+            no++;
+            PlayMemberVoice(member, member->m_KindData->m_BooingVoice, wait, vol);
+            wait += snd::data::GetDefineData("SND_WAIT_BATTLE_AUDIENCE_VOICE")->value.f;
+        }
+    }
+}
+
+void AudienceWork::soundEscape() {
+    AudienceSound* sound = m_Sound;
+    s32 num = GetAwakeNum();
+    const char* name = nullptr;
+    if (num == 1) {
+        name = "V_BTL_Audience_Escape1";
+    } else if (num == 0) {
+    } else if (num < 6) {
+        name = "V_BTL_Audience_Escape2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_Escape3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_Escape4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_Escape5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_Escape6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_Escape7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_Escape8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_Escape9";
+    }
+    if (name != nullptr) {
+        sound->m_ReactionVoice =
+            snd::se::Play("audience_escape", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 step = GetVoiceStep(GetAwakeNum());
+    AudienceVoiceNum voiceNum(step);
+    std::vector<std::vector<AudienceMember*>> groups(AUDIENCE_VOICE_GROUP_NUM);
+    SortVoiceMembers(voiceNum.m_Num, &groups, false);
+    f32 wait = 0.0f;
+    s32 no = 0;
+    for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
+        s32 memberNum = groups[i].size();
+        for (s32 j = 0; j < memberNum; j++) {
+            AudienceMember* member = groups[i][j];
+            f32 vol = IntplValue(1.0f, snd::data::GetDefineData("SND_AUDIENCE_VOICE_COMP_VOL")->value.f, 0, no,
+                                 step - 1, false);
+            no++;
+            PlayMemberVoice(member, member->m_KindData->m_BooingVoice, wait, vol);
+            wait += snd::data::GetDefineData("SND_WAIT_BATTLE_AUDIENCE_VOICE")->value.f;
+        }
+    }
+}
+
+void AudienceWork::soundSpecial() {
+    AudienceSound* sound = m_Sound;
+    s32 num = GetAwakeNum();
+    const char* name = nullptr;
+    if (num == 1) {
+        name = "V_BTL_Audience_Special1";
+    } else if (num == 0) {
+    } else if (num < 6) {
+        name = "V_BTL_Audience_Special2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_Special3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_Special4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_Special5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_Special6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_Special7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_Special8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_Special9";
+    }
+    if (name != nullptr) {
+        sound->m_ReactionVoice =
+            snd::se::Play("audience_cheers", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    s32 step = GetVoiceStep(GetAwakeNum());
+    AudienceVoiceNum voiceNum(step);
+    std::vector<std::vector<AudienceMember*>> groups(AUDIENCE_VOICE_GROUP_NUM);
+    SortVoiceMembers(voiceNum.m_Num, &groups, false);
+    f32 wait = 0.0f;
+    s32 no = 0;
+    for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
+        s32 memberNum = groups[i].size();
+        for (s32 j = 0; j < memberNum; j++) {
+            AudienceMember* member = groups[i][j];
+            f32 vol = IntplValue(1.0f, snd::data::GetDefineData("SND_AUDIENCE_VOICE_COMP_VOL")->value.f, 0, no,
+                                 step - 1, false);
+            no++;
+            PlayMemberVoice(member, member->m_KindData->m_SpecialVoice, wait, vol);
+            wait += snd::data::GetDefineData("SND_WAIT_BATTLE_AUDIENCE_VOICE")->value.f;
+        }
+    }
+}
+
 void AudienceWork::requestEvent(s32 kind, s32 param) {
     for (s32 i = 0; i < m_EventNum; i++) {
         if (m_EventKinds[i] == kind) {
@@ -342,6 +962,202 @@ s32 StageWork::findObject(const char* name) {
         }
     }
     return -1;
+}
+
+// The stage's script module (0x7102573b28).
+static res::ResHandle s_StageScript;
+
+// The part of a battle map object (wld::btl::mobj::Mobj, not mapped yet) the stage uses.
+class StageMobj : public wld::HandlePtr {
+public:
+    // Takes the object out of the battle.
+    virtual void remove();
+};
+
+// Stops the context `handle` names if it is registered and runs, and empties the handle.
+static inline void StopRunningEvent(as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    if (context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+        as::g_HandleTable[context->m_HandleIndex].ptr == context &&
+        context->m_State == as::Context::STATE_RUNNING) {
+        as::ContextHandle running(context);
+        as::g_Manager->stopContext(running, true);
+        handle.m_Index = as::HandlePtr::INVALID_INDEX;
+        handle.m_Serial = 0;
+        handle.m_Ptr = nullptr;
+    }
+}
+
+void StageWork::end() {
+    for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
+        StageObject* object = &m_Objects[i];
+        if (object->m_Id > 0) {
+            StageMobj* mobj = static_cast<StageMobj*>(object->m_Mobj.util::HandleBase::get());
+            if (mobj != nullptr) {
+                mobj->remove();
+                object->m_Mobj.reset();
+            }
+        }
+    }
+    StopRunningEvent(m_Events[0]);
+    StopRunningEvent(m_Events[1]);
+    StopRunningEvent(m_Events[2]);
+    StopRunningEvent(m_Events[3]);
+    StopRunningEvent(m_Events[4]);
+    StopRunningEvent(m_Events[5]);
+    StopRunningEvent(m_Events[6]);
+    StopRunningEvent(m_Events[7]);
+    StopRunningEvent(m_Events[8]);
+    StopRunningEvent(m_Events[9]);
+    StopRunningEvent(m_Events[10]);
+    StopRunningEvent(m_NozzleTurnEvent[0]);
+    StopRunningEvent(m_NozzleTurnEvent[1]);
+    StopRunningEvent(m_NozzleTurnEvent[2]);
+    StopRunningEvent(m_FogEvent);
+    StopRunningEvent(m_FallFrameEvent);
+    StopRunningEvent(m_ObjectFallEvent);
+    StopRunningEvent(m_AftereffectEvent);
+}
+
+// True while the context `handle` names runs.
+static inline bool IsBusy(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+// Runs the function `func` of the stage's script as the event of nozzle `nozzle` and sets the
+// nozzle's turn state to `turn`, unless the nozzle's event still runs (`busy`: what IsBusy
+// said of it).
+__attribute__((always_inline)) static inline void RunNozzleEvent(StageWork* stage, u32 nozzle, bool busy,
+                                                                 s32 turn, const char* func) {
+    as::ContextHandle& event = stage->m_NozzleTurnEvent[nozzle];
+    if (busy && !unit::IsRunningEvent(event)) {
+        event.reset();
+    } else if (unit::IsEventBusy(event)) {
+        return;
+    }
+    stage->m_NozzleTurn[nozzle] = turn;
+    as::ContextHandle handle = unit::RunEvent(s_StageScript.getAs<res::ResScript>(), func, nozzle, func, 0);
+    event = handle;
+    as::Context* context = handle.get();
+    if (context != nullptr) {
+        context->m_BattleUnitId = nozzle;
+    }
+}
+
+// Starts turning nozzle `nozzle` unless it turns already (0x71006f0630).
+void StartNozzleTurn(u32 nozzle) {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    if (stage->m_NozzleDir[nozzle] == 1) {
+        return;
+    }
+    RunNozzleEvent(stage, nozzle, IsBusy(stage->m_NozzleTurnEvent[nozzle]), 1, "_nozzle_turn_event");
+}
+
+void StageNozzleTurn(s32 nozzle) {
+    StageWork* stage = g_BattleWork->m_StageWork;
+    s32 dir = stage->m_NozzleDir[static_cast<u32>(nozzle)];
+    bool busy = IsBusy(stage->m_NozzleTurnEvent[static_cast<u32>(nozzle)]);
+    if (dir != 1) {
+        RunNozzleEvent(stage, nozzle, busy, 1, "_nozzle_turn_event");
+    } else {
+        RunNozzleEvent(stage, nozzle, busy, 0, "_nozzle_return_event");
+    }
+}
+
+void StageWork::dispellFogFromBomb(const math::Vec3& pos) {
+    f32 width = data::GetParamData("BARREL_DISPEL_FOG_WIDTH", 0)->m_Value;
+    if (pos.get_x() < -width) {
+        if (m_FogTurnCountP > 0) {
+            m_FogTurnCountP = 0;
+            unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+        }
+    } else {
+        if (!(pos.get_x() > width) && m_FogTurnCountP > 0) {
+            m_FogTurnCountP = 0;
+            unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+        }
+        if (m_FogTurnCountE > 0) {
+            m_FogTurnCountE = 0;
+            unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+        }
+    }
+}
+
+void StageWork::closeWall() {
+    if (m_Flags & STAGE_FLAG_WALL_CLOSED) {
+        return;
+    }
+    m_Flags |= STAGE_FLAG_WALL_CLOSED;
+    m_CloseWallEvent = unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "_close_wall_event", 0,
+                                      "_close_wall_event", 0);
+}
+
+bool StageWork::turnFog() {
+    bool result;
+    if (m_FogTurnCountP > 0) {
+        m_FogTurnCountP--;
+        if (m_FogTurnCountE > 0) {
+            m_FogTurnCountE--;
+            result = m_FogTurnCountP != 0 || m_FogTurnCountE != 0;
+            if (m_FogTurnCountP == 0 && m_FogTurnCountE == 0) {
+                unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_pe_end", 0, "_fog_work_end_pe", 0);
+                return result;
+            }
+            if (m_FogTurnCountP != 0) {
+                if (m_FogTurnCountE != 0) {
+                    return result;
+                }
+                unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+                return result;
+            }
+        } else {
+            if (m_FogTurnCountP != 0) {
+                return true;
+            }
+            result = false;
+        }
+        unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+        return result;
+    }
+    if (m_FogTurnCountE > 0) {
+        m_FogTurnCountE--;
+        if (m_FogTurnCountE == 0) {
+            unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+            return false;
+        }
+    }
+    return true;
+}
+
+s32 StageWork::endFog() {
+    if (m_FogTurnCountP > 0) {
+        m_FogTurnCountP = 0;
+        unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+    }
+    if (m_FogTurnCountE > 0) {
+        m_FogTurnCountE = 0;
+        unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+    }
+    return 0;
+}
+
+as::ContextHandle StageWork::objectFallCheck() {
+    if (g_BattleWork->m_BattleFlags & 0x400) {
+        return as::ContextHandle();
+    }
+    if (g_BattleWork->m_BattleFlags & 0x200000) {
+        return as::ContextHandle();
+    }
+    if (unit::IsRunningEvent(m_ObjectFallEvent)) {
+        return as::ContextHandle();
+    }
+    as::ContextHandle event = unit::RunEvent(s_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
+                                             "_object_fall_event", 0);
+    m_ObjectFallEvent = event;
+    as::ContextHandle result;
+    result = event;
+    return result;
 }
 
 }  // namespace btl

@@ -19,6 +19,8 @@ namespace models {
 
 class FillObj : public ModelObj {
 public:
+    // Not decompiled yet (0x7100271618); `name` is the object's, "<noname>" for null.
+    FillObj(Manager* manager, SceneObj* scene, const char* const& name);
     ~FillObj() override;  // 0x7100271ccc
     void calcWorld() override {}  // 0x7100271eb4
     bool collect(element::Manager& manager, CollectType type) const override;  // 0x7100272080

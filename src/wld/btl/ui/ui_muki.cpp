@@ -58,6 +58,20 @@ void UIMuki::release() {
     }
 }
 
+void UIMuki::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == MUKI_STATE_CLOSING && m_Base->isAnimeLooped(1) && m_Base->isAnimeLooped(2)) {
+        hide();
+        m_State = MUKI_STATE_CLOSED;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
 void UIMuki::show() {}
 
 void UIMuki::hide() {

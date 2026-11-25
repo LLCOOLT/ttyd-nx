@@ -9,6 +9,8 @@
 #include "nn/gfx/gfx_DepthStencilState.h"
 
 namespace gfx {
+
+class Camera;
 namespace post {
 
 class Dof : public ScreenSpaceObj {
@@ -18,6 +20,20 @@ public:
     // The "dof" parameters (0x7100913664).
     void exchangeParams(ParamArchive& archive) override;
     void draw(CommandBuffer& buffer) override;  // 0x7100912d04
+    // Writes the constant buffer (0x7100912be4).
+    void calc() override;
+
+    // The constant buffer (provisional names).
+    struct Params {
+        f32 m_NearStart;     // 0x00
+        f32 m_NearScale;     // 0x04: one over the near range (at least 0.1)
+        f32 m_FarStart;      // 0x08
+        f32 m_FarScale;      // 0x0c: one over the far range (at least 0.1)
+        f32 m_CameraNear;    // 0x10
+        f32 m_CameraFar;     // 0x14
+        f32 m_BlurSize;      // 0x18
+        f32 m_FarDiagonal;   // 0x1c: the far start times 1.4142
+    };
 
     void setNearRange(f32 start, f32 end) {
         m_NearStart = start;
@@ -28,8 +44,10 @@ public:
         m_FarEnd = end;
     }
 
-    u8 pad_614[0x660 - 0x614];
-    UniformBuffer m_ParamBuffer;                 // 0x660
+    u8 pad_614[0x618 - 0x614];
+    Camera* m_Camera;                            // 0x618: whose near and far planes calc passes on
+    u8 pad_620[0x660 - 0x620];
+    UniformBuffer m_ParamBuffer;                 // 0x660: Params
     u8 pad_700[0x780 - 0x700];
     nn::gfx::DepthStencilState m_StencilWrite;   // 0x780: back faces write 1 where the depth test passes
     nn::gfx::DepthStencilState m_NoDepth;        // 0x79c: no depth or stencil test

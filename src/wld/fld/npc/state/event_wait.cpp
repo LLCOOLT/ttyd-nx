@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-EventWait::EventWait(const char* name, s32 id) : State(name, id) {}
+EventWait::EventWait(const char* name, s32 id) : State(name, id), m_Count(0) {}
 
 void EventWait::exit(Npc* npc) {}
 

@@ -75,3 +75,4 @@ void Manager::unloadCommon() {
 // here, where main has them.
 template class util::FastAllocLite<wld::res::Res, 64>;
 template class util::FastAllocBase<wld::res::Res, 64, u16>;
+

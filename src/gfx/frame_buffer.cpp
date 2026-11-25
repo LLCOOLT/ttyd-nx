@@ -7,8 +7,9 @@
 namespace gfx {
 
 void FrameBuffer::setRenderTargets(CommandBuffer& buffer) {
-    nn::gfx::DepthStencilView* depth = getDepthTarget();
-    buffer.current().SetRenderTargets(m_ColorCount, m_ColorTargets, depth);
+    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), m_SharedDepth);
+    s32 count = m_ColorCount;
+    buffer.current().SetRenderTargets(count, m_ColorTargets, depth);
 }
 
 void FrameBuffer::setRenderTarget(CommandBuffer& buffer, s32 index) {

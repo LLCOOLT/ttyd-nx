@@ -4,6 +4,7 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ui/sound.h"
 
 namespace wld {
 namespace btl {
@@ -40,6 +41,20 @@ void UIPowerGaugeLv2::release() {
     }
 }
 
+void UIPowerGaugeLv2::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == POWER_GAUGE_LV2_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = POWER_GAUGE_LV2_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
 void UIPowerGaugeLv2::show() {}
 
 void UIPowerGaugeLv2::hide() {
@@ -50,10 +65,10 @@ void UIPowerGaugeLv2::hide() {
     m_Check->hide();
     m_Star->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
     if (m_MaxSound.isValid()) {
-        snd::se::Stop(m_MaxSound, snd::Fade(0.0f));
+        se::Stop(m_MaxSound, snd::Fade(0.0f));
     }
 }
 

@@ -26,12 +26,15 @@ public:
 // derived classes (RTTI util::FastAllocLite<wld::res::Res, 64u>).
 class Res : public HandlePtr, public nn::util::IntrusiveListBaseNode<Res> {
 public:
+    Res() : HandlePtr(HANDLE_TYPE_WORLD), m_RefCount(0), m_Name(), m_Category(0) {}
+
     // Slot 2: the node of the object's class.
     virtual const ResType* getType() const = 0;
-    // Slots 3 and 4 start loading the file (ResFile's call two different loaders), slot 5 frees
-    // it, slot 6 tells whether it has loaded (ResFile, ResElf: bit 2 of the file's flags).
+    // Slot 3 queues the file for loading, slot 4 loads it on the calling thread (fs::Manager's
+    // open and openNow forms), slot 5 frees it, slot 6 tells whether it has loaded (bit 2 of the
+    // file's flags).
     virtual void load(const char* path) = 0;
-    virtual void loadAsync(const char* path) = 0;
+    virtual void loadNow(const char* path) = 0;
     virtual void unload() = 0;
     virtual bool isLoaded() const = 0;
 
@@ -48,7 +51,15 @@ static_assert(sizeof(Res) == 0x128, "wld::res::Res layout");
 // A data module (contents:/data/...elf) of the world.
 class ResElf : public Res {
 public:
+    // Inline: main builds it in place (wld::fld::maplink::Manager holds one at 0x878).
+    ResElf() : m_File(nullptr) {}
+    ~ResElf() override;  // 0x71003f9f98
+
     const ResType* getType() const override;  // 0x71003fb1a0
+    void load(const char* path) override;
+    void loadNow(const char* path) override;
+    void unload() override;
+    bool isLoaded() const override;
 
     // The module's exported object named `name`.
     void* getSymbol(const char* name) const { return m_File->getSymbol(name); }

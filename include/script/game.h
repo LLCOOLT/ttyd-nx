@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 
+#include "as/handle.h"
 #include "as/string.h"
 #include "math/matrix.h"
 #include "math/vector.h"
@@ -62,6 +63,7 @@ namespace item {
 class ItemHandle;
 }  // namespace item
 namespace gmap {
+class Gmap;
 class GmapHandle;
 }  // namespace gmap
 }  // namespace fld
@@ -168,16 +170,70 @@ extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_Script
 // when `loop` is set (0x71003fdf70).
 f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop);
 
+namespace fs {
+class ElfFile;
+}
+
 // The field's map links (RTTI wld::fld::maplink::Manager, wld::fld::maplink::LinkNode): the doors,
 // pipes and exits of the map. Only what the natives use is mapped.
 namespace wld {
 namespace fld {
 namespace maplink {
 
+// One link of a map's link table (wld::fld::data::maplink::s_mapLink in the map's data module;
+// 0xc8 bytes). A null string leaves the link's setting empty.
+struct LinkData {
+    const char* m_Map;
+    const char* m_Name;
+    const char* m_NextMap;
+    const char* m_NextName;
+    bool m_ForceChange;  // 0x20
+    const char* m_PlayerKind;
+    const char* m_Kind;
+    const char* m_Locate;
+    f32 m_Angle;  // 0x40
+    const char* m_GoalLocate;
+    const char* m_EnterLocate;
+    const char* m_ExitFadeOut;
+    const char* m_NextFadeIn;
+    const char* m_DirSub;
+    bool m_Option;  // 0x70
+    const char* m_Dir;
+    s16 m_DoorType;  // 0x80
+    bool m_DoorToDoor;
+    bool m_DoorDown;
+    const char* m_DokanLobj;
+    const char* m_DokanAnim;
+    const char* m_DokanCamera;
+    s32 m_DokanAnimIndex;  // 0xa0
+    bool m_DokanReverse;
+    // "none" for the default of the link's type.
+    const char* m_EnterFunc;
+    const char* m_ExitFunc;
+    bool m_Walk[2];  // 0xb8
+    // "ON" or "OFF"; the link does not read it.
+    const char* m_OnOff;
+};
+static_assert(sizeof(LinkData) == 0xc8, "wld::fld::maplink::LinkData layout");
+
+// The links of one map; the table ends with a null map name.
+struct MapLinkData {
+    const char* m_Map;
+    u32 m_Count;
+    const LinkData* m_Links;
+};
+
+// The links of the map called `map` in the data module `file`, or null (0x7100567bb0).
+const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map);
+
 class LinkNode : public HandlePtr {
 public:
     LinkNode();
-    ~LinkNode() override;  // 0x710055e958
+    // A link with the settings of `data` (0x710055e3a8).
+    explicit LinkNode(const LinkData& data);
+    // Inline: the vtable has no key function, so the two units that use it both reach it through
+    // the GOT, as in main (0x710055e958).
+    ~LinkNode() override { clear(); }
 
     // The link's name, or null when it has none.
     const char* nameOrNull() const {
@@ -205,7 +261,9 @@ public:
     std::string m_NextName;
     // The link changes the map even when it leads to the loaded one.
     bool m_ForceChange;  // 0x58
-    std::string m_NextGroup;  // 0x60
+    // Who the player is after the link: "マリオ", "ピーチ", "クッパ", "2Dクッパ", or Mario's
+    // "ペーパー", "ロール" and "ボート" forms.
+    std::string m_PlayerKind;  // 0x60
     std::string m_Kind;
     std::string m_Locate;  // 0x90 (gmap::LinkGetLocate)
     // The link's angle in degrees, as placed (getDirection).
@@ -283,16 +341,40 @@ enum LinkType : s32 {
     LINK_TYPE_STAIR_DOWN = 12,
 };
 
+namespace ctrl {
+
+// What the links of one type do (RTTI wld::fld::maplink::ctrl::CtrlBase; LinkBero, LinkDokan,
+// LinkDoor, ... derive from it).
+class CtrlBase {
+public:
+    virtual ~CtrlBase();
+    // Sets up the event cases of `link` when the map's links are loaded.
+    virtual void entry(LinkNode* link) = 0;
+    // Slots 3 and 4: hand `link` to the script thread `context` that runs the link's enter or
+    // exit function (0x7100579488, 0x71005795d0 by default).
+    virtual void setupEnter(as::ContextHandle context, LinkNode* link);
+    virtual void setupExit(as::ContextHandle context, LinkNode* link);
+};
+
+}  // namespace ctrl
+
 class Manager {
 public:
     // m_Flags bits.
+    static const u32 FLAG_ENTER = 1u << 0;         // the player is being brought in
     static const u32 FLAG_EXIT = 1u << 1;          // m_ExitLink is set
     static const u32 FLAG_EXIT_EVENT = 1u << 16;   // cleared by exit
     static const u32 FLAG_EXIT_CANCEL = 1u << 17;  // gmap::LinkExitCancel
 
     // m_ArriveSide values.
+    static const s32 ARRIVE_LINK = 1;  // by a link (setEnterLink)
     static const s32 SIDE_FRONT = 2;
     static const s32 SIDE_BACK = 3;
+    static const s32 ARRIVE_SAVE = 4;  // by a save block
+    static const s32 ARRIVE_NONE = 5;  // by no link of the table
+
+    // The number of link types (LINK_TYPE_*).
+    static const s32 LINK_TYPE_COUNT = 13;
 
     // gmap: the link the player is leaving by, or null when there is none.
     LinkNode* getExitLink() { return m_ExitLink.nameOrNull() != nullptr ? &m_ExitLink : nullptr; }
@@ -329,6 +411,53 @@ public:
     // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).
     void getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
     bool getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
+    // Makes the link called `name` of the map `map` the one the player enters by (0x7100560da8).
+    // Without such a link the player arrives at no link; a name "*x,y,z,angle" gives the place.
+    void setEnterLink(const char* map, const char* name);
+    // Builds the links of the map `map` from the data module `file` and a save link, and sets
+    // each one up (0x7100561320).
+    void load(fs::ElfFile* file, const char* map);
+    // Brings the player into the map: loads the links' script, picks the link the player enters
+    // by and, unless `keepLinks`, builds the links of `file` (the map `m_EnterName`) and the common
+    // ones of `commonFile`. `name` is not read (0x710056113c).
+    void start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name, bool keepLinks);
+    // Hands the link the player leaves by to the script thread `context` that runs its exit
+    // function (0x7100563954).
+    void startExit(const as::ContextHandle* context, LinkNode* link);
+    // Puts the player at the link it enters by (m_EntryBeroName), in the map's entry form
+    // (0x71005617e0).
+    void placePlayer();
+    // Adds the links every map has (the table "cmn" of the data module `file`) and sets them up
+    // (0x7100561620).
+    void loadCommon(fs::ElfFile* file);
+    // Adds a link with the settings of `data`.
+    // Deletes the links.
+    void clearLinks() {
+        for (size_t i = 0; i < m_Count; i++) {
+            if (m_Links[i] != nullptr) {
+                m_Links[i]->clear();
+                if (m_Links[i] != nullptr) {
+                    delete m_Links[i];
+                }
+                m_Links[i] = nullptr;
+            }
+        }
+        m_Count = 0;
+        for (size_t i = 0; i < m_DownDokanCount; i++) {
+            m_DownDokans[i] = nullptr;
+        }
+        m_DownDokanCount = 0;
+        m_Step = 0;
+    }
+    void addLink(const LinkData& data) {
+        LinkNode* link = new LinkNode(data);
+        m_Links[m_Count] = link;
+        if (strcmp("土管：下", data.m_Kind) == 0) {
+            m_DownDokans[m_DownDokanCount] = link;
+            m_DownDokanCount++;
+        }
+        m_Count++;
+    }
     // The LINK_TYPE_* of a link of kind `kind` (0x7100561ee0).
     s32 getLinkType(const char* kind);
     // The priority of the script context ExitEvent starts.
@@ -336,10 +465,14 @@ public:
 
     // Leaves the map by the link called `name`, starting the map change when `start` is set
     // (gmap::Exit; 0x7100562de4).
+    // Forgets the map's links, enter and exit, and stops the link scripts (0x7100562c10).
+    void reset();
+    // Loads and builds the script of the links' default functions (0x710055fb74).
+    void loadScript();
     void exit(const char* name, bool start);
     // The same, then runs the link's exit function as a script of `owner` (gmap::ExitEvent;
     // 0x7100563180).
-    void exitEvent(chr::Chr* owner, const char* name, s32 priority);
+    void exitEvent(gmap::Gmap* gmap, const char* name, s32 priority);
     // Selects the links that share the locator of the link called `name` (0x7100563aa4).
     void selectSameLocateLink(const char* name);
     // The fades of the map change by the link called `name`, or null (0x7100563d6c, 0x7100563e64).
@@ -351,6 +484,8 @@ public:
     // The side of the map the player arrives on: SIDE_FRONT, or SIDE_BACK when the link the exit
     // leads to is a background one.
     s32 m_ArriveSide;  // 0x10
+    // The step of the sequence that brings the player into the map.
+    s32 m_Step;  // 0x14
     LinkNode* m_Links[0x80];
     size_t m_Count;
     // gmap: a copy of the link the player is leaving by (empty name when there is none).
@@ -363,9 +498,27 @@ public:
     as::string m_EntryBeroName;  // 0x7e8
     // gmap: the arrival point of the map (GetArriveID).
     as::string m_ArriveId;  // 0x800
-    u8 pad_818[0xe29 - 0x818];
+    // The script of the links' default functions (fld_map_maplink.bin).
+    as::ScriptHandle m_Script;  // 0x818
+    // The script threads that bring the player in, that run the exit link's function, and the
+    // exit event's (exitEvent).
+    as::ContextHandle m_EnterContext;      // 0x830
+    as::ContextHandle m_ExitContext;       // 0x848
+    as::ContextHandle m_ExitEventContext;  // 0x860
+    // A data module of the links, freed with them.
+    res::ResElf m_Elf;  // 0x878
+    // Where the player arrives without a link: x, y, z and the angle.
+    f32 m_ArrivePos[4];  // 0x9a8
+    ctrl::CtrlBase* m_Ctrls[LINK_TYPE_COUNT];  // 0x9b8
+    // The links of kind "土管：下" (a pipe that leads down).
+    LinkNode* m_DownDokans[0x80];  // 0xa20
+    size_t m_DownDokanCount;       // 0xe20
+    // Cleared by reset and with m_Ready; nothing in main sets it.
+    bool m_Started;  // 0xe28
     bool m_CourseCaption;  // 0xe29: gmap::EnableCourseCaption, DisableCourseCaption
-    u8 pad_e2a[0xe30 - 0xe2a];
+    // The links of the map have been set up (0x710056113c); the field clears it on leaving.
+    bool m_Ready;  // 0xe2a
+    u8 pad_e2b[0xe30 - 0xe2b];
     // gmap: where the player came from (GetLastStageId, GetLastCourseId, GetLastMapId) and the
     // nodes they last entered and left by.
     as::string m_LastStageId;    // 0xe30
@@ -499,6 +652,7 @@ struct CollisionResult {
 };
 
 struct CollisionSegment {
+    CollisionSegment() {}
     CollisionSegment(const math::Vec3& start, const math::Vec3& end) {
         m_Start = start;
         m_End = end;

@@ -27,6 +27,9 @@ public:
     u8 pad_18[0x50 - 0x18];
     // The partners on the field.
     std::list<Party*> m_PartyList;  // 0x50
+    // 0x710055ca58: every partner in the field is free to start its ability. Not decompiled.
+    bool canStartAbility();
+
     // The partner following Mario (GetFollowingPartyHandle), null when none does.
     Party* m_Following;             // 0x68
     u8 pad_70[0x74 - 0x70];

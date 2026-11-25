@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
 
 #include "gfx/manager.h"
 #include "gfx/camera.h"
@@ -68,11 +69,56 @@ public:
     void setRendererView() { m_Renderer->m_Views[m_Pass] = m_Camera->m_RenderView; }
     // The scene whose element manager holds what this scene draws: the model scene, unless the
     // models are collected into this scene's own manager.
+    // The scene draws its depth before its colours: the renderer allows it for the screen in
+    // use, and the scene has a second element manager, its own frame buffer and its own models.
+    bool drawsDepthFirst() const {
+        u64 flags = m_Renderer->m_DepthPrepassFlags;
+        if (m_Manager->m_IsDocked) {
+            if ((flags & 1) == 0) {
+                return false;
+            }
+        } else if ((flags & 2) == 0) {
+            return false;
+        }
+        return m_SubElementManager != nullptr && !m_UsesSharedTarget && m_ModelScene == nullptr;
+    }
+    // The depth view the scene draws with in `frameBuffer`.
+    nn::gfx::DepthStencilView* getDepthTarget(const FrameBuffer* frameBuffer) const {
+        if (m_DepthBuffer != nullptr) {
+            return m_DepthBuffer->m_Targets.get();
+        }
+        return FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(), frameBuffer->m_SharedDepth);
+    }
+    // Makes the scene's own frame buffer the render targets, if it still exists.
+    void setRenderTargets(CommandBuffer& buffer) {
+        if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
+            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
+            SetRenderTargets(buffer, frameBuffer.get(), depth);
+        }
+    }
+    // Makes the depth buffer of the scene's own frame buffer the only render target.
+    void setDepthTarget(CommandBuffer& buffer) {
+        if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
+            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
+            if (depth != nullptr) {
+                nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
+                                                 depth->ToData()->pNvnTextureView);
+            }
+        }
+    }
+    // Makes the colour buffers of `frameBuffer` and `depth` the render targets.
+    static void SetRenderTargets(CommandBuffer& buffer, const FrameBuffer* frameBuffer,
+                                 nn::gfx::DepthStencilView* depth) {
+        const nn::gfx::ColorTargetView* const* targets = frameBuffer->m_ColorTargets;
+        s32 count = frameBuffer->m_ColorCount;
+        buffer.current().SetRenderTargets(count, targets, depth);
+    }
     SceneObj* getElementScene() { return m_ModelScene != nullptr && !m_CollectsModelScene ? m_ModelScene : this; }
 
     Renderer* m_Renderer;  // 0x598: the manager's
     Camera* m_Camera;      // 0x5a0
-    u8 pad_5a8[0x5b8 - 0x5a8];
+    // The frame buffer the scene draws into, unless it draws into the shared targets.
+    std::weak_ptr<FrameBuffer> m_FrameBuffer;  // 0x5a8
     // The depth buffer the scene draws with in place of its own (provisional name).
     DepthBuffer* m_DepthBuffer;  // 0x5b8
     // Another scene whose models this scene draws, or null for its own.
@@ -101,10 +147,19 @@ public:
     // scene (and one drawing another scene's models) has no parameters of its own unless
     // m_HasOwnParams is set (provisional names).
     bool m_UsesSharedTarget;  // 0x648
-    u8 pad_649[0x658 - 0x649];
+    // Among the shared targets, the scene draws into Manager::m_SharedFrameBuffer and the whole
+    // screen rather than into m_SceneFrameBuffer (provisional name).
+    bool m_DrawsAlone;  // 0x649
+    u8 pad_64a[0x650 - 0x64a];
+    // The states drawMain leaves as they are (element::Manager::applyStates).
+    s32 m_StateMask;  // 0x650
+    u8 pad_654[0x658 - 0x654];
     // The distances where the models switch to their level-of-detail models 1-3 ("start_lod1"...).
     f32* m_LodStarts;  // 0x658
-    u8 pad_660[0x678 - 0x660];
+    u8 pad_660[0x670 - 0x660];
+    // The step of drawMain: 1 while the depth is drawn first, 2 after it, else 0.
+    s32 m_DrawStep;  // 0x670
+    u8 pad_674[0x678 - 0x674];
     // The GPU memory of the scene's render objects (wld::GfxObj::createMemoryPoolSet).
     MemoryPoolSet* m_MemoryPoolSet;  // 0x678
     bool m_HasCustomSize;  // 0x680
@@ -175,6 +230,9 @@ public:
 
     nn::gfx::DepthStencilState m_MaskClear;  // 0x830 (provisional names)
     nn::gfx::DepthStencilState m_MaskWrite;  // 0x84c
+    // The scene whose elements of shader type 0x25 are drawn into the stencil before this scene
+    // (provisional name).
+    SceneObj* m_SourceScene;  // 0x868
 };
 
 // The scene drawn only while the renderer draws the reflection pass's follow-up.

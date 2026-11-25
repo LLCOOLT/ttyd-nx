@@ -33,4 +33,15 @@ nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
     return address;
 }
 
+namespace util {
+
+void TextureSet::resize(s32 width, s32 height) {
+    m_Texture->resize(width, height);
+    m_TextureSlot = m_Texture->getSlot();
+    m_Width = width;
+    m_Height = height;
+}
+
+}  // namespace util
+
 }  // namespace gfx

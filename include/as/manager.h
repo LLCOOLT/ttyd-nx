@@ -109,6 +109,8 @@ public:
     // The function `decl` of `script`, looked up first in `caller` (the script of the context
     // that asks) when it is given (0x71002fa194). Not decompiled yet.
     asIScriptFunction* findFunction(Script* script, const char* decl, Script* caller, bool global);
+    // The function `decl` of the script `script` names (inline: include/wld/fld/find_function.h).
+    asIScriptFunction* findFunction(const ScriptHandle& script, const char* decl);
     // The loaded script named `name` (0x71002f7cf4). Not decompiled yet.
     ScriptHandle findScript(const char* name);
     // The loaded script whose file is `path` (0x71002f7e2c).
@@ -121,11 +123,15 @@ public:
     // The same after marking every script to be visited (0x71002f7dcc).
     void setGlobalSearch(const ScriptHandle& script, bool global);
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
-                                s32 priority, s32 runCtrl, u32 flags);
+                                s32 priority, s32 runCtrl, u64 flags);
     // The same for the script function `func` (its declaration `decl`) (0x71002fbc34). Not
     // decompiled yet.
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags);
+    // The same as the first form, but the context is named `name` as it is (no serial number is
+    // appended) and a context of that name is looked up first (0x71002f9978). Not decompiled yet.
+    ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,
+                                     s32 priority, s32 runCtrl, u32 flags);
     // One frame of the scripts: runs every running context (0x71002f642c), then the late ones
     // and the clean-up (0x71002f6638). Not decompiled yet.
     void update();
@@ -151,6 +157,11 @@ public:
     // The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch`
     // are the new script's m_Persistent and m_GlobalSearch (0x71002f85c8).
     ScriptHandle loadScriptFile(const char* path, bool persistent, bool globalSearch);
+    // The script named `path`: a ".bin" path goes to loadScriptFile, any other is looked up by
+    // name first (0x71002f7f04; not decompiled yet). openScriptNow (0x71002f6a70) loads the file
+    // before it returns.
+    ScriptHandle openScript(const char* path, bool persistent, bool globalSearch);
+    ScriptHandle openScriptNow(const char* path, bool persistent, bool globalSearch);
     // Frees an ended context, after the contexts it started; false if it is not in its list
     // (0x71002f5028).
     bool destroyContext(Context* context);

@@ -88,9 +88,13 @@ class PlaneMode : public State {
 public:
     ~PlaneMode() override;  // 0x71008dc58c: the key function, not decompiled
 
-    u8 pad_4d[0x54 - 0x4d];
+    u8 pad_4d[0x50 - 0x4d];
+    s32 m_Step;  // 0x50: PLANE_STEP_*
     s32 m_Side;  // 0x54: PLANE_SIDE_*
 };
+
+// PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
+const s32 PLANE_STEP_SHORTCUT = 7;
 
 // PlaneMode::m_Side values: from the direction the plane starts in.
 const s32 PLANE_SIDE_BACK = 1;   // 180 degrees or more

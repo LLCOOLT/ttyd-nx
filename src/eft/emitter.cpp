@@ -12,17 +12,7 @@ namespace eft {
 Emitter::~Emitter() {
     Effect* effect = m_Effect;
     if (effect != nullptr) {
-        effect->m_Emitters[m_Index] = nullptr;
-        u32 count = effect->m_EmitterCount;
-        size_t i = 0;
-        for (; i < count; i++) {
-            if (effect->m_Emitters[i] != nullptr) {
-                break;
-            }
-        }
-        if (i == count) {
-            effect->m_IsEmpty = true;
-        }
+        effect->removeEmitter(m_Index);
     }
     if (m_Scene != nullptr) {
         for (EmitterLight& light : m_Lights) {
@@ -198,7 +188,7 @@ bool NormalEmitter::calc() {
             return true;
         }
     } else if (m_Effect != nullptr) {
-        m_IsFinished = (m_Effect->m_IsVisible != 0) & (m_Effect->m_IsGroupVisible != 0);
+        m_IsFinished = m_Effect->isShown();
     }
     m_Handle.GetEmitterSet()->SetVisible(m_IsFinished);
     m_Handle.GetEmitterSet()->m_UserParam = m_Velocity;
@@ -292,6 +282,82 @@ void NormalEmitter::updateBind() {}
 ModelEmitter::~ModelEmitter() {
     m_Model->m_Emitter = nullptr;
     m_Model->destroy();
+}
+
+inline void ModelEmitter::updateTransform() {
+    f32 rate = m_Timer.update();
+    if (m_Bind != nullptr && m_Bind->m_IsBound) {
+        if (!m_Bind->update()) {
+            if (strcmp(m_Effect->m_Data->m_Name, "CMN_ITEM_Coin10000_Get") != 0) {
+                m_IsKilled = true;
+            }
+            return;
+        }
+    } else if (m_Effect != nullptr) {
+        m_IsFinished = m_Effect->isShown();
+    }
+    m_Model->setHiddenByScript(!m_IsFinished);
+    nn::util::Vector3fType position;
+    position._v = vaddq_f32(m_Translate->m_Vec, vmulq_n_f32(vld1q_f32(&m_Velocity.x), rate));
+    m_Translate->set(position);
+    if (update()) {
+        if (m_ScreenViewproj != nullptr) {
+            math::Vec3 world(m_WorldMatrix._m.val[3]);
+            nn::util::Vector3fType screen;
+            m_ScreenViewproj->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
+            f32 width = gfx::g_Manager->m_Width;
+            f32 height = gfx::g_Manager->m_Height;
+            m_WorldMatrix._m.val[3] = nn::util::neon::VectorSet(
+                width * screen._v[0] * 0.5f, height * screen._v[1] * 0.5f, 0.0f);
+        }
+        gfx::models::EffectModelObj* model = m_Model;
+        gfx::SrtOrderMtx43* matrix = model->m_Matrix;
+        matrix->m_Mtx = m_WorldMatrix;
+        *matrix->m_OwnerDirty = true;
+        bool wasDirty = model->m_Srt->m_IsDirty;
+        model->m_Srt->m_IsDirty = false;
+        nn::util::Vector3fType translation;
+        translation._v = m_WorldMatrix._m.val[3];
+        model->m_Translate->set(translation);
+        if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
+            model->m_LocatorChanged = true;
+        }
+        model->m_Srt->m_IsDirty |= wasDirty;
+    }
+}
+
+bool ModelEmitter::calc() {
+    if (m_IsKilled) {
+        return false;
+    }
+    if (!m_IsSuspended && m_Delay > 0.0f) {
+        m_Delay -= m_Timer.m_Parent->m_Rate;
+        m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        if (m_IsKilled) {
+            return false;
+        }
+    } else {
+        updateTransform();
+        if (m_IsKilled) {
+            return false;
+        }
+        m_Model->DefaultObj::calc();
+        m_Model->DefaultObj::calcWorld();
+    }
+    gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
+    if (animSet != nullptr) {
+        gfx::ModelAnim* anim = animSet->m_Anims[0];
+        if (anim != nullptr) {
+            gfx::AnimFrameCtrl* frameCtrl = anim->m_FrameCtrl;
+            if (frameCtrl == nullptr) {
+                return false;
+            }
+            if (frameCtrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime && anim->m_IsEnded) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 void ModelEmitter::pause() {

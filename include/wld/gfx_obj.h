@@ -74,6 +74,8 @@ public:
     // Creates the cameras, scenes and render objects of the world and the shared colour buffers
     // (0x710035960c).
     void initialize();
+    // Undoes what a game set up in the graphics (0x71003626a4; not decompiled yet).
+    void finalize();
     // Replaces the memory pool set of `category` with a new one and hands it to the category's
     // scenes (0x7100363cb0).
     void createMemoryPoolSet(Category category);

@@ -210,6 +210,9 @@ public:
     void draw() override;                         // 0x7100930898
     void updateBind() override;                   // 0x710093089c
 
+    // The part of calc that moves and places the model once its delay is over.
+    inline void updateTransform();
+
     bool m_IsKilled;  // 0x160
     gfx::models::EffectModelObj* m_Model;  // 0x168
 };

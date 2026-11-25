@@ -1,9 +1,100 @@
 #include "snd/fx/fx_final_mix.h"
 
+#include <new>
+
+#include "nn/diag/diag_Abort.h"
+#include "snd/fx/atk/fx_final_mix.h"
+
 namespace snd {
 namespace fx {
+
+FxFinalMix::FxFinalMix(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 void FxFinalMix::Release() { FxBase::Release(); }
 
 }  // namespace fx
 }  // namespace snd
+
+namespace nn {
+namespace atk {
+
+FxFinalMix::FxFinalMix() : m_IsActive(false) {
+    m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
+}
+
+FxFinalMix::~FxFinalMix() { m_Filters.reset(nullptr); }
+
+void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
+    if (!m_IsActive) {
+        return;
+    }
+    int sampleCount = arg.sampleCountPerAudioFrame;
+    int channelCount = arg.channelCount;
+    int frameCount = arg.readSampleCount / (sampleCount * channelCount);
+    NN_ABORT_UNLESS(arg.readSampleCount % (sampleCount * channelCount) == 0 && frameCount <= arg.audioFrameCount);
+    int filteredCount = channelCount < CHANNEL_COUNT ? channelCount : CHANNEL_COUNT;
+    for (int frame = 0; frame < frameCount; frame++) {
+        for (int channel = 0; channel < filteredCount; channel++) {
+            int32_t* channelSamples = samples + sampleCount * frame * channelCount + sampleCount * channel;
+            for (int index = 0; index < FILTER_COUNT; index++) {
+                if (m_Filters->m_Coefs[index]->m_Type == snd::coef::FILTER_TYPE_NONE) {
+                    continue;
+                }
+                snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];
+                float x1 = history.x1;
+                float x2 = history.x2;
+                float y1 = history.y1;
+                float y2 = history.y2;
+                m_Mutex.Lock();
+                snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
+                m_Mutex.Unlock();
+                float a1 = coef->m_Coef.a1;
+                float a2 = coef->m_Coef.a2;
+                float b0 = coef->m_Coef.b0;
+                float b1 = coef->m_Coef.b1;
+                float b2 = coef->m_Coef.b2;
+                int32_t* sample = channelSamples;
+                for (uint16_t i = 0; i < arg.sampleCountPerAudioFrame; i++) {
+                    float x = static_cast<float>(*sample);
+                    float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                    x2 = x1;
+                    x1 = x;
+                    y2 = y1;
+                    y1 = y;
+                    *sample = static_cast<int>(y);
+                    sample++;
+                }
+                history.x1 = x1;
+                history.x2 = x2;
+                history.y1 = y1;
+                history.y2 = y2;
+            }
+        }
+    }
+}
+
+FxFinalMix::BiQuad4::BiQuad4() {
+    for (int i = 0; i < FILTER_COUNT; i++) {
+        m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
+    }
+    SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
+}
+
+void FxFinalMix::BiQuad4::SetSampleRate(uint16_t rate) {
+    for (int i = 0; i < FILTER_COUNT; i++) {
+        for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
+            m_Coefs[i]->m_Filters[type]->m_SampleRate = rate;
+        }
+    }
+}
+
+FxFinalMix::BiQuad4::~BiQuad4() {
+    for (int i = 0; i < FILTER_COUNT; i++) {
+        m_Coefs[i].reset(nullptr);
+    }
+}
+
+void FxFinalMix::SetActive(bool active) { m_IsActive = active; }
+
+}  // namespace atk
+}  // namespace nn

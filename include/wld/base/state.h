@@ -20,7 +20,9 @@ class State {
 public:
     State() {}
     State(const char* name, s32 id) {
-        std::memset(m_Name, 0, sizeof(m_Name));
+        for (u32 i = 0; i < sizeof(m_Name); i++) {
+            m_Name[i] = 0;
+        }
         std::strcpy(m_Name, name);
         m_Id = id;
         m_Locked = false;

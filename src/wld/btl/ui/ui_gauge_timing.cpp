@@ -2,6 +2,11 @@
 
 #include "wld/btl/ui/ui_gauge_timing.h"
 
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -38,6 +43,115 @@ void UIGaugeTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
+}
+
+void UIGaugeTiming::draw() {
+    if (m_State == GAUGE_TIMING_STATE_SHOWN || m_State == GAUGE_TIMING_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            if (ac->m_Params[2] == 1) {
+                // While the stick is held the gauge stops at the last value that reached the mark.
+                f32 frame = ac->m_StickGauge;
+                f32 mark = static_cast<f32>(ac->m_Params[3]);
+                if (ac->m_Params[6] > 0 && ac->m_StickHeld) {
+                    for (s32 i = 0; i < ac->m_Params[6]; i++) {
+                        f32 value = ac->m_StickGaugeLog[AC_STICK_GAUGE_LOG_MAX - 1 - i];
+                        if (value >= mark) {
+                            frame = value;
+                            break;
+                        }
+                    }
+                }
+                m_Gauge2->setAnimeFrame(frame, 0);
+                if (ac->m_StickGauge >= static_cast<f32>(ac->m_Params[3])) {
+                    if (ac->m_StickHeld) {
+                        m_Gauge2->setAnimeFrame(100.0f, 0);
+                    } else {
+                        m_Gauge2->setAnimeFrame(99.0f, 0);
+                    }
+                } else if (frame > 99.0f) {
+                    m_Gauge2->setAnimeFrame(99.0f, 0);
+                }
+            } else {
+                f32 frame = ac->m_StickGauge;
+                f32 mark = static_cast<f32>(ac->m_Params[5]) * 0.5f + 50.0f;
+                if (ac->m_Params[6] > 0 && ac->m_StickHeld) {
+                    for (s32 i = 0; i < ac->m_Params[6]; i++) {
+                        f32 value = ac->m_StickGaugeLog[AC_STICK_GAUGE_LOG_MAX - 1 - i];
+                        if (value <= mark) {
+                            frame = value;
+                            break;
+                        }
+                    }
+                }
+                m_Gauge->setAnimeFrame(frame, 0);
+                if (ac->m_StickHeld) {
+                    m_Star->changeAnime("AC_Parts_Redstar_On", 0, 0, 0.0f);
+                } else {
+                    m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
+                }
+            }
+            switch (ac->m_Timer) {
+            case 99:
+            case 100:
+                if (ac->m_Params[0] == 2) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                }
+                break;
+            case 1000:
+            case 1001: {
+                bool stick = ac->m_Params[0] == 2;
+                if (ac->m_StickReleased == 0) {
+                    if (!ac->m_StickHeld) {
+                        if (stick) {
+                            if (m_PressDelay > 0.0f) {
+                                m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                            } else {
+                                m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                            }
+                            if (ac->m_Timer == 1001) {
+                                m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+                            }
+                        }
+                    } else if (stick) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                        if (ac->m_Timer == 1001) {
+                            m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+                        }
+                    }
+                } else if (ac->m_StickHeld) {
+                    if (stick) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                    }
+                } else if (stick) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                }
+                break;
+            }
+            case 1003:
+            case 1004:
+            case 1005:
+                if (ac->m_Params[0] == 2) {
+                    if (ac->m_StickHeld) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                    }
+                }
+                break;
+            }
+            if (ac->m_Result == AC_RESULT_SUCCESS) {
+                m_Check->isShow();
+                m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+                m_Check->m_FollowOffset = math::Vec3(0.0f, 100.0f, 0.0f);
+                m_Check->show();
+            } else if (ac->m_Result == AC_RESULT_MISS) {
+                m_Check->isShow();
+                m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+            }
+        }
+    }
+    UIBase::draw();
 }
 
 void UIGaugeTiming::show() {}

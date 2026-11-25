@@ -9,6 +9,7 @@ namespace target {
 
 class FxCompressorNX : public fx::FxCompressor {
 public:
+    FxCompressorNX(Manager* owner, const char* name, s32 type, const fx::CompressorParam* param);
     ~FxCompressorNX() override;
 
     SND_RUNTIME_TYPEINFO(fx::FxCompressor)
@@ -16,6 +17,7 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    void SetParam(f32 rate, const fx::CompressorParam* param) override;
 };
 
 }  // namespace target

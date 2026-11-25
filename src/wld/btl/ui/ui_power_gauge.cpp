@@ -4,6 +4,11 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/ui/sound.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -43,6 +48,121 @@ void UIPowerGauge::release() {
     }
 }
 
+void UIPowerGauge::drawAC() {
+    if (m_State == POWER_GAUGE_STATE_SHOWN || m_State == POWER_GAUGE_STATE_STOPPED ||
+        m_State == POWER_GAUGE_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            f32 gauge = ac->m_PowerGauge;
+            if (ac->m_Params[0] == 1) {
+                // The two-stage gauge: the fill, the mark and the full end.
+                s32 mark = ac->m_Params[4];
+                if (mark > 98) {
+                    mark = 99;
+                }
+                f32 mark_frame = static_cast<f32>(mark);
+                m_Plate2->setAnimeFrame(gauge, 2);
+                m_Plate2->setAnimeFrame(mark_frame, 0);
+                m_Plate2->setAnimeFrame(100.0f, 1);
+            } else {
+                m_Plate->setAnimeFrame(gauge, 0);
+            }
+            if (ac->m_Flag & 4) {
+                if (gauge >= static_cast<f32>(ac->m_Params[4]) && gauge <= 100.0f) {
+                    m_Plate->setAnimeFrame(100.0f, 0);
+                } else if (ac->m_Result == AC_RESULT_MISS && gauge > 100.0f) {
+                    m_Plate->setAnimeFrame(99.0f, 0);
+                }
+            }
+            // The gauge's sound rises with it.
+            if (gauge <= 0.0f || ac->m_Result != 1 || m_State != POWER_GAUGE_STATE_SHOWN) {
+                if (m_Sound.isValid()) {
+                    se::Stop(m_Sound, snd::Fade(0.0f));
+                }
+            } else {
+                if (!m_Sound.isValid()) {
+                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                if (m_Sound.isValid()) {
+                    se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                }
+            }
+            // The button's face.
+            switch (ac->m_Params[0]) {
+            case 0:
+                m_Button->setAnimeFrame(4.0f, 0);
+                m_Button2->setAnimeFrame(5.0f, 0);
+                break;
+            case 1:
+                m_Button->setAnimeFrame(0.0f, 0);
+                break;
+            case 2:
+                m_Button->setAnimeFrame(0.0f, 0);
+                break;
+            case 3:
+                m_Button->setAnimeFrame(5.0f, 0);
+                break;
+            }
+            if (ac->m_Timer == 99 || ac->m_Timer == 100) {
+                m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            } else if (ac->m_Timer == 1000 || ac->m_Timer == 1001) {
+                if (ac->m_PowerHoldMode == 0) {
+                    if ((ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4]) && ac->m_PowerGauge <= 100.0f) ||
+                        ac->m_OutputParams[0] == 0) {
+                        if (ac->m_Params[0] != 0) {
+                            m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                            if (ac->m_Timer == 1000) {
+                                if (m_PressDelay > 0.0f) {
+                                    m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                                } else {
+                                    m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                                }
+                                m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                            } else if (ac->m_Timer == 1001) {
+                                m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                                m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                            }
+                        }
+                    } else if (ac->m_Params[0] != 0) {
+                        m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                        if (ac->m_Timer == 1001) {
+                            m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                        }
+                    }
+                } else if (ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4]) &&
+                           ac->m_PowerGauge <= 100.0f) {
+                    if (ac->m_Params[0] != 0) {
+                        m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    }
+                } else if (ac->m_Params[0] != 0) {
+                    m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                }
+            }
+            if (ac->m_Result != 1) {
+                if (ac->m_PowerHoldMode != 0 && ac->m_PowerStep == 2) {
+                    m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                }
+                if (ac->m_Result == AC_RESULT_SUCCESS) {
+                    m_Check->isShow();
+                    // The check sits lower over the two-stage gauge.
+                    bool two_stage = ac->m_Params[0] == 1;
+                    math::Vec3& offset = m_Check->m_FollowOffset;
+                    offset = math::Vec3(0.0f, two_stage ? 0.0f : 100.0f, 0.0f);
+                    m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                } else if (ac->m_Result == AC_RESULT_MISS) {
+                    m_Check->isShow();
+                    m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                }
+            }
+        }
+    }
+}
+
+void UIPowerGauge::draw() {
+    drawAC();
+    UIBase::draw();
+}
+
 void UIPowerGauge::show() {}
 
 void UIPowerGauge::hide() {
@@ -54,7 +174,7 @@ void UIPowerGauge::hide() {
     m_Button2->hide();
     m_Check->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

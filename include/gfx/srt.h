@@ -118,6 +118,9 @@ public:
 // construction (0x710093158c) puts a wld::chr::ChrHandle at 0x70, so this class ends there.
 class SrtOrderModelObjBind : public SrtOrder {
 public:
+    // Inlined where eft::Srt builds its bind order (0x710093158c, 0x7100931814).
+    // The rest is set by the derived class's constructor.
+    explicit SrtOrderModelObjBind(Srt* owner) : SrtOrder(owner) { m_BindFlags = 7; }
     ~SrtOrderModelObjBind() override;  // 0x710024eeb8
 
     Handle<ModelObj> m_Model;  // 0x40
@@ -126,7 +129,8 @@ public:
     u8 m_BindFlags : 3;        // 0x68: set by eft::Srt's bind (0x710093158c)
     bool m_IsBound;            // 0x69
     bool m_IsUpdated;          // 0x6a
-    u8 pad_6b[0x70 - 0x6b];
+    bool m_FollowsChr;         // 0x6b: the model is the one a character shows (eft::SrtBind)
+    u8 pad_6c[0x70 - 0x6c];
 };
 
 typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<SrtOrder> >

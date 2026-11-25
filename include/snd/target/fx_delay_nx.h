@@ -9,6 +9,7 @@ namespace target {
 
 class FxDelayNX : public fx::FxDelay {
 public:
+    FxDelayNX(Manager* owner, const char* name, s32 type, const fx::DelayParam* param);
     ~FxDelayNX() override;
 
     SND_RUNTIME_TYPEINFO(fx::FxDelay)
@@ -16,6 +17,7 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    void SetParam(f32 rate, const fx::DelayParam* param) override;
 };
 
 }  // namespace target

@@ -198,8 +198,25 @@ public:
     Coefficients m_Coef;
     FilterType m_Type;
     BiQuadFilter* m_Filters[FILTER_TYPE_COUNT];
-    // Zeroed by the constructor; not read by the coefficient code.
-    u8 m_Work[0x68];
+    // The rest belongs to the effects that run the filter. The share of the filtered signal in the
+    // output (0 - 1); the effects skip the filter while it is 0.
+    f32 m_Mix;
+    // The equaliser's switching envelope (snd::target::FxEQNX), in milliseconds: the fade-in time
+    // left, 1 while the band is on, the time left before the fade-out starts, and the fade-out time
+    // left.
+    f32 m_FadeInTime;
+    f32 m_On;
+    f32 m_HoldTime;
+    f32 m_FadeOutTime;
+    u8 pad_7c[0xd0 - 0x7c];
+};
+
+// The history of one channel through a biquad section: the last two inputs and outputs.
+struct BiQuadHistory {
+    f32 x1 = 0.0f;
+    f32 x2 = 0.0f;
+    f32 y1 = 0.0f;
+    f32 y2 = 0.0f;
 };
 
 }  // namespace coef

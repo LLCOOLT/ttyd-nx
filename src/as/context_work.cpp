@@ -1,11 +1,96 @@
-// as::Context: the release of what a context owns (0x71003bbc54).
+// as::Context: the release of what a context owns (0x71003bbc54), and the destructors of the
+// script manager's objects (0x71002fe51c-0x71002fedbc, 0x71002ff21c, 0x7100300638).
 
 #include "as/context.h"
 
+#include <string.h>
+
 #include "as/memory.h"
+#include "as/script.h"
 #include "as/variable.h"
+#include "sys/time/manager.h"
+#include "wld/fld/manager.h"
 
 namespace as {
+
+Script::~Script() {}
+
+HandlePtr::~HandlePtr() {
+    if (m_HandleIndex != INVALID_INDEX) {
+        HandleEntry& entry = g_HandleTable[m_HandleIndex];
+        if (entry.serial != 0 && entry.ptr == this) {
+            entry.serial = 0;
+            entry.ptr = nullptr;
+        }
+    }
+}
+
+Context::Context(Manager* manager)
+    : m_Manager(manager),
+      m_ScriptContext(nullptr),
+      m_Module(nullptr),
+      m_Function(nullptr),
+      m_Priority(0),
+      m_State(STATE_NONE),
+      m_Name(),
+      m_FunctionDecl(),
+      m_ExitFunc(),
+      m_ExitData(),
+      m_PauseCount(0),
+      m_HeldRunCtrl(0),
+      m_FrameRunCtrl(0),
+      m_RunCtrl(0),
+      m_ExecuteTick(0),
+      m_ExecuteTicks(0),
+      m_SkipCounter(0),
+      m_SkipMask(0),
+      m_Timer(nullptr),
+      m_BattleUnitId(0),
+      m_InheritData(0),
+      m_Next(nullptr),
+      m_Owned(nullptr) {
+    // The top bit is kept (what it is is not known).
+    m_Flags &= 0x8000;
+}
+
+Context::~Context() {}
+
+void Context::initialize(const char* name, asIScriptContext* scriptContext, s32 priority) {
+    m_ExitFunc[0] = '\0';
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    } else {
+        m_Name[0] = '\0';
+    }
+    m_FunctionDecl[0] = '\0';
+    m_ScriptContext = scriptContext;
+    m_Module = nullptr;
+    m_Function = nullptr;
+    m_Priority = priority;
+    m_State = STATE_NONE;
+    // The index first, as in as::Handle's constructor.
+    m_Brother.m_Index = HandlePtr::INVALID_INDEX;
+    m_Brother.m_Serial = 0;
+    m_Brother.m_Ptr = nullptr;
+    m_Parent.m_Index = HandlePtr::INVALID_INDEX;
+    m_Parent.m_Serial = 0;
+    m_Parent.m_Ptr = nullptr;
+    m_PauseCount = 0;
+    m_HeldRunCtrl = 0;
+    m_FrameRunCtrl = 0;
+    m_RunCtrl = 0;
+    m_Next = nullptr;
+    scriptContext->SetCustomPointer(this);
+    m_Flags = (m_Flags & ~(FLAG_HOLD | FLAG_SUSPENDED | FLAG_STOP_RESET | FLAG_EXIT |
+                           FLAG_FIXED_RUN_CTRL)) |
+              FLAG_EXIT;
+    m_Timer = wld::fld::g_Manager->isBattle()
+                  ? &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE]
+                  : &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD];
+    m_AbortHandler = nullptr;
+    m_ScriptContext->SetCustomFlag(false);
+    m_ScriptContext->SetCustomInt(NATIVE_DONE);
+}
 
 void Context::finalize() {
     if (m_ScriptContext != nullptr) {

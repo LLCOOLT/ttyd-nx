@@ -115,6 +115,20 @@ void winSortBadgeBp(WinWork* wp);
 // pouch. Not decompiled yet.
 void winItemListRefresh(WinWork* wp);
 void winBadgeListRefresh(WinWork* wp);
+// Whether badge `index` of badge list `list` shows as disabled, costing more BP than are left
+// (0x71004bac50).
+bool winBadgeIsDisabled(WinWork* wp, bool list, s32 index);
+// Shows the badge list's visible buttons as usable or not (0x71004baab0).
+void winBadgeButtonsUpdate(WinWork* wp);
+// Shows button `to` of badge list `list` as chosen and button `from` as not (0x71004b99f0).
+void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to);
+// Moves the log's cursor by `dx` columns and `dy` rows to the next button that can be chosen; a
+// fresh press (`trigger`) wraps around and plays the refusal sound when nothing moves (0x71004b7390).
+void winLogCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger);
+// Sorts the tattle log by the place the enemies are found in (0x71004a4a00).
+void winSortLogEnemyPlace(WinWork* wp);
+// Sorts the tattle log by name (0x71004a5500).
+void winSortLogEnemyAiueo(WinWork* wp);
 // Sorts the tattle log by number (0x71004a49c0).
 void winSortLogEnemyNumber(WinWork* wp);
 
@@ -133,6 +147,21 @@ std::string winSortButtonName(s32 count, s32 index);
 // open (0x71004a1a00).
 void winSortClose();
 bool winSortCheck(WinWork* wp);
+
+// The index in the item table of the pouch's item in slot `slot` (0x71004b5590).
+s32 winItemGetId(s32 slot);
+// Pushes button `index` of the open item list, as usable or not (0x71004b56a0).
+void winItemPush(WinWork* wp, s32 index, bool usable);
+
+// Shows button `to` of the open item list as chosen and button `from` as not; -1 for neither
+// (0x71004b2a60).
+void winItemCursorMove(WinWork* wp, s32 from, s32 to);
+// Shows the mail list's units from mail `top` (0x710048cec4). Not decompiled yet.
+void winMailUnitsUpdate(WinWork* wp, s32 top);
+// Shows the messages `label`, `label1` and `label2` in the explanation window for menu `menu`,
+// with `needBp` BP shown as needed (none when negative) (0x71004a0fa0).
+void winExplainSet(WinWork* wp, s32 menu, const char* label, const char* label1, const char* label2,
+                   s32 needBp);
 
 // Shows how many items the pouch holds and can hold (0x71004b0d30).
 void winItemNumUpdate(WinWork* wp);

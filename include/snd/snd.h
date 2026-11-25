@@ -189,27 +189,27 @@ namespace se {
 // flag `flag_name` for a later Start; Play starts it at once; the Pos variants place it. The last
 // three parameters go into the play parameters unchanged; every caller passes the defaults.
 // The variant for an actor.
-VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, const Fade& fade, f32 dly, f32 vol,
+VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, Fade fade, f32 dly, f32 vol,
                  s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
-VoiceHandle Play(const char* name, const char* flag_name, const Fade& fade, f32 dly, f32 vol, s32 mode = 0,
+VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode = 0,
                  u32 flags = 0x10001, s32 id = 0);
-VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, const Fade& fade, f32 dly,
+VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                     f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
-VoiceHandle Prepare(const char* name, const char* flag_name, const Fade& fade, f32 dly, f32 vol, s32 mode = 0,
+VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode = 0,
                     u32 flags = 0x10001, s32 id = 0);
-VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, const Fade& fade, f32 dly,
+VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
 void Start(Handle& handle);
-void Stop(Handle& handle, const Fade& fade);
+void Stop(Handle& handle, Fade fade);
 // Stops without the voice's release phase.
-void StopNoRelease(Handle& handle, const Fade& fade);
+void StopNoRelease(Handle& handle, Fade fade);
 void Kill(Handle& handle);
-void StopAll(const Fade& fade);
+void StopAll(Fade fade);
 void KillAll();
-void Silent(Handle& handle, f32 rate, const Fade& fade);
-void SetVolume(Handle& handle, f32 vol, const Fade& fade);
+void Silent(Handle& handle, f32 rate, Fade fade);
+void SetVolume(Handle& handle, f32 vol, Fade fade);
 f32 GetVolume(Handle& handle);
-void SetPitch(Handle& handle, f32 pitch, const Fade& fade);
+void SetPitch(Handle& handle, f32 pitch, Fade fade);
 void SetPan(Handle& handle, f32 pan, f32 fade);
 void SetSpan(Handle& handle, f32 pan, f32 fade);
 bool IsActive(Handle& handle);

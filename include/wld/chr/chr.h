@@ -84,7 +84,25 @@ public:
     // How the paper character turns (chr::SetPeraType; btl::unit::SetPeraTypeNothing passes
     // PERA_TYPE_NOTHING; 0x710050bab0).
     void setPeraType(s32 type);
-    f32 calcFlipTarget(f32 angle) const;
+    f32 calcFlipTarget(f32 angle, const f32* sideAngles) const;
+    // The front face shows: the calculator's side is 0, 1 or 4; a fixed front has the view in
+    // front; otherwise the flip direction is positive.
+    bool isFrontFace() const {
+        if (PeraCalculator* pera = m_Pera.get()) {
+            return pera->getSide() == 1 || pera->getSide() == 0 || pera->getSide() == 4;
+        }
+        if (m_PeraType == 4) {
+            return (m_Flags & 0x100) != 0;
+        }
+        return m_FlipDir > 0.0f;
+    }
+    // Records the face the model turned to (DIRECTION_FACE_MASK).
+    void setFaceSide(u32 face) { m_Flags = (m_Flags & ~0xcu) | face; }
+    // The flip or the face changed this frame (DIRECTION_FLIP_MASK, DIRECTION_FACE_MASK).
+    // FAKE: reads the low byte of m_Flags. main loads one byte here and loads the flags again
+    // for the DIRECTION_FRONT test that follows; a test of the whole word is shared with it.
+    bool isFlipChanged() const { return (*reinterpret_cast<const u8*>(&m_Flags) & 0xf) != 0; }
+    void updateBackFlip();
     void stepTurn();
     // Ends the turn at the target angle.
     void finishTurn() {
@@ -130,7 +148,8 @@ public:
     u32 m_Side;       // 0x8
     u32 m_Flags;      // 0xc (DIRECTION_*)
     f32 m_TargetAngle;  // 0x10: the angle the model turns to (chr::FinishPera copies it to m_Angle)
-    u8 pad_14[0x30 - 0x14];
+    f32 m_TargetOffset;  // 0x14: added to the target angle of a model with a back face
+    u8 pad_18[0x30 - 0x18];
     f32 m_Angle;        // 0x30: the model's angle now
     // How far the target angle leans toward the camera (used with DIRECTION_CORRECT_ANGLE).
     f32 m_CorrectAngle;  // 0x34
@@ -178,6 +197,13 @@ const u32 DIRECTION_KEEP_SIDE = 0x10000;     // passed to the calc functions wit
 const u32 DIRECTION_RESET_PERA = 0x1000000;
 // Bits 0-1: the side the flip last turned to (updateFlip: 1 or 2).
 const u32 DIRECTION_FLIP_MASK = 0x3;
+// Bits 2-3: the face a model with a back face last turned to (calcHaveBackModel).
+const u32 DIRECTION_FACE_MASK = 0xc;
+const u32 DIRECTION_FACE_FRONT = 0x4;
+const u32 DIRECTION_FACE_BACK = 0x8;
+// A model with a back face only shows its front sides (0 and 1), or only its back sides.
+const u32 DIRECTION_FRONT_SIDES = 0x20000;
+const u32 DIRECTION_BACK_SIDES = 0x40000;
 const u32 DIRECTION_FRONT = 0x100;          // calcFixFront: the view lies in front
 const u32 DIRECTION_NO_TURN = 0x80000;      // the angle is not moved toward its target
 const u32 DIRECTION_FREE_TARGET = 0x100000; // the target angle follows the camera, not the side
@@ -254,7 +280,9 @@ struct HitObj {
     bool isResolved;
     u8 pad_21[0xc0 - 0x21];
     math::Vec3 prevPos;
-    u8 pad_d0[0x12cf4 - 0xd0];
+    u8 pad_d0[0x12ce0 - 0xd0];
+    bool stayPushed;  // 0x12ce0: cleared when the player's stop state starts
+    u8 pad_12ce1[0x12cf4 - 0x12ce1];
     f32 stayTime;  // 0x12cf4: frames the player has stood still, up to 1000 (the stop state)
     u8 pad_12cf8[0x17f50 - 0x12cf8];
     // Which sides of the map the character collides with (Chr::setCheckToHitMapUpper, ...).
@@ -350,7 +378,15 @@ public:
 struct Tail {
     u8 pad_0[0x10];
     std::vector<math::Vec3> points;  // 0x10: cleared when the tail is turned on or off
-    u8 pad_28[0x40 - 0x28];
+    u8 pad_28[0x29 - 0x28];
+    // The height the tail is kept at instead of following the character (btl::unit
+    // SetVivianTailPosY; SetVivianTailAutoPosY clears it).
+    bool hasPosY;  // 0x29
+    // A fixed position for the tail (SetVivianTailFixPos; ResetVivianTailFixPos clears it).
+    bool hasFixPos;  // 0x2a
+    u8 pad_2b[0x2c - 0x2b];
+    f32 posY;  // 0x2c
+    math::Vec3 fixPos;  // 0x30
     bool enabled;  // 0x40
 };
 
@@ -621,6 +657,9 @@ public:
     void startModelFadeOut();      // 0x710041cf80
     void setModelFadeToDefault();  // 0x710041d350
 
+    // The position of the model's locator `name`; false when it has none (0x710041a830).
+    bool getLocatorPos(math::Vec3* pos, const char* name);
+
     // The talk animation's state, created on first use.
     TalkAnim* getTalkAnim() {
         if (m_TalkAnim == nullptr) {
@@ -807,7 +846,9 @@ public:
     std::string m_DistEraseParent;  // 0x680
     bool m_CorrectOverlapPlayer;    // 0x698
     bool m_CorrectOverlapParty;     // 0x699
-    u8 pad_69a[0x6a8 - 0x69a];
+    u8 pad_69a[0x6a0 - 0x69a];
+    s32 m_SlitFrame;  // 0x6a0: cleared when the player's stop state starts
+    u8 pad_6a4[0x6a8 - 0x6a4];
     Owner* m_Owner;  // 0x6a8: what the character belongs to (attach() forwards to it)
     bool m_UpdateEnabled;  // 0x6b0: the NPC runs the base updateBefore and updateChildren
     u8 pad_6b1[0x6f8 - 0x6b1];
@@ -834,7 +875,9 @@ public:
     bool m_Culled;  // 0x9a0 (isCulled)
     u8 pad_9a1[0x9b8 - 0x9a1];
     const JumpData* m_JumpData;  // 0x9b8: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
-    u8 pad_9c0[0x9d0 - 0x9c0];
+    u8 pad_9c0[0x9c8 - 0x9c0];
+    bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
+    u8 pad_9c9[0x9d0 - 0x9c9];
     as::ContextHandle m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
     u8 pad_9e8[0xa10 - 0x9e8];
     // The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast: main

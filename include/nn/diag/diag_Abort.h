@@ -22,3 +22,30 @@ namespace detail {
             ::nn::diag::detail::AbortImpl(&nnAbortResult);   \
         }                                                    \
     } while (0)
+
+// The plain abort of a failed NN_ABORT_UNLESS, and the null test of NN_ABORT_UNLESS_NOT_NULL
+// (imports).
+namespace nn {
+namespace diag {
+namespace detail {
+
+[[noreturn]] void AbortImpl();
+bool NotNullImpl(unsigned long pointer);
+
+}  // namespace detail
+}  // namespace diag
+}  // namespace nn
+
+#define NN_ABORT_UNLESS(condition)               \
+    do {                                         \
+        if (!(condition)) {                      \
+            ::nn::diag::detail::AbortImpl();     \
+        }                                        \
+    } while (0)
+
+#define NN_ABORT_UNLESS_NOT_NULL(pointer)                                                    \
+    do {                                                                                     \
+        if (!::nn::diag::detail::NotNullImpl(reinterpret_cast<unsigned long>(pointer))) {    \
+            ::nn::diag::detail::AbortImpl();                                                 \
+        }                                                                                    \
+    } while (0)

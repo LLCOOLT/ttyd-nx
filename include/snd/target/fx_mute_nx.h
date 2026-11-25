@@ -9,6 +9,7 @@ namespace target {
 
 class FxMuteNX : public fx::FxMute {
 public:
+    FxMuteNX(Manager* owner, const char* name, s32 type, s32 option);
     ~FxMuteNX() override;
 
     void Update() override;

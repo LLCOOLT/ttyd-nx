@@ -297,6 +297,218 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
     }
 }
 
+namespace {
+
+// The side a model at `diff` from the camera turns to: 3 and 0 on the near half (to 80 and to
+// 180 degrees), 1 and 2 on the far half.
+inline s32 QuarterSide(f32 diff) {
+    f32 angle = WrapDeg(diff);
+    if (angle >= 0.0f && angle < 80.0f) {
+        return 3;
+    }
+    if (angle >= 80.0f && angle < 180.0f) {
+        return 0;
+    }
+    if (angle >= 180.0f && angle < 280.0f) {
+        return 1;
+    }
+    if (angle >= 280.0f && angle < 360.0f) {
+        return 2;
+    }
+    return 1;
+}
+
+// How far a model at `diff` from the camera leans: toward the camera on the sides 0 and 2 of
+// QuarterSide, away from it on the others.
+inline f32 LeanAngle(f32 diff, f32 correctAngle) {
+    switch (QuarterSide(diff)) {
+    case 0:
+    case 2:
+        return correctAngle;
+    default:
+        return -correctAngle;
+    }
+}
+
+// `to` moved by a whole turn to lie within a half turn of `from`, less `from`.
+inline f32 WrappedDiff(f32 from, f32 to) {
+    from = WrapDeg(from);
+    to = WrapDeg(to);
+    if (std::fabs(to - from) >= 180.0f) {
+        if (to < from) {
+            to += 360.0f;
+        } else {
+            to -= 360.0f;
+        }
+    }
+    return to - from;
+}
+
+// The side a model with a back face shows when it is turned away from the camera.
+inline s32 BackTurnedAwaySide(s32 side) {
+    switch (side) {
+    case 0: return 2;
+    case 1: return 3;
+    case 2: return 0;
+    case 3: return 1;
+    case 4: return 3;
+    case 5: return 1;
+    default: return 3;
+    }
+}
+
+}  // namespace
+
+// Not matched: main turns the last two range tests of QuarterSide into selects for the target
+// side and into one compare chain for the lean.
+void PeraCalculator_HaveBackModel::calc(f32 camDir, f32 dir, f32, f32 correctAngle, f32 baseAngle,
+                                        f32 frameStep, bool fixPeraDir, bool keepSide) {
+    bool jump = keepSide;
+    if (m_First) {
+        m_First = false;
+        jump = true;
+        m_PrevDir = dir;
+    } else if (fixPeraDir) {
+        dir = m_PrevDir;
+    } else {
+        m_PrevDir = dir;
+    }
+    f32 diff = WrapDeg(dir - camDir);
+    s32 target = QuarterSide(diff);
+    s32 current = m_CurrentSide;
+    m_TargetSide = target;
+    f32 base = 0.0f;
+    if ((current == 3 && target == 0) || (current == 0 && target == 1) ||
+        (current == 1 && target == 2) || (current == 2 && target == 3)) {
+        base = 180.0f;
+    }
+    if ((current == 3 && target == 1) || (current == 0 && target == 2) ||
+        (current == 1 && target == 3) || (current == 2 && target == 0)) {
+        base = m_Rest < 0.0f ? -180.0f : 180.0f;
+    }
+    if ((current == 3 && target == 2) || (current == 0 && target == 3) ||
+        (current == 1 && target == 0) || (current == 2 && target == 1)) {
+        base = -180.0f;
+    }
+    if ((current == 4 && target == 1) || (current == 5 && target == 3) ||
+        (current == 5 && target == 0) || (current == 4 && target == 2)) {
+        m_CurrentSide = target;
+        m_Rest = 90.0f;
+    } else if ((current == 4 && target == 0) || (current == 5 && target == 2) ||
+        (current == 5 && target == 1) || (current == 4 && target == 3)) {
+        m_CurrentSide = target;
+        m_Rest = -90.0f;
+    }
+    if (jump) {
+        // Ends on the target side at once.
+        m_CurrentSide = m_TargetSide;
+        m_Rest = LeanAngle(diff, correctAngle);
+        m_End = true;
+    } else {
+        // Three tenths of the way per step; the side changes past a quarter turn.
+        m_End = false;
+        f32 goal = base + LeanAngle(diff, correctAngle);
+        m_Rest += (goal - m_Rest) * 0.3f * frameStep;
+        if (m_Rest > 90.0f) {
+            m_CurrentSide = m_TargetSide;
+            m_Rest += -180.0f;
+        } else if (m_Rest < -90.0f) {
+            m_CurrentSide = m_TargetSide;
+            m_Rest += 180.0f;
+        } else if (std::fabs(WrappedDiff(m_Rest, goal)) < 10.0f) {
+            m_End = true;
+        }
+    }
+    f32 rot = (camDir - baseAngle) + m_Rest;
+    f32 rotAngle = WrapDeg(rot);
+    f32 cam = WrapDeg(camDir);
+    if (std::fabs(cam - rotAngle) >= 180.0f) {
+        if (cam < rotAngle) {
+            cam += 360.0f;
+        } else {
+            cam -= 360.0f;
+        }
+    }
+    if (std::fabs(cam - rotAngle) < 90.0f) {
+        m_RotY = -rot;
+        m_Side = m_CurrentSide;
+    } else {
+        m_RotY = 180.0f - rot;
+        m_Side = BackTurnedAwaySide(m_CurrentSide);
+    }
+}
+
+void PeraCalculator_Normal::calc(f32 camDir, f32 dir, f32, f32 correctAngle, f32 baseAngle,
+                                 f32 frameStep, bool fixPeraDir, bool keepSide) {
+    bool jump = keepSide;
+    if (m_First) {
+        m_First = false;
+        jump = true;
+        m_PrevDir = dir;
+    } else if (fixPeraDir) {
+        dir = m_PrevDir;
+    } else {
+        m_PrevDir = dir;
+    }
+    f32 diff = WrapDeg(dir - camDir);
+    s32 target = WrapDeg(diff) >= 180.0f;
+    s32 current = m_CurrentSide;
+    m_TargetSide = target;
+    f32 base = 0.0f;
+    if (current == 0 && target == 1) {
+        base = 180.0f;
+    }
+    if (current == 1 && target == 0) {
+        base = -180.0f;
+    }
+    if ((current == 2 && target == 0) || (current == 3 && target == 0) ||
+        (current == 4 && target == 1) || (current == 5 && target == 0)) {
+        m_CurrentSide = target;
+        m_Rest = -90.0f;
+    } else if ((current == 3 && target == 1) || (current == 2 && target == 1) ||
+        (current == 4 && target == 0) || (current == 5 && target == 1)) {
+        m_CurrentSide = target;
+        m_Rest = 90.0f;
+    }
+    if (jump) {
+        // Ends on the target side at once.
+        m_CurrentSide = m_TargetSide;
+        m_Rest = LeanAngle(diff, correctAngle);
+        m_End = true;
+    } else {
+        // Three tenths of the way per step; the side changes past a quarter turn.
+        m_End = false;
+        f32 goal = base + LeanAngle(diff, correctAngle);
+        m_Rest += (goal - m_Rest) * 0.3f * frameStep;
+        if (m_Rest > 90.0f) {
+            m_CurrentSide = m_TargetSide;
+            m_Rest += -180.0f;
+        } else if (m_Rest < -90.0f) {
+            m_CurrentSide = m_TargetSide;
+            m_Rest += 180.0f;
+        } else if (std::fabs(WrappedDiff(m_Rest, goal)) < 10.0f) {
+            m_End = true;
+        }
+    }
+    f32 rot = (camDir - baseAngle) + m_Rest;
+    f32 rotAngle = WrapDeg(rot);
+    f32 cam = WrapDeg(camDir);
+    if (std::fabs(cam - rotAngle) >= 180.0f) {
+        if (cam < rotAngle) {
+            cam += 360.0f;
+        } else {
+            cam -= 360.0f;
+        }
+    }
+    if (std::fabs(cam - rotAngle) < 90.0f) {
+        m_RotY = -rot;
+        m_Side = m_CurrentSide;
+    } else {
+        m_RotY = 180.0f - rot;
+        m_Side = TurnedAwaySide(m_CurrentSide);
+    }
+}
+
 void Direction::calcNothing(f32, f32 dir, f32, const math::Vec3&, const math::Vec3&, bool) {
     m_Dir = dir;
 }
@@ -311,24 +523,22 @@ namespace {
 // Direction::m_TargetAngle on each side, for the types that flip (calcNormal).
 const f32 s_FlipSideAngle[6] = {90.0f, 270.0f, 270.0f, 90.0f, 0.0f, 180.0f};
 
+// The same for a model with a back face, which goes round twice (calcHaveBackModel).
+const f32 s_BackSideAngle[6] = {90.0f, 270.0f, 450.0f, 630.0f, 90.0f, 630.0f};
+
 // Which way the angle goes round from one side to another: 1 downward, -1 upward.
 const s32 s_TurnDir[6][6] = {
     {0, 1, -1, -1, 1, -1}, {-1, 0, 1, 1, -1, 1}, {-1, -1, 0, 1, -1, 1},
     {1, 1, -1, 0, 1, -1},  {-1, 1, 1, -1, 0, -1}, {1, -1, -1, 1, 1, 0},
 };
 
-// `to` moved by a whole turn to lie within a half turn of `from`, less `from`.
-inline f32 WrappedDiff(f32 from, f32 to) {
-    from = WrapDeg(from);
-    to = WrapDeg(to);
-    if (std::fabs(to - from) >= 180.0f) {
-        if (to < from) {
-            to += 360.0f;
-        } else {
-            to -= 360.0f;
-        }
+// `angle` lies in the turn that shows the other face, for a model turning to `target`: past a
+// whole turn when the target is, else outside the first turn.
+inline bool IsTurned(f32 angle, f32 target) {
+    if (target > 360.0f) {
+        return angle > 360.0f && angle < 720.0f;
     }
-    return to - from;
+    return angle > 360.0f || angle < 0.0f;
 }
 
 }  // namespace
@@ -367,14 +577,14 @@ void Direction::updateFlip() {
     }
 }
 
-// The target angle of a flipping model at `angle` from the camera: its side's angle, leaning by
-// m_CorrectAngle when the camera is far enough round.
-inline f32 Direction::calcFlipTarget(f32 angle) const {
+// The target angle of a model at `angle` from the camera: its side's angle in `sideAngles`,
+// leaning by m_CorrectAngle when the camera is far enough round.
+inline f32 Direction::calcFlipTarget(f32 angle, const f32* sideAngles) const {
     u32 side = m_Side;
     if (m_Flags & DIRECTION_FREE_TARGET) {
         return angle;
     }
-    f32 base = s_FlipSideAngle[side];
+    f32 base = sideAngles[side];
     if (!(m_Flags & DIRECTION_CORRECT_ANGLE)) {
         return base;
     }
@@ -464,7 +674,7 @@ void Direction::calcNormal(f32 camDir, f32, f32 viewAngle, const math::Vec3&, co
     if (isTurnEnd()) {
         u32 side = m_Side;
         f32 prevTarget = m_TargetAngle;
-        f32 target = calcFlipTarget(angle);
+        f32 target = calcFlipTarget(angle, s_FlipSideAngle);
         m_TargetAngle = target;
         if (prevTarget != target) {
             s32 turnDir = s_TurnDir[prevSide][side];
@@ -492,12 +702,157 @@ void Direction::calcNormal(f32 camDir, f32, f32 viewAngle, const math::Vec3&, co
             stepTurn();
         }
     } else if (fixPeraDir) {
-        m_TargetAngle = calcFlipTarget(angle);
+        m_TargetAngle = calcFlipTarget(angle, s_FlipSideAngle);
         finishTurn();
     } else {
         stepTurn();
     }
     updateFlip();
+    m_Dir = WrapDeg(270.0f - (m_Angle + viewAngle));
+}
+
+// The flip of a model with a back face: its direction from the turn the angle is in, and which
+// face shows when that changes.
+inline void Direction::updateBackFlip() {
+    f32 angle = m_Angle;
+    f32 target = m_TargetAngle;
+    f32 prev = m_FlipDir;
+    m_FlipDir = IsTurned(angle, target) ? -1.0f : 1.0f;
+    m_BaseFlipDir = IsTurned(target, target) ? -1.0f : 1.0f;
+    if (prev != m_FlipDir) {
+        if (isFrontFace()) {
+            setFaceSide(DIRECTION_FACE_FRONT);
+        } else {
+            setFaceSide(DIRECTION_FACE_BACK);
+        }
+    }
+    updateFlip();
+}
+
+void Direction::calcHaveBackModel(f32 camDir, f32, f32 viewAngle, const math::Vec3&,
+                                  const math::Vec3&, bool fixPeraDir) {
+    if (m_StopTurn) {
+        if (fixPeraDir) {
+            m_Angle = camDir;
+            m_TargetAngle = camDir;
+        }
+        updateBackFlip();
+    }
+    u32 flags = m_Flags;
+    f32 angle = WrapDeg(camDir - viewAngle);
+    u32 prevSide = m_Side;
+    if (!(flags & DIRECTION_RESET_PERA)) {
+        m_Side = calcSide(angle);
+        if (m_Side != prevSide) {
+            // The side only changes once the angle is a degree past the boundary.
+            s32 margin = angle < 90.0f || angle > 270.0f ? 1 : -1;
+            if (prevSide == 1 || prevSide == 2) {
+                margin = -margin;
+            }
+            m_Side = calcSide(angle + static_cast<f32>(margin));
+        }
+    }
+    if (flags & DIRECTION_FRONT_SIDES) {
+        if (m_Side == 3) {
+            m_Side = 0;
+        } else if (m_Side == 2) {
+            m_Side = 1;
+        }
+    }
+    if (flags & DIRECTION_BACK_SIDES) {
+        if (m_Side == 0) {
+            m_Side = 3;
+        } else if (m_Side == 1) {
+            m_Side = 2;
+        }
+    }
+    u32 side = m_Side;
+    f32 prevTarget = m_TargetAngle;
+    f32 target = calcFlipTarget(angle, s_BackSideAngle) + m_TargetOffset;
+    m_TargetAngle = target;
+    if (prevTarget != target) {
+        s32 turnDir = s_TurnDir[prevSide][side];
+        if (turnDir > 0) {
+            f32 current = m_Angle;
+            if (target < current) {
+                do {
+                    current -= 720.0f;
+                } while (target < current);
+                m_Angle = current;
+            }
+        } else if (turnDir < 0) {
+            f32 current = m_Angle;
+            if (target > current) {
+                do {
+                    current += 720.0f;
+                } while (target > current);
+                m_Angle = current;
+            }
+        }
+    }
+    if (flags & DIRECTION_RESET_PERA) {
+        // Turns the nearest way to the face shown, a third of a hundred degrees per step, and
+        // ends three degrees short of or past the half turn.
+        bool front = isFrontFace();
+        f32 step = m_FrameStep * 33.333332f;
+        f32 wrapped = WrapDeg(m_Angle);
+        f32 backEnd;
+        f32 frontTarget;
+        f32 frontEnd;
+        if (wrapped <= 180.0f) {
+            backEnd = 183.0f;
+            frontTarget = 0.0f;
+            frontEnd = 177.0f;
+        } else {
+            backEnd = 177.0f;
+            frontTarget = 360.0f;
+            frontEnd = 183.0f;
+        }
+        f32 newTarget;
+        f32 end;
+        f32 newAngle;
+        if (front) {
+            newTarget = frontTarget;
+            end = frontEnd;
+            newAngle = wrapped;
+        } else {
+            newTarget = 540.0f;
+            end = backEnd;
+            newAngle = wrapped + 360.0f;
+        }
+        target = newTarget;
+        f32 current = newAngle;
+        m_TargetAngle = target;
+        m_Angle = current;
+        bool reached;
+        if (target - current >= 0.0f) {
+            current += step;
+            m_Angle = current;
+            reached = current - target >= 0.0f;
+        } else {
+            current -= step;
+            m_Angle = current;
+            reached = current - target <= 0.0f;
+        }
+        if (reached) {
+            m_Angle = end;
+            m_TargetAngle = end;
+            m_Flags &= ~DIRECTION_RESET_PERA;
+        }
+    } else if (fixPeraDir) {
+        finishTurn();
+    } else {
+        stepTurn();
+    }
+    updateBackFlip();
+    if (isFlipChanged()) {
+        f32 target = m_TargetAngle;
+        f32 current = m_Angle;
+        if (std::fabs(target - current) >= 180.0f) {
+            m_Angle = current + (target < current ? -180.0f : 180.0f);
+            updateBackFlip();
+        }
+    }
     m_Dir = WrapDeg(270.0f - (m_Angle + viewAngle));
 }
 

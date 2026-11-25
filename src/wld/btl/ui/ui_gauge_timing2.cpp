@@ -2,8 +2,15 @@
 
 #include "wld/btl/ui/ui_gauge_timing2.h"
 
+#include <cmath>
+
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/ui/sound.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -55,6 +62,104 @@ void UIGaugeTiming2::release() {
     }
 }
 
+void UIGaugeTiming2::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == GAUGE_TIMING2_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = GAUGE_TIMING2_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
+// The buttons used with three and with four presses.
+static const s32 s_KeyOrder3[] = {0, 1, 3};
+static const s32 s_KeyOrder4[] = {0, 1, 2, 3};
+
+void UIGaugeTiming2::drawAC() {
+    if (m_State == GAUGE_TIMING2_STATE_SHOWN || m_State == GAUGE_TIMING2_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            // The gauge runs ahead of the work by one step.
+            f32 count = static_cast<f32>(ac->m_Params[3]);
+            f32 unit = 100.0f / static_cast<f32>(ac->m_Params[1]);
+            f32 gauge = ac->m_TimingGauge;
+            bool run = gauge > 0.0f;
+            f32 step = unit * count;
+            if (run) {
+                gauge += step;
+            }
+            m_Gauge->setAnimeFrame(gauge, 1);
+            if (gauge <= 0.0f || ac->m_Result != 1) {
+                if (m_Sound.isValid()) {
+                    se::Stop(m_Sound, snd::Fade(0.0f));
+                }
+            } else {
+                if (!m_Sound.isValid()) {
+                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                if (m_Sound.isValid()) {
+                    se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                }
+            }
+            f32 pos = ac->m_TimingGauge;
+            if (pos > 0.0f) {
+                pos = step + pos;
+            }
+            s32 num = ac->m_Params[2];
+            const s32* order = num > 3 ? s_KeyOrder4 : s_KeyOrder3;
+            for (s32 i = 0; i < num; i++) {
+                UIGaugeTiming2Key* key = &m_Keys[order[i]];
+                if (ac->m_TimingKeyPos[i] <= pos &&
+                    std::fabs(pos - ac->m_TimingKeyPos[i]) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
+                    key->m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                }
+                if (ac->m_TimingKeyResult[i] == 1) {
+                    key->m_Button->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
+                } else {
+                    key->m_Button->changeAnime("AC_Parts_Key_Glow_Off", 0, 0, 0.0f);
+                }
+                key->m_Button->setAnimeFrame(0.0f, 0);
+                key->m_Button->setAnimeSpeed(0.0f, 0);
+                key->m_Button->show();
+            }
+            num = ac->m_Params[2];
+            order = num > 3 ? s_KeyOrder4 : s_KeyOrder3;
+            for (s32 i = 0; i < num; i++) {
+                UIGaugeTiming2Key* key = &m_Keys[order[i]];
+                s32 result = ac->m_TimingKeyResult[i];
+                if (result != -1) {
+                    if (result == 1) {
+                        if (!key->m_Check->isShow()) {
+                            se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                        key->m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
+                        key->m_Check->show();
+                        continue;
+                    }
+                    if (ac->m_TimingKeyMissed[i] != 1) {
+                        continue;
+                    }
+                }
+                if (!key->m_Check->isShow()) {
+                    se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                key->m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
+                key->m_Check->show();
+            }
+        }
+    }
+}
+
+void UIGaugeTiming2::draw() {
+    drawAC();
+    UIBase::draw();
+}
+
 void UIGaugeTiming2::show() {}
 
 void UIGaugeTiming2::hide() {
@@ -70,7 +175,7 @@ void UIGaugeTiming2::hide() {
     m_Keys[3].m_Button->hide();
     m_Keys[3].m_Check->hide();
     if (m_Sound.isValid()) {
-        snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

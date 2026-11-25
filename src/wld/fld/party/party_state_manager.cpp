@@ -4,6 +4,7 @@
 
 #include "wld/fld/party/state.h"
 
+template class wld::base::State<wld::fld::party::Party>;
 template class wld::base::StateManager<wld::fld::party::Party, wld::fld::party::PartyStateId>;
 
 namespace wld {

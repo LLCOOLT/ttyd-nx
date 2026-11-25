@@ -8,7 +8,11 @@
 // a category, loads, and pops it again. Which loader uses which category is not mapped yet (the
 // field's common data uses 3, 4 and 8, the field script native CacheUnload 10).
 
+#include <string.h>
+
+#include <algorithm>
 #include <list>
+#include <new>
 
 #include "collision/fast_alloc.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -45,6 +49,28 @@ public:
     }
     void popCategory();
 
+    // The resource `path` of the current list, with one more reference; a new T is made, loaded
+    // (T::load with `args`) and added when the list has none. Instances: ResModel 0x71003ebcc4,
+    // ResTexture 0x71003ebf98, ResFile 0x71003ec26c, ResElf 0x71003ec540, ResLight 0x71003ec814,
+    // ResScript 0x71003e91ac, ResScript with the two script flags 0x71003f906c.
+    template <class T, class... Args>
+    ResHandle load(const char* path, Args&&... args) {
+        List& list = m_Lists[m_Category];
+        List::iterator it =
+            std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
+        if (it != list.end()) {
+            it->m_RefCount++;
+            return ResHandle(&*it);
+        }
+        T* res = new (m_Alloc.Alloc()) T;
+        res->load(path, static_cast<Args&&>(args)...);
+        res->m_RefCount++;
+        res->m_Category = m_Category;
+        m_Lists[m_Category].push_back(*res);
+        return ResHandle(res);
+    }
+    // Loads the field's common resources once (0x71003f8f64).
+    void loadCommon();
     // True when every resource has loaded (0x71003f8a60).
     bool isLoaded();
     // Drops the handle's reference and frees the resource with the last one (0x71003f8cd8).
@@ -72,6 +98,8 @@ static_assert(sizeof(Manager) == 0x118, "wld::res::Manager layout");
 // FAKE: hidden until wld::Manager's initialisation (0x71002f179c) defines it; data/lto_symbols.txt
 // gives it a stand-in, so the destructor reaches it directly as in main.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
+// The resources as the scenes and the common loader reach them (0x71025250a0).
+extern Manager* g_ResManager;
 
 }  // namespace res
 }  // namespace wld

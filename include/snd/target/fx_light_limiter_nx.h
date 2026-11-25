@@ -9,6 +9,7 @@ namespace target {
 
 class FxLightLimiterNX : public fx::FxLightLimiter {
 public:
+    FxLightLimiterNX(Manager* owner, const char* name, s32 type, const fx::LightLimiterParam* param);
     ~FxLightLimiterNX() override;
 
     SND_RUNTIME_TYPEINFO(fx::FxLightLimiter)
@@ -16,6 +17,7 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    void SetParam(f32 rate, const fx::LightLimiterParam* param) override;
 };
 
 }  // namespace target

@@ -24,6 +24,9 @@ public:
     void set_no_direct(s32 no);                            // 0x71006593b8
     as::string GetDbgCode() const;                         // 0x71006593ec
 
+    // Where the current event stands against the event called `v`: -1 before it, 0 at it, 1 after
+    // it (0x71006593fc; not decompiled yet).
+    s32 CompareNo(const char* v) const;
     // The comparisons with event names (not decompiled yet).
     bool CompareBW(const as::string& s, const as::string& e) const;  // 0x71006594dc
     bool CompareE(const as::string& v) const;                         // 0x71006595ec

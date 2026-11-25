@@ -13,22 +13,65 @@ namespace atk {
 
 class EffectBase {
 public:
+    enum SampleRate {
+        SampleRate_32000,
+        SampleRate_48000,
+    };
+    enum ChannelMode {
+        ChannelMode_1Ch,
+        ChannelMode_2Ch,
+        ChannelMode_4Ch,
+        ChannelMode_6Ch,
+    };
+
     virtual ~EffectBase();
-    virtual bool Initialize();
-    virtual void Finalize();
+    // The memory the effect needs on its bus.
+    virtual size_t GetRequiredMemSize() const;
     virtual bool AddEffect(void* config, void* mixer);
+    virtual void SetEffectInputOutput(const int8_t* input, const int8_t* output, int input_count, int output_count);
     virtual void RemoveEffect(void* config, void* mixer);
     // Whether the effect has finished and can be taken off the bus.
     virtual bool IsRemovable() const;
+
+    // Fails (false) while the effect is on a bus (0x71001af144).
+    bool SetSampleRate(SampleRate rate);
+
+    void* pad_08[2];
+    bool m_IsActive;
+    SampleRate m_SampleRate;
 };
 
 class EffectAux {
 public:
-    virtual ~EffectAux();
+    // What UpdateSamples is told about the samples it gets.
+    struct UpdateSamplesArg {
+        int sampleCountPerAudioFrame;
+        int sampleRate;
+        int audioFrameCount;
+        int channelCount;
+        int readSampleCount;
+    };
 
+    // (0x71001ae8e0)
+    EffectAux();
+    // (0x71001ae934)
+    virtual ~EffectAux();
+    virtual bool Initialize();
+    virtual void Finalize();
+    virtual void OnChangeOutputMode();
+    // Processes `arg.readSampleCount` interleaved samples in place.
+    virtual void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) = 0;
+
+    // Fail (false) while the effect is on a bus (0x71001aec24, 0x71001aebb0).
+    bool SetAudioFrameCount(int count);
+    bool SetChannelCount(int count);
+    // The memory the effect needs on its bus (0x7100184860).
+    size_t GetRequiredMemSize() const;
     bool IsRemovable() const;
     bool IsEnabled() const;
     void SetEnabled(bool enabled);
+
+    uint8_t pad_08[0x68 - 0x08];
 };
 
 }  // namespace atk

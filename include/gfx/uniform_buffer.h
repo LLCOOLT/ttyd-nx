@@ -100,6 +100,10 @@ public:
         }
     }
 
+    // Recreates the texture at a new size (the filters' screen size events; src/gfx/uniform_buffer.cpp,
+    // only inlined copies exist in main).
+    void resize(s32 width, s32 height);
+
     std::unique_ptr<ColorBuffer> m_Texture;        // 0x00
     nn::gfx::Sampler m_Sampler;                    // 0x08
     nn::gfx::DescriptorSlot m_TextureSlot;         // 0x80

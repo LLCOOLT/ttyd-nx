@@ -69,7 +69,8 @@ public:
     void postCollision(Item* item) override;  // 0x71005566d0
     void exit(Item* item) override;  // 0x7100556934
 
-    u8 pad_50[0x58 - 0x50];
+    f32 m_Time;  // 0x50: the time fallen, advanced by the frame time
+    u8 pad_54[0x58 - 0x54];
 };
 
 class GetAction : public base::State<Item> {
@@ -161,7 +162,8 @@ public:
     void update(Item* item) override;  // 0x7100aa6928
     void exit(Item* item) override;  // 0x7100aa6998
 
-    u8 pad_50[0x58 - 0x50];
+    f32 m_StartY;  // 0x50: the height the item entered the state at
+    u8 pad_54[0x58 - 0x54];
 };
 
 class Zombie : public base::State<Item> {

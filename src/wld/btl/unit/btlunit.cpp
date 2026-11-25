@@ -2,7 +2,9 @@
 
 #include "wld/btl/unit/btlunit.h"
 
+#include "pouch/pouch.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
 
 namespace wld {
 namespace btl {
@@ -609,52 +611,34 @@ void BTLUNIT::enableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = fals
 
 void BTLUNIT::disableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = true; }
 
-// FindPose with the walk of the table written as the members of this file have it.
-static inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
-    const data::BATTLEPOSE* entry = p->m_PoseTable;
-    s32 fallback;
-    if (type < POSETYPE_DMG_START) {
-        fallback = STATUS_NORMAL;
-    } else if (type <= POSETYPE_DMG_DEFAULT) {
-        fallback = POSETYPE_DMG_DEFAULT;
-    } else if (type <= POSETYPE_DEFAULT) {
-        fallback = POSETYPE_DEFAULT;
-    } else {
-        return nullptr;
-    }
-    if (entry == nullptr) {
-        return nullptr;
-    }
-    for (;;) {
-        if (entry->m_Type > POSETYPE_DEFAULT) {
-            return nullptr;
-        }
-        if (entry->m_Type == type || entry->m_Type == fallback) {
-            return entry->m_Pose;
-        }
-        entry++;
-    }
-}
+void BTLUNIT::changePoseType(s32 type) { getBodyParts()->changePoseType(type); }
 
-void BTLUNIT::changePoseType(s32 type) {
-    UNITPARTS* p = getBodyParts();
-    const char* pose = FindPoseEntry(p, type);
+void UNITPARTS::changePoseType(s32 type) {
+    const char* pose = FindPoseEntry(this, type);
     if (pose == nullptr) {
         return;
     }
-    strcpy(p->m_PoseName, pose);
-    p->m_Unit->m_AnimeAutoBlend = false;
-    p->m_Unit->m_AnimeAutoBlendCount = 0;
-    p->m_PoseBlend = 0.0f;
-    p->m_PoseSpeedRate = 1.0f;
-    p->m_PoseFrameRate = 1.0f;
-    p->m_MotionSpeed = 1.0f;
-    p->m_MotionFrame = 0.0f;
-    bool damage = type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT;
-    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | (damage ? 0xb : 3);
+    ChangePose(this, pose, 0.0f, 3, false, IsDamagePose(type));
     if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
-        p->m_AnimeFlags |= 0x10;
+        m_AnimeFlags |= 0x10;
     }
+}
+
+void UNITPARTS::changePoseTypeForce(s32 type) {
+    const char* pose = FindPoseUnchecked(this, type);
+    ChangePose(this, pose, 0.0f, 0x203, true, IsDamagePose(type));
+    if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
+        m_AnimeFlags |= 0x10;
+    }
+}
+
+void UNITPARTS::changePoseTypeForceHold(s32 type) {
+    const char* pose = FindPoseUnchecked(this, type);
+    ChangePose(this, pose, 0.0f, 0x203, true, IsDamagePose(type));
+    if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
+        m_AnimeFlags |= 0x10;
+    }
+    m_AnimeFlags |= 0x800;
 }
 
 void ChangeStayPose(u32 id) {
@@ -772,6 +756,747 @@ as::ContextHandle BTLUNIT::startWaitSubEvent(const char* func) {
     as::ContextHandle result;
     result = handle;
     return result;
+}
+
+void BTLUNIT::stopAllEvents() {
+    StopEvent(m_InitEventContext);
+    StopEvent(m_WaitEventContext);
+    StopEvent(m_WaitSubEventContext);
+    StopEvent(m_PhaseEventContext);
+    StopEvent(m_AttackEventContext);
+    StopEvent(m_AttackSubEventContext);
+    StopEvent(m_ConfusionEventContext);
+    StopEvent(m_DamageEventContext);
+    StopEvent(m_EntryEventContext);
+    StopEvent(m_CeilFallEventContext);
+    StopEvent(m_ActEndEventContext);
+    StopEvent(m_DataEventChildContext);
+}
+
+void BTLUNIT::equipItem(u32 flags, std::string item) {
+    if (item == "ITEM_NULL") {
+        return;
+    }
+    if (item == "ITEM_BADGE_COIN_MODORU") {
+        m_BadgeCoinModoru++;
+        return;
+    }
+    if (item == "ITEM_BADGE_AC_EASY") {
+        m_BadgeAcEasy++;
+        return;
+    }
+    if (item == "ITEM_BADGE_AC_DIFFICULT") {
+        m_BadgeAcDifficult++;
+        return;
+    }
+    if (!(flags & 4)) {
+        if (item == "ITEM_BADGE_TOGE_WO_GUARD") {
+            m_BadgeTogeWoGuard++;
+            return;
+        }
+        if (item == "ITEM_BADGE_ICENO_CHIKARA") {
+            m_BadgeIcenoChikara++;
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_LUCKY") {
+            m_BadgePinchDeLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_TAMA_NI_LUCKY") {
+            m_BadgeTamaNiLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_KEKKOU_LUCKY") {
+            m_BadgeKekkouLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NICE_DE_BOUGYO") {
+            m_BadgeNiceDeBougyo++;
+            return;
+        }
+        if (item == "ITEM_BADGE_POWER_PLUS") {
+            m_BadgePowerPlus++;
+            return;
+        }
+        if (item == "ITEM_BADGE_MOROHA_NO_YAIBA") {
+            m_BadgeMorohaNoYaiba++;
+            return;
+        }
+        if (item == "ITEM_BADGE_ITI_KA_BATI_KA") {
+            m_BadgeIchikaBachika++;
+            return;
+        }
+        if (item == "ITEM_BADGE_KIKEN_DE_POWER") {
+            m_BadgeKikenDePower++;
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_GANBARU") {
+            m_BadgePinchDeGanbaru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NAMAKURA_YAIBA") {
+            m_BadgeNamakuraYaiba++;
+            return;
+        }
+        if (item == "ITEM_BADGE_2BAI_DAMAGE") {
+            m_Badge2baiDamage++;
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_MAMORU") {
+            m_BadgePinchDeMamoru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_BOUGYO_PLUS") {
+            m_BadgeBougyoPlus++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_HEART") {
+            m_BadgeHappyHeart++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_FLOWER") {
+            m_BadgeHappyFlower++;
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_GAESHI") {
+            m_BadgeDamageGaeshi++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_FUERU") {
+            m_BadgeHeartFueru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_FUERU") {
+            m_BadgeFlowerFueru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_ITUMO_GENKI") {
+            m_BadgeItumoGenki++;
+            return;
+        }
+        if (item == "ITEM_BADGE_BIRIBIRI") {
+            m_BadgeBiribiri++;
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_FLOWER") {
+            m_BadgeDamageFlower++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_SUITORU") {
+            m_HeartSuitoruPoint++;
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SUITORU") {
+            m_FlowerSuitoruPoint++;
+            return;
+        }
+        if (item == "ITEM_BADGE_CHARGE") {
+            m_BadgeCharge++;
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_CHARGE") {
+            m_BadgeSuperCharge++;
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SETUYAKU") {
+            m_BadgeFlowerSetuyaku++;
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_APPEAL") {
+            m_BadgeSuperAppeal++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NANIKA_LUCKY") {
+            m_BadgeNanikaLucky++;
+            return;
+        }
+    }
+    if (!(flags & 2)) {
+        if (item == "ITEM_BADGE_PINCH_DE_LUCKY_P") {
+            m_BadgePinchDeLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_TAMA_NI_LUCKY_P") {
+            m_BadgeTamaNiLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_KEKKOU_LUCKY_P") {
+            m_BadgeKekkouLucky++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NICE_DE_BOUGYO_P") {
+            m_BadgeNiceDeBougyo++;
+            return;
+        }
+        if (item == "ITEM_BADGE_ITI_KA_BATI_KA_P") {
+            m_BadgeIchikaBachika++;
+            return;
+        }
+        if (item == "ITEM_BADGE_POWER_PLUS_P") {
+            m_BadgePowerPlus++;
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_GANBARU_P") {
+            m_BadgePinchDeGanbaru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_BOUGYO_PLUS_P") {
+            m_BadgeBougyoPlus++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NAMAKURA_YAIBA_P") {
+            m_BadgeNamakuraYaiba++;
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_FLOWER_P") {
+            m_BadgeDamageFlower++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_SUITORU_P") {
+            m_HeartSuitoruPoint++;
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SUITORU_P") {
+            m_FlowerSuitoruPoint++;
+            return;
+        }
+        if (item == "ITEM_BADGE_CHARGE_P") {
+            m_BadgeCharge++;
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_CHARGE_P") {
+            m_BadgeSuperCharge++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_HEART_P") {
+            m_BadgeHappyHeart++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_FUERU_P") {
+            m_BadgeHeartFueru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_MAMORU_P") {
+            m_BadgePinchDeMamoru++;
+            return;
+        }
+        if (item == "ITEM_BADGE_KIKEN_DE_POWER_P") {
+            m_BadgeKikenDePower++;
+            return;
+        }
+        if (item == "ITEM_BADGE_MOROHA_NO_YAIBA_P") {
+            m_BadgeMorohaNoYaiba++;
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SETUYAKU_P") {
+            m_BadgeFlowerSetuyaku++;
+            return;
+        }
+        if (item == "ITEM_BADGE_ITUMO_GENKI_P") {
+            m_BadgeItumoGenki++;
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_APPEAL_P") {
+            m_BadgeSuperAppeal++;
+            return;
+        }
+        if (item == "ITEM_BADGE_NANIKA_LUCKY_P") {
+            m_BadgeNanikaLucky++;
+            return;
+        }
+    } else {
+        if (item == "ITEM_BADGE_2KAI_ITEM") {
+            m_Badge2kaiItem++;
+            if (m_Badge2kaiItem >= 2 && m_Badge3kaiItem == 0) {
+                m_Badge3kaiItem = 1;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_3KAI_ITEM") {
+            m_Badge3kaiItem++;
+            return;
+        }
+        if (item == "ITEM_BADGE_JUMP_ONLY") {
+            m_BadgeJumpOnly++;
+            return;
+        }
+        if (item == "ITEM_BADGE_HAMMER_ONLY") {
+            m_BadgeHammerOnly++;
+            return;
+        }
+    }
+    if (flags & 4) {
+        if (item == "ITEM_BADGE_2KAI_ITEM_P") {
+            m_Badge2kaiItem++;
+            if (m_Badge2kaiItem >= 2 && m_Badge3kaiItem == 0) {
+                m_Badge3kaiItem = 1;
+            }
+        }
+    }
+}
+
+// The badge `item` taken off again (see BTLUNIT::equipItem).
+static void UnequipItem(BTLUNIT* unit, u32 flags, std::string item) {
+    if (item == "ITEM_NULL") {
+        return;
+    }
+    if (item == "ITEM_BADGE_COIN_MODORU") {
+        if (unit->m_BadgeCoinModoru != 0) {
+            unit->m_BadgeCoinModoru--;
+        }
+        return;
+    }
+    if (item == "ITEM_BADGE_AC_EASY") {
+        if (unit->m_BadgeAcEasy != 0) {
+            unit->m_BadgeAcEasy--;
+        }
+        return;
+    }
+    if (item == "ITEM_BADGE_AC_DIFFICULT") {
+        if (unit->m_BadgeAcDifficult != 0) {
+            unit->m_BadgeAcDifficult--;
+        }
+        return;
+    }
+    if (!(flags & 4)) {
+        if (item == "ITEM_BADGE_TOGE_WO_GUARD") {
+            if (unit->m_BadgeTogeWoGuard != 0) {
+                unit->m_BadgeTogeWoGuard--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_ICENO_CHIKARA") {
+            if (unit->m_BadgeIcenoChikara != 0) {
+                unit->m_BadgeIcenoChikara--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_LUCKY") {
+            if (unit->m_BadgePinchDeLucky != 0) {
+                unit->m_BadgePinchDeLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_TAMA_NI_LUCKY") {
+            if (unit->m_BadgeTamaNiLucky != 0) {
+                unit->m_BadgeTamaNiLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_KEKKOU_LUCKY") {
+            if (unit->m_BadgeKekkouLucky != 0) {
+                unit->m_BadgeKekkouLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NICE_DE_BOUGYO") {
+            if (unit->m_BadgeNiceDeBougyo != 0) {
+                unit->m_BadgeNiceDeBougyo--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_POWER_PLUS") {
+            if (unit->m_BadgePowerPlus != 0) {
+                unit->m_BadgePowerPlus--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_MOROHA_NO_YAIBA") {
+            if (unit->m_BadgeMorohaNoYaiba != 0) {
+                unit->m_BadgeMorohaNoYaiba--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_ITI_KA_BATI_KA") {
+            if (unit->m_BadgeIchikaBachika != 0) {
+                unit->m_BadgeIchikaBachika--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_KIKEN_DE_POWER") {
+            if (unit->m_BadgeKikenDePower != 0) {
+                unit->m_BadgeKikenDePower--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_GANBARU") {
+            if (unit->m_BadgePinchDeGanbaru != 0) {
+                unit->m_BadgePinchDeGanbaru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NAMAKURA_YAIBA") {
+            if (unit->m_BadgeNamakuraYaiba != 0) {
+                unit->m_BadgeNamakuraYaiba--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_2BAI_DAMAGE") {
+            if (unit->m_Badge2baiDamage != 0) {
+                unit->m_Badge2baiDamage--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_MAMORU") {
+            if (unit->m_BadgePinchDeMamoru != 0) {
+                unit->m_BadgePinchDeMamoru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_BOUGYO_PLUS") {
+            if (unit->m_BadgeBougyoPlus != 0) {
+                unit->m_BadgeBougyoPlus--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_HEART") {
+            if (unit->m_BadgeHappyHeart != 0) {
+                unit->m_BadgeHappyHeart--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_FLOWER") {
+            if (unit->m_BadgeHappyFlower != 0) {
+                unit->m_BadgeHappyFlower--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_GAESHI") {
+            if (unit->m_BadgeDamageGaeshi != 0) {
+                unit->m_BadgeDamageGaeshi--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_FUERU") {
+            if (unit->m_BadgeHeartFueru != 0) {
+                unit->m_BadgeHeartFueru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_FUERU") {
+            if (unit->m_BadgeFlowerFueru != 0) {
+                unit->m_BadgeFlowerFueru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_ITUMO_GENKI") {
+            if (unit->m_BadgeItumoGenki != 0) {
+                unit->m_BadgeItumoGenki--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_BIRIBIRI") {
+            if (unit->m_BadgeBiribiri != 0) {
+                unit->m_BadgeBiribiri--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_FLOWER") {
+            if (unit->m_BadgeDamageFlower != 0) {
+                unit->m_BadgeDamageFlower--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_SUITORU") {
+            if (unit->m_HeartSuitoruPoint != 0) {
+                unit->m_HeartSuitoruPoint--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SUITORU") {
+            if (unit->m_FlowerSuitoruPoint != 0) {
+                unit->m_FlowerSuitoruPoint--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_CHARGE") {
+            if (unit->m_BadgeCharge != 0) {
+                unit->m_BadgeCharge--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_CHARGE") {
+            if (unit->m_BadgeSuperCharge != 0) {
+                unit->m_BadgeSuperCharge--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SETUYAKU") {
+            if (unit->m_BadgeFlowerSetuyaku != 0) {
+                unit->m_BadgeFlowerSetuyaku--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_APPEAL") {
+            if (unit->m_BadgeSuperAppeal != 0) {
+                unit->m_BadgeSuperAppeal--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NANIKA_LUCKY") {
+            if (unit->m_BadgeNanikaLucky != 0) {
+                unit->m_BadgeNanikaLucky--;
+            }
+            return;
+        }
+    }
+    if (!(flags & 2)) {
+        if (item == "ITEM_BADGE_PINCH_DE_LUCKY_P") {
+            if (unit->m_BadgePinchDeLucky != 0) {
+                unit->m_BadgePinchDeLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_TAMA_NI_LUCKY_P") {
+            if (unit->m_BadgeTamaNiLucky != 0) {
+                unit->m_BadgeTamaNiLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_KEKKOU_LUCKY_P") {
+            if (unit->m_BadgeKekkouLucky != 0) {
+                unit->m_BadgeKekkouLucky--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NICE_DE_BOUGYO_P") {
+            if (unit->m_BadgeNiceDeBougyo != 0) {
+                unit->m_BadgeNiceDeBougyo--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_ITI_KA_BATI_KA_P") {
+            if (unit->m_BadgeIchikaBachika != 0) {
+                unit->m_BadgeIchikaBachika--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_POWER_PLUS_P") {
+            if (unit->m_BadgePowerPlus != 0) {
+                unit->m_BadgePowerPlus--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_GANBARU_P") {
+            if (unit->m_BadgePinchDeGanbaru != 0) {
+                unit->m_BadgePinchDeGanbaru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_BOUGYO_PLUS_P") {
+            if (unit->m_BadgeBougyoPlus != 0) {
+                unit->m_BadgeBougyoPlus--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NAMAKURA_YAIBA_P") {
+            if (unit->m_BadgeNamakuraYaiba != 0) {
+                unit->m_BadgeNamakuraYaiba--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_DAMAGE_FLOWER_P") {
+            if (unit->m_BadgeDamageFlower != 0) {
+                unit->m_BadgeDamageFlower--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_SUITORU_P") {
+            if (unit->m_HeartSuitoruPoint != 0) {
+                unit->m_HeartSuitoruPoint--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SUITORU_P") {
+            if (unit->m_FlowerSuitoruPoint != 0) {
+                unit->m_FlowerSuitoruPoint--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_CHARGE_P") {
+            if (unit->m_BadgeCharge != 0) {
+                unit->m_BadgeCharge--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_CHARGE_P") {
+            if (unit->m_BadgeSuperCharge != 0) {
+                unit->m_BadgeSuperCharge--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HAPPY_HEART_P") {
+            if (unit->m_BadgeHappyHeart != 0) {
+                unit->m_BadgeHappyHeart--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HEART_FUERU_P") {
+            if (unit->m_BadgeHeartFueru != 0) {
+                unit->m_BadgeHeartFueru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_PINCH_DE_MAMORU_P") {
+            if (unit->m_BadgePinchDeMamoru != 0) {
+                unit->m_BadgePinchDeMamoru--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_KIKEN_DE_POWER_P") {
+            if (unit->m_BadgeKikenDePower != 0) {
+                unit->m_BadgeKikenDePower--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_MOROHA_NO_YAIBA_P") {
+            if (unit->m_BadgeMorohaNoYaiba != 0) {
+                unit->m_BadgeMorohaNoYaiba--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_FLOWER_SETUYAKU_P") {
+            if (unit->m_BadgeFlowerSetuyaku != 0) {
+                unit->m_BadgeFlowerSetuyaku--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_ITUMO_GENKI_P") {
+            if (unit->m_BadgeItumoGenki != 0) {
+                unit->m_BadgeItumoGenki--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_SUPER_APPEAL_P") {
+            if (unit->m_BadgeSuperAppeal != 0) {
+                unit->m_BadgeSuperAppeal--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_NANIKA_LUCKY_P") {
+            if (unit->m_BadgeNanikaLucky != 0) {
+                unit->m_BadgeNanikaLucky--;
+            }
+            return;
+        }
+    } else {
+        if (item == "ITEM_BADGE_2KAI_ITEM") {
+            if (unit->m_Badge2kaiItem == 0 || --unit->m_Badge2kaiItem < 2) {
+                if (unit->m_Badge3kaiItem != 0) {
+                    unit->m_Badge3kaiItem--;
+                }
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_3KAI_ITEM") {
+            if (unit->m_Badge3kaiItem != 0) {
+                unit->m_Badge3kaiItem--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_JUMP_ONLY") {
+            if (unit->m_BadgeJumpOnly != 0) {
+                unit->m_BadgeJumpOnly--;
+            }
+            return;
+        }
+        if (item == "ITEM_BADGE_HAMMER_ONLY") {
+            if (unit->m_BadgeHammerOnly != 0) {
+                unit->m_BadgeHammerOnly--;
+            }
+            return;
+        }
+    }
+    if (flags & 4) {
+        if (item == "ITEM_BADGE_2KAI_ITEM_P") {
+            if (unit->m_Badge2kaiItem == 0 || --unit->m_Badge2kaiItem < 2) {
+                if (unit->m_Badge3kaiItem != 0) {
+                    unit->m_Badge3kaiItem--;
+                }
+            }
+        }
+    }
+}
+
+void BTLUNIT::unequipItem(u32 flags, const char* item) {
+    if (m_Kind == "UNITKIND_NPC_SYSTEM") {
+        return;
+    }
+    UnequipItem(this, flags, item);
+    g_BattleWork->m_PoseStayFlags = 0;
+    std::string id;
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+        id = pouch->equipBadges[i];
+        if (id == "ITEM_BADGE_QUICK_CHANGE") {
+            g_BattleWork->m_PoseStayFlags |= 0x1;
+        } else if (id == "ITEM_BADGE_HP_MIERU") {
+            g_BattleWork->m_PoseStayFlags |= 0x2;
+        } else if (id == "ITEM_BADGE_TIMING_OSHIEERU") {
+            g_BattleWork->m_PoseStayFlags |= 0x4;
+        } else if (id == "ITEM_BADGE_HEART_DERU") {
+            g_BattleWork->m_PoseStayFlags |= 0x8;
+        } else if (id == "ITEM_BADGE_FLOWER_DERU") {
+            g_BattleWork->m_PoseStayFlags |= 0x10;
+        } else if (id == "ITEM_BADGE_COIN_COIN") {
+            g_BattleWork->m_PoseStayFlags |= 0x80;
+        } else if (id == "ITEM_BADGE_PIKKYORO_R") {
+            g_BattleWork->m_PoseStayFlags |= 0x100;
+        } else if (id == "ITEM_BADGE_PIKKYORO_B") {
+            g_BattleWork->m_PoseStayFlags |= 0x400;
+        } else if (id == "ITEM_BADGE_PIKKYORO_G") {
+            g_BattleWork->m_PoseStayFlags |= 0x800;
+        } else if (id == "ITEM_BADGE_PIKKYORO_Y") {
+            g_BattleWork->m_PoseStayFlags |= 0x200;
+        } else if (id == "ITEM_BADGE_PIKKYORO_P") {
+            g_BattleWork->m_PoseStayFlags |= 0x1000;
+        }
+    }
+    reviseHpFp(false);
+}
+
+// The HP and FP each ITEM_BADGE_HEART_FUERU and ITEM_BADGE_FLOWER_FUERU add.
+static inline s32 GetHeartFueruValue() { return static_cast<s32>(data::GetParamData("HEART_FUERU_VALUE", 0)->m_Value); }
+static inline s32 GetFlowerFueruValue() { return static_cast<s32>(data::GetParamData("FLOWER_FUERU_VALUE", 0)->m_Value); }
+
+void BTLUNIT::reviseHpFp(bool fromPouch) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (m_KindId != KIND_ID_PARTY) {
+        if (m_KindId == KIND_ID_MARIO) {
+            m_BaseMaxHp = pouch->maxHpBase;
+            s32 heart = GetHeartFueruValue();
+            m_MaxHp = static_cast<s16>(pouch->maxHpBase + m_BadgeHeartFueru * heart);
+            m_BaseMaxFp = pouch->maxFpBase;
+            s32 flower = GetFlowerFueruValue();
+            m_MaxFp = static_cast<s16>(pouch->maxFpBase + m_BadgeFlowerFueru * flower);
+            if (m_Hp > m_MaxHp) {
+                m_Hp = m_MaxHp;
+            }
+        } else {
+            s32 heart = GetHeartFueruValue();
+            m_MaxHp = static_cast<s16>(m_BaseMaxHp + m_BadgeHeartFueru * heart);
+            if (m_Hp > m_MaxHp) {
+                m_Hp = m_MaxHp;
+            }
+            s32 flower = GetFlowerFueruValue();
+            m_MaxFp = static_cast<s16>(m_BaseMaxFp + m_BadgeFlowerFueru * flower);
+        }
+        if (m_Fp > m_MaxFp) {
+            m_Fp = m_MaxFp;
+        }
+    } else {
+        s32 id = g_BattleWork->getPartyId(m_Kind);
+        pouch::PouchParty& party = pouch::g_PouchData->party[id];
+        m_BaseMaxHp = party.maxHpBase;
+        s32 heart = GetHeartFueruValue();
+        m_MaxHp = static_cast<s16>(party.maxHpBase + m_BadgeHeartFueru * heart);
+        if (fromPouch) {
+            m_Hp = party.hp;
+        }
+        if (m_Hp > m_MaxHp) {
+            m_Hp = m_MaxHp;
+        }
+    }
 }
 
 const char* BTLUNIT::getTalkSound() const { return m_TalkSound[0] != '\0' ? m_TalkSound : ""; }

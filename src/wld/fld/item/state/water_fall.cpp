@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-WaterFall::WaterFall(const char* name, s32 id) : State(name, id) {}
+WaterFall::WaterFall(const char* name, s32 id) : State(name, id), m_StartY(0.0f) {}
 
 void WaterFall::postCollision(Item* item) {}
 

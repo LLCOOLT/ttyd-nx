@@ -17,10 +17,14 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -35,12 +39,18 @@ public:
     UILayer* m_Key2;  // 0x218: AC_Parts_Key
     UILayer* m_Mash2;  // 0x220: AC_Parts_Mash
     UILayer* m_Check;  // 0x228: AC_Parts_Check
-    u8 pad_230[0x258 - 0x230];
+    u8 pad_230[0x250 - 0x230];
+    // Set at each press and counted down; the button glows while it runs.
+    f32 m_PressTimer;  // 0x250
+    u8 pad_254[0x258 - 0x254];
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x258
     // REPEAT_DLY_STATE_*
     s32 m_State;  // 0x268
 };
+
+// ACWork::m_Params[0] of the two-button game.
+const s32 REPEAT_DLY_MODE_TWO_KEYS = 16;
 
 // UIRepeatDly::m_State: off, shown, closing.
 const s32 REPEAT_DLY_STATE_NONE = 0;

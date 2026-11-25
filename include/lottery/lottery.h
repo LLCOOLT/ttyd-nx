@@ -42,8 +42,13 @@ public:
     s16 third;
     s16 forth;
     u8 pad_2a[0x30 - 0x2a];
-    u64 accesstime[LOTTERY_ACCESS_TYPE_COUNT];
+    // The save data keeps four (pouch::PouchData's serialize).
+    u64 accesstime[4];
+
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
 };
-static_assert(sizeof(Lottery) == 0x40, "Lottery layout");
+static_assert(sizeof(Lottery) == 0x50, "Lottery layout");
 
 }  // namespace lottery

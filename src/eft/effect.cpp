@@ -13,6 +13,12 @@
 #include "eft/sound_signal.h"
 
 #include "fs/elf_file.h"
+#include "gfx/lct/locator.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "wld/base/model.h"
+#include "wld/chr/chr.h"
+#include "wld/chr/handle.h"
 
 namespace eft {
 
@@ -96,6 +102,140 @@ void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
         snd::SoundSignal::SetTarget(soundSignal, m_SoundSignalTarget, m_Data->m_Name);
         m_SoundSignalTarget->m_IsActive = true;
     }
+}
+
+namespace {
+
+// The translation of bone `bone` of `obj`, or null when it has no such bone.
+inline const float32x4_t* FindBonePosition(gfx::models::DefaultObj* obj, const char* bone) {
+    const nn::g3d::SkeletonObj* skeleton =
+        static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetSkeleton();
+    s32 index = gfx::lct::FindBoneIndex(skeleton, bone);
+    if (index < 0) {
+        return nullptr;
+    }
+    return &skeleton->GetWorldMtxArray()[static_cast<u32>(index)]._m.val[3];
+}
+
+// The translation of bone `bone` of the model a character shows, or the character's position
+// when it has no such bone.
+inline const float32x4_t* ChrBonePosition(wld::chr::Chr* object, const char* bone) {
+    if (bone != nullptr && bone[0] != 0) {
+        const nn::g3d::SkeletonObj* skeleton =
+            static_cast<nn::g3d::ModelObj*>(object->m_Model->getObj()->getG3dModel())
+                ->GetSkeleton();
+        s32 index = gfx::lct::FindBoneIndex(skeleton, bone);
+        if (index >= 0) {
+            return &skeleton->GetWorldMtxArray()[static_cast<u32>(index)]._m.val[3];
+        }
+    }
+    return &object->m_Position._v;
+}
+
+// Places an emitter at `pos` with scale `scale`.
+inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos, f32 scale) {
+    SetOrder(emitter->m_Translate, pos);
+    gfx::SrtOrderVec3* scaleOrder = emitter->m_Scale;
+    scaleOrder->setX(scale);
+    scaleOrder->setY(scale);
+    scaleOrder->setZ(scale);
+}
+
+}  // namespace
+
+void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model,
+                        const char* bone, const nn::util::Vector3fType& offset, f32 scale) {
+    new (this) Effect;
+    m_SoundSignalTarget = new SoundSignalTarget(this);
+    m_GroupId = "";
+    gfx::models::DefaultObj* obj = static_cast<gfx::models::DefaultObj*>(model.get());
+    gfx::SceneObj* scene = obj->m_Scene;
+    Emitter* emitter = createEmitter(scene);
+    if (bindFlags != 0) {
+        PlaceEmitter(emitter, offset, scale);
+        emitter->bind(model, bone, bindFlags);
+        if (emitter->m_Bind != nullptr) {
+            emitter->m_Bind->m_KeepsMatrix = m_Data->m_KeepsBindMatrix;
+        }
+    } else {
+        const float32x4_t* bonePos = nullptr;
+        if (bone != nullptr && bone[0] != 0) {
+            bonePos = FindBonePosition(obj, bone);
+        }
+        if (bonePos == nullptr) {
+            bonePos = &obj->m_Translate->m_Vec;
+        }
+        nn::util::Vector3fType pos;
+        pos._v = vaddq_f32(*bonePos, offset._v);
+        PlaceEmitter(emitter, pos, scale);
+    }
+    Emitter* sub = createSubEmitter(scene);
+    if (sub != nullptr) {
+        if (bindFlags != 0) {
+            PlaceEmitter(sub, offset, scale);
+            sub->bind(model, bone, bindFlags);
+            if (sub->m_Bind != nullptr) {
+                sub->m_Bind->m_KeepsMatrix = m_Data->m_KeepsBindMatrix;
+            }
+        } else {
+            const float32x4_t* bonePos = nullptr;
+            if (bone != nullptr && bone[0] != 0) {
+                bonePos = FindBonePosition(obj, bone);
+            }
+            if (bonePos == nullptr) {
+                bonePos = &obj->m_Translate->m_Vec;
+            }
+            nn::util::Vector3fType pos;
+            pos._v = vaddq_f32(*bonePos, offset._v);
+            PlaceEmitter(sub, pos, scale);
+        }
+    }
+    snd::Handle signal = m_SoundSignalTarget->m_Signal;
+    snd::SoundSignal* soundSignal = GetSoundSignal(signal);
+    snd::SoundSignal::Start(soundSignal);
+    snd::SoundSignal::SetTarget(soundSignal, m_SoundSignalTarget, m_Data->m_Name);
+    m_SoundSignalTarget->m_IsActive = true;
+}
+
+void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
+                        const nn::util::Vector3fType& offset, f32 scale) {
+    new (this) Effect;
+    m_SoundSignalTarget = new SoundSignalTarget(this);
+    m_GroupId = "";
+    // The plain handle lookup, cast afterwards: the tests for an empty handle and slot stay.
+    wld::chr::Chr* object = static_cast<wld::chr::Chr*>(chr.util::HandleBase::get());
+    gfx::SceneObj* scene = object->m_Model->getObj()->m_Scene;
+    Emitter* emitter = createEmitter(scene);
+    if (bindFlags != 0) {
+        PlaceEmitter(emitter, offset, scale);
+        emitter->bind(chr, bone, bindFlags);
+        if (emitter->m_Bind != nullptr) {
+            emitter->m_Bind->m_KeepsMatrix = m_Data->m_KeepsBindMatrix;
+        }
+    } else {
+        nn::util::Vector3fType pos;
+        pos._v = vaddq_f32(*ChrBonePosition(object, bone), offset._v);
+        PlaceEmitter(emitter, pos, scale);
+    }
+    Emitter* sub = createSubEmitter(scene);
+    if (sub != nullptr) {
+        if (bindFlags != 0) {
+            PlaceEmitter(sub, offset, scale);
+            sub->bind(chr, bone, bindFlags);
+            if (sub->m_Bind != nullptr) {
+                sub->m_Bind->m_KeepsMatrix = m_Data->m_KeepsBindMatrix;
+            }
+        } else {
+            nn::util::Vector3fType pos;
+            pos._v = vaddq_f32(*ChrBonePosition(object, bone), offset._v);
+            PlaceEmitter(sub, pos, scale);
+        }
+    }
+    snd::Handle signal = m_SoundSignalTarget->m_Signal;
+    snd::SoundSignal* soundSignal = GetSoundSignal(signal);
+    snd::SoundSignal::Start(soundSignal);
+    snd::SoundSignal::SetTarget(soundSignal, m_SoundSignalTarget, m_Data->m_Name);
+    m_SoundSignalTarget->m_IsActive = true;
 }
 
 }  // namespace eft

@@ -17,10 +17,15 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -31,7 +36,13 @@ public:
     UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
     UILayer* m_Key;  // 0x200: AC_Parts_Key
     UILayer* m_Check;  // 0x208: AC_Parts_Check
-    u8 pad_210[0x240 - 0x210];
+    u8 pad_210[0x230 - 0x210];
+    // Cleared by draw.
+    s32 m_Step;  // 0x230
+    u8 pad_234[0x238 - 0x234];
+    // Frames the key stays up after a press.
+    f32 m_PressTimer;  // 0x238
+    u8 pad_23c[0x240 - 0x23c];
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x240
     // AIR_GAUGE_STATE_*

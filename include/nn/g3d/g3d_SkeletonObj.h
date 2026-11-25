@@ -166,6 +166,11 @@ private:
     u8 pad_8[0x18 - 0x8];
     LocalMtx* m_pLocalMtxArray;  // 0x18
     nn::util::MatrixRowMajor4x3fType* m_pWorldMtxArray;  // 0x20
+    u8 pad_28[0x50 - 0x28];
+    u16 m_BoneCount;  // 0x50
+
+public:
+    int GetBoneCount() const { return m_BoneCount; }
 };
 
 }  // namespace g3d

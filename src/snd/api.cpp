@@ -11,32 +11,32 @@ namespace snd {
 
 namespace se {
 
-VoiceHandle Play(const char* name, const char* flag_name, const Fade& fade, f32 dly, f32 vol, s32 mode, u32 flags,
+VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode, u32 flags,
                  s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
 }
 
-VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, const Fade& fade, f32 dly, f32 vol,
+VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, Fade fade, f32 dly, f32 vol,
                  s32 mode, u32 flags, s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, actor, param, Handle());
 }
 
-VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, const Fade& fade, f32 dly,
+VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                     f32 vol, s32 mode, u32 flags, s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);
 }
 
-VoiceHandle Prepare(const char* name, const char* flag_name, const Fade& fade, f32 dly, f32 vol, s32 mode,
+VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode,
                     u32 flags, s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     param.m_Prepare = true;
     return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
 }
 
-VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, const Fade& fade, f32 dly,
+VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode, u32 flags, s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     param.m_Prepare = true;
@@ -49,13 +49,13 @@ void Start(Handle& handle) {
     }
 }
 
-void Stop(Handle& handle, const Fade& fade) {
+void Stop(Handle& handle, Fade fade) {
     if (handle.isValid()) {
         Manager::s_Instance->StopVoice(handle, fade, Handle(handle.Get<Voice>()->m_Actor.GetPtr()), false);
     }
 }
 
-void StopNoRelease(Handle& handle, const Fade& fade) {
+void StopNoRelease(Handle& handle, Fade fade) {
     if (handle.isValid()) {
         Manager::s_Instance->StopVoice(handle, fade, Handle(handle.Get<Voice>()->m_Actor.GetPtr()), true);
     }
@@ -67,7 +67,7 @@ void Kill(Handle& handle) {
     }
 }
 
-void StopAll(const Fade& fade) {
+void StopAll(Fade fade) {
     Manager::s_Instance->StopAllSE(fade);
 }
 
@@ -82,13 +82,13 @@ void KillAll() {
     Manager::s_Instance->KillAllSE();
 }
 
-void Silent(Handle& handle, f32 rate, const Fade& fade) {
+void Silent(Handle& handle, f32 rate, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->Silent(rate, fade);
     }
 }
 
-void SetVolume(Handle& handle, f32 vol, const Fade& fade) {
+void SetVolume(Handle& handle, f32 vol, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetVolume(vol, fade);
     }
@@ -101,7 +101,7 @@ f32 GetVolume(Handle& handle) {
     return 0.0f;
 }
 
-void SetPitch(Handle& handle, f32 pitch, const Fade& fade) {
+void SetPitch(Handle& handle, f32 pitch, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetPitch(pitch, fade);
     }

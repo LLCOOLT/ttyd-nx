@@ -9,6 +9,7 @@ namespace target {
 
 class FxWaveformNX : public fx::FxWaveform {
 public:
+    FxWaveformNX(Manager* owner, const char* name, s32 type, s32 option);
     ~FxWaveformNX() override;
 
     void Update() override;
@@ -17,6 +18,7 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    s32 ReadSamples(s32** buffers) override;
 };
 
 }  // namespace target

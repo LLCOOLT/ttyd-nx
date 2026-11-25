@@ -68,6 +68,15 @@ public:
         return m_ViewSlots[0];
     }
 
+    // The descriptor slot the texture's mip level `level` is bound as an image with, invalid when
+    // it has none.
+    nn::gfx::DescriptorSlot getImageSlot(s32 level) const {
+        if (m_ImageSlots.empty() || m_ViewCount < level + 1) {
+            return nn::gfx::DescriptorSlot();
+        }
+        return m_ImageSlots[level];
+    }
+
     Manager* m_Manager;                              // 0x08
     std::unique_ptr<nn::gfx::TextureInfo> m_Info;    // 0x10
     s32 m_MemoryIndex = 0;                           // 0x18

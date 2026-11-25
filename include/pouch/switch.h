@@ -17,12 +17,24 @@ public:
 
     // The local words of one group.
     struct ST {
-        WordMap words;
+        // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+        template <class Archive>
+        void serialize(Archive& archive);
+
+        WordMap words;  // "step"
     };
     // The local flags of one group.
     struct FT {
-        FlagMap flags;
+        // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+        template <class Archive>
+        void serialize(Archive& archive);
+
+        FlagMap flags;  // "flag"
     };
+
+    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    template <class Archive>
+    void serialize(Archive& archive);
 
     s32 getGsw(const char* name);                                    // 0x71002b08fc
     void setGsw(const char* name, s32 value);                        // 0x71002b0a30

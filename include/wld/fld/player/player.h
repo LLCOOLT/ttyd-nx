@@ -8,15 +8,20 @@
 
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/manager.h"
 #include "math/vector.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/player/hammer.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace fld {
+namespace party {
+class Party;
+}
 namespace player {
 
 class Player;
@@ -114,9 +119,21 @@ const u8 PARTY_ABILITY_BUTTON_KEEP = 0x2;
 const u32 EVENT_PARTY_CHANGE = 0x8000000;  // set while the party change runs (WaitPartyChange)
 
 // Bits of Flags::action.
+// Player::m_Buttons bits the shortcut tests ignore: the button must be the only other one held.
+const u32 BUTTONS_SHORTCUT_MASK = 0xfbe8;
+const u32 ACTION_NO_PARTY_ABILITY = 0x4000;  // Player::isEnablePartyAbility with the menu closed
+const u32 ACTION_NO_ACT = 0x200;  // Player::canAct fails while set
+const u32 EVENT_LECTURE_ONLY = 0x10;  // Player::canAct fails while set, except in a lecture
+const u32 ACTION_MOVE = 0x1;  // cleared when the stop state starts
+const u32 ACTION_STOP = 0x80;  // cleared when the stop state ends
+const u32 EVENT_STOP = 0x2000;  // set while the stop state runs
+const u32 EVENT_STOP_WAIT = 0x1000;  // cleared when the stop state ends
 const u32 ACTION_OTOTO = 0x4;  // set while the Ototo state runs
 
 // Bits of Flags::event (the script's EVENT_* constants).
+const u32 EVENT_DAMAGE_PARAM = 0x100000;          // EVENT_SET_DAMAGE_PARAM
+const u32 EVENT_DAMAGE_PARAM_REQUEST = 0x200000;  // EVENT_SET_DAMAGE_PARAM_REQUEST
+const u32 ACTION_PARTY_NO_CALL = 0x800;  // party::Party::canBeCalled fails while set
 const u32 EVENT_FLAG_CAMERA_NO_SHIFT = 0x800;  // EVENT_CAMERA_NO_SHIFT
 
 // Bits of Flags::outside.
@@ -188,7 +205,9 @@ struct StopWait {
 
 // What the player is made to do by the system (the object at 0x1008; the class is not mapped).
 struct SystemCtrl {
-    u8 pad_0[0x4c];
+    u8 pad_0[0x40];
+    f32 stopTime;  // 0x40: cleared when the stop state starts
+    u8 pad_44[0x4c - 0x44];
     f32 fallLimitY;  // 0x4c: +infinity once the falling state ends
     u8 pad_50[0x62 - 0x50];
     bool shipModeEnded;  // 0x62: set when the ship mode's end state is left
@@ -223,10 +242,37 @@ struct Flags {
 // The player's current style (the object at 0x1000; the class is not mapped).
 struct PlayerStyle {
     const char* m_Name;  // "MarioYoshiRide", "MarioBarrelLift"
+    u8 pad_8[0x10 - 0x8];
+    const char* m_JumpDataName;  // 0x10: the style's entry of wld::chr::s_jumpData
 };
 
 // A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
 typedef base::State<Player> State;
+
+// The roll mode's turning (the object at PlayerStateManager + 0x5c; the class name is not known).
+struct RollWork {
+    // 0x71008e41b0: takes the player's direction (flipping the side when it turned by more than a
+    // quarter) and works the roll's angles out again, `offset` added to the roll angle.
+    void setDir(Player* player, f32 offset);
+    void stop() {
+        speed = 0.0f;
+        accel = 0.0f;
+        turn = 0.0f;
+    }
+
+    f32 speed;     // 0x00
+    f32 accel;     // 0x04
+    u8 pad_8[0x10 - 0x8];
+    f32 turn;      // 0x10
+    f32 baseAngle;  // 0x14: 180 - the direction
+    f32 rollAngle;  // 0x18
+    f32 viewAngle;  // 0x1c
+    f32 sideAngle;  // 0x20
+    f32 baseAnglePrev;  // 0x24
+    bool dirLeft;  // 0x28: the roll mode faces left (Player::isModeDirLeft)
+    u8 pad_29[0x38 - 0x29];
+    f32 dir;       // 0x38: the direction the angles were made for
+};
 
 // The player's state machine (RTTI wld::fld::player::PlayerStateManager, the object at 0xff8).
 class PlayerStateManager : public base::StateManager<Player, PlayerStateId> {
@@ -249,13 +295,17 @@ public:
     // 0x710053dfb0: the boots level and the stick's direction in the air. Not decompiled.
     void updateAirStick();
 
-    u8 pad_50[0x84 - 0x50];
-    bool m_RollDirLeft;  // 0x84: the roll mode faces left (Player::isModeDirLeft)
+    u8 pad_50[0x5c - 0x50];
+    RollWork m_Roll;  // 0x5c
 };
 
 // The state of the style change (state 0xf), which knows the state it leads to.
 class StyleChangeState : public State {
 public:
+    // By reference: the read is then aligned as an s32 and not as a member of the state, which
+    // keeps it apart from the read of a state's id where both are compared.
+    const s32& getNextId() const { return m_NextId; }
+
     s32 m_NextId;  // 0x50
 };
 
@@ -298,6 +348,138 @@ public:
         return state != nullptr && state->m_Id == id;
     }
 
+    // Whether the state machine's previous state is `id`.
+    bool isPrevState(PlayerStateId id) const {
+        State* state = m_StateManager->m_Prev;
+        return state != nullptr && state->m_Id == id;
+    }
+    // The paper mode is `type` (chr::PERA_*).
+    bool isPeraType(s32 type) const { return m_Pera->m_Type == type; }
+    // The state machine's state, -1 when it has none.
+    s32 getStateId() const {
+        State* state = m_StateManager->m_Current;
+        return state != nullptr ? state->m_Id : -1;
+    }
+    // The style or the paper mode is changing.
+    bool isModeChange() const {
+        State* state = m_StateManager->m_Current;
+        if (state != nullptr) {
+            switch (state->m_Id) {
+            case STATE_STYLE_CHANGE:
+            case STATE_SHIP_MODE_START:
+            case STATE_SHIP_MODE_END:
+            case STATE_SLIT_MODE_START:
+            case STATE_SLIT_MODE_END:
+            case STATE_ROLL_MODE_START:
+            case STATE_ROLL_MODE_END:
+                return true;
+            default:
+                break;
+            }
+        }
+        return false;
+    }
+
+    // 0x710052e568: the player can start an action: not stopped, not under the system's control,
+    // alive, no mode change running, not in a battle and no party change.
+    bool canAct();
+    // 0x7100531b94: the partner's ability can start now: the player is free and on the ground and
+    // every partner is (or Mario rides Yoshi). With the menu closed only the partner of type 5
+    // may, and not while ACTION_NO_PARTY_ABILITY is set.
+    bool isEnablePartyAbility();
+    // 0x710052fc90: puts the player in the form the map is entered in (the pouch's entry mode:
+    // paper, roll or boat). Not decompiled yet.
+    void applyEntryMode();
+    // 0x7100532edc: hurts the player by `damage` and starts the damage event of `type`: the
+    // script function `func` ("player_damage_event" when null or empty) of `script` (the
+    // player's own when null), with the type, the influence, the damage, `pos`, the recover
+    // height and the knock-back direction in its local work. The partner reacts by its type.
+    // Returns the HP left. `direct` ends a running event first.
+    s32 damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::ChrHandle& chr, const char* func,
+               const as::ScriptHandle* script, bool direct, bool hpLimit1, const math::Vec3& pos,
+               f32 recoverHeight, f32 knockBackDir);
+    // Ends the damage event (player::ExitDamageEvent).
+    void exitDamageEvent() {
+        if (m_InDamageEvent) {
+            m_InDamageEvent = false;
+            if (m_DamageEvent.get() != nullptr) {
+                m_DamageType = 0;
+                as::g_Manager->stopContext(m_DamageEvent, true);
+            }
+            m_InDamageEvent = false;
+            m_DamageType = 0;
+            m_DamageEvent.reset();
+            m_DamageChr.reset();
+            m_Flags->event &= ~EVENT_DAMAGE_PARAM;
+            // A damage parameter requested meanwhile takes effect now.
+            if (m_Flags->event & EVENT_DAMAGE_PARAM_REQUEST) {
+                m_Flags->event &= ~EVENT_DAMAGE_PARAM_REQUEST;
+                m_Flags->event |= EVENT_DAMAGE_PARAM;
+            }
+        }
+    }
+    // Blinks for `frame` frames, invincible meanwhile (player::StartBlink).
+    void startBlink(u32 frame) {
+        m_StatusFlags |= chr::STATUS_MUTEKI;
+        m_SystemCtrl->blinkCount = frame;
+        if (!m_SystemCtrl->blinkBusy) {
+            Blink& blink = m_Blink;
+            blink.mode = BLINK_MODE_SCRIPT;
+            blink.timer = 0;
+            s32 interval = frame > 60 ? 3 : 1;
+            blink.interval = interval;
+            blink.frame = 0;
+            blink.period = interval * 2;
+            blink.enabled = true;
+        }
+    }
+    // Ends the blinking (player::EndBlink).
+    void endBlink() {
+        m_Model->m_Visible = true;
+        m_StatusFlags &= ~chr::STATUS_MUTEKI;
+        m_SystemCtrl->blinkCount = 0;
+        if (m_Blink.mode == BLINK_MODE_SCRIPT) {
+            m_Blink.enabled = false;
+            m_HouseOut = true;
+            m_Blink.mode = BLINK_MODE_END;
+            m_Blink.timer = 0;
+            m_Blink.frame = 0;
+            m_Blink.interval = 0;
+            m_Blink.period = 0;
+            m_StyleFlags &= ~chr::STYLE_BLINK;
+        }
+        m_SystemCtrl->blinkBusy = false;
+    }
+    // Start the scripts "player_stay" (0x7100535854), "party::system_party_hello" (0x71005359fc),
+    // "party::system_party_hello_immediate" (0x71005348e0),
+    // "party::system_party_bye" (0x7100535b94) and "party::system_party_bye_immediate" (0x7100535d2c).
+    void startStayEvent();
+    void startPartyHello();
+    void startPartyHelloImmediate();
+    // Starts the system control's damage with the spike damage's fall script (0x7100534a78).
+    void startTogeFall();
+    void startPartyBye();
+    void startPartyByeImmediate();
+    // 0x7100531a58: the partner's ability starts: it can (isEnablePartyAbility, and for the
+    // partners of type 1 and 7 isEnableCallPartyHint), the partner's script does not run, and
+    // button 0x80 is pressed alone (button 0x80000 while Mario rides Yoshi).
+    bool isStartPartyAbility();
+    // 0x7100531f10, 0x71005320ac, 0x7100532248, 0x71005323e4: the shortcut of button 0x1000,
+    // 0x2000, 0x4000, 0x8000 can open now (isEnableShortcut with its switch and button).
+    bool isEnableShortcut1();
+    bool isEnableShortcut2();
+    bool isEnableShortcut3();
+    bool isEnableShortcut4();
+    // 0x7100531d10: the same for the menu (button 0x40), which Bowser's 2D stages open in the air.
+    bool isEnableMenu();
+    // 0x71005325ec: the same for button 0x100, which m_DisableShortcut closes too.
+    bool isEnableQuickMenu();
+    bool isEnableShortcut(bool force, u32 button, bool withKoopa2D, bool quick);
+    // The script behind `handle` runs.
+    static bool isRunning(const as::ContextHandle& handle) {
+        as::Context* context = handle.get();
+        return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+    }
     // The damage event runs: the flag or its script, and with `withSystemCtrl` the system
     // control's script too (0x7100531644).
     bool isDamageEvent(bool withSystemCtrl);
@@ -378,6 +560,16 @@ public:
         m_SlideVecPrev = vec.XZ();
         m_SlideVec = vec.XZ();
     }
+    // The same, the paper direction no longer fixed.
+    void setSlideVecFree(math::Vec3 vec) {
+        m_Direction.m_Flags &= ~chr::DIRECTION_FIX_PERA_DIR;
+        setSlideVec(vec);
+    }
+    // Starts the roll mode's turning again from the player's direction.
+    void resetRoll() {
+        m_StateManager->m_Roll.stop();
+        m_StateManager->m_Roll.setDir(m_StateManager->m_Player, 0.0f);
+    }
 
     bool m_SucceededHipAttack;      // 0xf20
     bool m_SucceededHipAttackNow;   // 0xf21
@@ -396,17 +588,23 @@ public:
     bool m_DisableAccess;           // 0xf31
     bool m_DisableWalk;             // 0xf32
     bool m_DisableHammer;           // 0xf33
-    u8 pad_f34[0xf40 - 0xf34];
+    u8 pad_f34[0xf37 - 0xf34];
+    bool m_ForcePartyAbility;       // 0xf37: isStartPartyAbility succeeds at once
+    bool m_ForceMenu;               // 0xf38: isEnableMenu succeeds at once
+    bool m_ForceShortcut[4];        // 0xf39: isEnableShortcut1 ... 4 succeed at once
+    bool m_ForceQuickMenu;          // 0xf3d: isEnableQuickMenu succeeds at once
+    u8 pad_f3e[0xf40 - 0xf3e];
     bool m_DisableMenu;             // 0xf40
-    u8 pad_f41[0xf43 - 0xf41];
+    bool m_DisableMenuBy[2];        // 0xf41: two more switches that close the shortcuts
     bool m_DisableMenuForParty;     // 0xf43
     bool m_DisableShortcut;         // 0xf44
-    u8 pad_f45;
+    bool m_DisableShortcutBy;       // 0xf45: one more switch that closes the quick menu
     bool m_ForceEnableHelp;         // 0xf46
     bool m_MenuStopSE;              // 0xf47
     bool m_ShortcutStopSE;          // 0xf48
     bool m_DisableCallParty;        // 0xf49
-    u8 pad_f4a[0xf4c - 0xf4a];
+    bool m_DisableCallPartyHint;    // 0xf4a
+    bool m_ForceCallPartyHint;      // 0xf4b: isEnableCallPartyHint succeeds (the hint is not shut)
     bool m_DisableMoveStickX;       // 0xf4c
     bool m_DisableMoveStickY;       // 0xf4d
     bool m_DisableMoveStickXSys;    // 0xf4e
@@ -419,16 +617,23 @@ public:
     f32 m_ConfettiDir;              // 0xf5c
     u8 pad_f60[0xf64 - 0xf60];
     bool m_DisableSysAnime;         // 0xf64
-    u8 pad_f65[0xfb2 - 0xf65];
+    u8 pad_f65[0xf68 - 0xf65];
+    res::ResHandle m_ScriptRes;     // 0xf68: the player's script file (the damage event runs in it)
+    u8 pad_f88[0xfb2 - 0xf88];
     u8 m_PartyAbilityButtons;       // 0xfb2 (PARTY_ABILITY_BUTTON_*)
-    u8 pad_fb3[0xfcc - 0xfb3];
+    u8 pad_fb3;
+    u32 m_Buttons;                  // 0xfb4: the buttons the player's actions read
+    u8 pad_fb8[0xfc0 - 0xfb8];
+    u32 m_HintFlags;                // 0xfc0: bit 5 shuts the hint of the partner's call
+    u8 pad_fc4[0xfcc - 0xfc4];
     f32 m_HitOffsetY;               // 0xfcc (getHitOffsetY)
     f32 m_HitOffsetZ;               // 0xfd0 (getHitOffsetZ)
     bool m_StickLimit;              // 0xfd4 (SetStickLimit)
     u8 pad_fd5[0xfd8 - 0xfd5];
     math::Vec2 m_StickLimitDir;     // 0xfd8: the stick direction the limit allows
     u32 m_ModeMask;                 // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
-    u8 pad_fe4[0xff8 - 0xfe4];
+    u32 m_DisabledButtons;          // 0xfe4: the buttons whose action is turned off
+    u8 pad_fe8[0xff8 - 0xfe8];
     PlayerStateManager* m_StateManager;  // 0xff8
     PlayerStyle* m_Style;           // 0x1000
     SystemCtrl* m_SystemCtrl;       // 0x1008
@@ -445,8 +650,11 @@ public:
     bool m_Star;                    // 0x1080
     bool m_StarRequest;             // 0x1081
     u8 pad_1082[0x1088 - 0x1082];
+    // The blink lives in a buffer of words.
     Blink m_Blink;                  // 0x1088
-    u8 pad_10a0[0x10b0 - 0x10a0];
+    Blink& getBlink() { return m_Blink; }
+    party::Party* m_Party;          // 0x10a0: the partner with the player, null when none
+    u8 pad_10a8[0x10b0 - 0x10a8];
     math::Vec3 m_FollowPos;         // 0x10b0 (getPos)
     u8 pad_10c0[0x10e1 - 0x10c0];
     bool m_PartyNoFollowArea;       // 0x10e1
@@ -474,11 +682,14 @@ public:
     u8 pad_1190[0x1200 - 0x1190];
     math::Vec3 m_SlideVec;          // 0x1200
     math::Vec3 m_SlideVecPrev;      // 0x1210
-    u8 pad_1220[0x12a8 - 0x1220];
+    u8 pad_1220[0x1290 - 0x1220];
+    as::ContextHandle m_StayEvent;  // 0x1290: "player_stay"
     as::ContextHandle m_SystemCtrlEvent;  // 0x12a8: the script of a SYSTEM_CTRL_DAMAGE ("<name>_fall")
-    u8 pad_12c0[0x12f0 - 0x12c0];
+    as::ContextHandle m_PartyEvent;  // 0x12c0: "system_party_hello"; stopped when a partner's damage reaction starts
+    as::ContextHandle m_PartyByeEvent;  // 0x12d8: "system_party_bye"
     bool m_JabaraJumping;           // 0x12f0: set when the jump is the "mario_jabarajump"
-    u8 pad_12f1[0x12f8 - 0x12f1];
+    bool m_DisablePartyAbility;     // 0x12f1: the partner's ability cannot start
+    u8 pad_12f2[0x12f8 - 0x12f2];
     bool m_Koopa2D;                 // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
     u8 pad_12f9[0x1304 - 0x12f9];
     bool m_UsePushAnime;            // 0x1304

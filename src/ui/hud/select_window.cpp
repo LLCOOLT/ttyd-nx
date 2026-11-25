@@ -8,7 +8,9 @@
 #include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "sys/proc/proc.h"
 #include "ui/hud/items.h"
+#include "wld/fld/manager.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -55,6 +57,77 @@ bool Caption::prepare() {
     m_Layer.refresh();
     m_Prepared = true;
     return true;
+}
+
+void Caption::setMessage(const char* msgLabel, const char* stayMsgLabel, bool overwrite,
+                         bool openRequest) {
+    // Messages that replace the one shown without a new request.
+    struct Pair {
+        const char* from;
+        const char* to;
+    };
+    Pair pairs[] = {
+        {"Info_Place_gor01", "Info_Place_gor00"},
+        {"Info_Place_gor02", "Info_Place_gor00"},
+        {nullptr, nullptr},
+    };
+    if (m_Stopped) {
+        return;
+    }
+    const char* stay = stayMsgLabel != nullptr ? stayMsgLabel : msgLabel;
+    if (pouch::g_PouchData->side != 0) {
+        return;
+    }
+    if (overwrite) {
+        m_Texts[2] = msgLabel;
+        m_Texts[3] = pouch::g_PouchData->mapName.c_str();
+    }
+    if (msgLabel == nullptr || msgLabel[0] == '\0') {
+        m_OpenRequest = false;
+        m_Texts[0].clear();
+        return;
+    }
+    const char* shown = m_Texts[0].c_str();
+    for (const Pair* pair = pairs; pair->from != nullptr; pair++) {
+        if (strcmp(shown, pair->from) == 0 && strcmp(msgLabel, pair->to) == 0) {
+            m_OpenRequest = false;
+            m_Texts[0] = msgLabel;
+            m_Texts[1] = stay;
+            return;
+        }
+    }
+    s32 msgDiff = strcmp(shown, msgLabel);
+    s32 stayDiff = strcmp(m_Texts[1].c_str(), stay);
+    m_Texts[0] = msgLabel;
+    m_Texts[1] = stay;
+    if (openRequest && !m_OpenRequest && msgDiff != 0 && stayDiff != 0) {
+        m_Timer = 0;
+        m_OpenRequest = true;
+    }
+}
+
+void Caption::open(bool holding, bool useStay, bool force) {
+    if (m_Stopped || pouch::g_PouchData->side != 0) {
+        return;
+    }
+    if (sys::proc::g_Manager->find("ShopMain") != nullptr) {
+        return;
+    }
+    if (m_Texts[0].empty()) {
+        return;
+    }
+    m_Holding = holding;
+    if (!force && holding && !m_OpenRequest) {
+        return;
+    }
+    if (m_State >= 1 && m_State <= 3) {
+        return;
+    }
+    if (useStay) {
+        m_Texts[0] = m_Texts[1];
+    }
+    m_OpenRequest = false;
+    m_State = 1;
 }
 
 Telop::Telop(Manager* manager) : Item(manager) {
@@ -248,6 +321,52 @@ void Timer::close() {
     }
 }
 
+void Timer::update() {
+    if (!prepare()) {
+        return;
+    }
+    switch (m_State) {
+        case 0:
+            if (m_Count > 0) {
+                m_Layer.show();
+                m_Layer.playAnim("Info_Timer_In", 0, false, false, false);
+                if (m_Closed) {
+                    m_Closed = false;
+                    const char* pos =
+                        wld::fld::g_Manager->isBattle() ? "Info_Timer_Pos_Battle" : "Info_Timer_Pos_Default";
+                    if (m_EventPos) {
+                        pos = "Info_Timer_Pos_Event";
+                    }
+                    m_Layer.playAnim(pos, 1, false, false, false);
+                }
+                m_State = 1;
+            }
+            break;
+        case 1:
+            m_State = 2;
+            break;
+        case 2:
+            if (m_Count > 0) {
+                m_Count--;
+            } else {
+                m_State = 3;
+            }
+            break;
+        case 3:
+            close();
+            m_State++;
+            break;
+        case 4:
+            if (!IsAnimPlaying(m_Layer)) {
+                m_Closed = true;
+                m_Layer.refresh();
+                m_State = 0;
+            }
+            break;
+    }
+    m_Layer.update();
+}
+
 bool Timer::prepare() {
     if (m_Prepared) {
         return true;
@@ -392,7 +511,11 @@ bool KpaUI::prepare() {
     m_LifeShown = false;
     m_KeyLayer.playAnim("Info_kpa_Life_Off", 1, false, false, false);
     m_KeyLayer.hideLocator("Lct_KPA");
-    keySettingHide();
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.refresh();
     m_Prepared = true;
     return true;
 }

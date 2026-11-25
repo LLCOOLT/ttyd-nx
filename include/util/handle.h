@@ -27,10 +27,21 @@ struct HandleSlot {
 // (0x710251c804). Defined in a unit not decompiled yet.
 extern HandleSlot* g_HandleSlots[HANDLE_TYPE_COUNT];
 extern s32 g_HandleCounts[HANDLE_TYPE_COUNT];
+// Where the search for a free slot of each type starts (0x710251c7f0), the size of each table
+// (0x7100ebeef0) and the serial number last given out for each type (0x710251c7c8).
+extern u32 g_HandleNext[HANDLE_TYPE_COUNT];
+extern const u32 g_HandleCapacity[HANDLE_TYPE_COUNT];
+extern u64 g_HandleSerials[HANDLE_TYPE_COUNT];
 
 // The part of an object that owns its table slot.
 class HandlePtr {
 public:
+    HandlePtr() = default;
+    // Takes a free slot of the table `type`, searching from the slot taken last; the object has
+    // no slot when the table is full.
+    // Out of line: a constructor inline here would give every constructing unit a copy of the
+    // vtable, and the vtable's own unit would then reach it through the GOT.
+    explicit HandlePtr(u32 type);
     // Frees the slot, if it is still this object's.
     virtual ~HandlePtr();
 

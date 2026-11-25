@@ -306,7 +306,7 @@ static void SetScrollFrameNum(msg::Handle<msg::Message> handle, s32 frame) {
 static void SetTogeFixLong(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
-        message->m_TogeFixLong = flag;
+        message->m_Toge.m_FixLong = flag;
     }
     as::Context::current()->done();
 }
@@ -735,7 +735,7 @@ static s32 WaitMsec(msg::Handle<msg::Message> handle, f32 waitMsec, const as::st
                     const as::string& stayAnime) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
-        message->m_KeyWaitDisabled = true;
+        message->m_Star.m_KeyWaitDisabled = true;
     }
     return WaitMessage(handle, talkAnime, stayAnime, as::string(""), as::string(""), waitMsec);
 }
@@ -747,7 +747,7 @@ static s32 WaitScript(msg::Handle<msg::Message> handle, const as::string& talkSc
 static void DisableKeyWait(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
-        message->m_KeyWaitDisabled = true;
+        message->m_Star.m_KeyWaitDisabled = true;
     }
     as::Context::current()->done();
 }

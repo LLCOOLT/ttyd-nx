@@ -9,6 +9,7 @@ namespace target {
 
 class FxCpuDelayNX : public fx::FxCpuDelay {
 public:
+    FxCpuDelayNX(Manager* owner, const char* name, s32 type, const fx::DelayParam* param, s32 option);
     ~FxCpuDelayNX() override;
 
     SND_RUNTIME_TYPEINFO(fx::FxCpuDelay)
@@ -16,6 +17,11 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    void SetParam(f32 rate, const fx::DelayParam* param) override;
+
+    // The work buffer of the effect itself and its size.
+    size_t m_BufferSize;
+    void* m_Buffer;
 };
 
 }  // namespace target

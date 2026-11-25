@@ -12,14 +12,19 @@
 #include "gfx/camera.h"
 #include "gfx/manager.h"
 #include "pouch/pouch.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/fld/manager.h"
 #include "fs/crc32.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
+#include "math/interp.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "util/split.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/handle.h"
 
 namespace msg {
 
@@ -72,6 +77,117 @@ f32 Message::getTargetDistance() {
     return math::Vec3Static::Distance(camera->m_View->m_Eye, pos);
 }
 
+bool Toge::getTargetPos(math::Vec3* pos) {
+    *pos = math::Vec3();
+    if (!m_TargetSet && m_TargetType != Message::TARGET_FIXED) {
+        if (m_TargetType == Message::TARGET_CHR) {
+            wld::chr::Chr* chr = m_TargetChr.get();
+            if (chr == nullptr) {
+                return false;
+            }
+            math::Vec3 locator;
+            if (chr->getLocatorPos(&locator, "Lct_Balloontarget")) {
+                *pos = locator + m_TargetOffset;
+                return true;
+            }
+            *pos = m_TargetChr->m_Position + m_TargetOffset;
+            pos->set_y(pos->get_y() + m_TargetChr->m_HitHeight);
+            return true;
+        }
+        if (m_TargetType == Message::TARGET_UNIT) {
+            wld::btl::unit::BTLUNIT* unit = m_TargetUnit.get();
+            if (unit == nullptr) {
+                return false;
+            }
+            // The battle's positions are scaled to the screen's.
+            f32 scale = wld::btl::ui::g_DispScale;
+            math::Vec3 unitPos;
+            unitPos = unit->m_Position;
+            *pos = m_TargetOffset + unitPos * scale;
+            pos->set_y(pos->get_y() + scale * m_TargetUnit->m_Height);
+            return true;
+        }
+        return false;
+    }
+    *pos = m_Target + m_TargetOffset;
+    return true;
+}
+
+// How far the star sits from the window when the window has no locator for it.
+static const math::Vec3 STAR_OFFSET(450.0f, -140.0f, 0.0f);
+
+void Message::Star::stateSetup() {
+    if (m_Owner->m_Model == nullptr) {
+        return;
+    }
+    if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(), "Pos_Star") != -1) {
+        m_Locator = m_Owner->m_Model->m_Locators->find("Pos_Star");
+        hideLocator();
+    }
+    if (m_Locator == nullptr) {
+        if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(), "Lct_KeyStar") != -1) {
+            m_Locator = m_Owner->m_Model->m_Locators->find("Lct_KeyStar");
+            hideLocator();
+        }
+    }
+    m_State = std::bind(&Star::stateSetup, this);
+}
+
+void Message::Star::stateIn() {
+    if (m_Model != nullptr) {
+        playAnime("Star_In", "Info_KeyStar_In");
+        m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+        math::Vec3 pos = m_Locator != nullptr ? getLocatorPos()
+                                              : math::Vec3(m_Owner->m_Model->m_Translate->m_Vec) + STAR_OFFSET;
+        m_Model->setTranslate(pos);
+    }
+    showLocator();
+    m_State = std::bind(&Star::stateInWait, this);
+}
+
+void Message::Star::stateOut() {
+    if (m_Model != nullptr) {
+        playAnime("Star_Out", "Info_KeyStar_Out");
+    }
+    showLocator();
+    m_State = std::bind(&Star::stateOutWait, this);
+}
+
+void Message::Star::stateNone() {}
+
+void Message::Star::stateInWait() {
+    if (m_Model != nullptr) {
+        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+        if (anim != nullptr && !anim->isEnd()) {
+            return;
+        }
+    }
+    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL];
+    if (textAnim != nullptr && !textAnim->isEnd()) {
+        return;
+    }
+    if (m_Model != nullptr) {
+        playAnime("Star_Wait", "Info_KeyStar_Wait");
+    }
+    m_State = std::bind(&Star::stateNone, this);
+}
+
+void Message::Star::stateOutWait() {
+    if (m_Model != nullptr) {
+        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+        if (anim != nullptr && !anim->isEnd()) {
+            return;
+        }
+        m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
+    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL];
+    if (textAnim != nullptr && !textAnim->isEnd()) {
+        return;
+    }
+    hideLocator();
+    m_State = std::bind(&Star::stateNone, this);
+}
+
 void Message::setValue(s32 no, const char* text) { m_Values[no] = Value(text); }
 
 void Message::stateLoad() {
@@ -89,7 +205,7 @@ void Message::stateLoad() {
         strcmp(style, "ghost") == 0 || strcmp(style, "scream") == 0 || strcmp(style, "clear") == 0 ||
         strcmp(style, "memo") == 0 || strcmp(style, "scream_ghost") == 0 || isEchoOrEnding() ||
         strcmp(style, "NarrationKey") == 0 || strcmp(style, "NarrationCafe") == 0) {
-        m_StarFile = fs::g_Manager->open("contents:/ui/cmn/Info_KeyStar.bfres", &fs::g_Memory);
+        m_Star.m_File = fs::g_Manager->open("contents:/ui/cmn/Info_KeyStar.bfres", &fs::g_Memory);
     }
     m_State = STATE_CREATE;
 }
@@ -115,16 +231,16 @@ void Message::stateOpenWait() {
 }
 
 void Message::statePageKey() {
-    if (m_KeyLock > 0) {
+    if (m_Star.m_KeyLock > 0) {
         return;
     }
-    if (!isNextKey() && !m_HintMode) {
+    if (!isNext()) {
         return;
     }
-    playSE(m_PageLastSE);
-    if (!m_KeyWaitDisabled) {
-        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+    if (!m_PageLastSE.empty()) {
+        snd::se::Play("", m_PageLastSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
     }
+    m_Star.out();
     m_WaitFrame = g_Manager->m_KeyDelayFrame;
     m_State = STATE_PAGE_DELAY;
 }
@@ -143,20 +259,22 @@ void Message::statePageDelay() {
 }
 
 void Message::stateKey() {
-    if (m_KeyLock > 0) {
+    if (m_Star.m_KeyLock > 0) {
         return;
     }
-    if (!isNextKey() && !m_HintMode) {
+    if (!isNext()) {
         return;
     }
     if (m_Text[m_TextPos] == 0) {
-        playSE(m_PageLastSE);
+        if (!m_PageLastSE.empty()) {
+            snd::se::Play("", m_PageLastSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     } else {
-        playSE(m_PageSE);
+        if (!m_PageSE.empty()) {
+            snd::se::Play("", m_PageSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     }
-    if (!m_KeyWaitDisabled) {
-        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
-    }
+    m_Star.out();
     m_State = STATE_PRINT;
 }
 
@@ -199,17 +317,17 @@ void Message::stateFinish() {
 }
 
 void Message::stateNextKey() {
-    if (m_NextKeyWait && m_Style->nextKeyWait && !m_KeyWaitDisabled) {
-        if (m_KeyLock > 0) {
+    if (m_NextKeyWait && m_Style->nextKeyWait && !m_Star.m_KeyWaitDisabled) {
+        if (m_Star.m_KeyLock > 0) {
             return;
         }
-        if (!isNextKey() && !m_HintMode) {
+        if (!isNext()) {
             return;
         }
-        playSE(m_PageSE);
-        if (!m_KeyWaitDisabled) {
-            m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
+        if (!m_PageSE.empty()) {
+            snd::se::Play("", m_PageSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
         }
+        m_Star.out();
         m_WaitFrame = g_Manager->m_KeyDelayFrame;
     } else {
         m_WaitFrame = 0;
@@ -226,18 +344,106 @@ void Message::stateNextDelay() {
     m_WaitFrame--;
 }
 
+void Message::stateNextPage() {
+    if (!m_Skip) {
+        if (m_Style->nextKeyWait && hid::g_Manager->m_Hold.b) {
+            m_Skip = true;
+        }
+        if (m_Skippable && !m_SkipLocked) {
+            bool key = (hid::g_Manager->m_PadTrigger &
+                        (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
+            if (((!m_HintMode || key) && m_HintMode) || key) {
+                m_Skip = true;
+            }
+        }
+    }
+    if (m_ScrollFrame < m_ScrollFrames) {
+        m_ScrollFrame = std::min(m_ScrollFrame + sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate * 0.5f,
+                                 m_ScrollFrames);
+        m_ScrollY = intplGetValue(m_ScrollInterp, m_ScrollFrom, m_ScrollTo, m_ScrollFrame, m_ScrollFrames);
+    } else {
+        m_ScrollY = m_ScrollTo;
+    }
+    f32 x;
+    f32 y;
+    calcTextPos(&x, &y);
+    const math::Vec2 pos(x, y);
+    printPage(m_TextLocator, pos);
+    if (m_SubTextLocator != nullptr) {
+        printPage(m_SubTextLocator, pos);
+    }
+    bool scrolling = m_ScrollFrame < m_ScrollFrames;
+    gfx::shapes::TextPane* pane = getTextPane();
+    if (scrolling) {
+        pane->m_Clip = m_ClipScroll;
+        return;
+    }
+    // The page is in place: print on from it.
+    pane->m_Clip = false;
+    memset(getTextPane()->m_CharWork, 0, sizeof(gfx::shapes::TextPane::m_CharWork));
+    m_ScrollY = 0.0f;
+    m_ScrollFrame = 0.0f;
+    m_ScrollFrames = 0.0f;
+    m_ScrollFrom = 0.0f;
+    m_ScrollTo = 0.0f;
+    m_ScrollInterp = math::MOVE_TYPE_SIN;
+    m_CenteringY = false;
+    m_PageTop = m_TextPos;
+    m_State = STATE_PRINT;
+}
+
 void Message::stateIdle() {}
 
+void Message::stateSelectWait() {
+    SelectMessage* select = m_SelectMessage.get();
+    if (select != nullptr && !select->isFinish()) {
+        return;
+    }
+    if (m_Selector != nullptr && m_Selector->m_State != SELECTOR_CLOSED) {
+        return;
+    }
+    m_State = STATE_SELECT;
+    m_StateDelay = 8;
+}
+
+void Message::stateSelect() {
+    if (SelectMessage* select = m_SelectMessage.get()) {
+        m_SelectResult = select->m_Result;
+        SelectMessage* message = m_SelectMessage.operator->();
+        message->m_Manager->m_Messages.erase(*message);
+        delete message;
+    }
+    if (m_Selector != nullptr && m_Selector->m_Decided) {
+        m_SelectResult = m_Selector->getChoice();
+        m_SelectIndex = m_Selector->getChoiceIndex(m_SelectResult);
+        m_Selector->close();
+        m_Selector = nullptr;
+        m_Toge.m_Shrink = false;
+        m_Toge.m_ShrinkDelay = TOGE_SHRINK_DELAY;
+    }
+    nn::font::CharStrmReader reader = getTextWriter()->GetFont()->GetCharStrmReader(0);
+    reader.Set(&m_Text[m_TextPos]);
+    if (reader.Next() != 0) {
+        m_State = STATE_PRINT;
+        return;
+    }
+    m_TextPos++;
+    if (m_PageWaitMsec > 0) {
+        m_PageTimerMsec = m_PageWaitMsec;
+        m_State = STATE_PAGE_TIMER;
+        return;
+    }
+    m_State = STATE_TEXT_END;
+}
+
 void Message::stateScrollKey() {
-    if (m_KeyLock > 0) {
+    if (m_Star.m_KeyLock > 0) {
         return;
     }
-    if (!isNextKey() && !m_HintMode) {
+    if (!isNext()) {
         return;
     }
-    if (!m_KeyWaitDisabled) {
-        m_Star.m_State = std::bind(&Star::stateOut, &m_Star);
-    }
+    m_Star.out();
     m_WaitFrame = g_Manager->m_KeyDelayFrame;
     m_State = STATE_SCROLL_DELAY;
 }
@@ -259,6 +465,26 @@ void Message::stateScrollOut() {
         m_Model->m_AnimSet->play(style->outAnime, 0, 0);
     }
     m_State = STATE_SCROLL_OUT_WAIT;
+}
+
+void Message::stateScrollOutWait() {
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd()) {
+        return;
+    }
+    m_PageTop = m_TextPos;
+    clearText(m_TextLocator);
+    if (m_SubTextLocator != nullptr) {
+        clearText(m_SubTextLocator);
+    }
+    const char* name = m_Style->name;
+    if (strcmp(name, "Echo") != 0 && strcmp(name, "Ending") != 0) {
+        m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
+    if (m_AnimeLines.count != 0) {
+        m_StateDelay = 8;
+    }
+    m_State = STATE_SCROLL;
 }
 
 void Message::stateScroll() {
@@ -418,6 +644,40 @@ void ClearReadFlag(const char* label) {
     pouch::g_Switch->setGswf(name.c_str(), false);
 }
 
+void Message::setSpeaker(const char* name) {
+    wld::fld::player::PlayerHandle player = wld::fld::player::GetHandle(name, wld::fld::player::PlayerHandle());
+    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(name, wld::fld::npc::NpcHandle());
+    wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(name, wld::fld::party::PartyHandle());
+    const char* voice;
+    if (player.get() != nullptr) {
+        voice = g_Manager->getVoice(m_Label);
+    } else {
+        // What the characters' slot 80 returns for an NPC or a partner is their voice's name.
+        wld::chr::Chr* chr = npc.get();
+        if (chr == nullptr) {
+            chr = party.get();
+            if (chr == nullptr) {
+                return;
+            }
+        }
+        voice = static_cast<const char*>(chr->getKeyControl());
+    }
+    if (voice != nullptr) {
+        setVoice(voice);
+    }
+}
+
+void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
+    if (chr.get() == nullptr) {
+        return;
+    }
+    m_Toge.m_TargetChr = chr;
+    bool found = chr.get() != nullptr;
+    m_Toge.m_TargetType = found;
+    m_Toge.m_Visible = found;
+    setSpeaker(chr.get()->m_Name);
+}
+
 bool Message::isEchoOrEnding() const {
     const char* name = m_Style->name;
     return strcmp(name, "Echo") == 0 || strcmp(name, "Ending") == 0;
@@ -426,14 +686,14 @@ bool Message::isEchoOrEnding() const {
 bool Message::isTextEnd() const { return m_State == STATE_TEXT_END; }
 
 bool Message::isPageKeyWait() const {
-    if (m_KeyLock > 0) {
+    if (m_Star.m_KeyLock > 0) {
         return false;
     }
     return m_State == STATE_PAGE_KEY || m_State == STATE_KEY;
 }
 
 bool Message::isKeyWait() const {
-    if (m_KeyLock > 0) {
+    if (m_Star.m_KeyLock > 0) {
         return false;
     }
     return m_State == STATE_PAGE_KEY || m_State == STATE_KEY || m_State == STATE_NEXT_KEY;
@@ -495,15 +755,15 @@ void Message::Lines::load(const char* label) {
 
 void Message::setMotion(const std::string& motion) {
     bool found;
-    switch (m_TargetType) {
+    switch (m_Toge.m_TargetType) {
     case TARGET_POS:
-        found = m_TargetSet;
+        found = m_Toge.m_TargetSet;
         break;
     case TARGET_CHR:
-        found = m_TargetChr.get() != nullptr;
+        found = m_Toge.m_TargetChr.get() != nullptr;
         break;
     case TARGET_UNIT:
-        found = m_TargetUnit.get() != nullptr;
+        found = m_Toge.m_TargetUnit.get() != nullptr;
         break;
     default:
         found = true;
@@ -513,8 +773,8 @@ void Message::setMotion(const std::string& motion) {
         m_Motion = motion.c_str();
         if (!m_Motion.empty()) {
             const char* name = m_Motion.c_str();
-            if (m_TargetType == TARGET_CHR) {
-                wld::chr::Chr* chr = m_TargetChr.get();
+            if (m_Toge.m_TargetType == TARGET_CHR) {
+                wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
                 if (chr != nullptr) {
                     chr->changeMotion(name);
                 }
@@ -527,15 +787,15 @@ void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
     // Whether the speaker is there: its character or unit still lives, or the position was set.
     // (Written out in each function: as an inline function the switch is lowered differently.)
     bool found;
-    switch (m_TargetType) {
+    switch (m_Toge.m_TargetType) {
     case TARGET_POS:
-        found = m_TargetSet;
+        found = m_Toge.m_TargetSet;
         break;
     case TARGET_CHR:
-        found = m_TargetChr.get() != nullptr;
+        found = m_Toge.m_TargetChr.get() != nullptr;
         break;
     case TARGET_UNIT:
-        found = m_TargetUnit.get() != nullptr;
+        found = m_Toge.m_TargetUnit.get() != nullptr;
         break;
     default:
         found = true;
@@ -551,15 +811,15 @@ void Message::stopTalk() {
     // Whether the speaker is there: its character or unit still lives, or the position was set.
     // (Written out in each function: as an inline function the switch is lowered differently.)
     bool found;
-    switch (m_TargetType) {
+    switch (m_Toge.m_TargetType) {
     case TARGET_POS:
-        found = m_TargetSet;
+        found = m_Toge.m_TargetSet;
         break;
     case TARGET_CHR:
-        found = m_TargetChr.get() != nullptr;
+        found = m_Toge.m_TargetChr.get() != nullptr;
         break;
     case TARGET_UNIT:
-        found = m_TargetUnit.get() != nullptr;
+        found = m_Toge.m_TargetUnit.get() != nullptr;
         break;
     default:
         found = true;

@@ -60,12 +60,15 @@ struct WinMonosiriEntry {
     u8 pad_4[0x10 - 0x4];
     const char* kind;    // 0x10: the unit kind ("RAMPELL")
     const char* name;    // 0x18: the message of its name ("btl_un_rampell")
+    u8 pad_20[0x48 - 0x20];
+    bool sortLast;       // 0x48: the sort by place puts it after the others of its place
 };
 
 // A text of the log.
 struct WinLogText {
     std::string text;
-    u8 pad_18[0x28 - 0x18];
+    bool enabled;  // 0x18: the log's button for it can be chosen (winLogCursorMove)
+    u8 pad_19[0x28 - 0x19];
 };
 
 // A tab of the pause menu.
@@ -116,8 +119,9 @@ struct WinMailList : std::vector<WinMailEntry> {
 
 // An entry of the badge menu's list.
 struct WinBadgeEntry {
-    u8 pad_0[0x8];
-    s32 id;  // 0x8: the badge's index in the item table
+    bool have;  // set for every badge the pouch holds
+    s32 slot;   // 0x4: its place among the pouch's badges
+    s32 id;     // 0x8: the badge's index in the item table
 };
 
 // The state of the HUD's window (status bar) opening (0x710255ad60; winOpen, winMarioMain).
@@ -136,9 +140,15 @@ struct WinWork {
     // The menus' sheets, the open one first: a tab change pushes the others back.
     WinSheet sheets[6];  // 0x110
     s32 sortReturnState;  // 0x188: the item menu's state to go back to from the sort window
-    u8 pad_18c[0x1a8 - 0x18c];
+    u8 pad_18c[0x1a0 - 0x18c];
+    s32 menuTextMenu;  // 0x1a0: the menu of the text last set (winExplainSet)
+    u8 pad_1a4[0x1a8 - 0x1a4];
     std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
-    u8 pad_1c0[0x1f8 - 0x1c0];
+    s32 menuTextLine;   // 0x1c0: the first line shown of that text
+    s32 menuTextLines;  // 0x1c4: its line count plus one
+    u8 pad_1c8[0x1d0 - 0x1c8];
+    f32 logWindowOffset;  // 0x1d0: 160 once the log's window is closed (winLogWindowOut)
+    u8 pad_1d4[0x1f8 - 0x1d4];
     s32 sortBusy;  // 0x1f8: the sort window is still open
     s32 sortDescending;  // 0x1fc: the sort window's order is last to first
     u8 pad_200[0x2b0 - 0x200];
@@ -146,7 +156,9 @@ struct WinWork {
     s32 itemList;        // 0x2b4: WIN_ITEM_LIST_*
     s32 itemCursor[2];   // 0x2b8: by item menu list (WIN_ITEM_LIST_ITEM, _KEY)
     s32 itemTop[2];      // 0x2c0
-    u8 pad_2c8[0x2e4 - 0x2c8];
+    f32 itemScroll[2];    // 0x2c8: how far each list is scrolled
+    f32 itemScrollTo[2];  // 0x2d0: where each list is scrolling to
+    u8 pad_2d8[0x2e4 - 0x2d8];
     s32 mailScroll;      // 0x2e4
     s32 mailCount;       // 0x2e8
     s32 mailSelect;      // 0x2ec
@@ -158,18 +170,23 @@ struct WinWork {
     u8 pad_318[0x328 - 0x318];
     std::string mailOpenId;  // 0x328: the mail being opened (pouch::PouchData::openMail)
     snd::Handle mailVoice;   // 0x340: the sound of the open mail
-    u8 pad_350[0x360 - 0x350];
+    s32 pad_350;
+    u8 pad_354[0x360 - 0x354];
     s16 keyIds[0x80];    // 0x360: the important things, by index in the item table
     s16 keyCount;        // 0x460
-    u8 pad_462[0x46c - 0x462];
+    bool itemWindowOpen;  // 0x462: the item window shows something (winItemWindowClose)
+    u8 pad_463[0x468 - 0x463];
+    s32 badgeList;       // 0x468: the badge menu's open list: 0 the badges held, 1 those worn
     s32 badgeCursor[2];  // 0x46c: by badge menu list
     s32 badgeTop[2];     // 0x474
-    u8 pad_47c[0x48c - 0x47c];
+    f32 badgeScroll[2];    // 0x47c: how far each list is scrolled
+    f32 badgeScrollTo[2];  // 0x484: where each list is scrolling to
     WinBadgeEntry badgeEntries[200];  // 0x48c: the badge menu's list
     s32 badgeEntryCount;              // 0xdec
     u8 pad_df0[0xdf4 - 0xdf0];
     s32 logMenu;   // 0xdf4: the log's open list (WIN_LOG_*)
-    u8 pad_df8[0xe08 - 0xdf8];
+    s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
+    u8 pad_dfc[0xe08 - 0xdfc];
     WinLogText logTexts[8];  // 0xe08
     u8 pad_f48[0xf50 - 0xf48];
     std::vector<s32> logEntries;  // 0xf50
@@ -180,7 +197,10 @@ struct WinWork {
     u64 pad_f88 = 0;
     u64 pad_f90 = 0;
     u64 pad_f98 = 0;
-    u8 pad_fa0[0xfd8 - 0xfa0];
+    u8 pad_fa0[0xfac - 0xfa0];
+    s32 stoneCount;        // 0xfac: the crystal stars found (the log's star stone page)
+    u8 pad_fb0[0xfbc - 0xfb0];
+    f32 stoneScales[7];    // 0xfbc: by crystal star; 1 once the page opens
     // The log's sounds; the first is the crystal stars' "SE_SYS_Menu_StarStone_Decide".
     snd::Handle logVoices[8];  // 0xfd8
     WinItemList logBadgeList;  // 0x1058
@@ -207,7 +227,10 @@ struct WinWork {
     std::vector<s32> logSlots;  // 0x17d0
     u8 pad_17e8[0x1800 - 0x17e8];
     msg::Handle<msg::Message> message;  // 0x1800
-    u8 pad_1820[0x1840 - 0x1820];
+    u8 pad_1820[0x1834 - 0x1820];
+    f32 itemRowHeight;  // 0x1834: how far the item lists scroll for one row
+    // [1] is the page on screen, -1 for none (winMenuOut hides it and clears both).
+    s32 shownMenus[2];  // 0x1838
 };
 
 static_assert(offsetof(WinWork, logMenu) == 0xdf4, "WinWork layout");
@@ -216,6 +239,7 @@ static_assert(offsetof(WinWork, logFoodList) == 0x1270, "WinWork layout");
 
 const u16 WIN_OPEN_DISABLED = 0x1;
 const u16 WIN_HIDDEN = 0x1000;
+const u16 WIN_CLOSING = 0x8000;  // set by winMenuOut
 extern __attribute__((visibility("hidden"))) WinWork g_WinWork;
 
 // The status bar's blinking parts (0x71026047ec): which parts blink, and for how many frames.

@@ -64,7 +64,12 @@ const s32 TIMER_WORK_COUNT = 8;
 
 class Context : public HandlePtr {
 public:
+    // A context of `manager` with nothing to run yet (0x71002fee3c).
+    explicit Context(Manager* manager);
     virtual ~Context();
+
+    // Names the context and gives it its AngelScript context and its list (0x71003bbae8).
+    void initialize(const char* name, asIScriptContext* scriptContext, s32 priority);
 
     // Releases the AngelScript context and what the work variables own, before the context is
     // destroyed (0x71003bbc54).
@@ -131,14 +136,17 @@ public:
     asIScriptContext* m_ScriptContext;
     // The module the context runs a function of; its custom pointer is the as::Script.
     asIScriptModule* m_Module;
-    u8 pad_28[0x30 - 0x28];
+    // The script function the context runs.
+    asIScriptFunction* m_Function;
     // The manager list the context is kept in (as::Manager::createContext).
     s32 m_Priority;
     s32 m_State;
     // The script the context runs: its shared work variables are the script's slw.
     ScriptHandle m_Script;
     // The name the context was created with (as::Manager::createContext, findContext).
-    char m_Name[0x150 - 0x50];
+    char m_Name[0xd0 - 0x50];
+    // The declaration of the function the context runs.
+    char m_FunctionDecl[0x150 - 0xd0];
     // The function exit() set to run when the context is stopped, and its argument.
     char m_ExitFunc[0x1d0 - 0x150];
     Variable m_ExitArg;
@@ -215,13 +223,19 @@ inline void Manager::pushContext(Context* context) {
     g_Manager->m_ContextDepths[thread]++;
     if (context == nullptr) {
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
-        g_Manager->m_CurrentContexts[thread] = nullptr;
+        // FAKE: stored as a void*, a store of another type than the other arm's, so the two
+        // stores of the current context are not merged into one after the arms (main keeps
+        // one in each arm: createContext, executeContext).
+        *reinterpret_cast<void**>(&g_Manager->m_CurrentContexts[thread]) = nullptr;
     } else {
-        // FAKE: the slot is named before the value is read, so the context's AngelScript
-        // context is loaded after the slot address, as in main (stopContext).
+        // FAKE: the member and the slot are named before the value is read. The context's
+        // AngelScript context is then loaded after the slot address, as in main (stopContext),
+        // and the two arms do not start with the same instruction, so the slot address is
+        // not computed above the null test (createContext).
+        asIScriptContext** source = &context->m_ScriptContext;
         asIScriptContext*& slot =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
-        slot = context->m_ScriptContext;
+        slot = *source;
         g_Manager->m_CurrentContexts[thread] =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
     }

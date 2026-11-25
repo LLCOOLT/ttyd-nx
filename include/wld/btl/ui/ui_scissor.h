@@ -8,6 +8,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The cursor and the places behind it.
+const s32 SCISSOR_CURSOR_COUNT = 5;
+
 class UIScissor : public UIBase {
 public:
     ~UIScissor() override;
@@ -15,6 +18,8 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
@@ -27,7 +32,7 @@ public:
 
     UILayer* m_Base;  // 0x1f0: AC_SpSkill5_Layout
     UILayer* m_Stick;  // 0x1f8: AC_Parts_Stick
-    UILayer* m_Cursors[5];  // 0x200: AC_SpSkill5_Cursor
+    UILayer* m_Cursors[SCISSOR_CURSOR_COUNT];  // 0x200: AC_SpSkill5_Cursor
     // SCISSOR_STATE_*
     s32 m_State;  // 0x228
 };

@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Fall::Fall(const char* name, s32 id) : State(name, id) {}
+Fall::Fall(const char* name, s32 id) : State(name, id), m_Angle(0.0f) {}
 
 void Fall::enter(Npc* npc) {}
 

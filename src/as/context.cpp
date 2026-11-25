@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "as/executer.h"
 #include "as/file.h"
@@ -26,6 +27,15 @@ namespace {
 // A variable holding the int 0, which nothing in main reads (0x710251c830).
 Variable s_ZeroVariable(0);
 }  // namespace
+
+// FAKE: Variable::reset is defined in this file, the first of the link that emits Variable's
+// destructors: their copies of this file are the ones the link keeps, and the deleting
+// destructor (0x7100208244) only matches when reset() is inlined at compile time. The
+// destructors of Script, Context and HandlePtr are in context_work.cpp, where reset() is a call
+// at compile time (docs/FAKES.md).
+void Variable::reset() {
+    clear();
+}
 
 Manager* g_Manager;
 bool g_ManagerExists;
@@ -703,6 +713,113 @@ void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     }
 }
 
+asIScriptFunction* Manager::findFunction(Script* script, const char* decl, Script* caller,
+                                         bool global) {
+    if (script == nullptr) {
+        return nullptr;
+    }
+    asIScriptModule* module = script->m_Module;
+    if (module == nullptr) {
+        return nullptr;
+    }
+    pushContext(nullptr);
+    asIScriptFunction* func;
+    if (caller == nullptr || (func = caller->m_Module->GetFunctionByDecl(decl)) == nullptr) {
+        func = module->GetFunctionByDecl(decl);
+    }
+    popContext();
+    if (global || func != nullptr) {
+        return func;
+    }
+    // The scripts it imports.
+    for (s32 i = 0; i < script->m_ImportCount; i++) {
+        Script* import = script->m_Imports[i].get();
+        if (import == nullptr) {
+            continue;
+        }
+        asIScriptModule* importModule = import->m_Module;
+        if (importModule == nullptr) {
+            continue;
+        }
+        pushContext(nullptr);
+        func = importModule->GetFunctionByDecl(decl);
+        popContext();
+        if (func != nullptr) {
+            return func;
+        }
+    }
+    return nullptr;
+}
+
+ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
+                                     s32 priority, s32 runCtrl, u64 flags) {
+    Script* owner = script.get();
+    asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
+    if (func == nullptr) {
+        // Not in the script itself: the scripts every other one can search.
+        Script* caller = owner;
+        m_ScriptMutex.Lock();
+        for (owner = m_Scripts;; owner = owner->m_Next) {
+            if (owner == nullptr) {
+                m_ScriptMutex.Unlock();
+                {
+                    // The message is gone before the empty handle is made.
+                    char text[0x80];
+                    sprintf(text, "[%s:%s] %s 関数が見つかりません！", name,
+                            caller == nullptr ? "null" : caller->m_Name, decl);
+                    std::string message(text);
+                }
+                return ContextHandle();
+            }
+            if (owner->m_GlobalSearch) {
+                func = findFunction(owner, decl, nullptr, false);
+                if (func != nullptr) {
+                    break;
+                }
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+    char text[0x80];
+    sprintf(text, "%s_%16zx", name, reinterpret_cast<size_t>(context));
+    pushContext(handle.get());
+    context->initialize(text, g_Engine->CreateContext(), priority);
+    popContext();
+    context->m_Script = ScriptHandle(owner);
+    context->m_Module = owner->m_Module;
+    if (context->m_Module == nullptr) {
+        return ContextHandle();
+    }
+    strcpy(context->m_FunctionDecl, decl);
+    pushContext(handle.get());
+    context->m_Function = func;
+    context->m_ScriptContext->Prepare(func);
+    popContext();
+    context->m_State = Context::STATE_RUNNING;
+    context->m_ScriptContext->SetCustomFlag(true);
+    context->m_RunCtrl = runCtrl;
+    context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
+                       ((flags & 1) ? Context::FLAG_LATE : 0) |
+                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+
+    m_ScriptMutex.Lock();
+    Context** link = &m_ContextLists[context->m_Priority];
+    Context* last = *link;
+    if (last == nullptr) {
+        *link = context;
+    } else {
+        while (last->m_Next != nullptr) {
+            last = last->m_Next;
+        }
+        last->m_Next = context;
+    }
+    m_ScriptMutex.Unlock();
+    return ContextHandle(handle.get());
+}
+
 void Manager::runExitFunction(Context* context) {
     if (!(context->m_Flags & Context::FLAG_EXIT)) {
         return;
@@ -902,16 +1019,6 @@ EXECUTE_CONTEXT(string, *result = *static_cast<string*>(context->m_ScriptContext
 EXECUTE_CONTEXT(string*, *result = static_cast<string*>(context->m_ScriptContext->GetReturnAddress()))
 
 #undef EXECUTE_CONTEXT
-
-HandlePtr::~HandlePtr() {
-    if (m_HandleIndex != INVALID_INDEX) {
-        HandleEntry& entry = g_HandleTable[m_HandleIndex];
-        if (entry.serial != 0 && entry.ptr == this) {
-            entry.serial = 0;
-            entry.ptr = nullptr;
-        }
-    }
-}
 
 int MemoryStream::Read(void* ptr, asUINT size) {
     memcpy(ptr, m_Buffer + m_Position, size);

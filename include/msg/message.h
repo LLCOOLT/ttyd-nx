@@ -13,13 +13,19 @@
 #include <typeinfo>
 
 #include "fs/file.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "msg/text_writer.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "script/game.h"
 #include "snd/snd.h"
+#include "gfx/shapes/text_pane.h"
+#include "ui/hud/selector.h"
+#include "ui/ui.h"
 #include "types.h"
 #include "wld/btl/unit/unit_handle.h"
 #include "wld/chr/handle.h"
@@ -58,6 +64,7 @@ const IconData* SearchIconData(const char* name);
 
 class Manager;
 class Message;
+class SelectMessage;
 
 // The tail of a message window's balloon, which points at the speaker.
 struct Toge {
@@ -68,7 +75,7 @@ struct Toge {
     // Points the tail in direction `dir`, rebuilding it once it exists (0x71002a3cbc).
     void setDir(s32 dir);
     // Where the tail points: the target position, the speaker's balloon locator or the battle
-    // unit, with the target offset; false when there is none (0x710029eac8; not decompiled yet).
+    // unit, with the target offset; false when there is none (0x710029eac8).
     bool getTargetPos(math::Vec3* pos);
 
     Message* m_Owner;
@@ -81,6 +88,20 @@ struct Toge {
     bool m_Created;
     bool m_FixRotate;
     f32 m_FixRotateDeg;
+    u8 pad_20[0x3c - 0x20];
+    // While a selector is open the tail shrinks, after m_ShrinkDelay frames.
+    bool m_Shrink;
+    s32 m_ShrinkDelay;
+    u8 pad_44[0x50 - 0x44];
+    math::Vec3 m_Target;  // where the tail points
+    math::Vec3 m_TargetOffset;
+    // The speaker the tail points at: a character or a battle unit (m_TargetType), or the
+    // position m_Target once m_TargetSet.
+    wld::chr::ChrHandle m_TargetChr;
+    wld::btl::unit::UnitHandle m_TargetUnit;
+    s32 m_TargetType;  // Message::TargetType
+    bool m_TargetSet;
+    bool m_FixLong;
 };
 
 class Message : private HandlePtr, public nn::util::IntrusiveListBaseNode<Message> {
@@ -154,10 +175,6 @@ public:
     // The star that blinks while the window waits for the key (Info_KeyStar.bfres). RTTI names it
     // through std::bind(&Star::..., Star*), which the states store in m_State; each frame the
     // window runs the current one.
-    //
-    // The star's methods also read the six members after it (the locator at +0x40 and the model at
-    // +0x58), so those belong to Star too; they stay Message members (m_StarLocator ... m_StarModel)
-    // while the script natives set m_KeyWaitDisabled on the message.
     struct Star {
         void stateSetup();    // find the star's locator in the window (0x71002a442c)
         void stateIn();       // show the star and play its in animation (0x71002a4574)
@@ -166,9 +183,57 @@ public:
         void stateOut();      // play the out animation (0x71002a4760)
         void stateOutWait();  // wait for it, then hide the star (0x71002a4990)
 
+        // Plays the star's animation `name`, or `altName` when the model has no `name`.
+        void playAnime(const char* name, const char* altName) {
+            if (m_Model->m_AnimSet->hasAnime(name)) {
+                m_Model->m_AnimSet->play(name, 0, 0);
+            } else if (m_Model->m_AnimSet->hasAnime(altName)) {
+                m_Model->m_AnimSet->play(altName, 0, 0);
+            }
+        }
+        // Shows or hides the bone the star sits on.
+        void showLocator() {
+            gfx::lct::Locator* locator = m_Locator;
+            if (locator != nullptr && !locator->m_IsVisible) {
+                if (!locator->m_IsEnabled) {
+                    locator->m_IsEnabled = true;
+                }
+                locator->m_IsVisible = true;
+            }
+        }
+        void hideLocator() {
+            gfx::lct::Locator* locator = m_Locator;
+            if (locator != nullptr) {
+                if (!locator->m_IsEnabled) {
+                    locator->m_IsEnabled = true;
+                }
+                locator->m_IsVisible = false;
+            }
+        }
+        // Where the locator is in the world.
+        math::Vec3 getLocatorPos() const {
+            math::Vec3 pos;
+            pos = reinterpret_cast<const math::Vec3&>(m_Locator->m_WorldPos);
+            return pos;
+        }
+        // Makes the star leave, unless pages do not wait for the key.
+        void out() {
+            if (!m_KeyWaitDisabled) {
+                m_State = std::bind(&Star::stateOut, this);
+            }
+        }
+
+        // The channel of the window's animation the star waits for.
+        static const s32 OWNER_ANIM_CHANNEL = 3;
+
         Message* m_Owner;
         u8 pad_08[0x10 - 0x08];
         std::function<void()> m_State;
+        gfx::lct::Locator* m_Locator;  // the window's Pos_Star or Lct_KeyStar locator, or null
+        s32 m_KeyLock;  // while positive the key states do not react
+        bool m_KeyWaitDisabled;  // pages do not wait for the key
+        fs::File* m_File;  // contents:/ui/cmn/Info_KeyStar.bfres
+        gfx::models::DefaultObj* m_Model;  // the star's model, or null
     };
 
     virtual ~Message();
@@ -180,11 +245,12 @@ public:
     virtual bool isFinish() const;     // 0x71002a2cd0
     virtual bool isSelect() const;     // 0x71002a2ce0
 
-    // What the tail points at (m_TargetType).
+    // What the tail points at (m_Toge.m_TargetType).
     enum TargetType {
         TARGET_POS = 0,
         TARGET_CHR = 1,
         TARGET_UNIT = 2,
+        TARGET_FIXED = 3,  // the position m_Target, set or not
     };
     // m_TalkState values.
     enum TalkState {
@@ -201,12 +267,18 @@ public:
     void stopTalk();
 
     // Whether the key that moves the text on is pressed: A or B (and X when m_KeyX is set), or
-    // B held.
-    bool isNextKey() const {
+    // B held. 0 or 1.
+    u32 isNextKey() const {
         hid::Manager* hid = hid::g_Manager;
-        bool hold = (hid->m_PadHold & hid::PAD_B) != 0 ? hid->m_Hold.b : false;
-        u32 keys = m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B;
-        return hold || (hid->m_PadTrigger & keys) != 0;
+        bool trigger = (hid->m_PadTrigger & (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
+        u32 hold = (hid->m_PadHold & hid::PAD_B) != 0 ? hid->m_Hold.b : 0;
+        return hold | trigger;
+    }
+    // Whether the text moves on: the key is pressed. Main tests both that the hint mode is off
+    // or the key pressed, and that the hint mode is on or the key pressed.
+    bool isNext() const {
+        u32 key = isNextKey();
+        return (!m_HintMode || key) && (m_HintMode || key);
     }
     // Plays the sound effect `se`, unless it is empty.
     static void playSE(const std::string& se) {
@@ -231,7 +303,11 @@ public:
     void stateFinish();      // 0x71002984e0
     void stateNextKey();     // 0x7100298500
     void stateNextDelay();   // 0x71002986bc
+    void stateNextPage();    // 0x7100298718
     void stateIdle();        // 0x7100298adc
+    void stateSelectWait();  // 0x7100298ae0
+    void stateSelect();      // 0x7100298b6c
+    void stateScrollOutWait();  // 0x7100298edc
     void stateScrollKey();   // 0x7100298d10
     void stateScrollDelay(); // 0x7100298e34
     void stateScrollOut();   // 0x7100298e54
@@ -241,9 +317,9 @@ public:
 
     // Whether the tail has something to point at.
     bool hasTarget() const {
-        switch (m_TargetType) {
+        switch (m_Toge.m_TargetType) {
         case TARGET_POS:
-            return m_TargetSet;
+            return m_Toge.m_TargetSet;
         default:
             return true;
         }
@@ -260,6 +336,42 @@ public:
     }
 
     void setState(State state) { m_State = state; }
+
+    // ui::hud::Selector::m_State once the selector has closed.
+    static const s32 SELECTOR_CLOSED = 4;
+    // The frames before the tail shrinks back (Toge::m_ShrinkDelay).
+    static const s32 TOGE_SHRINK_DELAY = 4;
+
+    // The writer of the window's text pane.
+    TextWriter* getTextWriter() const { return m_TextLocator->m_TextPane->m_Writer; }
+    // The text pane, or null when it is gone.
+    gfx::shapes::TextPane* getTextPane() const {
+        return static_cast<gfx::shapes::TextPane*>(m_TextLocator->m_TextPane.get());
+    }
+    // Places the text of `locator` at `pos` below the scroll and, while the page scrolls,
+    // prints the page into a copy of its writer to move the cursor past it.
+    // FAKE: always_inline; main inlines both calls of stateNextPage.
+    __attribute__((always_inline)) void printPage(ui::UI* locator, const math::Vec2& pos) {
+        TextWriter* writer = locator->m_TextPane->m_Writer;
+        writer->SetCursor(pos.get_x(), pos.get_y() + m_ScrollY);
+        writer->StartPrint();
+        if (m_ScrollFrame < m_ScrollFrames) {
+            const u16* text = &m_Text[m_PageTop];
+            s32 length = m_TextPos - m_PageTop;
+            nn::font::TextWriterBase<u16> copy = *writer;
+            copy.PrintImpl(text, length, 0, nullptr, nullptr);
+            writer->SetCursor(copy.GetCursorX(), copy.GetCursorY());
+        }
+        writer->EndPrint();
+    }
+    // Where the window's text starts (0x71002a1e64; not decompiled yet).
+    void calcTextPos(f32* x, f32* y);
+    // Empties the text pane of `locator`.
+    static void clearText(ui::UI* locator) {
+        TextWriter* writer = locator->m_TextPane->m_Writer;
+        writer->StartPrint();
+        writer->EndPrint();
+    }
 
     // How far from the 3D camera of the scene on screen the tail points (inlined everywhere).
     f32 getTargetDistance();
@@ -280,9 +392,9 @@ public:
         m_Pos.set_y(y);
     }
     void setTarget(math::Vec3 pos) {
-        m_TargetSet = true;
+        m_Toge.m_TargetSet = true;
         m_Toge.m_Visible = true;
-        m_Target = pos;
+        m_Toge.m_Target = pos;
     }
     // Closes the window, or makes it close as soon as it is ready.
     void close() {
@@ -303,10 +415,15 @@ public:
             m_Voice = voice;
         }
     }
+    // Takes the voice of the player, NPC or partner called `name` (0x710029ab38): the player's
+    // by the message's label, the others' from the character.
+    void setSpeaker(const char* name);
+    // Points the tail at the character `chr` and takes its voice (0x71002a2588).
+    void setTargetChr(const wld::chr::ChrHandle& chr);
     // Defined in src/msg/message.cpp: the native that calls it ends in a tail call, so the
     // temporaries are not in its frame.
     void setValue(s32 no, const char* text);
-    void setTargetOffset(math::Vec3 offset) { m_TargetOffset = offset; }
+    void setTargetOffset(math::Vec3 offset) { m_Toge.m_TargetOffset = offset; }
     void setScale(math::Vec3 scale) { m_Scale = scale; }
 
     // Handles reach the message through its private base.
@@ -322,17 +439,22 @@ public:
     char m_Label[0x40];  // the label of the message text
     u8 pad_148[0x180 - 0x148];
     u32 m_SelectFilter;  // the choices a selection window offers, a bit each
-    u8 pad_184[0x190 - 0x184];
+    s32 m_SelectResult;  // the choice made
+    s32 m_SelectIndex;  // its place among the offered choices
+    u8 pad_18c[0x190 - 0x18c];
     fs::File* m_LayoutFile;       // the style's layout, contents:/<layout>.bfres
     fs::File* m_SpeakerIconFile;  // contents:/ui/cmn/SpeakerIcon.bfres, with m_FaceLeft or m_FaceRight
     gfx::models::DefaultObj* m_Model;  // the window's model (MessageStyle::layout)
     u8 pad_1a8[0x1c0 - 0x1a8];
     gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
-    u8 pad_1c8[0x208 - 0x1c8];
+    u8 pad_1c8[0x1f0 - 0x1c8];
+    ui::SceneNode* m_Node;  // the window's node of the 2D scene
+    ui::UI* m_TextLocator;  // the "Txt_" locator of the window's model, whose pane prints the text
+    ui::UI* m_SubTextLocator;  // a second text locator, cleared with the first (nothing here sets it)
     u16 m_Text[0x1000];  // the message text, tags included
     u8 pad_2208[0x2410 - 0x2208];
     s32 m_TextPos;  // the character printed next
-    u8 pad_2414[0x2418 - 0x2414];
+    s32 m_PageTop;  // the first character the window shows
     s32 m_Page;
     s32 m_State;
     s32 m_StateDelay;  // frames before the state handler runs again
@@ -345,28 +467,11 @@ public:
     bool m_SelectDefaultCursorSet;
     u8 pad_2441[0x2450 - 0x2441];
     Toge m_Toge;
-    u8 pad_2470[0x24a0 - 0x2470];
-    math::Vec3 m_Target;  // where the tail points
-    math::Vec3 m_TargetOffset;
-    // The speaker the tail points at: a character or a battle unit (m_TargetType), or the
-    // position m_Target once m_TargetSet.
-    wld::chr::ChrHandle m_TargetChr;
-    wld::btl::unit::UnitHandle m_TargetUnit;
-    s32 m_TargetType;
-    bool m_TargetSet;
-    bool m_TogeFixLong;
-    u8 pad_2506[0x2510 - 0x2506];
     std::string m_TalkAnime;  // the speaker's animations while the text prints and waits
     std::string m_StayAnime;
     std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
     u8 pad_2558[0x25b0 - 0x2558];
     Star m_Star;
-    void* m_StarLocator;  // Star: the window's Pos_Star or Lct_KeyStar locator, or null
-    s32 m_KeyLock;  // while positive the key states do not react
-    bool m_KeyWaitDisabled;  // pages do not wait for the key
-    u8 pad_25fd[0x2600 - 0x25fd];
-    fs::File* m_StarFile;  // Star: contents:/ui/cmn/Info_KeyStar.bfres
-    gfx::models::DefaultObj* m_StarModel;  // Star: the star's model, or null
     s32 m_ShakeCount;  // the shakes left
     f32 m_ShakeAmpX;
     f32 m_ShakeAmpY;
@@ -386,7 +491,14 @@ public:
     f32 m_PageTimerExtraMsec;  // added to the page timer while the text waits
 
     s32 m_WaitFrame;
-    u8 pad_2674[0x268c - 0x2674];
+    // The scroll of the text into a new page: frame and frames of the move, from and to, the
+    // offset now and the curve (math::MOVE_TYPE_*).
+    f32 m_ScrollFrame;
+    f32 m_ScrollFrames;
+    f32 m_ScrollFrom;
+    f32 m_ScrollTo;
+    f32 m_ScrollY;
+    s32 m_ScrollInterp;
     bool m_OpenRequest;
     bool m_CloseRequest;
     bool m_StopOnFinish;
@@ -397,7 +509,9 @@ public:
     bool m_Priority;
     u8 pad_26d1[0x2720 - 0x26d1];
     Value m_Values[4];  // the natives' insert arguments arg0..arg3
-    u8 pad_27c0[0x2890 - 0x27c0];
+    u8 pad_27c0[0x2868 - 0x27c0];
+    Handle<SelectMessage> m_SelectMessage;  // a selection window the text opened
+    ui::hud::Selector* m_Selector;  // a selector the text opened
     std::string m_Voice;
     u8 pad_28a8[0x28c0 - 0x28a8];
     std::string m_FaceState;
@@ -406,7 +520,7 @@ public:
     bool m_VoiceDisabled;
     bool m_FaceLeft;
     bool m_FaceRight;
-    u8 pad_28e0[0x28e1 - 0x28e0];
+    bool m_Skip;  // the rest of the text prints at once
     bool m_Skippable;  // the text can be skipped
 
     bool m_HintMode;
@@ -418,7 +532,7 @@ public:
     s32 m_TalkAnimeFrame;  // EnableSmallTalkAnime sets 20
     u8 pad_28ec[0x28ee - 0x28ec];
     bool m_KeyX;  // X moves the text on too
-    u8 pad_28ef[0x28f0 - 0x28ef];
+    bool m_SkipLocked;  // the keys do not skip the text
     bool m_NextKeyWait;  // with the style's nextKeyWait: the next page waits for the key
     u8 pad_28f1[0x28f2 - 0x28f1];
     bool m_Toge4;
@@ -435,6 +549,15 @@ public:
     std::string m_ScrollSE;
     u8 pad_29b0[0x29d0 - 0x29b0];
     snd::VoiceHandle m_VoiceHandle;  // the voice of the text
+    bool m_ClipScroll;  // the text pane cuts the text while a page scrolls in
+    s32 pad_29e4;
+};
+
+// A message window that offers choices (RTTI msg::SelectMessage). Only its result is mapped.
+class SelectMessage : public Message {
+public:
+    u8 pad_end[0x2a0c - sizeof(Message)];
+    s32 m_Result;  // the choice made
 };
 
 }  // namespace msg

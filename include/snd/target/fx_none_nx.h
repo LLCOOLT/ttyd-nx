@@ -9,6 +9,7 @@ namespace target {
 
 class FxNoneNX : public fx::FxNone {
 public:
+    FxNoneNX(Manager* owner, const char* name, s32 type, s32 option);
     ~FxNoneNX() override;
 
     void Update() override;

@@ -7,9 +7,15 @@
 // The empty overrides come first in each class: the first one declared is the key function,
 // which emits the vtable and the deleting destructor in the state's own file.
 
+#include <string>
+
+#include "math/vector.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/fld/party/party.h"
+
+// The base state's vtable is the manager's (src/wld/fld/party/party_state_manager.cpp).
+extern template class wld::base::State<wld::fld::party::Party>;
 
 namespace wld {
 namespace fld {
@@ -23,6 +29,8 @@ public:
     void update(Party* party) override;  // 0x71008f861c
     void postCollision(Party* party) override;  // 0x71008f8958
     void exit(Party* party) override;  // 0x71008f8b04
+
+    bool m_Finished;  // 0x4d (the base's tail padding): set as update changes to the next state; exit tests it
 };
 
 class Command : public base::State<Party> {
@@ -33,7 +41,8 @@ public:
     void postCollision(Party* party) override;  // 0x7100572414
     void exit(Party* party) override;  // 0x7100572e0c
 
-    u8 pad_50[0x70 - 0x50];
+    math::Vec3 m_StartPos;  // 0x50: the partner's position when the command started
+    u8 pad_60[0x70 - 0x60];
 };
 
 class CommandHint : public base::State<Party> {
@@ -59,6 +68,8 @@ public:
     void update(Party* party) override;  // 0x71008f8cfc
     void postCollision(Party* party) override;  // 0x71008f9008
     void exit(Party* party) override;  // 0x71008f9010
+
+    bool m_FacingLeft;  // 0x4d (the base's tail padding): whether the partner faced left on enter
 };
 
 class Fall : public base::State<Party> {
@@ -69,7 +80,10 @@ public:
     void postCollision(Party* party) override;  // 0x71005739c8
     void exit(Party* party) override;  // 0x7100573a90
 
-    u8 pad_50[0x60 - 0x50];
+    f32 m_Time;          // 0x50: the time fallen, advanced by the frame time
+    f32 m_AnimeTime;     // 0x54: the same, for the fall animation
+    bool m_ChangeAnime;  // 0x58: the fall animation is still to be set
+    u8 pad_59[0x60 - 0x59];
 };
 
 class FallDir : public base::State<Party> {
@@ -80,7 +94,8 @@ public:
     void postCollision(Party* party) override;  // 0x7100573db8
     void exit(Party* party) override;  // 0x7100573ee0
 
-    u8 pad_50[0x58 - 0x50];
+    f32 m_Time;  // 0x50: the time fallen, advanced by the frame time
+    u8 pad_54[0x58 - 0x54];
 };
 
 class Init : public base::State<Party> {
@@ -145,7 +160,7 @@ public:
     void update(Party* party) override;  // 0x7100575fcc
     void exit(Party* party) override;  // 0x7100576210
 
-    u8 pad_50[0x68 - 0x50];
+    std::string m_SubAnime;  // 0x50: the animation last given to the partner's sub model
 };
 
 class Walk : public base::State<Party> {

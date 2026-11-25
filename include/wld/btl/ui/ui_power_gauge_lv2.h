@@ -17,6 +17,7 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.

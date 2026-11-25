@@ -8,6 +8,7 @@
 #include "as/handle.h"
 #include "math/vector.h"
 #include "nn/util/util_Color.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 
 namespace wld {
@@ -28,6 +29,27 @@ const s32 AUDIENCE_COLUMNS = 20;
 // useless (YAKUTATAZU), under a script (EVTCTRL) nor the second seat of a large member
 // (NO_EMPTY_L_SIZED).
 const u32 AUDIENCE_FLAG_FREE_MASK = 0x113;
+// The same without EVTCTRL: the flags tested to count the members in the audience.
+const u32 AUDIENCE_FLAG_SEATED_MASK = 0x103;
+// The number of audience kinds (AUDIENCE_KIND_*).
+const s32 AUDIENCE_KIND_NUM = 19;
+// The number of groups the members' voices are sorted into by where they sit.
+const s32 AUDIENCE_VOICE_GROUP_NUM = 10;
+// The rows at the front of the audience whose members' voices play.
+const s32 AUDIENCE_VOICE_ROW_NUM = 3;
+
+// The data of an audience kind that its members' voices use.
+struct AudienceKindData {
+    u8 pad_0[0x10 - 0x0];
+    // The base names of the kind's voices (the stage set's suffix is added): cheering, great
+    // cheers, booing (also played when the audience escapes) and the special cheer.
+    const char* m_CheerVoice;
+    const char* m_GreatCheerVoice;
+    u8 pad_20[0x38 - 0x20];
+    const char* m_BooingVoice;
+    u8 pad_40[0x60 - 0x40];
+    const char* m_SpecialVoice;
+};
 
 // One audience member.
 struct AudienceMember {
@@ -42,7 +64,10 @@ struct AudienceMember {
     s32 m_Status;
     s32 m_Kind;
     s32 m_ItemOnIndex;
-    u8 pad_2c[0x50 - 0x2c];
+    u8 pad_2c[0x40 - 0x2c];
+    // The data of the member's kind.
+    const AudienceKindData* m_KindData;
+    u8 pad_48[0x50 - 0x48];
     f32 m_PolyAnimCount;
     u8 pad_54[0x64 - 0x54];
     // The colour added to the member's own; black after a status change.
@@ -85,7 +110,23 @@ struct AudienceMember {
     f32 m_MoveSpeed;
     f32 m_FallAccel;
     f32 m_JumpSpeed;
-    u8 pad_240[0x340 - 0x240];
+    u8 pad_240[0x290 - 0x240];
+    // The sound actor the member's voices play at.
+    snd::Handle m_SoundHandle;
+    u8 pad_2a0[0x2b0 - 0x2a0];
+    // The member's own great cheers (soundGreatCheersEx).
+    snd::VoiceHandle m_GreatCheers;
+    u8 pad_2c0[0x340 - 0x2c0];
+};
+
+// The voices of the audience that keep playing (AudienceWork::m_Sound).
+struct AudienceSound {
+    u8 pad_0[0x30 - 0x0];
+    snd::VoiceHandle m_ReactionVoice;
+    // The great cheers that soundGreatCheersEx starts again.
+    snd::VoiceHandle m_GreatCheers;
+    u8 pad_50[0x80 - 0x50];
+    snd::VoiceHandle m_Enter;
 };
 
 // An item thrown by the audience.
@@ -185,7 +226,9 @@ public:
     AudienceMember m_Members[AUDIENCE_MAX];
     u8 pad_28e50[0x29b50 - 0x28e50];
     AudienceItem m_Items[AUDIENCE_ITEM_MAX];
-    u8 pad_2f2d0[0x2f300 - 0x2f2d0];
+    // The audience's voices.
+    AudienceSound* m_Sound;
+    u8 pad_2f2d8[0x2f300 - 0x2f2d8];
     f32 m_BaseNum;
     f32 m_TargetNum;
     f32 m_TargetExtraNum;

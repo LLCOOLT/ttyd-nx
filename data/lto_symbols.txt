@@ -2321,3 +2321,27 @@ direct _ZN3dbg4mobj18g_CollectedManagerE
 direct _ZN3wld3fld6player13g_ActionParamE
 # as::Variable: main reaches its vtable through the GOT, also in the unit that defines it.
 extern _ZTVN2as8VariableE
+# The story events' numbers by name: built by the start-up code of the pouch script unit.
+direct _ZN5pouch15s_GswEventTableE
+# The tattle log's places: the table the lookup at 0x7100790e90 indexes.
+direct _ZN2ui3hud16g_MonosiriPlacesE
+# The party menu's locator table (0x7100ecf958): read by the menu's opening and by 0x710049c7b0.
+extern _ZN2ui3hud18g_WinPartyLocatorsE
+# fs::Manager's open forms: main calls them from units not decompiled yet, so they stay out of line
+# where the resource classes call them.
+extern _ZN2fs7Manager4openINS_4FileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager7openNowINS_4FileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager7openNowINS_7ResFileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager4openINS_8BntxFileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager7openNowINS_8BntxFileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager4openINS_7ElfFileEEEPT_PKcPN2nn14MemoryResourceE
+extern _ZN2fs7Manager7openNowINS_7ElfFileEEEPT_PKcPN2nn14MemoryResourceE
+# wld::fld::maplink::LinkNode: every user in main (its constructors and destructor) loads the vtable
+# through the GOT.
+extern _ZTVN3wld3fld7maplink8LinkNodeE
+# wld::res::Manager::load<ResScript>(path, bool, bool): main also calls it from units not decompiled
+# yet, so it stays out of line.
+extern _ZN3wld3res7Manager4loadINS0_9ResScriptEJbbEEENS0_9ResHandleEPKcDpOT0_
+# vector<shared_ptr<gfx::Shader>>::__append (0x71009d3bec): called by TracingPaperComponent::initialize
+# and by 0x7100a8bfd0 in another unit, so main keeps it out of line.
+extern _ZNSt3__16vectorINS_10shared_ptrIN3gfx6ShaderEEENS_9allocatorIS4_EEE8__appendEm

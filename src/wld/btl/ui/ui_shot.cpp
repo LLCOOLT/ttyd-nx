@@ -2,6 +2,13 @@
 
 #include "wld/btl/ui/ui_shot.h"
 
+#include <cmath>
+
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -38,6 +45,63 @@ void UIShot::release() {
     if (isEntried()) {
         UIBase::release();
     }
+}
+
+void UIShot::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == SHOT_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = SHOT_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
+void UIShot::draw() {
+    if (m_State == SHOT_STATE_SHOWN || m_State == SHOT_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            // The arrow turns while a throw is aimed.
+            if (ac->m_Timer == 1000 || ac->m_Timer == 1001) {
+                m_Arrow->show();
+                m_Arrow->setLocatorRotate(
+                    "Export", 0.0f, 0.0f,
+                    0.0f + std::fmod(std::fmod(90.0f - ac->m_ShotAngle, 360.0f) + 360.0f, 360.0f));
+            } else {
+                m_Arrow->hide();
+            }
+            for (s32 i = 0; i < SHOT_BUTTON_COUNT; i++) {
+                if (i == ac->m_ShotIndex) {
+                    switch (ac->m_Timer) {
+                    case 1000:
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                        break;
+                    case 1001:
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                        break;
+                    }
+                } else if (i > ac->m_ShotIndex) {
+                    m_Buttons[i]->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    m_Buttons[i]->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                } else {
+                    // A throw already made: lit when it was a good one.
+                    m_Buttons[i]->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    if (ac->m_ShotGood[i]) {
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                    } else {
+                        m_Buttons[i]->changeAnime("AC_Parts_Key_Dark", 3, 0, 0.0f);
+                    }
+                }
+            }
+        }
+    }
+    UIBase::draw();
 }
 
 void UIShot::show() {}

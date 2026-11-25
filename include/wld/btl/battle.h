@@ -127,6 +127,10 @@ public:
         return -1;
     }
 
+    // The pouch's party id of a partner's UNITKIND_* name, its lecture stand-in's included
+    // (0x710044bd9c).
+    s32 getPartyId(std::string kind);
+
     // Mario: the player's unit of KIND_ID_MARIO.
     unit::BTLUNIT* getMario() {
         for (s32 i = 0; i < UNIT_MAX; i++) {

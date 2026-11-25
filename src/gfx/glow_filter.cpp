@@ -5,6 +5,7 @@
 
 #include <cmath>
 
+#include "gfx/camera.h"
 #include "gfx/event_filters.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
@@ -50,6 +51,23 @@ void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
         buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
         buffer.m_Buffers[buffer.m_Current].Unmap();
         buffer.m_Current ^= 1;
+    }
+}
+
+// Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye
+// (mode 1). The scenes do the same (src/gfx/scene_obj.cpp).
+void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
+    if (usesMatrices) {
+        manager->m_ViewMode = 0;
+        if (camera != nullptr) {
+            nn::util::MatrixRowMajor4x4fType viewProj;
+            viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
+            nn::util::MatrixStore(&manager->m_ViewProjMtx, viewProj);
+        }
+    } else {
+        const nn::util::Vector3f& eye = camera->m_View->m_Eye;
+        manager->m_ViewMode = 1;
+        manager->m_Eye = eye;
     }
 }
 
@@ -205,6 +223,54 @@ GlowFilter::~GlowFilter() {
 // the function stays U.
 void GlowFilter::draw(CommandBuffer& buffer) {
     _applyStencilMask(buffer);
+}
+
+bool GlowFilter::onEvent(s32 event, const void* arg) {
+    if (event == 0) {
+        const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
+        s32 screenWidth = size->x;
+        s32 screenHeight = size->y;
+        for (s32 i = 0; i < 4; i++) {
+            s32 width = screenWidth / (2 << i);
+            s32 height = screenHeight / (2 << i);
+            m_BlurTargets[i].resize(width, height);
+            m_BlurWorkTargets[i].resize(width, height);
+        }
+    }
+    return event == 0;
+}
+
+void GlowFilter::calc() {
+    ScreenSpaceObj::calc();
+    SetElementView(m_Elements[0].get(), m_CharaCamera, true);
+    SetElementView(m_Elements[1].get(), m_Camera, false);
+    m_ParamBuffer.m_Current ^= 1;
+    for (auto& sizes : m_BlurBuffers) {
+        for (UniformBuffer& buffer : sizes) {
+            buffer.m_Current ^= 1;
+        }
+    }
+    Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+    params->m_Values[1] = m_Power;
+    params->m_Values[4] = m_BlendFactor;
+    params->m_Values[5] = 1.0f;
+    m_ParamBuffer.unmap();
+    for (s32 level = 0; level < 4; level++) {
+        s32 width = m_Manager->m_Width / (2 << level);
+        s32 height = m_Manager->m_Height / (2 << level);
+        for (s32 dir = 0; dir < 2; dir++) {
+            UniformBuffer& buffer = m_BlurBuffers[level][dir];
+            BlurParams* blur = static_cast<BlurParams*>(buffer.m_Buffers[buffer.m_Current].Map());
+            if (dir == 0) {
+                blur->m_TexelStep[0] = 1.0f / width;
+                blur->m_TexelStep[1] = 0.0f;
+            } else {
+                blur->m_TexelStep[0] = 0.0f;
+                blur->m_TexelStep[1] = 1.0f / height;
+            }
+            buffer.unmap();
+        }
+    }
 }
 
 void GlowFilter::exchangeParams(ParamArchive& archive) {}

@@ -15,6 +15,7 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
@@ -34,10 +35,13 @@ public:
     s32 m_State;  // 0x6e4
 };
 
-// UIMuki::m_State: off, shown, closing.
+// UIMuki::m_State: off, shown, ending, closing (until the base layout's two closing animations
+// have played), closed.
 const s32 MUKI_STATE_NONE = 0;
 const s32 MUKI_STATE_SHOWN = 1;
 const s32 MUKI_STATE_END = 2;
+const s32 MUKI_STATE_CLOSING = 3;
+const s32 MUKI_STATE_CLOSED = 4;
 
 }  // namespace ui
 }  // namespace btl

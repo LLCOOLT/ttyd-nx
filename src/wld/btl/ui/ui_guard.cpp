@@ -88,6 +88,40 @@ void UIGuard::update() {
     }
 }
 
+void UIGuard::drawButton(ACWork* ac) {
+    if (ac->m_GuardLectureMode || ac->m_GuardButtonMode) {
+        m_Button->setAnimeFrame(0.0f, 0);
+    } else {
+        m_Button->setAnimeFrame(1.0f, 0);
+    }
+    // Beside the partner's place when there is a partner, at Mario otherwise.
+    f32 x = -140.0f;
+    f32 y = 0.0f;
+    f32 z = 5.0f;
+    if (g_BattleWork->getParty() == nullptr) {
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        x = mario->m_Position.get_x();
+        y = mario->m_Position.get_y();
+        z = mario->m_Position.get_z();
+    }
+    math::Vec3 screen = GetScreenPosition(math::Vec3(x, y, z) * g_DispScale);
+    math::Vec3 pos(screen.get_x() + s_OffsetPosX, screen.get_y() + s_OffsetPosY, 0.0f);
+    m_Button->m_Position = pos;
+    m_Button->show();
+    m_ButtonBase->m_Position = pos;
+    m_ButtonBase->show();
+    if ((ac->m_GuardFlags & ac::AC_TIMING_FLAG_PUSH_PRETRG) || m_GlowTimer > 0.0f) {
+        m_Button->changeAnime("AC_Parts_Key_PressMotion", 1, 0, 0.0f);
+    } else {
+        m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+    }
+    if (m_GlowTimer > 0.0f) {
+        m_Button->changeAnime("AC_Parts_Key_Glow", 2, 0, 0.0f);
+    } else {
+        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 2, 0, 0.0f);
+    }
+}
+
 void UIGuard::draw() {
     if (m_State == UIGUARD_STATE_SHOWN || m_State == UIGUARD_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -101,33 +135,7 @@ void UIGuard::draw() {
             ac->m_GuardFlags &= ~(ac::AC_TIMING_FLAG_PUSH_TRG | ac::AC_TIMING_FLAG_PUSH_PRETRG |
                                   ac::AC_TIMING_FLAG_PUSH_END);
         } else {
-            if (ac->m_GuardLectureMode || ac->m_GuardButtonMode) {
-                m_Button->setAnimeFrame(0.0f, 0);
-            } else {
-                m_Button->setAnimeFrame(1.0f, 0);
-            }
-            // Beside the partner's place when there is a partner, at Mario otherwise.
-            f32 x = -140.0f;
-            f32 y = 0.0f;
-            f32 z = 5.0f;
-            if (g_BattleWork->getParty() == nullptr) {
-                unit::BTLUNIT* mario = g_BattleWork->getMario();
-                x = mario->m_Position.get_x();
-                y = mario->m_Position.get_y();
-                z = mario->m_Position.get_z();
-            }
-            math::Vec3 screen = GetScreenPosition(math::Vec3(x, y, z) * g_DispScale);
-            math::Vec3 pos(screen.get_x() + s_OffsetPosX, screen.get_y() + s_OffsetPosY, 0.0f);
-            m_Button->m_Position = pos;
-            m_Button->show();
-            m_ButtonBase->m_Position = pos;
-            m_ButtonBase->show();
-            if ((ac->m_GuardFlags & ac::AC_TIMING_FLAG_PUSH_PRETRG) || m_GlowTimer > 0.0f) {
-                m_Button->changeAnime("AC_Parts_Key_PressMotion", 1, 0, 0.0f);
-            } else {
-                m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-            }
-            m_Button->changeAnime(m_GlowTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 2, 0, 0.0f);
+            drawButton(ac);
         }
     }
     UIBase::draw();

@@ -40,7 +40,7 @@ public:
             s32 index = m_Indices[m_Used];
             m_Indices[m_Used++] = -1;
             nn::os::UnlockMutex(&m_Mutex);
-            return &m_Buffer[index];
+            return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(m_Buffer) + index * sizeof(T));
         }
 
         // Gives a slot back.

@@ -9,6 +9,7 @@ namespace target {
 
 class FxSimpleLimiterNX : public fx::FxSimpleLimiter {
 public:
+    FxSimpleLimiterNX(Manager* owner, const char* name, s32 type, s32 option);
     ~FxSimpleLimiterNX() override;
 
     void Update() override;
@@ -17,6 +18,11 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+
+    void Start() override;
+    void Stop() override;
+    f32 GetLevel() override;
+    s32 GetReduction() override;
 };
 
 }  // namespace target

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "gfx/element.h"
+#include "gfx/light_list.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
 #include "gfx/param_archive.h"
@@ -738,6 +739,111 @@ SceneObjAfterPP::~SceneObjAfterPP() {
     m_Uniform.finalize();
 }
 
+namespace {
+
+// What the render objects are sent (event 12) before a scene that picks collect types 2 or 4
+// draws. Only the command buffer is traced.
+struct SceneDrawEvent {
+    u64 pad_00[5] = {};
+    s32 pad_28 = 0;
+    CommandBuffer* m_Buffer = nullptr;  // 0x30
+    std::string m_Name;                 // 0x38
+};
+
+}  // namespace
+
+// Stays U (1908 bytes against 1900): main tests m_UsesSharedTarget and m_ModelScene with two
+// branches where the first drawsDepthFirst() is folded into a flag here, loads the command
+// buffer's index after the frame buffer's colour count in the copies of
+// FrameBuffer::setRenderTargets, and lays out the depth target's choice before the depth is drawn
+// the other way round.
+bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
+    // The elements are drawn as one list, rather than by the element manager's tasks.
+    bool drawsList = true;
+    if (m_ModelScene == nullptr) {
+        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || taskIndex >= 0;
+    }
+    if (drawsDepthFirst()) {
+        drawsList = true;
+    }
+    if ((m_CollectMask & 6) != 0) {
+        {
+            SceneDrawEvent event;
+            event.m_Buffer = &buffer;
+            m_Renderer->sendEvent(12, &event);
+        }
+        LightList* lights = m_Manager->m_Renderer->m_LightList;
+        nn::gfx::GpuAddress address;
+        lights->m_Buffer.getGpuAddress(&address);
+        size_t size = lights->getSize();
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+    }
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
+    if (m_UsesSharedTarget && !m_DrawsAlone) {
+        {
+            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
+            frameBuffer->setRenderTargets(buffer);
+        }
+        m_Manager->setSceneViewport(buffer);
+    } else {
+        if (m_UsesSharedTarget) {
+            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
+            frameBuffer->setRenderTargets(buffer);
+        } else {
+            setRenderTargets(buffer);
+        }
+        m_Manager->setScreenViewport(buffer);
+    }
+    s32 variant = std::max(taskIndex, 0);
+    // getElementScene(), written so that the model scene is the value replaced (main branches
+    // here; the helper's form gives two selects).
+    SceneObj* scene = m_ModelScene;
+    if (scene == nullptr || m_CollectsModelScene) {
+        scene = this;
+    }
+    element::Manager* manager = scene->m_ElementManager;
+    _pickupCore(manager);
+    if (drawsDepthFirst()) {
+        setDepthTarget(buffer);
+        m_DrawStep = 1;
+        m_Renderer->clearDrawCache();
+        m_SubElementManager->setDrawStep(m_DrawStep);
+        m_Elements->setDrawStep(m_DrawStep);
+        if (drawsList) {
+            m_Elements->draw(buffer, variant, 0, 0x25);
+        } else {
+            element::Manager* sub = m_SubElementManager;
+            sub->m_List = m_Elements;
+            sub->drawPickedParallel(buffer, 0, 0x25);
+            sub->m_List = nullptr;
+        }
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        m_DrawStep = 2;
+        setRenderTargets(buffer);
+    }
+    m_Renderer->clearDrawCache();
+    m_Elements->setDrawStep(m_DrawStep);
+    if (!drawsList && manager->m_IsParallel) {
+        element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
+        const element::List* list = owner->m_List;
+        owner->m_List = m_Elements;
+        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->m_List = list;
+    } else {
+        m_Elements->draw(buffer, variant, m_StateMask, 0x25);
+    }
+    if (m_DrawStep == 2) {
+        m_DrawStep = 0;
+    }
+    return true;
+}
+
 void SceneObjAfterPP::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
@@ -831,13 +937,30 @@ void SceneObjAfterPP2D::prepareDraw() {
     SceneObj::prepareDraw();
 }
 
-// Incomplete: only the pickup of the masked elements is written; their drawing and the scene's are
-// not decompiled yet (the function stays U).
+// Stays U (648 bytes, as main): in setDepthTarget main tests the depth view for null once after
+// m_DepthBuffer's and once after the frame buffer's, in a block of its own at the end of the
+// function; here the two loads of m_Targets share a block. Tried: the choice written as an
+// if/else in either order, as a conditional expression, with `&m_Targets[0]`, with the frame
+// buffer's part out of line, and as two calls of a helper (which is then not inlined).
 bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
-    getElementScene()->m_ElementManager->pickup(
-        m_Elements, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
+    element::List list{};
+    s32 count = m_SourceScene->m_ElementManager->pickup(
+        &list, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
         element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
-    return SceneObjAfterPP::drawMain(buffer, taskIndex);
+    if (count > 0) {
+        setDepthTarget(buffer);
+        m_Manager->setScreenViewport(buffer);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        nn::gfx::GpuAddress address;
+        m_SourceScene->m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        buffer.current().SetDepthStencilState(&m_MaskWrite);
+        list.draw(buffer, taskIndex, 4, 0x25);
+    }
+    SceneObjAfterPP::drawMain(buffer, taskIndex);
+    return true;
 }
 
 void SceneObjAfterPP2D::drawPost(CommandBuffer& buffer) {}

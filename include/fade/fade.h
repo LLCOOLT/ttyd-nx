@@ -9,7 +9,20 @@
 
 #include <string>
 
+#include <stdio.h>
+#include <string.h>
+
+#include "fs/elf_file.h"
 #include "fs/file.h"
+#include "fs/gfx_file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/fill_obj.h"
+#include "gfx/scene_obj.h"
+#include "math/vector.h"
+#include "snd/handle_ptr.h"
+#include "sys/time/manager.h"
 #include "sys/proc/proc.h"
 #include "types.h"
 
@@ -28,10 +41,41 @@ public:
     u32 m_Flags;  // 0x68: bit 0 asks the object to end
 };
 
-struct FadeParam {
-    u8 pad_00[0x10];
-    char name[1];  // 0x10
+// A fade's entry in the fade data file's table `fade::s_data` (0x58 bytes, ended by the name
+// "END"). Field names are invented (NAME_PROVENANCE.md).
+struct FadeData {
+    u8 pad_00[0x8];
+    const char* m_Name;   // 0x08
+    const char* m_Type;   // 0x10: "FADE_IN", "FADE_LOOP", anything else fades out
+    const char* m_Kind;   // 0x18: "Color" or "Model"
+    const char* m_Scene;  // 0x20: the render object (a gfx::SceneObj) it is drawn in
+    u8 pad_28[0x30 - 0x28];
+    const char* m_File;   // 0x30: a model fade's resource (contents:/<m_File>.bfres)
+    const char* m_Anim;   // 0x38: a model fade's animation; a colour fade's colour
+    const char* m_Param;  // 0x40: handed to a model fade
+    u8 pad_48[0x50 - 0x48];
+    bool m_Flag;          // 0x50: handed to a model fade
+    bool m_LoadsAsync;    // 0x51: the model's file loads in the background (else at once)
+    u8 pad_52[0x58 - 0x52];
 };
+
+// How a fade runs, from FadeData::m_Type.
+enum FadeType {
+    FADE_TYPE_IN = 0,
+    FADE_TYPE_OUT = 1,
+    FADE_TYPE_LOOP = 2,
+};
+
+inline u32 GetFadeType(const char* name) {
+    u32 type = FADE_TYPE_IN;
+    if (strcmp(name, "FADE_IN") != 0) {
+        type = FADE_TYPE_OUT;
+    }
+    if (strcmp(name, "FADE_LOOP") == 0) {
+        type = FADE_TYPE_LOOP;
+    }
+    return type;
+}
 
 // The fade::Manager: the fade running on each channel.
 class Manager {
@@ -48,6 +92,24 @@ public:
     // Queues the fade `name` of `msec` to run next on channel `ch`; the field channel's is also
     // kept in the pouch (0x710022f564; the script's NextRun).
     void setNextRun(s32 ch, const char* name, s32 msec);
+    // Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade
+    // already running there is restarted with it when it shows the same thing (0x710022e814; the
+    // script's Run, Fadein and Fadeout).
+    void run(u32 ch, const char* name, s32 msec, const math::Vec3& center);
+
+    // The entry called `name` in the fade data, or null.
+    const FadeData* findData(const char* name) {
+        const FadeData* data = static_cast<const FadeData*>(m_DataFile->getSymbol("fade::s_data"));
+        if (data != nullptr) {
+            for (; strcmp(data->m_Name, "END") != 0; data++) {
+                if (strcmp(data->m_Name, name) == 0) {
+                    return data;
+                }
+            }
+            data = nullptr;
+        }
+        return data;
+    }
 
     Fade* m_Fades[CHANNEL_COUNT];  // 0x00
     u8 pad_30[0x50 - 0x30];
@@ -55,6 +117,8 @@ public:
     s32 m_NextRunChannel;       // 0x54
     std::string m_NextRunName;  // 0x58
     s32 m_NextRunMsec;          // 0x70
+    u8 pad_74[0x80 - 0x74];
+    fs::ElfFile* m_DataFile;    // 0x80: the fade data (fade::s_data)
 };
 
 // The manager in use (0x7102525060).
@@ -75,76 +139,188 @@ public:
 class FadeSub : public sys::proc::Proc {
 public:
     virtual bool isEnd() = 0;
-    virtual void* getParam() = 0;
-    virtual void* getParam2() = 0;
+    // The fade's name (FadeData::m_Name).
+    virtual const char* getParam() = 0;
+    // A model fade's file name; null for a colour fade.
+    virtual const char* getParam2() = 0;
+    // The name of the render object it is drawn in.
     virtual const char* getName() = 0;
     virtual f32 getTime() = 0;
-    virtual void start() = 0;
+    // Runs again as the fade `data` of `msec` around `center`.
+    virtual void start(const FadeData* data, s32 msec, math::Vec3 center) = 0;
     virtual void finish() = 0;
     virtual bool skip() = 0;
     virtual void setCenter(const f32* center) = 0;
     virtual void kill() = 0;
 };
 
+// The depths of the channels' fill objects: the field's behind the others.
+extern const f32 c_FillDepthField;
+extern const f32 c_FillDepthSystem;
+extern const f32 c_FillDepthCinema;
+extern const f32 c_FillDepthSkip;
+
+inline const f32* GetFillDepth(u32 ch) {
+    switch (ch) {
+    case 1:
+        return &c_FillDepthSystem;
+    case 2:
+        return &c_FillDepthCinema;
+    case 3:
+        return &c_FillDepthSkip;
+    default:
+        return &c_FillDepthField;
+    }
+}
+
 class FadeSubColor : public FadeSub {
 public:
+    FadeSubColor(gfx::SceneObj* scene, const char* name, u32 type, s32 msec, const char* color,
+                 u32 ch)
+        : m_Scene(scene), m_Color(nn::util::Color4f::ConstantBlack), m_TimeMs(msec),
+          m_Obj(nullptr), m_StartTicks(0), m_Name(name), m_Type(type), m_IsEnd(false),
+          m_IsKilled(false), m_Frame(0) {
+        setColor(color);
+        const char* objName = nullptr;
+        gfx::models::FillObj* obj = new gfx::models::FillObj(scene->m_Manager, scene, objName);
+        scene->addModel(obj);
+        m_Obj = obj;
+        obj->m_ElementDepth = *GetFillDepth(ch);
+        m_StartTicks = sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
+        exec();
+    }
+    // The colour called `color` ("black", "white" or "gray"); others leave it.
+    void setColor(const char* color) {
+        if (strcmp(color, "black") == 0) {
+            m_Color = nn::util::Color4f::ConstantBlack;
+        } else if (strcmp(color, "white") == 0) {
+            m_Color = nn::util::Color4f::ConstantWhite;
+        } else if (strcmp(color, "gray") == 0) {
+            float32x4_t gray = {0.8f, 0.8f, 0.8f, 1.0f};
+            m_Color.v = gray;
+        }
+    }
+    // `x` limited to 0 to 1.
+    static f32 Clamp01(f32 x) {
+        if (x < 0.0f) {
+            return 0.0f;
+        }
+        if (x > 1.0f) {
+            return 1.0f;
+        }
+        return x;
+    }
+    // The colour's red, green and blue limited to 0 to 1, with alpha `alpha` (limited too).
+    void setAlpha(f32 alpha) {
+        float32x4_t color = m_Color.v;
+        float32x4_t v = {Clamp01(color[0]), Clamp01(color[1]), Clamp01(color[2]), Clamp01(alpha)};
+        m_Color.v = v;
+    }
     ~FadeSubColor() override;               // 0x7100230618
     bool exec() override;                   // 0x71002306e4
     bool isEnd() override;                  // 0x71002308b0
-    void* getParam() override;              // 0x71002308b8
-    void* getParam2() override;             // 0x71002308c0
+    const char* getParam() override;        // 0x71002308b8
+    const char* getParam2() override;       // 0x71002308c0
     const char* getName() override;         // 0x71002308c8
     f32 getTime() override;                 // 0x71002308d4
-    void start() override;                  // 0x71002308f0
+    void start(const FadeData* data, s32 msec, math::Vec3 center) override;  // 0x71002308f0
     void finish() override;                 // 0x7100230a00
     bool skip() override;                   // 0x7100230a0c
     void setCenter(const f32* center) override;  // 0x7100230a14
     void kill() override;                   // 0x7100230a18
 
-    FadeParam* m_Param;     // 0x58
-    u8 pad_60[0x70 - 0x60];
-    s32 m_TimeMs;           // 0x70
-    u8 pad_74[0x78 - 0x74];
-    FadeObj* m_Obj;         // 0x78
-    u8 pad_80[0x88 - 0x80];
-    void* m_Color;          // 0x88
-    u8 pad_90[0x94 - 0x90];
-    bool m_IsEnd;           // 0x94
-    bool m_IsKilled;        // 0x95
+    gfx::SceneObj* m_Scene;       // 0x58
+    nn::util::Color4f m_Color;    // 0x60
+    s32 m_TimeMs;                 // 0x70
+    gfx::models::FillObj* m_Obj;  // 0x78
+    s64 m_StartTicks;             // 0x80: the time manager's m_Timers[1] ticks at the start
+    const char* m_Name;           // 0x88
+    u32 m_Type;                   // 0x90: FadeType
+    bool m_IsEnd;                 // 0x94
+    bool m_IsKilled;              // 0x95
+    s32 m_Frame;                  // 0x98
 };
 
 class FadeSubModel : public FadeSub {
 public:
+    FadeSubModel(gfx::SceneObj* scene, const char* name, const char* file, const char* anim,
+                 const char* param, u32 type, u32 ch, s32 msec, bool flag, bool loadsAsync,
+                 const math::Vec3& center)
+        : m_Name(name), m_FileName(file), m_Anim(anim), m_Param(param), m_Type(type),
+          m_Channel(ch), m_TimeMs(msec), m_Flag(flag), m_IsCenterSet(false),
+          m_Center(vsetq_lane_f32(0.0f, center._v, 3)),
+          m_Scene(scene), m_Model(nullptr), m_ModelFile(nullptr), m_IsEnd(false), m_State(0),
+          m_IsModelCreated(false), m_IsKilled(false), m_IsSkipped(false), m_HasGfxFilter(false),
+          m_SoundSignal(nullptr), m_Sound(), m_Sound2(),
+          m_IsFileReady(false), m_Work() {
+        std::string nameString(name);
+        if (nameString.find("GfxFilter") != std::string::npos) {
+            m_HasGfxFilter = true;
+        }
+        char path[0x100];
+        snprintf(path, sizeof(path), "contents:/%s.bfres", m_FileName);
+        m_ModelFile = loadsAsync ? fs::g_Manager->open<fs::ResFile>(path, &fs::g_Memory)
+                                 : fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+        m_IsFileReady = false;
+        prepareModel();
+    }
+    ~FadeSubModel() override;               // 0x7100230cb0
+    bool exec() override;                   // 0x7100230ed4
     bool isEnd() override;                  // 0x71002310ec
-    void* getParam() override;              // 0x71002310f4
-    void* getParam2() override;             // 0x71002310fc
+    const char* getParam() override;        // 0x71002310f4
+    const char* getParam2() override;       // 0x71002310fc
     const char* getName() override;         // 0x7100231104
     f32 getTime() override;                 // 0x7100231110
+    void start(const FadeData* data, s32 msec, math::Vec3 center) override;  // 0x7100231164
     void finish() override;                 // 0x710023165c
     bool skip() override;                   // 0x7100231668
     void setCenter(const f32* center) override;  // 0x7100231690
     void kill() override;                   // 0x7100231704
 
-    void* m_Param;          // 0x58
-    void* m_Param2;         // 0x60
-    u8 pad_68[0x78 - 0x68];
-    s32 m_State;            // 0x78
-    u8 pad_7c[0x85 - 0x7c];
-    bool m_IsCenterSet;     // 0x85
+    // Creates the model once its file is loaded (0x7100231728).
+    void initModel();
+    // Whether the model exists, creating it if its file has loaded.
+    bool prepareModel() {
+        if (!m_IsModelCreated) {
+            if (!m_ModelFile->isFlag(fs::File::FLAG_READY)) {
+                return false;
+            }
+            initModel();
+            m_IsModelCreated = true;
+        }
+        return true;
+    }
+
+    const char* m_Name;      // 0x58
+    const char* m_FileName;  // 0x60
+    const char* m_Anim;      // 0x68
+    const char* m_Param;     // 0x70
+    u32 m_Type;              // 0x78: FadeType
+    u32 m_Channel;           // 0x7c
+    s32 m_TimeMs;            // 0x80
+    bool m_Flag;             // 0x84
+    bool m_IsCenterSet;      // 0x85
     u8 pad_86[0x90 - 0x86];
-    float32x4_t m_Center;   // 0x90
-    FadeParam* m_Name;      // 0xa0
-    FadeObj* m_Model;       // 0xa8
-    u8* m_ModelRes;         // 0xb0
-    bool m_IsEnd;           // 0xb8
-    u8 pad_b9[0xc0 - 0xb9];
-    bool m_IsStarted;       // 0xc0
-    bool m_IsKilled;        // 0xc1
-    bool m_IsSkipped;       // 0xc2
+    math::Vec3 m_Center;     // 0x90
+    gfx::SceneObj* m_Scene;  // 0xa0
+    gfx::models::DefaultObj* m_Model;  // 0xa8
+    fs::ResFile* m_ModelFile;  // 0xb0
+    bool m_IsEnd;            // 0xb8
+    u32 m_State;             // 0xbc
+    bool m_IsModelCreated;   // 0xc0
+    bool m_IsKilled;         // 0xc1
+    bool m_IsSkipped;        // 0xc2
+    bool m_HasGfxFilter;     // 0xc3: the name has "GfxFilter" in it
+    void* m_SoundSignal;     // 0xc8
+    snd::Handle m_Sound;     // 0xd0
+    snd::Handle m_Sound2;    // 0xe0
+    bool m_IsFileReady;      // 0xf0
+    u8 m_Work[0x130 - 0xf1]; // 0xf1
 };
 
 class Fade : public sys::proc::Proc {
 public:
+    Fade(u32 ch, const char* name) : m_Channel(ch), m_IsWaiting(-1), m_Name(name) {}
     ~Fade() override;                       // 0x7100230590
     virtual bool isEnd() = 0;
     virtual FadeSub* getSub() = 0;
@@ -160,6 +336,8 @@ public:
 
 class FadeStandard : public Fade {
 public:
+    // Starts the fade `data` as a sub-process (inlined into Manager::run).
+    FadeStandard(u32 ch, const char* name, const FadeData* data, s32 msec, math::Vec3 center);
     ~FadeStandard() override;               // 0x71002300d8
     bool exec() override;                   // 0x710023025c
     bool isEnd() override;                  // 0x71002302c0

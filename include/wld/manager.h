@@ -45,10 +45,14 @@ public:
     res::ResHandle m_ItemData;  // 0xe8: contents:/data/character/data_character_item.elf
     u8 pad_108[0x1e8 - 0x108];
     res::ResHandle m_UiData;    // 0x1e8: contents:/data/data_ui.elf
-    u8 pad_208[0x368 - 0x208];
+    u8 pad_208[0x248 - 0x208];
+    res::ResHandle m_ChrData;   // 0x248: the module exporting "wld::chr::s_jumpData"
+    u8 pad_268[0x368 - 0x268];
     util::FastAllocLite<base::Node, 0> m_NodeAlloc;  // 0x368
     bool m_Initialized;                              // 0x390: the managers above exist
-    u8 pad_391[0x398 - 0x391];
+    // A game is under way: its field exists (D_GamePlay's destructor ends it).
+    bool m_InGame;                                   // 0x391
+    u8 pad_392[0x398 - 0x392];
 };
 static_assert(sizeof(Manager) == 0x398, "wld::Manager layout");
 

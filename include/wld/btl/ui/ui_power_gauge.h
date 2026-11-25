@@ -17,10 +17,14 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -35,15 +39,17 @@ public:
     UILayer* m_Check;  // 0x218: AC_Parts_Check
     // The sound of the rising gauge.
     snd::Handle m_Sound;  // 0x220
-    u8 pad_230[0x234 - 0x230];
+    // Counts down from the start of the hold; the button is drawn pressed once it has run out.
+    f32 m_PressDelay;  // 0x230
     // POWER_GAUGE_STATE_*
     s32 m_State;  // 0x234
 };
 
-// UIPowerGauge::m_State: off, shown, closing.
+// UIPowerGauge::m_State: off, shown, shown without the gauge's sound, closing.
 const s32 POWER_GAUGE_STATE_NONE = 0;
 const s32 POWER_GAUGE_STATE_SHOWN = 1;
-const s32 POWER_GAUGE_STATE_END = 2;
+const s32 POWER_GAUGE_STATE_STOPPED = 2;
+const s32 POWER_GAUGE_STATE_END = 3;
 
 }  // namespace ui
 }  // namespace btl

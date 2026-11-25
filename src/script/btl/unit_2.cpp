@@ -6,8 +6,10 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/lct/locator.h"
 #include "math/angle.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/chr/handle.h"
 
@@ -40,33 +42,11 @@ static inline UNITPARTS* GetParts(s32 id, s32 parts) {
     return nullptr;
 }
 
-// FindPose without the checks: the type is known to be in range and the table to hold it or
-// its fallback.
-static inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
-    s32 fallback = type <= STATUS_NORMAL ? STATUS_NORMAL : (type <= POSETYPE_DMG_DEFAULT ? POSETYPE_DMG_DEFAULT : POSETYPE_DEFAULT);
-    const data::BATTLEPOSE* entry = p->m_PoseTable;
-    while (entry->m_Type != type && entry->m_Type != fallback) {
-        entry++;
-    }
-    return entry->m_Pose;
-}
-
 // ChangePose for a pose type: damage poses add bit 3, the fire damage poses bit 4.
 static inline void ChangePoseType(UNITPARTS* p, s32 type, f32 blend, u32 flags, bool keepMotion) {
-    const char* pose = keepMotion ? FindPoseUnchecked(p, type) : FindPose(p, type);
+    const char* pose = keepMotion ? FindPoseUnchecked(p, type) : FindPoseEntry(p, type);
     if (keepMotion || pose != nullptr) {
-        bool damage = type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT;
-        strcpy(p->m_PoseName, pose);
-        p->m_Unit->m_AnimeAutoBlend = false;
-        p->m_Unit->m_AnimeAutoBlendCount = 0;
-        p->m_PoseBlend = blend;
-        p->m_PoseSpeedRate = 1.0f;
-        p->m_PoseFrameRate = 1.0f;
-        if (!keepMotion) {
-            p->m_MotionSpeed = 1.0f;
-            p->m_MotionFrame = 0.0f;
-        }
-        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | (damage ? flags | 8 : flags);
+        ChangePose(p, pose, blend, flags, keepMotion, IsDamagePose(type));
         if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
             p->m_AnimeFlags |= 0x10;
         }
@@ -1311,8 +1291,22 @@ static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void AnimeSetTalkPoseType(s32, s32);
-__attribute__((visibility("hidden"))) void AnimeSetStayPoseType(s32, s32);
+static void AnimeSetTalkPoseType(s32 id, s32 type) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_TalkPose = FindPoseEntry(unit->getBodyParts(), type);
+    }
+    as::Context::current()->done();
+}
+
+static void AnimeSetStayPoseType(s32 id, s32 type) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->m_StayPose = FindPoseEntry(unit->getBodyParts(), type);
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) bool AnimeCmpPoseType(s32, s32, s32, s32);
 static void AnimeSetPoseTable(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1347,8 +1341,26 @@ static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void AnimeGetNamePoseType(s32, s32, s32, as::string&);
-__attribute__((visibility("hidden"))) void AnimeGetNameCurrent(s32, s32, as::string&);
+static void AnimeGetNamePoseType(s32 id, s32 parts, s32 type, as::string& anime) {
+    UNITPARTS* p = GetParts(id, parts);
+    const char* name = "";
+    if (p != nullptr) {
+        name = FindPoseEntry(p, type);
+    }
+    anime = name;
+    as::Context::current()->done();
+}
+
+static void AnimeGetNameCurrent(s32 id, s32 parts, as::string& anime) {
+    UNITPARTS* p = GetParts(id, parts);
+    const char* name = "";
+    if (p != nullptr) {
+        name = p->getAnimeName();
+    }
+    anime = name;
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) bool AnimeCmpNameCurrent(s32, s32, as::string);
 // The part is looked up, but this version does nothing with the table.
 static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
@@ -1359,18 +1371,163 @@ static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
 __attribute__((visibility("hidden"))) s32 AnimeGetLocalFrame(s32, s32);
 __attribute__((visibility("hidden"))) void SetGfxCharge(s32, s32, bool);
 __attribute__((visibility("hidden"))) void AddPartsRotate(s32, s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void PartsMoveDirectionAdd(s32, s32, f32&, f32);
-__attribute__((visibility("hidden"))) void PartsMoveDirectionSub(s32, s32, f32&, f32);
-__attribute__((visibility("hidden"))) bool CheckDefinePoseType(s32, s32, s32);
+static void PartsMoveDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (p->m_MoveDirection != 0) {
+            param = p->m_MoveDirection * param;
+        } else {
+            param = p->m_FaceDirection * param;
+        }
+    }
+    val += param;
+    as::Context::current()->done();
+}
+
+static void PartsMoveDirectionSub(s32 id, s32 parts, f32& val, f32 param) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (p->m_MoveDirection != 0) {
+            param = p->m_MoveDirection * param;
+        } else {
+            param = p->m_FaceDirection * param;
+        }
+    }
+    val -= param;
+    as::Context::current()->done();
+}
+
+static bool CheckDefinePoseType(s32 id, s32 parts, s32 type) {
+    UNITPARTS* p = GetParts(id, parts);
+    bool defined = false;
+    if (p != nullptr) {
+        const data::BATTLEPOSE* entry = p->m_PoseTable;
+        s32 fallback;
+        if (type < POSETYPE_DMG_START) {
+            fallback = STATUS_NORMAL;
+        } else if (type <= POSETYPE_DMG_DEFAULT) {
+            fallback = POSETYPE_DMG_DEFAULT;
+        } else if (type <= POSETYPE_DEFAULT) {
+            fallback = POSETYPE_DEFAULT;
+        } else {
+            entry = nullptr;
+        }
+        if (entry != nullptr) {
+            for (;;) {
+                if (entry->m_Type > POSETYPE_DEFAULT) {
+                    break;
+                }
+                if (entry->m_Type == type) {
+                    defined = true;
+                    break;
+                }
+                if (entry->m_Type == fallback) {
+                    break;
+                }
+                entry++;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return defined;
+}
+
 __attribute__((visibility("hidden"))) void SetPartsBlur(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void DisableShadow(s32, s32);
-__attribute__((visibility("hidden"))) void GetLocatorWorldPos(s32, s32, const as::string&, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetLocatorPos(s32, s32, const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) void GetLocatorPos(s32, s32, const as::string&, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetLocatorScale(s32, s32, const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) void GetLocatorScale(s32, s32, const as::string&, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void SetLocatorRotate(s32, s32, const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) void GetLocatorRotate(s32, s32, const as::string&, f32&, f32&, f32&);
+// The locator called `name` on the current render object of the part's model, created if there
+// is none yet; null without a model, a render object or such a bone.
+static gfx::lct::Locator* FindPartsLocator(UNITPARTS* p, const char* name) {
+    if (Model* model = p->m_Model.get()) {
+        if (wld::base::Model* base = GetObject(model->m_Model)) {
+            if (gfx::models::DefaultObj* obj = base->getCurrentObj()) {
+                return obj->m_Locators->find(name);
+            }
+        }
+    }
+    return nullptr;
+}
+
+static void GetLocatorWorldPos(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        math::Vec3 pos;
+        if (gfx::lct::Locator* l = FindPartsLocator(p, locator.c_str())) {
+            f32 scale = wld::btl::ui::g_DispScale;
+            pos = math::Vec3(reinterpret_cast<const nn::util::Vector3f&>(l->m_WorldPos)) / scale;
+        }
+        x = pos.get_x();
+        y = pos.get_y();
+        z = pos.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetLocatorPos(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (gfx::lct::Locator* l = FindPartsLocator(p, locator.c_str())) {
+            l->m_IsEnabled = true;
+            l->m_Translate->set(math::Vec3(x, y, z));
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetLocatorPos(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        math::Vec3 pos = p->getLocatorPos(locator.c_str());
+        x = pos.get_x();
+        y = pos.get_y();
+        z = pos.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetLocatorScale(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (gfx::lct::Locator* l = FindPartsLocator(p, locator.c_str())) {
+            l->m_IsEnabled = true;
+            l->m_Scale->set(math::Vec3(x, y, z));
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetLocatorScale(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        math::Vec3 scale = p->getLocatorScale(locator.c_str());
+        x = scale.get_x();
+        y = scale.get_y();
+        z = scale.get_z();
+    }
+    as::Context::current()->done();
+}
+
+static void SetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (gfx::lct::Locator* l = FindPartsLocator(p, locator.c_str())) {
+            l->m_IsEnabled = true;
+            l->m_Rotate->set(math::Vec3(x, y, z));
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void GetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        math::Vec3 rotate = p->getLocatorRotate(locator.c_str());
+        x = rotate.get_x();
+        y = rotate.get_y();
+        z = rotate.get_z();
+    }
+    as::Context::current()->done();
+}
+
 static void SetPeraTypeNothing(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1436,7 +1593,17 @@ static void UnmaskFromGfxFilter(s32 id, s32 parts) {
 __attribute__((visibility("hidden"))) void SetBadgeColor(s32, s32, s32);
 __attribute__((visibility("hidden"))) void EnableGoldColor(s32, s32);
 __attribute__((visibility("hidden"))) void DisableGoldColor(s32, s32);
-__attribute__((visibility("hidden"))) void GetBarrelBombHitArea(s32, s32, f32&, f32&);
+static void GetBarrelBombHitArea(s32 id, s32 parts, f32& left, f32& right) {
+    UNITPARTS* p = GetParts(id, parts);
+    left = 50.0f;
+    right = 50.0f;
+    if (p != nullptr) {
+        left = p->m_BarrelBombHitLeft;
+        right = p->m_BarrelBombHitRight;
+    }
+    as::Context::current()->done();
+}
+
 static void SetBakeFade(s32 id, s32 parts, const as::string& name, f32 bake_fade) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {

@@ -2,6 +2,11 @@
 
 #include "wld/btl/ui/ui_pendulum_crane_timing.h"
 
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -32,6 +37,48 @@ void UIPendulumCraneTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
+}
+
+void UIPendulumCraneTiming::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == PENDULUM_CRANE_TIMING_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_State = PENDULUM_CRANE_TIMING_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
+void UIPendulumCraneTiming::draw() {
+    if (m_State == PENDULUM_CRANE_TIMING_STATE_SHOWN || m_State == PENDULUM_CRANE_TIMING_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            m_Gauge->setAnimeFrame(30.0f, 2);
+            m_Gauge->setAnimeFrame(20.0f, 3);
+            m_Gauge->setAnimeFrame(5.0f, 4);
+            m_Gauge->setAnimeFrame(ac->m_PendulumFrame, 1);
+            if (ac->m_OutputParams[0] == 1) {
+                m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                m_Button->changeAnime("AC_Parts_Key_Glow", 5, 0, 0.0f);
+            } else {
+                // The button goes down while the gauge is in either of its two marks.
+                f32 frame = m_Gauge->getAnimeFrame(1);
+                if ((frame >= 45.0f && frame <= 55.0f) || (frame >= 145.0f && frame <= 155.0f)) {
+                    m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                } else {
+                    m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                }
+            }
+            if (ac->m_Result == AC_RESULT_MISS || ac->m_Result == AC_RESULT_SUCCESS) {
+                m_Check->isShow();
+            }
+        }
+    }
+    UIBase::draw();
 }
 
 void UIPendulumCraneTiming::show() {}

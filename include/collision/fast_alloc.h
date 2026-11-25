@@ -72,6 +72,13 @@ public:
         m_Initialized = false;
     }
 
+    // Takes a free slot (wld::res::Manager::load constructs the resource in it).
+    void* Alloc() {
+        Index slot = m_Pool.m_FreeList[m_Pool.m_Used];
+        m_Pool.m_FreeList[m_Pool.m_Used++] = static_cast<Index>(-1);
+        return m_Pool.m_Buffer.get() + slot * SlotSize();
+    }
+
     // Gives the slot of `object` back (its destructor has run).
     void Free(T* object) {
         Index slot = static_cast<size_t>(reinterpret_cast<u8*>(object) - m_Pool.m_Buffer.get()) / SlotSize();

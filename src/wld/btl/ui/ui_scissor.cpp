@@ -2,6 +2,11 @@
 
 #include "wld/btl/ui/ui_scissor.h"
 
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -41,6 +46,59 @@ void UIScissor::release() {
     if (isEntried()) {
         UIBase::release();
     }
+}
+
+void UIScissor::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == SCISSOR_STATE_SHOWN) {
+        // The stick is shown once the cursor can be moved.
+        if (g_BattleWork->m_AC->m_ScissorStep < 5) {
+            m_Base->hide();
+            m_Stick->hide();
+        } else {
+            m_Base->show();
+            m_Stick->show();
+        }
+    }
+}
+
+void UIScissor::draw() {
+    if (m_State == SCISSOR_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if ((ac->m_ScissorStickX != 0.0f || ac->m_ScissorStickY != 0.0f) && ac->m_ScissorStep == 5) {
+            m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+        } else {
+            m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+        }
+        if (ac->m_ResultAC != 0) {
+            for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
+                m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
+            }
+        } else if (ac->m_ScissorStep < 5) {
+            for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
+                m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
+            }
+        } else {
+            m_Cursors[0]->changeAnime("SpSkill5_Cursor_Glow", 2, 0, 0.0f);
+        }
+        // The cursor, then the places behind it, each a step further back.
+        for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
+            f32 x;
+            f32 y;
+            if (i == 0) {
+                x = ac->m_ScissorCursorX;
+                y = ac->m_ScissorCursorY;
+            } else {
+                x = ac->m_ScissorTrailX[i - 1];
+                y = ac->m_ScissorTrailY[i - 1];
+            }
+            m_Cursors[i]->m_Position = math::Vec3(x * 2.25f, y * 2.25f, 5.0f - i);
+        }
+    }
+    UIBase::draw();
 }
 
 void UIScissor::show() {}

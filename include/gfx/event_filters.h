@@ -234,7 +234,7 @@ public:
     SceneObj* m_Scene = nullptr;                 // 0x12c8
     SceneObj* m_CharaScene = nullptr;            // 0x12d0
     Camera* m_Camera = nullptr;                  // 0x12d8: its constant buffer is passed to the mask
-    void* pad_12e0 = nullptr;                    // 0x12e0
+    Camera* m_CharaCamera = nullptr;             // 0x12e0: the same for m_CharaScene's mask
     nn::gfx::DepthStencilState m_StencilWrite;   // 0x12e8: writes 1 where the mask is drawn
     nn::gfx::DepthStencilState m_StencilTest;    // 0x1304: passes where the stencil is 1, clearing it
     std::unique_ptr<element::Manager> m_Elements[2];  // 0x1320: for m_Scene and m_CharaScene

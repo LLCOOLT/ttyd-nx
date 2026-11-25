@@ -14,11 +14,15 @@
 #include <functional>
 #include <list>
 #include <memory>
+#include <mutex>
+#include <string.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "fs/crc32.h"
 #include "fs/file.h"
+#include "fs/gfx_file.h"
 #include "mem/manager.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_LightMessageQueue.h"
@@ -127,9 +131,6 @@ public:
     void updateSetup();
     // Whether `name` exists on disk, compressed or not; the answer is remembered (0x7100303c08).
     bool exists(const char* name);
-    // The file `name`, opened and queued for loading unless it is open already; its data comes
-    // from `memory` (0x710022f940; not decompiled yet).
-    File* open(const char* name, nn::MemoryResource* memory);
     // Drops a file whose last reference is gone (0x7100303a00).
     void release(File* file);
     // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
@@ -137,6 +138,50 @@ public:
     void preLoadFile(const char* name, std::function<void(CacheFile*)> callback, nn::MemoryResource* memory);
     void preLoadFileDecomped(const char* name, std::function<void(CacheFile*)> callback,
                              nn::MemoryResource* memory);
+    // The file `name` as a T, opened and queued for loading unless it is open already; its data
+    // comes from `memory`. A file that was preloaded or is being dropped is opened again.
+    // Instances: fs::ResFile 0x710022f940, fs::File 0x71003b9c58, fs::BntxFile 0x710024accc,
+    // fs::ElfFile 0x71003fa14c.
+    template <class T = ResFile>
+    T* open(const char* name, nn::MemoryResource* memory) {
+        std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
+        u64 hash = crc32(0, name, strlen(name));
+        FileList::iterator it = lowerBound(hash);
+        File* file;
+        if (it == m_Files.end() || it->m_Path.m_Hash != hash ||
+            (file = &*it)->isFlag(File::FLAG_PRELOAD | File::FLAG_DISCARD)) {
+            file = new (memory->allocate(sizeof(T), 0x10)) T(this, name, memory);
+            file->m_RefCount++;
+            m_Files.insert(it, *file);
+            nn::os::SendLightMessageQueue(&m_LoadQueue, reinterpret_cast<uintptr_t>(file));
+        } else {
+            file->m_RefCount++;
+            file->offFlag(File::FLAG_DISCARD);
+        }
+        return static_cast<T*>(file);
+    }
+    // The same, loaded and set up on the calling thread before it returns. Instances: fs::ResFile
+    // 0x7100230a3c, fs::File 0x71003ba864, fs::BntxFile 0x710024b24c, fs::ElfFile 0x710022e4dc.
+    template <class T = ResFile>
+    T* openNow(const char* name, nn::MemoryResource* memory) {
+        std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
+        u64 hash = crc32(0, name, strlen(name));
+        FileList::iterator it = lowerBound(hash);
+        File* file;
+        if (it == m_Files.end() || it->m_Path.m_Hash != hash ||
+            (file = &*it)->isFlag(File::FLAG_PRELOAD | File::FLAG_DISCARD)) {
+            file = new (memory->allocate(sizeof(T), 0x10)) T(this, name, memory);
+            file->m_RefCount++;
+            file->onFlag(File::FLAG_QUEUED);
+            m_Files.insert(it, *file);
+            file->_loadingTask();
+            file->_setupTask();
+        } else {
+            file->m_RefCount++;
+            file->offFlag(File::FLAG_DISCARD);
+        }
+        return static_cast<T*>(file);
+    }
 
     static bool HashLess(const File& file, u64 hash) { return file.m_Path.m_Hash < hash; }
     // The first file whose hash is not less than `hash`.

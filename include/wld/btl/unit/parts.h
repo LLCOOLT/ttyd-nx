@@ -106,6 +106,13 @@ public:
     void deletePoseCh(s32 ch);                              // 0x71007a6b80
     // Starts the pose `pose` with the unit's automatic blend (0x71007a6c48).
     void changePoseAutoBlend(const char* pose, bool keepMotion);
+    // Starts the pose of type `type` (see FindPose); damage poses set bit 3 of the anime flags and
+    // the fire damage poses bit 4.
+    void changePoseType(s32 type);       // 0x71007208c8
+    // The same for a type the part is known to have a pose for, keeping the motion's frame and
+    // speed (anime flag bit 9); the second also sets bit 11.
+    void changePoseTypeForce(s32 type);      // 0x71007209d4
+    void changePoseTypeForceHold(s32 type);  // 0x7100720a98
     // The part's world position: its own for a PARTSATTR_Independence part, else the unit's
     // plus the part's offset, mirrored by the unit's facing (0x7100720864).
     void getPosition(f32* x, f32* y, f32* z);
@@ -113,6 +120,13 @@ public:
     // 0x7100721868).
     void setBakeFadeSrcTexture(const char* material, const char* texture);
     void setBakeFadeDstTexture(const char* material, const char* texture);
+    // The translation, scale and rotation of the locator called `name` on the current render
+    // object of the part's model (zero without one; 0x71007a3a4c, 0x71007a3b14, 0x71007a3bdc).
+    math::Vec3 getLocatorPos(const char* name);
+    // The name of the animation the part's model plays ("" without a model).
+    const char* getAnimeName();
+    math::Vec3 getLocatorScale(const char* name);
+    math::Vec3 getLocatorRotate(const char* name);
 
     UNITPARTS* m_Next;
     const data::UNITPARTSFIXDATA* m_Data;

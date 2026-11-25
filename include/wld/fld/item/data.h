@@ -10,7 +10,8 @@ namespace fld {
 namespace item {
 
 struct ItemData {
-    u8 pad_0[0x28];
+    const char* id;  // the item's name, as the pouch keeps it
+    u8 pad_8[0x28 - 0x8];
     const char* labelName;  // 0x28 (item::GetLabelName)
     u8 pad_30[0x40 - 0x30];
     s16 kindOrder;          // 0x40: the pause menu sorts by it ("msg_menu_sort_kind")

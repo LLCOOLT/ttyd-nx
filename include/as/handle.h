@@ -12,6 +12,7 @@ namespace as {
 
 class Context;
 class Script;
+class Variable;
 
 // A pointer that a handle table can invalidate: the slot index is kept at 0x8.
 class HandlePtr {
@@ -19,6 +20,9 @@ public:
     // The index of an unregistered object, and the size of the handle table.
     static const u32 INVALID_INDEX = 0x2000;
 
+    // Takes the first free entry of the table, with the next serial number; the object stays
+    // unregistered if the table is full.
+    HandlePtr();
     virtual ~HandlePtr();
 
     u32 m_HandleIndex;
@@ -31,6 +35,21 @@ struct HandleEntry {
 
 // The handle table (0x71025251b8).
 extern HandleEntry g_HandleTable[HandlePtr::INVALID_INDEX];
+// The serial number of the last entry taken (0x71025451b8).
+extern u64 g_HandleSerial;
+
+inline HandlePtr::HandlePtr() {
+    m_HandleIndex = INVALID_INDEX;
+    HandleEntry* entry = g_HandleTable;
+    for (u32 i = 0; i < INVALID_INDEX; i++, entry++) {
+        if (entry->serial == 0) {
+            entry->serial = ++g_HandleSerial;
+            entry->ptr = this;
+            m_HandleIndex = i;
+            break;
+        }
+    }
+}
 
 template <class T>
 class Handle {
@@ -99,6 +118,9 @@ class ContextHandle : public Handle<Context> {
 public:
     ContextHandle() {}
     explicit ContextHandle(Context* context) : Handle<Context>(context) {}
+
+    // The context's local work variable `no` (the script's lw; 0x71003bcdf4).
+    Variable& getLW_Var(s32 no) const;
 };
 
 }  // namespace as

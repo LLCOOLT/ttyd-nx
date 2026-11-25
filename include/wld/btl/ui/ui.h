@@ -101,7 +101,9 @@ public:
     math::Vec3 m_ParentPosition;  // 0x120
     math::Vec3 m_ParentRotate;    // 0x130
     math::Vec3 m_ParentScale;     // 0x140
-    u8 pad_150[0x1a0 - 0x150];
+    u8 pad_150[0x190 - 0x150];
+    // Added to the place of the locator the object follows (UILayer::setFollow).
+    math::Vec3 m_FollowOffset;  // 0x190
     s32 m_MoveType;    // 0x1a0: a math::MOVE_TYPE_*
     f32 m_MoveFrame;   // 0x1a4
     f32 m_MoveFrames;  // 0x1a8
@@ -283,6 +285,9 @@ public:
     // Makes `target` follow the locator `name` of the layout (only its position if `posOnly`;
     // btl::ui::SetFollowUI, 0x71006ae6ec).
     void setFollow(const char* name, UIBase* target, bool posOnly);
+    // Writes the message `label` in the text pane `pane` at `scale` (0x71006aea70; `flags`
+    // choose the alignment and the colour).
+    void setText(const char* label, const char* pane, u32 flags, f32 scale);
 
     // An object that follows one of the layout's locators.
     struct Follow {

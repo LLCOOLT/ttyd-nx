@@ -7,7 +7,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id) {}
+EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLeft(false) {}
 
 void EndSlitMode::postCollision(Party* party) {
     party->postCollisionCommon();

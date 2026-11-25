@@ -31,6 +31,47 @@ public:
     // The length of one audio frame (ProxySnd: 5000 us, 5 ms); fades count time in frames.
     virtual s32 GetFrameMicroSeconds() = 0;
     virtual f32 GetFrameMilliSeconds() = 0;
+    // Whether the back end may open an audio output of its own (ProxySnd: no).
+    virtual bool IsAudioOutEnabled() = 0;
+    // The library calls neither (ProxySnd returns 1 and 0).
+    virtual s32 UnusedFlag1() = 0;
+    virtual s32 UnusedFlag2() = 0;
+    // The parameters of the audio toolkit's sound system: the cores and priorities of its sound
+    // and task threads, the lengths of their command queues and the task thread's file system
+    // priority (ProxySnd: cores 1 and 2, priorities 0 and 0, 32 and 80 commands, priority 0).
+    virtual s32 GetSoundThreadCoreNumber() = 0;
+    virtual s32 GetTaskThreadCoreNumber() = 0;
+    virtual s32 GetSoundThreadPriority() = 0;
+    virtual s32 GetTaskThreadPriority() = 0;
+    virtual s32 GetSoundThreadCommandQueueCount() = 0;
+    virtual s32 GetTaskThreadCommandQueueCount() = 0;
+    virtual s32 GetTaskThreadFsPriority() = 0;
+    // The cores and priorities of the back end's own threads: the one that loads groups and the
+    // one that runs the frames (ProxySnd: the current core at priority 30, core 1 at priority 10).
+    virtual s32 GetLoadThreadCoreNumber() = 0;
+    virtual s32 GetLoadThreadPriority() = 0;
+    virtual s32 GetUpdateThreadCoreNumber() = 0;
+    virtual s32 GetUpdateThreadPriority() = 0;
+    // A third pair the library never asks for (ProxySnd: core 1, priority 10).
+    virtual s32 GetUnusedThreadCoreNumber() = 0;
+    virtual s32 GetUnusedThreadPriority() = 0;
+    // Whether the back end starts its load thread and its update thread; without them its Update
+    // does their work (ProxySnd: both).
+    virtual bool IsLoadThreadEnabled() = 0;
+    virtual bool IsUpdateThreadEnabled() = 0;
+    // What the update thread takes over from the back end's Update: the objects' Update, the
+    // slots' update, and the last step that applies the frame to the sound system (ProxySnd: all).
+    virtual bool IsObjectUpdateOnThread() = 0;
+    virtual bool IsSlotUpdateOnThread() = 0;
+    virtual bool IsApplyOnThread() = 0;
+    // The directories of the sound data, its streams, its groups and its vibration files
+    // (ProxySnd: "contents:/sound/", an empty string, "userManagementFiles/", "vibration/").
+    virtual const char* GetSoundDirectory() = 0;
+    virtual const char* GetStreamDirectory() = 0;
+    virtual const char* GetGroupDirectory() = 0;
+    virtual const char* GetVibrationDirectory() = 0;
+    // The sample rate the sound system renders at (ProxySnd: 48000).
+    virtual s32 GetRendererSampleRate() = 0;
 };
 
 // The installed proxies (0x71024f4298, 0x71024f42a0).

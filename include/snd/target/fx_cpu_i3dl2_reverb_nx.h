@@ -16,6 +16,12 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
+    // (0x710009b004)
+    void SetParam(f32 rate, const fx::I3dl2ReverbParam* param) override;
+
+    // The work buffer of the effect itself and its size.
+    size_t m_BufferSize;
+    void* m_Buffer;
 };
 
 }  // namespace target

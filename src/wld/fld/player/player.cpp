@@ -1,14 +1,23 @@
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
+#include "gfx/script_targets.h"
+#include "fade/fade.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/res/res_script.h"
 
 namespace wld {
 namespace fld {
@@ -252,6 +261,143 @@ s32 Player::damageOnlyHP(s32 damage, bool hpLimit1) {
     return pouch::g_PouchData->hp;
 }
 
+// The name of the context running `func` for the character called `name`.
+static inline as::string ContextName(const char* name, const char* func) {
+    char buf[256];
+    sprintf(buf, "%s_%s", name, func);
+    return as::string(buf);
+}
+
+// The declaration of the script function `func` taking and returning nothing.
+static inline std::string FunctionDecl(const char* func) {
+    char buf[256];
+    sprintf(buf, "void %s(void)", func);
+    return std::string(buf);
+}
+
+s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::ChrHandle& chr,
+                   const char* func, const as::ScriptHandle* script, bool direct, bool hpLimit1,
+                   const math::Vec3& pos, f32 recoverHeight, f32 knockBackDir) {
+    if (direct) {
+        if (m_DamageEvent.get() != nullptr) {
+            exitDamageEvent();
+        }
+        if (m_StatusFlags & chr::STATUS_MUTEKI) {
+            endBlink();
+        }
+    } else {
+        switch (type) {
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 8:
+        case 9:
+        case 10:
+            if (m_DamageEvent.get() != nullptr) {
+                exitDamageEvent();
+            }
+            endBlink();
+            break;
+        default:
+            bool invincible = (m_StatusFlags & chr::STATUS_MUTEKI) || m_InDamageEvent;
+            if (type != 7 && type != 8 && invincible) {
+                return pouch::g_PouchData->hp;
+            }
+            break;
+        }
+    }
+    if (damage > 0 && type != 7 && type != 8) {
+        damageOnlyHP(damage, hpLimit1);
+    }
+    m_DamageType = type;
+    m_DamageChr = chr;
+    m_InDamageEvent = true;
+    if (frame > 0) {
+        startBlink(frame);
+    }
+    if (type == 1) {
+        if (m_Party != nullptr) {
+            std::string_view style = m_Style->m_Name;
+            if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
+                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
+                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                 (m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+                m_Party->forceCancelAction();
+                m_Party->damageKnockBack(knockBackDir);
+            } else if (m_Party->m_PartyMemberType == 2 && !m_Party->canBeCalled()) {
+                m_Party->cancelAction();
+            }
+        }
+    } else if (type == 4 || type == 5) {
+        if (m_Party != nullptr) {
+            std::string_view style = m_Style->m_Name;
+            if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
+                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
+                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
+                 !m_Party->canBeCalled()) ||
+                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                 (m_Flags->action & ACTION_NO_PARTY_ABILITY)) ||
+                (m_Party->m_PartyMemberType == 6 && !m_Party->canBeCalled() && (m_Flags->action & ACTION_NO_ACT))) {
+                m_Party->forceCancelAction();
+                m_Party->damageToge();
+            } else if (m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) ||
+                       isState(STATE_ROLL_MODE_END)) {
+                startPartyHelloImmediate();
+                m_Party->damageToge();
+            } else {
+                m_Party->forceCancelAction();
+            }
+        }
+    } else if (type == 6) {
+        if (m_Party != nullptr) {
+            std::string_view style = m_Style->m_Name;
+            if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
+                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
+                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
+                 !m_Party->canBeCalled()) ||
+                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                 (m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+                m_Party->forceCancelAction();
+                m_Party->damageFire();
+            } else if (m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) ||
+                       isState(STATE_ROLL_MODE_END)) {
+                bool visible = m_Party->isVisible();
+                startPartyHelloImmediate();
+                if (!visible) {
+                    m_Party->hide();
+                }
+                m_Party->damageFire();
+            } else {
+                m_Party->forceCancelAction();
+            }
+        }
+    }
+    if (func == nullptr || func[0] == '\0') {
+        func = "player_damage_event";
+    }
+    m_DamageEvent = as::g_Manager->createNamedContext(
+        ContextName(m_Name, "field_damage").c_str(),
+        script != nullptr ? as::ScriptHandle(script->get()) : m_ScriptRes.getAs<res::ResScript>()->getScript(),
+        FunctionDecl(func).c_str(), 0, 0x10, 2);
+    if (m_DamageEvent.get() != nullptr) {
+        m_DamageEvent.get()->m_Player = util::Handle<Player>(this);
+        m_DamageEvent.get()->m_LocalWork[0].setInt(m_DamageType);
+        m_DamageEvent.get()->m_LocalWork[1].setInt(0);
+        m_DamageEvent.get()->m_LocalWork[2].setFloat(influence);
+        m_DamageEvent.get()->m_LocalWork[3].setFloat(influence);
+        m_DamageEvent.get()->m_LocalWork[4].setInt(damage);
+        m_DamageEvent.get()->m_LocalWork[5].setFloat(pos.get_x());
+        m_DamageEvent.get()->m_LocalWork[6].setFloat(pos.get_y());
+        m_DamageEvent.get()->m_LocalWork[7].setFloat(pos.get_z());
+        m_DamageEvent.get()->m_LocalWork[8].setFloat(recoverHeight);
+        m_DamageEvent.get()->m_LocalWork[9].setFloat(knockBackDir);
+        as::g_Manager->executeContext(m_DamageEvent);
+    }
+    m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
+    return pouch::g_PouchData->hp;
+}
+
 void Player::toPlaneMode(f32 dir) {
     state::PlaneMode* plane =
         static_cast<state::PlaneMode*>(m_StateManager->m_States[STATE_PLANE_MODE].get());
@@ -323,7 +469,7 @@ bool Player::isModeDirLeft() {
         return m_Direction.isLeft();
     }
     if (isRollMode()) {
-        return m_StateManager->m_RollDirLeft;
+        return m_StateManager->m_Roll.dirLeft;
     }
     return false;
 }
@@ -358,17 +504,203 @@ as::ContextHandle Player::getDamageEvent() {
 }
 
 bool Player::isJabaraGrabAll() {
-    if (isState(STATE_JABARA_GRAB)) {
-        return true;
+    if (isState(STATE_STOP)) {
+        return isPrevState(STATE_JABARA_GRAB);
     }
     if (isState(STATE_STYLE_CHANGE)) {
-        return static_cast<StyleChangeState*>(m_StateManager->m_Current)->m_NextId == STATE_JABARA_GRAB;
+        return static_cast<StyleChangeState*>(m_StateManager->m_Current)->getNextId() == STATE_JABARA_GRAB;
     }
-    if (isState(STATE_STOP)) {
-        State* prev = m_StateManager->m_Prev;
-        return prev != nullptr && prev->m_Id == STATE_JABARA_GRAB;
+    return isState(STATE_JABARA_GRAB);
+}
+
+bool Player::canAct() {
+    if (m_StopWait->isStop() || m_StopWait->request) {
+        return false;
+    }
+    if (m_Flags->action & ACTION_STOP) {
+        return false;
+    }
+    if (m_SystemCtrl->type != SYSTEM_CTRL_NONE) {
+        return false;
+    }
+    if (sys::GetActiveSystemFlags() != 0 && !m_LectureMode) {
+        return false;
+    }
+    if (pouch::g_PouchData->hp <= 0) {
+        return false;
+    }
+    if (isModeChange()) {
+        return false;
+    }
+    if (m_Flags->action & ACTION_NO_ACT) {
+        return false;
+    }
+    if (m_Flags->outside & OUTSIDE_NO_TOUCH_ITEM) {
+        return false;
+    }
+    if (fld::g_Manager->isBattle()) {
+        return false;
+    }
+    // FAKE: the flags pointer is read again after isBattle (a volatile read; see FAKES.md).
+    Flags* flags = *const_cast<Flags* const volatile*>(&m_Flags);
+    u32 event = flags->event;
+    if ((event & EVENT_LECTURE_ONLY) && !m_LectureMode) {
+        return false;
+    }
+    return !(event & EVENT_PARTY_CHANGE);
+}
+
+// FAKE: always_inline; main has the four copies whole, which a plain `inline` of this size is
+// called for.
+__attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, u32 button, bool withKoopa2D, bool quick) {
+    if (force) {
+        return true;
+    }
+    if (m_SystemCtrl->type == SYSTEM_CTRL_NONE && canAct() && !m_InDamageEvent &&
+        !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent)) {
+        if ((isState(STATE_PLANE_MODE) &&
+             static_cast<state::PlaneMode*>(m_StateManager->m_States[STATE_PLANE_MODE].get())->m_Step ==
+                 state::PLANE_STEP_SHORTCUT) ||
+            isJabaraGrabAll() || (withKoopa2D && m_Koopa2D) || isOnGround()) {
+            bool disabled;
+            if (quick) {
+                disabled = m_DisableShortcut || m_DisableMenuBy[0] || m_DisableShortcutBy || m_DisableMenu ||
+                           m_DisableMenuBy[1] || m_DisableMenuForParty;
+            } else {
+                disabled = m_DisableMenu || m_DisableMenuBy[0] || m_DisableMenuBy[1] || m_DisableMenuForParty;
+            }
+            if (!disabled) {
+                fade::Fade* fade = fade::g_Manager->m_Fades[0];
+                if (fade == nullptr || fade->isEnd()) {
+                    fade = fade::g_Manager->m_Fades[1];
+                    if (fade == nullptr || fade->isEnd()) {
+                        return (m_Buttons & BUTTONS_SHORTCUT_MASK) == button && !(m_DisabledButtons & button);
+                    }
+                }
+            }
+        }
     }
     return false;
+}
+
+bool Player::isEnableShortcut1() {
+    return isEnableShortcut(m_ForceShortcut[0], 0x1000, false, false);
+}
+
+bool Player::isEnableShortcut2() {
+    return isEnableShortcut(m_ForceShortcut[1], 0x2000, false, false);
+}
+
+bool Player::isEnableShortcut3() {
+    return isEnableShortcut(m_ForceShortcut[2], 0x4000, false, false);
+}
+
+bool Player::isEnableMenu() {
+    return isEnableShortcut(m_ForceMenu, 0x40, true, false);
+}
+
+bool Player::isEnableShortcut4() {
+    return isEnableShortcut(m_ForceShortcut[3], 0x8000, false, false);
+}
+
+bool Player::isEnablePartyAbility() {
+    Player* mario = GetMario();
+    if (m_SystemCtrl->type == SYSTEM_CTRL_NONE && canAct() && !m_InDamageEvent &&
+        !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent) && isOnGround() && !m_DisableCallParty) {
+        if (!(m_DisableMenu || m_DisableMenuBy[0] || m_DisableMenuBy[1] || m_DisableMenuForParty) ||
+            (m_Party != nullptr && m_Party->m_PartyMemberType == 5 &&
+             !(mario->m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+            if (party::g_Manager->canStartAbility() || isYoshiRide()) {
+                if (!m_DisablePartyAbility && !isState(STATE_OTOTO)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool Player::isEnableCallPartyHint() {
+    if (!(m_HintFlags & 0x20) && m_SystemCtrl->type == SYSTEM_CTRL_NONE) {
+        if (m_ForceCallPartyHint) {
+            return true;
+        }
+        if (canAct() && !m_InDamageEvent && !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent) &&
+            isOnGround() &&
+            !(m_DisableMenu || m_DisableMenuBy[0] || m_DisableMenuBy[1] || m_DisableMenuForParty)) {
+            if (m_Party == nullptr || (m_Party->canBeCalled() && !isRunning(m_Party->m_DamageEvent))) {
+                if (!m_DisablePartyAbility && !isState(STATE_OTOTO)) {
+                    return !m_DisableCallPartyHint;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool Player::isStartPartyAbility() {
+    if (m_ForcePartyAbility) {
+        return true;
+    }
+    if (!isEnablePartyAbility()) {
+        return false;
+    }
+    if (m_Party != nullptr) {
+        switch (m_Party->m_PartyMemberType) {
+        case 1:
+            if (g_Manager->m_Param->m_ShellTime > 0.0f) {
+                return false;
+            }
+            [[fallthrough]];
+        case 7:
+            if (!isEnableCallPartyHint()) {
+                return false;
+            }
+            break;
+        default:
+            break;
+        }
+        if (isRunning(m_Party->m_DamageEvent)) {
+            return false;
+        }
+    }
+    u32 buttons = m_Buttons;
+    u32 disabled = m_DisabledButtons;
+    if ((buttons & BUTTONS_SHORTCUT_MASK) == 0x80 && !(disabled & 0x80)) {
+        return true;
+    }
+    if (std::string_view(m_Style->m_Name) != "MarioYoshiRide") {
+        return false;
+    }
+    return (buttons & 0x80000) && !(disabled & 0x80000);
+}
+
+bool Player::isEnableQuickMenu() {
+    return isEnableShortcut(m_ForceQuickMenu, 0x100, false, true);
+}
+
+bool Player::isCountedFall() {
+    if (!isPlainStage()) {
+        return false;
+    }
+    if (isState(STATE_PLANE_MODE) || isPeraType(chr::PERA_SLIT) || isPeraType(chr::PERA_ROLL) ||
+        isPeraType(chr::PERA_SHIP)) {
+        return false;
+    }
+    std::string_view style = m_Style->m_Name;
+    if (style == "MarioYoshiRide" || style == "MarioBarrelLift") {
+        return false;
+    }
+    if (isJabaraGrabAll()) {
+        return false;
+    }
+    if (isPeraType(chr::PERA_DOT)) {
+        return false;
+    }
+    if (isModeChange()) {
+        return false;
+    }
+    return pouch::g_PouchData->side == 0;
 }
 
 void PlayerStateManager::checkGroundChange() {
@@ -385,6 +717,80 @@ void PlayerStateManager::checkGroundChange() {
         static_cast<state::EndShipMode*>(m_States[STATE_SHIP_MODE_END].get())->setLanding(pos, dir);
         change(STATE_SHIP_MODE_END);
     }
+}
+
+void Player::startTogeFall() {
+    if (m_SystemCtrl->type == SYSTEM_CTRL_DAMAGE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
+        return;
+    }
+    m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
+    m_SystemCtrlEvent = as::g_Manager->createNamedContext(
+        ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
+        FunctionDecl("damage::toge::callback_func").c_str(), 0, 0x10, 2);
+    if (m_SystemCtrlEvent.get() != nullptr) {
+        as::g_Manager->executeContext(m_SystemCtrlEvent);
+    }
+}
+
+void Player::startStayEvent() {
+    if (isRunning(m_StayEvent)) {
+        return;
+    }
+    m_StayEvent = as::g_Manager->createNamedContext(
+        "player_stay", m_ScriptRes.getAs<res::ResScript>()->getScript(), "void player_stay()", 0, 0x8000, 2);
+    as::g_Manager->executeContext(m_StayEvent);
+}
+
+void Player::startPartyHello() {
+    if (m_LectureMode || isRunning(m_PartyEvent)) {
+        return;
+    }
+    if (isRunning(m_PartyByeEvent)) {
+        as::g_Manager->stopContext(m_PartyByeEvent, true);
+        m_PartyByeEvent.reset();
+    }
+    m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
+                                                     "void party::system_party_hello()", 0, 0x20, 2);
+    as::g_Manager->executeContext(m_PartyEvent);
+}
+
+void Player::startPartyHelloImmediate() {
+    if (m_LectureMode || isRunning(m_PartyEvent)) {
+        return;
+    }
+    if (isRunning(m_PartyByeEvent)) {
+        as::g_Manager->stopContext(m_PartyByeEvent, true);
+        m_PartyByeEvent.reset();
+    }
+    m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
+                                                     "void party::system_party_hello_immediate()", 0, 0x20, 2);
+    as::g_Manager->executeContext(m_PartyEvent);
+}
+
+void Player::startPartyBye() {
+    if (m_LectureMode || isRunning(m_PartyByeEvent)) {
+        return;
+    }
+    if (isRunning(m_PartyEvent)) {
+        as::g_Manager->stopContext(m_PartyEvent, true);
+        m_PartyEvent.reset();
+    }
+    m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
+                                                        "void party::system_party_bye()", 0, 0x20, 2);
+    as::g_Manager->executeContext(m_PartyByeEvent);
+}
+
+void Player::startPartyByeImmediate() {
+    if (m_LectureMode || isRunning(m_PartyByeEvent)) {
+        return;
+    }
+    if (isRunning(m_PartyEvent)) {
+        as::g_Manager->stopContext(m_PartyEvent, true);
+        m_PartyEvent.reset();
+    }
+    m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
+                                                        "void party::system_party_bye_immediate()", 0, 0x20, 2);
+    as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
 void Player::setSubModelAnime(std::string_view name, bool restart) {
@@ -518,6 +924,80 @@ void Stop::update(Player* player) {
         chr::HitObj* hit = player->m_HitObj;
         hit->stayTime = std::min(
             hit->stayTime + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate, 1000.0f);
+    }
+}
+
+void Stop::enter(Player* player) {
+    player->m_SlitFrame = 0;
+    m_EndHammer = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) != 0;
+    player->m_Flags->event |= EVENT_STOP;
+    g_Manager->m_Param->reset();
+    player->m_SystemCtrl->stopTime = 0.0f;
+    if (player->m_StopWait->keepFlags == 1 && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
+        player->m_StateManager->updateHeight();
+        player->m_StateManager->updateStickMove();
+    }
+    if (!player->m_FixAnime) {
+        player->setSubModelAnime("静止", true);
+    }
+    m_Anime = "";
+    player->m_HitObj->stayPushed = false;
+    player->m_Flags->action &= ~ACTION_MOVE;
+    const char* name = player->m_Style->m_JumpDataName;
+    const chr::JumpData* data = static_cast<const chr::JumpData*>(
+        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
+    if (data != nullptr) {
+        for (;; data++) {
+            if (data->name == nullptr) {
+                data = nullptr;
+                break;
+            }
+            if (std::strcmp(data->name, name) == 0) {
+                break;
+            }
+        }
+    }
+    player->m_JumpData = data;
+    if (!m_EndHammer) {
+        player->m_Direction.m_CorrectAngle = 0.0f;
+    }
+    if (!player->m_StopWait->silhouette) {
+        g_Wld->m_GfxObj->m_PlayerSilhouette->setHiddenByScript(true);
+    }
+    if (player->m_Pera->m_Type == chr::PERA_ROLL) {
+        player->resetRoll();
+    }
+}
+
+void Stop::exit(Player* player) {
+    if (m_EndHammer) {
+        player->endHammer();
+        m_EndHammer = false;
+    }
+    player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
+    const math::Vec3 zero = math::Vec3Static::Zero();
+    player->setSlideVec(zero);
+    player->setSlideVecFree(math::Vec3Static::Zero());
+    player->m_Flags->event &= ~EVENT_STOP;
+    player->m_Flags->event &= ~EVENT_STOP_WAIT;
+    player->m_Flags->action &= ~ACTION_STOP;
+    player->m_SystemCtrl->type = SYSTEM_CTRL_NONE;
+    gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
+    if ((silhouette->m_HideFlags & 7) != 0) {
+        silhouette->m_FadeAlpha = 1.0f;
+        silhouette->m_FadeTime = 0.0f;
+        silhouette->m_FadeElapsed = 0.0f;
+        silhouette->m_FadeState = 2;
+    }
+    silhouette->setHiddenByScript(false);
+    StopWait* stopWait = player->m_StopWait;
+    stopWait->silhouette = false;
+    stopWait->keepStar = false;
+    if (player->m_StateManager->m_Request != STATE_STAY) {
+        player->m_HitObj->stayTime = 0.0f;
+    }
+    if (player->m_Pera->m_Type == chr::PERA_ROLL) {
+        player->resetRoll();
     }
 }
 

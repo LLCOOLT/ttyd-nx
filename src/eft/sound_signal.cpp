@@ -72,9 +72,9 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
                 SrtBind* bind = emitter->m_Bind;
                 if (bind != nullptr && bind->m_IsBound) {
                     if (bind->m_BoneIndex >= 0) {
-                        m_Position.x = bind->m_BonePosition[0];
-                        m_Position.y = bind->m_BonePosition[1];
-                        m_Position.z = bind->m_BonePosition[2];
+                        m_Position.x = bind->m_BoneMatrix._m.val[3][0];
+                        m_Position.y = bind->m_BoneMatrix._m.val[3][1];
+                        m_Position.z = bind->m_BoneMatrix._m.val[3][2];
                     } else {
                         float32x4_t pos = emitter->m_WorldMatrix._m.val[3];
                         m_Position.x = pos[0];

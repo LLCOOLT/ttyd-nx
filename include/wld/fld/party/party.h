@@ -13,7 +13,9 @@
 #include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/script_func.h"
 #include "wld/handle.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace fld {
@@ -30,7 +32,12 @@ public:
 struct FloatState {
     u8 pad_0[0x24];
     bool floating;  // 0x24 (IsFloating)
-    u8 pad_25[0x68 - 0x25];
+    u8 pad_25[0x28 - 0x25];
+    // The partner's action script, null for a partner without one, and the namespace of its
+    // functions ("void <namespace>::force_cancel_action(void)").
+    const char* actionScript;     // 0x28
+    const char* actionNamespace;  // 0x30
+    u8 pad_38[0x68 - 0x38];
     void* keyControl;  // 0x68: what Party::getKeyControl returns
 };
 
@@ -85,6 +92,9 @@ public:
     // Declared first so that it stays the key function: the vtable is not emitted until the
     // destructor is written.
     ~Party() override;  // 0x71004236fc
+    // 0x710042b4ec: neither of the partner's scripts runs and Mario's action flags let it be
+    // called. Not decompiled.
+    bool canBeCalled();
     void onUpdateBegin() override;   // 0x710042cc10: empty
     void updateChildren() override;  // 0x7100429f58
     void show() override;            // 0x710042cc3c
@@ -101,12 +111,24 @@ public:
     bool isEndSlitMode() override;    // 0x7100436970
     bool isSlitMode() override;       // 0x7100436994
     bool isModeDirLeft() override;    // 0x71004369e8
+    // Changes to the state `id`, keeping the one left.
+    void changeState(PartyStateId id) {
+        m_PrevStateId = m_StateManager->m_Current->m_Id;
+        m_StateManager->change(id);
+    }
+
+    // In the init and stay states always; else the base's answer (0x710042d098).
+    bool isDrawn() override;
     math::Vec3 getPos() override;     // 0x710042d0c4: Mario's
     void* getKeyControl() override;   // 0x710042f6c4
 
     // Runs the script function `funcName` as the partner's action (0x710042f4b4).
     void switchAction(std::string funcName);
     void stopActionScript();  // 0x710042f5cc
+    // Runs the function `decl` of the partner's script as its action, named "<partner>_action",
+    // after stopping the action in progress (0x710042ef08). The function is looked up in the
+    // partner's script, the script resource it was created from, then the map's.
+    as::ContextHandle runAction(const char* decl);
     // Stops the partner for the stop called `stopName` (party::Stop, StopWait). 0x710042e5dc.
     void stop(bool waitGround, bool noMove, std::string stopName);
     // Ends the stop called `stopName` (party::Restart; "#no_name" for an unnamed one). 0x710042e7dc.
@@ -114,6 +136,15 @@ public:
     // Ends the partner's action; `forceResetFollow` also resets its following (party::StopWait's
     // force_reset_follow; party::CancelDamage passes false). 0x710042fbb8.
     void resetAction(bool forceResetFollow);
+
+    // Runs the action's "call_party" after ending the action in progress (0x710042f7bc).
+    void callParty();
+    // Stops the partner's command and runs its action's "cancel_action", unless a cancel is
+    // already running (0x710042ff2c); the forced form stops that one first (0x71004303a4).
+    void cancelAction();
+    void forceCancelAction();
+    // Starts the action's "stay_event" unless it is running (0x7100430828).
+    void startStayEvent();
 
     // The damage reactions of the party::Damage* natives.
     void damageKnockBack(f32 dir);                                  // 0x7100432574
@@ -133,9 +164,22 @@ public:
     void setStepEffectWhileStop(bool enable) { m_StepEffectWhileStop = enable; }
 
     PartyStateManager* m_StateManager;  // 0xf20
-    u8 pad_f28[0x12a0 - 0xf28];
-    as::ContextHandle m_SubCommand;  // 0x12a0 (SetSubCommand)
-    u8 pad_12b8[0x12f0 - 0x12b8];
+    // Where the partner's event functions are looked up: its own script, then the script
+    // module it was created from, then the field's.
+    as::ScriptHandle m_Script;    // 0xf28
+    res::ResHandle m_ScriptRes;   // 0xf40
+    u8 pad_f60[0x1138 - 0xf60];
+    // The script functions of the partner's action: "call_party", "cancel_action" and
+    // "force_cancel_action", "stay_event" (only their scripts are read here).
+    chr::ScriptFunc m_CommandFunc;  // 0x1138
+    chr::ScriptFunc m_CancelFunc;   // 0x11a8
+    chr::ScriptFunc m_StayFunc;     // 0x1218
+    // The contexts running them.
+    as::ContextHandle m_Command;      // 0x1288: "call_party"
+    as::ContextHandle m_SubCommand;   // 0x12a0 (SetSubCommand)
+    as::ContextHandle m_CancelAction;  // 0x12b8: "cancel_action" or "force_cancel_action"
+    as::ContextHandle m_StayEvent;    // 0x12d0: "stay_event"
+    u8 pad_12e8[0x12f0 - 0x12e8];
     FloatState* m_FloatState;     // 0x12f0
     u8 pad_12f8[0x1360 - 0x12f8];
     math::Vec3 m_ValidHomePos;    // 0x1360 (CalcHomePos, GetValidHomePos, SetValidHomePos)
@@ -145,7 +189,9 @@ public:
     math::Vec3 m_FollowOffsetPosition;  // 0x1390 (SetFollowOffsetPosition)
     u8 pad_13a0;
     bool m_JumpDisabled;          // 0x13a1 (party::DisableJump)
-    u8 pad_13a2[0x242c - 0x13a2];
+    u8 pad_13a2[0x2420 - 0x13a2];
+    s32 m_PrevStateId;            // 0x2420: the state left by the last changeState
+    u8 pad_2424[0x242c - 0x2424];
     s32 m_StayCount;              // 0x242c: IsStay once above 2
     u8 pad_2430[0x2448 - 0x2430];
     Affect m_Affect;              // 0x2448 (SetAffect)
@@ -162,7 +208,9 @@ public:
     // by the restart of the last one, with the stop's options.
     Flag m_StopRequest;           // 0x261a (IsStopRequest)
     Flag m_StopWaitGround;        // 0x261d: wait_ground
-    u8 pad_2620[0x2626 - 0x2620];
+    u8 pad_2620;
+    bool m_ActionStarted;         // 0x2621: set by runAction, cleared by resetAction
+    u8 pad_2622[0x2626 - 0x2622];
     bool m_StopNoMove;            // 0x2626: no_move
     u8 pad_2627[0x2630 - 0x2627];
     s32 m_LostLevel;              // 0x2630 (ResetLostLevel)

@@ -10,7 +10,15 @@ namespace fld {
 namespace npc {
 namespace state {
 
-RangeAction::RangeAction(const char* name, s32 id) : State(name, id) {}
+RangeAction::RangeAction(const char* name, s32 id) : State(name, id), m_Count(0) {}
+
+void RangeAction::enter(Npc* npc) {
+    npc->pauseMainAction();
+    npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+    npc->runRangeActionEnter();
+    m_Count = 0;
+    m_Locked = true;
+}
 
 void RangeAction::update(Npc* npc) {
     if (npc->m_FixDirOnTalk) {
@@ -20,6 +28,11 @@ void RangeAction::update(Npc* npc) {
     math::Vec3 from = npc->m_Position;
     math::Vec3 to = mario->m_Position;
     npc->m_Dir = math::AngleABf(from, to);
+}
+
+void RangeAction::exit(Npc* npc) {
+    npc->runRangeActionLeave();
+    npc->resumeMainAction();
 }
 
 }  // namespace state

@@ -11,6 +11,13 @@ Init::Init(const char* name, s32 id) : State(name, id) {}
 
 void Init::enter(Party* party) {}
 
+void Init::update(Party* party) {
+    if (party->m_ActionScripts.isBusy()) {
+        return;
+    }
+    party->changeState(STATE_STAY);
+}
+
 void Init::postCollision(Party* party) {}
 
 void Init::exit(Party* party) {}

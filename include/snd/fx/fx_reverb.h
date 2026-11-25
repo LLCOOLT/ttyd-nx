@@ -25,6 +25,8 @@ struct ReverbParam {
 
 class FxReverb : public FxBase {
 public:
+    FxReverb(Manager* owner, const char* name, s32 type);
+
     void Release() override;
     void Update() override {}
     SND_RUNTIME_TYPEINFO(FxBase)

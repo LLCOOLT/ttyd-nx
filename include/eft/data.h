@@ -41,7 +41,9 @@ struct EffectData {
     bool needsResource(s32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
 
     u64 m_Resources[4];  // 0x48: the resource files it needs, one bit per index
-    u8 : 5;
+    u8 : 4;
+    // An effect bound to a bone reads the bone's matrix once and keeps it.
+    u8 m_KeepsBindMatrix : 1;  // 0x68, bit 4
     u8 m_BindFlags : 3;  // 0x68: how an effect entered on a model follows its bone
     DrawType m_DrawType;  // 0x69
     u8 pad_6a[0x6c - 0x6a];

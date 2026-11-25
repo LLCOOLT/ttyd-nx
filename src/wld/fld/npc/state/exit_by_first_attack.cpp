@@ -7,9 +7,8 @@ namespace fld {
 namespace npc {
 namespace state {
 
-ExitByFirstAttack::ExitByFirstAttack(const char* name, s32 id) : State(name, id) {}
-
-void ExitByFirstAttack::postCollision(Npc* npc) {}
+ExitByFirstAttack::ExitByFirstAttack(const char* name, s32 id)
+    : Exit(name, id, ACTION_TYPE_EXIT_BY_FIRST_ATTACK) {}
 
 }  // namespace state
 }  // namespace npc

@@ -51,6 +51,17 @@ inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
 
 Layer::Layer() {}
 
+void Layer::setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible) {
+    finalize();
+    m_Root = root;
+    m_Scene = scene;
+    m_Name = name;
+    m_Visible = visible;
+    m_Model = nullptr;
+    m_State = 0;
+    load();
+}
+
 Layer::~Layer() {
     finalize();
 }
@@ -166,6 +177,8 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
         }
     }
 }
+
+void Layer::hide() { refresh(); }
 
 void Layer::show() {
     for (const std::unique_ptr<BindModel>& part : m_Parts) {

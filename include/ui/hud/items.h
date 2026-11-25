@@ -38,8 +38,10 @@ public:
     bool prepare() override;  // 0x7100991a58
     void close() override;    // 0x7100991a34
 
-    // Opens the caption (0x7100991ce4).
-    void open(s32 kind, s32 param, bool isEvent);
+    // Opens the caption when it has a message and is not on its way in already; `useStay` shows
+    // the message it keeps, and without `force` a held caption opens only on a request
+    // (0x7100991ce4).
+    void open(bool holding, bool useStay, bool force);
     // Sets the message the caption shows, and the one it keeps showing (0x7100991afc).
     void setMessage(const char* msgLabel, const char* stayMsgLabel, bool overwrite, bool openRequest);
 
@@ -47,14 +49,15 @@ public:
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;    // 0x70
     bool m_Holding = true;  // 0x1d0: close() leaves the caption open while set
-    bool pad_1d1 = false;
+    bool m_OpenRequest = false;  // setMessage got a new message: update opens the caption
     bool m_Stopped = false;
     u8 pad_1d3;
     // 4 and above: closing or closed.
     s32 m_State = 0;
-    s32 pad_1d8 = 0;
+    s32 m_Timer = 0;  // frames a held caption stays
     u8 pad_1dc[0x1e0 - 0x1dc];
-    // m_Texts[0] is the message open() shows.
+    // The labels of the message open() shows and of the one that stays, then the last pair set
+    // with `overwrite` (the message and the map's name).
     std::string m_Texts[4];  // 0x1e0
 };
 static_assert(sizeof(Caption) == 0x240, "Caption layout");
@@ -112,6 +115,10 @@ public:
     void close() override;    // 0x7100996cf0
 
     void out(s32 mode);  // 0x7100997730
+    // Keeps `owner` and the texts with labels `label`, `label1` and `label2` (0x7100996e88).
+    void setTexts(const void* owner, const char* label, const char* label1, const char* label2);
+    // Shows the texts set last in the window's parts (0x7100997404).
+    void updateTexts();
 
     SceneNode* m_Node;  // 0x60: "Explain"
     u8 pad_68[0x70 - 0x68];
@@ -127,12 +134,13 @@ public:
     s32 pad_240 = 4;
     u8 pad_244 = 0;
     bool m_InRequested = false;  // 0x245
-    u8 pad_246[0x248 - 0x246] = {};
-    bool pad_248 = false;
+    u8 pad_246 = 0;
+    bool m_ShowHands = false;  // 0x247: the hands part shows the owner's count
+    bool m_ShowShine = false;  // 0x248
     bool m_ControlEnabled = true;  // 0x249
     bool m_Ending = false;  // 0x24a: out() was called
     bool m_Shown = false;   // 0x24b
-    s32 pad_24c = -1;
+    s32 m_NeedBp = -1;  // 0x24c: the BP shown as needed, none when negative
 };
 
 // The item-use window.
@@ -253,7 +261,7 @@ public:
     s32 m_State = 0;  // 0x1d0: the step update() is at
     s32 pad_1d4 = 0;
     s32 m_Count = 0;  // 0x1d8: frames to wait in the current step
-    bool pad_1dc = false;
+    bool m_EventPos = false;  // 0x1dc: shown at its place for events ("Info_Timer_Pos_Event")
     bool m_Closed = false;  // 0x1dd: the closing animation has ended
 };
 

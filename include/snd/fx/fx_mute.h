@@ -10,6 +10,8 @@ namespace fx {
 
 class FxMute : public FxBase {
 public:
+    FxMute(Manager* owner, const char* name, s32 type, s32 option);
+
     void Release() override;
     void Update() override {}
     SND_RUNTIME_TYPEINFO(FxBase)

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gfx/cam/viewproj.h"
+#include "gfx/command_buffer.h"
 #include "gfx/light_base.h"
 #include "mem/manager.h"
 
@@ -18,6 +19,8 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Sampler.h"
+#include "nn/gfx/gfx_State.h"
+#include "nn/os/os_Thread.h"
 #include "nn/util/util_StringUtil.h"
 #include "types.h"
 
@@ -32,6 +35,8 @@ class BatchObj;
 }
 class CommandBuffer;
 class DelayDelete;
+class LightList;
+class Manager;
 class RenderObj;
 struct GpuMemory;
 struct TextureInitArg;
@@ -111,6 +116,9 @@ public:
         return dynamic_cast<T*>(it->m_Obj.get());
     }
 
+    // Removes the render object called `name` (0x7100349ee4; not decompiled yet).
+    void remove(const char* name);
+
     // The render object called `name`, or null (0x710034a1e4).
     RenderObj* findObj(const char* name);
 
@@ -145,7 +153,11 @@ public:
     // Passes `event` with `arg` to every render object (0x710034d214).
     void sendEvent(s32 event, const void* arg);
 
-    u8 pad_0[0x8];
+    // Forgets what the calling draw thread bound last, so that the next element drawn binds
+    // everything again. Only inlined copies exist.
+    inline void clearDrawCache();
+
+    Manager* m_Manager;  // 0x00
     std::vector<Entry> m_Entries;  // 0x08
     // The player's position, which the player silhouette is centred above (provisional name).
     math::Vec3 m_PlayerPosition;   // 0x20
@@ -168,9 +180,22 @@ public:
     u8 pad_38c[0x3b0 - 0x38c];
     nn::util::Vector3fType m_LightProbeBaseOffset;  // 0x3b0
     u8 pad_3c0[0x530 - 0x3c0];
-    // The views of the scenes, by pass (SceneObj::m_Pass; the count is not traced).
-    cam::RenderView m_Views[35];  // 0x530
-    u8 pad_2600[0x2684 - 0x2600];
+    // The views of the scenes, by pass (SceneObj::m_Pass; the count is not traced: the draw
+    // caches bound it).
+    cam::RenderView m_Views[28];  // 0x530
+    u8 pad_1f70[0x1fc8 - 0x1f70];
+    // What a draw thread bound last (six pointers; not traced further).
+    struct DrawCache {
+        const void* m_Bound[6];
+    };
+    DrawCache m_DrawCaches[3];  // 0x1fc8: by Manager::getDrawThreadIndex
+    u8 pad_2058[0x2500 - 0x2058];
+    // The lights the scenes' pixel shaders read.
+    LightList* m_LightList;  // 0x2500
+    u8 pad_2508[0x2678 - 0x2508];
+    // Bit 0 (docked) and bit 1 (handheld) let a scene draw its depth first (provisional name).
+    u64 m_DepthPrepassFlags;  // 0x2678
+    u8 pad_2680[0x2684 - 0x2680];
     // The visible share of the silhouette's source model (DefaultObj::updateQueryResults).
     f32 m_SilhouetteVisibility;    // 0x2684
     u8 pad_2688[0x2690 - 0x2688];
@@ -189,6 +214,9 @@ public:
     static const s32 HEAP = 3;
     // Frames the manager waits before running delayed work (the GPU may still use the object).
     static const s32 DELAY_FRAMES = 2;
+
+    // Takes `camera` off the manager's cameras (0x710030b8a4; not decompiled yet).
+    void removeCamera(Camera* camera);
 
     // Work run a few frames later (RTTI gfx::Manager::Delay). Subclasses: fs::FileDeleter,
     // destroyColorBuffer's DelayCleanup and delayDelete's DelayT.
@@ -238,6 +266,27 @@ public:
 
     // Sets the viewport and the scissor rectangle of the screen (0x710030e064; provisional name).
     void setScreenViewport(CommandBuffer& buffer);
+    // Sets the viewport of the size scenes are drawn at (0x710030f958; provisional name).
+    void setSceneViewport(CommandBuffer& buffer);
+    // Makes the shared frame buffer the render targets and sets the screen's viewport (0x710030ee90;
+    // provisional name).
+    void setSharedFrameBufferView(CommandBuffer& buffer);
+    // Which of the three draw threads the caller runs on; 0 on any other thread. Only inlined
+    // copies exist.
+    size_t getDrawThreadIndex() const {
+        nn::os::ThreadType* thread = nn::os::GetCurrentThread();
+        if (m_DrawThreads[0] == thread) {
+            return 0;
+        }
+        if (m_DrawThreads[1] == thread) {
+            return 1;
+        }
+        return m_DrawThreads[2] == thread ? 2 : 0;
+    }
+
+    // Sets a viewport and a scissor rectangle of `width` x `height` at the origin. Only inlined
+    // copies exist.
+    inline void setViewport(CommandBuffer& buffer, f32 width, f32 height);
 
     // Removes the command buffer from the manager's list and deletes it (0x710030bb00).
     void destroyCommandBuffer(CommandBuffer* buffer);
@@ -261,15 +310,33 @@ public:
     nn::gfx::Device m_Device;  // 0x0000
     // The GPU memory the render objects' constant buffers are carved from.
     GpuMemory* m_BufferMemory;  // 0x3018
-    u8 pad_3020[0x3040 - 0x3020];
+    u8 pad_3020[0x3030 - 0x3020];
+    // The frame buffer a scene drawing into the shared targets uses when it draws alone
+    // (provisional name).
+    std::shared_ptr<FrameBuffer> m_SharedFrameBuffer;  // 0x3030
     // The frame buffer the scene is drawn into (gfx::TracingPaperObj lights its layers into it).
     std::shared_ptr<FrameBuffer> m_FrameBuffer;  // 0x3040
-    u8 pad_3050[0x3088 - 0x3050];
+    u8 pad_3050[0x3060 - 0x3050];
+    // The frame buffer the other scenes drawing into the shared targets use (provisional name).
+    std::shared_ptr<FrameBuffer> m_SceneFrameBuffer;  // 0x3060
+    u8 pad_3070[0x3088 - 0x3070];
     s32 m_Width;   // 0x3088: of the screen the render objects draw to
     s32 m_Height;  // 0x308c
-    u8 pad_3090[0x5950 - 0x3090];
+    u8 pad_3090[0x3098 - 0x3090];
+    bool m_ShadowMapSizeSetChanged;  // 0x3098: the set in use is not the one the shadow maps were built with
+    s32 m_ShadowMapSizeSet;          // 0x309c: the depth shadow's map size preset when docked
+    s32 m_ShadowMapSizeSetMobile;    // 0x30a0: the same, undocked
+    u8 pad_30a4[0x5950 - 0x30a4];
     nn::util::Vector3fType m_ClearColor;  // 0x5950
-    u8 pad_5960[0x5a78 - 0x5960];
+    u8 pad_5960[0x5968 - 0x5960];
+    // The viewport and scissor rectangle a draw thread set last.
+    struct ViewportState {
+        u8 pad_00[0x08];
+        nn::gfx::ViewportScissorState m_State;  // 0x08
+    };
+    ViewportState m_ViewportStates[3];  // 0x5968: by getDrawThreadIndex
+    nn::os::ThreadType* m_DrawThreads[3];  // 0x5a58: the threads that fill command buffers
+    u8 pad_5a70[0x5a78 - 0x5a70];
     TextureLibrary* m_TextureLibrary;  // 0x5a78
     GobjManager* m_GobjManager;        // 0x5a80
     Renderer* m_Renderer;              // 0x5a88
@@ -291,6 +358,21 @@ public:
     u64 m_UpdateFlags;  // 0x7450
     // The screen is 1920x1080 rather than 1280x720 (provisional name; Fxaa::calc picks its texel size by it).
     bool m_IsDocked;  // 0x7458
+
+    // The map size preset of the depth shadow for the screen in use. Only inlined copies exist.
+    s32 getShadowMapSizeSet() const { return m_IsDocked ? m_ShadowMapSizeSet : m_ShadowMapSizeSetMobile; }
+    void setShadowMapSizeSet(s32 set) {
+        if (getShadowMapSizeSet() != set) {
+            m_ShadowMapSizeSetChanged = true;
+        }
+        m_ShadowMapSizeSet = set;
+    }
+    void setShadowMapSizeSetMobile(s32 set) {
+        if (getShadowMapSizeSet() != set) {
+            m_ShadowMapSizeSetChanged = true;
+        }
+        m_ShadowMapSizeSetMobile = set;
+    }
 
     // The size scenes are drawn at: 3840x2160 when the screen has that size, else 1920x1080 or
     // 1280x720. Only inlined copies exist.
@@ -316,5 +398,25 @@ public:
 
 // The manager in use (0x7102504d88). Defined in a unit not decompiled yet.
 extern Manager* g_Manager;
+
+void Manager::setViewport(CommandBuffer& buffer, f32 width, f32 height) {
+    nn::gfx::ViewportScissorState& state = m_ViewportStates[getDrawThreadIndex()].m_State;
+    nn::gfx::ViewportScissorState::Data* data = state.ToData();
+    data->viewport[0] = 0.0f;
+    data->viewport[1] = 0.0f;
+    data->viewport[2] = width;
+    data->viewport[3] = height;
+    data->depthRange[0] = 0.0;
+    data->depthRange[1] = 1.0;
+    data->scissor[0] = 0;
+    data->scissor[1] = 0;
+    data->scissor[2] = static_cast<s32>(width);
+    data->scissor[3] = static_cast<s32>(height);
+    buffer.current().SetViewportScissorState(&state);
+}
+
+void Renderer::clearDrawCache() {
+    m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
+}
 
 }  // namespace gfx

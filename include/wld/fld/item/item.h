@@ -70,7 +70,11 @@ public:
     void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
     u8 pad_f38[0xf40 - 0xf38];
     u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)
-    u8 pad_f44[0xf94 - 0xf44];
+    u8 pad_f44[0xf46 - 0xf44];
+    // The item took the ITEMGET system flag out of the ignored ones; it puts it back once its get
+    // event is over.
+    bool m_ItemGetFlagTaken;  // 0xf46
+    u8 pad_f47[0xf94 - 0xf47];
     s32 m_VanishState;      // 0xf94 (item::DisableVanish)
     bool m_VanishActive;    // 0xf98
     u8 pad_f99[0xf9c - 0xf99];
@@ -82,7 +86,9 @@ public:
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
     u8 pad_fbd[0xfc4 - 0xfbd];
     f32 m_VanishFrames;     // 0xfc4 (item::SetVanishMsec)
-    u8 pad_fc8[0x1089 - 0xfc8];
+    u8 pad_fc8[0x1028 - 0xfc8];
+    as::ContextHandle m_GetEvent;  // 0x1028: the script run when the item is got
+    u8 pad_1040[0x1089 - 0x1040];
     bool m_CheckWaitFall;   // 0x1089 (item::SetCheckWaitFall)
 };
 
