@@ -40,47 +40,6 @@ static inline UNITPARTS* GetParts(s32 id, s32 parts) {
     return nullptr;
 }
 
-// Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
-// blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
-static inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion) {
-    strcpy(p->m_PoseName, pose);
-    p->m_Unit->m_AnimeAutoBlend = false;
-    p->m_Unit->m_AnimeAutoBlendCount = 0;
-    p->m_PoseBlend = blend;
-    p->m_PoseSpeedRate = 1.0f;
-    p->m_PoseFrameRate = 1.0f;
-    if (!keepMotion) {
-        p->m_MotionSpeed = 1.0f;
-        p->m_MotionFrame = 0.0f;
-    }
-    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
-}
-
-// The pose of type `type` in the part's table, or else its fallback: the normal status pose for
-// a status, POSETYPE_DMG_DEFAULT for a damage pose, POSETYPE_DEFAULT for the others.
-static inline const char* FindPose(UNITPARTS* p, s32 type) {
-    s32 fallback;
-    if (type < POSETYPE_DMG_START) {
-        fallback = STATUS_NORMAL;
-    } else if (type <= POSETYPE_DMG_DEFAULT) {
-        fallback = POSETYPE_DMG_DEFAULT;
-    } else if (type <= POSETYPE_DEFAULT) {
-        fallback = POSETYPE_DEFAULT;
-    } else {
-        return nullptr;
-    }
-    const data::BATTLEPOSE* entry = p->m_PoseTable;
-    if (entry == nullptr) {
-        return nullptr;
-    }
-    for (; entry->m_Type <= POSETYPE_DEFAULT; entry++) {
-        if (entry->m_Type == type || entry->m_Type == fallback) {
-            return entry->m_Pose;
-        }
-    }
-    return nullptr;
-}
-
 // FindPose without the checks: the type is known to be in range and the table to hold it or
 // its fallback.
 static inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {

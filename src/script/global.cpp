@@ -14,6 +14,7 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "math/vector.h"
+#include "script/format.h"
 #include "script/game.h"
 #include "sys/system.h"
 #include "sys/time/manager.h"
@@ -127,21 +128,9 @@ static void put_val(bool val) {}
 
 static void put_val(const as::string& val) {}
 
-// The buffers of the formatting natives (0x710251e328): one conversion of the format at a time
-// (then sprint's result), the format with every conversion turned into %s, and the converted
-// arguments.
-static char s_FormatSpec[0x100];
-static char s_Format[0x100];
-static char s_FormatArgs[10][0x100];
-
-// Converts the arguments the conversions of `fmt` name (strings the script passes, read back
-// with sscanf) into `args`, and writes the format that prints them into `format`
-// (0x7100317410; not decompiled yet).
-const char* FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string& fmt,
-                       const as::string& p0, const as::string& p1, const as::string& p2,
-                       const as::string& p3, const as::string& p4, const as::string& p5,
-                       const as::string& p6, const as::string& p7, const as::string& p8,
-                       const as::string& p9);
+char s_FormatSpec[0x100];
+char s_Format[0x100];
+char s_FormatArgs[10][0x100];
 
 static void print(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
@@ -399,19 +388,28 @@ HIDDEN as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
 
 HIDDEN as::ContextHandle run(const CScriptAny& classObj, const as::string& func);
 
-HIDDEN as::ContextHandle run(const as::string& func);
+// Without a class object: the null reference tells the callee to look in the calling script.
+static as::ContextHandle run(const as::string& func) {
+    return run(*static_cast<const CScriptAny*>(nullptr), func);
+}
 
 HIDDEN as::ContextHandle run(const as::string& func, CScriptAny* arg);
 
 HIDDEN as::ContextHandle post_run(const CScriptAny& classObj, const as::string& func);
 
-HIDDEN as::ContextHandle post_run(const as::string& func);
+// Without a class object: the null reference tells the callee to look in the calling script.
+static as::ContextHandle post_run(const as::string& func) {
+    return post_run(*static_cast<const CScriptAny*>(nullptr), func);
+}
 
 HIDDEN as::ContextHandle post_run(const as::string& func, CScriptAny* arg);
 
 HIDDEN as::ContextHandle run_brother(const CScriptAny& classObj, const as::string& func);
 
-HIDDEN as::ContextHandle run_brother(const as::string& func);
+// Without a class object: the null reference tells the callee to look in the calling script.
+static as::ContextHandle run_brother(const as::string& func) {
+    return run_brother(*static_cast<const CScriptAny*>(nullptr), func);
+}
 
 HIDDEN as::ContextHandle run_brother(const as::string& func, CScriptAny* arg);
 

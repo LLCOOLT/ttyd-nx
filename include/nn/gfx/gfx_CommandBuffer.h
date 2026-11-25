@@ -10,6 +10,8 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNcommandBuffer;
+
 namespace nn {
 namespace gfx {
 
@@ -25,6 +27,8 @@ template <class TTarget>
 class TTexture;
 template <class TTarget>
 class TDepthStencilView;
+template <class TTarget>
+class TColorTargetView;
 class TextureArrayRange;
 class TextureCopyRegion;
 
@@ -65,6 +69,17 @@ public:
     // Copies `srcRegion` of `src` into `dstRegion` of `dst`, scaling it (0x71001ff154).
     void BlitImage(TTexture<TTarget>* dst, const TextureCopyRegion& dstRegion, const TTexture<TTarget>* src,
                    const TextureCopyRegion& srcRegion, int copyFlags);
+    // Clears `view` to a colour (0x71001ff320).
+    void ClearColor(TColorTargetView<TTarget>* view, float red, float green, float blue, float alpha,
+                    const TextureArrayRange* arrayRange);
+    // Draws into `colorTargets` and `depthStencil` from now on (0x71001fe9c0).
+    void SetRenderTargets(int colorTargetCount, const TColorTargetView<TTarget>* const* colorTargets,
+                          const TDepthStencilView<TTarget>* depthStencil);
+
+    // The NVN command buffer behind the object (the SDK's ToData()->pNvnCommandBuffer, at 0xb0).
+    ::NVNcommandBuffer* GetNvnCommandBuffer() const {
+        return *reinterpret_cast<::NVNcommandBuffer* const*>(m_Storage + 0xb0);
+    }
 
 private:
     u8 m_Storage[0xe0];

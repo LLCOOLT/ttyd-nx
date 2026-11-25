@@ -49,6 +49,8 @@ inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
 
 }  // namespace
 
+Layer::Layer() {}
+
 Layer::~Layer() {
     finalize();
 }

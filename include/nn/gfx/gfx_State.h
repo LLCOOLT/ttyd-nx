@@ -11,6 +11,8 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNpolygonState;
+
 namespace nn {
 namespace gfx {
 
@@ -44,6 +46,14 @@ enum PrimitiveTopologyType {
 enum BlendFactor {
     BlendFactor_Zero = 0,
     BlendFactor_One = 1,
+    BlendFactor_SourceColor = 2,
+    BlendFactor_OneMinusSourceColor = 3,
+    BlendFactor_DestinationColor = 4,
+    BlendFactor_OneMinusDestinationColor = 5,
+    BlendFactor_SourceAlpha = 6,
+    BlendFactor_OneMinusSourceAlpha = 7,
+    BlendFactor_DestinationAlpha = 8,
+    BlendFactor_OneMinusDestinationAlpha = 9,
 };
 
 enum BlendFunction {
@@ -70,6 +80,14 @@ public:
     void SetDestinationAlphaBlendFactor(BlendFactor value) { m_DestinationAlphaBlendFactor = value; }
     void SetAlphaBlendFunction(BlendFunction value) { m_AlphaBlendFunction = value; }
     void SetChannelMask(int value) { m_ChannelMask = value; }
+    // No blending, every channel written (0x71001fdd30).
+    void SetDefault();
+    // The flag and the colour blending are the first four bytes: bit 0 of the flag enables
+    // blending, then the source factor, the destination factor and the function.
+    void SetBlendEnabled(bool value) { m_Reserved0[0] = value ? (m_Reserved0[0] | 1) : (m_Reserved0[0] & ~1); }
+    void SetSourceColorBlendFactor(BlendFactor value) { m_Reserved0[1] = value; }
+    void SetDestinationColorBlendFactor(BlendFactor value) { m_Reserved0[2] = value; }
+    void SetColorBlendFunction(BlendFunction value) { m_Reserved0[3] = value; }
 
 private:
     u8 m_Reserved0[4];                  // the flag and the colour blending
@@ -110,11 +128,34 @@ private:
     u8 m_Reserved6[0x40 - 0x06];  // the depth bias, the multisample state and reserved space
 };
 
+// How the render targets blend: the target descriptions and their number.
+class BlendStateInfo {
+public:
+    // No targets (0x71001fdd58).
+    void SetDefault();
+    void SetBlendTargetStateInfoArray(const BlendTargetStateInfo* targets, int count) {
+        m_pBlendTargetStateInfoArray = targets;
+        m_BlendTargetCount = count;
+    }
+
+private:
+    u8 m_BlendTargetCount;      // 0x00
+    u8 m_Reserved1[0x18 - 0x01];  // the logic operation, the flags and the blend constant
+    const BlendTargetStateInfo* m_pBlendTargetStateInfoArray;  // 0x18
+    u8 m_Reserved20[0x28 - 0x20];
+};
+
 template <class TTarget>
 class TBlendState {
 public:
     TBlendState();   // 0x7100205cd8
     ~TBlendState();  // 0x7100205ce8
+
+    // The size of the memory a state built from `info` needs (0x7100205ccc).
+    static size_t GetRequiredMemorySize(const BlendStateInfo& info);
+    // Gives the state the memory for its target descriptions (0x7100205cec).
+    void SetMemory(void* memory, size_t size);
+    void Initialize(TDevice<TTarget>* device, const BlendStateInfo& info);  // 0x7100205d00
 
     // The memory the state's target descriptions were given (0x7100205cf8).
     void* GetMemory();
@@ -132,6 +173,9 @@ public:
 
     void Initialize(TDevice<TTarget>* device, const RasterizerStateInfo& info);  // 0x7100205b14
     void Finalize(TDevice<TTarget>* device);  // 0x7100205cc4
+
+    // The NVN polygon state at the start of the state's data.
+    ::NVNpolygonState* GetNvnPolygonState() { return reinterpret_cast<::NVNpolygonState*>(m_Storage); }
 
 private:
     u8 m_Storage[0x30];

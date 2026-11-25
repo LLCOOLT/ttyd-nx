@@ -23,7 +23,10 @@ namespace data {
 
 // The fixed data of a unit kind.
 struct UNITDATA {
-    u8 pad_0[0x3c];
+    u8 pad_0[0x10];
+    // The name the unit's event contexts are called by ("<name>_<unit index>_<event>").
+    const char* m_ScriptName;
+    u8 pad_18[0x3c - 0x18];
     // The coins a defeated unit drops: m_CoinBase, plus one per roll of m_CoinRolls that
     // falls below m_CoinRate (out of 100).
     u32 m_CoinRolls;
@@ -160,7 +163,8 @@ void AddEntryUnit(const char* name, ENTRYUNIT* data);
 struct ParamData {
     const char* m_Name;
     f32 m_Value;
-    u8 pad_c[0x18 - 0xc];
+    u8 pad_c[0x10 - 0xc];
+    const char* m_String;
 };
 
 // The handle of the module that holds the parameters (0x7102573ac8).

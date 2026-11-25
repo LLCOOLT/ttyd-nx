@@ -3,6 +3,7 @@
 // A map object (RTTI wld::fld::mobj::Mobj, derived from wld::mobj::MobjBase, a character;
 // constructor 0x71004379d8). Only what the natives and the decompiled overrides use is mapped.
 
+#include "as/handle.h"
 #include "math/vector.h"
 #include "types.h"
 #include "wld/base/state.h"
@@ -17,11 +18,22 @@ namespace mobj {
 
 class Mobj;
 
-// The ids of a map object's states (the state manager's MobjStateId; none is used yet).
-enum MobjStateId {};
-
+// The ids the MobjStateManager constructor stores each state at.
+enum MobjStateId {
+    MOBJ_STATE_PREPARE = 0,
+    MOBJ_STATE_WAIT = 1,
+    MOBJ_STATE_REACTION = 2,
+    MOBJ_STATE_PAUSE = 3,
+    MOBJ_STATE_ZOMBIE = 4,
+    MOBJ_STATE_OUT_SIDE_CONTROL = 5,
+    MOBJ_STATE_NUM = 7,
+};
 // A map object's state machine (RTTI wld::fld::mobj::MobjStateManager, 0x40 bytes).
-class MobjStateManager : public base::StateManager<Mobj, MobjStateId> {};
+class MobjStateManager : public base::StateManager<Mobj, MobjStateId> {
+public:
+    explicit MobjStateManager(Mobj* mobj);  // 0x710056acec
+    ~MobjStateManager() override;
+};
 
 // The setup record of a map object kind (an entry of wld::fld::data::s_mobjData; the class is not
 // mapped).
@@ -53,7 +65,10 @@ public:
 
     u8 pad_f20[0xf48 - 0xf20];
     MobjData* m_Data;  // 0xf48
-    u8 pad_f50[0x126b - 0xf50];
+    MobjData* m_NextData;  // 0xf50: the record the Zombie state changes to, instead of ending
+    u8 pad_f58[0xfd0 - 0xf58];
+    as::ContextHandle m_EndContext;  // 0xfd0: the script the Zombie state waits for
+    u8 pad_fe8[0x126b - 0xfe8];
     bool m_Hidden;  // 0x126b: set by hide, cleared by show
     u8 pad_126c[0x1270 - 0x126c];
     MobjStateManager* m_StateManager;  // 0x1270

@@ -14,6 +14,7 @@
 #include "math/vector.h"
 #include "wld/base/model.h"
 #include "wld/handle.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace btl {
@@ -38,8 +39,12 @@ public:
     const UIType* m_Parent;
 };
 
+class Manager;
+
 class UIBase : public HandlePtr {
 public:
+    // Takes a slot in the UI's handle table (0x71006a91ac, not decompiled yet).
+    explicit UIBase(Manager* manager);
     virtual ~UIBase();
     // Slot 2 (0x71006a9b28): the node of the object's class in the type tree.
     virtual const UIType* getType();
@@ -60,10 +65,14 @@ public:
         return &s_Type;
     }
 
+    // Enters `child` and adds it to the children. Not inline: main inlined every call at link
+    // time, after the constructors of the new objects.
+    void addChild(UIBase* child);
     // Takes `child` out of the list of children (0x71006a98f8).
     void removeChild(UIBase* child);
 
-    u8 pad_10[0x18 - 0x10];
+    // The manager that keeps the UI.
+    Manager* m_Manager;  // 0x10
     bool m_Entried;
     bool m_Ready;
     bool m_Visible;
@@ -114,6 +123,23 @@ const s32 ANIME_SLOT_COUNT = 16;
 // A UI object drawn with a model (vtable 0x7100edc650).
 class UIModel : public UIBase {
 public:
+    explicit UIModel(Manager* manager)
+        : UIBase(manager),
+          m_Scene(nullptr),
+          m_SceneIndex(5),
+          m_ModelCreated(false),
+          m_Loading(false),
+          m_AnimeNames(),
+          m_Clipped(false),
+          m_Hidden(false),
+          m_ClipDepth(0.0f),
+          m_ClipEnabled(false),
+          m_Is2D(false),
+          m_FollowCamera(false),
+          m_BlendFrame(0.0f),
+          m_BlendFrames(0.0f),
+          m_DefaultAnimeIndex(0),
+          m_LoadState(0) {}
     ~UIModel() override;  // 0x71006a9bbc
 
     // Slot 14 (0x71006aac10): plays animation `anime` on channel `ch`.
@@ -143,6 +169,30 @@ public:
     // Slots 28 and 29 (0x71006ab270, 0x71006ab2b8): shows or hides the locator `name`.
     virtual void showLocator(const char* name);
     virtual void hideLocator(const char* name);
+    // Slots 30-33 (0x71006ab2ec, 0x71006ab360, 0x71006ab420, 0x71006ab4e0; not decompiled yet):
+    // whether the locator `name` and its bone are shown; shows and hides the bone; whether the
+    // bone is shown.
+    virtual bool isLocatorVisible(const char* name);
+    virtual void showBone(const char* name);
+    virtual void hideBone(const char* name);
+    virtual bool isBoneVisible(const char* name);
+    // Slots 34 and 35 (0x71006ab57c, 0x71006ab614; not decompiled yet): the world position of
+    // the locator `name` and the vector kept after it; zero without the locator.
+    virtual math::Vec3 getLocatorWorldPos(const char* name);
+    virtual math::Vec3 getLocatorWorldRotate(const char* name);
+    // Slots 36-44 (0x71006ab6ac ... 0x71006abc3c; not decompiled yet): the scale, translation
+    // and rotation the locator `name` gives its bone.
+    virtual void setLocatorScale(const char* name, const math::Vec3& scale);
+    virtual void setLocatorScale(const char* name, f32 x, f32 y, f32 z);
+    virtual math::Vec3 getLocatorScale(const char* name);
+    virtual void setLocatorTranslate(const char* name, const math::Vec3& translate);
+    virtual void setLocatorTranslate(const char* name, f32 x, f32 y, f32 z);
+    virtual math::Vec3 getLocatorTranslate(const char* name);
+    virtual void setLocatorRotate(const char* name, const math::Vec3& rotate);
+    virtual void setLocatorRotate(const char* name, f32 x, f32 y, f32 z);
+    virtual math::Vec3 getLocatorRotate(const char* name);
+    // Slot 45 (0x71006abce4; not decompiled yet): lets the locator `name` drive its bone.
+    virtual void enableLocator(const char* name);
 
     // Slot 2 (0x71006acfb0) and slot 9 (0x71006aa788, the same code as UIBase's).
     const UIType* getType() override;
@@ -154,6 +204,10 @@ public:
     // Slot 6 (0x71006a9fe4, not decompiled yet): moves, then blends the animations of slots 0
     // and 1.
     void update() override;
+
+    // Loads model `model` of folder `folder` as the object called `name`, or called as the
+    // model when `name` is null (0x71006aaa50).
+    void load(const char* name, const char* folder, const char* model);
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -172,20 +226,43 @@ public:
     // The animation in slot `index` of the model's current object.
     gfx::ModelAnim* getAnime(s32 index) { return m_Model->getObj()->m_AnimSet->m_Anims[index]; }
 
-    u8 pad_1f0[0x250 - 0x1f0];
+    // The resources the model is made from.
+    res::ResHandle m_ModelRes;    // 0x1f0
+    res::ResHandle m_AnimeRes;    // 0x210
+    res::ResHandle m_TextureRes;  // 0x230
     gfx::Handle<base::Model> m_Model;  // 0x250
-    u8 pad_270[0x27c - 0x270];
+    // The scene the model is drawn in and its index in the renderer's table.
+    void* m_Scene;     // 0x270
+    s32 m_SceneIndex;  // 0x278
     bool m_ModelCreated;  // 0x27c: the model exists
-    u8 pad_27d;
+    bool m_Loading;       // 0x27d
     // The name of the animation in each model slot.
     char m_AnimeNames[ANIME_SLOT_COUNT][0x40];  // 0x27e
-    u8 pad_67e[0x690 - 0x67e];
+    // Hidden because it is nearer to the camera than m_ClipDepth (tested while m_ClipEnabled is
+    // set on a model that is not 2D), or hidden by request.
+    bool m_Clipped;       // 0x67e
+    bool m_Hidden;        // 0x67f
+    f32 m_ClipDepth;      // 0x680
+    bool m_ClipEnabled;   // 0x684
+    bool m_Is2D;          // 0x685
+    bool m_FollowCamera;  // 0x686
+    // The blend from the animation of slot 0 to that of slot 1.
+    f32 m_BlendFrame;         // 0x688
+    f32 m_BlendFrames;        // 0x68c
     s32 m_DefaultAnimeIndex;  // 0x690
+    // 1 while the resources load.
+    s32 m_LoadState;  // 0x694
 };
 
 // A UI object drawn with a layout (vtable 0x7100edc860).
 class UILayer : public UIModel {
 public:
+    explicit UILayer(Manager* manager)
+        : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ItemIcon(nullptr) {}
+    ~UILayer() override;  // 0x71006ad090, not decompiled yet
+
+    // Loads layout `layout` of folder `folder` as the layer called `name` (0x71006ae0bc).
+    void load(const char* name, const char* folder, const char* layout);
     static const UIType* GetStaticType() {
         static UIType s_Type(UIModel::GetStaticType());
         return &s_Type;
@@ -203,6 +280,36 @@ public:
     void createScissor();
     // Stops following every object (0x71006ae930).
     void clearFollowAll();
+    // Makes `target` follow the locator `name` of the layout (only its position if `posOnly`;
+    // btl::ui::SetFollowUI, 0x71006ae6ec).
+    void setFollow(const char* name, UIBase* target, bool posOnly);
+
+    // An object that follows one of the layout's locators.
+    struct Follow {
+        UIBase* m_Target;
+        gfx::lct::Locator* m_Locator;
+        bool m_PosOnly;
+    };
+
+    // Stops `target` following a locator (btl::ui::ClearFollowUI).
+    void clearFollow(UIBase* target) {
+        for (std::list<std::unique_ptr<Follow> >::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
+            if ((*it)->m_Target == target) {
+                target->m_FixAngle = false;
+                it->reset();
+                m_Follows.remove(*it);
+                break;
+            }
+        }
+    }
+
+    void* m_Layout;  // 0x698
+    // The objects placed on the layout's locators, by kind.
+    std::list<void*> m_LocatorModels;             // 0x6a0
+    std::list<std::unique_ptr<Follow> > m_Follows;  // 0x6b8
+    std::list<void*> m_LocatorTexts;              // 0x6d0
+    void* m_Scissor;   // 0x6e8
+    void* m_ItemIcon;  // 0x6f0
 };
 
 // The UI objects the Manager keeps one of.
@@ -261,14 +368,8 @@ public:
     }
 };
 
-// RTTI wld::btl::ui::UIMonosiriView; only its type node is mapped.
-class UIMonosiriView : public UIBase {
-public:
-    static const UIType* GetStaticType() {
-        static UIType s_Type(UIBase::GetStaticType());
-        return &s_Type;
-    }
-};
+// Defined in wld/btl/ui/ui_monosiri_view.h.
+class UIMonosiriView;
 
 // RTTI wld::btl::ui::UIElementAP; only its type node is mapped.
 class UIElementAP : public UIBase {
@@ -324,14 +425,8 @@ public:
     }
 };
 
-// RTTI wld::btl::ui::UIGuard; only its type node is mapped.
-class UIGuard : public UIBase {
-public:
-    static const UIType* GetStaticType() {
-        static UIType s_Type(UIBase::GetStaticType());
-        return &s_Type;
-    }
-};
+// Defined in wld/btl/ui/ui_guard.h.
+class UIGuard;
 
 // The audience window of the command menu (vtable 0x7100ee2b00).
 class UIAudience : public UIBase {

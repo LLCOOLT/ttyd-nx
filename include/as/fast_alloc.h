@@ -34,6 +34,24 @@ public:
 
         static void freeBlock(void* block) { mem::g_Manager->Free(block); }
 
+        // Takes a free slot.
+        T* alloc() {
+            nn::os::LockMutex(&m_Mutex);
+            s32 index = m_Indices[m_Used];
+            m_Indices[m_Used++] = -1;
+            nn::os::UnlockMutex(&m_Mutex);
+            return &m_Buffer[index];
+        }
+
+        // Gives a slot back.
+        void free(T* slot) {
+            s32 index = (reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) /
+                        sizeof(T);
+            nn::os::LockMutex(&m_Mutex);
+            m_Indices[--m_Used] = index;
+            nn::os::UnlockMutex(&m_Mutex);
+        }
+
         T* m_Buffer;
         // The slot indices: the first m_Used are handed out (-1 marks a taken entry), the rest
         // are free.

@@ -4,6 +4,8 @@
 // mapped yet.
 
 #include "gfx/render_obj.h"
+#include "gfx/texture.h"
+#include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
 
 namespace gfx {
@@ -12,6 +14,11 @@ class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
     // Hands the object to the manager's delayed deletion (0x71009e43a0).
     bool destroy() override;
+    void draw(CommandBuffer& buffer) override;                   // 0x71009e6ed0
+    bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x71009e8288
+    // Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages
+    // (0x71009e82a4, provisional name).
+    void bindShadowTexture(CommandBuffer& buffer);
     // Draws the shadows (0x71009e6f10; name from its lambdas, the flag is not traced).
     void _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
 
@@ -29,7 +36,11 @@ public:
         u8 pad_40[0x70 - 0x40];
     };
 
-    u8 pad_5b0[0x8920 - 0x5b0];
+    u8 pad_5b0[0xf10 - 0x5b0];
+    util::Sampler m_ShadowSampler;          // 0xf10 (provisional name)
+    u8 pad_f90[0x88a0 - 0xf90];
+    Texture* m_ShadowTexture;               // 0x88a0 (provisional name)
+    u8 pad_88a8[0x8920 - 0x88a8];
     static const s32 CHANNEL_COUNT = 2;
     Channel m_Channels[CHANNEL_COUNT];      // 0x8920
     u8 pad_8a00[0x8a16 - 0x8a00];

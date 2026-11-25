@@ -6,6 +6,8 @@
 #include "math/interp.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
+#include "wld/btl/ui/ui_guard.h"
+#include "wld/btl/ui/ui_monosiri_view.h"
 
 namespace wld {
 namespace btl {
@@ -208,6 +210,11 @@ void UIBase::release() {
         m_Entried = false;
         m_Ready = false;
     }
+}
+
+void UIBase::addChild(UIBase* child) {
+    child->entry();
+    m_Children.push_back(child);
 }
 
 void UIBase::requestDelete() {

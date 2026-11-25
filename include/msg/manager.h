@@ -3,8 +3,11 @@
 // The message system (msg::Manager, 0x7102525048 holds it). Only the members the natives read
 // are mapped.
 
+#include <algorithm>
+#include <utility>
 #include <vector>
 
+#include "fs/manager.h"
 #include "msg/message.h"
 #include "nn/util/util_Color.h"
 #include "msg/message_file.h"
@@ -24,16 +27,19 @@ struct UIStyleData {
 
 class Manager {
 public:
-    // A loaded message file; the files of the map's slot (slot not 0) are replaced by loadMapSlot.
-    struct FileEntry {
-        MessageFile* file;
-        s32 slot;
-    };
+    // A loaded message file and its slot; the files of the map's slot (slot not 0) are replaced
+    // by loadMapSlot.
+    typedef std::pair<MessageFile*, s32> FileEntry;
+
+    // Deletes every open window, and releases the message files of the map's slot. Both are
+    // inlined into every caller (the scenes' destructors).
+    void deleteMessages();
+    void releaseMapSlot();
 
     // The text with this label in the first ready file that has it, or a space.
     const u16* getText(const char* label) const {
         for (const FileEntry& entry : m_Files) {
-            MessageFile* file = entry.file;
+            MessageFile* file = entry.first;
             if (file->isFlag(fs::File::FLAG_READY)) {
                 const u16* text = static_cast<const u16*>(LMS_GetTextByLabel(file->m_Binary, label));
                 if (text != nullptr) {
@@ -47,10 +53,15 @@ public:
     // `pageBreaks` a page break becomes two line feeds, with `kana` small kana are replaced
     // (0x710028a0f0).
     size_t copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana);
+    // Copies the text with this label into `out` as copyText does (0x710028a464); the last
+    // argument is not read.
+    size_t copyLabelText(u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana, bool unused);
+    // The place of the text with this label in the message sort table (0x710028ae5c).
+    u32 getSortIndex(const char* label);
     // The style of the text with this label in the first ready file that has it, or 0.
     u32 getStyleIndex(const char* label) const {
         for (const FileEntry& entry : m_Files) {
-            MessageFile* file = entry.file;
+            MessageFile* file = entry.first;
             if (file->isFlag(fs::File::FLAG_READY)) {
                 s32 style = LMS_GetStyleIndexByLabel(file->m_Binary, label);
                 if (style >= 0) {
@@ -71,6 +82,18 @@ public:
     void loadMapSlot(const char* fileName);
     // The voice attribute of the message text with this label, or null (0x710028a88c).
     const char* getVoice(const char* label);
+
+    // Updates the open windows, orders the depth of those that leave it to the manager by
+    // their targets' distance from the camera, and deletes the stopped ones (0x7100289164).
+    void update();
+    // How many windows are open.
+    s32 getMessageNum() {
+        s32 count = 0;
+        for (MessageList::iterator it = m_Messages.begin(); it != m_Messages.end(); ++it) {
+            count++;
+        }
+        return count;
+    }
 
     u8 pad_0[0x8];
     ProjectFile* m_Project;  // msg.msbp

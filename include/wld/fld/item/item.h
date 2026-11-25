@@ -4,6 +4,7 @@
 // character; constructor 0x7100457428). Only what the natives use is mapped.
 
 #include "types.h"
+#include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/handle.h"
@@ -11,6 +12,38 @@
 namespace wld {
 namespace fld {
 namespace item {
+
+class Item;
+
+// The ids the ItemStateManager constructor stores each state at.
+enum ItemStateId {
+    ITEM_STATE_ENTRY_WAIT = 0,
+    ITEM_STATE_WAIT_ORDER = 1,
+    ITEM_STATE_ENTRY = 2,
+    ITEM_STATE_BOUND = 3,
+    ITEM_STATE_ESCAPE_BOUND = 4,
+    ITEM_STATE_FALL = 5,
+    ITEM_STATE_RISE = 6,
+    ITEM_STATE_WATER_FALL = 7,
+    ITEM_STATE_WAIT = 8,
+    ITEM_STATE_REACTION = 9,
+    ITEM_STATE_AROUND_REACTION = 10,
+    ITEM_STATE_GET_ACTION = 11,
+    ITEM_STATE_GET_QUICK = 12,
+    ITEM_STATE_NO_TOUCH_GET_QUICK = 13,
+    ITEM_STATE_PAUSE = 14,
+    ITEM_STATE_ZOMBIE = 15,
+    ITEM_STATE_OUT_SIDE_CONTROL = 16,
+    ITEM_STATE_NUM = 17,
+};
+// A field item's state machine (RTTI wld::fld::item::ItemStateManager).
+class ItemStateManager : public base::StateManager<Item, ItemStateId> {
+public:
+    explicit ItemStateManager(Item* item);  // 0x710055a6c8
+    ~ItemStateManager() override;
+
+    Item* m_Item;  // 0x40
+};
 
 // The bit of Item::m_ItemFlags that Display sets and Undisplay clears.
 const u32 ITEM_FLAG_DISPLAY = 0x40;

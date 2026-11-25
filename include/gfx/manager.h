@@ -23,7 +23,9 @@
 
 namespace gfx {
 
+class Camera;
 class ColorBuffer;
+class FrameBuffer;
 class DepthBuffer;
 namespace models {
 class BatchObj;
@@ -231,6 +233,12 @@ public:
         queue.m_List.push_back(delay);
     }
 
+    // Calls calcPost of every render object that is not hidden (0x710030da4c, provisional name).
+    void calcPostRenderObjs();
+
+    // Sets the viewport and the scissor rectangle of the screen (0x710030e064; provisional name).
+    void setScreenViewport(CommandBuffer& buffer);
+
     // Removes the command buffer from the manager's list and deletes it (0x710030bb00).
     void destroyCommandBuffer(CommandBuffer* buffer);
 
@@ -253,7 +261,10 @@ public:
     nn::gfx::Device m_Device;  // 0x0000
     // The GPU memory the render objects' constant buffers are carved from.
     GpuMemory* m_BufferMemory;  // 0x3018
-    u8 pad_3020[0x3088 - 0x3020];
+    u8 pad_3020[0x3040 - 0x3020];
+    // The frame buffer the scene is drawn into (gfx::TracingPaperObj lights its layers into it).
+    std::shared_ptr<FrameBuffer> m_FrameBuffer;  // 0x3040
+    u8 pad_3050[0x3088 - 0x3050];
     s32 m_Width;   // 0x3088: of the screen the render objects draw to
     s32 m_Height;  // 0x308c
     u8 pad_3090[0x5950 - 0x3090];
@@ -262,7 +273,9 @@ public:
     TextureLibrary* m_TextureLibrary;  // 0x5a78
     GobjManager* m_GobjManager;        // 0x5a80
     Renderer* m_Renderer;              // 0x5a88
-    u8 pad_5a90[0x7408 - 0x5a90];
+    u8 pad_5a90[0x73d8 - 0x5a90];
+    std::vector<Camera*> m_Cameras;  // 0x73d8: every camera created
+    u8 pad_73f0[0x7408 - 0x73f0];
     std::vector<CommandBuffer*> m_CommandBuffers;  // 0x7408: every command buffer created
     // The delayed work and the count of works queued.
     struct DelayQueue {

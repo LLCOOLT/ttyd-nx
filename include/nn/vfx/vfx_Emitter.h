@@ -102,6 +102,16 @@ public:
     void SetMatrix(const nn::util::MatrixRowMajor4x3fType& matrix);
     // Calculates the set `numLoop` frames ahead (0x71001c2cd8).
     void ForceCalc(s32 numLoop);
+    // Inline accessors.
+    bool IsAlive() const { return m_EmitterCount > 0 && m_IsReady; }
+    void SetCalcEnable(bool flag) { m_IsCalc = flag; }
+    void SetVisible(bool flag) { m_IsDraw = flag; }
+    void SetStopCalc(bool isStopCalc) { m_IsCalc = !isStopCalc; }
+    void SetStopDraw(bool isStopDraw) { m_IsDraw = !isStopDraw; }
+    void SetStopCalcAndDraw(bool isStopCalcAndDraw) {
+        SetStopCalc(isStopCalcAndDraw);
+        SetStopDraw(isStopCalcAndDraw);
+    }
 
     u8 pad_000[8];
     bool m_IsLoopForced;   // 0x08

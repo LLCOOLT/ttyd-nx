@@ -92,8 +92,9 @@ public:
     // Kept when its last emitter is gone (otherwise m_IsEmpty has the manager kill it).
     bool m_KeepEmpty;  // 0x20
     bool m_IsEmpty;  // 0x21: every emitter is gone
-    bool m_IsVisible;  // 0x22 (script eft::SetVisible)
-    bool m_IsGroupVisible;  // 0x23 (script eft::ShowGroup, HideGroup)
+    // Bytes, not bools: the emitters test each against 0 before combining them.
+    u8 m_IsVisible;  // 0x22 (script eft::SetVisible)
+    u8 m_IsGroupVisible;  // 0x23 (script eft::ShowGroup, HideGroup)
     bool m_IsSuspended;  // 0x24: its category is suspended
     bool m_IsSkip;  // 0x25
     u8 pad_26[0x28 - 0x26];

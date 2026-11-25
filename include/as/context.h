@@ -58,10 +58,17 @@ enum NativeResult {
 // The number of local work variables of a context (the script's lw), and of the shared ones of
 // a script (slw).
 const s32 LOCAL_WORK_COUNT = 16;
+// The numbers of a context's work variables after m_NativeWork2 and after m_TimerWork.
+const s32 NATIVE_WORK_COUNT = 13;
+const s32 TIMER_WORK_COUNT = 8;
 
 class Context : public HandlePtr {
 public:
     virtual ~Context();
+
+    // Releases the AngelScript context and what the work variables own, before the context is
+    // destroyed (0x71003bbc54).
+    void finalize();
 
     // The context the calling thread is executing (null outside a script).
     static Context* current() { return g_Manager->getCurrentContext(); }
@@ -102,6 +109,7 @@ public:
         FLAG_STEP = 0x8,       // runs only once FLAG_STEP_ONCE is set, which the run clears
         FLAG_STEP_ONCE = 0x10,
         FLAG_EXECUTED = 0x20,  // ran this frame (the manager's update clears it)
+        FLAG_LATE = 0x40,      // runs in the manager's updateEnd instead of its update
         FLAG_STOP_RESET = 0x80,  // cleared when the context is stopped (what sets it is not known)
         FLAG_EXIT = 0x100,          // the exit function runs when the context is stopped
         FLAG_MULTI_THREAD = 0x200,  // enable_multi_thread
@@ -135,17 +143,21 @@ public:
     char m_ExitFunc[0x1d0 - 0x150];
     Variable m_ExitArg;
     Variable m_LocalWork[LOCAL_WORK_COUNT];
-    u8 pad_478[0x4d8 - 0x478];
+    // Bytes the context's exit function gets a copy of (as::Manager::runExitFunction); what
+    // they hold is not known.
+    u8 m_ExitData[0x4d8 - 0x478];
     // The work variable of the native being called: a native that waits keeps its state here
     // between NATIVE_WAIT calls (a frame count, a pointer to what it waits for).
     Variable m_NativeWork;
     // A second work variable of the native being called (the chr FlyPos natives set it to
     // whether _FlyPos goes on to the next move at once).
     Variable m_NativeWork2;
-    u8 pad_528[0x730 - 0x528];
+    // More work variables of the native being called.
+    Variable m_NativeWorks[NATIVE_WORK_COUNT];
     // The time left of start_timer, in milliseconds.
     Variable m_TimerWork;
-    u8 pad_758[0x898 - 0x758];
+    // The work variables after the timer's.
+    Variable m_TimerWorks[TIMER_WORK_COUNT];
     // Nested pause requests (the script's pause() and resume()).
     s32 m_PauseCount;
     // Run control bits that hold the context while the frame's run control has them too (the
@@ -187,7 +199,13 @@ public:
     Context* m_Next;
     u8 pad_a28[0xa30 - 0xa28];
     std::function<void()> m_AbortHandler;
-    u8 pad_a60[0xa70 - 0xa60];
+    // An object the context owns, destroyed and given back to the pool (as::PoolFree) with it.
+    class Owned {
+    public:
+        virtual ~Owned();
+    };
+    Owned* m_Owned;
+    u8 pad_a68[0xa70 - 0xa68];
 };
 
 // Defined here: it reads the context's AngelScript context.

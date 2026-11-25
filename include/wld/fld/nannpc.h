@@ -68,6 +68,9 @@ struct Entry {
 // motion pairs `animeIds` (optional) and the crowd's draw and update functions (null: the
 // defaults, 0x710045ca00 and 0x710045cb60). It clears g_Work and installs the default main hook.
 void Setup(const Entry* entries, const u16* animeIds, void (*draw)(), void (*update)(), s32 count);
+// The set-up of the crowd of yuu_03 (0x710045d620; not decompiled yet): the NPCs of
+// the list, then the two hooks of the race. The last argument is null.
+void SetupWithCount(s32 count, const Entry* entries, void (*first)(), void (*second)(), const u16* animeIds);
 // The main hook the maps install after the set-up (0x710045c470; not decompiled yet): each NPC's
 // update, then its motion stepped through its motion table.
 void UpdateWithAnime();

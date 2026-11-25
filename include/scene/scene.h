@@ -7,7 +7,19 @@
 #include "sys/proc/proc.h"
 #include "types.h"
 
+namespace wld {
+namespace res {
+class Manager;
+// The world's resources, as kept with the other start-up objects (0x71025250a0;
+// wld::res::g_Manager holds them too).
+extern Manager* g_ResManager;
+}  // namespace res
+}  // namespace wld
+
 namespace scene {
+
+// The resource category a scene's own resources load into (wld::res::Manager).
+const u32 RES_CATEGORY_SCENE = 5;
 
 class Manager;
 class Scene;

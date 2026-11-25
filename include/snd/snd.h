@@ -249,6 +249,11 @@ void SetLPFEx(const char* name, f32 lpf, f32 fade);
 f32 GetLPF(const char* name);
 void SetHPF(const char* name, f32 hpf, f32 fade);
 void SetSendAuxA(const char* name, f32 send, f32 fade);
+// The same for every slot but the master's: volume, low-pass and aux A send (0x71000274c0,
+// 0x71000274f0, 0x7100027500).
+void SetVolumeAll(f32 vol, f32 fade);
+void SetLPFAll(f32 lpf, f32 fade);
+void SetSendAuxAAll(f32 send, f32 fade);
 
 }  // namespace slot
 

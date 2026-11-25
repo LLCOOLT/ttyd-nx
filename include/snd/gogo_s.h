@@ -5,6 +5,7 @@
 // set: the master volume, the silencing while talking, in cinematics and in houses, and the
 // badge that switches the battle music. Only the parts the natives use are declared.
 
+#include "snd/fx/fx_mseq.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
 
@@ -12,17 +13,6 @@ namespace snd {
 
 class Battle;
 class CustomBGM;
-
-namespace fx {
-
-// The game's mid/side equaliser effect (RTTI class snd::fx::FxMSEQ).
-class FxMSEQ {
-public:
-    // Switches to the effect data `name` (0x710009795c).
-    void SetData(const char* name);
-};
-
-}  // namespace fx
 
 class Game {
 public:

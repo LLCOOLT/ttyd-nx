@@ -11,6 +11,8 @@ namespace as {
 
 class MemoryStream : public asIBinaryStream {
 public:
+    MemoryStream(const u8* buffer, s32 size) : m_Buffer(buffer), m_Size(size), m_Position(0) {}
+
     int Read(void* ptr, asUINT size) override;
     int Write(const void* ptr, asUINT size) override;
 

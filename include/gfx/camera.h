@@ -32,7 +32,8 @@ class Camera : public cam::Viewproj, public DelayDelete {
 public:
     ~Camera() override;  // 0x710024832c
 
-    u8 pad_220[0x2f8 - 0x220];
+    u8 pad_220[0x2c8 - 0x220];
+    char m_Name[0x30];  // 0x2c8: "camera3d", "btlCamera3d", ...
     CameraController* m_Controller;
     u8 pad_300[0x370 - 0x300];
 };

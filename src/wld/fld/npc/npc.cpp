@@ -67,6 +67,26 @@ __attribute__((noinline)) void Npc::pushActionFirst() {
     m_PrevDir = m_FirstDir;
 }
 
+void Npc::popActionPrev(bool state, bool anime, bool dir, bool prevClear) {
+    if (m_PrevAnime.empty()) {
+        return;
+    }
+    if (state && !m_PrevMotion.empty()) {
+        changeMotion(m_PrevMotion.c_str());
+    }
+    if (anime) {
+        changeAnime(m_PrevAnime.c_str(), 0.0f, 0, false, false);
+    }
+    if (dir && m_Direction.isPeraEnd()) {
+        m_Dir = m_PrevDir;
+    }
+    if (prevClear) {
+        m_PrevAnime = "";
+        m_PrevMotion = "";
+        m_PrevDir = 0.0f;
+    }
+}
+
 void Npc::periodActionPrevAnim(const char* except) {
     if (m_PrevAnime.empty()) {
         return;
@@ -118,21 +138,17 @@ void Npc::changeState(NpcStateId id, bool force) {
     base::StateManager<Npc, NpcStateId>* states = m_StateMachine;
     base::State<Npc>* current = states->m_Current;
     if (force) {
-        if (current != nullptr && current->m_Id != id) {
-            m_PrevStateId = current->m_Id;
-        }
-        states->change(id);
-        return;
-    }
-    if (current != nullptr) {
-        if (current->m_Id == NPC_STATE_DEAD) {
+        if (current == nullptr) {
+            states->change(id);
             return;
         }
-        if (current->m_Id != id) {
-            m_PrevStateId = current->m_Id;
-        }
+    } else if (current != nullptr && current->m_Id == NPC_STATE_DEAD) {
+        return;
     }
-    if (!m_StateReady) {
+    if (current != nullptr && current->m_Id != id) {
+        m_PrevStateId = current->m_Id;
+    }
+    if (!force && !m_StateReady) {
         m_ReservedStateId = id;
         return;
     }
@@ -203,6 +219,10 @@ void Npc::hide() {
     setCheckToHitMap(false);
     m_FindDisabled = true;
     m_ProwlDisabled = true;
+}
+
+void* Npc::getKeyControl() {
+    return m_Data->keyControl;
 }
 
 void Npc::setCheckToHitMapUpper(bool enable) {

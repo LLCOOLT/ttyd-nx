@@ -24,20 +24,9 @@ public:
     // Finalizes the buffers that were initialized.
     void finalize();
 
-    // Gives both buffers `size` bytes of `memory`, as constant buffers.
-    void initialize(GpuMemory* memory, size_t size) {
-        m_Size = size;
-        nn::gfx::BufferInfo info = {};
-        info.SetDefault();
-        info.SetSize(size);
-        info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
-        nn::gfx::Device* device = &g_Manager->m_Device;
-        for (s32 i = 0; i < BUFFER_COUNT; i++) {
-            size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-            ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
-            m_Buffers[i].Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
-        }
-    }
+    // Gives both buffers `size` bytes of `memory`, as constant buffers (src/gfx/uniform_buffer.cpp;
+    // only inlined copies exist in main).
+    void initialize(GpuMemory* memory, size_t size);
 
     // Fills both buffers with a default T.
     template <class T>
@@ -84,6 +73,9 @@ public:
 
     // The GPU address of the buffer written last.
     void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].GetGpuAddress(address); }
+
+    // The same, returned (src/gfx/uniform_buffer.cpp; only inlined copies exist in main).
+    nn::gfx::GpuAddress gpuAddress() const;
 
     s32 m_Current = 0;                        // 0x00: the buffer the CPU writes this frame
     size_t m_Size = 0;                        // 0x08: of each buffer

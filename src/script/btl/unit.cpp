@@ -793,7 +793,7 @@ static s32 GetOverTurnCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
     if (unit != nullptr) {
-        count = unit->m_OverTurnCount;
+        count = unit->m_Status.m_OverTurnCount;
     } else {
         count = 0;
     }
@@ -804,7 +804,7 @@ static s32 GetOverTurnCount(s32 id) {
 static void SetOverTurnCount(s32 id, s32 turn) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        unit->m_OverTurnCount = static_cast<s8>(turn);
+        unit->m_Status.m_OverTurnCount = static_cast<s8>(turn);
     }
     as::Context::current()->done();
 }
@@ -812,7 +812,7 @@ static void SetOverTurnCount(s32 id, s32 turn) {
 static void AddOverTurnCount(s32 id, s32 turn) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        unit->m_OverTurnCount += static_cast<s8>(turn);
+        unit->m_Status.m_OverTurnCount += static_cast<s8>(turn);
     }
     as::Context::current()->done();
 }

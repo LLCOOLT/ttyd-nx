@@ -95,8 +95,11 @@ public:
     SceneNode* m_Node;  // 0x60: "SaveEffect"
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70
-    u8 pad_1d0[0x1d8 - 0x1d0];
+    s32 m_State;          // 0x1d0: the step update() is at
+    bool m_EndRequested;  // 0x1d4: the mark leaves once it is waiting
+    u8 pad_1d5[0x1d8 - 0x1d5];
     math::Vec2 m_Pos;  // 0x1d8: where the mark shows
+    bool m_SkipIn;     // 0x1e0: starts waiting, without the appearing animation
 };
 
 // The explanation window (0x71009968bc).
@@ -151,6 +154,9 @@ public:
     void close() override;    // 0x71009a41fc
 
     void show();               // 0x71009a37d8
+    // Sets the text and animations of the key guide on locator `lct` (0x71009a3920).
+    void setKey(const char* lct, const char* textNode, const char* msgLabel, const char* typeAnim,
+                const char* inAnim);
     void keySettingHide();     // 0x71009a3aa4
     void keySettingGround();   // 0x71009a3bb4
     void keySettingSea();      // 0x71009a3cfc
@@ -165,7 +171,17 @@ public:
     bool m_LifeShown = false;  // 0x330 (DispLife)
 };
 
+// Status::m_TokenState.
+const s32 TOKEN_STATE_NONE = 0;
+const s32 TOKEN_STATE_IN = 1;
+const s32 TOKEN_STATE_SHOWN = 2;
 const s32 TOKEN_STATE_OUT = 3;
+
+// What the status bar's token counter counts (Status::m_TokenKind).
+const s32 TOKEN_KIND_MONTE = 0;
+const s32 TOKEN_KIND_STAR_PIECE = 1;
+const s32 TOKEN_KIND_SHINE = 2;
+const s32 TOKEN_KIND_ITEM = 3;
 
 // The status bar: HP, FP, coins and the counters next to them (0x71009a4568).
 class Status : public Item {
@@ -176,13 +192,16 @@ public:
     bool prepare() override;  // 0x71009a4b40
     void close() override;    // 0x71009a4b3c (nothing to do)
 
-    void itemOn(s32 kind);                       // 0x71009a541c
+    // Shows the item counts; `yuu` leaves the layout as it is (the StatusItemOn_yuu native).
+    void itemOn(bool yuu);                       // 0x71009a541c
     void shineOn();                              // 0x71009a5584
     void starPieceOn();                          // 0x71009a56f0
     void monteOn(bool show, bool onlyLayout);    // 0x71009a4e4c
 
     // Starts the item display of the shop-style info (0x71009a520c).
     void setupItem();
+    // Moves the token count shown towards `count`, with the sound of its kind (0x71009a502c).
+    void updateTokenCount(s32 count);
 
     SceneNode* m_Node;  // 0x60: "Shop_Normal"
     u8 pad_68[0x70 - 0x68];
@@ -191,9 +210,9 @@ public:
     // 0: no token shown; TOKEN_STATE_OUT while it leaves.
     s32 m_TokenState = 0;  // 0x330
     s32 m_MonteChanging = 0;  // 0x334
-    s32 pad_338 = 0;
+    s32 m_TokenKind = 0;  // 0x338: TOKEN_KIND_*
     bool m_ShopItemOn = false;  // 0x33c
-    s32 pad_340 = 0;
+    s32 m_CountsHeld = 0;  // 0x340: not 0: update() leaves the counts as they are
 };
 
 // The "skip" prompt of cut scenes (0x71009b60a4).

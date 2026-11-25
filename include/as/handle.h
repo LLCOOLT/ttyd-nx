@@ -56,6 +56,8 @@ public:
     // (src/as/handle/handle.cpp): callers inline it only at link time, after their own
     // optimisation, so they reload the handle after every call.
     Handle& operator=(const Handle& handle);
+    // Whether both name the same live object (or none). Out of line like the assignment.
+    bool operator==(const Handle& handle) const;
 
     void reset() {
         m_Serial = 0;

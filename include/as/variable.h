@@ -102,6 +102,10 @@ public:
         }
     }
 
+    // FAKE: clear() out of line (src/as/variable.cpp), for the code that clears a whole array
+    // of variables: main has one copy per variable there, which a loop of calls unrolled at
+    // compile time and inlined at link time gives (as::Context::finalize).
+    void reset();
     void setInt(s32 value) {
         clear();
         m_Value.i = value;

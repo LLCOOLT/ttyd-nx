@@ -12,6 +12,11 @@
 #include "types.h"
 
 namespace snd {
+
+namespace target {
+class FxBase;
+}  // namespace target
+
 namespace fx {
 
 class FxBase : public Obj, public Param, public HandlePtr {
@@ -55,13 +60,14 @@ public:
 
     u64 pad_8a0;
     u64 pad_8a8;
-    void* m_Target;
+    target::FxBase* m_Target;
     bool m_IsAux;
     s32 m_Bus;
     s32 m_Channel;
     s32 m_Type;
     s32 m_Option;
-    void* m_Data;
+    // The back end's work memory for the effect and its size.
+    size_t m_WorkSize;
     void* m_Work;
 };
 

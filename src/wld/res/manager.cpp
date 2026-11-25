@@ -42,6 +42,11 @@ void Manager::release(const ResHandle& handle) {
     }
 }
 
+void Manager::popCategory() {
+    m_Category = m_CategoryStack.front();
+    m_CategoryStack.pop_front();
+}
+
 void Manager::unloadCategory(u32 category, bool) {
     pushCategory(category);
     List& list = m_Lists[category];

@@ -8,7 +8,10 @@
 
 #include "gfx/anim/anim_set.h"
 #include "gfx/models/default_obj.h"
+#include "msg/manager.h"
+#include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "sys/qqsort.h"
@@ -16,6 +19,7 @@
 #include "ui/hud/win_model.h"
 #include "ui/layer.h"
 #include "ui/manager.h"
+#include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
@@ -35,6 +39,13 @@ inline const wld::fld::item::ItemData* GetItemData(s16 id) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return data != nullptr ? &data[id] : nullptr;
+}
+
+// The same from an index held as an int: the names' lookups widen the index in two steps.
+inline const wld::fld::item::ItemData* GetItemDataAt(s32 index) {
+    const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
+        g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    return data != nullptr ? &data[index] : nullptr;
 }
 
 // Orders two items by their kind, first to last.
@@ -173,6 +184,70 @@ s32 winCompKindItemReverse2(const void* a, const void* b) {
 
 namespace {
 
+// Writes the name of item `id` in UTF-8, or nothing when the item has no name.
+inline void GetItemName(char* name, s32 size, s32 id) {
+    msg::Manager* manager = msg::g_Manager;
+    const char* label = GetItemDataAt(static_cast<s16>(id))->labelName;
+    if (label != nullptr) {
+        u16 text[0x400];
+        manager->copyLabelText(text, sizeof(text), label, false, true, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(name, size, text);
+    } else {
+        name[0] = '\0';
+    }
+}
+
+// Orders two items by their names.
+inline s32 CompareName(s32 a, s32 b) {
+    char nameA[0x80];
+    char nameB[0x80];
+    GetItemName(nameA, sizeof(nameA), a);
+    GetItemName(nameB, sizeof(nameB), b);
+    return std::strcmp(nameA, nameB);
+}
+
+// Orders two items by their names, last to first.
+inline s32 CompareNameReverse(s32 a, s32 b) {
+    char nameA[0x80];
+    char nameB[0x80];
+    GetItemName(nameA, sizeof(nameA), a);
+    GetItemName(nameB, sizeof(nameB), b);
+    return std::strcmp(nameB, nameA);
+}
+
+}  // namespace
+
+s32 winCompNameBadge(const void* a, const void* b) {
+    return CompareName(static_cast<const WinBadgeEntry*>(a)->id, static_cast<const WinBadgeEntry*>(b)->id);
+}
+
+s32 winCompNameBadgeReverse(const void* a, const void* b) {
+    return CompareNameReverse(static_cast<const WinBadgeEntry*>(a)->id,
+                              static_cast<const WinBadgeEntry*>(b)->id);
+}
+
+void winSortBadgeListAiueo(WinWork* wp) {
+    QQSortCompare compare = winCompNameBadge;
+    if (wp->sortDescending != 0) {
+        compare = winCompNameBadgeReverse;
+    }
+    qqsort(wp->badgeEntries, wp->badgeEntryCount, sizeof(wp->badgeEntries[0]), compare);
+    wp->badgeCursor[1] = 0;
+    wp->badgeTop[1] = 0;
+}
+
+void winSortBadgeListKind(WinWork* wp) {
+    QQSortCompare compare = winCompKindBadge;
+    if (wp->sortDescending != 0) {
+        compare = winCompKindBadgeReverse;
+    }
+    qqsort(wp->badgeEntries, wp->badgeEntryCount, sizeof(wp->badgeEntries[0]), compare);
+    wp->badgeCursor[1] = 0;
+    wp->badgeTop[1] = 0;
+}
+
+namespace {
+
 // Sorts a list of items and puts its cursor back at the top.
 inline void SortItemList(WinItemList& list, QQSortCompare compare) {
     qqsort(list.ids, list.count, sizeof(list.ids[0]), compare);
@@ -183,6 +258,301 @@ inline void SortItemList(WinItemList& list, QQSortCompare compare) {
 }
 
 }  // namespace
+
+namespace {
+
+// Whether the game's language sorts names by their places in the message sort table instead of
+// by their text: Chinese and Korean.
+inline bool IsSortTableLanguage() {
+    switch (sys::g_Language) {
+    case nn::settings::Language_Chinese:
+    case nn::settings::Language_Korean:
+    case nn::settings::Language_Taiwanese:
+    case nn::settings::Language_SimplifiedChinese:
+    case nn::settings::Language_TraditionalChinese:
+        return true;
+    default:
+        return false;
+    }
+}
+
+}  // namespace
+
+namespace {
+
+// The data of the letter called `name`, or null.
+inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
+    if (name == nullptr) {
+        return nullptr;
+    }
+    fs::ElfFile* file = g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File;
+    if (file == nullptr) {
+        return nullptr;
+    }
+    const wld::fld::data::UIMailData* data =
+        static_cast<const wld::fld::data::UIMailData*>(file->getSymbol("wld::fld::data::s_UIMailData"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    for (; data->name != nullptr; data++) {
+        if (std::strcmp(data->name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// Where a letter's kind puts it in the mail list.
+inline u32 MailKindOrder(const wld::fld::data::UIMailData* data) {
+    if ((data->flags & wld::fld::data::UI_MAIL_KIND_MASK) != 0) {
+        return 0;
+    }
+    if ((data->flags & wld::fld::data::UI_MAIL_SECOND) != 0) {
+        return 1;
+    }
+    if ((data->flags & wld::fld::data::UI_MAIL_THIRD) != 0) {
+        return 2;
+    }
+    return 3;
+}
+
+// Writes a letter's title in UTF-8, or nothing when it has none.
+inline void GetMailTitle(char* out, s32 size, const wld::fld::data::UIMailData* data) {
+    msg::Manager* manager = msg::g_Manager;
+    u16 text[0x400];
+    const char* label = data->title;
+    if (label != nullptr) {
+        manager->copyLabelText(text, sizeof(text), label, false, true, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(out, size, text);
+    } else {
+        out[0] = '\0';
+    }
+}
+
+// The place of a letter's title in the message sort table.
+inline u32 MailSortIndex(const wld::fld::data::UIMailData* data) {
+    return data->title != nullptr ? msg::g_Manager->getSortIndex(data->title) : 0;
+}
+
+}  // namespace
+
+s32 winCompMailName(const void* a, const void* b) {
+    const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
+    const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
+    const wld::fld::data::UIMailData* dataA = FindMailData(mailA->name.c_str());
+    const wld::fld::data::UIMailData* dataB = FindMailData(mailB->name.c_str());
+    u32 kindA = MailKindOrder(dataA);
+    u32 kindB = MailKindOrder(dataB);
+    if (kindA > kindB) {
+        return 1;
+    }
+    if (kindA < kindB) {
+        return -1;
+    }
+    s32 result;
+    if (IsSortTableLanguage()) {
+        u32 indexA = MailSortIndex(dataA);
+        u32 indexB = MailSortIndex(dataB);
+        if (indexA > indexB) {
+            return 1;
+        }
+        result = -(indexA < indexB);
+    } else {
+        char titleA[0x80];
+        char titleB[0x80];
+        GetMailTitle(titleA, sizeof(titleA), dataA);
+        GetMailTitle(titleB, sizeof(titleB), dataB);
+        result = std::strcmp(titleA, titleB);
+    }
+    if (result != 0) {
+        return result;
+    }
+    if (mailA->order > mailB->order) {
+        return 1;
+    }
+    return -(mailA->order < mailB->order);
+}
+
+s32 winCompMailNameReverse(const void* a, const void* b) {
+    const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
+    const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
+    const wld::fld::data::UIMailData* dataA = FindMailData(mailA->name.c_str());
+    const wld::fld::data::UIMailData* dataB = FindMailData(mailB->name.c_str());
+    u32 kindA = MailKindOrder(dataA);
+    u32 kindB = MailKindOrder(dataB);
+    if (kindA < kindB) {
+        return 1;
+    }
+    if (kindA > kindB) {
+        return -1;
+    }
+    s32 result;
+    if (IsSortTableLanguage()) {
+        u32 indexA = MailSortIndex(dataA);
+        u32 indexB = MailSortIndex(dataB);
+        if (indexA < indexB) {
+            return 1;
+        }
+        result = -(indexA > indexB);
+    } else {
+        char titleA[0x80];
+        char titleB[0x80];
+        GetMailTitle(titleA, sizeof(titleA), dataA);
+        GetMailTitle(titleB, sizeof(titleB), dataB);
+        result = std::strcmp(titleB, titleA);
+    }
+    if (result != 0) {
+        return result;
+    }
+    if (mailA->order < mailB->order) {
+        return 1;
+    }
+    return -(mailA->order > mailB->order);
+}
+
+s32 winCompMailOrder(const void* a, const void* b) {
+    const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
+    const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
+    if (mailA->order > mailB->order) {
+        return 1;
+    }
+    return -(mailA->order < mailB->order);
+}
+
+s32 winCompMailOrderReverse(const void* a, const void* b) {
+    const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
+    const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
+    if (mailA->order < mailB->order) {
+        return 1;
+    }
+    return -(mailA->order > mailB->order);
+}
+
+void winSortMailAiueo(WinWork* wp) {
+    WinMailEntry* mails = wp->mails;
+    QQSortCompare compare = winCompMailName;
+    if (wp->sortDescending != 0) {
+        compare = winCompMailNameReverse;
+    }
+    qqsort(mails, wp->mailCount, sizeof(mails[0]), compare);
+    wp->mailSelect = 0;
+    wp->mailScroll = 0;
+    wp->mailCursor = 0;
+    wp->mailTop = 0;
+}
+
+void winSortMailOrder(WinWork* wp) {
+    WinMailEntry* mails = wp->mails;
+    QQSortCompare compare = winCompMailOrder;
+    if (wp->sortDescending != 0) {
+        compare = winCompMailOrderReverse;
+    }
+    qqsort(mails, wp->mailCount, sizeof(mails[0]), compare);
+    wp->mailSelect = 0;
+    wp->mailScroll = 0;
+    wp->mailCursor = 0;
+    wp->mailTop = 0;
+}
+
+namespace {
+
+// Whether badge `a` comes after badge `b` by BP, first to last: more BP, or as much and a later
+// kind.
+inline bool IsBpAfter(s16 a, s16 b) {
+    if (GetItemData(a)->needBp > GetItemData(b)->needBp) {
+        return true;
+    }
+    return GetItemData(a)->needBp == GetItemData(b)->needBp &&
+           GetItemData(a)->kindOrder > GetItemData(b)->kindOrder;
+}
+
+// Whether badge `a` comes after badge `b` by BP, last to first.
+inline bool IsBpAfterReverse(s16 a, s16 b) {
+    if (GetItemData(a)->needBp < GetItemData(b)->needBp) {
+        return true;
+    }
+    return GetItemData(a)->needBp == GetItemData(b)->needBp &&
+           GetItemData(a)->kindOrder < GetItemData(b)->kindOrder;
+}
+
+}  // namespace
+
+void winSortBadgeListBp(WinWork* wp) {
+    if (wp->sortDescending == 0) {
+        for (s32 i = 0; i < wp->badgeEntryCount - 1; i++) {
+            for (s32 j = i + 1; j < wp->badgeEntryCount; j++) {
+                if (IsBpAfter(wp->badgeEntries[i].id, wp->badgeEntries[j].id)) {
+                    std::swap(wp->badgeEntries[i], wp->badgeEntries[j]);
+                }
+            }
+        }
+    } else {
+        for (s32 i = 0; i < wp->badgeEntryCount - 1; i++) {
+            for (s32 j = i + 1; j < wp->badgeEntryCount; j++) {
+                if (IsBpAfterReverse(wp->badgeEntries[i].id, wp->badgeEntries[j].id)) {
+                    std::swap(wp->badgeEntries[i], wp->badgeEntries[j]);
+                }
+            }
+        }
+    }
+    wp->badgeCursor[1] = 0;
+    wp->badgeTop[1] = 0;
+}
+
+void winSortLogBadgeBp(WinWork* wp) {
+    WinItemList& list = wp->logBadgeList;
+    if (wp->sortDescending == 0) {
+        for (s32 i = 0; i < list.count - 1; i++) {
+            for (s32 j = i + 1; j < list.count; j++) {
+                if (IsBpAfter(list.ids[i], list.ids[j])) {
+                    std::swap(list.ids[i], list.ids[j]);
+                }
+            }
+        }
+    } else {
+        for (s32 i = 0; i < list.count - 1; i++) {
+            for (s32 j = i + 1; j < list.count; j++) {
+                if (IsBpAfterReverse(list.ids[i], list.ids[j])) {
+                    std::swap(list.ids[i], list.ids[j]);
+                }
+            }
+        }
+    }
+    list.cursor = 0;
+    list.scroll = 0.0f;
+    list.top = 0;
+    list.topPrev = 0;
+}
+
+s32 winCompNameItem(const void* a, const void* b) {
+    return CompareName(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
+}
+
+s32 winCompNameItemReverse(const void* a, const void* b) {
+    return CompareNameReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
+}
+
+s32 winCompNameItem2(const void* a, const void* b) {
+    return CompareName(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
+}
+
+s32 winCompNameItemReverse2(const void* a, const void* b) {
+    return CompareNameReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
+}
+
+void winSortLogBadgeAiueo(WinWork* wp) {
+    bool byTable = IsSortTableLanguage();
+    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem;
+    QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse;
+    SortItemList(wp->logBadgeList, wp->sortDescending == 0 ? compare : reverse);
+}
+
+void winSortLogFoodAiueo(WinWork* wp) {
+    bool byTable = IsSortTableLanguage();
+    QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
+    QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse2;
+    SortItemList(wp->logFoodList, wp->sortDescending == 0 ? compare : reverse);
+}
 
 void winSortLogBadgeKind(WinWork* wp) {
     SortItemList(wp->logBadgeList, wp->sortDescending == 0 ? winCompKindItem : winCompKindItemReverse);

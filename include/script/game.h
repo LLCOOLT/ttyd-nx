@@ -21,6 +21,7 @@
 #include "wld/handle.h"
 
 // The field and its characters: include/wld/fld, include/wld/chr.
+#include "wld/fld/cases/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 
@@ -175,6 +176,9 @@ namespace maplink {
 
 class LinkNode : public HandlePtr {
 public:
+    LinkNode();
+    ~LinkNode() override;  // 0x710055e958
+
     // The link's name, or null when it has none.
     const char* nameOrNull() const {
         const char* name = m_Name.c_str();
@@ -195,22 +199,33 @@ public:
     f32 getDirection();
 
     std::string m_Name;
-    u8 pad_28[0x40 - 0x28];
+    // The map the link leads to, or none (compared with the loaded map's name by exit).
+    std::string m_NextMap;  // 0x28
     // gmap: the map the link leads to (LinkGetNextName).
     std::string m_NextName;
-    u8 pad_58[0x78 - 0x58];
+    // The link changes the map even when it leads to the loaded one.
+    bool m_ForceChange;  // 0x58
+    std::string m_NextGroup;  // 0x60
     std::string m_Kind;
     std::string m_Locate;  // 0x90 (gmap::LinkGetLocate)
     // The link's angle in degrees, as placed (getDirection).
     f32 m_Angle;  // 0xa8
-    u8 pad_ac[0xe0 - 0xac];
+    // The locators of the point the player walks to (getGoalPos) and of the point the link puts
+    // the player at (getPos).
+    std::string m_GoalLocate;   // 0xb0
+    std::string m_EnterLocate;  // 0xc8
     std::string m_Dir;
-    u8 pad_f8[0x110 - 0xf8];
+    std::string m_DirSub;  // 0xf8
     bool m_DoorToDoor;  // 0x110 (gmap::LinkCheckDoorToDoor)
     bool m_DoorDown;    // 0x111 (gmap::LinkCheckDoorDown)
     u8 pad_112[0x114 - 0x112];
     s32 m_DoorType;  // 0x114 (gmap::LinkGetDoorType)
-    u8 pad_118[0x168 - 0x118];
+    // gmap::LinkGetDokanConfig: the pipe's map object, animation and camera.
+    std::string m_DokanLobj;    // 0x118
+    std::string m_DokanAnim;    // 0x130
+    std::string m_DokanCamera;  // 0x148
+    s32 m_DokanAnimIndex;       // 0x160
+    bool m_DokanReverse;        // 0x164
     // The script functions run when the player enters and leaves by the link; when empty, the
     // default of the link's type runs (gmap::LinkGetFuncEnterName, LinkGetFuncExitName).
     std::string m_EnterFunc;  // 0x168
@@ -224,6 +239,23 @@ public:
     // gmap: the fades of the map change (LinkGetExitFadeOut, LinkGetNextFadeIn).
     std::string m_ExitFadeOut;  // 0x1a0
     std::string m_NextFadeIn;   // 0x1b8
+    bool m_Option;              // 0x1d0
+
+    // The same for the locator of the point the player walks to.
+    const char* goalLocateOrNull() const {
+        const char* name = m_GoalLocate.c_str();
+        return *name != 0 ? name : nullptr;
+    }
+    // The same for the map the link leads to.
+    const char* nextMapOrNull() const {
+        const char* name = m_NextMap.c_str();
+        return *name != 0 ? name : nullptr;
+    }
+
+    // Copies every setting of `link` (0x7100560154).
+    void copy(const LinkNode& link);
+    // Empties every setting (0x710055e71c).
+    void clear();
 
     // The link's LINK_TYPE_*.
     s32 getType();
@@ -254,7 +286,13 @@ enum LinkType : s32 {
 class Manager {
 public:
     // m_Flags bits.
+    static const u32 FLAG_EXIT = 1u << 1;          // m_ExitLink is set
+    static const u32 FLAG_EXIT_EVENT = 1u << 16;   // cleared by exit
     static const u32 FLAG_EXIT_CANCEL = 1u << 17;  // gmap::LinkExitCancel
+
+    // m_ArriveSide values.
+    static const s32 SIDE_FRONT = 2;
+    static const s32 SIDE_BACK = 3;
 
     // gmap: the link the player is leaving by, or null when there is none.
     LinkNode* getExitLink() { return m_ExitLink.nameOrNull() != nullptr ? &m_ExitLink : nullptr; }
@@ -279,6 +317,14 @@ public:
         return util::GetRegistered(m_Links[index]);
     }
 
+    // The link `index`, or null.
+    LinkNode* get(u32 index) {
+        if (index >= m_Count) {
+            return nullptr;
+        }
+        return util::GetRegistered(m_Links[index]);
+    }
+
     // gmap: where the link `index` puts the player, on the ground when `checkGround` is set
     // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).
     void getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
@@ -290,7 +336,7 @@ public:
 
     // Leaves the map by the link called `name`, starting the map change when `start` is set
     // (gmap::Exit; 0x7100562de4).
-    void* exit(const char* name, bool start);
+    void exit(const char* name, bool start);
     // The same, then runs the link's exit function as a script of `owner` (gmap::ExitEvent;
     // 0x7100563180).
     void exitEvent(chr::Chr* owner, const char* name, s32 priority);
@@ -302,12 +348,16 @@ public:
 
     u8 pad_0[0xc];
     u32 m_Flags;
-    u8 pad_10[0x18 - 0x10];
+    // The side of the map the player arrives on: SIDE_FRONT, or SIDE_BACK when the link the exit
+    // leads to is a background one.
+    s32 m_ArriveSide;  // 0x10
     LinkNode* m_Links[0x80];
     size_t m_Count;
     // gmap: a copy of the link the player is leaving by (empty name when there is none).
     LinkNode m_ExitLink;  // 0x420
-    u8 pad_exit[0x7e8 - 0x420 - sizeof(LinkNode)];
+    as::string m_EnterName;  // 0x5f8
+    // A copy of the link the player entered by; exit empties it.
+    LinkNode m_EnterLink;  // 0x610
     // gmap: the link the player entered the map by ("__save" after loading a save; GetEntryBeroName,
     // IsSaveEntry).
     as::string m_EntryBeroName;  // 0x7e8
@@ -426,21 +476,6 @@ public:
 
 }  // namespace col
 
-// The field's event cases (RTTI wld::fld::cases::Manager): what runs when the player touches,
-// enters or leaves something. Only what the natives use is mapped.
-namespace cases {
-
-class Manager {
-public:
-    // Disables and re-enables the cases of the map link `name` that run `func`, or all of them
-    // when `func` is null; `owner` picks the cases of a character, null the others
-    // (0x710056c6dc, 0x710056c82c).
-    void cancel(const char* name, const void* owner, const char* func);
-    void uncancel(const char* name, const void* owner, const char* func);
-};
-
-}  // namespace cases
-
 namespace maplink {
 
 }  // namespace maplink
@@ -479,6 +514,8 @@ class CollisionWorld {
 public:
     // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
     bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
+    // The same against the floor kinds (0x7100212e6c).
+    bool checkFloor(const CollisionSegment& segment, CollisionResult* result);
 };
 
 // The collision kinds the field's floor tests use.
@@ -510,3 +547,9 @@ class Handle;
 namespace party {
 class Handle;
 }  // namespace party
+
+// ---- field states: sound functions the field's states call ----------------------------------
+namespace snd {
+// Whether the sound groups pushed last are loaded (0x7100089810).
+bool IsGroupLoaded();
+}  // namespace snd

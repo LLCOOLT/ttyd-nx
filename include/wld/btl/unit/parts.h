@@ -43,6 +43,28 @@ struct UnitWork {
         void* pointer;
     } m_Value;
 
+    // The value as a pointer or a 64-bit integer (0 for a float or none).
+    s64 getPointer() const {
+        switch (m_Type) {
+        case UNITWORK_POINTER:
+            return reinterpret_cast<s64>(m_Value.pointer);
+        case UNITWORK_STRING:
+            return reinterpret_cast<s64>(m_Value.str);
+        case UNITWORK_INT:
+            return m_Value.i;
+        default:
+            return 0;
+        }
+    }
+
+    // The value as the name of an event function (null for a float or none).
+    s64 getEventFunc() const {
+        if (m_Type == UNITWORK_POINTER || m_Type == UNITWORK_INT || m_Type == UNITWORK_STRING) {
+            return m_Value.i;
+        }
+        return 0;
+    }
+
     // The value as an integer (0 for none).
     s32 getInt() const {
         switch (m_Type) {
@@ -82,6 +104,15 @@ public:
     void changeGroup(const char* group);                    // 0x71007a6908
     void changePoseCh(s32 ch, const char* pose, bool force);  // 0x71007a69e8
     void deletePoseCh(s32 ch);                              // 0x71007a6b80
+    // Starts the pose `pose` with the unit's automatic blend (0x71007a6c48).
+    void changePoseAutoBlend(const char* pose, bool keepMotion);
+    // The part's world position: its own for a PARTSATTR_Independence part, else the unit's
+    // plus the part's offset, mirrored by the unit's facing (0x7100720864).
+    void getPosition(f32* x, f32* y, f32* z);
+    // Textures of the material `material` of the part's model, if it has one (0x7100721820,
+    // 0x7100721868).
+    void setBakeFadeSrcTexture(const char* material, const char* texture);
+    void setBakeFadeDstTexture(const char* material, const char* texture);
 
     UNITPARTS* m_Next;
     const data::UNITPARTSFIXDATA* m_Data;

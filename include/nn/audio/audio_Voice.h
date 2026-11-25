@@ -1,0 +1,56 @@
+#pragma once
+
+// nn::audio voice functions from the NintendoSDK (imports from nnSdk). The game only passes the
+// types to the imports; VoiceType is the 8 bytes snd::target::SoundVoiceNX keeps between its
+// flag and its wave buffers.
+
+#include "types.h"
+
+namespace nn {
+namespace audio {
+
+// Sized to the distance between the renderer config and the mutex in snd::target::AudioSystem.
+struct AudioRendererConfig {
+    u8 storage[0x968];
+};
+
+struct VoiceType {
+    enum PlayState : s32 {
+        PlayState_Play = 0,
+        PlayState_Stop = 1,
+        PlayState_Pause = 2,
+    };
+
+    u8 storage[8];
+};
+
+struct SubMixType {
+    u8 storage[8];
+};
+struct WaveBuffer;
+
+enum SampleFormat : s32 {
+    SampleFormat_Invalid = 0,
+    SampleFormat_PcmInt8 = 1,
+    SampleFormat_PcmInt16 = 2,
+    SampleFormat_Adpcm = 6,
+};
+
+bool AcquireVoiceSlot(AudioRendererConfig* config, VoiceType* voice, s32 sampleRate, s32 channelCount,
+                      SampleFormat format, s32 priority, const void* parameter, u64 size);
+void ReleaseVoiceSlot(AudioRendererConfig* config, VoiceType* voice);
+void SetVoiceDestination(AudioRendererConfig* config, VoiceType* voice, SubMixType* destination);
+void SetVoicePriority(VoiceType* voice, s32 priority);
+void SetVoicePitch(VoiceType* voice, f32 pitch);
+void SetVoiceVolume(VoiceType* voice, f32 volume);
+bool IsVoiceValid(const VoiceType* voice);
+bool AppendWaveBuffer(VoiceType* voice, const WaveBuffer* waveBuffer);
+const WaveBuffer* GetReleasedWaveBuffer(VoiceType* voice);
+s32 GetWaveBufferCount(const VoiceType* voice);
+u64 GetVoicePlayedSampleCount(const VoiceType* voice);
+void SetVoiceMixVolume(VoiceType* voice, SubMixType* destination, f32 volume, s32 sourceIndex, s32 destinationIndex);
+void SetVoicePlayState(VoiceType* voice, VoiceType::PlayState state);
+VoiceType::PlayState GetVoicePlayState(const VoiceType* voice);
+
+}  // namespace audio
+}  // namespace nn

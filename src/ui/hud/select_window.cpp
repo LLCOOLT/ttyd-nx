@@ -5,12 +5,28 @@
 
 #include "gfx/anim/anim_set.h"
 #include "gfx/models/default_obj.h"
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
 #include "ui/hud/items.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
 namespace ui {
 namespace hud {
+
+namespace {
+
+// Whether the layout's animation on channel 0 is still playing.
+inline bool IsAnimPlaying(Layer& layer) {
+    if (layer.m_Parts.empty()) {
+        return false;
+    }
+    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+    return anim != nullptr && !anim->isEnd();
+}
+
+}  // namespace
 
 Caption::Caption(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("caption");
@@ -91,10 +107,52 @@ bool SaveEffect::prepare() {
     if (m_Layer.m_Model != nullptr) {
         math::Vec3 pos(m_Pos.x, m_Pos.y, 100.0f);
         m_Layer.m_Model->m_Translate = pos._v;
-        m_Layer.m_Model->m_Visible = true;
     }
+    m_Layer.m_Model->m_Visible = true;
     m_Prepared = true;
     return true;
+}
+
+void SaveEffect::update() {
+    if (!prepare()) {
+        return;
+    }
+    switch (m_State) {
+        case 0:
+            if (m_SkipIn) {
+                m_Layer.playAnim("Save_Trans_Wait", 0, false, false, false);
+                m_State = 2;
+            } else {
+                m_Layer.playAnim("Save_Trans_In", 0, false, false, false);
+                m_State++;
+            }
+            break;
+        case 1:
+            if (!IsAnimPlaying(m_Layer)) {
+                m_Layer.playAnim("Save_Trans_Wait", 0, false, false, false);
+                m_State++;
+            }
+            break;
+        case 2:
+            if (m_EndRequested) {
+                m_State = 3;
+            }
+            break;
+        case 3:
+            m_Layer.playAnim("Save_Trans_Out", 0, false, false, false);
+            m_State++;
+            break;
+        case 4:
+            if (!IsAnimPlaying(m_Layer)) {
+                m_State = 5;
+            }
+            break;
+        case 5:
+            m_State = 6;
+            m_Destroy = true;
+            break;
+    }
+    m_Layer.update();
 }
 
 Explain::~Explain() {
@@ -115,6 +173,42 @@ PuniCounter::~PuniCounter() {
 }
 
 void PuniCounter::close() { m_Layer.playAnim("Info_Puni_Out", 0, false, false, false); }
+
+void PuniCounter::update() {
+    if (!prepare()) {
+        return;
+    }
+    switch (m_State) {
+        case 0:
+            if (m_Count > 0) {
+                m_Layer.show();
+                m_Layer.playAnim("Info_Puni_In", 0, false, false, false);
+                m_State = 1;
+            }
+            break;
+        case 1:
+            m_State = 2;
+            break;
+        case 2:
+            if (m_Count > 0) {
+                m_Count--;
+            } else {
+                m_State = 3;
+            }
+            break;
+        case 3:
+            close();
+            m_State++;
+            break;
+        case 4:
+            if (!IsAnimPlaying(m_Layer)) {
+                m_Layer.refresh();
+                m_State = 0;
+            }
+            break;
+    }
+    m_Layer.update();
+}
 
 bool PuniCounter::prepare() {
     if (m_Prepared) {
@@ -182,7 +276,126 @@ KpaUI::~KpaUI() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+void KpaUI::show() {
+    m_KeyLayer.show();
+    bool life = m_LifeShown;
+    m_KeyLayer.playAnim(life ? "Info_kpa_Life_On" : "Info_kpa_Life_Off", 1, false, false, false);
+    if (life) {
+        m_KeyLayer.showLocator("Lct_KPA");
+    } else {
+        m_KeyLayer.hideLocator("Lct_KPA");
+    }
+    m_ButtonLayer.show();
+    if (!m_KeyLayer.m_Parts.empty()) {
+        gfx::ModelAnim* anim = m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        if (anim != nullptr) {
+            anim->m_Speed = 1.0f;
+        }
+    }
+}
+
+void KpaUI::setKey(const char* lct, const char* textNode, const char* msgLabel, const char* typeAnim,
+                   const char* inAnim) {
+    if (textNode != nullptr && msgLabel != nullptr) {
+        std::string shadowNode = textNode + std::string("_Sdw");
+        m_ButtonLayer.setPartText(lct, textNode, msgLabel);
+        m_ButtonLayer.setPartText(lct, shadowNode.c_str(), msgLabel);
+    }
+    if (typeAnim != nullptr) {
+        m_ButtonLayer.playPartAnim(lct, typeAnim, 0, false, false, false);
+    }
+    if (inAnim != nullptr) {
+        m_ButtonLayer.playPartAnim(lct, inAnim, 1, false, false, false);
+    }
+}
+
+void KpaUI::keySettingHide() {
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.refresh();
+}
+
+void KpaUI::keySettingGround() {
+    setKey("Lct_KeyAssign_1", "Txt_KeyAssign_L", "KPA_KeyAssign_Hipdrop", "Unit_Status_Key_Type_Other",
+           "Unit_Status_Key_L_In");
+    setKey("Lct_KeyAssign_2", "Txt_KeyAssign_M", "KPA_KeyAssign_Breath", "Unit_Status_Key_Type_B",
+           "Unit_Status_Key_M_In");
+    setKey("Lct_KeyAssign_3", "Txt_KeyAssign_M", "KPA_KeyAssign_Jump", "Unit_Status_Key_Type_A",
+           "Unit_Status_Key_M_In");
+    m_ButtonLayer.playAnim("Info_Status_Key_Pos_kpa", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.show();
+}
+
+void KpaUI::keySettingSea() {
+    setKey("Lct_KeyAssign_1", "Txt_KeyAssign_M", "KPA_KeyAssign_Breath", "Unit_Status_Key_Type_B",
+           "Unit_Status_Key_M_In");
+    setKey("Lct_KeyAssign_2", "Txt_KeyAssign_M", "KPA_KeyAssign_Swim", "Unit_Status_Key_Type_A",
+           "Unit_Status_Key_M_In");
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Pos_kpa", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.show();
+}
+
+void KpaUI::keySettingPlane() {
+    setKey("Lct_KeyAssign_3", "Txt_KeyAssign_M", "Game_Key_yuu00_Up", "Unit_Status_Key_Type_Other",
+           "Unit_Status_Key_M_In");
+    setKey("Lct_KeyAssign_2", "Txt_KeyAssign_M", "Game_Key_yuu00_Down", "Unit_Status_Key_Type_Other",
+           "Unit_Status_Key_M_In");
+    setKey("Lct_KeyAssign_1", "Txt_KeyAssign_M", "Game_Key_yuu00_Release", "Unit_Status_Key_Type_B",
+           "Unit_Status_Key_M_In");
+    m_ButtonLayer.playAnim("Info_Status_Key_Pos_yuu", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.show();
+}
+
+void KpaUI::keySettingRoll() {
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 0, false, false, false);
+    setKey("Lct_KeyAssign_2", "Txt_KeyAssign_M", "Game_Key_yuu02_Jamp", "Unit_Status_Key_Type_A",
+           "Unit_Status_Key_M_In");
+    setKey("Lct_KeyAssign_1", "Txt_KeyAssign_M", "Game_Key_yuu02_SmallJamp", "Unit_Status_Key_Type_B",
+           "Unit_Status_Key_M_In");
+    m_ButtonLayer.playAnim("Info_Status_Key_Pos_yuu", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.show();
+}
+
+void KpaUI::keySettingPaper() {
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 0, false, false, false);
+    m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
+    setKey("Lct_KeyAssign_1", "Txt_KeyAssign_M", "Game_Key_yuu03_Paper", "Unit_Status_Key_Type_Other",
+           "Unit_Status_Key_M_In");
+    m_ButtonLayer.playAnim("Info_Status_Key_Pos_yuu", 0, false, false, false);
+    m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
+    m_ButtonLayer.show();
+}
+
 void KpaUI::close() { m_Destroy = true; }
+
+bool KpaUI::prepare() {
+    if (m_Prepared) {
+        return true;
+    }
+    if (!m_KeyLayer.isLoaded() || !m_ButtonLayer.isLoaded()) {
+        return false;
+    }
+    m_KeyLayer.build();
+    m_KeyLayer.playAnim("Info_kpa_Coin_Loop", 0, false, false, false);
+    m_KeyLayer.refresh();
+    m_ButtonLayer.build();
+    m_ButtonLayer.refresh();
+    m_KeyLayer.playPartAnim("Lct_KPA", "N_WaitA1", 0, false, false, false);
+    m_KeyLayer.getPartModel("Lct_KPA")->m_Obj->m_MenuDrawMode = gfx::models::DefaultObj::MENU_DRAW_MODE;
+    m_LifeShown = false;
+    m_KeyLayer.playAnim("Info_kpa_Life_Off", 1, false, false, false);
+    m_KeyLayer.hideLocator("Lct_KPA");
+    keySettingHide();
+    m_Prepared = true;
+    return true;
+}
 
 void KpaUI::update() {
     if (prepare()) {
@@ -204,6 +417,188 @@ Status::~Status() {
 }
 
 void Status::close() {}
+
+bool Status::prepare() {
+    if (m_Prepared) {
+        return true;
+    }
+    if (!m_Layer.isLoaded() || !m_KeyLayer.isLoaded()) {
+        return false;
+    }
+    m_Layer.build();
+    if (m_Layer.m_Model != nullptr) {
+        m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, -210.0f, 0.0f};
+    }
+    m_Layer.refresh();
+    m_KeyLayer.build();
+    m_KeyLayer.refresh();
+    m_Layer.playAnim("Shop_Normal_Name_Hide", 0, false, false, false);
+    m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 1, false, false, false);
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Title", "Shop_Info_02");
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num", "Shop_Info_Num0", 34, 0, 0, 0);
+    m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 1, false, false, false);
+    m_Layer.playPartAnim("Lct_Info_Shop_02", "Info_Shop_Type_Item", 0, false, false, false);
+    m_Layer.playPartAnim("Lct_Info_Shop_02", "Info_Shop_In", 1, false, false, false);
+    m_Layer.setPartText("Lct_Info_Shop_02", "Txt_Title", "Shop_Info_01");
+    m_Layer.playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 1, false, false, false);
+    m_Layer.playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+    monteOn(false, false);
+    m_Prepared = true;
+    return true;
+}
+
+void Status::monteOn(bool show, bool onlyLayout) {
+    m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Monte", 0, false, false, false);
+    if (!show) {
+        if (m_TokenState != TOKEN_STATE_NONE) {
+            m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
+            m_TokenState = TOKEN_STATE_OUT;
+        }
+        return;
+    }
+    m_TokenKind = TOKEN_KIND_MONTE;
+    m_MonteChanging = pouch::g_PouchData->monte;
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    if (m_TokenState != TOKEN_STATE_SHOWN) {
+        m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_In", 1, false, false, false);
+        m_TokenState = TOKEN_STATE_IN;
+    }
+    m_Layer.show();
+    m_Layer.playAnim(onlyLayout ? "Shop_Normal_Layout_TokenOnly" : "Shop_Normal_Layout_TokenOn", 1, false, false,
+                     false);
+}
+
+void Status::updateTokenCount(s32 count) {
+    s32 shown = m_MonteChanging;
+    s32 step = 0;
+    if (count < shown) {
+        step = shown - count < 10 ? -1 : (count - shown) / 4;
+    } else if (count > shown) {
+        step = count - shown < 10 ? 1 : (count - shown) / 4;
+    }
+    m_MonteChanging = shown + step;
+    if (m_TokenState == TOKEN_STATE_SHOWN) {
+        if (step > 0) {
+            if (m_TokenKind == TOKEN_KIND_MONTE) {
+                snd::se::Play("", "SE_SYS_MOTMCoin_Get", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        } else if (step < 0) {
+            if (m_TokenKind == TOKEN_KIND_MONTE) {
+                snd::se::Play("", "SE_SYS_MOTMCoin_Pay", snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (m_TokenKind == TOKEN_KIND_STAR_PIECE) {
+                snd::se::Play("", "SE_SYS_Star_Pay", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        }
+    }
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+}
+
+void Status::setupItem() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 have = 0;
+    for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
+        if (pouch->haveItems[i] != pouch::ITEM_NULL) {
+            have++;
+        }
+    }
+    pouch = pouch::g_PouchData;
+    s32 slots = pouch->checkItem("ITEM_KEY_POUCH") != 0 ? 20 : 15;
+    s32 free = 0;
+    for (s32 i = 0; i < slots; i++) {
+        if (pouch->haveItems[i] == pouch::ITEM_NULL) {
+            free++;
+        }
+    }
+    s32 max = free + have;
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Title", "Shop_Info_01");
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num_Top", "Shop_Info_Num_Top", have, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", have, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", max, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", max, 0, 0, 0);
+}
+
+void Status::itemOn(bool yuu) {
+    if (yuu) {
+        m_ShopItemOn = true;
+        setupItem();
+        m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Item", 0, false, false, false);
+        m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 1, false, false, false);
+        return;
+    }
+    m_TokenKind = TOKEN_KIND_ITEM;
+    setupItem();
+    m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Item", 0, false, false, false);
+    m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 1, false, false, false);
+    m_Layer.show();
+    m_Layer.playAnim("Shop_Normal_Layout_TokenOff", 1, false, false, false);
+}
+
+void Status::shineOn() {
+    m_TokenKind = TOKEN_KIND_SHINE;
+    m_MonteChanging = pouch::g_PouchData->superCoin;
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Shine", 0, false, false, false);
+    if (m_TokenState != TOKEN_STATE_SHOWN) {
+        m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_In", 1, false, false, false);
+        m_TokenState = TOKEN_STATE_IN;
+    }
+    m_Layer.show();
+    m_Layer.playAnim("Shop_Normal_Layout_TokenOn", 1, false, false, false);
+}
+
+void Status::starPieceOn() {
+    m_TokenKind = TOKEN_KIND_STAR_PIECE;
+    m_MonteChanging = pouch::g_PouchData->starPiece;
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
+    m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Starpiece", 0, false, false, false);
+    if (m_TokenState != TOKEN_STATE_SHOWN) {
+        m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_In", 1, false, false, false);
+        m_TokenState = TOKEN_STATE_IN;
+    }
+    m_Layer.show();
+    m_Layer.playAnim("Shop_Normal_Layout_TokenOn", 1, false, false, false);
+}
+
+void Status::update() {
+    if (!prepare()) {
+        return;
+    }
+    if (m_CountsHeld == 0) {
+        switch (m_TokenKind) {
+            case TOKEN_KIND_MONTE:
+                updateTokenCount(pouch::g_PouchData->monte);
+                break;
+            case TOKEN_KIND_STAR_PIECE:
+                updateTokenCount(pouch::g_PouchData->starPiece);
+                break;
+            case TOKEN_KIND_SHINE:
+                updateTokenCount(pouch::g_PouchData->superCoin);
+                break;
+            case TOKEN_KIND_ITEM:
+                setupItem();
+                break;
+        }
+        if (m_ShopItemOn) {
+            setupItem();
+        }
+    }
+    if (m_TokenState == TOKEN_STATE_IN) {
+        if (m_Layer.isPartAnimEnd("Lct_Info_Token", 1)) {
+            m_TokenState = TOKEN_STATE_SHOWN;
+        }
+    } else if (m_TokenState == TOKEN_STATE_OUT) {
+        if (m_Layer.isPartAnimEnd("Lct_Info_Token", 1)) {
+            m_TokenState = TOKEN_STATE_NONE;
+            m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Hide", 1, false, false, false);
+        }
+    }
+    m_Layer.update();
+    m_KeyLayer.update();
+}
 
 const UISelectWindowData* SelectWork::getWindowData() const {
     s32 index = getKindIndex();

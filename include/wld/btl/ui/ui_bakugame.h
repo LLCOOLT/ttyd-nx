@@ -1,0 +1,54 @@
+#pragma once
+
+// The display of Power Lift (RTTI wld::btl::ui::UIBakugame, vtable 0x7100ee4198).
+
+#include "snd/handle_ptr.h"
+#include "wld/btl/ui/ui.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+// A button of the display and the layer that goes with it.
+struct UIBakugameKey {
+    UILayer* m_Button;  // AC_Parts_Key
+    UILayer* m_Mash;  // AC_Parts_Mash
+};
+
+class UIBakugame : public UIBase {
+public:
+    ~UIBakugame() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    virtual void setup();
+
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    UILayer* m_Base;  // 0x1f0: AC_SpSkill3_Layout
+    UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
+    UIBakugameKey m_Keys[3];  // 0x200: for the enemy, the partner and the audience
+    UIModel* m_Bomb;  // 0x230: Mobj_StarBomb_btl
+    u8 pad_238[0x240 - 0x238];
+    // The sound of the gauge.
+    snd::Handle m_Sound;  // 0x240
+    u8 pad_250[0x254 - 0x250];
+    // BAKUGAME_STATE_*
+    s32 m_State;  // 0x254
+};
+
+// UIBakugame::m_State: off, shown, closing.
+const s32 BAKUGAME_STATE_NONE = 0;
+const s32 BAKUGAME_STATE_SHOWN = 1;
+const s32 BAKUGAME_STATE_END = 2;
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

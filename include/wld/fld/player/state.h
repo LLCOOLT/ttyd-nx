@@ -96,6 +96,156 @@ public:
 const s32 PLANE_SIDE_BACK = 1;   // 180 degrees or more
 const s32 PLANE_SIDE_FRONT = 2;  // less than 180 degrees
 
+// Bowser's fire breath (methods from 0x71008efb40).
+class KoopaBreath : public State {
+public:
+    ~KoopaBreath() override;  // 0x71008efb40
+    void enter(Player* player) override;          // 0x71008efb6c
+    void update(Player* player) override;         // 0x71008efc04
+    void postCollision(Player* player) override;  // 0x71008f0488
+    void exit(Player* player) override;           // 0x71008f0718
+};
+
+// The spring jump (methods from 0x71008f0b88).
+class JabaraJump : public State {
+public:
+    ~JabaraJump() override;  // 0x71008f0b88
+    void enter(Player* player) override;          // 0x71008f0bb4
+    void update(Player* player) override;         // 0x71008f0c88
+    void postCollision(Player* player) override;  // 0x71008f1374
+    void exit(Player* player) override;           // 0x71008f1424
+};
+
+// The start of the ship mode (methods from 0x71008f67e0).
+class BeginShipMode : public State {
+public:
+    ~BeginShipMode() override;  // 0x71008f67e0
+    void enter(Player* player) override;          // 0x71008f680c
+    void update(Player* player) override;         // 0x71008f69f8
+    void postCollision(Player* player) override;  // 0x71008f6da0: empty
+    void exit(Player* player) override;           // 0x71008f6da4
+};
+
+// The start of the slit mode (methods from 0x71008f72b0).
+class BeginSlitMode : public State {
+public:
+    ~BeginSlitMode() override;  // 0x71008f72b0
+    void enter(Player* player) override;          // 0x71008f72dc
+    void update(Player* player) override;         // 0x71008f745c
+    void postCollision(Player* player) override;  // 0x71008f7b64
+    void exit(Player* player) override;           // 0x71008f7c10
+};
+
+// The end of the slit mode (methods from 0x71008f7d60).
+class EndSlitMode : public State {
+public:
+    ~EndSlitMode() override;  // 0x71008f7d60
+    void enter(Player* player) override;          // 0x71008f7d8c
+    void update(Player* player) override;         // 0x71008f7e80
+    void postCollision(Player* player) override;  // 0x71008f838c
+    void exit(Player* player) override;           // 0x71008f8440
+};
+
+// The start of the roll mode (methods from 0x71008f9190).
+class BeginRollMode : public State {
+public:
+    ~BeginRollMode() override;  // 0x71008f9190
+    void enter(Player* player) override;          // 0x71008f91bc
+    void update(Player* player) override;         // 0x71008f93d4
+    void postCollision(Player* player) override;  // 0x71008f9914: empty
+    void exit(Player* player) override;           // 0x71008f9918
+};
+
+// The end of the roll mode (methods from 0x71008f9b0c).
+class EndRollMode : public State {
+public:
+    ~EndRollMode() override;  // 0x71008f9b0c
+    void enter(Player* player) override;          // 0x71008f9b38
+    void update(Player* player) override;         // 0x71008f9d98
+    void postCollision(Player* player) override;  // 0x71008fa0c4: empty
+    void exit(Player* player) override;           // 0x71008fa0c8
+};
+
+// The start of the spin hammer (methods from 0x71008e2af8).
+class HammerKaiten : public State {
+public:
+    ~HammerKaiten() override;  // 0x71008e2af8
+    void enter(Player* player) override;          // 0x71008e2b24
+    void update(Player* player) override;         // 0x71008e2bec
+    void postCollision(Player* player) override;  // 0x71008e3428
+    void exit(Player* player) override;           // 0x71008e34d8
+};
+
+// Sinking into water (methods from 0x71008fa39c).
+class WaterDown : public State {
+public:
+    void exit(Player* player) override;           // 0x71008fab9c: empty
+    void enter(Player* player) override;          // 0x71008fa39c
+    void update(Player* player) override;         // 0x71008fa4d4
+    void postCollision(Player* player) override;  // 0x71008fa9a8
+};
+
+// Rising out of water (methods from 0x71008fabc8).
+class WaterUp : public State {
+public:
+    void exit(Player* player) override;           // 0x71008fb530: empty
+    void enter(Player* player) override;          // 0x71008fabc8
+    void update(Player* player) override;         // 0x71008fae58
+    void postCollision(Player* player) override;  // 0x71008fb4a8
+};
+
+// The falling half of a jump (methods from 0x7100515fc0).
+class AirDown : public State {
+public:
+    void exit(Player* player) override;           // 0x7100516db8
+    void enter(Player* player) override;          // 0x7100515fc0
+    void update(Player* player) override;         // 0x710051625c
+    void postCollision(Player* player) override;  // 0x7100516ac4
+};
+
+// The end of the ship mode (another unit; its methods start at 0x71008f6db0). Only the members
+// the state manager sets are mapped.
+class EndShipMode : public State {
+public:
+    ~EndShipMode() override;                      // 0x71008f6db0
+    void enter(Player* player) override;          // 0x71008f6ddc
+    void update(Player* player) override;         // 0x71008f6ed4
+    void postCollision(Player* player) override;  // 0x71008f7294
+    void exit(Player* player) override;           // 0x71008f7298
+
+    void setLanding(math::Vec3 pos, f32 dir) {
+        m_LandPos = pos;
+        m_LandDir = dir;
+    }
+
+    u8 pad_4d[0x50 - 0x4d];
+    math::Vec3 m_LandPos;  // 0x50: where the ship landed
+    f32 m_LandDir;         // 0x60
+};
+
+class Stay : public State {
+public:
+    void postCollision(Player* player) override;  // 0x7100520060
+    void enter(Player* player) override;          // 0x710051f24c
+    void update(Player* player) override;         // 0x710051f88c
+    void exit(Player* player) override;           // 0x71005201c8
+
+    u8 pad_4d[0x68 - 0x4d];
+};
+
+// The rising half of a jump (another unit; its methods start at 0x7100516e48). Only the member
+// the jump state clears is mapped.
+class AirUp : public State {
+public:
+    void enter(Player* player) override;          // 0x7100516e48
+    void update(Player* player) override;         // 0x7100516f64
+    void postCollision(Player* player) override;  // 0x7100517258
+    void exit(Player* player) override;           // 0x7100518220
+
+    u8 pad_4d[0x50 - 0x4d];
+    f32 m_JabaraTime;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
+};
+
 class Run : public State {
 public:
     void exit(Player* player) override;           // 0x710051f220: empty

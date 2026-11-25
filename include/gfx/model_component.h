@@ -66,10 +66,19 @@ public:
     s32 m_Mode = 0;  // 0x20: 1 clipped, 2 clipped and filled, 0 off
 };
 
+// Gives the shapes of the model's "Coating" materials their gradient.
 class SparklyCoatingComponent : public ModelComponent {
 public:
+    // The render category of the shapes the component sets.
+    static const s32 RENDER_CATEGORY = 0x12;
+
     ~SparklyCoatingComponent() override;  // 0x71003ae61c
     void calc() override;                 // 0x71003ae648
+
+    models::DefaultObj* m_Model = nullptr;  // 0x08
+    // The "GradBegin" and "GradEnd" user data of the coating material.
+    nn::util::Vector3f m_GradBegin;  // 0x10
+    nn::util::Vector3f m_GradEnd;    // 0x20
 };
 
 class HighlightCoatingComponent : public ModelComponent {

@@ -180,7 +180,11 @@ public:
     bool m_StatusWindowSystem;
     bool m_StatusWindowOn;
     bool m_StatusWindowAPRecovery;
-    u8 pad_18e9[0x1d40 - 0x18e9];
+    u8 pad_18e9[0x1d1c - 0x18e9];
+    // Bit 0: the units keep their stay pose only after acting in confusion (the btl native
+    // _check_pose_stay).
+    u32 m_PoseStayFlags;
+    u8 pad_1d20[0x1d40 - 0x1d20];
     u32 m_RenzokuJumpCount;
     u32 m_MarioAtItemUseCount;
     u32 m_MarioSpItemUseCount;
@@ -194,7 +198,10 @@ public:
     s32 m_MarioJumpDisableTurn;
     s32 m_MarioHammerDisableTurn;
     s32 m_MarioItemDisableTurn;
-    u8 pad_24b0[0x2548 - 0x24b0];
+    // What Mario's status display shows for STATUS_NO_JUMP and STATUS_NO_HAMMER.
+    s32 m_MarioJumpDisableDisp;
+    s32 m_MarioHammerDisableDisp;
+    u8 pad_24b8[0x2548 - 0x24b8];
     // Nonzero when the action command of Frankly's lecture succeeded (CheckSacFrankliACResult).
     s32 m_SacFrankliACResult;
     u32 m_LectureFlags;

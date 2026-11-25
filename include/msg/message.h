@@ -34,7 +34,8 @@ struct MessageStyle {
     const char* inAnime;    // played when the text scrolls in
     const char* outAnime;   // played when the window closes or the text scrolls out
     const char* waitAnime;  // played once the window is open
-    u8 pad_28[0x66 - 0x28];
+    u8 pad_28[0x65 - 0x28];
+    bool autoDepth;  // the manager orders the window's depth among the open windows
     bool nextKeyWait;  // see Message::m_NextKeyWait
     u8 pad_67[0x69 - 0x67];
     bool fixedToge;  // the balloon tail is drawn by Toge::updateFixed
@@ -66,6 +67,9 @@ struct Toge {
     void updateFree();
     // Points the tail in direction `dir`, rebuilding it once it exists (0x71002a3cbc).
     void setDir(s32 dir);
+    // Where the tail points: the target position, the speaker's balloon locator or the battle
+    // unit, with the target offset; false when there is none (0x710029eac8; not decompiled yet).
+    bool getTargetPos(math::Vec3* pos);
 
     Message* m_Owner;
     u8 pad_08[0xc - 0x8];
@@ -214,6 +218,7 @@ public:
     // The styles "Echo" and "Ending" (0x71002a2bec).
     bool isEchoOrEnding() const;
 
+    void stateLoad();        // 0x7100294894
     void stateReady();       // 0x7100295758
     void stateOpenWait();    // 0x71002965a0
     void statePageKey();     // 0x7100297fe4
@@ -234,6 +239,21 @@ public:
     void stateScrollIn();    // 0x7100299268
     void stateScrollInWait();  // 0x7100299310
 
+    // Whether the tail has something to point at.
+    bool hasTarget() const {
+        switch (m_TargetType) {
+        case TARGET_POS:
+            return m_TargetSet;
+        default:
+            return true;
+        }
+    }
+    // The manager orders the window's depth.
+    bool isAutoDepth() const { return !m_PosZSet && m_Style->autoDepth; }
+
+    // The window shows the speaker's face on one side.
+    bool hasSpeakerIcon() const { return m_FaceLeft || m_FaceRight; }
+
     void clearIcons() {
         m_Icons[0].name.clear();
         m_Icons[1].name.clear();
@@ -241,6 +261,8 @@ public:
 
     void setState(State state) { m_State = state; }
 
+    // How far from the 3D camera of the scene on screen the tail points (inlined everywhere).
+    f32 getTargetDistance();
     // Places the window by itself (0x71002a1d10; not decompiled yet).
     void setPosAuto();
     // The animations the speaker plays while talking and while waiting (0x71002a3074).
@@ -300,7 +322,9 @@ public:
     char m_Label[0x40];  // the label of the message text
     u8 pad_148[0x180 - 0x148];
     u32 m_SelectFilter;  // the choices a selection window offers, a bit each
-    u8 pad_184[0x1a0 - 0x184];
+    u8 pad_184[0x190 - 0x184];
+    fs::File* m_LayoutFile;       // the style's layout, contents:/<layout>.bfres
+    fs::File* m_SpeakerIconFile;  // contents:/ui/cmn/SpeakerIcon.bfres, with m_FaceLeft or m_FaceRight
     gfx::models::DefaultObj* m_Model;  // the window's model (MessageStyle::layout)
     u8 pad_1a8[0x1c0 - 0x1a8];
     gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null

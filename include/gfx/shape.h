@@ -36,7 +36,9 @@ public:
     u32 m_SpecialMask;           // 0x6a8
     u8 pad_6ac[0x6b0 - 0x6ac];
     s32 m_PlaneReflectionCount;  // 0x6b0: positive for a shape drawn into the plane reflection
-    u8 pad_6b4[0x6e0 - 0x6b4];
+    // The layer gfx::TracingPaperObj draws the shape in, -1 for none (provisional name).
+    s32 m_TracingPaperGroup;     // 0x6b4
+    u8 pad_6b8[0x6e0 - 0x6b8];
     s32 m_DepthRWType;           // 0x6e0 (chr::SetDepthRWType)
 
     // m_RenderCategory values.

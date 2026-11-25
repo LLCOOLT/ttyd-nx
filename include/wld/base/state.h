@@ -3,6 +3,7 @@
 // The state machines of the field's characters (RTTI wld::base::State<T> and
 // wld::base::StateManager<T, Id>, with T the owner: wld::fld::player::Player, wld::fld::npc::Npc).
 
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -17,6 +18,13 @@ namespace base {
 template <class T>
 class State {
 public:
+    State() {}
+    State(const char* name, s32 id) {
+        std::memset(m_Name, 0, sizeof(m_Name));
+        std::strcpy(m_Name, name);
+        m_Id = id;
+        m_Locked = false;
+    }
     virtual ~State() {}
     virtual void enter(T* owner) {}          // slot 2
     virtual void update(T* owner) {}         // slot 3
@@ -31,6 +39,15 @@ public:
 template <class T, class Id>
 class StateManager {
 public:
+    StateManager() {}
+    // A machine of `num` empty state slots.
+    StateManager(T* owner, u32 num)
+        : m_States(num), m_Owner(owner), m_Current(nullptr), m_Prev(nullptr), m_Changed(false),
+          m_Request(-1) {
+        for (u32 i = 0; i < num; i++) {
+            m_States[i] = nullptr;
+        }
+    }
     virtual ~StateManager();
 
     // Leaves the current state for the state `id` (none while the current one is locked or is

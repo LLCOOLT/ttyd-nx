@@ -54,6 +54,10 @@ public:
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
     NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
+    // Marks what the next commands of the current buffer draw, for a graphics debugger.
+    void insertDebugMarker(const char* name) {
+        nvnCommandBufferInsertDebugMarker(current().GetNvnCommandBuffer(), name);
+    }
 
     // Removes the buffer from the manager and frees it (0x7100249db8; LTO inlines it into the
     // render objects' destructors, which then call the manager).

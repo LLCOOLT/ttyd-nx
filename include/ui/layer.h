@@ -97,6 +97,12 @@ public:
                  s32 value4);
     // Sets the text of node `node` from message `msgLabel` (0x71002ed60c).
     void setText(const char* node, const char* msgLabel);
+    // Sets the text of node `node` of the model on locator `part` (null: the layout's own model)
+    // from message `msgLabel` (0x71002ee00c).
+    void setPartText(const char* part, const char* node, const char* msgLabel);
+    // The same with up to four values for the message (0x71002ee3b0).
+    void setPartText(const char* part, const char* node, const char* msgLabel, s32 value0, s32 value1,
+                     s32 value2, s32 value3);
     // Stops and deletes the animation on channel `index`, of the layout (0x71002ec9dc) or of the
     // part on locator `lct` (0x71002ecaa8).
     void removeAnime(s32 index);
@@ -118,7 +124,9 @@ public:
     // Puts layer `child` on locator `locator` of this layout (0x71002f056c).
     void attach(const char* locator, Layer* child, math::Vec3 offset = math::Vec3Static::Zero());
 
-    Layer() {}
+    // Defined in src/ui/layer.cpp: main unrolled the loops over arrays of layers while the
+    // constructor was still a call, and inlined it at link time.
+    Layer();
 
     void setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible = true) {
         finalize();

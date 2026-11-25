@@ -19,6 +19,7 @@
 #include "as/string.h"
 #include "dbg/debug_window.h"
 #include "dbg/graph.h"
+#include "dbg/mobj_key.h"
 #include "math/vector.h"
 #include "script/game.h"
 
@@ -3432,26 +3433,62 @@ static void ClearDbgInput() {
     as::Context::current()->done();
 }
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN bool CheckFlag(as::string mapId, as::string disposId, as::string flagGroupId);
+static void FillKey(dbg::mobj::ObjectKey& key, const as::string& mapId, const as::string& disposId, const as::string& flagGroupId) {
+    key.mapId = mapId.c_str();
+    key.disposId = disposId.c_str();
+    key.flagGroupId = flagGroupId.length() != 0 ? flagGroupId.c_str() : nullptr;
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void SetFlag(as::string mapId, as::string disposId, as::string flagGroupId);
+static bool CheckFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
+    as::Context::current()->done();
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    return dbg::mobj::GetFlag(&key);
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void ResetFlag(as::string mapId, as::string disposId, as::string flagGroupId);
+static void SetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
+    as::Context::current()->done();
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    dbg::mobj::SetFlag(&key, true);
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN s32 CheckSwitch(as::string mapId, as::string disposId, as::string flagGroupId);
+static void ResetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
+    as::Context::current()->done();
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    dbg::mobj::SetFlag(&key, false);
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void SetSwitch(as::string mapId, as::string disposId, as::string flagGroupId, s32 value);
+static s32 CheckSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
+    as::Context::current()->done();
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    return dbg::mobj::GetSwitch(&key);
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void ResetSwitch(as::string mapId, as::string disposId, as::string flagGroupId);
+static void SetSwitch(as::string mapId, as::string disposId, as::string flagGroupId, s32 value) {
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    dbg::mobj::SetSwitch(&key, value);
+    as::Context::current()->done();
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void Collected(as::string mapId, as::string disposId, as::string flagGroupId);
+static void ResetSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
+    dbg::mobj::ObjectKey key;
+    FillKey(key, mapId, disposId, flagGroupId);
+    dbg::mobj::SetSwitch(&key, 0);
+    as::Context::current()->done();
+}
+
+static void Collected(as::string mapId, as::string disposId, as::string flagGroupId) {
+    as::Context::current()->done();
+    dbg::mobj::CollectKey key;
+    key.mapId = mapId.c_str();
+    key.disposId = disposId.c_str();
+    key.flagGroupId = flagGroupId.length() != 0 ? flagGroupId.c_str() : nullptr;
+    dbg::mobj::g_CollectedManager->collect(&key);
+}
 
 static void SetHouseDoorId(const as::string& id) {
     as::Context::current()->done();

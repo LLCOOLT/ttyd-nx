@@ -9,7 +9,13 @@
 #include <wctype.h>
 
 #include "font/manager.h"
+#include "gfx/camera.h"
+#include "gfx/manager.h"
+#include "pouch/pouch.h"
+#include "wld/fld/manager.h"
 #include "fs/crc32.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/switch.h"
 #include "script/game.h"
@@ -44,7 +50,49 @@ const IconData* SearchIconData(const char* name) {
     return nullptr;
 }
 
+// The 3D camera of the scene on screen: the battle's during a battle, else the field's.
+static inline gfx::Camera* GetCamera3d() {
+    const char* name = "btlCamera3d";
+    if (!(wld::fld::g_Manager != nullptr &&
+          (wld::fld::g_Manager->m_InBattle || pouch::g_PouchData->gameoverNoCheck))) {
+        name = "camera3d";
+    }
+    for (gfx::Camera* camera : gfx::g_Manager->m_Cameras) {
+        if (strcmp(camera->m_Name, name) == 0) {
+            return camera;
+        }
+    }
+    return nullptr;
+}
+
+f32 Message::getTargetDistance() {
+    gfx::Camera* camera = GetCamera3d();
+    math::Vec3 pos;
+    m_Toge.getTargetPos(&pos);
+    return math::Vec3Static::Distance(camera->m_View->m_Eye, pos);
+}
+
 void Message::setValue(s32 no, const char* text) { m_Values[no] = Value(text); }
+
+void Message::stateLoad() {
+    char path[0x100];
+    sprintf(path, "contents:/%s.bfres", m_Style->layout);
+    m_LayoutFile = fs::g_Manager->open(path, &fs::g_Memory);
+    if (hasSpeakerIcon()) {
+        m_SpeakerIconFile = fs::g_Manager->open("contents:/ui/cmn/SpeakerIcon.bfres", &fs::g_Memory);
+    }
+    // The styles whose window shows the key star.
+    const char* style = m_Style->name;
+    if (strcmp(style, "normal") == 0 || strcmp(style, "housou") == 0 || strcmp(style, "diary") == 0 ||
+        strcmp(style, "tec") == 0 || strcmp(style, "kanban") == 0 || strcmp(style, "system") == 0 ||
+        strcmp(style, "plate") == 0 || strcmp(style, "majo") == 0 || strcmp(style, "boss") == 0 ||
+        strcmp(style, "ghost") == 0 || strcmp(style, "scream") == 0 || strcmp(style, "clear") == 0 ||
+        strcmp(style, "memo") == 0 || strcmp(style, "scream_ghost") == 0 || isEchoOrEnding() ||
+        strcmp(style, "NarrationKey") == 0 || strcmp(style, "NarrationCafe") == 0) {
+        m_StarFile = fs::g_Manager->open("contents:/ui/cmn/Info_KeyStar.bfres", &fs::g_Memory);
+    }
+    m_State = STATE_CREATE;
+}
 
 void Message::stateReady() {
     if (m_OpenRequest) {

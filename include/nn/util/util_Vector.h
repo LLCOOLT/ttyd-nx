@@ -177,6 +177,13 @@ inline float32x4_t VectorMaskW(float32x4_t v) {
     return vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(v), mask));
 }
 
+// Lanes x, y and z of `v` with w 0, rebuilt from the two halves (`ext; mov v.s[1], wzr;
+// mov v.d[1]`): how a 3-vector is loaded from four floats in element::Manager::add.
+inline float32x4_t VectorClearW(float32x4_t v) {
+    float32x2_t z0 = vset_lane_f32(0.0f, vget_high_f32(v), 1);
+    return vcombine_f32(vget_low_f32(v), z0);
+}
+
 // Row vector times matrix. The matrix rows are loaded after the vector.
 inline float32x4_t VectorTransformNormal(float32x4_t v, float32x4x4_t m) {
     float32x4_t r = vmulq_laneq_f32(m.val[0], v, 0);

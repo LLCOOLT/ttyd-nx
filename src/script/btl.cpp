@@ -120,7 +120,7 @@ static void KillUnit(s32 id, s32 flag) {
         if (flag & UNITKILL_SET_UNDEAD) {
             unit->m_Attribute |= unit::UNITATTR_Corpse;
         } else {
-            unit->m_KoTurn = 1;
+            unit->m_Status.m_KoTurn = 1;
             if (!(flag & UNITKILL_SET_DEADFLAG_ONLY)) {
                 unit->m_UnitFlags |= unit::UNITFLAG_Broken;
             }
@@ -201,6 +201,23 @@ static s32 ChangeParty() {
     }
     as::Context::current()->done();
     return id;
+}
+
+// True when the unit the script runs for keeps its stay pose: never Mario; the others always
+// unless the battle's pose flag is set, and then only after acting in confusion.
+static bool _check_pose_stay() {
+    u32 id = as::Context::running()->m_BattleUnitId;
+    unit::BTLUNIT* u = g_BattleWork->m_Units[id];
+    bool stay;
+    if (u->m_KindId == unit::KIND_ID_MARIO) {
+        stay = false;
+    } else if (!(g_BattleWork->m_PoseStayFlags & 1)) {
+        stay = true;
+    } else {
+        stay = (u->m_Token & unit::UNITTOKEN_CONFUSE_ACT) != 0;
+    }
+    as::Context::current()->done();
+    return stay;
 }
 
 static void _btl_escape_reset_move_color_lv_player_unit_all() {
@@ -289,6 +306,21 @@ static void PadAutoPlaySetStickX(s32 val) {
 // Does nothing in this version.
 static void PadAutoPlaySetStickY(s32 val) {
     as::Context::current()->done();
+}
+
+static s32 GetParameterInt(const as::string& id, s32 offset) {
+    as::Context::current()->done();
+    return data::GetParamData(id.c_str(), offset)->m_Value;
+}
+
+static f32 GetParameterFloat(const as::string& id, s32 offset) {
+    as::Context::current()->done();
+    return data::GetParamData(id.c_str(), offset)->m_Value;
+}
+
+static as::string GetParameterString(const as::string& id, s32 offset) {
+    as::Context::current()->done();
+    return as::string(data::GetParamData(id.c_str(), offset)->m_String);
 }
 
 static void GuardOn() {
@@ -615,14 +647,10 @@ __attribute__((visibility("hidden"))) void GetFirstAttackTarget(s32&, s32&);
 __attribute__((visibility("hidden"))) void GetItemRecoverParam(const as::string&, s32&, s32&, s32&);
 __attribute__((visibility("hidden"))) s32 DrawLots(s32, s32, s32, s32, s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) void UpdateBadgeParty(s32);
-__attribute__((visibility("hidden"))) bool _check_pose_stay();
 __attribute__((visibility("hidden"))) s32 CheckSpace(f32, f32, f32, f32, f32, f32, s32);
 __attribute__((visibility("hidden"))) s32 SpawnUnit(const as::string&, s32);
 __attribute__((visibility("hidden"))) bool PadCHeckTrigger(s32, s32);
 __attribute__((visibility("hidden"))) bool PadCHeckNow(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetParameterInt(const as::string&, s32);
-__attribute__((visibility("hidden"))) f32 GetParameterFloat(const as::string&, s32);
-__attribute__((visibility("hidden"))) as::string GetParameterString(const as::string&, s32);
 __attribute__((visibility("hidden"))) s32 _get_escape_rate();
 __attribute__((visibility("hidden"))) void MissEscape();
 __attribute__((visibility("hidden"))) void SuccessEscape();

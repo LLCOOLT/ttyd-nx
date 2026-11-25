@@ -6,10 +6,13 @@
 #include "angelscript.h"
 #include "as/file.h"
 #include "as/handle.h"
+#include "as/memory_stream.h"
 #include "as/variable.h"
 #include "types.h"
 
 namespace as {
+
+class Manager;
 
 // The number of shared work variables of a script (the script's slw).
 const s32 SHARED_WORK_COUNT = 16;
@@ -20,10 +23,17 @@ class Script : public HandlePtr {
 public:
     virtual ~Script();
 
-    u8 pad_10[0x18 - 0x10];
+    // Whether the script's file and the scripts it imports are loaded (0x7100208108).
+    bool isLoaded();
+    // Releases what the script holds before it is destroyed (0x710020797c).
+    void finalize();
+
+    // The manager the script belongs to.
+    Manager* m_Manager;
     // The source file the script is built from.
     File* m_File;
-    u8 pad_20[0x28 - 0x20];
+    // The stream that reads the file's byte code.
+    MemoryStream* m_Stream;
     asIScriptModule* m_Module;
     // The next script of as::Manager's list.
     Script* m_Next;
@@ -33,7 +43,18 @@ public:
     // Positive once the script is built: the build wait (as::Manager::waitForBuilds) waits while
     // a script has 0 or less, and findScript skips a negative one.
     s32 m_BuildState;
-    u8 pad_13c[0x143 - 0x13c];
+    // Built from a file with the script header (ScriptFileHeader).
+    bool m_FromFile;
+    // Set once the file and the imported scripts are loaded.
+    bool m_Loaded;
+    // Set once the script has a module in the engine.
+    bool m_Built;
+    u8 pad_13f[0x140 - 0x13f];
+    // Built at most two a frame (as::Manager::buildScript).
+    bool m_Deferred;
+    // Set once the imported functions are bound.
+    bool m_Bound;
+    u8 pad_142[0x143 - 0x142];
     // Loaded to stay: stopScripts(false) leaves its contexts running.
     bool m_Persistent;
     // Whether the script's functions can be found from every other script.
@@ -51,6 +72,17 @@ public:
     s32 m_ImportCount;
     char m_ImportNames[MAX_IMPORTS][0x80];
     ScriptHandle m_Imports[MAX_IMPORTS];
+    u8 pad_3cd0[0x3ce0 - 0x3cd0];
+};
+
+// The start of a script file: the offset and size of the byte code, and the names of the
+// scripts it imports.
+struct ScriptFileHeader {
+    char magic[4];
+    u8 codeOffset[4];
+    s32 codeSize;
+    s32 importCount;
+    char importNames[1][0x80];
 };
 
 }  // namespace as

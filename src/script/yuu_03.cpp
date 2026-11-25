@@ -5,6 +5,10 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "snd/fade.h"
+#include "snd/handle_ptr.h"
+#include "snd/snd.h"
+#include "wld/fld/nannpc.h"
 #include "pouch/pouch.h"
 #include <string>
 
@@ -14,12 +18,8 @@
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace yuu_03_native {
-HIDDEN void evt_ext_entry();
-HIDDEN void setPlaying();
 HIDDEN void restart();
-HIDDEN void setFanName();
 HIDDEN void setFanPow();
-HIDDEN void setRunner();
 HIDDEN void setAIpattern();
 }  // namespace yuu_03_native
 
@@ -39,8 +39,162 @@ struct Race {
 };
 
 extern __attribute__((visibility("hidden"))) Race g_Race;
+// The sound effects of the race (0x7102608270), brought back to full volume when it starts.
+extern __attribute__((visibility("hidden"))) snd::Handle g_RaceVoices[3];
+
+// How many runners of each kind run (0x7102608770).
+struct Runners {
+    s32 m_Kino;
+    s32 m_Chu;
+    s32 m_Bom;
+    s32 m_L;
+    s32 m_N;
+    s32 m_J;
+};
+
+extern __attribute__((visibility("hidden"))) Runners g_Runners;
+// The name of the fan the race follows (0x7102608320).
+extern __attribute__((visibility("hidden"))) std::string g_FanName;
 
 }  // namespace yuu_03
+
+const s32 SENSYU_NUM = 700;  // 0x7100d4fcd8
+const s32 EXT_NUM = 700;  // 0x7100d4fcdc
+
+namespace yuu_03 {
+
+// The race's hooks of the crowd (not decompiled yet; hidden: they are in this file in main).
+HIDDEN void updateRunners();  // 0x7100a252d0
+HIDDEN void updateRace();     // 0x7100a25520
+
+}  // namespace yuu_03
+
+// The runners and the fans of the race (0x7100efb9d0), the entries of the crowd.
+static const wld::fld::nannpc::Entry s_RaceEntries[] = {
+    {"キノピオ", "N_WaitA1", 0.0f},
+    {"キノピオ", "N_WaitA1", 4.0f},
+    {"キノピオ", "N_WaitA1", 8.0f},
+    {"キノピオ", "N_WaitA1", 12.0f},
+    {"キノピオ", "N_WaitA1", 16.0f},
+    {"キノピオ", "N_WaitA1", 20.0f},
+    {"キノピオ", "N_WaitA1", 14.0f},
+    {"キノピオ", "N_WaitA1", 28.0f},
+    {"キノピオ", "N_RunA1", 0.0f},
+    {"キノピオ", "N_RunA1", 4.0f},
+    {"キノピオ", "N_RunA1", 8.0f},
+    {"キノピオ", "N_RunA1", 12.0f},
+    {"キノピオ", "N_RunA1", 16.0f},
+    {"キノピオ", "N_RunA1", 20.0f},
+    {"NPCボム兵", "N_WaitA1", 0.0f},
+    {"NPCボム兵", "N_WaitA1", 4.0f},
+    {"NPCボム兵", "N_WaitA1", 8.0f},
+    {"NPCボム兵", "N_WaitA1", 12.0f},
+    {"NPCボム兵", "N_WaitA1", 16.0f},
+    {"NPCボム兵", "N_WaitA1", 20.0f},
+    {"NPCボム兵", "N_WaitA1", 24.0f},
+    {"NPCボム兵", "N_WaitA1", 28.0f},
+    {"NPCボム兵", "N_RunA1", 0.0f},
+    {"NPCボム兵", "N_RunA1", 4.0f},
+    {"NPCボム兵", "N_RunA1", 8.0f},
+    {"NPCボム兵", "N_RunA1", 12.0f},
+    {"NPCボム兵", "N_RunA1", 16.0f},
+    {"チューさん", "N_WaitA1", 0.0f},
+    {"チューさん", "N_WaitA1", 4.0f},
+    {"チューさん", "N_WaitA1", 8.0f},
+    {"チューさん", "N_WaitA1", 12.0f},
+    {"チューさん", "N_WaitA1", 16.0f},
+    {"チューさん", "N_WaitA1", 20.0f},
+    {"チューさん", "N_WaitA1", 24.0f},
+    {"チューさん", "N_WaitA1", 28.0f},
+    {"チューさん", "N_RunA1", 0.0f},
+    {"チューさん", "N_RunA1", 4.0f},
+    {"チューさん", "N_RunA1", 8.0f},
+    {"チューさん", "N_RunA1", 12.0f},
+    {"ルイージ", "N_WaitA2", 40.0f},
+    {"ルイージ", "N_RunA2", 20.0f},
+    {"ノコリン", "N_WaitA1", 40.0f},
+    {"ノコリン", "N_RunA1", 20.0f},
+    {"情報屋ケチ", "N_WaitA1", 60.0f},
+    {"情報屋ケチ", "N_RunA1", 24.0f},
+    {"選手_キノピオ2", "KNP_N_StartA1", 0.0f},
+    {"選手_キノピオ2", "KNP_N_StartA1", 8.0f},
+    {"選手_キノピオ2", "KNP_N_StartA1", 16.0f},
+    {"選手_キノピオ2", "KNP_N_StartA1", 24.0f},
+    {"選手_キノピオ2", "KNP_N_EndA1", 0.0f},
+    {"選手_キノピオ2", "KNP_N_EndA1", 8.0f},
+    {"選手_キノピオ2", "KNP_N_EndA1", 16.0f},
+    {"選手_キノピオ2", "KNP_N_EndA1", 24.0f},
+    {"選手_キノピオ", "KNP_N_RunA1", 0.0f},
+    {"選手_キノピオ", "KNP_N_RunA1", 6.0f},
+    {"選手_キノピオ", "KNP_N_RunA1", 12.0f},
+    {"選手_キノピオ", "KNP_N_RunA1", 18.0f},
+    {"選手_ボム兵2", "BOMN_N_StartA1", 0.0f},
+    {"選手_ボム兵2", "BOMN_N_StartA1", 8.0f},
+    {"選手_ボム兵2", "BOMN_N_StartA1", 16.0f},
+    {"選手_ボム兵2", "BOMN_N_StartA1", 24.0f},
+    {"選手_ボム兵2", "BOMN_N_EndA1", 0.0f},
+    {"選手_ボム兵2", "BOMN_N_EndA1", 8.0f},
+    {"選手_ボム兵2", "BOMN_N_EndA1", 16.0f},
+    {"選手_ボム兵2", "BOMN_N_EndA1", 24.0f},
+    {"選手_ボム兵", "BOMN_N_RunA1", 0.0f},
+    {"選手_ボム兵", "BOMN_N_RunA1", 6.0f},
+    {"選手_ボム兵", "BOMN_N_RunA1", 12.0f},
+    {"選手_ボム兵", "BOMN_N_RunA1", 18.0f},
+    {"選手_チューさん2", "TYUS_N_StartA1", 0.0f},
+    {"選手_チューさん2", "TYUS_N_StartA1", 8.0f},
+    {"選手_チューさん2", "TYUS_N_StartA1", 16.0f},
+    {"選手_チューさん2", "TYUS_N_StartA1", 24.0f},
+    {"選手_チューさん2", "TYUS_N_EndA1", 0.0f},
+    {"選手_チューさん2", "TYUS_N_EndA1", 8.0f},
+    {"選手_チューさん2", "TYUS_N_EndA1", 16.0f},
+    {"選手_チューさん2", "TYUS_N_EndA1", 24.0f},
+    {"選手_チューさん", "TYUS_N_RunA1", 0.0f},
+    {"選手_チューさん", "TYUS_N_RunA1", 6.0f},
+    {"選手_チューさん", "TYUS_N_RunA1", 12.0f},
+    {"選手_チューさん", "TYUS_N_RunA1", 18.0f},
+    {"選手_ルイージ2", "LUG_N_StartA1", 0.0f},
+    {"選手_ルイージ2", "LUG_N_EndA1", 0.0f},
+    {"選手_ルイージ", "LUG_N_RunA1", 0.0f},
+    {"選手_ノコリン2", "NOKR_N_StartA1", 0.0f},
+    {"選手_ノコリン2", "NOKR_N_EndA1", 0.0f},
+    {"選手_ノコリン", "NOKR_N_RunA1", 0.0f},
+    {"選手_情報屋ケチ2", "JHK_N_StartA1", 0.0f},
+    {"選手_情報屋ケチ2", "JHK_N_EndA1", 0.0f},
+    {"選手_情報屋ケチ", "JHK_N_RunA1", 0.0f},
+};
+
+static void evt_ext_entry() {
+    wld::fld::nannpc::SetupWithCount(EXT_NUM, s_RaceEntries, yuu_03::updateRunners, yuu_03::updateRace, nullptr);
+    as::Context::current()->done();
+}
+
+static void setFanName(const as::string& fanName) {
+    as::Context::current()->done();
+    const as::basic_string& text = fanName;
+    yuu_03::g_FanName.assign(text.data(), text.size());
+}
+
+static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
+    as::Context::current()->done();
+    yuu_03::g_Runners.m_Kino = kino;
+    yuu_03::g_Runners.m_Chu = chu;
+    yuu_03::g_Runners.m_Bom = bom;
+    yuu_03::g_Runners.m_L = l;
+    yuu_03::g_Runners.m_N = n;
+    yuu_03::g_Runners.m_J = j;
+}
+
+static void setPlaying(bool playing) {
+    yuu_03::g_Race.m_Playing = playing;
+    if (playing) {
+        for (s32 i = 0; i < 3; i++) {
+            if (yuu_03::g_RaceVoices[i].isValid()) {
+                snd::se::SetVolume(yuu_03::g_RaceVoices[i], 1.0f, snd::Fade(0.0f));
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 
 static s32 getPlayCount() {
     as::Context::current()->done();
@@ -77,8 +231,6 @@ static void setFinish() {
     as::Context::current()->done();
 }
 
-const s32 SENSYU_NUM = 700;  // 0x7100d4fcd8
-const s32 EXT_NUM = 700;  // 0x7100d4fcdc
 
 // The script API of namespace `yuu_03`.
 static as::RegisterGlobalProperty s_SENSYU_NUM("yuu_03", "as_s32 SENSYU_NUM", &SENSYU_NUM);

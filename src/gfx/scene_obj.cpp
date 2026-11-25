@@ -747,11 +747,11 @@ void SceneObjAfterPP::prepareDraw() {
     SceneObj::prepareDraw();
 }
 
-// Stays U: main loads the command buffer's index before the GetGpuAddress call and computes the
-// buffer's address after it (as in DepthShadowObj's blur lambdas); every order of the source tried
-// computes both before the call or both after it.
 bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
-    buffer.current().SetConstantBuffer(10, nn::gfx::ShaderStage_Pixel, GetGpuAddress(m_Uniform), m_Uniform.m_Size);
+    // The command buffer's index is read before the address is fetched, as in main.
+    s32 current = buffer.m_Current;
+    nn::gfx::GpuAddress address = m_Uniform.gpuAddress();
+    buffer.m_Buffers[current].SetConstantBuffer(10, nn::gfx::ShaderStage_Pixel, address, m_Uniform.m_Size);
     if (m_DrawHook) {
         m_DrawHook(buffer);
     }
@@ -759,8 +759,8 @@ bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (m_UsesSharedDepth) {
         depthBuffer = m_DepthBuffer;
         m_DepthBuffer = m_Manager->findDepthBuffer("full_d24s8");
-        buffer.current().ClearDepthStencil(&m_DepthBuffer->m_Targets[0], 1.0f, 0,
-                                           nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+        nn::gfx::DepthStencilView* target = &m_DepthBuffer->m_Targets[0];
+        buffer.current().ClearDepthStencil(target, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
     }
     SceneObj::drawMain(buffer, taskIndex);
     if (m_UsesSharedDepth) {

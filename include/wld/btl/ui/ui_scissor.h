@@ -1,0 +1,42 @@
+#pragma once
+
+// The display of Art Attack's drawing (RTTI wld::btl::ui::UIScissor, vtable 0x7100ee42d8).
+
+#include "wld/btl/ui/ui.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+class UIScissor : public UIBase {
+public:
+    ~UIScissor() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    virtual void setup();
+
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    UILayer* m_Base;  // 0x1f0: AC_SpSkill5_Layout
+    UILayer* m_Stick;  // 0x1f8: AC_Parts_Stick
+    UILayer* m_Cursors[5];  // 0x200: AC_SpSkill5_Cursor
+    // SCISSOR_STATE_*
+    s32 m_State;  // 0x228
+};
+
+// UIScissor::m_State: off, shown, closing.
+const s32 SCISSOR_STATE_NONE = 0;
+const s32 SCISSOR_STATE_SHOWN = 1;
+const s32 SCISSOR_STATE_END = 2;
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

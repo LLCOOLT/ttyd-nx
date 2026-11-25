@@ -96,6 +96,8 @@ struct StageFallData {
 
 class StageWork {
 public:
+    // The index of the object called `name`, or -1 (0x71006e81d0).
+    s32 findObject(const char* name);
     // Starts the falling object event if one is due; the context running it (0x71006f126c).
     as::ContextHandle objectFallCheck();
     // Clears the fog around an exploding bomb at `pos` (0x71006f110c).

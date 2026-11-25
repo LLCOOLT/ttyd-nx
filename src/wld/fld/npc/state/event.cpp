@@ -1,0 +1,25 @@
+// An NPC's Event state (wld::fld::npc::state::Event).
+
+#include "wld/fld/npc/state.h"
+
+namespace wld {
+namespace fld {
+namespace npc {
+namespace state {
+
+Event::Event(const char* name, s32 id) : State(name, id) {}
+
+void Event::exit(Npc* npc) {}
+
+void Event::enter(Npc* npc) {
+    npc->m_FallSpeed = 0.0f;
+}
+
+void Event::update(Npc* npc) {
+    npc->updateFreeFall();
+}
+
+}  // namespace state
+}  // namespace npc
+}  // namespace fld
+}  // namespace wld

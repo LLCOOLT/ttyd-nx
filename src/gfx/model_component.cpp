@@ -10,8 +10,6 @@ PlaneClipComponent::~PlaneClipComponent() {}
 
 OceanClipComponent::~OceanClipComponent() {}
 
-SparklyCoatingComponent::~SparklyCoatingComponent() {}
-
 HighlightCoatingComponent::~HighlightCoatingComponent() {}
 
 ProbeTranslateComponent::~ProbeTranslateComponent() {}

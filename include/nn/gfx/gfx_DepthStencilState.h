@@ -5,6 +5,8 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNdepthStencilState;
+
 namespace nn {
 namespace gfx {
 
@@ -94,6 +96,18 @@ public:
 
     void Initialize(TDevice<TTarget>* device, const DepthStencilStateInfo& info);  // 0x7100205f24
     void Finalize(TDevice<TTarget>* device);  // 0x71002060c8
+
+    // The state's data (the SDK's ToData()): the NVN state, then the stencil masks and references
+    // nn::gfx applies when the state is set.
+    struct Data {
+        u8 nvnDepthStencilState[8];  // 0x00
+        u32 nvnStencilValueMask;     // 0x08
+        u32 nvnStencilMask;          // 0x0c
+        u32 nvnStencilBackRef;       // 0x10
+        u32 nvnStencilFrontRef;      // 0x14
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    ::NVNdepthStencilState* GetNvnDepthStencilState() { return reinterpret_cast<::NVNdepthStencilState*>(m_Storage); }
 
 private:
     u8 m_Storage[0x1c];

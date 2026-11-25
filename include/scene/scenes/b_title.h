@@ -2,6 +2,7 @@
 
 // scene::scenes::B_Title (RTTI name): the title screen.
 
+#include "pouch/pouch.h"
 #include "scene/scene.h"
 
 namespace scene {
@@ -9,15 +10,18 @@ namespace scenes {
 
 class B_Title : public Scene {
 public:
-    // Resets the pouch, keeping one value (pouch offset 0x49a8). Not decompiled yet (inlined
-    // into Create).
-    explicit B_Title(Manager* manager);
-    // Not decompiled yet (0x71003fc870).
+    // Resets the pouch for the title demo, keeping the title sequence.
+    explicit B_Title(Manager* manager) : Scene(manager) {
+        s32 titleSeq = pouch::g_PouchData->titleSeq;
+        pouch::g_PouchData->initGame("DEMO", false);
+        pouch::g_PouchData->titleSeq = titleSeq;
+    }
+    // Deletes the message windows and gives back the scene's resources (0x71003fc870).
     ~B_Title() override;
     // Not decompiled yet (0x71003fcc34).
     bool exec() override;
 
-    // Creates the scene under the scene manager (0x71003fd3fc). Not decompiled yet.
+    // Creates the scene under the scene manager (0x71003fd3fc).
     static Scene* Create(Manager* manager, const char* name);
 
     u64 pad_68;

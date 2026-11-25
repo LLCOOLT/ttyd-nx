@@ -15,13 +15,12 @@
 namespace muj_00_native {
 HIDDEN void nannpc_mode_setup();
 HIDDEN void muj_00_suifu_random_sub();
-HIDDEN void suifu_kyorokyoro_start();
 HIDDEN void suifu_kyorokyoro_end();
 HIDDEN void suifu_set_anime();
 HIDDEN void suifu_set_anime_lag();
-HIDDEN void nannpc_change_anime_dai3_fall();
-HIDDEN void nannpc_change_anime_suifu_glad();
 HIDDEN void nannpc_main_func();
+// The update of a sailor (0x7100a45df0; not decompiled yet).
+HIDDEN void suifu_update(wld::fld::nannpc::NanNpc* npc);
 HIDDEN void tobikakaru_init();
 HIDDEN void tobikakaru_end();
 }  // namespace muj_00_native
@@ -56,6 +55,35 @@ static void nannpc_set_dai3_anime_afford() { muj_00::g_Dai3Anime = 0; }
 static void nannpc_set_dai3_anime_fighting() { muj_00::g_Dai3Anime = 1; }
 
 static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
+
+// Motion sequences (pairs of motion ids, ended by 0xffff) for the minions' fall and the sailors'
+// gladness.
+static const u16 s_Dai3FallAnime[] = {0x91, 0x91, 0x92, 0x92, 0x93, 0x93, 0x94, 0x94, 0x95, 0x95, 0xffff};
+static const u16 s_SuifuGladAnime[] = {0xab, 0xab, 0xac, 0xac, 0xad, 0xad, 0xae, 0xae, 0xaf, 0xaf, 0xffff};
+
+static void nannpc_change_anime_dai3_fall(s32 phase) {
+    if (phase == 1) {
+        muj_00::g_Dai3AnimeOverride = s_Dai3FallAnime;
+    }
+    as::Context::current()->done();
+}
+
+static void nannpc_change_anime_suifu_glad(s32 phase) {
+    if (phase == 1) {
+        muj_00::g_SuifuAnimeOverride = s_SuifuGladAnime;
+    }
+    as::Context::current()->done();
+}
+
+// Sends the sailors (the crowd's NPCs 10 to 104) running about in the motion `anime`.
+static void suifu_kyorokyoro_start(s32 anime) {
+    for (s32 i = 10; i < 105; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        npc->mode = anime;
+        npc->update = suifu_update;
+    }
+    as::Context::current()->done();
+}
 
 static void nannpc_change_anime_dai3_default(s32 phase) {
     if (phase == 1) {

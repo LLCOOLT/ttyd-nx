@@ -24,18 +24,86 @@ namespace npc {
 // The number of action types (the script's ActionType_Init ... ActionType_Encount).
 const s32 ACTION_TYPE_NUM = 19;
 
+// The action types the states run (the script's npc::ActionType_*).
+enum NpcActionType {
+    ACTION_TYPE_NONE = -1,
+    ACTION_TYPE_INIT = 0,
+    ACTION_TYPE_MAIN = 1,
+    ACTION_TYPE_ENTRY = 2,
+    ACTION_TYPE_REACTION = 3,
+    ACTION_TYPE_FIND = 4,
+    ACTION_TYPE_LOST = 5,
+    ACTION_TYPE_RETURN = 6,
+    ACTION_TYPE_ESCAPED = 7,
+    ACTION_TYPE_BATTLE_GUEST = 8,
+    ACTION_TYPE_EXIT = 9,
+    ACTION_TYPE_EXIT_BY_STAR = 10,
+    ACTION_TYPE_EXIT_BY_FIRST_ATTACK = 11,
+    ACTION_TYPE_EXIT_BY_DASH_ATTACK = 12,
+    ACTION_TYPE_EXIT_BY_GIMMICK = 13,
+    ACTION_TYPE_DRAW = 14,
+    ACTION_TYPE_TALK = 15,
+    ACTION_TYPE_FALL = 16,
+    ACTION_TYPE_DAMAGE = 17,
+    ACTION_TYPE_ENCOUNT = 18,
+};
+
+// How ActionScripts::run stops the actions that are running, when the states do not pass the
+// NPC's own mode (Npc::m_ActionStopMode).
+const s32 ACTION_STOP_DEFAULT = 0x10;
+
+// Bits of Chr::m_StatusFlags that the NPC states change.
+const u32 NPC_STATUS_DRAW = 0x20;         // cleared when the Draw state is entered
+const u32 NPC_STATUS_TALKABLE = 0x8;      // cleared when the Talkable state is left
+const u32 NPC_STATUS_ESCAPED = 0x10000;   // set when the Escaped state is entered
+
 // Bits of Npc::m_MapCheckFlags.
 const u16 MAP_CHECK_SIDE = 0x1;   // Npc::setCheckToHitMapSide
 const u16 MAP_CHECK_UPPER = 0x2;  // Npc::setCheckToHitMapUpper
 const u16 MAP_CHECK_LOWER = 0x4;  // Npc::setCheckToHitMapLower
 const u16 MAP_CHECK_LOWER_POS_HIGH = 0x8;  // npc::setCheckMapLowerPosHigh
 
-// The ids of an NPC's states (the state manager's NpcStateId) that the NPC code changes to.
+// The ids the NpcStateManager constructor stores each state at.
 enum NpcStateId {
-    NPC_STATE_EXIT = 0xc,
-    NPC_STATE_EXIT_BY_FIRST_ATTACK = 0xd,
-    NPC_STATE_EXIT_BY_DASH_ATTACK = 0xe,
-    NPC_STATE_DEAD = 0x17,
+    NPC_STATE_DISPOS_PREPARE = 0,
+    NPC_STATE_PREPARE = 1,
+    NPC_STATE_ENTRY_WAIT = 2,
+    NPC_STATE_ENTRY = 3,
+    NPC_STATE_NORMAL = 4,
+    NPC_STATE_BLOCK = 5,
+    NPC_STATE_REACTION = 6,
+    NPC_STATE_FIND_PLAYER = 7,
+    NPC_STATE_LOST_PLAYER = 8,
+    NPC_STATE_RETURN = 9,
+    NPC_STATE_ENCOUNT = 10,
+    NPC_STATE_ESCAPED = 11,
+    NPC_STATE_EXIT = 12,
+    NPC_STATE_EXIT_BY_FIRST_ATTACK = 13,
+    NPC_STATE_EXIT_BY_DASH_ATTACK = 14,
+    NPC_STATE_DRAW = 15,
+    NPC_STATE_TALKABLE = 16,
+    NPC_STATE_TALKING = 17,
+    NPC_STATE_ZOMBIE = 18,
+    NPC_STATE_PAUSE = 19,
+    NPC_STATE_DAMAGE = 20,
+    NPC_STATE_FALL = 21,
+    NPC_STATE_EVENT = 22,
+    NPC_STATE_DEAD = 23,
+    NPC_STATE_EVENT_WAIT = 24,
+    NPC_STATE_RANGE_ACTION = 25,
+    NPC_STATE_REACTION_WIND = 26,
+    NPC_STATE_NUM = 27,
+};
+class Npc;
+
+// The NPC's state machine (RTTI wld::fld::npc::NpcStateManager; the object Npc::m_StateMachine
+// points to).
+class NpcStateManager : public base::StateManager<Npc, NpcStateId> {
+public:
+    explicit NpcStateManager(Npc* npc);  // 0x710054c0f4
+    ~NpcStateManager() override;
+
+    Npc* m_Npc;  // 0x40
 };
 
 // Npc::m_ExitReason values that pick a state of their own (changeStateExit).
@@ -63,6 +131,7 @@ struct NpcData {
     u8 pad_88[0x90 - 0x88];
     const char* deadSE;    // 0x90 (GetDeadSE)
     const char* togeSE;    // 0x98 (GetTogeSE)
+    void* keyControl;      // 0xa0 (Npc::getKeyControl)
 };
 
 // An area an NPC prowls or traces in (npc::GetProwlParam, GetTraceParam).
@@ -72,8 +141,8 @@ struct NpcArea {
     f32 rot;
 };
 
-// The NPC's state machine (RTTI wld::fld::npc::NpcStateManager, at 0x1100).
-class NpcStateManager {
+// The NPC's entry record (at 0x1100): what the pre-entry and defeat flags are named after.
+class NpcEntry {
 public:
     void setDefeat(bool defeat);  // 0x710054a7f8
     bool isDefeated();            // 0x710054ab08
@@ -96,6 +165,7 @@ public:
     const char* getId() override;    // 0x7100404580
     void show() override;            // 0x710040458c
     void hide() override;            // 0x71004045d4
+    void* getKeyControl() override;  // 0x710040d464
     void setCheckToHitMapUpper(bool enable) override;  // 0x710040cc68
     void setCheckToHitMapLower(bool enable) override;  // 0x710040cc8c
     void setCheckToHitMapSide(bool enable) override;   // 0x710040ccb0
@@ -120,6 +190,46 @@ public:
     // for later while the states do not run yet (0x7100403430).
     void changeState(NpcStateId id, bool force);
 
+    // Makes `type` the NPC's action and runs its script, unless it is the action already.
+    void runAction(s32 type, s32 stopMode) {
+        if (m_ActionType == type) {
+            return;
+        }
+        m_ActionType = type;
+        m_ActionScripts.run(type, stopMode);
+    }
+
+    // The same, stopping the running actions the NPC's own way.
+    void runAction(s32 type) {
+        if (m_ActionType == type) {
+            return;
+        }
+        m_ActionType = type;
+        m_ActionScripts.run(type, m_ActionStopMode);
+    }
+
+    // Forgets the action `type` if it is the NPC's action (its state is left).
+    void endAction(s32 type) {
+        if (m_ActionType == type) {
+            m_ActionType = ACTION_TYPE_NONE;
+        }
+    }
+
+    // Pauses the script of the main action while it runs, and lets it go on again.
+    void pauseMainAction() {
+        as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
+        if (main != nullptr && main->m_State == as::Context::STATE_RUNNING) {
+            main->m_PauseCount++;
+        }
+    }
+    void resumeMainAction() {
+        as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
+        if (main != nullptr && main->m_State == as::Context::STATE_RUNNING &&
+            main->m_PauseCount != 0) {
+            main->m_PauseCount--;
+        }
+    }
+
     // Whether the state machine is in the state `id`.
     bool isState(NpcStateId id) const {
         base::State<Npc>* state = m_StateMachine->m_Current;
@@ -130,6 +240,9 @@ public:
     void popActionPrev(bool state, bool anime, bool dir, bool prevClear);  // 0x7100409590
     void periodActionPrevAnim(const char* except);                         // 0x71004096c0
     void setBattleSetId(std::string battleSetId);        // 0x71004077d8
+    // Lets an NPC that does not float fall: the fall speed grows while it is off the ground and
+    // moves it down (0x710054bd00; the Event and EventWait states' update).
+    void updateFreeFall();
     void exitChild();                                    // 0x710040d09c
     void setBattleSetIdDirect(std::string battleSetId);  // 0x71004078e8
 
@@ -165,7 +278,11 @@ public:
     u8 pad_f74[0xf78 - 0xf74];
     bool m_FreeFallDisabled;      // 0xf78
     bool m_EncountAnimDisabled;   // 0xf79
-    u8 pad_f7a[0xf7f - 0xf7a];
+    u8 pad_f7a;
+    bool m_EntryHitMap;           // 0xf7b: collides with the map from its entry on
+    u8 pad_f7c;
+    bool m_InitActionRun;         // 0xf7d: the DisposPrepare state has run the init action
+    u8 pad_f7e;
     bool m_ViewLine;              // 0xf7f
     u8 pad_f80[0xf84 - 0xf80];
     bool m_RangeAction;           // 0xf84
@@ -195,24 +312,27 @@ public:
     bool m_IsChild;  // 0x10f0 (npc::IsChild)
     u8 pad_10f1[0x10f8 - 0x10f1];
     NpcData* m_Data;              // 0x10f8
-    NpcStateManager m_StateManager;  // 0x1100
+    NpcEntry m_StateManager;  // 0x1100
     // 0x1110: the prowl route's name, or null (the middle of the pre-entry flag's name).
     const char* m_Prowl;
     u8 pad_1118[0x1200 - 0x1118];
     const char* m_TraceActionType;  // 0x1200 (npc::GetTraceActionType)
     u8 pad_1208[0x1388 - 0x1208];
     std::string m_BattleSetId;    // 0x1388 (npc::GetBattleSetID)
-    u8 pad_13a0[0x1804 - 0x13a0];
+    u8 pad_13a0[0x1800 - 0x13a0];
+    s32 m_ActionType;             // 0x1800: the action whose script runs (ActionType_*), or -1
     bool m_AdditionalEntry;       // 0x1804
     u8 pad_1805[0x1808 - 0x1805];
     // The script function of each action type (the script's ActionType_*), 0x1808.
     chr::ScriptFunc m_Actions[ACTION_TYPE_NUM];
-    u8 pad_2058[0x22ac - 0x2058];
+    u8 pad_2058[0x22a8 - 0x2058];
+    s32 m_ActionStopMode;         // 0x22a8: how the running actions are stopped for a new one
     s32 m_ExitReason;             // 0x22ac
     u8 pad_22b0[0x22c0 - 0x22b0];
     f32 m_WalkMoveSpeed;          // 0x22c0
     f32 m_ChaseMoveSpeed;         // 0x22c4
-    u8 pad_22c8[0x22d0 - 0x22c8];
+    f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground
+    u8 pad_22cc[0x22d0 - 0x22cc];
     s32 m_ActionFlags;            // 0x22d0
     u8 pad_22d4[0x22d8 - 0x22d4];
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
@@ -228,7 +348,8 @@ public:
     u8 pad_2335;
     bool m_DisableEventWait;      // 0x2336
     bool m_UrouroMoving;          // 0x2337
-    u8 pad_2338[0x2340 - 0x2338];
+    u8 pad_2338[0x233c - 0x2338];
+    s32 m_ChaseWaitFrames;        // 0x233c: a countdown of the find and return states
     f32 m_ViewAngle;              // 0x2340
     f32 m_ViewDist;               // 0x2344
     void* m_ViewTarget;           // 0x2348

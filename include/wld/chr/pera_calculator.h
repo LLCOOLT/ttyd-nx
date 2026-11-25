@@ -8,10 +8,18 @@
 // The turn is described by "side" numbers 0-5, each with an angle (tables in src/wld/chr/pera_calculator_have_back_model.cpp):
 // sides 1 and 2 face left (Direction::isLeft).
 
+#include <cmath>
+
 #include "types.h"
 
 namespace wld {
 namespace chr {
+
+// `angle` wrapped into [0, 360) (the added 0 is the lower bound of the game's range helper).
+inline f32 WrapDeg(f32 angle) {
+    return 0.0f + std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f);
+}
+
 
 class PeraCalculator {
 public:

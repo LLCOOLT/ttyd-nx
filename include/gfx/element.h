@@ -5,10 +5,14 @@
 // filters (main's RTTI), and the lists the scenes pick them into. Only the parts the decompiled
 // code reads are mapped; the names are invented (NAME_PROVENANCE.md).
 
+#include <algorithm>
 #include <functional>
 #include <typeinfo>
 #include <vector>
 
+#include "math/vector.h"
+#include "nn/gfx/gfx_DepthStencilState.h"
+#include "nn/gfx/gfx_State.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
 
@@ -38,6 +42,9 @@ public:
     const std::type_info* m_Type;  // 0x08
 };
 
+// Draws an element's model.
+typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
+
 class Element {
 public:
     // Where the element goes in the scenes' draw order: 0 for the opaque ones, 1 and 2 for the
@@ -50,12 +57,13 @@ public:
     // m_FilterFlags: the element is drawn into gfx::GlowFilter's stencil mask.
     static const u8 FILTER_FLAG_GLOW = 1 << 6;
 
-    u8 pad_00[0x08];
+    const char* m_Name;  // 0x00: the model's render object name, or null
     s32 m_CollectType;  // 0x08: what the element was collected for (1, 2, 0x100 are seen)
     // How the element blends: 0 for an opaque element; the scenes' sorts put 1 before 2-4 and 6,
     // 5 with the opaque ones.
     s32 m_BlendType;    // 0x0c
-    u8 pad_10[0x44 - 0x10];
+    DrawFunc m_Draw;    // 0x10: draws the element's model
+    s32 m_Pass;         // 0x40: ElementArg::m_Pass; the cull mode the rasterizer state is given
     // The scenes read the word as render flags (only elements with none but 0x08, 0x40 and one of
     // 0x20 or 0x80 are sorted by their blend type, the others after every such element);
     // gfx::DepthShadowObj reads its low byte as a signed layer, negative for the elements it
@@ -64,7 +72,7 @@ public:
         u32 m_RenderFlags;  // 0x44
         s8 m_Layer;         // 0x44
     };
-    u8 pad_48[0x4c - 0x48];
+    s32 m_Group;        // 0x48: ElementArg::m_Group
     s32 m_ShaderType;   // 0x4c: the model shader the element draws with
     // The scenes and gfx::ReflectionObj test bits of the word; gfx::GlowFilter reads its second
     // byte.
@@ -76,7 +84,7 @@ public:
         };
     };
     f32 m_Depth;        // 0x54: the sort key
-    u8 pad_58[0x5c - 0x58];
+    bool m_IsSorted;    // 0x58: ElementArg::m_IsSorted; draw step 1 skips the others
     s32 m_SortOrder;    // 0x5c: the forward scenes draw the higher orders first
     s32 m_Priority;     // 0x60: the default scene draws the lower priorities first
     u8 pad_64[0x68 - 0x64];
@@ -86,8 +94,6 @@ public:
 
 typedef std::function<bool(const Element*)> Filter;
 typedef std::function<bool(const Element*, const Element*)> Compare;
-// Draws an element's model.
-typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
 
 // What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
 // Element, where the offsets differ).
@@ -100,7 +106,7 @@ struct ElementArg {
     s32 m_Group = 0;                   // 0x18: Element 0x48
     s32 m_ShaderType = 0;              // 0x1c: Element::m_ShaderType
     s32 m_Flags = 0;                   // 0x20: Element::m_Flags
-    const void* m_Position = nullptr;  // 0x28: the point the depth is measured to, if any
+    const math::Vec3* m_Position = nullptr;  // 0x28: the point the depth is measured to, if any
     f32 m_Depth = 0.0f;                // 0x30: the depth without a position
     bool m_IsSorted = true;            // 0x34: Element 0x58
     s32 m_SortIndex = -1;              // 0x38: Element 0x5c
@@ -144,6 +150,8 @@ public:
     s32 pickup(const Filter& filter, s32 mode);
     // The same, then sorts the picked list with `compare` (0x7100243054).
     s32 pickup(const Filter& filter, const Compare& compare);
+    // Picks every element, sorted with `compare`, and returns their number (0x7100243224).
+    s32 pickupAll(const Compare& compare);
     // Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns
     // their number (0x71002433b4).
     s32 pickup(List* list, const Filter& filter, const Compare& compare) const;
@@ -152,14 +160,33 @@ public:
     // Draws the picked elements with model shader `shaderType`; returns how many were drawn
     // (0x7100243498).
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
+    // Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null
+    // for the first element drawn); `stateMask` bits 0-2 skip one of the three (0x71002411f0).
+    // Sets the blend state of `element` in state set `variant` (inlined into applyStates).
+    // FAKE: always_inline, and the index read before the choice (docs/FAKES.md).
+    __attribute__((always_inline)) inline void setBlendState(CommandBuffer& buffer, const Element* element,
+                                                             s32 variant) const;
+    void applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
+                     s32 drawStep, s32 variant) const;
 
-    u8 pad_0[0x20];
+    s32 m_Capacity;       // 0x00: the size of m_Elements
+    u8 pad_4[0x20 - 0x4];
     Element* m_Elements;  // 0x20: what the models collected
-    u8 pad_28[0x48 - 0x28];
+    std::vector<const Element*> m_Picked;  // 0x28: what the last pickup chose, in draw order
+    u8 pad_40[0x48 - 0x40];
     s32 m_ElementCount;   // 0x48
     // The camera's view times its projection, for view mode 0 (set by SceneObj::_update).
     nn::util::FloatRowMajor4x4 m_ViewProjMtx;  // 0x4c
-    u8 pad_8c[0x87c - 0x8c];
+    bool m_DrawsAll;  // 0x8c: drawPicked draws every element; cleared by each pickup
+    u8 pad_8d[0x90 - 0x8d];
+    // The states of a draw, one set per variant (List::draw chooses it).
+    static const s32 VARIANT_COUNT = 3;
+    static const s32 BLEND_STATE_COUNT = 15;
+    static const s32 BLEND_STATE_OPAQUE = 0;
+    mutable nn::gfx::BlendState m_BlendStates[VARIANT_COUNT][BLEND_STATE_COUNT];  // 0x90
+    // Changed in place for each element: the cull mode, the depth and stencil tests.
+    mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
+    mutable nn::gfx::DepthStencilState m_DepthStencilStates[VARIANT_COUNT];  // 0x828
     // How the elements are viewed: 0 with the camera's matrices, 1 from the camera's eye, 2 for an
     // orthographic scene (set by the scenes' calc; provisional name).
     s32 m_ViewMode;  // 0x87c
@@ -168,7 +195,15 @@ public:
     // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
     // into the lists picked from the manager (provisional name).
     s32 m_DrawStep;  // 0x890
-    u8 pad_894[0xcf0 - 0x894];
+    u8 pad_894[0xca4 - 0x894];
+    bool m_DepthTest;  // 0xca4: the elements are depth tested
+    u8 pad_ca5[0xcb0 - 0xca5];
+    // Sets up the depth-stencil state of an element instead of the manager's own rules, when set.
+    std::function<void(s32, nn::gfx::DepthStencilState&, const Element*, const Element*, bool)>
+        m_DepthStencilSetup;  // 0xcb0
+    // The state the setup function is given, instead of the variant's.
+    nn::gfx::DepthStencilState* m_DepthStencilOverride;  // 0xce0
+    u8 pad_ce8[0xcf0 - 0xce8];
     // Called for each element drawn (wld::GfxObj sets one on the field's 2D scene; provisional
     // name).
     std::function<void(CommandBuffer&, const Element*, SubRenderPass)> m_DrawHook;  // 0xcf0
@@ -179,16 +214,15 @@ class List {
 public:
     // Appends `element` (0x7100240f74).
     void add(const Element* element);
+    // Draws the elements with the manager's state set `variant` and model shader `shaderType`;
+    // returns how many were drawn (0x710024109c).
+    s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
 
     std::vector<const Element*> m_Elements;  // 0x00
     const Manager* m_Manager;  // 0x18: the manager the elements were picked from
     s32 m_DrawStep;            // 0x20: the manager's when they were picked
     bool m_IsDrawn;            // 0x24: cleared by each pickup (provisional name)
 };
-
-// Sorts the elements of [first, last) farthest first (0x7100244040; libc++'s std::__sort
-// instantiated for the element unit's comparator, which takes no register).
-void SortByDepth(const Element** first, const Element** last);
 
 s32 Manager::pickup(List* list, const Filter& filter) const {
     list->m_Elements.clear();
@@ -201,7 +235,9 @@ s32 Manager::pickup(List* list, const Filter& filter) const {
             list->add(element);
         }
     }
-    SortByDepth(list->m_Elements.data(), list->m_Elements.data() + list->m_Elements.size());
+    // The sort is libc++'s std::__sort for this lambda (0x7100244040).
+    std::sort(list->m_Elements.begin(), list->m_Elements.end(),
+              [](const Element* a, const Element* b) { return a->m_Depth > b->m_Depth; });
     return list->m_Elements.size();
 }
 

@@ -182,6 +182,9 @@ struct PouchData {
     const char* getPartyName(s32 id);
     void setYoshiName(const char* name, bool b);  // 0x71002a90ac
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
+    // Resets the pouch for a new game and names the event the story starts with ("DEMO",
+    // "GAMESTART") (0x71002a7810; not decompiled yet).
+    void initGame(const char* gswEvent, bool flag);
     void reviseMarioParam();
     void revisePartyParam();
     // Sorts the items, the important things or the badges (0x71002a9824; POUCH_SORT_*).
@@ -273,7 +276,8 @@ struct PouchData {
     u8 pad_40c0[0x4762 - 0x40c0];
     // The shop points (shop::GetShopPoint, at most shop::SHOP_POINT_MAX).
     s16 shopPoint;
-    u8 pad_4764[0x4768 - 0x4764];
+    // The shop point rewards already exchanged, one bit per shop::g_ShopPointItems entry.
+    u32 shopPointExchanged;
     u8 majinaiCount;
     u8 majinaiLeft;
     u8 majinaiUsed;

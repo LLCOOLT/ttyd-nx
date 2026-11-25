@@ -10,23 +10,29 @@
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
+#include "ui/hud/hud.h"
 #include "ui/hud/win_model.h"
 #include "pouch/pouch.h"
 #include "ui/manager.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/fld/player/manager.h"
+#include "wld/res/res.h"
 
 namespace ui {
 namespace hud {
+
+// 0x710255ad60 and 0x710255c5a0, in the order the unit's initialiser constructs them.
+WinWork g_WinWork;
+WinModel g_WinModel;
 
 // The HUD's 2D scene and the node the menu's layouts hang under. winModelInit and winOpen both
 // look them up; the lambda of each is its own ($_0, $_32), so the code is not a shared function.
 #define WIN_FIND_SCENE(scene, root)                                                               \
     std::vector<gfx::Renderer::Entry>& scenes_ = gfx::g_Manager->m_Renderer->m_Entries;           \
-    std::vector<gfx::Renderer::Entry>::iterator it_ =                                           \
-        std::find_if(scenes_.begin(), scenes_.end(), [](const gfx::Renderer::Entry& s) {         \
-            return strcmp(s.m_Name, "fldScene2d") == 0;                                          \
-        });                                                                                      \
+    const char* sceneName_ = "fldScene2d";                                                        \
+    std::vector<gfx::Renderer::Entry>::iterator it_ = std::find_if(                               \
+        scenes_.begin(), scenes_.end(),                                                           \
+        [sceneName_](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, sceneName_) == 0; }); \
     gfx::SceneObj* scene = nullptr;                                                              \
     if (it_ != scenes_.end() && it_->m_Obj != nullptr) {                                         \
         scene = dynamic_cast<gfx::SceneObj*>(it_->m_Obj.get());                                  \
@@ -123,7 +129,7 @@ void winModelInit() {
     });
 
     for (s32 list = 0; list < 2; list++) {
-        Layer* units = list == 0 ? model.m_ItemUnits : model.m_KeyItemUnits;
+        Layer* units = model.m_ItemUnits[list];
         for (s32 i = 0; i < WIN_ITEM_UNIT_COUNT; i++) {
             Layer& unit = units[i];
             unit.setup("MainMenu_Item_Unit", root, scene);
@@ -322,12 +328,12 @@ void winModelInit() {
     model.m_SettingBright.setOnLoaded([] { g_WinModel.m_SettingBright.refresh(); });
     model.m_SettingWindow.attach("Lct_IO", &model.m_SettingBright);
 
-    model.m_Fades[0].setup("Fade", root, scene);
-    model.m_Fades[0].setOnLoaded([] { g_WinModel.m_Fades[0].refresh(); });
+    model.m_Fade.setup("Fade", root, scene);
+    model.m_Fade.setOnLoaded([] { g_WinModel.m_Fade.refresh(); });
 
-    model.m_Fades[1].setup("Fade", root, scene);
-    model.m_Fades[1].setOnLoaded([] {
-        Layer& fade = g_WinModel.m_Fades[1];
+    model.m_FrontFade.setup("Fade", root, scene);
+    model.m_FrontFade.setOnLoaded([] {
+        Layer& fade = g_WinModel.m_FrontFade;
         if (fade.m_Model != nullptr) {
             fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, -200.0f, 0.0f};
         }
@@ -400,7 +406,7 @@ void winOpen() {
                        ? s_YoshiChrNames[pouch::g_PouchData->party[PARTY_YOSHI].color]
                        : s_PartyChrNames[i];
         }
-        Layer& chr = model.m_PartyChrs[i];
+        Layer& chr = model.m_PartyChrs[1 + i];
         chr.setup(name, root, scene);
         model.m_Menus[WIN_MENU_PARTY].attach(s_PartyChrLocators[i], &chr);
         chr.setOnLoaded([&chr] {

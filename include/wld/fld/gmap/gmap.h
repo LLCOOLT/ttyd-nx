@@ -22,9 +22,21 @@ struct MapData {
     const char* m_CourseId;  // 0x18 (gmap::GetCourseId)
 };
 
+class GmapStateManager;
+
 class Gmap : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Gmap, chr::Chr>(); }
+
+    // Declared first so that it stays the key function: the vtable is not emitted until the
+    // destructor is written.
+    ~Gmap() override;  // 0x7100513ccc
+    void* getDefaultParam() override;  // 0x71005153fc: the type node (GetStaticType)
+    void updateVisibility() override;  // 0x7100513f64
+    void updateBefore() override;      // 0x7100513fc4
+    void updateMove() override;        // 0x7100513fe4
+    void updateHit() override;         // 0x7100513ff4
+    void updateChildren() override;    // 0x7100513fd4
 
     // The model nodes called `name` (gmap::HideNode, ShowNode, IsHideNode, IsShowNode; 0x7100514940,
     // 0x7100514b28, 0x7100514d10, 0x7100514e20).
@@ -42,6 +54,7 @@ public:
     nn::util::Color4u8 m_BlendColor;   // 0xf50
     nn::util::Color4u8 m_BlendColor2;  // 0xf54
     const MapData* m_Data;             // 0xf58
+    GmapStateManager* m_StateManager;  // 0xf60
 };
 
 // The script type gmap::Handle (0x20 bytes; RTTI wld::fld::gmap::GmapHandle). Its vtable is defined

@@ -1,8 +1,364 @@
 // gfx::TracingPaperObj.
+//
+// Lambda numbers: _simpleDraw's filter and sort function are $_0 and $_1, _groupDraw's $_2-$_5,
+// then the constructor's $_6 and _initializeState's $_7 and $_8, so the functions come in that
+// order here.
 
 #include "gfx/tracing_paper_obj.h"
 
+#include <string>
+
+#include "gfx/frame_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/model_obj.h"
+#include "gfx/param_archive.h"
+#include "gfx/shape.h"
+#include "gfx/tracing_paper_component.h"
+#include "gfx/util/state.h"
+
 namespace gfx {
+
+namespace {
+
+// `prefix` followed by `index`.
+std::string IndexedName(const std::string& prefix, s32 index) {
+    return prefix + std::to_string(index);
+}
+
+// How the object's own full-screen states are built: no blending, no stencil test.
+ScreenSpaceObj::InitArg MakeInitArg() {
+    ScreenSpaceObj::InitArg arg = {};
+    arg.m_StencilReadMask = 0xff;
+    arg.m_StencilWriteMask = 0xff;
+    arg.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    return arg;
+}
+
+// Builds `state` for one render target, described by the default description changed by `setup`.
+template <class F>
+void InitializeBlendTarget(nn::gfx::BlendState* state, F&& setup) {
+    nn::gfx::BlendStateInfo info = {};
+    info.SetDefault();
+    nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo();
+    target->SetDefault();
+    setup(*target);
+    info.SetBlendTargetStateInfoArray(target, 1);
+    size_t size = nn::gfx::BlendState::GetRequiredMemorySize(info);
+    state->SetMemory(mem::g_Manager->Alloc(size, 8, 3), size);
+    state->Initialize(&g_Manager->m_Device, info);
+    delete target;
+}
+
+}  // namespace
+
+static_assert(offsetof(TracingPaperObj, m_Groups) == 0x630, "");
+static_assert(offsetof(TracingPaperObj, m_LayerBuffer) == 0x658, "");
+static_assert(offsetof(TracingPaperObj, m_Models) == 0x680, "");
+static_assert(offsetof(TracingPaperObj, m_SceneBuffer) == 0x698, "");
+static_assert(offsetof(TracingPaperObj, m_LayerBuffers) == 0x738, "");
+static_assert(offsetof(TracingPaperObj, m_ElementManager) == 0xaf8, "");
+static_assert(offsetof(TracingPaperObj, m_LayerBlend) == 0xb00, "");
+static_assert(offsetof(TracingPaperObj, m_Sampler) == 0xba0, "");
+static_assert(offsetof(TracingPaperObj, m_Layer) == 0xc20, "");
+static_assert(offsetof(TracingPaperObj, m_AlbedoMulColor) == 0xc30, "");
+static_assert(offsetof(TracingPaperObj, m_AddLights) == 0xca0, "");
+static_assert(offsetof(TracingPaperObj, m_LayerAlphaScale) == 0xd04, "");
+static_assert(offsetof(TracingPaperObj, m_IsDirty) == 0xd19, "");
+static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
+
+void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
+    s32 count = m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_CollectType != 0x400 && e->m_ShaderType == 0x22; },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    if (count == 0) {
+        return;
+    }
+    m_Layer = 1;
+    _setSceneBuffer(buffer);
+    _drawLayer(buffer);
+    _drawLighting(buffer, 0);
+    m_DrawCount += count;
+}
+
+void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
+    m_HasGroups = false;
+    m_HasUngrouped = false;
+    m_LastEmptyLayer = -1;
+    bool first = true;
+    for (s32 i = 0; i < LAYER_COUNT; i++) {
+        s32 count = m_ElementManager->pickup(
+            [this](const element::Element* e) {
+                if (e->m_CollectType == 0x400) {
+                    return false;
+                }
+                Shape* shape = e->m_Owner.get<Shape>();
+                if (e->m_ShaderType != 0x22) {
+                    return false;
+                }
+                s32 layer = m_IsDebugLayer ? m_DebugLayer : m_Layer;
+                s32 group = shape->m_TracingPaperGroup;
+                bool matches = group == layer;
+                if (group == -1) {
+                    m_HasUngrouped = true;
+                }
+                return matches;
+            },
+            [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+        if (count == 0) {
+            m_LastEmptyLayer = m_Layer;
+            m_Layer++;
+            continue;
+        }
+        m_HasGroups = true;
+        if (first) {
+            _setSceneBuffer(buffer);
+        }
+        _drawLayer(buffer);
+        _drawLighting(buffer, m_Layer);
+        first = false;
+        m_Layer++;
+        m_DrawCount += count;
+    }
+    if (!m_HasGroups) {
+        _simpleDraw(buffer);
+        return;
+    }
+    if (m_HasUngrouped) {
+        s32 count = m_ElementManager->pickup(
+            [](const element::Element* e) {
+                if (e->m_CollectType == 0x400) {
+                    return false;
+                }
+                Shape* shape = e->m_Owner.get<Shape>();
+                s32 group = shape->m_TracingPaperGroup;
+                return e->m_ShaderType == 0x22 && group == -1;
+            },
+            [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+        if (first) {
+            _setSceneBuffer(buffer);
+        }
+        _drawLayer(buffer);
+        _drawLighting(buffer, 0);
+        m_DrawCount += count;
+    }
+}
+
+void TracingPaperObj::draw(CommandBuffer& buffer) {
+    s32 lastCount = m_DrawCount;
+    m_DrawCount = 0;
+    if (m_Models.empty()) {
+        return;
+    }
+    if (m_IsDirty) {
+        m_Manager->m_UpdateFlags &= ~0x40ull;
+    }
+    util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(9), true);
+    m_Layer = 0;
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    if (m_UsesGroups) {
+        _groupDraw(buffer);
+    } else {
+        _simpleDraw(buffer);
+    }
+    if (m_IsDirty) {
+        m_Manager->m_UpdateFlags |= 0x40;
+        m_IsDirty = false;
+        m_IsSimple = !m_HasGroups;
+        m_IsMixed = m_HasGroups && m_HasUngrouped;
+    }
+    if (m_DrawCount > lastCount) {
+        m_IsDirty = true;
+    } else if (m_DrawCount < lastCount) {
+        m_DrawCount = lastCount;
+    }
+}
+
+// Stays U: the layer buffers' set-up is not unrolled as in main and the frame differs.
+TracingPaperObj::TracingPaperObj(Manager& manager)
+    : ScreenSpaceObj(manager, MakeInitArg()) {
+    element::Manager::InitArg arg;
+    arg.m_Flag = false;
+    arg.m_FrontFace = 0;
+    arg.m_DisablesDepthClip = true;
+    arg.m_Capacity = 0x400;
+    arg.m_Name = "TracingPaperObj";
+    m_ElementManager.reset(new element::Manager(arg));
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_SceneBuffer.initialize(memory, sizeof(SceneConstants));
+    m_SceneBuffer.clear<SceneConstants>();
+    m_Finalizer += &m_SceneBuffer;
+    for (s32 i = 0; i < LAYER_COUNT; i++) {
+        m_LayerBuffers[i].initialize(memory, sizeof(LayerConstants));
+        m_LayerBuffers[i].clear<LayerConstants>();
+        m_Finalizer += &m_LayerBuffers[i];
+    }
+    m_AlbedoMulColor = {{1.0f, 1.0f, 1.0f, 0.0f}};
+    m_LayerAlphaScale = 1.0f;
+    m_MaxLayerAlpha = 1.0f;
+    m_Lights[LIGHT_FRONT].m_Intensity = 1.0f;
+    m_Lights[LIGHT_BACK].m_Intensity = 1.0f;
+    m_AlphaTestThreshold = 0.5f;
+    m_UsesGroups = true;
+    m_UsesLighting = true;
+    m_IsVisible = true;
+    m_IsDirty = true;
+    m_LayerBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
+    m_LayerShader = std::make_shared<Shader>("layerd_tracing_paper", "write_layer");
+    m_LayerShader->selectProgram();
+    _initializeState();
+}
+
+void TracingPaperObj::_initializeState() {
+    m_Sampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x2a));
+            info.SetAddressU(static_cast<nn::gfx::TextureAddressMode>(3));
+            info.SetAddressV(static_cast<nn::gfx::TextureAddressMode>(3));
+            info.SetAddressW(static_cast<nn::gfx::TextureAddressMode>(3));
+        },
+        &m_Finalizer);
+    InitializeBlendTarget(&m_LayerBlend, [](nn::gfx::BlendTargetStateInfo& target) {
+        target.SetBlendEnabled(true);
+        target.SetColorBlendFunction(nn::gfx::BlendFunction_ReverseSubtract);
+        target.SetSourceColorBlendFactor(nn::gfx::BlendFactor_OneMinusDestinationAlpha);
+        target.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_One);
+        target.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_Zero);
+        target.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
+        target.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
+        target.SetChannelMask(nn::gfx::ChannelMask_All);
+    });
+    util::InitializeBlendState(&m_LightingBlend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_LayerDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilWriteMask(7);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(false);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+            info.SetDepthTestEnabled(true);
+            info.SetStencilReadMask(7);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Never);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+}
+
+TracingPaperObj::~TracingPaperObj() {
+    m_Finalizer.finalize();
+    util::FinalizeBlendState(&m_LayerBlend);
+}
+
+bool TracingPaperObj::onEvent(s32 event, const void* arg) {
+    if (event == 1) {
+        m_DrawCount = 0;
+        m_IsDirty = true;
+    }
+    return event == 0;
+}
+
+void TracingPaperObj::exchangeParams(ParamArchive& archive) {
+    archive.pushPrefix("layerLighting");
+    if (exchangeVisible(archive)) {
+        Light& front = m_Lights[LIGHT_FRONT];
+        archive.exchange("frontLight", &front.m_Color, front.m_Color);
+        archive.exchange("frontLightIntensity", &front.m_Intensity, front.m_Intensity);
+        archive.exchange("absorption", &front.m_Absorption, front.m_Absorption);
+        archive.exchange("frontLightAttenFactor1", &front.m_AttenFactor[0], front.m_AttenFactor[0]);
+        archive.exchange("frontLightAttenFactor2", &front.m_AttenFactor[1], front.m_AttenFactor[1]);
+        archive.exchange("frontLightAttenFactor3", &front.m_AttenFactor[2], front.m_AttenFactor[2]);
+        archive.exchange("frontLightEnable", &front.m_Enable, front.m_Enable);
+        Light& back = m_Lights[LIGHT_BACK];
+        archive.exchange("backLight", &back.m_Color, back.m_Color);
+        archive.exchange("backLightIntensity", &back.m_Intensity, back.m_Intensity);
+        archive.exchange("absorptionPower", &back.m_Absorption, back.m_Absorption);
+        archive.exchange("backLightAttenFactor1", &back.m_AttenFactor[0], back.m_AttenFactor[0]);
+        archive.exchange("backLightAttenFactor2", &back.m_AttenFactor[1], back.m_AttenFactor[1]);
+        archive.exchange("backLightAttenFactor3", &back.m_AttenFactor[2], back.m_AttenFactor[2]);
+        archive.exchange("backLightEnable", &back.m_Enable, back.m_Enable);
+        // FAKE: the lights are counted apart from the name index. With one counter the loop's exit
+        // test and the light's address compile differently from main (docs/FAKES.md).
+        size_t lightIndex = 0;
+        for (s32 i = 0; i < ADD_LIGHT_COUNT; i++) {
+            Light& light = m_AddLights[lightIndex];
+            archive.exchange(IndexedName("addLight_", i).c_str(), &light.m_Color, light.m_Color);
+            archive.exchange(IndexedName("addLightIntensity_", i).c_str(), &light.m_Intensity,
+                             light.m_Intensity);
+            archive.exchange(IndexedName("addLightOffset_", i).c_str(), &light.m_Absorption,
+                             light.m_Absorption);
+            archive.exchange(IndexedName("addLightFactor1_", i).c_str(), &light.m_AttenFactor[0],
+                             light.m_AttenFactor[0]);
+            archive.exchange(IndexedName("addLightFactor2_", i).c_str(), &light.m_AttenFactor[1],
+                             light.m_AttenFactor[1]);
+            archive.exchange(IndexedName("addLightFactor3_", i).c_str(), &light.m_AttenFactor[2],
+                             light.m_AttenFactor[2]);
+            archive.exchange(IndexedName("addLightEnable_", i).c_str(), &light.m_Enable,
+                             light.m_Enable);
+            lightIndex++;
+        }
+        archive.exchange("maxLayerAlpha", &m_MaxLayerAlpha, m_MaxLayerAlpha);
+        archive.exchange("layerAlphaScale", &m_LayerAlphaScale, m_LayerAlphaScale);
+        archive.exchange("albedoMulColor", &m_AlbedoMulColor, m_AlbedoMulColor);
+        archive.exchange("alphaTestThreshold", &m_AlphaTestThreshold, m_AlphaTestThreshold);
+    }
+    archive.popPrefix();
+}
+
+void TracingPaperObj::_drawLayer(CommandBuffer& buffer) {
+    nn::gfx::ColorTargetView* target = m_LayerBuffer->m_Targets.get();
+    nn::gfx::DepthStencilView* depth;
+    {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_FrameBuffer;
+        depth = frameBuffer->getDepthBuffer()->m_Targets.get();
+    }
+    buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    buffer.current().SetRenderTargets(1, &target, depth);
+    m_Manager->setScreenViewport(buffer);
+    buffer.current().SetBlendState(&m_LayerBlend);
+    buffer.current().SetDepthStencilState(&m_LayerDepthStencil);
+    _setShader(m_LayerShader);
+    m_ElementManager->drawPicked(buffer, 5, 0x25);
+    for (ModelObj* model : m_Models) {
+        TracingPaperComponent* component = FindComponent<TracingPaperComponent>(model);
+        if (component != nullptr) {
+            component->m_Shader.reset();
+        }
+    }
+}
+
+void TracingPaperObj::_drawLighting(CommandBuffer& buffer, s32 layer) {
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_FrameBuffer;
+        frameBuffer->setRenderTarget(buffer, 0);
+    }
+    {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_FrameBuffer;
+        frameBuffer->setViewport(buffer);
+    }
+    buffer.current().SetBlendState(&m_LightingBlend);
+    buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, m_LayerBuffer->getSlot(), m_Sampler.m_Slot);
+    UniformBuffer& constants = m_LayerBuffers[layer];
+    s32 current = buffer.m_Current;
+    nn::gfx::GpuAddress address = constants.gpuAddress();
+    buffer.m_Buffers[current].SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
+    m_ElementManager->drawPicked(buffer, 1, 0x25);
+}
+
+void TracingPaperObj::_setShader(std::shared_ptr<Shader> shader) {
+    for (ModelObj* model : m_Models) {
+        TracingPaperComponent* component = FindComponent<TracingPaperComponent>(model);
+        if (component != nullptr) {
+            component->setShader(shader);
+        }
+    }
+}
 
 bool TracingPaperObj::destroy() {
     return true;

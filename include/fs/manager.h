@@ -127,6 +127,9 @@ public:
     void updateSetup();
     // Whether `name` exists on disk, compressed or not; the answer is remembered (0x7100303c08).
     bool exists(const char* name);
+    // The file `name`, opened and queued for loading unless it is open already; its data comes
+    // from `memory` (0x710022f940; not decompiled yet).
+    File* open(const char* name, nn::MemoryResource* memory);
     // Drops a file whose last reference is gone (0x7100303a00).
     void release(File* file);
     // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
@@ -199,5 +202,8 @@ public:
     bool m_AutoPreLoadLimit;
     s32 m_AutoPreLoadLimitCount;
 };
+
+// The file system, as kept with the other start-up objects (0x7102525068).
+extern Manager* g_Manager;
 
 }  // namespace fs

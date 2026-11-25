@@ -8,6 +8,21 @@
 namespace snd {
 namespace fx {
 
+// The reverb's parameters in the sound data: times in milliseconds.
+struct ReverbParam {
+    s32 earlyMode;
+    f32 earlyGain;
+    s32 predelayTime;
+    s32 lateMode;
+    f32 lateGain;
+    f32 coloration;
+    f32 highFrequencyDecayRatio;
+    s32 decayTime;
+    f32 reverbGain;
+    f32 dryGain;
+    f32 outGain;
+};
+
 class FxReverb : public FxBase {
 public:
     void Release() override;
@@ -15,7 +30,7 @@ public:
     SND_RUNTIME_TYPEINFO(FxBase)
 
     // Sets the effect's parameters from its data, scaled by `rate`.
-    virtual void SetParam(f32 rate, const void* data) {}
+    virtual void SetParam(f32 rate, const ReverbParam* param) {}
 };
 
 }  // namespace fx

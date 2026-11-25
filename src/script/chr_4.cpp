@@ -1,5 +1,7 @@
 // The script namespace `chr`: a character's direction, rotation, pera type and chasing.
 
+#include <cmath>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
@@ -284,8 +286,21 @@ static void FaceBack(ChrHandle handle) {
 }
 
 HIDDEN void SetFlat(ChrHandle, bool);
-HIDDEN void Look(ChrHandle, s32, bool);
-HIDDEN void LookSetMayaRotY(ChrHandle, const f32, s32, bool);
+// FAKE: the core of Look and LookSetMayaRotY (0x71005a3160): turns the character to the direction
+// `dir` (the rotation `mayaRotY` when `setMayaRotY`); not decompiled yet.
+HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRotY);
+
+static void Look(ChrHandle handle, s32 dir, bool flag) {
+    if (handle.get() != nullptr) {
+        LookCore(handle.get(), 0.0f, dir, flag, false);
+    }
+    as::Context::current()->done();
+}
+
+static void LookSetMayaRotY(ChrHandle handle, const f32 maya_rot_y, s32 dir, bool flag) {
+    LookCore(handle.get(), maya_rot_y, dir, flag, true);
+    as::Context::current()->done();
+}
 HIDDEN void LookToAround(ChrHandle, const math::Vec3&, bool);
 HIDDEN void LookToAround(ChrHandle, ChrHandle, bool);
 HIDDEN void LookTo(ChrHandle, const math::Vec3&, bool);
@@ -302,7 +317,15 @@ static void LockLook(ChrHandle handle, const math::Vec3& target_pos) {
 HIDDEN void UnlockLook(ChrHandle);
 HIDDEN bool CheckLookFront(ChrHandle);
 HIDDEN bool CheckLookLeft(ChrHandle);
-HIDDEN bool IsDoingPeraFlip(ChrHandle);
+static bool IsDoingPeraFlip(ChrHandle handle) {
+    as::Context::current()->done();
+    Chr* chr = handle.get();
+    wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
+    if (pera != nullptr) {
+        return pera->getFlipRate() != 0.0f;
+    }
+    return (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
+}
 static void SetDir(ChrHandle handle, f32 dir, bool direct) {
     Chr* chr = LookupSerialFirst(handle);
     chr->m_Dir = dir;
@@ -321,7 +344,15 @@ static void WaitPeraEnd(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void FinishPera(ChrHandle);
+static void FinishPera(ChrHandle handle) {
+    Chr* chr = handle.get();
+    wld::chr::Direction& direction = chr->m_Direction;
+    if (direction.m_Pera != nullptr) {
+        direction.m_Pera->finish();
+    }
+    direction.m_Angle = direction.m_TargetAngle;
+    as::Context::current()->done();
+}
 // Only PeraType_Nothing: the listed types are cases of their own, which makes clang build an
 // 11-entry bit table (the `tst #0x7ff`).
 static bool IsConvertPeraRotY(s32 check_pera_type) {
@@ -341,10 +372,79 @@ static bool IsConvertPeraRotY(s32 check_pera_type) {
     }
 }
 
-HIDDEN bool RotYConvertPeraDir(f32, s32, float &dir);
-HIDDEN bool DirConvertPeraRotY(f32, s32, float &rot_y);
-HIDDEN bool ChrConvertPeraDir(ChrHandle, s32, float &dir);
-HIDDEN bool ChrConvertPeraRotY(ChrHandle, s32, float &rot_y);
+static bool RotYConvertPeraDir(f32 input_dir, s32 check_pera_type, float& dir) {
+    as::Context::current()->done();
+    switch (check_pera_type) {
+    case wld::chr::PeraType_Normal:
+    case wld::chr::PeraType_HaveBackModel:
+    case wld::chr::PeraType_FixFront:
+    case wld::chr::PeraType_3D:
+    case wld::chr::PeraType_PaperMode:
+    case wld::chr::PeraType_Hammer:
+        dir = 0.0f + std::fmod(std::fmod(180.0f - input_dir, 360.0f) + 360.0f, 360.0f);
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool DirConvertPeraRotY(f32 input_dir, s32 check_pera_type, float& rot_y) {
+    as::Context::current()->done();
+    if (check_pera_type == wld::chr::PeraType_Nothing) {
+        rot_y = 0.0f + std::fmod(std::fmod(180.0f - input_dir, 360.0f) + 360.0f, 360.0f);
+    }
+    return check_pera_type == wld::chr::PeraType_Nothing;
+}
+static bool HasPeraDir(s32 type) {
+    switch (type) {
+    case wld::chr::PeraType_Normal:
+    case wld::chr::PeraType_HaveBackModel:
+    case wld::chr::PeraType_FixFront:
+    case wld::chr::PeraType_3D:
+    case wld::chr::PeraType_PaperMode:
+    case wld::chr::PeraType_Hammer:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool ChrConvertPeraDir(ChrHandle handle, s32 check_pera_type, float& dir) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    s32 type = chr->m_Direction.m_PeraType;
+    if (HasPeraDir(type)) {
+        if (!HasPeraDir(check_pera_type)) {
+            return false;
+        }
+        dir = chr->m_Dir;
+        return true;
+    }
+    if (type == wld::chr::PeraType_Nothing && HasPeraDir(check_pera_type)) {
+        dir = 0.0f + std::fmod(std::fmod(180.0f - (chr->m_Rot.get_y() + chr->m_2ndRot.get_y()), 360.0f) + 360.0f, 360.0f);
+        return true;
+    }
+    return false;
+}
+
+static bool ChrConvertPeraRotY(ChrHandle handle, s32 check_pera_type, float& rot_y) {
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    s32 type = chr->m_Direction.m_PeraType;
+    if (HasPeraDir(type)) {
+        if (check_pera_type != wld::chr::PeraType_Nothing) {
+            return false;
+        }
+        rot_y = 0.0f + std::fmod(std::fmod(180.0f - chr->m_Dir, 360.0f) + 360.0f, 360.0f);
+        return true;
+    }
+    if (type == wld::chr::PeraType_Nothing && check_pera_type == wld::chr::PeraType_Nothing) {
+        rot_y = 0.0f + std::fmod(std::fmod(chr->m_Rot.get_y() + chr->m_2ndRot.get_y(), 360.0f) + 360.0f, 360.0f);
+        return true;
+    }
+    return false;
+}
+
 HIDDEN void SetUseFootNormal(ChrHandle, bool);
 HIDDEN void SpinYFrame(ChrHandle, f32, f32, s32);
 HIDDEN void SpinLandMSec(ChrHandle, f32, f32, const math::Vec3&, const math::Vec3&, s32, f32);
@@ -362,6 +462,7 @@ static void ChaseLoopInit(ChrHandle handle) {
     // The script yields here: ChaseLoop runs from the next frame.
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
+
 
 HIDDEN bool ChaseLoop(ChrHandle, ChrHandle);
 HIDDEN void RunAway(ChrHandle, ChrHandle, s32, s32);

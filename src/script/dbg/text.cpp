@@ -9,6 +9,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "script/format.h"
 #include "script/game.h"
 #include "util/color.h"
 
@@ -28,9 +29,15 @@ const s32 AlignVCenter = 128;
 }  // namespace text
 }  // namespace dbg
 
-HIDDEN void Show(f32 x, f32 y, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+static void Show(f32 x, f32 y, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    as::Context::current()->done();
+}
 
-HIDDEN void Show(math::Vec3& pos, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+static void Show(math::Vec3& pos, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    as::Context::current()->done();
+}
 
 static void Begin() {
     as::Context::current()->done();
@@ -40,7 +47,14 @@ static void End() {
     as::Context::current()->done();
 }
 
-HIDDEN void AddText(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9);
+static void FormatText(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+}
+
+static void AddText(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
+    FormatText(fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
+    as::Context::current()->done();
+}
 
 static void SetPos(f32 x, f32 y) {
     as::Context::current()->done();

@@ -9,6 +9,16 @@
 #include "ui/hud/hud.h"
 #include "ui/layer.h"
 
+namespace msg {
+
+// Order two items (by index in the item table) by their names' places in the message sort
+// table, first to last and last to first (0x71002a6df0, 0x71002a6ed0; in the msg unit, not
+// decompiled yet). The languages without an alphabet sort by them.
+s32 CompareItemSortIndex(const void* a, const void* b);
+s32 CompareItemSortIndexReverse(const void* a, const void* b);
+
+}  // namespace msg
+
 namespace ui {
 namespace hud {
 
@@ -21,13 +31,6 @@ const s32 WIN_ITEM_LIST_MAIL = 2;
 const s32 WIN_LOG_ENEMY = 2;
 const s32 WIN_LOG_BADGE = 4;
 const s32 WIN_LOG_FOOD = 6;
-
-// An entry of the badge menu's list.
-struct WinBadgeEntry {
-    u8 pad_0[0x8];
-    s16 id;  // 0x8: the badge's index in the item table
-    u8 pad_a[0xc - 0xa];
-};
 
 // Opens the tab before or after the open one (0x710049e4b0, 0x710049e6b0).
 void winTabPrev(WinWork* wp);
@@ -61,6 +64,39 @@ s32 winCompKindBadge(const void* a, const void* b);
 s32 winCompKindBadgeReverse(const void* a, const void* b);
 s32 winCompKindItemReverse(const void* a, const void* b);
 s32 winCompKindItemReverse2(const void* a, const void* b);
+
+// The sort window's comparators of badges by name, first to last and last to first (0x71004a3340,
+// 0x71004a3480).
+s32 winCompNameBadge(const void* a, const void* b);
+s32 winCompNameBadgeReverse(const void* a, const void* b);
+// The sort window's sorts of the badge menu's list by name and by kind (0x71004a2bf0,
+// 0x71004a2d80).
+void winSortBadgeListAiueo(WinWork* wp);
+void winSortBadgeListKind(WinWork* wp);
+
+// The sort window's comparators of items by name, first to last and last to first (0x71004a3f40,
+// 0x71004a4080; 0x71004a4620, 0x71004a4760).
+s32 winCompNameItem(const void* a, const void* b);
+s32 winCompNameItemReverse(const void* a, const void* b);
+s32 winCompNameItem2(const void* a, const void* b);
+s32 winCompNameItemReverse2(const void* a, const void* b);
+// The sort window's comparators of letters by kind then title, and by arrival, first to last
+// and last to first (0x71004a5860, 0x71004a5b10, 0x71004a5dc0, 0x71004a5de0).
+s32 winCompMailName(const void* a, const void* b);
+s32 winCompMailNameReverse(const void* a, const void* b);
+s32 winCompMailOrder(const void* a, const void* b);
+s32 winCompMailOrderReverse(const void* a, const void* b);
+// The sort window's sorts of the mail list by title and by arrival (0x71004a5540, 0x71004a56d0).
+void winSortMailAiueo(WinWork* wp);
+void winSortMailOrder(WinWork* wp);
+// The sort window's sorts by BP of the badge menu's list and of the log's badge list
+// (0x71004a2f10, 0x71004a3b40).
+void winSortBadgeListBp(WinWork* wp);
+void winSortLogBadgeBp(WinWork* wp);
+// The sort window's sorts of the log's badge and recipe lists by name (0x71004a3800,
+// 0x71004a42e0).
+void winSortLogBadgeAiueo(WinWork* wp);
+void winSortLogFoodAiueo(WinWork* wp);
 
 // The sort window's sorts of the log's badge and recipe lists by kind (0x71004a39c0,
 // 0x71004a44a0).

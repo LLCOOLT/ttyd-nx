@@ -258,7 +258,6 @@ direct _Z16PrintBattlePartyRKN2as6stringE
 direct _Z23ContinueBattleAutoBlendi
 direct _Z21SelectBattleAutoBlendiRKN2as6stringE
 # src/script/ui/model.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _ZN2ui3hud9g_WinWorkE
 direct _ZN2ui3hud13g_StatusFlagsE
 direct _ZN2ui3hud13g_StatusBlinkE
 direct _ZN2ui3hud20g_StatusWinStopCheckE
@@ -574,15 +573,11 @@ direct _Z20GetFirstAttackTargetRiS_
 direct _Z19GetItemRecoverParamRKN2as6stringERiS3_S3_
 direct _Z8DrawLotsiiiiiiii
 direct _Z16UpdateBadgePartyi
-direct _Z16_check_pose_stayv
 direct _Z13InterruptStopi
 direct _Z10CheckSpaceffffffi
 direct _Z9SpawnUnitRKN2as6stringEi
 direct _Z15PadCHeckTriggerii
 direct _Z11PadCHeckNowii
-direct _Z15GetParameterIntRKN2as6stringEi
-direct _Z17GetParameterFloatRKN2as6stringEi
-direct _Z18GetParameterStringRKN2as6stringEi
 direct _Z16_get_escape_ratev
 direct _Z10MissEscapev
 direct _Z13SuccessEscapev
@@ -1178,8 +1173,7 @@ direct _Z10FixPeraDirN3wld3chr9ChrHandleEbb
 direct _Z11FixFrontDirN3wld3chr9ChrHandleEf
 direct _Z13UnfixFrontDirN3wld3chr9ChrHandleE
 direct _Z7SetFlatN3wld3chr9ChrHandleEb
-direct _Z4LookN3wld3chr9ChrHandleEib
-direct _Z15LookSetMayaRotYN3wld3chr9ChrHandleEfib
+direct _Z8LookCorePN3wld3chr3ChrEfibb
 direct _Z12LookToAroundN3wld3chr9ChrHandleERKN4math4Vec3Eb
 direct _Z12LookToAroundN3wld3chr9ChrHandleES1_b
 direct _Z6LookToN3wld3chr9ChrHandleERKN4math4Vec3Eb
@@ -1189,14 +1183,9 @@ direct _Z8LockLookN3wld3chr9ChrHandleES1_
 direct _Z10UnlockLookN3wld3chr9ChrHandleE
 direct _Z14CheckLookFrontN3wld3chr9ChrHandleE
 direct _Z13CheckLookLeftN3wld3chr9ChrHandleE
-direct _Z15IsDoingPeraFlipN3wld3chr9ChrHandleE
 direct _Z9GetDirVecN3wld3chr9ChrHandleE
 direct _Z10CalcRotVecN3wld3chr9ChrHandleERN4math4Vec3E
 direct _Z10FinishPeraN3wld3chr9ChrHandleE
-direct _Z18RotYConvertPeraDirfiRf
-direct _Z18DirConvertPeraRotYfiRf
-direct _Z17ChrConvertPeraDirN3wld3chr9ChrHandleEiRf
-direct _Z18ChrConvertPeraRotYN3wld3chr9ChrHandleEiRf
 direct _Z16SetUseFootNormalN3wld3chr9ChrHandleEb
 direct _Z10SpinYFrameN3wld3chr9ChrHandleEffi
 direct _Z12SpinLandMSecN3wld3chr9ChrHandleEffRKN4math4Vec3ES5_if
@@ -1893,18 +1882,19 @@ direct _ZN12koopa_native8AddScoreEv
 direct _ZN12koopa_native8SetScoreEv
 direct _ZN12koopa_native17MobjBreakReactionEv
 # src/script/yuu_03.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _ZN13yuu_03_native13evt_ext_entryEv
+direct _ZN6yuu_0313updateRunnersEv
+direct _ZN6yuu_0310updateRaceEv
 direct _ZN13yuu_03_native12getPlayCountEv
 direct _ZN13yuu_03_native12setPlayCountEv
 direct _ZN13yuu_03_native10getRankingEv
 direct _ZN13yuu_03_native10setRankingEv
 direct _ZN13yuu_03_native13getNowRankingEv
-direct _ZN13yuu_03_native10setPlayingEv
+direct _ZN6yuu_0312g_RaceVoicesE
 direct _ZN13yuu_03_native9setFinishEv
 direct _ZN13yuu_03_native7restartEv
-direct _ZN13yuu_03_native10setFanNameEv
+direct _ZN6yuu_039g_FanNameE
 direct _ZN13yuu_03_native9setFanPowEv
-direct _ZN13yuu_03_native9setRunnerEv
+direct _ZN6yuu_039g_RunnersE
 direct _ZN13yuu_03_native12setAIpatternEv
 # src/script/yuu_02.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN13yuu_02_native12getPlayCountEv
@@ -1963,7 +1953,7 @@ direct _ZN6muj_2015g_LeaveDistanceE
 # src/script/muj_00.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN13muj_00_native17nannpc_mode_setupEv
 direct _ZN13muj_00_native23muj_00_suifu_random_subEv
-direct _ZN13muj_00_native22suifu_kyorokyoro_startEv
+direct _ZN13muj_00_native12suifu_updateEPN3wld3fld6nannpc6NanNpcE
 direct _ZN13muj_00_native20suifu_kyorokyoro_endEv
 direct _ZN13muj_00_native15suifu_set_animeEv
 direct _ZN13muj_00_native19suifu_set_anime_lagEv
@@ -1972,9 +1962,7 @@ direct _ZN13muj_00_native22nannpc_get_action_modeEv
 direct _ZN13muj_00_native28nannpc_set_dai3_anime_affordEv
 direct _ZN13muj_00_native30nannpc_set_dai3_anime_fightingEv
 direct _ZN13muj_00_native27nannpc_set_dai3_anime_loserEv
-direct _ZN13muj_00_native29nannpc_change_anime_dai3_fallEv
 direct _ZN13muj_00_native32nannpc_change_anime_dai3_defaultEv
-direct _ZN13muj_00_native30nannpc_change_anime_suifu_gladEv
 direct _ZN13muj_00_native33nannpc_change_anime_suifu_defaultEv
 direct _ZN13muj_00_native16nannpc_main_funcEv
 direct _ZN13muj_00_native15tobikakaru_initEv
@@ -2273,24 +2261,19 @@ direct _Z19SetSpecialDarkFrameRKN4math4Vec3Ef
 direct _Z16AddDarkFrameDataRKN4math4Vec3Ef
 direct _ZN3wld3btl2ui18g_BreakSlotBingoInE
 # Script natives of script/shop not decompiled yet (their registration records take their addresses).
-direct _Z11UIStart_usuv
 direct _Z12AddShopPointilll
 direct _Z12GetNamePriceRKN2as6stringERS0_RiS4_S4_
 direct _Z13FindShopPointRN2as6stringE
 direct _Z13ShopPointItemiRN2as6stringES1_
-direct _Z13UIDepositModeb
 direct _Z14CheckShopPointRN2as6stringES1_
-direct _Z14ResetShopPointv
 direct _Z15ArrangeDatabasev
 direct _Z15RestoreDatabasev
-direct _Z17ExchangeShopPointv
 direct _Z18GetNamePricestarBpRKN2as6stringERS0_RiS4_
 direct _Z5Closev
-direct _Z5UIEndv
-direct _Z7UIStartv
 direct _Z8GetValueRN2as6stringES1_Ri
 direct _Z8ShopListv
-direct _Z9UIEnd_usuv
+direct _Z13UIStartLayoutb
+direct _Z11UIEndLayoutb
 direct _ZN4shop13DispUnitPriceEb
 direct _ZN4shop15UpdateShopInfo1Ev
 direct _ZN4shop15UpdateShopInfo2Ev
@@ -2313,8 +2296,6 @@ extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPN4math4Vec3E
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPNS_6stringE
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPNS_6stringE
 # src/ui/hud.cpp: the pause menu layouts, defined with the rest of the unit (its static initialiser).
-direct _ZN2ui3hud10g_WinModelE
-direct _ZN2as13g_UpdateCountE
 extern _ZN3wld3fld6player5state6HammerD0Ev
 extern _ZN3wld3fld6player5state4StopD0Ev
 extern _ZN3wld3fld6player5state4StopD2Ev
@@ -2325,15 +2306,18 @@ extern LMSi_FreeFunc
 # The field states whose update is not decompiled yet: src/wld/fld/state_exit_field.cpp reaches
 # their vtables directly.
 direct _ZTVN3wld3fld15StateEnterFieldE
-direct _ZTVN3wld3fld21StateEnterFieldViewerE
 direct _ZTVN3wld3fld14StateExitFieldE
 direct _ZTVN3wld3fld14StateFieldMainE
 direct _ZTVN3wld3fld17StateFieldEncountE
 direct _ZTVN3wld3fld11StateBattleE
-direct _ZTVN3wld3fld22StateGameOverForBattleE
 direct _ZTVN3wld3fld21StateGameOverForFieldE
 direct _ZN3wld3fld11g_ExitFiberE
 # The HUD manager's binds (src/ui/hud/manager.cpp): main keeps the tree's destroy whole (it is
 # passed the unused tree) and shares one out-of-line __tree_remove program-wide.
 extern _ZNSt3__16__treeINS_12__value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEPN2ui5LayerEEENS_19__map_value_compareIS7_SB_NS_4lessIS7_EELb1EEENS5_ISB_EEE7destroyEPNS_11__tree_nodeISB_PvEE
 extern _ZNSt3__113__tree_removeIPNS_16__tree_node_baseIPvEEEEvT_S5_
+direct _ZN3dbg4mobj18g_CollectedManagerE
+# The player's action constants (0x7100ed3ad0): read directly by the states and the player unit.
+direct _ZN3wld3fld6player13g_ActionParamE
+# as::Variable: main reaches its vtable through the GOT, also in the unit that defines it.
+extern _ZTVN2as8VariableE

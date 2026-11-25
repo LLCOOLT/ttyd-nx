@@ -123,6 +123,38 @@ const u32 EVENT_FLAG_CAMERA_NO_SHIFT = 0x800;  // EVENT_CAMERA_NO_SHIFT
 const u32 OUTSIDE_NO_ENCOUNT = 0x80;
 const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 
+// Constants of the player's actions (0x7100ed3ad0, 0x50 bytes of read-only data that the states
+// and the state manager read; only the members used are named).
+struct ActionParam {
+    u8 pad_0[0x24];
+    u32 ototoCount;  // 0x24: frames on an edge (SystemCtrl::edgeCount) before the Ototo state
+    u8 pad_28[0x50 - 0x28];
+};
+extern __attribute__((visibility("hidden"))) const ActionParam g_ActionParam;
+
+// Values the characters' and the player's movement reads and counts (0x7100ee5180; writable, and
+// reached through the GOT from every unit; only the members used are named).
+struct MoveWork {
+    u8 pad_0[0x10];
+    f32 jumpPower;      // 0x10
+    u8 pad_14[0xb8 - 0x14];
+    f32 jumpPowerNow;   // 0xb8: jumpPower as the rising state took it
+    u8 pad_bc[0xd0 - 0xbc];
+    f32 waterBaseY;     // 0xd0
+    f32 waterRange;     // 0xd4: cleared when the rising state ends
+    u8 pad_d8[0x1f4 - 0xd8];
+    s32 fallCount;  // 0x1f4: falls off an edge in the plain style (state::Stay::postCollision)
+};
+extern MoveWork g_MoveWork;
+
+// The model that follows the player's animations (the object at 0x1340; the class name is not
+// known, its code is at 0x7100a86638 onward).
+class SubModel {
+public:
+    void setAnime(std::string_view name, bool restart = false);  // 0x7100a86638
+    void setMode(s32 mode);                                       // 0x7100a86a78
+};
+
 // The player's blinking (the object at 0x1088; the class is not mapped).
 struct Blink {
     s32 mode;  // BLINK_MODE_*
@@ -156,14 +188,20 @@ struct StopWait {
 
 // What the player is made to do by the system (the object at 0x1008; the class is not mapped).
 struct SystemCtrl {
-    u8 pad_0[0x80];
+    u8 pad_0[0x4c];
+    f32 fallLimitY;  // 0x4c: +infinity once the falling state ends
+    u8 pad_50[0x62 - 0x50];
+    bool shipModeEnded;  // 0x62: set when the ship mode's end state is left
+    u8 pad_63[0x80 - 0x63];
     s32 type;  // SYSTEM_CTRL_*
     u8 pad_84[0xe0 - 0x84];
     math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
     u8 pad_f0[0x148 - 0xf0];
     u32 blinkCount;  // 0x148 (StartBlink; cleared by EndBlink)
     bool blinkBusy;  // 0x14c: StartBlink leaves the blink state alone while set; EndBlink clears it
-    u8 pad_14d[0x190 - 0x14d];
+    u8 pad_14d[0x170 - 0x14d];
+    u32 edgeCount;  // 0x170: frames spent on an edge (the Ototo state starts at ActionParam::ototoCount)
+    u8 pad_174[0x190 - 0x174];
     math::Vec3 pos;        // 0x190: the player's position (getPosX, ...)
     math::Vec3 prevPos;    // 0x1a0
     math::Vec3 centerPos;  // 0x1b0: one unit above the position
@@ -171,6 +209,8 @@ struct SystemCtrl {
     f32 setPosY;           // 0x1c4: the height last set from outside
     u8 pad_1c8[0x1e0 - 0x1c8];
     s32 setPosCounter;     // 0x1e0: reset when the position is set
+    u8 pad_1e4[0x22c - 0x1e4];
+    s32 jumpCount;         // 0x22c: cleared when the rising state starts
 };
 
 // Event and outside flags (the object at 0x1018; the class is not mapped).
@@ -196,6 +236,19 @@ public:
     Player* m_Player;  // 0x40
     u8 pad_48[0x4c - 0x48];
     f32 m_RollCharge;  // 0x4c: GetRollModeChargeLevel: 360 per level
+
+    // 0x710053f42c: on the ground: starts the Ototo state after long enough on an edge, and ends
+    // the ship mode once the ship has landed.
+    void checkGroundChange();
+    // 0x7100542410: the end of every state's postCollision. Not decompiled.
+    void postCollisionCommon();
+    // 0x71005407ec: moves the player's height towards the ground or the water. Not decompiled.
+    bool updateHeight();
+    // 0x71005408f4: moves the player by the stick. Not decompiled.
+    void updateStickMove();
+    // 0x710053dfb0: the boots level and the stick's direction in the air. Not decompiled.
+    void updateAirStick();
+
     u8 pad_50[0x84 - 0x50];
     bool m_RollDirLeft;  // 0x84: the roll mode faces left (Player::isModeDirLeft)
 };
@@ -237,6 +290,7 @@ public:
     bool isCheckToHitMapUpper() override;  // 0x7100532a2c
     bool isCheckToHitMapLower() override;  // 0x7100532ab8
     bool isCheckToHitMapSide() override;   // 0x7100532b44
+    math::Vec3 getPos() override;          // 0x710053970c
 
     // Whether the state machine is in the state `id`.
     bool isState(PlayerStateId id) const {
@@ -244,6 +298,13 @@ public:
         return state != nullptr && state->m_Id == id;
     }
 
+    // The damage event runs: the flag or its script, and with `withSystemCtrl` the system
+    // control's script too (0x7100531644).
+    bool isDamageEvent(bool withSystemCtrl);
+    // A handle to the damage event's script (0x71005357c8).
+    as::ContextHandle getDamageEvent();
+    // In the jabara grab state, changing style towards it, or stopped out of it (0x7100531eb8).
+    bool isJabaraGrabAll();
     s32 damageOnlyHP(s32 damage, bool hpLimit1);   // 0x7100535700: returns the HP left
     f32 getWalkSpeed();                            // 0x7100535eec
     f32 getRunSpeed();                             // 0x71005391f8
@@ -289,6 +350,34 @@ public:
     void setDisableCallParty(bool disable);
     void setDisableSysAnime(bool disable);
     void setUsePushAnime(bool pushanime);
+    // Not in the background and not Bowser in a 2D stage.
+    bool isPlainStage() const {
+        s32 type = m_Pera->m_Type;
+        bool koopa = m_Koopa2D;
+        return type != chr::PERA_BACKGROUND && !koopa;
+    }
+    // The model has animations and plays `name` now.
+    bool isAnime(const char* name) const {
+        return m_Model->getObj()->m_AnimSet->m_Anims[0] != nullptr && m_AnimeNames[0] == name;
+    }
+    // The jump in use is the jabara jump ("mario_jabarajump"). src/wld/fld/player/style.cpp.
+    bool isJabaraJumpData() const;
+    // FAKE: the foot flags are read as a whole (a volatile read; see FAKES.md).
+    u64 getHitFootFlag() const {
+        const volatile u64& flag = m_HitFootFlag;
+        return flag;
+    }
+    // 0x710053908c: plays `name` on the sub model in its plain mode.
+    void setSubModelAnime(std::string_view name, bool restart);
+    // 0x71005389cc: a fall off an edge counts (plain style, no paper mode, no ride).
+    bool isCountedFall();
+    // Bit 7 of the byte at 0x214 (chr::Chr::m_DrawFlags): the player stands on something.
+    bool isOnGround() const { return (m_DrawFlags & 0x80) != 0; }
+    // Stops the slide (the knock-back and stop states and the hammer hit do it twice).
+    void setSlideVec(const math::Vec3& vec) {
+        m_SlideVecPrev = vec.XZ();
+        m_SlideVec = vec.XZ();
+    }
 
     bool m_SucceededHipAttack;      // 0xf20
     bool m_SucceededHipAttackNow;   // 0xf21
@@ -357,7 +446,9 @@ public:
     bool m_StarRequest;             // 0x1081
     u8 pad_1082[0x1088 - 0x1082];
     Blink m_Blink;                  // 0x1088
-    u8 pad_10a0[0x10e1 - 0x10a0];
+    u8 pad_10a0[0x10b0 - 0x10a0];
+    math::Vec3 m_FollowPos;         // 0x10b0 (getPos)
+    u8 pad_10c0[0x10e1 - 0x10c0];
     bool m_PartyNoFollowArea;       // 0x10e1
     u8 pad_10e2[0x10f0 - 0x10e2];
     math::Vec3 m_PartyNoFollowWarpPos;  // 0x10f0
@@ -368,7 +459,8 @@ public:
     bool m_DisableGameOver;         // 0x1121
     u8 pad_1122[0x1148 - 0x1122];
     bool m_DisableFollowItem;       // 0x1148
-    u8 pad_1149[0x1150 - 0x1149];
+    bool m_FallFromWalk;            // 0x1149: the fall started in the walk or run state
+    u8 pad_114a[0x1150 - 0x114a];
     math::Vec3 m_MovePower;         // 0x1150 (SetMovePower: x, 0, z)
     f32 m_MovePowerY;               // 0x1160
     bool m_MovePowerForPaperModeGame;  // 0x1164
@@ -379,14 +471,22 @@ public:
     f32 m_NoStickUpAngle;           // 0x1170
     u8 pad_1174[0x1180 - 0x1174];
     math::Vec3 m_RecoverPos;        // 0x1180 (SetRecoverPos)
-    u8 pad_1190[0x12a8 - 0x1190];
+    u8 pad_1190[0x1200 - 0x1190];
+    math::Vec3 m_SlideVec;          // 0x1200
+    math::Vec3 m_SlideVecPrev;      // 0x1210
+    u8 pad_1220[0x12a8 - 0x1220];
     as::ContextHandle m_SystemCtrlEvent;  // 0x12a8: the script of a SYSTEM_CTRL_DAMAGE ("<name>_fall")
-    u8 pad_12c0[0x1304 - 0x12c0];
+    u8 pad_12c0[0x12f0 - 0x12c0];
+    bool m_JabaraJumping;           // 0x12f0: set when the jump is the "mario_jabarajump"
+    u8 pad_12f1[0x12f8 - 0x12f1];
+    bool m_Koopa2D;                 // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
+    u8 pad_12f9[0x1304 - 0x12f9];
     bool m_UsePushAnime;            // 0x1304
     u8 pad_1305[0x1339 - 0x1305];
     bool m_EraseEffectForPlaceShip;  // 0x1339
     bool m_StopShipModeLoopSound;    // 0x133a
-    u8 pad_133b[0x1348 - 0x133b];
+    u8 pad_133b[0x1340 - 0x133b];
+    SubModel* m_SubModel;            // 0x1340
     bool m_DisablePaperModeBgmControl;  // 0x1348
 };
 

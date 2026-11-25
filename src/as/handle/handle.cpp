@@ -14,6 +14,11 @@ Handle<T>& Handle<T>::operator=(const Handle& handle) {
     return *this;
 }
 
+template <class T>
+bool Handle<T>::operator==(const Handle& handle) const {
+    return get() == handle.get();
+}
+
 template class Handle<Script>;
 template class Handle<Context>;
 

@@ -19,6 +19,9 @@
 #include "wld/btl/handle.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/btl/unit/status.h"
+#include "wld/res/res.h"
+#include "as/manager.h"
 
 namespace wld {
 namespace btl {
@@ -27,6 +30,9 @@ namespace unit {
 // BTLUNIT::m_KindId of the player's units.
 const s32 KIND_ID_MARIO = 4;
 const s32 KIND_ID_PARTY = 6;
+
+// The slots a unit has for its parts.
+const s32 UNIT_PARTS_MAX = 64;
 
 }  // namespace unit
 
@@ -61,6 +67,23 @@ struct UnitEvent {
         m_Func.m_Type = UNITWORK_STRING;
     }
 };
+
+// Stops the context `handle` names if it runs, and empties the handle.
+inline void StopEvent(as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+        as::ContextHandle running(context);
+        as::g_Manager->stopContext(running, true);
+        handle.m_Index = as::HandlePtr::INVALID_INDEX;
+        handle.m_Serial = 0;
+        handle.m_Ptr = nullptr;
+    }
+}
+
+// Starts the function `func` of the script module `script` as the event `event` of the unit
+// with index `id` and kind script name `kind`; the context running it (0x7100724990).
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
+                               const char* func, s32 arg);
 
 // True while the context `handle` names runs (the event scripts of a unit).
 inline bool IsEventRunning(const as::ContextHandle& handle) {
@@ -152,7 +175,7 @@ public:
 
     // True unless a status keeps the unit from acting this turn.
     bool canAct() const {
-        return m_SleepTurn == 0 && m_StopTurn == 0 && m_FreezeTurn == 0 && m_KoTurn == 0 &&
+        return m_Status.m_SleepTurn == 0 && m_Status.m_StopTurn == 0 && m_Status.m_FreezeTurn == 0 && m_Status.m_KoTurn == 0 &&
                !(m_StatusFlags & STATUSFLAG_TURN);
     }
 
@@ -206,7 +229,7 @@ public:
 
     // Gives the unit a status for `turn` turns at `power`; a zero turn count clears it
     // (0x710071a98c).
-    void setStatus(s32 type, s32 turn, s32 power);
+    bool setStatus(s32 type, s32 turn, s32 power);
     // The turns and power left of a status (0x710071a500).
     void getStatus(s32 type, s32* turn, s32* power);
     // The same for the status the unit had before the current one was given (0x710071a81c).
@@ -220,11 +243,43 @@ public:
     const char* getDeadSound() const;
     // Stops the wait event and starts it again from m_WaitEvent (0x710071fd70), or starts the
     // function `func` as the wait sub-event (0x710071ff40); the context running it.
+    // Starts the pose `pose`, or the pose of type `type` from the pose table, on the body
+    // (0x710071b3a0, 0x710071b230).
+    void changePose(const char* pose);
+    void changePoseType(s32 type);
+    // Lets the body's sound signals play again, or keeps them from playing (0x710071b540,
+    // 0x710071b5b8).
+    void enableSoundSignal();
+    void disableSoundSignal();
+    // Puts the body back in its default pose: the POSETYPE_STAY pose with the idle flag, or the
+    // current pose held while a status keeps the unit from moving (0x710071c738).
+    void changeDefaultPose();
+    // The FP and the maximum FP: Mario's for the partner, who has none of its own
+    // (0x710071bef0, 0x710071bf50).
+    s32 getFp();
+    s32 getMaxFp();
     as::ContextHandle startWaitEvent();
     as::ContextHandle startWaitSubEvent(const char* func);
     // The Koopa shell guarding this unit, or null (0x710071c410).
     BTLUNIT* getGuardKoura();
     void clearAllStatus();          // 0x7100719be0
+    // The turns the status display shows for a status, 0 for none (0x710071a670); shows a
+    // status, for good (99) or for one turn (0x710071adfc); stops showing one (0x710071af54);
+    // true while it shows any (0x710071b104).
+    s32 getDispStatus(s32 type);
+    void setDispStatus(s32 type, bool keep);
+    void clearDispStatus(s32 type);
+    bool isDispStatus();
+    // True while the unit has the status (a badge's electricity counts as STATUS_BIRIBIRI;
+    // 0x710071b0ac).
+    bool checkStatus(s32 type);
+    // Works out the moves of a unit that has not acted this turn again from its quick and slow
+    // statuses (0x710071ad40).
+    void resetMoveCount();
+    // FAKE: always_inline (setStatus holds two copies and calls resetMoveCount for the others).
+    __attribute__((always_inline)) void calcMoveCount();
+    // The value of the entry `index` of the unit's data table, 0 for none (0x710071b6ac).
+    s64 getData(s32 index);
     void phaseEventStartDeclare();  // 0x710071fb60
 
     // Its index in BattleWork::m_Units.
@@ -244,8 +299,11 @@ public:
     u8 pad_78[0x80 - 0x78];
     data::UNITDATA* m_UnitData;
     // The first part; the others follow UNITPARTS::m_Next.
-    UNITPARTS* m_Parts;
-    u8 pad_90[0x288 - 0x90];
+    // The parts by slot; the first is also the head of the list.
+    union {
+        UNITPARTS* m_Parts;
+        UNITPARTS* m_PartsTable[UNIT_PARTS_MAX];
+    };
     // The unit's data table (ChangeDataTable), ended by an entry of index 0.
     const data::BATTLEDATA* m_DataTable;
     // UNITFLAG_*
@@ -254,7 +312,8 @@ public:
     s32 m_MaxMoveCount;
     s32 m_MoveCount;
     s32 m_ThisTurnMaxMoveCount;
-    u8 pad_2a4[0x2a8 - 0x2a4];
+    // The turns a slowed unit that cannot halve its moves has waited.
+    s32 m_SlowWaitTurn;
     s32 m_SwallowParam;
     // SWALLOWATTR_*
     s32 m_SwallowAttribute;
@@ -302,17 +361,12 @@ public:
     s32 m_Fp;
     u8 pad_480[0x484 - 0x480];
     f32 m_StatusMg;
-    u8 pad_488[0x48c - 0x488];
-    s32 m_SleepTurn;
-    u8 pad_490[0x494 - 0x490];
-    s32 m_StopTurn;
-    u8 pad_498[0x4b4 - 0x498];
-    s32 m_FreezeTurn;
-    u8 pad_4b8[0x4d8 - 0x4b8];
-    s32 m_OverTurnCount;
-    u8 pad_4dc[0x500 - 0x4dc];
-    s32 m_KoTurn;
-    u8 pad_504[0x624 - 0x504];
+    f32 m_BaseStatusMg;
+    // The statuses the unit has, the ones its status display shows (99 turns or 1 while it
+    // shows one) and the ones it had before the last change.
+    UnitStatus m_Status;
+    UnitStatus m_DispStatus;
+    UnitStatus m_PrevStatus;
     // STATUSFLAG_*
     u32 m_StatusFlags;
     // The unit guarding this one.
@@ -320,7 +374,9 @@ public:
     // The turns the partner's skill and item commands stay disabled (DisablePartyCommand).
     s32 m_SkillDisableTurn;
     s32 m_ItemDisableTurn;
-    u8 pad_634[0x640 - 0x634];
+    // What the status display shows for STATUS_NO_WAZA (the partner's).
+    s32 m_SkillDisableDisp;
+    u8 pad_638[0x640 - 0x638];
     data::REGISTSTATUS* m_Regist;
     u8 pad_648[0x660 - 0x648];
     // A move in progress (MovePosition, JumpPosition and the like): the position it has
@@ -393,7 +449,10 @@ public:
     std::string m_AttackWeaponId;
     std::string m_DamageWeaponId;
     s32 m_DamageUnitId;
-    u8 pad_10dc[0x1118 - 0x10dc];
+    u8 pad_10dc[0x10e0 - 0x10dc];
+    // The script module of the unit's kind, which holds its event functions.
+    res::ResHandle m_ScriptRes;
+    u8 pad_1100[0x1118 - 0x1100];
     // The script functions run for the unit's events, each with the context running it.
     UnitEvent m_WaitEvent;
     as::ContextHandle m_WaitEventContext;
@@ -422,7 +481,9 @@ public:
     char m_TalkPoseName[0x40];
     const char* m_StayPose;
     char m_StayPoseName[0x40];
-    u8 pad_15a0[0x15a4 - 0x15a0];
+    // Pose changes of the stay pose blend automatically.
+    bool m_AnimeAutoBlendEnabled;
+    u8 pad_15a1[0x15a4 - 0x15a1];
     f32 m_AnimeAutoBlendFrame;
     // The automatic blend in progress, cleared when a part's pose is changed.
     bool m_AnimeAutoBlend;
@@ -438,7 +499,8 @@ public:
     s32 m_FlowerSuitoruPoint;
     u8 pad_1664[0x1690 - 0x1664];
     std::string m_PossessionItem;
-    u8 pad_16a8[0x16e0 - 0x16a8];
+    u8 pad_16a8[0x16c8 - 0x16a8];
+    std::string m_HeldItem;
     std::string m_StolenItem;
     u8 pad_16f8[0x1718 - 0x16f8];
     void* m_ItemList;
@@ -452,6 +514,51 @@ public:
     std::string m_SoundSignalAddName;
     u8 pad_1a10[0x25c8 - 0x1a10];
 };
+
+// Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
+// blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
+inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion) {
+    strcpy(p->m_PoseName, pose);
+    p->m_Unit->m_AnimeAutoBlend = false;
+    p->m_Unit->m_AnimeAutoBlendCount = 0;
+    p->m_PoseBlend = blend;
+    p->m_PoseSpeedRate = 1.0f;
+    p->m_PoseFrameRate = 1.0f;
+    if (!keepMotion) {
+        p->m_MotionSpeed = 1.0f;
+        p->m_MotionFrame = 0.0f;
+    }
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
+}
+
+// Puts the talking part of the unit with index `id` in the unit's stay pose, if it has one
+// (0x710071b46c).
+void ChangeStayPose(u32 id);
+
+// The pose of type `type` in the part's table, or else its fallback: the normal status pose for
+// a status, POSETYPE_DMG_DEFAULT for a damage pose, POSETYPE_DEFAULT for the others.
+inline const char* FindPose(UNITPARTS* p, s32 type) {
+    s32 fallback;
+    if (type < POSETYPE_DMG_START) {
+        fallback = STATUS_NORMAL;
+    } else if (type <= POSETYPE_DMG_DEFAULT) {
+        fallback = POSETYPE_DMG_DEFAULT;
+    } else if (type <= POSETYPE_DEFAULT) {
+        fallback = POSETYPE_DEFAULT;
+    } else {
+        return nullptr;
+    }
+    const data::BATTLEPOSE* entry = p->m_PoseTable;
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    for (; entry->m_Type <= POSETYPE_DEFAULT; entry++) {
+        if (entry->m_Type == type || entry->m_Type == fallback) {
+            return entry->m_Pose;
+        }
+    }
+    return nullptr;
+}
 
 }  // namespace unit
 }  // namespace btl

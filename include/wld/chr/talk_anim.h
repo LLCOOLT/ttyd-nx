@@ -20,6 +20,10 @@ public:
         TYPE_ALPHA_WAIT = 2,
     };
 
+    // Starts the animation `name` on `chr` (0x7100502158) or its looping form (0x7100502238).
+    void start(Chr* chr, const char* name);
+    void startLoop(Chr* chr, const char* name);
+
     // Stops the talk animation of `chr` (0x71005023a4).
     void cancel(Chr* chr);
 

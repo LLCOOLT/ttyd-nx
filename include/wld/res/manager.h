@@ -43,10 +43,7 @@ public:
         m_CategoryStack.push_front(m_Category);
         m_Category = category;
     }
-    void popCategory() {
-        m_Category = m_CategoryStack.front();
-        m_CategoryStack.pop_front();
-    }
+    void popCategory();
 
     // True when every resource has loaded (0x71003f8a60).
     bool isLoaded();

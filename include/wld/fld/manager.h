@@ -23,6 +23,8 @@ namespace maplink { class Manager; }
 namespace cases { class Manager; }
 namespace col { class Manager; }
 namespace sentai { namespace puni { class Manager; } }
+class SystemEvent;
+class StateManager;
 
 class Manager {
 public:
@@ -33,8 +35,16 @@ public:
     bool isBattle() const;
     // Releases what the field holds before wld::Manager deletes it (0x71003e27e4).
     void finalize();
+    // Lets go of the loaded map: the camera's road, the collision and every event case
+    // (0x71003efc84).
+    void unloadMap();
 
-    u8 pad_8[0x18 - 0x8];
+    u8 pad_8[0xb - 0x8];
+    // Set by the game over states once their script has ended.
+    bool m_GameOverEnd;  // 0xb
+    u8 pad_c[0x10 - 0xc];
+    // The field's own state machine.
+    StateManager* m_StateManager;  // 0x10
     player::Manager* m_PlayerManager;
     npc::Manager* m_NpcManager;
     party::Manager* m_PartyManager;
@@ -45,7 +55,9 @@ public:
     cases::Manager* m_CasesManager;
     maplink::Manager* m_MaplinkManager;
     sentai::puni::Manager* m_PuniManager;
-    u8 pad_68[0x79 - 0x68];
+    // The script functions the field itself runs.
+    SystemEvent* m_SystemEvent;  // 0x68
+    u8 pad_70[0x79 - 0x70];
     // A battle is running (isBattle).
     bool m_InBattle;  // 0x79
     // Requests read by the field's update.
@@ -83,6 +95,10 @@ public:
 
 // The field (0x7102525098; 0x7102546900 holds it too).
 extern Manager* g_Manager;
+
+// Ends the battle the field was in: the player's invincibility, the sounds and the events that
+// follow a battle (0x7100550730).
+void EndBattle();
 
 }  // namespace fld
 }  // namespace wld

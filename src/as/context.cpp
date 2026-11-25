@@ -29,6 +29,8 @@ Variable s_ZeroVariable(0);
 
 Manager* g_Manager;
 bool g_ManagerExists;
+s32 g_FrameBuildCount;
+volatile u32 g_UpdateCount;
 
 // The engine's message callback (0x71002f4dcc), which executeContext also calls for an
 // exception. A message about a script with source that a script runs reads the source; nothing
@@ -221,6 +223,410 @@ end:
     return result;
 }
 
+void Manager::update() {
+    g_FrameBuildCount = 0;
+    m_ScriptMutex.Lock();
+    m_ScriptCount = 0;
+    for (Script* script = m_Scripts; script != nullptr;) {
+        script = script->m_Next;
+        m_ScriptCount++;
+    }
+    m_ScriptMutex.Unlock();
+
+    m_ScriptMutex.Lock();
+    for (Script* script = m_Scripts; script != nullptr; script = script->m_Next) {
+        if (!script->isLoaded()) {
+            load(ScriptHandle(script));
+        }
+    }
+    m_ScriptMutex.Unlock();
+
+    m_ScriptMutex.Lock();
+    m_ContextCount = 0;
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        for (Context* context = m_ContextLists[i]; context != nullptr;) {
+            context->m_Flags &= ~Context::FLAG_EXECUTED;
+            context = context->m_Next;
+            m_ContextCount++;
+        }
+    }
+    m_ScriptMutex.Unlock();
+
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
+            if ((context->m_Flags & (Context::FLAG_EXECUTED | Context::FLAG_LATE)) == 0 &&
+                context->m_State == Context::STATE_RUNNING) {
+                m_ScriptMutex.Unlock();
+                context->m_Flags &= ~Context::FLAG_INHERITED;
+                executeContext(context, false, std::function<void(Context*)>(), false);
+                m_ScriptMutex.Lock();
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+}
+
+void Manager::updateThreaded() {
+    g_FrameBuildCount = 0;
+    g_UpdateCount++;
+    if (m_ThreadBuildOn) {
+        if (m_ThreadBuild) {
+            m_ThreadBuildOn = false;
+        } else if (!m_Building) {
+            m_ThreadBuild = true;
+            m_ThreadBuildOn = false;
+        }
+    }
+    if (m_ThreadBuildOff) {
+        if (!m_ThreadBuild) {
+            m_ThreadBuildOff = false;
+        } else if (!m_Building) {
+            m_ThreadBuild = false;
+            m_ThreadBuildOff = false;
+        }
+    }
+    m_ScriptMutex.Lock();
+    m_ScriptCount = 0;
+    for (Script* script = m_Scripts; script != nullptr;) {
+        script = script->m_Next;
+        m_ScriptCount++;
+    }
+    m_ScriptMutex.Unlock();
+
+    m_ScriptMutex.Lock();
+    for (Script* script = m_Scripts; script != nullptr; script = script->m_Next) {
+        if (!script->isLoaded()) {
+            load(ScriptHandle(script));
+        }
+    }
+    m_ScriptMutex.Unlock();
+
+    m_ScriptMutex.Lock();
+    m_ContextCount = 0;
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        for (Context* context = m_ContextLists[i]; context != nullptr;) {
+            context->m_Flags &= ~Context::FLAG_EXECUTED;
+            context = context->m_Next;
+            m_ContextCount++;
+        }
+    }
+    m_ScriptMutex.Unlock();
+
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
+            if ((context->m_Flags & (Context::FLAG_EXECUTED | Context::FLAG_LATE)) == 0 &&
+                context->m_State == Context::STATE_RUNNING) {
+                m_ScriptMutex.Unlock();
+                u16 flags = context->m_Flags;
+                context->m_Flags = flags & ~Context::FLAG_INHERITED;
+                if ((flags & Context::FLAG_MULTI_THREAD) != 0) {
+                    // Waits for an executer thread that is free.
+                    while (!dispatch(context)) {
+                        nn::os::YieldThread();
+                    }
+                } else {
+                    executeContext(context, false, std::function<void(Context*)>(), true);
+                }
+                m_ScriptMutex.Lock();
+            }
+        }
+        m_ScriptMutex.Unlock();
+        // The next priority starts once the threads are done with this one.
+        while (isExecuting()) {
+            nn::os::YieldThread();
+        }
+    }
+    m_ScriptMutex.Lock();
+    bool full = m_FullGarbageCollect;
+    g_Engine->GarbageCollect(full ? asGC_FULL_CYCLE : asGC_ONE_STEP, 1);
+    m_ScriptMutex.Unlock();
+}
+
+void Manager::updateEnd() {
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
+            if ((context->m_Flags & (Context::FLAG_EXECUTED | Context::FLAG_LATE)) ==
+                    Context::FLAG_LATE &&
+                context->m_State == Context::STATE_RUNNING) {
+                m_ScriptMutex.Unlock();
+                context->m_Flags &= ~Context::FLAG_INHERITED;
+                executeContext(context, false, std::function<void(Context*)>(), false);
+                m_ScriptMutex.Lock();
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+    if (!m_Building) {
+        for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+            m_ScriptMutex.Lock();
+            Context** link = &m_ContextLists[i];
+            Context* context = *link;
+            while (context != nullptr) {
+                if (context->m_State == Context::STATE_ENDED &&
+                    (context->m_Flags & Context::FLAG_STOP_RESET) == 0 && destroyContext(context)) {
+                    context = *link;
+                } else {
+                    context = context->m_Next;
+                }
+            }
+            m_ScriptMutex.Unlock();
+        }
+    }
+    if (!m_Building) {
+        m_ScriptMutex.Lock();
+        Script** link = &m_Scripts;
+        Script* script = *link;
+        while (script != nullptr) {
+            if (script->m_BuildState == 0) {
+                m_ScriptMutex.Unlock();
+                destroyScript(script);
+                m_ScriptMutex.Lock();
+                script = *link;
+            } else {
+                script = script->m_Next;
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+}
+
+bool Manager::loadScript(const ScriptHandle& handle) {
+    Script* script = handle.get();
+    if (script == nullptr || script->m_Loaded) {
+        return true;
+    }
+    if (script->m_FromFile) {
+        if (!script->m_File->isReady()) {
+            return false;
+        }
+        if (script->m_Stream == nullptr) {
+            const ScriptFileHeader* header =
+                reinterpret_cast<const ScriptFileHeader*>(script->m_File->getData());
+            if (header->magic[0] == 'A' && header->magic[1] == 'S' && header->magic[2] == 'F' &&
+                header->magic[3] == 1) {
+                script->m_Precompiled = true;
+            }
+            const u8* code = reinterpret_cast<const u8*>(header) + (header->codeOffset[3] << 24) +
+                             (header->codeOffset[2] << 16) + (header->codeOffset[1] << 8) +
+                             header->codeOffset[0];
+            s32 size = header->codeSize;
+            script->m_Stream = new (m_StreamAlloc.m_List.alloc()) MemoryStream(code, size);
+            script->m_ImportCount = header->importCount;
+            for (s32 i = 0; i < script->m_ImportCount; i++) {
+                strcpy(script->m_ImportNames[i], header->importNames[i]);
+            }
+            for (s32 i = 0; i < script->m_ImportCount; i++) {
+                char path[0x100];
+                sprintf(path, "contents:/%s", script->m_ImportNames[i]);
+                script->m_Imports[i] =
+                    loadScriptFile(path, script->m_Persistent, script->m_GlobalSearch);
+            }
+        }
+        for (s32 i = 0; i < script->m_ImportCount; i++) {
+            if (!loadScript(script->m_Imports[i])) {
+                return false;
+            }
+            if (script->m_GlobalSearch) {
+                script->m_Imports[i].operator->()->m_GlobalSearch = true;
+            }
+        }
+    } else {
+        if (!script->m_File->isReady()) {
+            return false;
+        }
+    }
+    script->m_Loaded = true;
+    return true;
+}
+
+bool Manager::buildScript(const ScriptHandle& handle, bool force) {
+    Script* script = handle.get();
+    if (script == nullptr) {
+        return true;
+    }
+    if (!script->isLoaded()) {
+        return false;
+    }
+    if (script->m_Built) {
+        return true;
+    }
+    if (m_ThreadBuild && !force) {
+        return false;
+    }
+    if (script->m_Deferred && !force) {
+        if (g_FrameBuildCount > 1) {
+            return false;
+        }
+        if (m_BuildSuspended) {
+            return true;
+        }
+    }
+    g_FrameBuildCount++;
+    m_ScriptMutex.Lock();
+    bool result;
+    if (!compileScript(script) || (script = handle.get()) == nullptr) {
+        result = false;
+    } else if (script->m_Bound) {
+        result = true;
+    } else if (m_ThreadBuild && !force) {
+        result = false;
+    } else {
+        m_ScriptMutex.Lock();
+        result = bindScript(script);
+        m_ScriptMutex.Unlock();
+    }
+    m_ScriptMutex.Unlock();
+    return result;
+}
+
+bool Manager::destroyContext(Context* context) {
+    if (!m_ThreadBuild && context->m_ExitFunc[0] != '\0') {
+        runExitFunction(context);
+    }
+    context->m_ExitFunc[0] = '\0';
+
+    // The contexts it started with run_brother go first.
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        Context** link = &m_ContextLists[i];
+        Context* child = *link;
+        while (child != nullptr) {
+            if (child->m_Brother.get() == context && destroyContext(child)) {
+                child = *link;
+            } else {
+                child = child->m_Next;
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        ContextHandle handle(context);
+        for (Context* child = m_ContextLists[i]; child != nullptr; child = child->m_Next) {
+            if (child->m_State == Context::STATE_RUNNING && child->m_Parent == handle) {
+                child->m_Parent = context->m_Parent;
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+
+    m_ScriptMutex.Lock();
+    bool result;
+    Context* other = m_ContextLists[context->m_Priority];
+    if (other == nullptr) {
+        result = false;
+        goto end;
+    }
+    if (other == context) {
+        m_ContextLists[context->m_Priority] = context->m_Next;
+    } else {
+        Context* prev;
+        do {
+            prev = other;
+            other = prev->m_Next;
+            if (other == nullptr) {
+                result = false;
+                goto end;
+            }
+        } while (other != context);
+        prev->m_Next = context->m_Next;
+    }
+    pushContext(context);
+    if (context->m_AbortHandler) {
+        context->m_AbortHandler();
+        context->m_AbortHandler = nullptr;
+    }
+    context->m_ScriptContext->Abort();
+    context->finalize();
+    context->~Context();
+    m_ContextAlloc.m_List.free(context);
+    popContext();
+    result = true;
+end:
+    m_ScriptMutex.Unlock();
+    return result;
+}
+
+void Manager::releaseScript(const ScriptHandle& handle) {
+    Script* script = handle.get();
+    if (script == nullptr) {
+        return;
+    }
+    m_ScriptMutex.Lock();
+    if (script->m_BuildState > 0 && --script->m_BuildState == 0) {
+        for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+            m_ScriptMutex.Lock();
+            Context** link = &m_ContextLists[i];
+            Context* context = *link;
+            while (context != nullptr) {
+                if (context->m_Script.get() == script && destroyContext(context)) {
+                    context = *link;
+                } else {
+                    context = context->m_Next;
+                }
+            }
+            m_ScriptMutex.Unlock();
+        }
+    }
+    m_ScriptMutex.Unlock();
+}
+
+void Manager::destroyScript(Script* script) {
+    if (script->m_BuildState < 0) {
+        return;
+    }
+    m_ScriptMutex.Lock();
+    script->m_BuildState = -1;
+    for (s32 i = 0; i < script->m_ImportCount; i++) {
+        if (script->m_Imports[i].get() != nullptr) {
+            releaseScript(script->m_Imports[i]);
+        }
+    }
+    Script* prev = nullptr;
+    for (Script* other = m_Scripts; other != nullptr; prev = other, other = other->m_Next) {
+        if (other != script) {
+            continue;
+        }
+        s64 start = g_ProxyAS->GetTick();
+        if (prev != nullptr) {
+            prev->m_Next = script->m_Next;
+            if (script->m_Built) {
+                g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
+                m_ScriptMutex.Unlock();
+                s32 result = g_Engine->DiscardModule(script->m_Name);
+                m_ScriptMutex.Lock();
+                if (result < 0) {
+                    g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                           "Script failed to DiscardModule.");
+                }
+            }
+        } else {
+            m_Scripts = script->m_Next;
+            if (script->m_Built) {
+                m_ScriptMutex.Unlock();
+                s32 result = g_Engine->DiscardModule(script->m_Name);
+                m_ScriptMutex.Lock();
+                if (result < 0) {
+                    g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                           "Script failed to DiscardModule.");
+                }
+            }
+        }
+        m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+        // Main reads the flag here and does nothing with it.
+        if (m_ThreadBuild) {
+        }
+        script->finalize();
+        script->~Script();
+        m_ScriptAlloc.m_List.free(script);
+        break;
+    }
+    m_ScriptMutex.Unlock();
+}
+
 void Manager::executeContext(const ContextHandle& handle) {
     Context* context = handle.operator->();
     if (context->m_State == Context::STATE_RUNNING) {
@@ -295,6 +701,41 @@ void Manager::stopContext(const ContextHandle& handle, bool runExit) {
         context->m_ExitFunc[0] = '\0';
         context->m_Flags &= ~Context::FLAG_EXIT;
     }
+}
+
+void Manager::runExitFunction(Context* context) {
+    if (!(context->m_Flags & Context::FLAG_EXIT)) {
+        return;
+    }
+    ContextHandle handle = createContext("", context->m_Script, context->m_ExitFunc,
+                                         context->m_Priority, 0x8000, 2);
+
+    // The exit function runs with the characters and the work of the context.
+    Context* exit = handle.operator->();
+    exit->m_Gmap = context->m_Gmap;
+    exit->m_Player = context->m_Player;
+    exit->m_Npc = context->m_Npc;
+    exit->m_Party = context->m_Party;
+    exit->m_Mobj = context->m_Mobj;
+    exit->m_Item = context->m_Item;
+    exit->m_BattleUnitId = context->m_BattleUnitId;
+    exit->m_InheritWork[0].setVariable(context->m_InheritWork[0]);
+    exit->m_InheritWork[1].setVariable(context->m_InheritWork[1]);
+    exit->m_InheritData = context->m_InheritData;
+    for (s32 i = 0; i < LOCAL_WORK_COUNT; i++) {
+        handle.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
+    }
+    for (u32 i = 0; i < sizeof(context->m_ExitData); i++) {
+        handle->m_ExitData[i] = context->m_ExitData[i];
+    }
+    if (context->m_ExitArg.m_Type == Variable::TYPE_ANY) {
+        handle->m_ScriptContext->SetArgObject(0, context->m_ExitArg.m_Value.any);
+    }
+
+    do {
+        executeContext(handle.get(), true, std::function<void(Context*)>(), false);
+    } while (handle.get()->m_State != Context::STATE_ENDED);
+    destroyContext(handle.get());
 }
 
 void Manager::stopContextTree(const ContextHandle& handle, bool runExit) {

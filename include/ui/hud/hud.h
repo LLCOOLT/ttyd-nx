@@ -5,8 +5,12 @@
 
 #include <stddef.h>
 
+#include <string>
 #include <vector>
 
+#include "math/vector.h"
+#include "msg/handle.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 
 namespace ui {
@@ -58,6 +62,12 @@ struct WinMonosiriEntry {
     const char* name;    // 0x18: the message of its name ("btl_un_rampell")
 };
 
+// A text of the log.
+struct WinLogText {
+    std::string text;
+    u8 pad_18[0x28 - 0x18];
+};
+
 // A tab of the pause menu.
 struct WinTab {
     s32 menu;          // the WinMenu it opens (ui/hud/win_model.h)
@@ -91,6 +101,25 @@ struct WinItemList {
 };
 static_assert(sizeof(WinItemList) == 0x218, "WinItemList layout");
 
+// A letter of the item menu's mail list.
+struct WinMailEntry {
+    u8 order;          // its place by arrival
+    std::string name;  // 0x8: its name in the mail data
+};
+static_assert(sizeof(WinMailEntry) == 0x20, "WinMailEntry layout");
+
+// The mail list: a vector (the unit's initialiser and WinWork's destructor treat it as one). The
+// conversion lets code written against the first element's pointer read it.
+struct WinMailList : std::vector<WinMailEntry> {
+    operator WinMailEntry*() { return data(); }
+};
+
+// An entry of the badge menu's list.
+struct WinBadgeEntry {
+    u8 pad_0[0x8];
+    s32 id;  // 0x8: the badge's index in the item table
+};
+
 // The state of the HUD's window (status bar) opening (0x710255ad60; winOpen, winMarioMain).
 struct WinWork {
     u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN
@@ -107,7 +136,9 @@ struct WinWork {
     // The menus' sheets, the open one first: a tab change pushes the others back.
     WinSheet sheets[6];  // 0x110
     s32 sortReturnState;  // 0x188: the item menu's state to go back to from the sort window
-    u8 pad_18c[0x1f8 - 0x18c];
+    u8 pad_18c[0x1a8 - 0x18c];
+    std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
+    u8 pad_1c0[0x1f8 - 0x1c0];
     s32 sortBusy;  // 0x1f8: the sort window is still open
     s32 sortDescending;  // 0x1fc: the sort window's order is last to first
     u8 pad_200[0x2b0 - 0x200];
@@ -115,29 +146,72 @@ struct WinWork {
     s32 itemList;        // 0x2b4: WIN_ITEM_LIST_*
     s32 itemCursor[2];   // 0x2b8: by item menu list (WIN_ITEM_LIST_ITEM, _KEY)
     s32 itemTop[2];      // 0x2c0
-    u8 pad_2c8[0x2e8 - 0x2c8];
+    u8 pad_2c8[0x2e4 - 0x2c8];
+    s32 mailScroll;      // 0x2e4
     s32 mailCount;       // 0x2e8
-    u8 pad_2ec[0x2f4 - 0x2ec];
+    s32 mailSelect;      // 0x2ec
+    u8 pad_2f0[0x2f4 - 0x2f0];
     s32 mailCursor;      // 0x2f4
     s32 mailTop;         // 0x2f8
-    u8 pad_2fc[0x360 - 0x2fc];
+    u8 pad_2fc[0x300 - 0x2fc];
+    WinMailList mails;  // 0x300: the mail list
+    u8 pad_318[0x328 - 0x318];
+    std::string mailOpenId;  // 0x328: the mail being opened (pouch::PouchData::openMail)
+    snd::Handle mailVoice;   // 0x340: the sound of the open mail
+    u8 pad_350[0x360 - 0x350];
     s16 keyIds[0x80];    // 0x360: the important things, by index in the item table
     s16 keyCount;        // 0x460
     u8 pad_462[0x46c - 0x462];
     s32 badgeCursor[2];  // 0x46c: by badge menu list
     s32 badgeTop[2];     // 0x474
-    u8 pad_47c[0xdf4 - 0x47c];
+    u8 pad_47c[0x48c - 0x47c];
+    WinBadgeEntry badgeEntries[200];  // 0x48c: the badge menu's list
+    s32 badgeEntryCount;              // 0xdec
+    u8 pad_df0[0xdf4 - 0xdf0];
     s32 logMenu;   // 0xdf4: the log's open list (WIN_LOG_*)
-    u8 pad_df8[0x1058 - 0xdf8];
+    u8 pad_df8[0xe08 - 0xdf8];
+    WinLogText logTexts[8];  // 0xe08
+    u8 pad_f48[0xf50 - 0xf48];
+    std::vector<s32> logEntries;  // 0xf50
+    u8 pad_f68[0xf70 - 0xf68];
+    u64 pad_f70 = 0;
+    u64 pad_f78 = 0;
+    u64 pad_f80 = 0;
+    u64 pad_f88 = 0;
+    u64 pad_f90 = 0;
+    u64 pad_f98 = 0;
+    u8 pad_fa0[0xfd8 - 0xfa0];
+    // The log's sounds; the first is the crystal stars' "SE_SYS_Menu_StarStone_Decide".
+    snd::Handle logVoices[8];  // 0xfd8
     WinItemList logBadgeList;  // 0x1058
     WinItemList logFoodList;   // 0x1270
     u8 pad_1488[0x1490 - 0x1488];
     s32 logEnemyCursor;        // 0x1490
     s32 logEnemyTop;           // 0x1494
     std::vector<const WinMonosiriEntry*> logEnemies;  // 0x1498: the tattle log's enemies
+    u8 pad_14b0[0x14d0 - 0x14b0];
+    // The numbers of the star pieces and shine sprites found, as the memo lists name them
+    // ("un_starpiece_00" + number, "un_supercoin_00" + number).
+    std::vector<std::string> memoStarPieces;  // 0x14d0
+    u8 pad_14e8[0x1500 - 0x14e8];
+    std::vector<std::string> memoShines;      // 0x1500
+    u8 pad_1518[0x1530 - 0x1518];
+    std::string logMessage0;  // 0x1530
+    std::string logMessage1;
+    std::string logMessage2;
+    std::string logMessage3;
+    snd::Handle logVoice;     // 0x1590
+    u8 pad_15a0[0x16b0 - 0x15a0];
+    math::Vec3 logPos;        // 0x16b0
+    u8 pad_16c0[0x17d0 - 0x16c0];
+    std::vector<s32> logSlots;  // 0x17d0
+    u8 pad_17e8[0x1800 - 0x17e8];
+    msg::Handle<msg::Message> message;  // 0x1800
+    u8 pad_1820[0x1840 - 0x1820];
 };
 
 static_assert(offsetof(WinWork, logMenu) == 0xdf4, "WinWork layout");
+static_assert(sizeof(WinWork) == 0x1840, "WinWork layout");
 static_assert(offsetof(WinWork, logFoodList) == 0x1270, "WinWork layout");
 
 const u16 WIN_OPEN_DISABLED = 0x1;

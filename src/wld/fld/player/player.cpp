@@ -277,6 +277,19 @@ __attribute__((noinline)) void Player::endVivianHide() {
     m_HitShape->findPart(".")->setCollideMask(PLAYER_COLLIDE_MASK);
 }
 
+bool Player::isPlaneModeAll() {
+    if (isState(STATE_PLANE_MODE)) {
+        return true;
+    }
+    State* prev = m_StateManager->m_Prev;
+    if (prev != nullptr && prev->m_Id == STATE_FALL) {
+        if (isAnime("紙解除")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Player::isBeginSlitMode() {
     if (m_Pera->m_Type != chr::PERA_SLIT) {
         return false;
@@ -315,7 +328,168 @@ bool Player::isModeDirLeft() {
     return false;
 }
 
+math::Vec3 Player::getPos() {
+    return m_FollowPos;
+}
+
+bool Player::isDamageEvent(bool withSystemCtrl) {
+    const as::ContextHandle* handle;
+    if (withSystemCtrl) {
+        if (m_InDamageEvent) {
+            return true;
+        }
+        as::Context* context = m_DamageEvent.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            return true;
+        }
+        handle = &m_SystemCtrlEvent;
+    } else {
+        if (m_InDamageEvent) {
+            return true;
+        }
+        handle = &m_DamageEvent;
+    }
+    as::Context* context = handle->get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+as::ContextHandle Player::getDamageEvent() {
+    return as::ContextHandle(m_DamageEvent.get());
+}
+
+bool Player::isJabaraGrabAll() {
+    if (isState(STATE_JABARA_GRAB)) {
+        return true;
+    }
+    if (isState(STATE_STYLE_CHANGE)) {
+        return static_cast<StyleChangeState*>(m_StateManager->m_Current)->m_NextId == STATE_JABARA_GRAB;
+    }
+    if (isState(STATE_STOP)) {
+        State* prev = m_StateManager->m_Prev;
+        return prev != nullptr && prev->m_Id == STATE_JABARA_GRAB;
+    }
+    return false;
+}
+
+void PlayerStateManager::checkGroundChange() {
+    Player* player = m_Player;
+    if (player->isPlainStage() && pouch::g_PouchData->side == 0 &&
+        player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount) {
+        change(STATE_OTOTO);
+    }
+    player = m_Player;
+    if (player->m_Pera->m_Type == chr::PERA_SHIP && (player->m_StatusFlags & chr::STATUS_GROUND) &&
+        (player->getHitFootFlag() & 0x2000000000000000)) {
+        math::Vec3 pos = player->m_Position;
+        f32 dir = player->m_Dir;
+        static_cast<state::EndShipMode*>(m_States[STATE_SHIP_MODE_END].get())->setLanding(pos, dir);
+        change(STATE_SHIP_MODE_END);
+    }
+}
+
+void Player::setSubModelAnime(std::string_view name, bool restart) {
+    m_SubModel->setMode(0);
+    m_SubModel->setAnime(name, restart);
+}
+
 namespace state {
+
+void AirUp::enter(Player* player) {
+    g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
+    if (!player->isAnime("紙解除")) {
+        player->changeAnime("ジャンプ", 0.0f, 0, false, false);
+    }
+    if (player->m_Pera->m_Type == chr::PERA_SLIT) {
+        player->setSubModelAnime("ジャンプ", true);
+    }
+    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
+    player->m_SystemCtrl->jumpCount = 0;
+}
+
+void AirUp::exit(Player* player) {
+    g_MoveWork.waterRange = 0.0f;
+    m_JabaraTime = -1.0f;
+}
+
+void Stop::postCollision(Player* player) {
+    if (player->isOnGround()) {
+        player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
+    }
+    if (m_EndHammer) {
+        player->updateHammerHit();
+    }
+    if (m_Anime != player->m_AnimeNames[0].c_str()) {
+        m_Anime = player->m_AnimeNames[0].c_str();
+        player->setSubModelAnime(player->m_AnimeNames[0].c_str(), false);
+    }
+}
+
+void Damage::enter(Player* player) {
+    player->changeAnime("ダメージ", 0.0f, 0, false, false);
+    chr::Bound& bound = player->getBound();
+    bound.damping = 0.7f;
+    bound.start(player->m_Dir, 4.0f / bound.chr->m_Weight);
+}
+
+void Damage::update(Player* player) {
+    chr::Bound& bound = player->getBound();
+    bound.update();
+    if (!(bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) && !(bound.speed > 0.0f)) {
+        player->m_StateManager->change(STATE_STAY);
+    }
+}
+
+void Jump::update(Player* player) {
+    player->m_StateManager->updateHeight();
+    player->m_StateManager->updateStickMove();
+    player->m_StateManager->updateAirStick();
+    if (player->isJabaraJumpData()) {
+        static_cast<AirUp*>(player->m_StateManager->m_States[STATE_AIR_UP].get())->m_JabaraTime = 0.0f;
+        player->m_JabaraJumping = true;
+    }
+    player->m_StateManager->change(STATE_AIR_UP);
+}
+
+void Stay::postCollision(Player* player) {
+    player->m_StateManager->checkGroundChange();
+    if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x2)) &&
+        !player->isDamageEvent(true)) {
+        player->m_StateManager->change(STATE_FALL);
+        if (player->isCountedFall()) {
+            g_MoveWork.fallCount++;
+        }
+    }
+    player->m_StateManager->postCollisionCommon();
+}
+
+void KnockBack::enter(Player* player) {
+    player->setSlideVec(math::Vec3Static::Zero());
+    player->setSlideVec(math::Vec3Static::Zero());
+}
+
+void KnockBack::update(Player* player) {
+    chr::Bound& bound = player->getBound();
+    bound.update();
+    if (!(bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) && !(bound.speed > 0.0f)) {
+        player->m_StateManager->change(STATE_STAY);
+    }
+}
+
+void Run::postCollision(Player* player) {
+    player->m_StateManager->checkGroundChange();
+    if (!player->isOnGround() && !player->isDamageEvent(true)) {
+        player->m_StateManager->change(STATE_FALL);
+    }
+    player->m_StateManager->postCollisionCommon();
+}
+
+void Walk::postCollision(Player* player) {
+    player->m_StateManager->checkGroundChange();
+    if (!player->isOnGround() && !player->isDamageEvent(true)) {
+        player->m_StateManager->change(STATE_FALL);
+    }
+    player->m_StateManager->postCollisionCommon();
+}
 
 void Fall::update(Player* player) {}
 

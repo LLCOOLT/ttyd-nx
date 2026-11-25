@@ -66,8 +66,7 @@ public:
     void update() override;  // 0x710054d854
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
-class __attribute__((visibility("hidden"))) StateEnterFieldViewer : public State {
+class StateEnterFieldViewer : public State {
 public:
     explicit StateEnterFieldViewer(Manager* field)
         : State(field, "EnterFieldViewer", STATE_ENTER_FIELD_VIEWER) {}
@@ -102,8 +101,7 @@ public:
     void update() override;  // 0x710055185c
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
-class __attribute__((visibility("hidden"))) StateGameOverForBattle : public State {
+class StateGameOverForBattle : public State {
 public:
     explicit StateGameOverForBattle(Manager* field)
         : State(field, "GameOverForBattle", STATE_GAME_OVER_FOR_BATTLE) {}
@@ -145,6 +143,10 @@ public:
 // The fiber StateExitField runs the map's exit on (0x7102578e80; null while none). Its readers are
 // not decompiled yet: hidden, with a stand-in from data/lto_symbols.txt, so the stores stay.
 extern __attribute__((visibility("hidden"))) sys::fiber::Fiber* g_ExitFiber;
+
+// Cleared wherever the NPC manager's battle entries are cleared (0x7102545650; its writer is not
+// decompiled yet).
+extern bool g_BattleEntryPending;
 
 class StateManager : public base::SeqManager<StateId> {
 public:

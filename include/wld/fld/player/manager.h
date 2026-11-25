@@ -23,7 +23,10 @@ public:
 
     u8 pad_18[0x50 - 0x18];
     PlayerParam* m_Param;  // 0x50
-    u8 pad_58[0x110 - 0x58];
+    u8 pad_58[0x84 - 0x58];
+    // How far past the front and the back a hammer model keeps its side (PeraCalculator_Hammer).
+    f32 m_HammerPeraMargin;  // 0x84
+    u8 pad_88[0x110 - 0x88];
     f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
 };
 

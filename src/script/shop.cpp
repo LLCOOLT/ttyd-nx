@@ -11,6 +11,9 @@
 #include "pouch/pouch.h"
 #include "shop/constants.h"
 #include "shop/shop.h"
+#include "ui/layer.h"
+#include "wld/fld/item/item.h"
+#include "ui/manager.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -228,7 +231,17 @@ HIDDEN bool CheckShopPoint(as::string& item_id, as::string& item_name);
 
 HIDDEN void ShopPointItem(s32 point, as::string& item_id, as::string& item_name);
 
-HIDDEN void ExchangeShopPoint();
+static void ExchangeShopPoint() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 i = 0;
+    for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++, i++) {
+        if (item->m_Point <= pouch->shopPoint && !(pouch->shopPointExchanged & (1u << i))) {
+            pouch->shopPointExchanged |= 1u << i;
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static s32 GetShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -238,7 +251,12 @@ static s32 GetShopPoint() {
 
 HIDDEN void AddShopPoint(s32 point, s64 time_mri_07, s64 time_usu_01, s64 time_rsh_03);
 
-HIDDEN void ResetShopPoint();
+static void ResetShopPoint() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    pouch->shopPoint = 0;
+    pouch->shopPointExchanged = 0;
+    as::Context::current()->done();
+}
 
 HIDDEN void ArrangeDatabase();
 
@@ -252,15 +270,47 @@ HIDDEN void Close();
 
 HIDDEN void ShopList();
 
-HIDDEN void UIStart();
+// FAKE: the layout switches behind UIStart/UIEnd (0x7100681570 and 0x71006819b0; their `usu` flag
+// is what separates UIStart from UIStart_usu); not decompiled yet.
+HIDDEN void UIStartLayout(bool usu);
+HIDDEN void UIEndLayout(bool usu);
 
-HIDDEN void UIStart_usu();
+// Runs `layout` for the item "shp0" if it is there, then ends the native.
+static void UIStart() {
+    if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
+        UIStartLayout(false);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void UIEnd();
+static void UIStart_usu() {
+    if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
+        UIStartLayout(true);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void UIEnd_usu();
+static void UIEnd() {
+    if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
+        UIEndLayout(false);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void UIDepositMode(bool flag);
+static void UIEnd_usu() {
+    if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
+        UIEndLayout(true);
+    }
+    as::Context::current()->done();
+}
+
+static void UIDepositMode(bool flag) {
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr) {
+        layer->playPartAnim("Lct_Info_Shop_03", flag ? "Info_Shop_In" : "Info_Shop_Out", 0, false, false, false);
+    }
+    as::Context::current()->done();
+}
 
 static void UIUpdate() {
     shop::UpdateShopInfo1();

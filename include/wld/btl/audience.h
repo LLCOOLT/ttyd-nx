@@ -7,6 +7,7 @@
 #include "as/context.h"
 #include "as/handle.h"
 #include "math/vector.h"
+#include "nn/util/util_Color.h"
 #include "types.h"
 
 namespace wld {
@@ -18,13 +19,24 @@ class BTLUNIT;
 
 const s32 AUDIENCE_MAX = 200;
 const s32 AUDIENCE_ITEM_MAX = 100;
+const s32 AUDIENCE_EVENT_MAX = 16;
+// The event requestLeaveEvent adds (AudienceWork::m_EventKinds).
+const s32 AUDIENCE_EVENT_LEAVE = 5;
+// The seats of a row of the audience.
+const s32 AUDIENCE_COLUMNS = 20;
+// The flags tested to find a member that can be picked: in the audience (ENABLE) and neither
+// useless (YAKUTATAZU), under a script (EVTCTRL) nor the second seat of a large member
+// (NO_EMPTY_L_SIZED).
+const u32 AUDIENCE_FLAG_FREE_MASK = 0x113;
 
 // One audience member.
 struct AudienceMember {
     // AUDIENCE_FLAG_* (script namespace btl::audience)
     u32 m_Flags;
     s32 m_Seq;
-    u8 pad_8[0xc - 0x8];
+    // Set when the status changes (changeStatus).
+    bool m_StatusChanged;
+    u8 pad_9[0xc - 0x9];
     f32 m_Count;
     f32 m_Params[4];
     s32 m_Status;
@@ -32,7 +44,10 @@ struct AudienceMember {
     s32 m_ItemOnIndex;
     u8 pad_2c[0x50 - 0x2c];
     f32 m_PolyAnimCount;
-    u8 pad_54[0x70 - 0x54];
+    u8 pad_54[0x64 - 0x54];
+    // The colour added to the member's own; black after a status change.
+    nn::util::Color4u8 m_AddColor;
+    u8 pad_68[0x70 - 0x68];
     math::Vec3 m_Position;
     u8 pad_80[0x90 - 0x80];
     math::Vec3 m_Stretch;
@@ -55,7 +70,7 @@ struct AudienceMember {
     s32 m_SleepTurn;
     u8 pad_158[0x159 - 0x158];
     bool m_SoundSignal;
-    u8 pad_15a[0x15b - 0x15a];
+    bool m_PoseLock;
     bool m_OutOfScreenCtrl;
     u8 pad_15c[0x170 - 0x15c];
     f32 m_WorkCount;
@@ -114,6 +129,37 @@ public:
         member->m_Flags = 0;
         resetMember(no);
     }
+    // Tells the audience that phase `phase` (BTLSEQ_PHASE_*) starts (0x71006d055c): members put
+    // away the items they hold for the player's phase, and the items to throw are chosen for the
+    // enemies'.
+    void changePhase(s32 phase);
+    // Chooses the items the audience throws from the THROW_ITEM_* rates of the battle data
+    // (0x71006e46dc).
+    void decideThrowItem();
+    // Moves the target count by `num`, one member at a time: the further the target is over
+    // the base count, the less each one adds; under it, the less each one takes (0x71006e6868).
+    void stepTargetNum(f32 num);
+    // Adds event `kind` with `param`; if it is already there, only a negative `param` replaces
+    // its value (0x71006e11e0).
+    void requestEvent(s32 kind, s32 param);
+    // A quarter of the base count leaves, booing (0x71006d48bc).
+    void leaveBooing();
+    // A fiftieth of the base count comes in (0x71006d64ac).
+    void enterFew();
+    // A tenth of the base count leaves, and the audience reacts to it (0x71006d5b74).
+    void leaveWithEvent();
+    // How far the target count is over the base count, in quarters of the base count.
+    s32 getOverRate() const { return static_cast<s32>((m_TargetNum / m_BaseNum - 1.0f) * 4.0f); }
+    // Makes member `no` cheer if it is free and waiting: it raises its arms for `time`, jumps or
+    // jumps higher, by the three rates.
+    void joyMember(s32 no, s32 raiseRate, s32 jumpRate, s32 jump2Rate, f32 time);
+    // `no` if it is a member that can be picked, or -1.
+    s32 getFreeMember(s32 no) {
+        if (no < 0 || no >= AUDIENCE_MAX) {
+            return -1;
+        }
+        return (m_Members[no].m_Flags & AUDIENCE_FLAG_FREE_MASK) == 1 ? no : -1;
+    }
     // Makes member `no` drop an object of kind `type` (0x71006d5c30).
     void fallObject(s32 no, s32 type);
     // A player unit (0x71006ce880; the natives pass 0) or an enemy (0x71006ceb18) for a member to
@@ -148,7 +194,10 @@ public:
     s32 m_Max;
     u8 pad_2f31c[0x2f354 - 0x2f31c];
     s32 m_UpDownPP;
-    u8 pad_2f358[0x2f3ac - 0x2f358];
+    u8 pad_2f358[0x2f398 - 0x2f358];
+    // Cleared when the enemies' phase starts (changePhase).
+    s32 m_MonsterPhaseCount;
+    u8 pad_2f39c[0x2f3ac - 0x2f39c];
     s32 m_PresentTargetId;
     u8 pad_2f3b0[0x2f648 - 0x2f3b0];
     // The audience member attacking, and where.
@@ -156,7 +205,14 @@ public:
     f32 m_AttackAudienceX;
     f32 m_AttackAudienceY;
     f32 m_AttackAudienceZ;
-    u8 pad_2f658[0x2f720 - 0x2f658];
+    // What happened on stage for the audience to react to: the kinds, a value for each (negative
+    // once it must not be changed) and how many there are.
+    s32 m_EventKinds[AUDIENCE_EVENT_MAX];
+    s32 m_EventParams[AUDIENCE_EVENT_MAX];
+    s32 m_EventNum;
+    u8 pad_2f6dc[0x2f71c - 0x2f6dc];
+    // How many times the ending cheer ran, up to 4 (joyEnding).
+    s32 m_JoyEndingCount;
     bool m_LevelUpFever;
     u8 pad_2f721[0x2f728 - 0x2f721];
 };

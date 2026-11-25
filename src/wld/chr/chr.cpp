@@ -3,6 +3,7 @@
 
 #include "wld/chr/chr.h"
 
+#include "gfx/anim/anim_set.h"
 #include "wld/cam/target.h"
 
 namespace wld {
@@ -101,6 +102,26 @@ math::Vec3 Chr::getHammerHitOffsetPos() {
     return !m_SeparateHammerHit ? m_HitOffsetPos : m_HammerHitOffsetPos;
 }
 
+void Chr::setHammerHitSize(const math::Vec3& size) {
+    if (m_SeparateHammerHit) {
+        m_HammerHitSize = size;
+        HitShape::Part* part = m_HitShape->findPart("hammerhit");
+        m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
+                                m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
+                                m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
+    }
+}
+
+void Chr::setHammerHitOffsetPos(const math::Vec3& pos) {
+    if (m_SeparateHammerHit) {
+        m_HammerHitOffsetPos = pos;
+        HitShape::Part* part = m_HitShape->findPart("hammerhit");
+        m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
+                                m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
+                                m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
+    }
+}
+
 bool Chr::isSeparateHammerHit() {
     return m_SeparateHammerHit;
 }
@@ -123,6 +144,202 @@ void Chr::setCheckMapAdhere(bool enable) {
 
 bool Chr::isCheckMapAdhere() {
     return m_CheckMapAdhere;
+}
+
+f32 Chr::getPosX() {
+    return m_Position.get_x();
+}
+
+f32 Chr::getPosY() {
+    return m_Position.get_y();
+}
+
+f32 Chr::getPosZ() {
+    return m_Position.get_z();
+}
+
+f32 Chr::getCenterX() {
+    return m_Position.get_x();
+}
+
+f32 Chr::getCenterY() {
+    return m_Position.get_y() + 1.0f;
+}
+
+f32 Chr::getCenterZ() {
+    return m_Position.get_z();
+}
+
+void Chr::onPosSet() {}
+
+f32 Chr::getHitOffsetY() {
+    return 0.0f;
+}
+
+f32 Chr::getHitOffsetZ() {
+    return 0.0f;
+}
+
+bool Chr::isParty() {
+    return false;
+}
+
+void Chr::onEncount() {}
+
+bool Chr::isBeginSlitMode() {
+    return false;
+}
+
+bool Chr::isEndSlitMode() {
+    return false;
+}
+
+bool Chr::isSlitMode() {
+    return false;
+}
+
+bool Chr::isRollMode() {
+    return false;
+}
+
+bool Chr::isModeDirLeft() {
+    return false;
+}
+
+void Chr::onRemove() {}
+
+void Chr::setHouseOut() {
+    m_HouseOut = true;
+}
+
+void Chr::clearHouseOut() {
+    m_HouseOut = false;
+}
+
+bool Chr::isHouseOut() {
+    return m_HouseOut;
+}
+
+bool Chr::isDrawn() {
+    return (m_DrawFlags >> 7) & 1;
+}
+
+void Chr::setCheckToHitMapUpper(bool enable) {
+    m_StatusFlags = (m_StatusFlags & ~STATUS_NO_HIT_MAP) | (enable ? 0 : STATUS_NO_HIT_MAP);
+}
+
+void Chr::setCheckToHitMapLower(bool enable) {
+    m_StatusFlags = (m_StatusFlags & ~STATUS_NO_HIT_MAP) | (enable ? 0 : STATUS_NO_HIT_MAP);
+}
+
+void Chr::setCheckToHitMapSide(bool enable) {
+    m_StatusFlags = (m_StatusFlags & ~STATUS_NO_HIT_MAP) | (enable ? 0 : STATUS_NO_HIT_MAP);
+}
+
+void Chr::updateDisp() {
+    if (m_Visible) {
+        updateModelSrt();
+        updateModelAnime();
+    }
+}
+
+bool Chr::isActive() {
+    if (m_ForceShowEffect) {
+        return true;
+    }
+    if (gfx::models::DefaultObj* obj = m_Model->getCurrentObj()) {
+        if (obj->isHidden()) {
+            return false;
+        }
+    }
+    if (!isVisible() || !isHouseOut()) {
+        return false;
+    }
+    return m_Model->getObj()->m_DisplayType != 1;
+}
+
+f32 Chr::getAnimeFrame(s32 index) {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        return anim->m_FrameCtrl->m_Frame;
+    }
+    return 0.0f;
+}
+
+void Chr::setAnimeFrame(f32 frame, s32 index) {
+    m_Model->setAnimeFrame(frame, index);
+}
+
+bool Chr::isAnimeEnd(s32 index) {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        return anim->isEnd();
+    }
+    return true;
+}
+
+bool Chr::isAnimeLoopTiming(s32 index) {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        return anim->m_IsLooped;
+    }
+    return true;
+}
+
+f32 Chr::getAnimeEndFrame(s32 index) {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        return anim->m_FrameCtrl->m_EndFrame;
+    }
+    return 0.0f;
+}
+
+bool Chr::isCheckToHitMap() {
+    return checksHitMap();
+}
+
+bool Chr::isCheckToHitMapUpper() {
+    return checksHitMap();
+}
+
+bool Chr::isCheckToHitMapLower() {
+    return checksHitMap();
+}
+
+bool Chr::isCheckToHitMapSide() {
+    return checksHitMap();
+}
+
+void Chr::startTalk(const char* name) {
+    if (m_TalkAnim != nullptr) {
+        m_TalkAnim->start(this, name);
+        return;
+    }
+    changeAnime(name, 0.0f, 0, false, false);
+}
+
+void Chr::startTalkLoop(const char* name) {
+    if (m_TalkAnim != nullptr) {
+        m_TalkAnim->startLoop(this, name);
+        return;
+    }
+    changeAnime(name, 0.0f, 0, false, true);
+}
+
+f32 Chr::getModelAlpha() {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        return anim->m_FrameCtrl->m_EndFrame;
+    }
+    return 0.0f;
+}
+
+f32 Chr::getModelFrame() {
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim == nullptr) {
+        return 1.0f;
+    }
+    return static_cast<f32>(anim->m_IsLooped);
 }
 
 bool Chr::isPlayer() {

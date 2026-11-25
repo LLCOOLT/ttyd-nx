@@ -57,9 +57,11 @@ struct EmitterTimer {
         f32 rate = 0.0f;
         if (m_Frame != sys::g_Counter) {
             m_Frame = sys::g_Counter;
+            // The stop flags are read before the system flags (as an argument would be).
+            u32 stopFlags = m_StopFlags;
             u32 active = sys::GetActiveSystemFlags();
             rate = 0.0f;
-            if ((m_StopFlags & active) == 0) {
+            if ((active & stopFlags) == 0) {
                 rate = m_Parent != nullptr ? m_Parent->m_Rate : 1.0f;
             }
             rate *= m_Scale;

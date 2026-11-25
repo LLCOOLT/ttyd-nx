@@ -175,39 +175,43 @@ bool NormalEmitter::calc() {
     if (!m_Handle.IsValid()) {
         return false;
     }
-    nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
-    if (set->m_EmitterCount < 1 || !set->m_IsReady) {
+    if (!m_Handle.GetEmitterSet()->IsAlive()) {
         return false;
     }
     if (!m_IsSuspended && m_Delay > 0.0f) {
         m_Delay -= m_Timer.m_Parent->m_Rate;
-        set = m_Handle.GetEmitterSet();
-        set->m_IsCalc = false;
-        set->m_IsDraw = false;
+        m_Handle.GetEmitterSet()->SetStopCalcAndDraw(true);
         return true;
     }
     f32 rate = m_Timer.update();
-    m_Handle.GetEmitterSet()->m_IsCalc =
-        m_IsStopCalc ||
-        (rate != 0.0f && (!g_Manager->m_SkipsHiddenCalc || m_IsVisible || m_HasCustomShader));
+    if (m_IsStopCalc) {
+        m_Handle.GetEmitterSet()->SetCalcEnable(true);
+    } else {
+        bool isCalc = rate != 0.0f;
+        bool skipsHidden = g_Manager->m_SkipsHiddenCalc;
+        m_Handle.GetEmitterSet()->SetCalcEnable(
+            skipsHidden && isCalc ? m_IsVisible || m_HasCustomShader : !skipsHidden && isCalc);
+    }
     if (m_Bind != nullptr && m_Bind->m_IsBound) {
         if (!m_Bind->update()) {
             kill();
             return true;
         }
     } else if (m_Effect != nullptr) {
-        m_IsFinished = m_Effect->m_IsVisible && m_Effect->m_IsGroupVisible;
+        m_IsFinished = (m_Effect->m_IsVisible != 0) & (m_Effect->m_IsGroupVisible != 0);
     }
-    m_Handle.GetEmitterSet()->m_IsDraw = m_IsFinished;
+    m_Handle.GetEmitterSet()->SetVisible(m_IsFinished);
     m_Handle.GetEmitterSet()->m_UserParam = m_Velocity;
     if (update()) {
         if (m_ScreenViewproj != nullptr) {
-            math::Vec3 screen;
-            m_ScreenViewproj->calcScreenPos(&screen, math::Vec3(m_WorldMatrix._m.val[3]));
-            gfx::Manager* manager = gfx::g_Manager;
+            math::Vec3 world(m_WorldMatrix._m.val[3]);
+            // Not a math::Vec3 of its own: main leaves the result uninitialised before the call.
+            nn::util::Vector3fType screen;
+            m_ScreenViewproj->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
+            f32 width = gfx::g_Manager->m_Width;
+            f32 height = gfx::g_Manager->m_Height;
             m_WorldMatrix._m.val[3] = nn::util::neon::VectorSet(
-                static_cast<f32>(manager->m_Width) * screen._v[0] * 0.5f,
-                static_cast<f32>(manager->m_Height) * screen._v[1] * 0.5f, 0.0f);
+                width * screen._v[0] * 0.5f, height * screen._v[1] * 0.5f, 0.0f);
         }
         m_Handle.GetEmitterSet()->SetMatrix(m_WorldMatrix);
         if (!m_ScreenPosToggle) {
@@ -215,7 +219,10 @@ bool NormalEmitter::calc() {
             for (s32 i = 0; i < count; i++) {
                 nn::vfx::Emitter* emitter = m_Handle.GetEmitterSet()->GetAliveEmitter(i);
                 if (emitter != nullptr) {
-                    emitter->m_ScreenPosition = m_WorldMatrix._m.val[3];
+                    // The translation, rebuilt from its three components.
+                    float32x4_t translation = m_WorldMatrix._m.val[3];
+                    emitter->m_ScreenPosition = nn::util::neon::VectorSet(
+                        translation[0], translation[1], translation[2]);
                 }
             }
             m_ScreenPosToggle ^= 1;
@@ -231,8 +238,7 @@ bool NormalEmitter::calc() {
 
 void NormalEmitter::pause() {
     if (m_Handle.IsValid()) {
-        nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
-        if (set->m_EmitterCount >= 1 && set->m_IsReady) {
+        if (m_Handle.GetEmitterSet()->IsAlive()) {
             m_Timer.m_Scale = 0.0f;
         }
     }
@@ -240,8 +246,7 @@ void NormalEmitter::pause() {
 
 void NormalEmitter::resume() {
     if (m_Handle.IsValid()) {
-        nn::vfx::EmitterSet* set = m_Handle.GetEmitterSet();
-        if (set->m_EmitterCount >= 1 && set->m_IsReady) {
+        if (m_Handle.GetEmitterSet()->IsAlive()) {
             m_Timer.m_Scale = 1.0f;
         }
     }

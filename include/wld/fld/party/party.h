@@ -46,20 +46,36 @@ struct Flag {
     bool m_Request;
 };
 
-// Partner states (PartyStateManager's current state id; RTTI wld::fld::party::PartyStateId). Only
-// the ids the code tests are listed.
+// Partner states (RTTI wld::fld::party::PartyStateId): the ids the PartyStateManager constructor
+// stores each state at.
 enum PartyStateId {
-    STATE_BEGIN_SLIT_MODE = 13,  // RTTI wld::fld::party::state::BeginSlitMode
-    STATE_END_SLIT_MODE = 14,    // RTTI wld::fld::party::state::EndSlitMode
+    STATE_INIT = 0,
+    STATE_STAY = 1,
+    STATE_WALK = 2,
+    STATE_DASH = 3,
+    STATE_JUMP = 4,
+    STATE_JUMP_DIR = 5,
+    STATE_FALL = 6,
+    STATE_FALL_DIR = 7,
+    STATE_LANDING = 8,
+    STATE_RETURN = 9,
+    STATE_STOP = 10,
+    STATE_COMMAND = 11,
+    STATE_COMMAND_HINT = 12,
+    STATE_BEGIN_SLIT_MODE = 13,
+    STATE_END_SLIT_MODE = 14,
+    STATE_NUM = 15,
 };
-
 // A state of the partner's state machine (RTTI wld::base::State<wld::fld::party::Party>).
 typedef base::State<Party> State;
 
 // The partner's state machine (RTTI wld::fld::party::PartyStateManager, the object at 0xf20).
 class PartyStateManager : public base::StateManager<Party, PartyStateId> {
 public:
-    ~PartyStateManager() override;  // 0x7100577174
+    explicit PartyStateManager(Party* party);  // 0x71005769b8
+    ~PartyStateManager() override;
+
+    Party* m_Party;  // 0x40
 };
 
 class Party : public chr::Chr {
@@ -108,6 +124,10 @@ public:
     void damageElectric(const math::Vec3& returnPos0, const math::Vec3& returnPos1);  // 0x71004351ac
     void damageWaterDeep();                                         // 0x7100431aa8
     void damageFire();                                              // 0x7100435dd8
+
+    // What the Dash, Walk, Stay, Landing, Return and EndSlitMode states do after the collision:
+    // changes to the falling states when the partner has left the ground (0x7100577f90).
+    void postCollisionCommon();
 
     void setNearFollow(bool near) { m_NearFollow = near; }
     void setStepEffectWhileStop(bool enable) { m_StepEffectWhileStop = enable; }

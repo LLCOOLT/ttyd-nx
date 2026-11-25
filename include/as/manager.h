@@ -12,7 +12,9 @@
 #include "as_proxy.h"
 #include <functional>
 
+#include "as/executer.h"
 #include "as/fast_alloc.h"
+#include "as/handle.h"
 #include "nn/os/os_Mutex.h"
 #include "types.h"
 
@@ -128,6 +130,44 @@ public:
     // and the clean-up (0x71002f6638). Not decompiled yet.
     void update();
     void updateEnd();
+    // The same frame with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads
+    // (0x71002f5794).
+    void updateThreaded();
+    // Loads the script's file and the scripts it imports; false while one is still loading
+    // (0x71002f5af8).
+    bool loadScript(const ScriptHandle& script);
+    // FAKE: the same with the handle passed by value. The frame updates build their handle in
+    // a stack slot of its own, which they do not share with their later temporaries: an
+    // argument passed by value is the temporary clang gives no lifetime (docs/FAKES.md).
+    bool load(ScriptHandle script) { return loadScript(script); }
+    // Builds a loaded script's module and binds its imports; false if it is not ready, or left
+    // for a later frame (0x71002f8c90). `force` builds it whatever the frame's count is.
+    bool buildScript(const ScriptHandle& script, bool force);
+    // The two steps of buildScript (0x71002f8e00, 0x71002f938c).
+    bool compileScript(Script* script);
+    bool bindScript(Script* script);
+    // Drops one use of the script; the last one stops its contexts (0x71002f9508).
+    void releaseScript(const ScriptHandle& script);
+    // The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch`
+    // are the new script's m_Persistent and m_GlobalSearch (0x71002f85c8).
+    ScriptHandle loadScriptFile(const char* path, bool persistent, bool globalSearch);
+    // Frees an ended context, after the contexts it started; false if it is not in its list
+    // (0x71002f5028).
+    bool destroyContext(Context* context);
+    // Unloads a script nothing uses any more (0x71002f550c).
+    void destroyScript(Script* script);
+
+    // Hands the context to an executer thread that runs nothing; false if all three are busy.
+    bool dispatch(Context* context);
+    // Whether an executer thread still runs a context.
+    bool isExecuting() {
+        for (s32 i = 0; i < EXECUTER_COUNT; i++) {
+            if (m_Executers[i]->m_Context != nullptr) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // The context the calling thread is executing, or null outside a script. The AngelScript
     // context's custom pointer holds its as::Context.
@@ -164,12 +204,17 @@ public:
         return static_cast<Context*>(m_CurrentContexts[thread]->GetCustomPointer());
     }
 
-    u8 pad_8[0x10 - 0x8];
+    u8 pad_8[0x9 - 0x8];
+    // While set, a deferred script is reported as built without building it.
+    bool m_BuildSuspended;
+    u8 pad_a[0x10 - 0xa];
     // The loaded scripts (linked by Script::m_Next).
     Script* m_Scripts;
     // The running contexts of each priority (linked by Context::m_Next).
     Context* m_ContextLists[PRIORITY_COUNT];
-    u8 pad_118[0x120 - 0x118];
+    // The numbers of scripts and contexts, counted at the start of a frame.
+    s32 m_ScriptCount;
+    s32 m_ContextCount;
     asIScriptContext* m_ContextStacks[THREAD_COUNT][CONTEXT_STACK_DEPTH];
     asIScriptContext* m_CurrentContexts[THREAD_COUNT];
     s32 m_ContextDepths[THREAD_COUNT];
@@ -178,9 +223,13 @@ public:
     s32 m_FrameRunCtrl;
     u8 pad_12a8[0x12b9 - 0x12a8];
     // Whether a script is being built, and whether scripts are built on their own thread.
-    bool m_Building;
-    bool m_ThreadBuild;
-    u8 pad_12bb[0x12bd - 0x12bb];
+    // Volatile: main reads it again for each test (updateEnd), as a flag the build thread sets.
+    volatile bool m_Building;
+    volatile bool m_ThreadBuild;
+    // Requests to turn m_ThreadBuild on and off, applied by updateThreaded once no script is
+    // being built.
+    bool m_ThreadBuildOn;
+    bool m_ThreadBuildOff;
     // Set while a script's imported functions are bound: no context runs meanwhile.
     bool m_ExecuteBlocked;
     u8 pad_12be[0x12c0 - 0x12be];
@@ -190,7 +239,9 @@ public:
     nn::os::Mutex m_EngineMutex;
     nn::os::Mutex m_ProxyMutex;
     nn::os::Mutex m_UnusedMutex;
-    u8 pad_1340[0x1348 - 0x1340];
+    // Picks the flag of the garbage collection updateThreaded runs: a full cycle, or one step.
+    bool m_FullGarbageCollect;
+    u8 pad_1341[0x1348 - 0x1341];
     // The threads that run contexts, one per core.
     Executer* m_Executers[EXECUTER_COUNT];
     // The pools the scripts, contexts and variables are allocated from.
@@ -198,12 +249,29 @@ public:
     FastAlloc<Script, 0> m_ScriptAlloc;
     FastAlloc<Context, 0> m_ContextAlloc;
     FastAlloc<Variable, 0> m_VariableAlloc;
-    u8 pad_1480[0x1490 - 0x1480];
+    u8 pad_1480[0x1488 - 0x1480];
+    // The time spent discarding modules, in the unit of IProxy::GetMilliSeconds.
+    s32 m_DiscardTime;
+    u8 pad_148c[0x1490 - 0x148c];
 };
+
+inline bool Manager::dispatch(Context* context) {
+    for (s32 i = EXECUTER_COUNT - 1; i >= 0; i--) {
+        if (m_Executers[i]->m_Context == nullptr) {
+            m_Executers[i]->m_Context = context;
+            m_Executers[i]->m_Event.Signal();
+            return true;
+        }
+    }
+    return false;
+}
 
 // The number of manager updates (0x710251c86c), which set_skip_counter's counter counts. Defined
 // with the update (0x71002f5794), not decompiled yet; hidden, as main reaches it directly.
-extern __attribute__((visibility("hidden"))) u32 g_UpdateCount;
+extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
+// The number of scripts built since the frame started (0x710251c868): the build (0x71002f8c90)
+// stops at two a frame.
+extern __attribute__((visibility("hidden"))) s32 g_FrameBuildCount;
 // Set while a manager exists (0x710251c8f0).
 extern bool g_ManagerExists;
 

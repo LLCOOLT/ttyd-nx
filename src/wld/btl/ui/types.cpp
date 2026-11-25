@@ -1,6 +1,25 @@
 // The type nodes of the battle UI classes that the btl::ui natives cast to.
 
+#include <new>
+
 #include "wld/btl/ui/ui.h"
+#include "wld/btl/ui/ui_air_gauge.h"
+#include "wld/btl/ui/ui_bakugame.h"
+#include "wld/btl/ui/ui_gauge_timing.h"
+#include "wld/btl/ui/ui_gauge_timing2.h"
+#include "wld/btl/ui/ui_guard.h"
+#include "wld/btl/ui/ui_monosiri_target.h"
+#include "wld/btl/ui/ui_monosiri_view.h"
+#include "wld/btl/ui/ui_muki.h"
+#include "wld/btl/ui/ui_pendulum_crane_timing.h"
+#include "wld/btl/ui/ui_power_gauge.h"
+#include "wld/btl/ui/ui_power_gauge_lv2.h"
+#include "wld/btl/ui/ui_repeat_dly.h"
+#include "wld/btl/ui/ui_repeat_dly_lv.h"
+#include "wld/btl/ui/ui_scissor.h"
+#include "wld/btl/ui/ui_shot.h"
+#include "wld/btl/ui/ui_shot_target.h"
+#include "wld/btl/ui/ui_timing_a.h"
 
 namespace wld {
 namespace btl {
@@ -30,11 +49,31 @@ __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UIAcrobat::GetStaticType,
     UIKeyAssign::GetStaticType,
     UIArena::GetStaticType,
-    UIGuard::GetStaticType,
     UIAudienceAttack::GetStaticType,
     UIAC::GetStaticType,
     UIDamage::GetStaticType,
+    UITimingA::GetStaticType,
+    UIMonosiriTarget::GetStaticType,
+    UIGaugeTiming::GetStaticType,
+    UIShotTarget::GetStaticType,
+    UIAirGauge::GetStaticType,
+    UIPowerGauge::GetStaticType,
+    UIShot::GetStaticType,
+    UIPendulumCraneTiming::GetStaticType,
+    UIPowerGaugeLv2::GetStaticType,
+    UIScissor::GetStaticType,
+    UIRepeatDly::GetStaticType,
+    UIRepeatDlyLv::GetStaticType,
+    UIGaugeTiming2::GetStaticType,
+    UIBakugame::GetStaticType,
+    UIMuki::GetStaticType,
 };
+
+// FAKE: a second module that constructs the model handle, so that the UI units reach its vtable
+// through the GOT as in main (the handle's vtable is emitted with the field's map objects there).
+__attribute__((used)) static void ConstructModelHandle(void* handle) {
+    new (handle) gfx::Handle<base::Model>();
+}
 
 }  // namespace ui
 }  // namespace btl

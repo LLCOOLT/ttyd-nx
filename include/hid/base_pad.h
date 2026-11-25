@@ -1,0 +1,37 @@
+#pragma once
+
+// hid::BasePad (RTTI name): one controller's buttons, as the input manager keeps them (three of
+// them, 0x130 bytes apart, with the manager's own button masks in the first). A pad either reads
+// its own device or forwards to another pad. The member names are invented (NAME_PROVENANCE.md).
+
+#include "types.h"
+
+namespace hid {
+
+class BasePad {
+public:
+    // The number of buttons in a mask (PAD_A to PAD_RS_RIGHT in script/game.h).
+    static const s32 BUTTON_COUNT = 27;
+    // Frames a button is held before it starts to repeat, and frames between two repeats.
+    static const s32 REPEAT_DELAY = 20;
+    static const s32 REPEAT_INTERVAL = 4;
+
+    virtual void read(u32* hold, f32 (*sticks)[4]) = 0;
+
+    // Reads the buttons and works out which were pressed, released and repeated since the last
+    // call (0x71003115c8).
+    void update();
+
+    u32 m_Hold;     // 0x08: the buttons held now
+    u32 m_Repeat[1];  // 0x0c: pressed now, or held long enough to repeat
+    u32 m_Trigger;  // 0x10: pressed since the last update
+    u32 m_Release;  // 0x14: released since the last update
+    // Frames each button has been held, and frames since its last repeat (counted in the time
+    // manager's root rate).
+    f32 m_HoldFrames[BUTTON_COUNT];    // 0x18
+    f32 m_RepeatFrames[BUTTON_COUNT];  // 0x84
+    f32 m_Sticks[4];                   // 0xf0
+    BasePad* m_Source;                 // 0x100: reads for this pad, if not null
+};
+
+}  // namespace hid

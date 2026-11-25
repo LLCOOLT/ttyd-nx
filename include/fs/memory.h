@@ -17,4 +17,7 @@ protected:
     bool do_is_equal(const nn::MemoryResource& other) const override;          // 0x7100938518
 };
 
+// The default memory of file data (0x7100ebffd8). Defined in a unit not decompiled yet.
+extern Memory g_Memory;
+
 }  // namespace fs

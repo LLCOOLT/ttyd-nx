@@ -13,6 +13,10 @@ Variable::Variable(s32 value) {
     m_Type = TYPE_INT;
 }
 
+void Variable::reset() {
+    clear();
+}
+
 s32 Variable::getInt() const {
     if (m_Type == TYPE_HEX) {
         return static_cast<s32>(m_Value.hex);
