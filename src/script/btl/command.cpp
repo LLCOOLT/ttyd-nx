@@ -7,6 +7,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/target.h"
 #include "wld/btl/command/constants.h"
+#include "wld/btl/data/unit_data.h"
 
 using namespace wld::btl;
 
@@ -112,6 +113,77 @@ static as::string DisablePartyCommand(s32 id, s32 kind, s32 turn) {
     return icon;
 }
 
+// The cursor of menu `kind` (CommandWork::m_ActKind) for the attacking unit, or null.
+static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    switch (kind) {
+    case command::ACTCLASS_JUMP:
+        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+    case command::ACTCLASS_HAMMER:
+        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+    case command::ACTCLASS_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+    case command::ACTCLASS_MULTI_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    case command::ACTCLASS_SUPER_ACTION:
+        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    case command::ACTCLASS_OPERATION:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
+    case command::ACTCLASS_PARTY_TECH:
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    case command::ACTCLASS_CHANGE_PARTY:
+        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    case ACTKIND_SELECT_ACT_CLASS:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+    }
+    return nullptr;
+}
+
+// The weapon under the cursor of the menu the attacking unit has open, or null outside the
+// weapon menus.
+static inline data::WEAPON* GetSelectWeapon() {
+    CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = GetCursor(command, command->m_ActKind);
+    if (cursor == nullptr) {
+        return nullptr;
+    }
+    return command->m_Weapons[cursor->m_Index].m_Weapon;
+}
+
+static s32 GetWeaponActionLv() {
+    s32 level = GetSelectWeapon()->m_ActionLv;
+    as::Context::current()->done();
+    return level;
+}
+
+static bool CheckWeaponPluralTarget() {
+    data::WEAPON* weapon = GetSelectWeapon();
+    bool plural = weapon != nullptr && (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
+    as::Context::current()->done();
+    return plural;
+}
+
+static bool CheckWeaponJumpAttack() {
+    data::WEAPON* weapon = GetSelectWeapon();
+    bool jump = weapon != nullptr && (weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
+    as::Context::current()->done();
+    return jump;
+}
+
+static bool CheckWeaponHammerAttack() {
+    u32 flags = GetSelectWeapon()->m_AttackFlags;
+    as::Context::current()->done();
+    return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -119,13 +191,9 @@ __attribute__((visibility("hidden"))) void DisableRestoreCommandCursor();
 __attribute__((visibility("hidden"))) as::string GetWeaponAddress(s32);
 __attribute__((visibility("hidden"))) as::string GetWeaponItemId(s32);
 __attribute__((visibility("hidden"))) as::string GetWeaponItemId(const as::string&);
-__attribute__((visibility("hidden"))) s32 GetWeaponActionLv();
 __attribute__((visibility("hidden"))) as::string GetFlyItem(s32);
 __attribute__((visibility("hidden"))) as::string GetConsumeItem();
 __attribute__((visibility("hidden"))) void PayWeaponCost(s32);
-__attribute__((visibility("hidden"))) bool CheckWeaponPluralTarget();
-__attribute__((visibility("hidden"))) bool CheckWeaponJumpAttack();
-__attribute__((visibility("hidden"))) bool CheckWeaponHammerAttack();
 __attribute__((visibility("hidden"))) s32 GetMonosiriListId(s32);
 __attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, s32);
 __attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, s32);

@@ -2,8 +2,15 @@
 
 #include "wld/btl/ui/ui_keep_left.h"
 
+#include <cstring>
+
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -89,6 +96,79 @@ void UIKeepLeft::update() {
             m_State = KEEP_LEFT_STATE_NONE;
         }
     }
+}
+
+void UIKeepLeft::drawAC() {
+    if (m_State == KEEP_LEFT_STATE_SHOWN || m_State == KEEP_LEFT_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            s32 count = ac->m_Params[0];
+            s32 lights = ac->m_KeepLeftLights;
+            m_Hammer->show();
+
+            switch (ac->m_Timer) {
+            case 0:
+            case 99:
+            case 100:
+                m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                m_HoldTime = 0.0f;
+                break;
+            case 1000:
+                m_HoldTime += pouch::g_PouchData->fieldTimeStep;
+                m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+                break;
+            default:
+                if (lights > count) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+                } else {
+                    m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+                }
+                break;
+            }
+            m_Stick->show();
+
+            // The small lights; the last light of the row is the star.
+            for (s32 i = 0; i < count - 1; i++) {
+                if (i < lights - 1) {
+                    if (std::strcmp(m_Points[i].m_Layer->getAnimeName(0), "AC_Parts_Smalllight_On") != 0) {
+                        snd::se::Play("small", "SE_BTL_SYS_Count_Ready", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    m_Points[i].m_Layer->changeAnime("AC_Parts_Smalllight_On", 0, 0, 0.0f);
+                } else {
+                    m_Points[i].m_Layer->changeAnime("AC_Parts_Smalllight_Off", 0, 0, 0.0f);
+                }
+                m_Points[i].m_Layer->show();
+            }
+            if (lights <= count || lights - 1 > count) {
+                m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
+            } else if (static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
+                m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
+            } else {
+                if (std::strcmp(m_Star->getAnimeName(0), "AC_Parts_Redstar_On") != 0) {
+                    snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                m_Star->changeAnime("AC_Parts_Redstar_On", 0, 0, 0.0f);
+            }
+            m_Star->show();
+
+            if (ac->m_Result == AC_RESULT_SUCCESS) {
+                m_Check->isShow();
+                m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+            } else if (ac->m_Result == AC_RESULT_MISS) {
+                m_Check->isShow();
+                m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+            }
+        }
+    }
+}
+
+void UIKeepLeft::draw() {
+    drawAC();
+    UIBase::draw();
 }
 
 void UIKeepLeft::show() {}

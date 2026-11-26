@@ -61,21 +61,84 @@ static void ChangeAnimeForce(ChrHandle handle, const as::string& anime, s32 anim
     ChangeAnimeForceCore(handle, anime, anime_index, no_sound_signal, no_effect_signal);
 }
 
+static void SetBlendAnime(ChrHandle handle, s32 anime_index, f32 alpha) {
+    gfx::ModelAnimSet* set = handle->m_Model->getObj()->m_AnimSet;
+    if (set->m_Anims[anime_index] != nullptr) {
+        set->m_Alphas[anime_index] = alpha;
+    }
+    as::Context::current()->done();
+}
+
+static void WaitAnimeEnd(ChrHandle handle, s32 index) {
+    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_FrameCtrl->m_EndFrame == 0.0f) {
+        as::Context::current()->done();
+        return;
+    }
+    bool end = anim->m_IsLooped;
+    as::Context* context = as::Context::current();
+    if (end) {
+        context->done();
+    } else {
+        context->wait();
+    }
+}
+
+static void DestroyAnime(ChrHandle handle, s32 index) {
+    as::Context::current()->done();
+    Chr* chr = handle.get();
+    std::string& name = chr->m_AnimeNames[index];
+    if (!name.empty()) {
+        name = "";
+        chr->m_Model->destroyAnime(index);
+    }
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void SetBlendAnime(ChrHandle, s32, f32);
-HIDDEN void WaitAnimeEnd(ChrHandle, s32);
-HIDDEN void DestroyAnime(ChrHandle, s32);
 HIDDEN bool HasAnime(ChrHandle, const as::string&, bool);
-HIDDEN as::string GetAnimeName(ChrHandle, s32);
+static as::string GetAnimeName(ChrHandle handle, s32 index) {
+    as::Context::current()->done();
+    return as::string(handle->m_AnimeNames[index].c_str());
+}
+
 HIDDEN as::string GetAnimeMayaName(ChrHandle, s32);
-HIDDEN void SetAnimeFrame(ChrHandle, f32, s32);
+static void SetAnimeFrame(ChrHandle handle, f32 frame, s32 index) {
+    handle.unchecked()->m_Model->setAnimeFrame(frame, index);
+    as::Context::current()->done();
+}
+
 HIDDEN void SetAnimeFrameNoSetSoundSignal(ChrHandle, f32, s32);
 HIDDEN void SetAnimeRandFrame(ChrHandle, f32, f32, s32);
 HIDDEN void SetAnimeState(ChrHandle, const as::string&);
-HIDDEN as::string GetAnimeState(ChrHandle);
+static as::string GetAnimeState(ChrHandle handle) {
+    as::Context::current()->done();
+    return as::string(handle->getMotionName());
+}
+
 HIDDEN void ResizeCh(ChrHandle, s32);
-HIDDEN void ChangeLightAnime(ChrHandle, const as::string&, s32);
-HIDDEN void WaitLightAnimeEnd(ChrHandle, s32);
+static void ChangeLightAnime(ChrHandle handle, const as::string& light_anime, s32 light_index) {
+    Chr* chr = handle.get();
+    const char* name = light_anime.c_str();
+    chr->m_LightAnimeNames[light_index] = name;
+    chr->m_Model->changeLightAnime(name, light_index);
+    as::Context::current()->done();
+}
+
+static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
+    gfx::LightAnimSet* lights = handle->m_Model->getObj()->m_LightAnim;
+    bool end = true;
+    if (lights != nullptr) {
+        gfx::LightAnim& anim = lights->m_Anims[light_index];
+        end = !anim.m_IsPlaying || anim.m_IsEnd;
+    }
+    as::Context* context = as::Context::current();
+    if (end) {
+        context->done();
+    } else {
+        context->wait();
+    }
+}
+
 
 static bool IsAnimeEnd(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();

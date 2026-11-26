@@ -5,8 +5,11 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "dbg/mobj_key.h"
+#include "wld/base/model.h"
 #include "wld/fld/mobj/mobj.h"
 
+using wld::fld::mobj::Mobj;
 using wld::fld::mobj::MobjHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -24,6 +27,23 @@ static const s32 CallBack_Init = 0;
 static const s32 CallBack_ActionSt = 1;
 static const s32 CallBack_ActionEd = 2;
 
+// The textures SetColor gives the map object, by TexColor*.
+static const char* const s_ColorTextures[] = {"Red", "Green", "Blue", "Yellow", "Pink", "Purple", "Black", "Orange"};
+
+// The state LockHole changes to (MobjStateManager's constructor does not fill it).
+static const wld::fld::mobj::MobjStateId MOBJ_STATE_LOCK_HOLE = static_cast<wld::fld::mobj::MobjStateId>(6);
+
+// The collision masks of EnableShapeHitMaskParty and EnableShapeHitMaskPlayerOnly.
+static const u32 HIT_MASK_PARTY = 0x31045;
+static const u32 HIT_MASK_PLAYER_ONLY = 0x1;
+
+// Ends the native call when the handle names no map object, and goes on all the same.
+static void CheckHandle(const MobjHandle& handle) {
+    if (handle.get() == nullptr) {
+        as::Context::current()->done();
+    }
+}
+
 static math::Vec3 GetItemLct(MobjHandle handle, s32 index) {
     as::Context::current()->done();
     return handle->getItemLct(index);
@@ -31,63 +51,275 @@ static math::Vec3 GetItemLct(MobjHandle handle, s32 index) {
 
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN MobjHandle Entry(const as::string&, const as::string&, const math::Vec3&, const math::Vec3&);
-HIDDEN void SetColor(MobjHandle, s32);
-HIDDEN void SetUniqueColor(MobjHandle, as::string);
-HIDDEN math::Vec3 GetOriginalPos(MobjHandle);
-HIDDEN void SetOriginalPos(MobjHandle, math::Vec3);
-HIDDEN void SetReactionPlayable(MobjHandle, bool);
-HIDDEN void LockHole(MobjHandle);
+static void SetColor(MobjHandle handle, s32 color) {
+    as::Context::current()->done();
+    if (color > TexColorORANGE) {
+        return;
+    }
+    handle->m_Model->replaceTexture("Main_Albedo", s_ColorTextures[color]);
+}
+static void SetUniqueColor(MobjHandle handle, as::string color_id) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    wld::base::Model* model = static_cast<wld::base::Model*>(mobj->m_Model.get());
+    model->replaceTexture("Main_Albedo", color_id.c_str());
+}
+static math::Vec3 GetOriginalPos(MobjHandle handle) {
+    as::Context::current()->done();
+    return handle.get()->m_FirstPos;
+}
+static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
+    handle->setPos(vec.get_x(), vec.get_y(), vec.get_z());
+    as::Context::current()->done();
+}
+static void SetReactionPlayable(MobjHandle handle, bool is_reaction_playable) {
+    handle->m_ReactionPlayable = is_reaction_playable;
+    as::Context::current()->done();
+}
+static void LockHole(MobjHandle handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_StateId = MOBJ_STATE_LOCK_HOLE;
+        mobj->m_StateManager->change(MOBJ_STATE_LOCK_HOLE);
+    }
+    as::Context::current()->done();
+}
 HIDDEN bool CheckInRight(wld::fld::mobj::MobjHandle, wld::chr::ChrHandle);
 HIDDEN bool CheckInFront(wld::fld::mobj::MobjHandle, wld::chr::ChrHandle);
 HIDDEN bool CheckInFront(wld::fld::mobj::MobjHandle, math::Vec3);
 HIDDEN void WaitIsReady(MobjHandle);
-HIDDEN bool CheckFlag(MobjHandle);
-HIDDEN void SetFlag(MobjHandle);
-HIDDEN void ResetFlag(MobjHandle);
-HIDDEN s32 CheckSwitch(MobjHandle);
-HIDDEN void SetSwitch(MobjHandle, s32);
-HIDDEN void ResetSwitch(MobjHandle);
+static bool CheckFlag(MobjHandle handle) {
+    as::Context::current()->done();
+    return dbg::mobj::GetFlag(handle->m_Dispos);
+}
+static void SetFlag(MobjHandle handle) {
+    as::Context::current()->done();
+    dbg::mobj::SetFlag(handle->m_Dispos, true);
+}
+static void ResetFlag(MobjHandle handle) {
+    as::Context::current()->done();
+    dbg::mobj::SetFlag(handle->m_Dispos, false);
+}
+static s32 CheckSwitch(MobjHandle handle) {
+    as::Context::current()->done();
+    return dbg::mobj::GetSwitch(handle->m_Dispos);
+}
+static void SetSwitch(MobjHandle handle, s32 val) {
+    dbg::mobj::SetSwitch(handle->m_Dispos, val);
+    as::Context::current()->done();
+}
+static void ResetSwitch(MobjHandle handle) {
+    dbg::mobj::SetSwitch(handle->m_Dispos, 0);
+    as::Context::current()->done();
+}
 HIDDEN bool IsNextSetOnceItem(MobjHandle);
-HIDDEN bool IsDisposItemSet(MobjHandle);
-HIDDEN s32 GetItemLctCount(MobjHandle);
-HIDDEN as::string GetItemLctName(MobjHandle, s32);
+static bool IsDisposItemSet(MobjHandle handle) {
+    as::Context::current()->done();
+    dbg::mobj::ObjectKey* dispos = handle->m_Dispos;
+    return dispos != nullptr && dispos->itemSetId != nullptr;
+}
+static s32 GetItemLctCount(MobjHandle handle) {
+    as::Context::current()->done();
+    return handle->m_ItemLctNames.size();
+}
+static as::string GetItemLctName(MobjHandle handle, s32 index) {
+    as::Context::current()->done();
+    return handle->m_ItemLctNames.at(index);
+}
 HIDDEN bool CheckItemAppearLct(MobjHandle);
 HIDDEN math::Vec3 GetItemAppearLct(MobjHandle);
 HIDDEN as::string GetItemSetID(MobjHandle, s32);
-HIDDEN void IncItemSetEntryCount(MobjHandle);
-HIDDEN void ResetItemSetEntryCount(MobjHandle);
-HIDDEN void SetItemDir(MobjHandle, f32, f32);
-HIDDEN void SetItemSpd(MobjHandle, f32);
-HIDDEN f32 GetItemDirMin(MobjHandle);
-HIDDEN f32 GetItemDirMax(MobjHandle);
-HIDDEN f32 GetItemSpd(MobjHandle);
-HIDDEN as::Variable& GetWorkVariable(MobjHandle, s32);
-HIDDEN void SetWorkVariable(MobjHandle, s32, as::Variable&);
-HIDDEN bool CheckReaction(MobjHandle);
-HIDDEN void WaitReaction(MobjHandle);
-HIDDEN void PermitReaction(MobjHandle);
-HIDDEN void DirectReaction(MobjHandle, s32);
-HIDDEN void SwitchAction(MobjHandle, as::string);
-HIDDEN void resetSwitchAction(MobjHandle);
-HIDDEN void Delete(MobjHandle, bool);
-HIDDEN bool IsNearHide(wld::fld::mobj::MobjHandle);
-HIDDEN as::string GetCallBack(wld::fld::mobj::MobjHandle, s32);
+static void IncItemSetEntryCount(MobjHandle handle) {
+    as::Context::current()->done();
+    handle->incItemSetEntryCount();
+}
+static void ResetItemSetEntryCount(MobjHandle handle) {
+    as::Context::current()->done();
+    handle->resetItemSetEntryCount();
+}
+static void SetItemDir(MobjHandle handle, f32 dir, f32 range) {
+    Mobj* mobj = handle.operator->();
+    mobj->m_ItemDir = dir;
+    mobj->m_ItemDirRange = range;
+    as::Context::current()->done();
+}
+static void SetItemSpd(MobjHandle handle, f32 spd) {
+    handle->m_ItemSpd = spd;
+    as::Context::current()->done();
+}
+static f32 GetItemDirMin(MobjHandle handle) {
+    Mobj* mobj = handle.operator->();
+    f32 dir = 0.0f;
+    if (mobj->m_ItemDir >= 0.0f) {
+        if (mobj->m_ItemDirRange > 0.0f) {
+            dir = mobj->m_ItemDir - mobj->m_ItemDirRange;
+        } else {
+            dir = mobj->m_ItemDir;
+        }
+    }
+    as::Context::current()->done();
+    return dir;
+}
+static f32 GetItemDirMax(MobjHandle handle) {
+    Mobj* mobj = handle.operator->();
+    f32 dir = mobj->m_ItemDir;
+    if (dir >= 0.0f) {
+        if (mobj->m_ItemDirRange > 0.0f) {
+            dir += mobj->m_ItemDirRange;
+        }
+    } else {
+        dir = 360.0f;
+    }
+    as::Context::current()->done();
+    return dir;
+}
+static f32 GetItemSpd(MobjHandle handle) {
+    f32 spd = handle->m_ItemSpd;
+    as::Context::current()->done();
+    if (!(spd >= 0.0f)) {
+        spd = 0.1f;
+    }
+    return spd;
+}
+static as::Variable& GetWorkVariable(MobjHandle handle, u32 index) {
+    as::Context::current()->done();
+    return handle.get()->m_WorkVariables[index];
+}
+static void SetWorkVariable(MobjHandle handle, u32 index, as::Variable& value) {
+    handle.get()->m_WorkVariables[index].setVariable(value);
+    as::Context::current()->done();
+}
+static bool CheckReaction(MobjHandle handle) {
+    CheckHandle(handle);
+    as::Context::current()->done();
+    as::Context* reaction = handle->m_EndContext.get();
+    return reaction != nullptr && reaction->m_State == as::Context::STATE_RUNNING;
+}
+static void WaitReaction(MobjHandle handle) {
+    CheckHandle(handle);
+    as::NativeResult result = as::NATIVE_DONE;
+    as::Context* reaction = handle->m_EndContext.get();
+    if (reaction != nullptr && reaction->m_State == as::Context::STATE_RUNNING) {
+        result = as::NATIVE_SUSPEND;
+    }
+    as::Context::current()->end(result);
+}
+static void PermitReaction(MobjHandle handle) {
+    CheckHandle(handle);
+    handle->m_ReactionPermitted = true;
+    as::Context::current()->done();
+}
+static void DirectReaction(MobjHandle handle, s32 hit_place) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->directReaction(hit_place, true);
+        return;
+    }
+    as::Context::current()->done();
+}
+static void SwitchAction(MobjHandle handle, as::string action) {
+    Mobj* mobj = handle.get();
+    mobj->setSwitchAction(action.c_str());
+    as::Context::current()->done();
+}
+static void resetSwitchAction(MobjHandle handle) {
+    handle.get()->m_SwitchAction.clear();
+    as::Context::current()->done();
+}
+static void Delete(MobjHandle handle, bool direct) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Model->m_Visible = false;
+        mobj = handle.get();
+        if (direct) {
+            mobj->m_StatusFlags |= wld::chr::STATUS_REMOVABLE;
+        } else {
+            mobj->m_StateId = wld::fld::mobj::MOBJ_STATE_ZOMBIE;
+            mobj->m_StateManager->change(wld::fld::mobj::MOBJ_STATE_ZOMBIE);
+        }
+    }
+    as::Context::current()->done();
+}
+static bool IsNearHide(wld::fld::mobj::MobjHandle handle) {
+    if (Mobj* mobj = handle.get()) {
+        return mobj->m_Model->getObj()->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
+    }
+    as::Context::current()->done();
+    return false;
+}
+static as::string GetCallBack(MobjHandle handle, s32 no) {
+    as::string func("");
+    if (Mobj* mobj = handle.get()) {
+        if (const char* name = mobj->m_Dispos->callBacks[no]) {
+            func = name;
+        }
+    }
+    as::Context::current()->done();
+    return func;
+}
 HIDDEN void SetReserveScriptFunc(wld::fld::mobj::MobjHandle, s32, as::string);
 HIDDEN as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle, s32);
-HIDDEN void SetResult(wld::fld::mobj::MobjHandle, bool);
-HIDDEN void SetResult(wld::fld::mobj::MobjHandle, s32);
-HIDDEN void EnableShapeHitMaskParty(wld::fld::mobj::MobjHandle);
-HIDDEN void EnableShapeHitMaskPlayerOnly(wld::fld::mobj::MobjHandle);
+static void SetResult(MobjHandle handle, bool result) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Works[0]->refBool() = result;
+    }
+    as::Context::current()->done();
+}
+static void SetResult(MobjHandle handle, s32 result) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Works[0]->setInt(result);
+    }
+    as::Context::current()->done();
+}
+static void EnableShapeHitMaskParty(MobjHandle handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_HitShape->setCollideMask(HIT_MASK_PARTY);
+    }
+    as::Context::current()->done();
+}
+static void EnableShapeHitMaskPlayerOnly(MobjHandle handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_HitShape->setCollideMask(HIT_MASK_PLAYER_ONLY);
+    }
+    as::Context::current()->done();
+}
 HIDDEN void SetDisableAccessFromPartyAbility(bool);
 HIDDEN bool FloorKururin_Check(wld::fld::mobj::MobjHandle);
 HIDDEN void SetMultimapTexture(wld::fld::mobj::MobjHandle, const as::string&);
 HIDDEN void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle, const as::string&, const as::string&);
-HIDDEN void SetVisibilityAnimToScaleFlag(wld::fld::mobj::MobjHandle, bool);
-HIDDEN void SetKouraHitReaction(wld::fld::mobj::MobjHandle, bool);
-HIDDEN bool IsKouraHitReaction(wld::fld::mobj::MobjHandle);
+static void SetVisibilityAnimToScaleFlag(MobjHandle handle, bool enable) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Model->getObj()->m_VisibilityAnimToScale = enable;
+    }
+}
+static void SetKouraHitReaction(MobjHandle handle, bool enable) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_KouraHitReaction = enable;
+    }
+}
+static bool IsKouraHitReaction(MobjHandle handle) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        return mobj->m_KouraHitReaction;
+    }
+    return false;
+}
 HIDDEN bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle);
-HIDDEN void SetReactionNoCheckPlayer(wld::fld::mobj::MobjHandle, bool);
-HIDDEN as::string GetFuncAction(wld::fld::mobj::MobjHandle);
+static void SetReactionNoCheckPlayer(MobjHandle handle, bool v) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_ReactionNoCheckPlayer = v;
+    }
+}
+static as::string GetFuncAction(MobjHandle handle) {
+    as::string func("");
+    if (Mobj* mobj = handle.get()) {
+        if (const char* name = mobj->m_Data->funcAction) {
+            func = name;
+        }
+    }
+    as::Context::current()->done();
+    return func;
+}
 
 static as::RegisterGlobalProperty s_TexColorRED("mobj", "const as_s32 TexColorRED", &TexColorRED);
 static as::RegisterGlobalProperty s_TexColorGREEN("mobj", "const as_s32 TexColorGREEN", &TexColorGREEN);

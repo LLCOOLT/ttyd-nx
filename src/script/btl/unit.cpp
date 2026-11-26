@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
@@ -13,6 +14,7 @@
 #include "wld/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/target.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/weapon/constants.h"
 
@@ -2960,19 +2962,149 @@ static f32 GetMoveFrame(s32 id, f32 ex, f32 ey, f32 ez, f32 speed) {
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SetSaveUnitAction(s32);
-__attribute__((visibility("hidden"))) s32 GetRenzokuJumpCountMax(s32, s32);
-__attribute__((visibility("hidden"))) void AfterReactionEntry(s32, s32);
+// Keeps the calling context as the unit's attack sub-event.
+static void SetSaveUnitAction(s32 id) {
+    as::Context* context = as::Context::current();
+    s32 index = BattleTransID(context, id);
+    BTLUNIT* unit = g_BattleWork->getUnit(index);
+    if (unit != nullptr) {
+        unit->m_AttackSubEventContext = as::ContextHandle(context);
+    }
+    as::Context::current()->done();
+}
+
+// How many jumps the unit's chained jump reaches: at least its kind's count; past it, each
+// further jump continues with RENZOKU_COUNT_CONTINUE_RATE percent, up to twice the count.
+static s32 GetRenzokuJumpCountMax(s32 id, s32 now_count) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 max = 0;
+    if (unit != nullptr) {
+        s32 count = unit->m_UnitData->m_RenzokuCount;
+        if (now_count < count) {
+            max = count;
+        } else if (now_count >= count * 2) {
+            max = now_count;
+        } else {
+            s32 rate = static_cast<s32>(data::GetParamData("RENZOKU_COUNT_CONTINUE_RATE", 0)->m_Value);
+            max = math::Randi(0, 99) < rate ? now_count + 1 : now_count;
+        }
+    }
+    as::Context::current()->done();
+    return max;
+}
+
+static void AfterReactionEntry(s32 id, s32 dataindex) {
+    s32 index = BattleTransID(as::Context::current(), id);
+    AfterReaction* entries = g_BattleWork->m_AfterReactions;
+    bool entered = false;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        if (entries[i].m_UnitId != -1 && entries[i].m_UnitId == index) {
+            entered = true;
+            break;
+        }
+    }
+    if (!entered) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            if (entries[i].m_UnitId == -1) {
+                entries[i].m_UnitId = index;
+                entries[i].m_DataIndex = dataindex;
+                break;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void ReplaceParts(s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) void RecoverFP(s32, s32);
-__attribute__((visibility("hidden"))) s32 GetExp(s32);
+// The star points a defeated unit gives: its kind's base, plus half its levels above Mario's
+// scaled by the battle group's rate.
+static s32 GetExp(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    s32 exp = 0;
+    if (unit != nullptr) {
+        s32 levels = unit->m_Rank - pouch::g_PouchData->level;
+        if (levels >= 0) {
+            f32 rate;
+            switch (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_ExpRate) {
+            case 0:
+                rate = 1.0f;
+                break;
+            case 1:
+                rate = 1.0f;
+                break;
+            case 2:
+                rate = 1.0f;
+                break;
+            case 3:
+                rate = 1.1f;
+                break;
+            case 4:
+                rate = 1.3f;
+                break;
+            default:
+                rate = 1.5f;
+                break;
+            }
+            exp = unit->m_UnitData->m_Exp + static_cast<s32>(rate * levels * 0.5f);
+        }
+    }
+    as::Context::current()->done();
+    return exp;
+}
+
 __attribute__((visibility("hidden"))) as::string GetBackItem(s32);
-__attribute__((visibility("hidden"))) void CopyStatus(s32, s32);
-__attribute__((visibility("hidden"))) void CopyDekaMiniStatus(s32, s32);
+// `src` and `dst` are unit indices here, not script ids.
+static void CopyStatus(s32 src, s32 dst) {
+    BTLUNIT* from = g_BattleWork->getUnit(src);
+    BTLUNIT* to = g_BattleWork->getUnit(dst);
+    memcpy(&to->m_Status, &from->m_Status, sizeof(UnitStatus));
+    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIStatusIcon>()->resetIcons(from);
+    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIStatusIcon>()->resetIcons(to);
+    as::Context::current()->done();
+}
+
+static void CopyDekaMiniStatus(s32 src, s32 dst) {
+    as::Context* context = as::Context::current();
+    s32 fromIndex = BattleTransID(context, src);
+    s32 toIndex = BattleTransID(context, dst);
+    BTLUNIT* from = g_BattleWork->getUnit(fromIndex);
+    BTLUNIT* to = g_BattleWork->getUnit(toIndex);
+    to->m_Status.m_SizeTurn = from->m_Status.m_SizeTurn;
+    to->m_Status.m_SizePower = from->m_Status.m_SizePower;
+    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIStatusIcon>()->resetIcons(from);
+    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIStatusIcon>()->resetIcons(to);
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) as::Variable GetUnitWork(s32, s32);
 __attribute__((visibility("hidden"))) eft::Handle GetUnitWorkEftHandle(s32, s32);
 __attribute__((visibility("hidden"))) void SetUnitWorkEftHandle(s32, s32, const eft::Handle&);
-__attribute__((visibility("hidden"))) bool CheckGuardMotionEnable(s32);
+// Whether the unit has the status `type` (any turns left).
+static inline bool HasStatusTurn(BTLUNIT* unit, s32 type) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    return turn != 0;
+}
+
+// Whether the unit can play its guard motion: not asleep, stopped, frozen, shrunk, knocked out
+// or transparent, and not done for the turn. True for no unit.
+static bool CheckGuardMotionEnable(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    bool enable = true;
+    if (unit != nullptr) {
+        enable = !HasStatusTurn(unit, STATUS_SLEEP) && !HasStatusTurn(unit, STATUS_STAN) &&
+                 !HasStatusTurn(unit, STATUS_FREEZE) && !HasStatusTurn(unit, STATUS_SMALL) &&
+                 !HasStatusTurn(unit, STATUS_DEAD) && !HasStatusTurn(unit, STATUS_TRANS);
+        if (unit->m_StatusFlags & STATUSFLAG_TURN) {
+            enable = false;
+        }
+    }
+    as::Context::current()->done();
+    return enable;
+}
+
 __attribute__((visibility("hidden"))) void GetHitHomePosition(s32, s32, f32&, f32&, f32&);
 __attribute__((visibility("hidden"))) void GetHitPosition(s32, s32, f32&, f32&, f32&);
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in
@@ -3067,8 +3199,26 @@ __attribute__((visibility("hidden"))) f32 CalculateFaceDirection(s32, s32, s32, 
 __attribute__((visibility("hidden"))) void ConsumeItemReserve(s32, const as::string&);
 __attribute__((visibility("hidden"))) void ConsumeItem(s32);
 __attribute__((visibility("hidden"))) as::string PickupItem(s32);
-__attribute__((visibility("hidden"))) void EquipItem(s32, const as::string&);
-__attribute__((visibility("hidden"))) void UnEquipItem(s32, const as::string&);
+// The badges of Mario (his own and the item badges, bit 1) or of the partner (bit 2, the _P
+// badges); other units take only the shared ones.
+static void EquipItem(s32 id, const as::string& item_no) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        u32 flags = unit->m_KindId == KIND_ID_MARIO ? 3 : (unit->m_KindId == KIND_ID_PARTY ? 5 : 1);
+        unit->equipItems(flags, item_no.c_str(), false);
+    }
+    as::Context::current()->done();
+}
+
+static void UnEquipItem(s32 id, const as::string& item_no) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        u32 flags = unit->m_KindId == KIND_ID_MARIO ? 2 : (unit->m_KindId == KIND_ID_PARTY ? 4 : 0);
+        unit->unequipItem(flags, item_no.c_str());
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) as::string EnemyItemUseCheck(s32);
 __attribute__((visibility("hidden"))) void EnemyItemUse(s32, const as::string&);
 __attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);

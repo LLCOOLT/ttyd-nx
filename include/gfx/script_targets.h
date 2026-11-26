@@ -285,6 +285,11 @@ public:
     // Draws the post-draw elements (shader 13) after the scene (inlined into draw).
     void _postDraw(CommandBuffer& buffer, int taskIndex);
 
+    // In the tail padding of SceneObj.
+    bool m_DrawsScene = true;           // 0x6e5: set by the constructor (provisional name)
+    bool m_EnablesPostDraw = false;     // 0x6e6: the SetEnablePostDraw_ForwardDefault native
+    // The scene picks the elements whose flag 0x10000 equals this (provisional name).
+    bool m_PicksLateElements = false;   // 0x6e7
     nn::gfx::DepthStencilState m_DepthStencil;  // 0x6e8
 };
 

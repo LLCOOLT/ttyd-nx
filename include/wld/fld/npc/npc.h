@@ -15,6 +15,7 @@
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/chr/script_func.h"
+#include "wld/fld/handles.h"
 #include "wld/handle.h"
 
 namespace wld {
@@ -142,6 +143,10 @@ struct NpcArea {
     f32 rot;
 };
 
+// Whether a character stands inside an area: the box of half-extents size around center, turned
+// by rot degrees about the y axis (an area of size 0 holds no one).
+bool IsInsideArea(NpcArea area, const chr::Chr* chr);  // 0x7100502d98
+
 // The NPC's entry record (at 0x1100): what the pre-entry and defeat flags are named after.
 class NpcEntry {
 public:
@@ -151,6 +156,14 @@ public:
     const char* m_EntryFlagPrefix;  // 0x00 (Npc + 0x1100): the start of the pre-entry flag's name
     u8 pad_8[0x10 - 0x8];
 };
+
+// A running context is held: by the run control of the frame or one it keeps, or by one of the
+// low four flags.
+inline bool IsHeld(const as::Context* context) {
+    s32 runCtrl = context->m_RunCtrl;
+    return (context->m_FrameRunCtrl & runCtrl) != 0 || (context->m_HeldRunCtrl & runCtrl) != 0 ||
+           (context->m_Flags & 0xf) != 0;
+}
 
 class Npc : public chr::Chr, public nn::util::IntrusiveListBaseNode<Npc> {
 public:
@@ -223,6 +236,39 @@ public:
             main->m_PauseCount++;
         }
     }
+    // Lets the main action go on where it was paused (its pause count drops by one) or held:
+    // true then, false when the main action does not run or runs freely.
+    bool keepMainAction() {
+        as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
+        if (main == nullptr || main->m_State != as::Context::STATE_RUNNING) {
+            return false;
+        }
+        if (main->m_PauseCount != 0) {
+            main->m_PauseCount--;
+            return true;
+        }
+        return IsHeld(main);
+    }
+    // When one of the actions runs paused or held, resumes every paused one.
+    inline void resumeActionsIfHeld() {
+        for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
+            as::Context* context = m_ActionScripts.m_Funcs[i].m_Context.get();
+            if (context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+                (context->m_PauseCount != 0 || IsHeld(context))) {
+                resumeActions();
+                return;
+            }
+        }
+    }
+    inline void resumeActions() {
+        for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
+            as::Context* context = m_ActionScripts.m_Funcs[i].m_Context.get();
+            if (context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+                context->m_PauseCount != 0) {
+                context->m_PauseCount--;
+            }
+        }
+    }
     void resumeMainAction() {
         as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
         if (main != nullptr && main->m_State == as::Context::STATE_RUNNING &&
@@ -236,6 +282,9 @@ public:
         base::State<Npc>* state = m_StateMachine->m_Current;
         return state != nullptr && state->m_Id == id;
     }
+    // Runs the reactions registered for the hit flags `flags` (the handlers looked up through
+    // the object at 0xaf0); true when one ran (0x710040ba5c).
+    bool startReaction(u32 flags, void* other);
     void pushActionPrev();                     // 0x7100409470
     void pushActionFirst();                    // 0x71004094f8
     void popActionPrev(bool state, bool anime, bool dir, bool prevClear);  // 0x7100409590
@@ -275,7 +324,7 @@ public:
     bool m_IsEnemyItem;     // 0xf67
     bool m_Undead;          // 0xf68
     bool m_Floating;        // 0xf69
-    u8 pad_f6a;
+    bool m_Chasing;         // 0xf6a: set when the FindPlayer state starts, cleared when LostPlayer starts
     bool m_ReturnEnabled;   // 0xf6b
     bool m_ForceReturn;     // 0xf6c
     bool m_FoundReturn;     // 0xf6d
@@ -290,7 +339,7 @@ public:
     bool m_EncountAnimDisabled;   // 0xf79
     u8 pad_f7a;
     bool m_EntryHitMap;           // 0xf7b: collides with the map from its entry on
-    u8 pad_f7c;
+    bool m_Dead;                  // 0xf7c: npc::IsAlive is false while set
     bool m_InitActionRun;         // 0xf7d: the DisposPrepare state has run the init action
     u8 pad_f7e;
     bool m_ViewLine;              // 0xf7f
@@ -325,7 +374,15 @@ public:
     NpcEntry m_StateManager;  // 0x1100
     // 0x1110: the prowl route's name, or null (the middle of the pre-entry flag's name).
     const char* m_Prowl;
-    u8 pad_1118[0x1200 - 0x1118];
+    u8 pad_1118[0x1129 - 0x1118];
+    bool m_DisposHidden;  // 0x1129: placed hidden (npc::SetAlive shows the NPC again when clear)
+    u8 pad_112a[0x11c0 - 0x112a];
+    // The prowl and trace areas and the prowl type the NPC was placed with (npc::ResetProwlParam,
+    // ResetTraceParam).
+    NpcArea m_DisposProwlArea;  // 0x11c0
+    s32 m_DisposProwlType;      // 0x11dc
+    NpcArea m_DisposTraceArea;  // 0x11e0
+    u8 pad_11fc[0x1200 - 0x11fc];
     const char* m_TraceActionType;  // 0x1200 (npc::GetTraceActionType)
     u8 pad_1208[0x1388 - 0x1208];
     std::string m_BattleSetId;    // 0x1388 (npc::GetBattleSetID)
@@ -357,7 +414,7 @@ public:
     bool m_ProwlDisabled;         // 0x2332
     bool m_AreaEncountDisabled;   // 0x2333
     bool m_VehicleHornFindDisabled;  // 0x2334
-    u8 pad_2335;
+    bool m_ChaseEnded;            // 0x2335: set as FindPlayer's postCollision sends the NPC back, cleared when FindPlayer starts
     bool m_DisableEventWait;      // 0x2336
     bool m_UrouroMoving;          // 0x2337
     u8 pad_2338[0x233c - 0x2338];
@@ -371,30 +428,10 @@ public:
     NpcArea m_TraceArea;          // 0x2370 (npc::GetTraceParam)
 };
 
-// The script type npc::Handle (0x20 bytes).
-}  // namespace npc
-}  // namespace fld
-}  // namespace wld
-
-// FAKE: util::Handle<Npc>'s vtable is reached through the GOT, as when another unit defines it.
-extern template class util::Handle<wld::fld::npc::Npc>;
-
-namespace wld {
-namespace fld {
-namespace npc {
-
-class NpcHandle : public Handle<Npc> {
-public:
-    NpcHandle() {}
-    explicit NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
-    NpcHandle(const NpcHandle& h) : Handle<Npc>(h.get()) {}
-    explicit NpcHandle(const chr::ChrHandle& h) : Handle<Npc>(chr::DynamicCast<Npc>(h.get())) {}
-    virtual ~NpcHandle();
-    NpcHandle& operator=(const NpcHandle& h) = default;
-
-    // The script's opImplConv to chr::Handle (0x710054c048).
-    chr::ChrHandle toChrHandle() const;
-};
+// The script type npc::Handle: wld/fld/handles.h. Its constructors:
+inline NpcHandle::NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
+inline NpcHandle::NpcHandle(const NpcHandle& h) : Handle<Npc>(h.get()) {}
+inline NpcHandle::NpcHandle(const chr::ChrHandle& h) : Handle<Npc>(chr::DynamicCast<Npc>(h.get())) {}
 
 // The NPC called `name` (0x71003f7e60), among those of `owner`'s script.
 NpcHandle GetHandle(const char* name, NpcHandle owner);

@@ -1,6 +1,250 @@
 #include "pouch/pouch.h"
 
+#include <algorithm>
+#include <cstring>
+
+#include "font/manager.h"
+#include "fs/elf_file.h"
+#include "msg/manager.h"
+#include "nn/util/util_CharacterEncoding.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "sys/qqsort.h"
+#include "wld/fld/data/ui_mail_data.h"
+#include "wld/fld/item/data.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
+
 namespace pouch {
+
+using namespace wld::fld::item;
+
+namespace {
+
+// The partners' names (index = party id), the message labels of their display names, and the
+// extra partners' names (party ids from PARTY_COUNT on).
+const char* const s_PartyNames[PARTY_COUNT] = {
+    "なし", "クリスチーヌ", "ノコタロウ", "バレル", "チビヨッシー", "クラウダ", "ビビアン", "チュチュリーナ",
+};
+const char* const s_PartyLabels[PARTY_COUNT] = {
+    "name_party0", "name_party0", "name_party1", "name_party2",
+    "name_party3", "name_party4", "name_party5", "name_party6",
+};
+const s32 EX_PARTY_COUNT = 13;
+const char* const s_ExPartyNames[EX_PARTY_COUNT] = {
+    "なし", "タマゴ", "EXPARTY_MARCO", "EXPARTY_GUIDE", "フランクリ", "盗賊段子分", "EXPARTY_CHRISTINE",
+    "EXPARTY_NOKOTARO", "EXPARTY_BARREL", "EXPARTY_YOSHI", "EXPARTY_CLOUD", "EXPARTY_VIVIAN",
+    "EXPARTY_CHUCHULINA",
+};
+
+// Yoshi's default name, as text (0x7102604890).
+char s_YoshiNameText[0xa00];
+
+// Whether Yoshi's name can be shown in the current language: it was typed in a language that
+// uses the same fonts.
+inline bool IsYoshiNameShown() {
+    s32 language = g_Switch->hasGsw("GSW_YOSHI_NAME_LANGUAGE") ? g_Switch->getGsw("GSW_YOSHI_NAME_LANGUAGE")
+                                                              : sys::g_Language;
+    return font::GetLanguageFonts(sys::g_Language).files == font::g_LanguageFonts[language].files;
+}
+
+// Yoshi's default name, as text.
+inline const char* GetDefaultYoshiName(u16* text) {
+    msg::g_Manager->copyLabelText(text, 0x800, "name_party3", false, false, false);
+    nn::util::ConvertStringUtf16NativeToUtf8(s_YoshiNameText, sizeof(s_YoshiNameText), text);
+    return s_YoshiNameText;
+}
+
+// The message label of the Yoshi's name of `pouch`: the name itself when it is set and can be shown.
+inline const char* YoshiNameLabel(const PouchData& pouch) {
+    if (std::strlen(pouch.yoshiName) != 0 && IsYoshiNameShown()) {
+        return "name_party3_naming";
+    }
+    return "name_party3";
+}
+
+// The Yoshi's name of `pouch` as text, or the default name's when it is empty or cannot be shown
+// (`text` is the space to convert the default name in).
+inline const char* GetYoshiNameText(PouchData& pouch, u16* text) {
+    if (std::strlen(pouch.yoshiName) != 0 && IsYoshiNameShown()) {
+        return pouch.yoshiName;
+    }
+    return GetDefaultYoshiName(text);
+}
+
+// The base maximum HP of each partner by level (PouchParty::lv).
+const s16 s_PartyMaxHp[PARTY_COUNT][4] = {
+    {0, 0, 0, 0},       {10, 20, 30, 200}, {10, 15, 25, 200}, {20, 30, 40, 200},
+    {10, 20, 30, 200}, {15, 25, 35, 200}, {15, 20, 30, 200}, {15, 20, 25, 200},
+};
+
+// Whether the game's language sorts names by their places in the message sort table instead of
+// by their text: Chinese and Korean.
+inline bool IsSortTableLanguage() {
+    switch (sys::g_Language) {
+    case nn::settings::Language_Chinese:
+    case nn::settings::Language_Korean:
+    case nn::settings::Language_Taiwanese:
+    case nn::settings::Language_SimplifiedChinese:
+    case nn::settings::Language_TraditionalChinese:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The place of item `id`'s name in the message sort table (0 when it has no name).
+inline u32 GetSortIndex(const std::string& id) {
+    const ItemData* data = GetData(id.c_str());
+    if (data->labelName == nullptr) {
+        return 0;
+    }
+    return msg::g_Manager->getSortIndex(data->labelName);
+}
+
+// Item `id`'s name as text, in `name` (`size` bytes; empty when it has no name).
+inline void GetItemName(char* name, s32 size, const std::string& id) {
+    msg::Manager* manager = msg::g_Manager;
+    const ItemData* data = GetData(id.c_str());
+    if (data->labelName == nullptr) {
+        name[0] = '\0';
+        return;
+    }
+    u16 text[0x400];
+    manager->copyLabelText(text, sizeof(text), data->labelName, false, true, false);
+    nn::util::ConvertStringUtf16NativeToUtf8(name, size, text);
+}
+
+// The list of the pouch that items of one kind go in: the important things, the items or the
+// badges (with the badges' equipped list and new marks).
+struct ItemList {
+    std::string* items;
+    bool* isNew;
+    std::string* equipped;
+    s32 count;
+};
+
+// The list of item `id`; false for an unknown item or a kind the pouch does not keep.
+inline bool GetItemList(const char* id, ItemList& list) {
+    PouchData* pouch = g_PouchData;
+    const ItemData* data = GetData(id);
+    if (data == nullptr) {
+        return false;
+    }
+    switch (data->kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+        list.items = pouch->keyItems;
+        list.equipped = nullptr;
+        list.isNew = nullptr;
+        list.count = KEY_ITEM_COUNT;
+        return true;
+    case ITEM_KIND_USE_NORMAL:
+    case ITEM_KIND_USE_ATTACK:
+    case ITEM_KIND_USE_DEFENCE:
+    case ITEM_KIND_USE_SUPPORT:
+    case ITEM_KIND_USE_RECOVERY:
+    case ITEM_KIND_USE_OTHER:
+    case ITEM_KIND_USE_COOK:
+        list.items = pouch->haveItems;
+        list.equipped = nullptr;
+        list.isNew = nullptr;
+        list.count = g_PouchData->checkItem("ITEM_KEY_POUCH") != 0 ? HAVE_ITEM_COUNT : HAVE_ITEM_COUNT_SMALL;
+        return true;
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        list.items = pouch->haveBadges;
+        list.equipped = pouch->equipBadges;
+        list.isNew = pouch->newBadge;
+        list.count = BADGE_COUNT;
+        return true;
+    }
+    return false;
+}
+
+// The data of the letter called `name`, or null.
+inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
+    if (name == nullptr) {
+        return nullptr;
+    }
+    fs::ElfFile* file = g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File;
+    if (file == nullptr) {
+        return nullptr;
+    }
+    const wld::fld::data::UIMailData* data =
+        static_cast<const wld::fld::data::UIMailData*>(file->getSymbol("wld::fld::data::s_UIMailData"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    for (; data->name != nullptr; data++) {
+        if (std::strcmp(data->name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+// The comparisons of the item and important thing sorts (qqsort, on std::strings): by place in
+// the sort table, by name and by kind, first to last and last to first.
+s32 CompareSortIndex(const void* a, const void* b) {
+    u32 indexA = GetSortIndex(*static_cast<const std::string*>(a));
+    u32 indexB = GetSortIndex(*static_cast<const std::string*>(b));
+    if (indexA > indexB) {
+        return 1;
+    }
+    return -(indexA < indexB);
+}
+
+s32 CompareSortIndexReverse(const void* a, const void* b) {
+    u32 indexA = GetSortIndex(*static_cast<const std::string*>(a));
+    u32 indexB = GetSortIndex(*static_cast<const std::string*>(b));
+    if (indexA > indexB) {
+        return -1;
+    }
+    return indexA < indexB;
+}
+
+s32 CompareName(const void* a, const void* b) {
+    char nameA[0x80];
+    char nameB[0x80];
+    GetItemName(nameA, sizeof(nameA), *static_cast<const std::string*>(a));
+    GetItemName(nameB, sizeof(nameB), *static_cast<const std::string*>(b));
+    return std::strcmp(nameA, nameB);
+}
+
+s32 CompareNameReverse(const void* a, const void* b) {
+    char nameA[0x80];
+    char nameB[0x80];
+    GetItemName(nameA, sizeof(nameA), *static_cast<const std::string*>(a));
+    GetItemName(nameB, sizeof(nameB), *static_cast<const std::string*>(b));
+    return std::strcmp(nameB, nameA);
+}
+
+s32 CompareKind(const void* a, const void* b) {
+    const ItemData* dataA = GetData(static_cast<const std::string*>(a)->c_str());
+    const ItemData* dataB = GetData(static_cast<const std::string*>(b)->c_str());
+    if (dataA->kindOrder > dataB->kindOrder) {
+        return 1;
+    }
+    return -(dataA->kindOrder < dataB->kindOrder);
+}
+
+s32 CompareKindReverse(const void* a, const void* b) {
+    const ItemData* dataA = GetData(static_cast<const std::string*>(a)->c_str());
+    const ItemData* dataB = GetData(static_cast<const std::string*>(b)->c_str());
+    if (dataA->kindOrder < dataB->kindOrder) {
+        return 1;
+    }
+    return -(dataA->kindOrder > dataB->kindOrder);
+}
 
 s32 PouchData::getPartyCount() {
     s32 count = 0;
@@ -10,6 +254,697 @@ s32 PouchData::getPartyCount() {
         }
     }
     return count;
+}
+
+s32 PouchData::checkItem(const char* id) {
+    const ItemData* data = GetData(id);
+    s32 count = 0;
+    if (data == nullptr) {
+        return count;
+    }
+    switch (data->kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+        for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
+            if (keyItems[i] == id) {
+                count++;
+            }
+        }
+        break;
+    case ITEM_KIND_USE_NORMAL:
+    case ITEM_KIND_USE_ATTACK:
+    case ITEM_KIND_USE_DEFENCE:
+    case ITEM_KIND_USE_SUPPORT:
+    case ITEM_KIND_USE_RECOVERY:
+    case ITEM_KIND_USE_OTHER:
+    case ITEM_KIND_USE_COOK:
+        for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
+            if (haveItems[i] == id) {
+                count++;
+            }
+        }
+        break;
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        for (s32 i = 0; i < BADGE_COUNT; i++) {
+            if (haveBadges[i] == id) {
+                count++;
+            }
+        }
+        break;
+    }
+    return count;
+}
+
+void PouchData::sortItems(s32 type) {
+    PouchData* pouch = g_PouchData;
+    bool sortTable = IsSortTableLanguage();
+    if (type == POUCH_SORT_ITEM_AIUEO || type == POUCH_SORT_ITEM_KIND ||
+        type == POUCH_SORT_ITEM_AIUEO + POUCH_SORT_REVERSE || type == POUCH_SORT_ITEM_KIND + POUCH_SORT_REVERSE) {
+        std::string items[HAVE_ITEM_COUNT];
+        s32 count = 0;
+        for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
+            if (pouch->haveItems[i] != ITEM_NULL) {
+                items[count++] = pouch->haveItems[i];
+            }
+        }
+        for (s32 i = count; i < HAVE_ITEM_COUNT; i++) {
+            items[i] = ITEM_NULL;
+        }
+        switch (type) {
+        case POUCH_SORT_ITEM_AIUEO:
+            if (sortTable) {
+                qqsort(items, count, sizeof(items[0]), CompareSortIndex);
+            } else {
+                qqsort(items, count, sizeof(items[0]), CompareName);
+            }
+            break;
+        case POUCH_SORT_ITEM_KIND:
+            qqsort(items, count, sizeof(items[0]), CompareKind);
+            break;
+        case POUCH_SORT_ITEM_AIUEO + POUCH_SORT_REVERSE:
+            if (sortTable) {
+                qqsort(items, count, sizeof(items[0]), CompareSortIndexReverse);
+            } else {
+                qqsort(items, count, sizeof(items[0]), CompareNameReverse);
+            }
+            break;
+        case POUCH_SORT_ITEM_KIND + POUCH_SORT_REVERSE:
+            qqsort(items, count, sizeof(items[0]), CompareKindReverse);
+            break;
+        }
+        for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
+            pouch->haveItems[i] = items[i];
+        }
+    }
+    if (type == POUCH_SORT_KEY_AIUEO || type == POUCH_SORT_KEY_KIND ||
+        type == POUCH_SORT_KEY_AIUEO + POUCH_SORT_REVERSE || type == POUCH_SORT_KEY_KIND + POUCH_SORT_REVERSE) {
+        std::string items[KEY_ITEM_COUNT];
+        s32 count = 0;
+        for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
+            if (pouch->keyItems[i] != ITEM_NULL) {
+                items[count++] = pouch->keyItems[i];
+            }
+        }
+        for (s32 i = count; i < KEY_ITEM_COUNT; i++) {
+            items[i] = ITEM_NULL;
+        }
+        switch (type) {
+        case POUCH_SORT_KEY_AIUEO:
+            if (sortTable) {
+                qqsort(items, count, sizeof(items[0]), CompareSortIndex);
+            } else {
+                qqsort(items, count, sizeof(items[0]), CompareName);
+            }
+            break;
+        case POUCH_SORT_KEY_KIND:
+            qqsort(items, count, sizeof(items[0]), CompareKind);
+            break;
+        case POUCH_SORT_KEY_AIUEO + POUCH_SORT_REVERSE:
+            if (sortTable) {
+                qqsort(items, count, sizeof(items[0]), CompareSortIndexReverse);
+            } else {
+                qqsort(items, count, sizeof(items[0]), CompareNameReverse);
+            }
+            break;
+        case POUCH_SORT_KEY_KIND + POUCH_SORT_REVERSE:
+            qqsort(items, count, sizeof(items[0]), CompareKindReverse);
+            break;
+        }
+        for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
+            pouch->keyItems[i] = items[i];
+        }
+    }
+    if (type == POUCH_SORT_BADGE_AIUEO || type == POUCH_SORT_BADGE_KIND || type == POUCH_SORT_BADGE_BP ||
+        type == POUCH_SORT_BADGE_AIUEO + POUCH_SORT_REVERSE || type == POUCH_SORT_BADGE_KIND + POUCH_SORT_REVERSE ||
+        type == POUCH_SORT_BADGE_BP + POUCH_SORT_REVERSE) {
+        std::string badges[BADGE_COUNT];
+        std::string equipped[BADGE_COUNT];
+        bool isNew[BADGE_COUNT];
+        s32 count = 0;
+        for (s32 i = 0; i < BADGE_COUNT; i++) {
+            if (pouch->haveBadges[i] != ITEM_NULL) {
+                badges[count] = pouch->haveBadges[i];
+                equipped[count] = pouch->equipBadges[i];
+                isNew[count] = pouch->newBadge[i];
+                count++;
+            }
+        }
+        for (s32 i = count; i < BADGE_COUNT; i++) {
+            badges[i] = ITEM_NULL;
+            equipped[i] = ITEM_NULL;
+            isNew[i] = false;
+        }
+        // An exchange sort, which keeps each badge's equipped entry and new mark with it.
+        for (s32 i = 0; i < count - 1; i++) {
+            for (s32 j = i + 1; j < count; j++) {
+                std::string a = badges[i];
+                std::string b = badges[j];
+                const ItemData* dataA = GetData(a.c_str());
+                const ItemData* dataB = GetData(b.c_str());
+                char nameA[0x80];
+                char nameB[0x80];
+                u16 text[0x400];
+                if (dataA->labelName != nullptr) {
+                    msg::g_Manager->copyLabelText(text, sizeof(text), dataA->labelName, false, true, false);
+                    nn::util::ConvertStringUtf16NativeToUtf8(nameA, sizeof(nameA), text);
+                } else {
+                    nameA[0] = '\0';
+                }
+                if (dataB->labelName != nullptr) {
+                    msg::g_Manager->copyLabelText(text, sizeof(text), dataB->labelName, false, true, false);
+                    nn::util::ConvertStringUtf16NativeToUtf8(nameB, sizeof(nameB), text);
+                } else {
+                    nameB[0] = '\0';
+                }
+                u16 indexA = 0;
+                u16 indexB = 0;
+                if (sortTable) {
+                    indexA = msg::g_Manager->getSortIndex(dataA->labelName);
+                    indexB = msg::g_Manager->getSortIndex(dataB->labelName);
+                }
+                bool swap = false;
+                switch (type) {
+                case POUCH_SORT_BADGE_AIUEO:
+                    if (sortTable) {
+                        swap = indexA > indexB;
+                    } else {
+                        swap = std::strcmp(nameA, nameB) > 0;
+                    }
+                    break;
+                case POUCH_SORT_BADGE_KIND:
+                    swap = dataA->kindOrder > dataB->kindOrder;
+                    break;
+                case POUCH_SORT_BADGE_BP:
+                    if (dataA->needBp > dataB->needBp) {
+                        swap = true;
+                    } else if (dataA->needBp == dataB->needBp) {
+                        swap = dataA->kindOrder > dataB->kindOrder;
+                    }
+                    break;
+                case POUCH_SORT_BADGE_AIUEO + POUCH_SORT_REVERSE:
+                    if (sortTable) {
+                        swap = indexA < indexB;
+                    } else {
+                        swap = std::strcmp(nameA, nameB) < 0;
+                    }
+                    break;
+                case POUCH_SORT_BADGE_KIND + POUCH_SORT_REVERSE:
+                    swap = dataA->kindOrder < dataB->kindOrder;
+                    break;
+                case POUCH_SORT_BADGE_BP + POUCH_SORT_REVERSE:
+                    if (dataA->needBp < dataB->needBp) {
+                        swap = true;
+                    } else if (dataA->needBp == dataB->needBp) {
+                        swap = dataA->kindOrder < dataB->kindOrder;
+                    }
+                    break;
+                }
+                if (swap) {
+                    std::string temp;
+                    temp = badges[i];
+                    badges[i] = badges[j];
+                    badges[j] = temp;
+                    temp = equipped[i];
+                    equipped[i] = equipped[j];
+                    equipped[j] = temp;
+                    bool flag = isNew[i];
+                    isNew[i] = isNew[j];
+                    isNew[j] = flag;
+                }
+            }
+        }
+        for (s32 i = 0; i < BADGE_COUNT; i++) {
+            pouch->haveBadges[i] = badges[i];
+            pouch->equipBadges[i] = equipped[i];
+            pouch->newBadge[i] = isNew[i];
+        }
+    }
+}
+
+s32 PouchData::getEmptyHaveItemCount() {
+    s32 slots = checkItem("ITEM_KEY_POUCH") != 0 ? HAVE_ITEM_COUNT : HAVE_ITEM_COUNT_SMALL;
+    s32 count = 0;
+    for (s32 i = 0; i < slots; i++) {
+        if (haveItems[i] == ITEM_NULL) {
+            count++;
+        }
+    }
+    return count;
+}
+
+bool AddItem(const char* id) {
+    ItemList list;
+    if (!GetItemList(id, list)) {
+        return false;
+    }
+    for (s32 i = list.count - 1; i >= 0; i--) {
+        if (list.items[i] == ITEM_NULL) {
+            for (; i > 0; i--) {
+                list.items[i] = list.items[i - 1];
+                if (list.equipped != nullptr) {
+                    list.equipped[i] = list.equipped[i - 1];
+                }
+                if (list.isNew != nullptr) {
+                    list.isNew[i] = list.isNew[i - 1];
+                }
+            }
+            list.items[0] = id;
+            if (list.equipped != nullptr) {
+                list.equipped[0] = ITEM_NULL;
+            }
+            if (list.isNew != nullptr) {
+                list.isNew[0] = true;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool HasItemRoom(const char* id) {
+    ItemList list;
+    if (!GetItemList(id, list)) {
+        return false;
+    }
+    for (s32 i = list.count - 1; i >= 0; i--) {
+        if (list.items[i] == ITEM_NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PouchData::getItem(const char* id) {
+    s32 kind = GetData(id)->kind;
+    if (std::strcmp(id, "ITEM_USE_COIN") == 0 || std::strcmp(id, "ITEM_USE_COIN_LONG") == 0 ||
+        std::strcmp(id, "ITEM_IMM_COIN") == 0) {
+        if (coin == COIN_MAX) {
+            g_CoinOverflow = true;
+        }
+        coin = std::min<s16>(std::max<s16>(coin + 1, 0), COIN_MAX);
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_USE_COIN_KPA") == 0 || std::strcmp(id, "ITEM_IMM_COIN_KPA") == 0 ||
+        std::strcmp(id, "ITEM_USE_COIN_EVT") == 0 || std::strcmp(id, "ITEM_USE_MONTE") == 0 ||
+        std::strcmp(id, "ITEM_USE_MONTE_S") == 0 || std::strcmp(id, "ITEM_USE_MONTE_L") == 0) {
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_USE_HEART") == 0) {
+        s32 follower = followingParty;
+        hp = std::min<s16>(hp + 1, maxHp);
+        if (follower != 0) {
+            PouchParty& member = party[follower];
+            member.hp = std::min<s16>(member.hp + 1, member.maxHp);
+        }
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_USE_FLOWER") == 0) {
+        fp = std::min<s16>(fp + 1, maxFp);
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_USE_STARPIECE") == 0) {
+        starPiece++;
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_KEY_POWERUP") == 0) {
+        superCoin++;
+        return true;
+    }
+    if (std::strcmp(id, "ITEM_KEY_BOOTS_LV1") == 0) {
+        bootsLv = 1;
+    } else if (std::strcmp(id, "ITEM_KEY_BOOTS_LV2") == 0) {
+        bootsLv = 2;
+    } else if (std::strcmp(id, "ITEM_KEY_BELLOWS") == 0) {
+        bootsLv = 3;
+    } else if (std::strcmp(id, "ITEM_KEY_HAMMER_LV1") == 0) {
+        hammerLv = 1;
+    } else if (std::strcmp(id, "ITEM_KEY_KAITEN_HAMMER") == 0) {
+        hammerLv = 2;
+    } else if (std::strcmp(id, "ITEM_KEY_HAMMER_LV3") == 0) {
+        hammerLv = 3;
+    } else if (std::strcmp(id, "ITEM_KEY_POWER_UP_MEAT") == 0) {
+        return true;
+    } else if (kind >= ITEM_KIND_BADGE_JUMP && kind <= ITEM_KIND_BADGE_OTHER) {
+        g_Switch->setGswf(("GSWF_" + std::string(id)).c_str(), true);
+    }
+    return AddItem(id);
+}
+
+bool PouchData::canGetItem(const char* id) {
+    GetData(id);
+    if (std::strcmp(id, "ITEM_USE_COIN") == 0 || std::strcmp(id, "ITEM_USE_COIN_LONG") == 0 ||
+        std::strcmp(id, "ITEM_IMM_COIN") == 0 || std::strcmp(id, "ITEM_USE_COIN_EVT") == 0 ||
+        std::strcmp(id, "ITEM_USE_COIN_KPA") == 0 || std::strcmp(id, "ITEM_IMM_COIN_KPA") == 0 ||
+        std::strcmp(id, "ITEM_USE_MONTE") == 0 || std::strcmp(id, "ITEM_USE_MONTE_S") == 0 ||
+        std::strcmp(id, "ITEM_USE_MONTE_L") == 0 || std::strcmp(id, "ITEM_USE_HEART") == 0 ||
+        std::strcmp(id, "ITEM_USE_FLOWER") == 0 || std::strcmp(id, "ITEM_USE_STARPIECE") == 0 ||
+        std::strcmp(id, "ITEM_KEY_POWERUP") == 0) {
+        return true;
+    }
+    return HasItemRoom(id);
+}
+
+bool PouchData::removeItem(const char* id) {
+    ItemList list;
+    if (!GetItemList(id, list)) {
+        return false;
+    }
+    s32 i;
+    for (i = 0; i < list.count; i++) {
+        if (list.items[i] == id) {
+            break;
+        }
+    }
+    if (i >= list.count) {
+        return false;
+    }
+    list.items[i] = ITEM_NULL;
+    if (list.equipped != nullptr) {
+        list.equipped[i] = ITEM_NULL;
+    }
+    if (list.isNew != nullptr) {
+        list.isNew[i] = false;
+    }
+    for (; i < list.count - 1; i++) {
+        list.items[i] = list.items[i + 1];
+        list.items[i + 1] = ITEM_NULL;
+        if (list.equipped != nullptr) {
+            list.equipped[i] = list.equipped[i + 1];
+            list.equipped[i + 1] = ITEM_NULL;
+        }
+        if (list.isNew != nullptr) {
+            list.isNew[i] = list.isNew[i + 1];
+            list.isNew[i + 1] = false;
+        }
+    }
+    return true;
+}
+
+bool PouchData::removeItemIndex(const char* id, s32 index) {
+    ItemList list;
+    if (!GetItemList(id, list)) {
+        return false;
+    }
+    if (list.items[index] != id) {
+        return false;
+    }
+    bool removed = false;
+    for (s32 i = index; i < list.count; i++) {
+        if (list.items[i] == id) {
+            list.items[i] = ITEM_NULL;
+            if (list.equipped != nullptr) {
+                list.equipped[i] = ITEM_NULL;
+            }
+            if (list.isNew != nullptr) {
+                list.isNew[i] = false;
+            }
+            for (; i < list.count - 1; i++) {
+                list.items[i] = list.items[i + 1];
+                list.items[i + 1] = ITEM_NULL;
+                if (list.equipped != nullptr) {
+                    list.equipped[i] = list.equipped[i + 1];
+                    list.equipped[i + 1] = ITEM_NULL;
+                }
+                if (list.isNew != nullptr) {
+                    list.isNew[i] = list.isNew[i + 1];
+                    list.isNew[i + 1] = false;
+                }
+            }
+            removed = true;
+            break;
+        }
+    }
+    return removed;
+}
+
+bool PouchData::removeKeepItemIndex(const char* id, s32 index) {
+    if (keepItems[index] != id) {
+        return false;
+    }
+    bool removed = false;
+    for (s32 i = index; i < KEEP_ITEM_COUNT; i++) {
+        if (keepItems[i] == id) {
+            keepItems[i] = ITEM_NULL;
+            for (; i < KEEP_ITEM_COUNT - 1; i++) {
+                keepItems[i] = keepItems[i + 1];
+                keepItems[i + 1] = ITEM_NULL;
+            }
+            removed = true;
+            break;
+        }
+    }
+    return removed;
+}
+
+bool PouchData::removeKeepItem(const char* id) {
+    for (s32 i = 0; i < KEEP_ITEM_COUNT; i++) {
+        if (keepItems[i] == id) {
+            keepItems[i] = ITEM_NULL;
+            for (; i < KEEP_ITEM_COUNT - 1; i++) {
+                keepItems[i] = keepItems[i + 1];
+                keepItems[i + 1] = ITEM_NULL;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+void PouchData::openMail(const std::string& id) {
+    s32 index = findMail(id);
+    if (index >= 0) {
+        mailOpen[index] = true;
+    }
+    lookMail(id);
+}
+
+void PouchData::lookMail(const std::string& id) {
+    if (isMailLook(id)) {
+        return;
+    }
+    s32 index = findMail(id);
+    if (index >= 0) {
+        mailLook[index] = true;
+    }
+}
+
+bool PouchData::isMailLook(const std::string& id) {
+    s32 index = findMail(id);
+    if (index < 0) {
+        return false;
+    }
+    return mailLook[index];
+}
+
+s32 PouchData::getMailState(const std::string& id) {
+    if (FindMailData(id.c_str()) == nullptr) {
+        return MAIL_NONE;
+    }
+    s32 index = findMail(id);
+    if (index < 0) {
+        return MAIL_NONE;
+    }
+    return mailOpen[index] ? MAIL_OPENED : MAIL_RECEIVED;
+}
+
+s32 PouchData::equipCheckBadge(const char* id) {
+    s32 count = 0;
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        if (equipBadges[i] == id) {
+            count++;
+        }
+    }
+    return count;
+}
+
+bool PouchData::equipBadgeIndex(s32 index) {
+    if (haveBadges[index] == ITEM_NULL) {
+        return false;
+    }
+    equipBadges[index] = haveBadges[index];
+    return true;
+}
+
+bool PouchData::unequipBadgeIndex(s32 index) {
+    if (equipBadges[index] == ITEM_NULL) {
+        return false;
+    }
+    equipBadges[index] = ITEM_NULL;
+    return true;
+}
+
+bool PouchData::equipBadge(const char* id) {
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        if (haveBadges[i] == id) {
+            equipBadgeIndex(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PouchData::unequipBadge(const char* id) {
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        if (equipBadges[i] == id) {
+            unequipBadgeIndex(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+u8 PouchData::getHammerLv() {
+    if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
+        hammerLv = 3;
+    } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
+        hammerLv = 2;
+    } else {
+        hammerLv = checkItem("ITEM_KEY_HAMMER_LV1") != 0;
+    }
+    return hammerLv;
+}
+
+void PouchData::reviseMarioParam() {
+    maxHp = maxHpBase;
+    maxFp = maxFpBase;
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        std::string badge = equipBadges[i];
+        if (badge == ITEM_NULL) {
+            continue;
+        }
+        if (badge == "ITEM_BADGE_HEART_FUERU") {
+            maxHp += 5;
+        } else if (badge == "ITEM_BADGE_FLOWER_FUERU") {
+            maxFp += 5;
+        }
+    }
+    if (hp > maxHp) {
+        hp = maxHp;
+    }
+    if (fp > maxFp) {
+        fp = maxFp;
+    }
+    unallocatedBp = maxBp;
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        std::string badge = equipBadges[i];
+        if (badge != ITEM_NULL) {
+            unallocatedBp -= GetData(badge.c_str())->needBp;
+        }
+    }
+}
+
+void PouchData::revisePartyParam() {
+    s32 count = equipCheckBadge("ITEM_BADGE_HEART_FUERU_P");
+    for (s32 id = 1; id < PARTY_COUNT; id++) {
+        PouchParty& member = party[id];
+        member.maxHpBase = s_PartyMaxHp[id][member.lv];
+        member.maxHp = count * 5 + member.maxHpBase;
+        if (member.hp > member.maxHp) {
+            member.hp = member.maxHp;
+        }
+    }
+}
+
+s32 PouchData::getHaveBadgeCount() {
+    s32 count = 0;
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        if (haveBadges[i] != ITEM_NULL) {
+            count++;
+        }
+    }
+    return count;
+}
+
+s32 GetPartyId(const char* name) {
+    for (s32 i = 0; i < PARTY_COUNT; i++) {
+        if (std::strcmp(s_PartyNames[i], name) == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+s32 GetExPartyId(const char* name) {
+    for (s32 i = 0; i < EX_PARTY_COUNT; i++) {
+        if (std::strcmp(s_ExPartyNames[i], name) == 0) {
+            return PARTY_COUNT + i;
+        }
+    }
+    return 0;
+}
+
+// FAKE: noinline keeps link-time optimisation from importing it into party::GetPartyNameLabel.
+__attribute__((noinline)) const char* PouchData::getPartyName(s32 id) {
+    if ((u32)id >= PARTY_COUNT) {
+        return "不明";
+    }
+    if (id == PARTY_YOSHI) {
+        return YoshiNameLabel(*this);
+    }
+    return s_PartyLabels[id];
+}
+
+// FAKE: noinline keeps link-time optimisation from importing it into pouch::GetYoshiName.
+__attribute__((noinline)) const char* PouchData::getYoshiName() {
+    return YoshiNameLabel(*this);
+}
+
+const char* PouchData::getYoshiNameText() {
+    u16 text[0x400];
+    return GetYoshiNameText(*this, text);
+}
+
+void PouchData::setYoshiName(const char* name, bool registerFont) {
+    u16 text[0x400];
+    nn::util::ConvertStringUtf8ToUtf16Native(text, 0x80, name);
+    bool blank = true;
+    for (s32 i = 0; i < 0x80; i++) {
+        if (text[i] == u' ' || text[i] == 0x3000) {
+            continue;
+        }
+        if (text[i] != 0) {
+            blank = false;
+        }
+        break;
+    }
+    if (blank) {
+        std::strcpy(yoshiName, GetDefaultYoshiName(text));
+    } else {
+        std::strcpy(yoshiName, name);
+    }
+    if (registerFont) {
+        font::g_Manager->registerText(GetYoshiNameText(*this, text), -1);
+    }
+}
+
+bool PouchData::isWEmblemEquipped() {
+    return equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0;
+}
+
+bool PouchData::isLWEmblemEquipped() {
+    return equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_L") > 0 && equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0;
+}
+
+bool PouchData::isSlowGo() {
+    if (side != SIDE_MARIO) {
+        return false;
+    }
+    if (wld::fld::player::g_Manager != nullptr && wld::fld::player::GetMario() != nullptr) {
+        if (wld::fld::player::GetMario()->m_LectureMode) {
+            return false;
+        }
+        if (wld::fld::player::GetMario()->m_MinigameMode) {
+            return false;
+        }
+    }
+    return equipCheckBadge("ITEM_BADGE_NORONORO_ARUUKU") != 0;
 }
 
 }  // namespace pouch

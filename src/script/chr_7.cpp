@@ -9,6 +9,7 @@
 #include "as/string.h"
 #include "eft/manager.h"
 #include "math/vector.h"
+#include "snd/snd.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 
@@ -368,21 +369,99 @@ static void DisableBomBreath(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// The "!" and "?" balloons over a character, with their sound at its position.
+static void PlayEmotionSE(const math::Vec3& p, const char* flagName) {
+    snd::fnd::Vec3 pos(p.get_x(), p.get_y(), p.get_z());
+    snd::se::PlayPos("", flagName, pos, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+static void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
+    Chr::bikkuri(handle.get(), view, frame);
+    math::Vec3 pos = handle.get()->m_Position;
+    if (!no_sound) {
+        PlayEmotionSE(pos, "SE_SYS_Exclamation");
+    }
+}
+
+static void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
+    Chr::hatena(handle.get(), view, frame);
+    math::Vec3 pos = handle.get()->m_Position;
+    if (!no_sound) {
+        PlayEmotionSE(pos, "SE_SYS_Question");
+    }
+}
+
+static void Bikkuri(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriShort(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriEx(ChrHandle handle, f32 frame, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, frame, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriUpdiseDown(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriShortUpsideDown(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriDeferred(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_DEFERRED, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void BikkuriFront(ChrHandle handle, bool no_sound) {
+    ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_FRONT, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void Hatena(ChrHandle handle, bool no_sound) {
+    ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void HatenaShort(ChrHandle handle, bool no_sound) {
+    ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void HatenaUpsideDown(ChrHandle handle, bool no_sound) {
+    ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
+    as::Context::current()->done();
+}
+
+static void HatenaShortUpsideDown(ChrHandle handle, bool no_sound) {
+    ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void Bikkuri(ChrHandle, bool);
-HIDDEN void BikkuriShort(ChrHandle, bool);
-HIDDEN void BikkuriEx(ChrHandle, f32, bool);
-HIDDEN void BikkuriUpdiseDown(ChrHandle, bool);
-HIDDEN void BikkuriShortUpsideDown(ChrHandle, bool);
-HIDDEN void BikkuriDeferred(ChrHandle, bool);
-HIDDEN void BikkuriFront(ChrHandle, bool);
-HIDDEN void Hatena(ChrHandle, bool);
-HIDDEN void HatenaShort(ChrHandle, bool);
-HIDDEN void HatenaUpsideDown(ChrHandle, bool);
-HIDDEN void HatenaShortUpsideDown(ChrHandle, bool);
-HIDDEN void DirectBikkuriWait(const math::Vec3&, bool);
-HIDDEN void DirectBikkuriShortWait(const math::Vec3&, bool);
-HIDDEN void DirectHatenaWait(const math::Vec3&, bool);
+// FAKE (HIDDEN): shows a balloon (0 "!", 1 "?") at a position for `frame` frames and waits for it;
+// not decompiled yet.
+HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound);  // 0x71005b47d0
+
+static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {
+    DirectEmotionBalloonWait(pos, 0, 60.0f, no_sound);
+}
+
+static void DirectBikkuriShortWait(const math::Vec3& pos, bool no_sound) {
+    DirectEmotionBalloonWait(pos, 0, 30.0f, no_sound);
+}
+
+static void DirectHatenaWait(const math::Vec3& pos, bool no_sound) {
+    DirectEmotionBalloonWait(pos, 1, 60.0f, no_sound);
+}
 
 static as::RegisterGlobalFunction s_SetBalloonOffset("chr", asFUNCTION(SetBalloonOffset), "void SetBalloonOffset(Handle handle, math::Vec3 offset)");
 static as::RegisterGlobalFunction s_Bikkuri("chr", asFUNCTION(Bikkuri), "void Bikkuri(Handle handle, bool no_sound = false)");

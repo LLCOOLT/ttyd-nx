@@ -1,0 +1,56 @@
+#pragma once
+
+// The caption that opens a battle (the first strike's banner, layout Trans_Battle_Firstmove; RTTI
+// wld::btl::ui::UICaption, vtable 0x7100ee34d8).
+
+#include "wld/btl/ui/ui.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+class UICaption : public UIBase {
+public:
+    ~UICaption() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layout is loaded, hides it and shows the caption.
+    virtual void setup();
+
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    UILayer* m_Layer;  // 0x1f0: Trans_Battle_Firstmove
+    // CAPTION_STEP_*
+    s32 m_Step;  // 0x1f8
+    // How long the caption stays (CAPTION_STEP_WAIT).
+    f32 m_Timer;  // 0x1fc
+    // The animation played once the caption has come in.
+    const char* m_WaitAnime;  // 0x200
+    // The caption's text.
+    const char* m_Text;  // 0x208
+    // CAPTION_STATE_*
+    s32 m_State;  // 0x210
+};
+
+// UICaption::m_State: not loaded yet, ready.
+const s32 CAPTION_STATE_NONE = 0;
+const s32 CAPTION_STATE_READY = 1;
+
+// UICaption::m_Step: off, coming in, waiting, going out.
+const s32 CAPTION_STEP_NONE = 0;
+const s32 CAPTION_STEP_IN = 1;
+const s32 CAPTION_STEP_WAIT = 2;
+const s32 CAPTION_STEP_OUT = 3;
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

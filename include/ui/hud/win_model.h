@@ -110,6 +110,48 @@ extern __attribute__((visibility("hidden"))) WinModel g_WinModel;
 void winModelInit();
 void winOpen();
 
+struct WinWork;
+
+// Releases the character and crystal-star models winOpen loaded and kills the stars' effects
+// (0x710047e630).
+void winOpenFinalize();
+// Releases every layout of the menu, the HUD manager's binds, the shop and item-locator
+// processes, the keyboard and the Tou ranking window (0x710047da50).
+void winModelFinalize();
+
+// Plays the turning sound of crystal star `stone` and the star page's choice sound (0x7100483404).
+void winLogStarStoneVoice(WinWork* wp, s32 stone);
+// Moves the selection of the tattle log's enemy numbers from `prev` to `next`, -1 for none
+// (0x7100484808).
+void winLogEnemyCursorAnim(WinWork* wp, s32 prev, s32 next);
+// Moves the selected unit of the badge (`list` 0) or recipe (1) log list to `row` (0x7100486848).
+void winLogListCursorAnim(WinWork* wp, s32 list, s32 row);
+// Moves the selected button of the memo's star piece and shine sprite lists to `index`
+// (0x7100488814, 0x7100488fbc).
+void winMemoStarPieceSelect(WinWork* wp, s32 index);
+void winMemoShineSelect(WinWork* wp, s32 index);
+
+// Records where the crystal star page's centre locator is, while the page is shown
+// (0x7100483f38).
+void winLogStarStoneCenterUpdate();
+// Records `pos` as that centre unless it is the same or not a number; one off the screen is
+// clamped (0x7100480a7c).
+void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos);
+// Scrolls the mail list a quarter of the way towards row `row` and places the mail units; when
+// the first row shown changes, refreshes the list and selects `cursor` (0x710048daf4).
+void winMailListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+// Moves the selected mail unit to `index` (0x710048e76c).
+void winMailUnitSelect(WinWork* wp, s32 index);
+// Puts the scroll bar of the log's list (0x7100486708) or of the memo's list on locator `part`
+// (0x710048798c) at row `top` of `count`, `visible` rows shown.
+void winLogListScrollBar(WinWork* wp, s32 top, s32 count, s32 visible);
+void winMemoScrollBar(WinWork* wp, const std::string& part, s32 top, s32 count, s32 visible);
+
+// The chapter the story is in, 1 to 9, and 10 once the last one has ended (0x710048907c); the
+// same counted by the events that open each chapter's gallery entries (0x7100489344).
+s32 winGetChapter();
+s32 winGetGalleryChapter();
+
 // Hides the menu's frame, fades, pages and item units (0x710047fe50).
 void winModelHide();
 
@@ -118,8 +160,9 @@ void winMailUnitsHide();
 // Opens the item window with the letter book over a thin black fade (0x710048c090).
 void winLugBookOpen();
 
-struct WinWork;
-
+// Records `row` as the selected unit of the badge (`list` 0) or recipe (1) log list
+// (src/ui/hud/win_effect.cpp).
+void winLogListSelect(s32 list, s32 row);
 // Lets go of what the emitters of `effect` follow (src/ui/hud/win_effect.cpp).
 void winEffectUnbind(eft::Effect* effect);
 // Hides the log's pages and kills the star stones' effects (0x710048173c).
@@ -130,6 +173,9 @@ void winLogEnemyListOpen();
 void winLogStarStoneOpen();
 // Whether every layout of the menu has loaded (0x710047ccb0).
 bool winModelIsLoaded();
+// Shows the menu's frame and tabs with their opening animations; the party and badge tabs are
+// off until the story or the pouch opens them (0x710047f528).
+void winMenuIn(WinWork* wp);
 // Starts the menu's closing animations and hides the page on screen (0x710047fc50).
 void winMenuOut(WinWork* wp);
 // Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths (0x7100489d3c).

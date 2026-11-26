@@ -66,7 +66,10 @@ public:
     // The depth buffer the frame buffer is drawn with.
     DepthBuffer* getDepthBuffer() const { return m_SharedDepth != nullptr ? m_SharedDepth : m_Depth.get(); }
 
-    u8 pad_00[0x10];
+    u8 pad_00[0x08];
+    // The size of the buffers (gfx::shadow::Shadow sets its viewport to it).
+    s32 m_Width;       // 0x08
+    s32 m_Height;      // 0x0c
     s32 m_ColorCount;  // 0x10
     f32 m_ClearColor[4];  // 0x14: what clearColors clears the first colour buffer to
     u8 pad_24[0x28 - 0x24];

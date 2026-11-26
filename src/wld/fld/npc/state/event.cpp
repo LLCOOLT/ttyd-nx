@@ -19,6 +19,12 @@ void Event::update(Npc* npc) {
     npc->updateFreeFall();
 }
 
+void Event::postCollision(Npc* npc) {
+    if (npc->m_DrawFlags & 0x80) {
+        npc->m_FallSpeed = 0.0f;
+    }
+}
+
 }  // namespace state
 }  // namespace npc
 }  // namespace fld

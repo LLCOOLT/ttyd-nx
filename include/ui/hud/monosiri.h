@@ -10,7 +10,10 @@ namespace hud {
 
 // What the tattle log shows for one kind of unit. Only what the sorts read is mapped.
 struct MonosiriData {
-    u8 pad_0[0x40];
+    u8 pad_0[0x10];
+    const char* kind;   // 0x10: the unit kind ("RAMPELL")
+    const char* name;   // 0x18: the message of its name ("btl_un_rampell")
+    u8 pad_20[0x40 - 0x20];
     const char* place;  // 0x40: the message of the place it is found in ("menu_monosiri_gor"), or null
     u8 pad_48[0x49 - 0x48];
     bool placeFixed;    // 0x49: the place is not looked up from the maps

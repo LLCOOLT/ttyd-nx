@@ -195,6 +195,9 @@ VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f3
                  u32 flags = 0x10001, s32 id = 0);
 VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                     f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
+// The variant with the position as a vector (0x7100025b70).
+VoiceHandle PlayPos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly, f32 vol,
+                    s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
 VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode = 0,
                     u32 flags = 0x10001, s32 id = 0);
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
@@ -209,6 +212,8 @@ void KillAll();
 void Silent(Handle& handle, f32 rate, Fade fade);
 void SetVolume(Handle& handle, f32 vol, Fade fade);
 f32 GetVolume(Handle& handle);
+// The second volume stage (0x7100026470).
+void SetVolumeEx(Handle& handle, f32 vol, f32 fade);
 void SetPitch(Handle& handle, f32 pitch, Fade fade);
 void SetPan(Handle& handle, f32 pan, f32 fade);
 void SetSpan(Handle& handle, f32 pan, f32 fade);
@@ -349,5 +354,8 @@ void Stop(f32 fade);
 void Resume();
 
 }  // namespace wind
+
+// Passes the string `str` to the sound trigger `trigger` (0x71000276f0).
+void SoundTriggerSetString(Handle& trigger, const char* str);
 
 }  // namespace snd

@@ -1,6 +1,10 @@
 #include "global/c_tree_wii_u.h"
 
+#include "global/c_collision_scene.h"
+
 #include <string.h>
+
+CCollisionSceneWiiU::~CCollisionSceneWiiU() {}
 
 CTreeWiiU::~CTreeWiiU() {
     if (m_Work != nullptr) {

@@ -54,7 +54,8 @@ public:
     u64 pad_78 = 0;
     hud::Explain* m_Explain = nullptr;  // 0x80
     hud::UseItem* m_UseItem = nullptr;
-    u64 pad_90[2] = {};
+    u64 pad_90 = 0;
+    hud::Timer* m_Timer = nullptr;  // 0x98: the count-down's timer (sub::SetCountDownEvent)
     hud::KpaUI* m_KpaUI = nullptr;  // 0xa0
     hud::Status* m_Status = nullptr;
     hud::Skip* m_Skip = nullptr;

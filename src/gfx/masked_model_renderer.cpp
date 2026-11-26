@@ -20,7 +20,7 @@ static_assert(offsetof(MaskedModelRenderer, m_MaskClear) == 0x5f8, "");
 // Incomplete: only the two pickups are written; the drawing is not decompiled yet (the function
 // stays U).
 void MaskedModelRenderer::draw(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager;
+    element::Manager* elements = m_Scene->m_ElementManager.get();
     if (elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x10; },
                          [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }) ==
         0) {

@@ -83,6 +83,8 @@ public:
     // The channels (the script's fade::CH_Field ... CH_Event).
     static const u32 CHANNEL_COUNT = 6;
 
+    // The fade running on channel `ch`, or null.
+    Fade* getFade(u32 ch) const { return m_Fades[ch]; }
     // True when channel `ch` runs no fade, or one that ended and is not waiting.
     bool isBright(u32 ch) const;
     // isBright for every channel (0x710022fecc; the script's isBright()).
@@ -95,7 +97,9 @@ public:
     // Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade
     // already running there is restarted with it when it shows the same thing (0x710022e814; the
     // script's Run, Fadein and Fadeout).
-    void run(u32 ch, const char* name, s32 msec, const math::Vec3& center);
+    // FAKE: noescape stands for what LTO infers from main's definition (the script natives'
+    // closing calls after it are tail calls).
+    void run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center);
 
     // The entry called `name` in the fade data, or null.
     const FadeData* findData(const char* name) {
@@ -111,6 +115,10 @@ public:
         return data;
     }
 
+    // Runs the fade queued for channel `ch` by setNextRun if there is one, `name` otherwise (the
+    // script's Fadeout, Fadein and Run; 0x710022e794).
+    void runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center);
+
     Fade* m_Fades[CHANNEL_COUNT];  // 0x00
     u8 pad_30[0x50 - 0x30];
     bool m_HasNextRun;          // 0x50
@@ -119,10 +127,28 @@ public:
     s32 m_NextRunMsec;          // 0x70
     u8 pad_74[0x80 - 0x74];
     fs::ElfFile* m_DataFile;    // 0x80: the fade data (fade::s_data)
+    u8 pad_88[0x90 - 0x88];
+    bool m_NoNowLoading;        // 0x90: the next wait shows no "now loading" model
 };
 
 // The manager in use (0x7102525060).
 extern Manager* g_Manager;
+
+// The channels as the script names them (`const as_s32 fade::CH_Field`, ...).
+const s32 CH_Field = 0;
+const s32 CH_System = 1;
+const s32 CH_Cinema = 2;
+const s32 CH_Skip = 3;
+const s32 CH_Event = 5;
+const s32 CH_Max = 6;
+
+// Fade lengths in msec the scripts use (`int fade::FADE_TIME_SLOW`, ...; 0x7100eb9d20...,
+// FADE_TIME_IMMEDIATE 0x7102504d90).
+extern s32 FADE_TIME_SLOW;
+extern s32 FADE_TIME_NORMAL;
+extern s32 FADE_TIME_FAST;
+extern s32 FADE_TIME_VERY_FAST;
+extern s32 FADE_TIME_IMMEDIATE;
 
 // The "now loading" process: shows the loading-screen model (contents:/ui/cmn/Info_Load.bfres)
 // while a channel waits (created by 0x710022f7e0).

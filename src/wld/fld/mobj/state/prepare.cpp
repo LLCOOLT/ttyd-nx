@@ -9,6 +9,16 @@ namespace state {
 
 Prepare::Prepare(const char* name, s32 id) : State(name, id) {}
 
+void Prepare::update(Mobj* mobj) {
+    if (mobj->m_ActionScripts.isBusy()) {
+        return;
+    }
+    mobj->runInit();
+    mobj->runMain();
+    mobj->changeState(MOBJ_STATE_WAIT);
+    mobj->changeState(MOBJ_STATE_WAIT);
+}
+
 void Prepare::exit(Mobj* mobj) {
     mobj->m_StateReady = true;
 }

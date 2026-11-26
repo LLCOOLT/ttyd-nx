@@ -1,5 +1,6 @@
 // An NPC's Escaped state (wld::fld::npc::state::Escaped).
 
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/state.h"
 
 namespace wld {
@@ -14,6 +15,26 @@ void Escaped::postCollision(Npc* npc) {}
 void Escaped::enter(Npc* npc) {
     npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
     npc->runAction(ACTION_TYPE_ESCAPED, ACTION_STOP_DEFAULT);
+}
+
+void Escaped::update(Npc* npc) {
+    if (npc->m_ActionScripts.isBusy()) {
+        return;
+    }
+    NpcStateId next;
+    if (npc->m_DeleteOnEscaped && g_Manager->m_DeleteEscaped) {
+        npc->m_Model->m_Visible = false;
+        next = NPC_STATE_ZOMBIE;
+    } else {
+        npc->m_StatusFlags &= ~(NPC_STATUS_ESCAPED | NPC_STATUS_DRAW);
+        if (npc->m_PrevStateId == NPC_STATE_EVENT) {
+            next = NPC_STATE_EVENT;
+        } else {
+            next = NPC_STATE_NORMAL;
+            m_Locked = false;
+        }
+    }
+    npc->changeState(next, false);
 }
 
 void Escaped::exit(Npc* npc) {

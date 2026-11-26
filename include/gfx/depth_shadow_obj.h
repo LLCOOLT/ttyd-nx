@@ -8,12 +8,15 @@
 #include <string>
 #include <vector>
 
+#include "gfx/cam/viewproj.h"
 #include "gfx/gaussian_filter.h"
 #include "gfx/render_obj.h"
+#include "gfx/shadow/shadow.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/os/os_LightEvent.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
@@ -23,15 +26,42 @@ namespace element {
 class Manager;
 }
 
+class Renderer;
+class SceneObj;
+
 class DepthShadowObj : public RenderObj {
 public:
+    static const s32 CASCADE_COUNT = 2;
+
     // Hands the object to the manager's delayed deletion (0x710091a028).
     bool destroy() override;
 
     DepthShadowObj(Manager& manager, int preset);  // 0x7100915f00
 
-    // Draws the shadow casters of cascade `index` into its depth map (0x7100919248).
-    void _drawCommon(CommandBuffer& buffer, int index, bool, bool);
+    // Resets the statistics and lets the casters of each cascade drawn this frame collect their
+    // elements (slot 8, 0x7100918fc8).
+    void prepareDraw() override;
+    // Draws both cascades' maps (slot 9, 0x71009190dc).
+    bool drawMain(CommandBuffer& buffer, int taskIndex) override;
+    // Tells the renderer whether anything was drawn into the maps (slot 10, 0x71009197f0).
+    void drawPost(CommandBuffer& buffer) override;
+    // Draws the maps, from the cascade threads' command buffers when the manager records them
+    // on threads (0x7100918b00).
+    void draw(CommandBuffer& buffer) override;
+    // Records each cascade's map into its own command buffer and calls them from `buffer`
+    // (0x7100918c9c).
+    void drawCascades(CommandBuffer& buffer);
+
+    // Cascade `index` is drawn this frame: the renderer and the object draw the depth shadow and
+    // the cascade is one of the m_UseCascadeCount used. Only inlined copies exist.
+    bool isCascadeDrawn(s32 index) const;
+    // Draws the map of cascade `index`, or only marks it done when it is not drawn this frame. Only inlined
+    // copies exist.
+    void drawCascade(CommandBuffer& buffer, s32 index);
+
+    // Draws the shadow casters of cascade `index` into its depth map, unless `skips` is set
+    // (0x7100919248; main's callers pass nothing for the last argument, which it does not read).
+    void _drawCommon(CommandBuffer& buffer, int index, bool skips, bool);
     // Blurs the depth map of cascade `index` once something was drawn into it (0x710091a280).
     void _drawBlur(CommandBuffer& buffer, int index, bool drawn, bool late, bool);
 
@@ -93,14 +123,27 @@ public:
     // The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle" (0x7102603560).
     static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
 
-    u8 pad_598[0x5c0 - 0x598];
-    element::Manager* m_Elements[2];  // 0x5c0: what each cascade draws
-    u8 pad_5d0[0x5e0 - 0x5d0];
+    Renderer* m_Renderer;             // 0x598: the manager's
+    std::unique_ptr<shadow::Shadow> m_Cascades[CASCADE_COUNT];  // 0x5a0: one depth map each
+    // The frame buffers the cascades' casters are drawn into (provisional name).
+    std::unique_ptr<FrameBuffer> m_CasterFrames[CASCADE_COUNT];  // 0x5b0
+    element::Manager* m_Elements[CASCADE_COUNT];  // 0x5c0: what each cascade draws
+    // The scene whose models cast the shadow (provisional name).
+    SceneObj* m_CasterScene;          // 0x5d0
+    u8 pad_5d8[0x5e0 - 0x5d8];
     s32 m_UseCascadeCount;            // 0x5e0
     bool m_IncludesHiddenShapes;      // 0x5e4: also draws the shapes that hide their depth shadow ("ignoreNonBase")
     bool m_DisablesBase;              // 0x5e5
     bool m_DisablesNonBase;           // 0x5e6
-    u8 pad_5e7[0x9f0 - 0x5e7];
+    u8 pad_5e7[0x5e8 - 0x5e7];
+    // The command buffers each cascade's map is recorded into (provisional name).
+    CommandBuffer* m_CascadeBuffers[CASCADE_COUNT];  // 0x5e8
+    u8 pad_5f8[0x9a8 - 0x5f8];
+    // Start the recording of each cascade on its thread, and tell that it is recorded
+    // (provisional names).
+    nn::os::LightEventType m_RecordStartEvents[CASCADE_COUNT];  // 0x9a8
+    nn::os::LightEventType m_RecordDoneEvents[CASCADE_COUNT];   // 0x9c0
+    u8 pad_9d8[0x9f0 - 0x9d8];
     // The cascades' far distances ("far"); the natives set them one by one.
     union {
         nn::util::Vector4fType m_CascadeFar;  // 0x9f0
@@ -113,14 +156,26 @@ public:
     };
     u8 pad_a00[0xa10 - 0xa00];
     nn::util::Vector4fType m_Bias;  // 0xa10: "bias3"; w is read as m_UsesReceiverBias
-    u8 pad_a20[0xb80 - 0xa20];
+    u8 pad_a20[0xb70 - 0xa20];
+    // The object's switch beside Renderer::m_EnablesDepthShadow (provisional name).
+    bool m_IsEnabled;               // 0xb70
+    u8 pad_b71[0xb80 - 0xb71];
     // Gives the box the shadow cascades cover (wld::GfxObj sets one from the map's collision).
     std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)> m_GetCastBox;  // 0xb80
     u8 pad_bb0[0xbe0 - 0xbb0];
     // Draw other shadow casters into the map, true when something was drawn (wld::GfxObj sets
     // the effects' (0), the grass's (1 and 4)).
     std::function<bool(CommandBuffer&)> m_ExtraCasters[5];  // 0xbe0
-    u8 pad_cd0[0xe20 - 0xcd0];
+    u8 pad_cd0[0xdf0 - 0xcd0];
+    // The statistics of the last draw, by cascade (the third slot is never seen written;
+    // provisional names). prepareDraw clears all but m_CasterCounts.
+    s32 m_DrawnElementCounts[3];  // 0xdf0
+    s32 m_CasterCounts[3];        // 0xdfc: set by calc
+    s32 m_DrawnNonBaseCounts[3];  // 0xe08
+    bool m_IsDrawn[3];            // 0xe14
+    bool m_IsBaseDrawn[3];        // 0xe17
+    bool m_IsNonBaseDrawn[3];     // 0xe1a
+    u8 pad_e1d[0xe20 - 0xe1d];
     // The natives set the members of m_Params by these names.
     union {
         Params m_Params;  // 0xe20

@@ -2,6 +2,8 @@
 
 #include "wld/btl/unit/btlunit.h"
 
+#include <cstring>
+
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
@@ -771,6 +773,27 @@ void BTLUNIT::stopAllEvents() {
     StopEvent(m_CeilFallEventContext);
     StopEvent(m_ActEndEventContext);
     StopEvent(m_DataEventChildContext);
+}
+
+void BTLUNIT::equipItems(u32 flags, const char* item, bool fromPouch) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (flags & 1) {
+        for (s32* count = &m_BadgePinchDeLucky; count != reinterpret_cast<s32*>(&m_PossessionItem); count++) {
+            *count = 0;
+        }
+    }
+    if (m_Kind == "UNITKIND_NPC_SYSTEM") {
+        return;
+    }
+    if (flags & 6) {
+        flags &= ~1;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            equipItem(flags, pouch->equipBadges[i].c_str());
+        }
+    } else {
+        equipItem(flags, item);
+    }
+    reviseHpFp(fromPouch);
 }
 
 void BTLUNIT::equipItem(u32 flags, std::string item) {

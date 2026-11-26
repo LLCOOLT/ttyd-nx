@@ -80,6 +80,44 @@ static void UpdateWeaponAddStatusFireTurn(const as::string& name, s32 value) {
     as::Context::current()->done();
 }
 
+// The action command parameters of weapon `name` (taken to exist).
+static inline data::WeaponAC* GetWeaponAC(const as::string& name) {
+    const char* str = name.c_str();
+    u32 hash = snd::fnd::CalcCrc32(str, 0);
+    snd::fnd::StringFind<data::WeaponAC>& table = data::g_WeaponACTable;
+    return (*snd::fnd::StringFind<data::WeaponAC>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
+}
+
+static void GetACParam(const as::string& name, s32 level, s32 index, s32& param) {
+    s32* params = &GetWeaponAC(name)->m_Params[level][index];
+    param = params[0];
+    as::Context::current()->done();
+}
+
+static void GetACParam2(const as::string& name, s32 level, s32 index, s32& param1, s32& param2) {
+    s32* params = &GetWeaponAC(name)->m_Params[level][index];
+    param1 = params[0];
+    param2 = params[1];
+    as::Context::current()->done();
+}
+
+static void GetACParam3(const as::string& name, s32 level, s32 index, s32& param1, s32& param2, s32& param3) {
+    s32* params = &GetWeaponAC(name)->m_Params[level][index];
+    param1 = params[0];
+    param2 = params[1];
+    param3 = params[2];
+    as::Context::current()->done();
+}
+
+static void GetACGaugeParam4(const as::string& name, s32& param1, s32& param2, s32& param3, s32& param4) {
+    s32* params = GetWeaponAC(name)->m_GaugeParams;
+    param1 = params[0];
+    param2 = params[1];
+    param3 = params[2];
+    param4 = params[3];
+    as::Context::current()->done();
+}
+
 // FAKE: natives not decompiled yet. They are declared with external linkage and hidden
 // visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
 // records below take their addresses with adrp/add as in main.
@@ -91,10 +129,6 @@ __attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, const a
 __attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, const as::string&, s32);
 __attribute__((visibility("hidden"))) bool CheckWeaponCost(s32, const as::string&);
 __attribute__((visibility("hidden"))) void PayWeaponCost(s32, const as::string&);
-__attribute__((visibility("hidden"))) void GetACParam(const as::string&, s32, s32, s32&);
-__attribute__((visibility("hidden"))) void GetACParam2(const as::string&, s32, s32, s32&, s32&);
-__attribute__((visibility("hidden"))) void GetACParam3(const as::string&, s32, s32, s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) void GetACGaugeParam4(const as::string&, s32&, s32&, s32&, s32&);
 
 static as::RegisterNamespace s_Namespace("btl::weapon");
 static as::RegisterGlobalProperty s_ATTACKPATTERN_NULL("btl::weapon", "const as_s32 ATTACKPATTERN_NULL", &wld::btl::weapon::ATTACKPATTERN_NULL);

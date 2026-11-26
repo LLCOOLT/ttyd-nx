@@ -198,6 +198,9 @@ class TViewportScissorState {
 public:
     void Finalize(TDevice<TTarget>* device);  // 0x7100206694
 
+    TViewportScissorState();   // 0x71002064dc
+    ~TViewportScissorState();  // 0x71002064f4
+
     // The state's description, as the SDK's ToData() gives it (NVN build).
     struct Data {
         u8 state;

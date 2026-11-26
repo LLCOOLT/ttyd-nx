@@ -34,6 +34,11 @@ public:
     // (0x71000533f4).
     static void StartAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade);
+    // The name added to the signal data's (0x7100052f70); turns the control `name` on or off
+    // without playing it (0x71000556d0); stops the sounds it plays over `fade` (0x71000554cc).
+    static void SetAddName(SoundSignal* signal, const char* name);
+    static void SetCtrlNameNoPlay(SoundSignal* signal, const char* name, bool on);
+    static void Stop(SoundSignal* signal, f32 fade);
 
     u8 pad_8a0[0x8b0 - 0x8a0];
     SoundSignalTarget* m_Target;

@@ -1,0 +1,33 @@
+// gfx::AuroraFilmComponent.
+
+#include "gfx/aurora_film_component.h"
+
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+
+namespace gfx {
+
+AuroraFilmComponent::~AuroraFilmComponent() {}
+
+void AuroraFilmComponent::calc() {
+    for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
+        nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+        s32 materialIndex = (g3dModel->GetShape(0) + i)->GetResource()->GetMaterialIndex();
+        std::string name(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShadingModelName());
+        if (m_ShadingModel == name) {
+            m_Model->setShapeEffectParams(i, m_Phase, 0.0f, 0.0f);
+        }
+    }
+}
+
+void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (type != 9 || m_Constants == nullptr) {
+        return;
+    }
+    nn::gfx::GpuAddress address;
+    m_Constants->getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, m_Constants->m_Size);
+    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants->m_Size);
+}
+
+}  // namespace gfx

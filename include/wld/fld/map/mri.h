@@ -13,6 +13,7 @@
 #include "math/vector.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 
 namespace mri {
@@ -435,7 +436,9 @@ struct Puni {
     f32 m_Wind;  // DummySetKaze
     u8 pad_e4[0xec - 0xe4];
     f32 m_LeaderDistance;
-    u8 pad_f0[0x110 - 0xf0];
+    u8 pad_f0[0x108 - 0xf0];
+    bool m_Rolling;  // cleared with the roll speed and scale (AllDamagePose)
+    u8 pad_109[0x110 - 0x109];
     u64 m_StartTime;  // pouch::PouchData::fieldTime when a timed move started
     // The character it follows in a line, and the one following it.
     Puni* m_Leader;
@@ -491,6 +494,18 @@ void StartPuniMode(Puni* puni);
 // The characters of the puni system (0x71025e1f68; the system's unit allocates them).
 extern Puni* g_Punis;
 
+// The character `offset` bytes into g_Punis.
+// FAKE: main walks the characters by a byte offset from g_Punis beside a 64-bit count (the loop
+// steps the offset first); indexing g_Punis[i] gives the same loop with the count first.
+inline Puni& PuniAt(size_t offset) {
+    return *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(g_Punis) + offset);
+}
+
+// Character `no` of g_Punis.
+// FAKE: the byte offset is computed from the index before the address (main's unrolled pipe
+// searches keep the offsets as constants); g_Punis[no] keeps the index and multiplies after.
+inline Puni& PuniNo(s32 no) { return PuniAt(no * sizeof(Puni)); }
+
 // A target the punis go for (PUNI_TAR_NUM of them).
 struct PuniTarget {
     u32 m_Flags;  // PUNI_TARFLAG_*
@@ -528,7 +543,14 @@ struct PuniSystem {
     s32 m_PuniNumDisp;   // PuniNumOn, PuniNumOff
     u8 m_PuniNumMode[4];
     s32 m_PuniNumAlpha;  // PuiNumAlpha
-    u8 pad_774[0x7d0 - 0x774];
+    u8 pad_774[0x780 - 0x774];
+    // The sounds of the punis: following the player (SE_PNI_FS_Follows_*_lp), going through a pipe
+    // (SE_PNI_FS_Dokan_*) and jumping in surprise (SE_PNI_Surprise_Jump_*).
+    snd::Handle m_FollowSe;
+    u8 pad_790[0x7a0 - 0x790];
+    snd::Handle m_DokanSe;
+    u8 pad_7b0[0x7c0 - 0x7b0];
+    snd::Handle m_SurpriseSe;
     s32 m_WinState;
     u8 pad_7d4[0x7e0 - 0x7d4];
     // Where the winning punis come from and go (PuniWinAttack), and how fast.

@@ -90,6 +90,7 @@ private:
 class ResShaderAssign {
 public:
     const char* GetShaderArchiveName() const { return m_pShaderArchiveName->chars; }
+    const char* GetShadingModelName() const { return m_pShadingModelName->chars; }
     int GetShaderOptionCount() const { return m_ShaderOptionCount; }
     // The value of option `optionIndex`, as a string.
     const char* GetShaderOptionValue(int optionIndex) const { return m_pShaderOptionArray[optionIndex]->chars; }

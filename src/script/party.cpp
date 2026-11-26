@@ -15,11 +15,20 @@
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 using wld::fld::party::Party;
 using wld::fld::party::PartyHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
+
+// The collision masks of the shell's hit part while Koops's shell hits, and after.
+static const u32 NOKOTARO_HIT_MASK = 0x8003;
+static const u32 NOKOTARO_NO_HIT_MASK = 0x461;
+// The collision mask of the partner's parts while its body's hit shape is on, and of the shell's
+// hit part while the ability's is.
+static const u32 BODY_HIT_MASK = 0x4012;
+static const u32 ABILITY_HIT_MASK = 0x411a;
 
 // Script constants (registered by address).
 static const s32 PARTY_NONE = 0;
@@ -468,7 +477,11 @@ HIDDEN void AddParty(PartyHandle);
 HIDDEN void AddExParty(PartyHandle);
 HIDDEN void RemoveParty(PartyHandle);
 HIDDEN void Delete(PartyHandle);
-HIDDEN wld::chr::ChrHandle GetTargetChr(PartyHandle);
+static wld::chr::ChrHandle GetTargetChr(PartyHandle handle) {
+    as::Context::current()->done();
+    Party* party = handle.operator->();
+    return wld::chr::ChrHandle(party->m_Target.get());
+}
 HIDDEN void ResetDestination(PartyHandle);
 static void Stop(bool wait_ground) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
@@ -567,7 +580,11 @@ static s32 GetAllFollowingPartyNum() {
 HIDDEN void StopHammerHitScript(PartyHandle);
 HIDDEN void WarpFollow(PartyHandle);
 HIDDEN void MoveBehind(PartyHandle);
-HIDDEN void JumpDir(PartyHandle, f32);
+static void JumpDir(PartyHandle handle, f32 dir) {
+    handle->m_Dir = dir;
+    handle->changeState(wld::fld::party::STATE_JUMP_DIR);
+    as::Context::current()->done();
+}
 HIDDEN void ChangeEffectSESet(PartyHandle, as::string);
 static as::string GetPartyName(s32 id) {
     if (static_cast<u32>(id) >= pouch::PARTY_COUNT) {
@@ -614,24 +631,133 @@ static PartyHandle GetExPartyHandle() {
     return GetExPartyHandle(0);
 }
 
-HIDDEN void EnableBodyHitShape(PartyHandle);
-HIDDEN void DisableBodyHitShape(PartyHandle);
-HIDDEN void EnableAbilityHitShape(PartyHandle);
-HIDDEN void DisableAbilityHitShape(PartyHandle);
-HIDDEN void SetNokotaroHit(PartyHandle);
-HIDDEN void UnsetNokotaroHit(PartyHandle);
+static void EnableBodyHitShape(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        if (party->m_HitShape->findPart("koura_hit")->reactionActive) {
+            handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
+        }
+    }
+}
+static void DisableBodyHitShape(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        if (party->m_HitShape->findPart("koura_hit")->reactionActive) {
+            handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
+        }
+    }
+}
+static void EnableAbilityHitShape(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        wld::chr::HitShape::Part* koura = party->m_HitShape->findPart("koura_hit");
+        if (koura->reactionActive) {
+            handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
+            koura->enabled = true;
+            koura->setCollideMask(ABILITY_HIT_MASK);
+        }
+        wld::chr::HitShape::Part* wind = handle->m_HitShape->findPart("wind_hit");
+        if (wind->reactionActive) {
+            wind->enabled = true;
+        }
+        wld::chr::HitShape::Part* blast = handle->m_HitShape->findPart("blast_hit");
+        if (blast->reactionActive) {
+            blast->enabled = true;
+        }
+    }
+}
+static void DisableAbilityHitShape(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        wld::chr::HitShape::Part* koura = party->m_HitShape->findPart("koura_hit");
+        if (koura->reactionActive) {
+            handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
+            koura->enabled = false;
+        }
+        wld::chr::HitShape::Part* wind = handle->m_HitShape->findPart("wind_hit");
+        if (wind->reactionActive) {
+            wind->enabled = false;
+        }
+        wld::chr::HitShape::Part* blast = handle->m_HitShape->findPart("blast_hit");
+        if (blast->reactionActive) {
+            blast->enabled = false;
+        }
+    }
+}
+static void SetNokotaroHit(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        wld::chr::HitShape::Part* part = party->m_HitShape->findPart(".");
+        if (part->reactionActive) {
+            part->reaction = ~0u;
+            part->setCollideMask(NOKOTARO_HIT_MASK);
+        }
+    }
+}
+static void UnsetNokotaroHit(PartyHandle handle) {
+    as::Context::current()->done();
+    if (Party* party = handle.get()) {
+        wld::chr::HitShape::Part* part = party->m_HitShape->findPart(".");
+        if (part->reactionActive) {
+            part->reaction = 0;
+            part->setCollideMask(NOKOTARO_NO_HIT_MASK);
+        }
+    }
+}
 HIDDEN wld::fld::item::ItemHandle GetKouraHitItem(PartyHandle);
 // Registered as returning a Handle, but returns nothing.
-HIDDEN void ResetKouraHitChr(PartyHandle);
-HIDDEN void UseAbility(PartyHandle, bool);
-HIDDEN bool IsUsingAbility(PartyHandle);
-HIDDEN bool IsUsingAbility();
-HIDDEN bool IsUsingAbilityWithIndependentlyAction(PartyHandle);
-HIDDEN bool IsAbilityKeep(PartyHandle);
+static void ResetKouraHitChr(PartyHandle handle) {
+    as::Context::current()->done();
+    handle->m_KouraHitChr.reset();
+}
+static void UseAbility(PartyHandle handle, bool buttonKeep) {
+    as::Context::current()->done();
+    handle->m_StateManager->change(wld::fld::party::STATE_COMMAND);
+    handle->m_ReleaseAbilityKeep = buttonKeep;
+}
+// Whether the script `handle` names is running.
+static bool IsEventRunning(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+// Mario's actions while a partner uses its ability.
+static const u32 ABILITY_ACTIONS =
+    wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL;
+// Whether the partner's ability runs: its command or cancel script, or Mario's ability actions.
+static bool IsUsing(Party* party) {
+    bool running = IsEventRunning(party->m_Command);
+    if (as::Context* context = party->m_CancelAction.get()) {
+        running = (context->m_State == as::Context::STATE_RUNNING) | running;
+    }
+    return running | ((wld::fld::player::GetMario()->m_Flags->action & ABILITY_ACTIONS) != 0);
+}
+static bool IsUsingAbility(PartyHandle handle) {
+    as::Context::current()->done();
+    return IsUsing(handle.operator->());
+}
+static bool IsUsingAbility() {
+    Party* party = wld::fld::party::g_Manager->m_Following;
+    as::Context::current()->done();
+    return party != nullptr && IsUsing(party);
+}
+static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
+    as::Context::current()->done();
+    wld::fld::player::Player* mario = wld::fld::player::GetMario();
+    return IsUsing(handle.operator->()) || (mario->m_Flags->action & INDEPENDENT_ACTIONS) != 0;
+}
+static bool IsAbilityKeep(PartyHandle handle) {
+    as::Context::current()->done();
+    return IsUsing(handle.operator->()) && handle->m_ReleaseAbilityKeep;
+}
 HIDDEN as::string GetCurrentHint();
 HIDDEN f32 GetCloudaWindPower(const math::Vec3&);
 HIDDEN f32 GetCloudaWindPowerFix(const math::Vec3&);
-HIDDEN f32 GetCloudaWindDist();
+static f32 GetCloudaWindDist() {
+    as::Context::current()->done();
+    wld::chr::HitShape::Part* part =
+        wld::fld::party::g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+    return part->getRadius() * 2.0f;
+}
 HIDDEN void CancelAction();
 HIDDEN void CancelActionWithIndependentlyAction();
 HIDDEN void ForceCancelAction();
@@ -645,7 +771,12 @@ HIDDEN bool IsPinchAnim(PartyHandle);
 HIDDEN void ToNormalModeImmediate(PartyHandle);
 HIDDEN void ToNormalModeImmediateEx(PartyHandle, bool);
 HIDDEN void ToSlitModeImmediate(PartyHandle);
-HIDDEN bool IsBusyHelloAndBye();
+static bool IsBusyHelloAndBye() {
+    wld::fld::player::Player* mario = wld::fld::player::GetMario();
+    bool busy = IsEventRunning(mario->m_PartyEvent) || IsEventRunning(mario->m_PartyByeEvent);
+    as::Context::current()->done();
+    return busy;
+}
 static void SetSubCommand(PartyHandle handle, const as::ContextHandle& ch) {
     if (Party* party = handle.get()) {
         party->m_SubCommand = ch;
@@ -654,7 +785,13 @@ static void SetSubCommand(PartyHandle handle, const as::ContextHandle& ch) {
 }
 
 HIDDEN void SetDamageEvent(PartyHandle, const as::ContextHandle&);
-HIDDEN void ChangeSlitAnime(PartyHandle, const as::string&);
+static void ChangeSlitAnime(PartyHandle handle, const as::string& anime) {
+    if (Party* party = handle.get()) {
+        std::string_view name = anime.c_str();
+        party->m_SlitModel->setAnime(name, true);
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterGlobalFunction s_Entry("party", asFUNCTION(Entry), "Handle Entry(const string& party_id)");
 static as::RegisterGlobalFunction s_AddParty("party", asFUNCTION(AddParty), "void AddParty(Handle handle)");

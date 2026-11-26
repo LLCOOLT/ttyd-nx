@@ -4,6 +4,8 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
 
@@ -17,7 +19,6 @@ HIDDEN void nannpc_mode_setup();
 HIDDEN void muj_00_suifu_random_sub();
 HIDDEN void suifu_kyorokyoro_end();
 HIDDEN void suifu_set_anime();
-HIDDEN void suifu_set_anime_lag();
 HIDDEN void nannpc_main_func();
 // The update of a sailor (0x7100a45df0; not decompiled yet).
 HIDDEN void suifu_update(wld::fld::nannpc::NanNpc* npc);
@@ -43,8 +44,66 @@ __attribute__((used)) math::Vec3 g_AvoidEye;
 __attribute__((used)) math::Vec3 g_AvoidDir;
 // The adjustment rates of the five crowds of Elmos' followers.
 extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];  // 0x710260b130
+// The update of a sailor that starts its motion after its lag.
+void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
 
 }  // namespace muj_00
+
+// The motion sequences of the sailors' modes 1 to 3: motion ids, ended by 0xffff.
+static const s16 s_SuifuAnime1[] = {0x0, 0x0, 0x0, 0x1, 0x1, 0x1, 0x2, 0x2, 0x2, 0x3, 0x3, 0x3, 0x4, 0x4, 0x4, 0x5, 0x5, 0x5, 0x6, 0x6, 0x6, 0x7, 0x7, 0x7, 0x8, 0x8, 0x8, 0x9, 0x9, 0x9, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xc, 0xc, 0xc, 0xd, -1};
+static const s16 s_SuifuAnime2[] = {0xb0, 0xb0, 0xb1, 0xb1, 0xb2, 0xb2, 0xb3, 0xb3, -1};
+static const s16 s_SuifuAnime3[] = {0xb4, 0xb4, 0xb5, 0xb5, 0xb6, 0xb6, 0xb7, 0xb7, 0xb8, 0xb8,
+                                    0xb9, 0xb9, 0xba, 0xba, 0xbb, 0xbb, 0xbc, 0xbc, 0xbd, 0xbd, -1};
+
+// Counts the lag down; then the sailor starts the motion sequence of its mode at a random step.
+void muj_00::suifu_lag_update(wld::fld::nannpc::NanNpc* npc) {
+    npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
+    if (npc->lag <= 0.0f) {
+        npc->update = nullptr;
+        const s16* anime;
+        switch (npc->mode) {
+        case 1:
+            anime = s_SuifuAnime1;
+            break;
+        case 2:
+            anime = s_SuifuAnime2;
+            break;
+        case 3:
+            anime = s_SuifuAnime3;
+            break;
+        default:
+            return;
+        }
+        {
+            s32 count = -1;
+            const s16* step = anime;
+            do {
+                count++;
+            } while (*step++ != -1);
+            if (count != 0) {
+                npc->animeNum = 1;
+                anime += static_cast<s32>(count * math::Randf(1.0f));
+            } else {
+                anime = nullptr;
+                npc->animeNum = 0;
+            }
+            npc->animeTable = anime;
+        }
+    }
+}
+
+// Sets the sailors (the crowd's NPCs 10 to 104) to the motion `anime`, each after a random lag of
+// up to `lag` * 0.06 seconds.
+static void suifu_set_anime_lag(s32 lag, s32 anime) {
+    for (s32 i = 10; i < 105; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        npc->mode = anime;
+        f32 wait = math::Randf(0.0f, lag * 0.06f);
+        npc->update = muj_00::suifu_lag_update;
+        npc->lag = wait;
+    }
+    as::Context::current()->done();
+}
 
 static void nannpc_set_action_mode(s32 action_mode) { muj_00::g_ActionMode = action_mode; }
 

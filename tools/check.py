@@ -6,6 +6,7 @@
   python tools/check.py --promote       # mark U rows that pass as O in data/functions.csv
   python tools/check.py --promote-addr 0x7100... [...]  # the same, for these rows only
   python tools/check.py -f <name|addr>  # show a side-by-side diff for one function
+  python tools/check.py --similarity    # also score drafted U functions (build/check_report.json)
 
 A function passes when every instruction is identical and every relocation resolves
 to the same place as in the original:
@@ -18,6 +19,7 @@ reported as "unverified"; they never hide an instruction difference.
 import argparse
 import array
 import csv
+import difflib
 import glob
 import json
 import os
@@ -266,6 +268,24 @@ def compare(orig, addr, fn, name_to_addr):
     return ("unverified" if unverified else "ok"), notes
 
 
+def similarity(orig, addr, size, fn):
+    """Share of the original's instructions that the compiled function reproduces (0..1).
+
+    Relocated immediates are ignored. Equal sizes compare word by word; otherwise the longest
+    matching runs are counted, so a draft one instruction short still scores high.
+    """
+    mask = {}
+    for k, typ, _, _ in fn.relocs:
+        mask[k] = mask.get(k, 0) | IMM_MASK.get(typ, 0xFFFFFFFF)
+    ours = [w & ~mask.get(k, 0) & 0xFFFFFFFF for k, w in enumerate(fn.words)]
+    base, n = addr // 4, size // 4
+    theirs = list(orig.words[base:base + n])
+    if len(ours) == n:
+        return sum(1 for k in range(n) if ours[k] == theirs[k] & ~mask.get(k, 0) & 0xFFFFFFFF) / max(n, 1)
+    sm = difflib.SequenceMatcher(None, ours, theirs, autojunk=False)
+    return sum(b.size for b in sm.get_matching_blocks()) / max(n, len(ours), 1)
+
+
 def check_data_ref(orig, target, tgt, add, name_to_addr):
     """True = verified, False = differs, None = cannot verify yet."""
     if tgt["type"] == "STT_FUNC":
@@ -328,6 +348,8 @@ def main():
                     help="promote only these rows (for names that several rows share)")
     ap.add_argument("-f", "--function")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--similarity", action="store_true",
+                    help="score drafted U functions against the original (written to the report)")
     a = ap.parse_args()
 
     header, rows = read_csv()
@@ -385,8 +407,11 @@ def main():
         addr = int(addr_s, 16) - BASE
         fn, status, notes = best(addr, int(size), cands)
         counts[(quality, status)] = counts.get((quality, status), 0) + 1
-        report.append({"name": name, "address": addr_s, "quality": quality, "status": status, "notes": notes,
-                       "obj": fn.obj})
+        item = {"name": name, "address": addr_s, "quality": quality, "status": status, "notes": notes,
+                "obj": fn.obj, "size": int(size)}
+        if quality == "U" and status == "mismatch" and a.similarity:
+            item["similarity"] = round(similarity(orig, addr, int(size), fn), 3)
+        report.append(item)
         if quality == "O" and status == "mismatch":
             failures.append(f"{name}: {notes[0] if notes else status}")
         if quality == "U" and status in ("ok", "unverified"):

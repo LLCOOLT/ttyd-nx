@@ -98,6 +98,8 @@ public:
     void SetParticleLifeScale(f32 scale);      // 0x71001c38a8, at most 1
     void SetEmitterColor0(const float32x4_t* color);  // 0x71001c3aa0
     void SetEmitterColor1(const float32x4_t* color);  // 0x71001c3ac4
+    // Shows or hides the set's emitters called `name` (0x71001c3a48).
+    void SetEmitterVisible(const char* name, bool visible);
     // Sets the matrix the set is placed with (0x71001c38b8).
     void SetMatrix(const nn::util::MatrixRowMajor4x3fType& matrix);
     // Calculates the set `numLoop` frames ahead (0x71001c2cd8).

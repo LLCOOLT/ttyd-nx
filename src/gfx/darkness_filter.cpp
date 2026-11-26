@@ -315,7 +315,7 @@ void DarknessFilter::exchangeParams(ParamArchive& archive) {
 // Incomplete: only the pickups and the draws of the picked elements are written; the states set
 // around them are not decompiled yet (the function is inlined into draw, which stays U).
 void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager;
+    element::Manager* elements = m_Scene->m_ElementManager.get();
     s32 count = elements->pickup(
         [](const element::Element* e) {
             const DarknessEventComponent::MaskType* type = GetMaskType(e);

@@ -143,14 +143,27 @@ public:
     s32 m_NeedBp = -1;  // 0x24c: the BP shown as needed, none when negative
 };
 
-// The item-use window.
+// The item-use window (0x71009b2ff8).
 class UseItem : public Item {
 public:
-    u8 pad_60[0x490 - 0x60];
+    explicit UseItem(Manager* manager);  // 0x71009b2ff8
+    ~UseItem() override;                 // 0x71009b35f0
+
+    SceneNode* m_Node;  // 0x60: "UseItem"
+    u8 pad_68[0x70 - 0x68];
+    Layer m_Layer;   // 0x70: Wdw_Select_UseItem, on the window's locator Lct_IO
+    Layer m_Window;  // 0x1d0: Wdw_Common
+    Layer m_Cursor;  // 0x330: Cursor_Finger
     // Not 0 while the window is open.
-    s32 m_Busy;
-    s32 m_Result;
+    s32 m_Busy = 0;  // 0x490
+    s32 m_Result = 0;
+    u64 pad_498[4] = {};
+    bool pad_4b8 = false;
+    u8 pad_4b9[0x4c0 - 0x4b9];
+    // Added to the item's position for the window's model.
+    math::Vec3 m_WindowOffset = math::Vec3Static::Zero();  // 0x4c0
 };
+static_assert(offsetof(UseItem, m_WindowOffset) == 0x4c0, "UseItem layout");
 
 // The key and button guides of the HUD (0x71009a3218).
 class KpaUI : public Item {
@@ -268,15 +281,49 @@ public:
 // The on-screen keyboard (0x71009ab980).
 class Keyboard : public Item {
 public:
+    explicit Keyboard(Manager* manager);  // 0x71009ab980
     void setupToOffScreen();  // 0x71009ac450
+
+    u8 pad_60[0x68 - 0x60];
+    SceneNode* m_Node;  // 0x68: "Keyboard"
+    u8 pad_70[0x90 - 0x70];
+    Layer m_Window;         // 0x90: Wdw_Common
+    Layer m_KeyboardLayer;  // 0x1f0: Wdw_Keyboard
+    Layer m_Cursor;         // 0x350: Cursor_Finger
+    u8 pad_4b0[0x4f0 - 0x4b0];
+    // Eight slots the constructor fills with null.
+    std::vector<void*> m_Keys;  // 0x4f0
 };
+static_assert(offsetof(Keyboard, m_Keys) == 0x4f0, "Keyboard layout");
+
+// The window that changes the partner (0x71009afb04).
+class PartySelect : public Item {
+public:
+    explicit PartySelect(Manager* manager);  // 0x71009afb04
+
+    SceneNode* m_Node;  // 0x60: "PartySelect"
+    u8 pad_68[0x70 - 0x68];
+    Layer m_Layer;  // 0x70: Info_PartyChange
+    Layer m_Fade;   // 0x1d0: Fade
+};
+static_assert(offsetof(PartySelect, m_Fade) == 0x1d0, "PartySelect layout");
 
 // The ranking window of the Tou minigame (0x7100ab77dc).
 class TouRanking : public Item {
 public:
-    u8 pad_60[0x2174 - 0x60];
+    explicit TouRanking(Manager* manager);  // 0x7100ab77dc
+    ~TouRanking() override;                 // 0x7100ab8cd8
+
+    u8 pad_60[0x68 - 0x60];
+    SceneNode* m_Node;  // 0x68: "TouRanking"
+    Layer m_Window;  // 0x70: Wdw_Common
+    Layer m_Layer;   // 0x1d0: Wdw_Select_Arena
+    Layer m_Cursor;  // 0x330: Cursor_Finger
+    // The rows of the ranking, Unit_Select_Arena or Btn_Select_Arena by the kind of list.
+    Layer m_Units[21];  // 0x490
+    s32 pad_2170;
     // Set once the player has left the ranking.
-    bool m_Finished;
+    bool m_Finished;  // 0x2174
     u8 pad_2175[0x2180 - 0x2175];
     s32 m_Result;
 };

@@ -1,0 +1,21 @@
+// The battle unit data file enemy/act_atomic_teresa: fixed data for the battle data module.
+
+#include "wld/btl/unit/unit_fix_data.h"
+
+namespace wld {
+namespace btl {
+namespace unit {
+namespace enemy {
+
+data::BATTLEDATA act_atmic_teresa_data_table[] = {
+    {0, 0},
+};
+
+data::UNITFIXDATA unit_act_atmic_teresa("ENEMY_ACT_ATMIC_TERESA_BASIC_PARAM", 0, "ENEMY_ACT_ATMIC_TERESA_REGIST_STATUS",
+                                        1, "actAtomicTeresa_parts", "actAtomicTeresa_init_event",
+                                        act_atmic_teresa_data_table);
+
+}  // namespace enemy
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld

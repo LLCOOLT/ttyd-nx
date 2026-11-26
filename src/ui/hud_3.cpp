@@ -497,12 +497,11 @@ s32 winCompMailOrderReverse(const void* a, const void* b) {
 }
 
 void winSortMailAiueo(WinWork* wp) {
-    WinMailEntry* mails = wp->mails;
     QQSortCompare compare = winCompMailName;
     if (wp->sortDescending != 0) {
         compare = winCompMailNameReverse;
     }
-    qqsort(mails, wp->mailCount, sizeof(mails[0]), compare);
+    qqsort(wp->mails, wp->mailCount, sizeof(wp->mails[0]), compare);
     wp->mailSelect = 0;
     wp->mailScroll = 0;
     wp->mailCursor = 0;
@@ -510,12 +509,11 @@ void winSortMailAiueo(WinWork* wp) {
 }
 
 void winSortMailOrder(WinWork* wp) {
-    WinMailEntry* mails = wp->mails;
     QQSortCompare compare = winCompMailOrder;
     if (wp->sortDescending != 0) {
         compare = winCompMailOrderReverse;
     }
-    qqsort(mails, wp->mailCount, sizeof(mails[0]), compare);
+    qqsort(wp->mails, wp->mailCount, sizeof(wp->mails[0]), compare);
     wp->mailSelect = 0;
     wp->mailScroll = 0;
     wp->mailCursor = 0;
@@ -1326,6 +1324,18 @@ void winBadgeListRefresh(WinWork* wp) {
     RefreshBadgeEntries(wp);
 }
 
+void winBadgeListMake(WinWork* wp) {
+    wp->itemWindowOpen = false;
+    wp->badgeState = WIN_BADGE_STATE_LIST;
+    wp->badgeList = 0;
+    wp->badgeCursor[0] = 0;
+    wp->badgeCursor[1] = 0;
+    wp->badgeTop[0] = 0;
+    wp->badgeTop[1] = 0;
+    RefreshBadgeEntries(wp);
+    g_WinModel.m_Menus[WIN_MENU_BADGE].playPartAnim("Lct_Scroll", "Scroll_L_Type_Badge", 0, false, false, false);
+}
+
 // How many badges the pouch holds.
 inline s32 CountHaveBadges() {
     s32 count = 0;
@@ -1354,24 +1364,10 @@ void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
                      false);
 }
 
-void winBadgeInit(WinWork* wp) {
-    s32 badges = CountHaveBadges();
-    Explain* explain = g_Manager->m_Explain;
-    if (badges > 0) {
-        explain->m_InRequested = true;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
-        explain->m_Shown = true;
-    } else {
-        explain->out(1);
-    }
-    wp->badgeScroll[0] = wp->badgeScrollTo[0] = static_cast<f32>(wp->badgeTop[0] * 72);
-    wp->badgeScroll[1] = wp->badgeScrollTo[1] = static_cast<f32>(wp->badgeTop[1] * 72);
-    RefreshBadgeEntries(wp);
-    winBadgeButtonsUpdate(wp);
-}
+namespace {
 
-void winBadgeButtonsUpdate(WinWork* wp) {
+// winBadgeButtonsUpdate's body, which winBadgeInit repeats.
+inline void UpdateBadgeButtons(WinWork* wp) {
     s32 list = wp->badgeList;
     s32 count = wp->badgeEntryCount;
     if (list == 0) {
@@ -1387,6 +1383,46 @@ void winBadgeButtonsUpdate(WinWork* wp) {
         unit->playAnim(winBadgeIsDisabled(wp, list != 0, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default",
                       0, false, false, false);
     }
+}
+
+}  // namespace
+
+void winBadgeInit(WinWork* wp) {
+    s32 badges = CountHaveBadges();
+    Explain* explain = g_Manager->m_Explain;
+    if (badges > 0) {
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = true;
+        explain->m_Shown = true;
+    } else {
+        explain->out(1);
+    }
+    wp->badgeScroll[0] = wp->badgeScrollTo[0] = static_cast<f32>(wp->badgeTop[0] * 72);
+    wp->badgeScroll[1] = wp->badgeScrollTo[1] = static_cast<f32>(wp->badgeTop[1] * 72);
+    RefreshBadgeEntries(wp);
+    UpdateBadgeButtons(wp);
+}
+
+void winBadgeButtonsUpdateList(WinWork* wp, bool list) {
+    s32 count = wp->badgeEntryCount;
+    if (!list) {
+        count = CountHaveBadges();
+    }
+    s32 first = static_cast<s32>((wp->badgeScroll[list] - 36.0f) / 72.0f);
+    s32 last = std::min(count, first + 10);
+    for (s32 i = first; i < last; i++) {
+        Layer* unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
+        if (list) {
+            unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+        }
+        unit->playAnim(winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default",
+                       0, false, false, false);
+    }
+}
+
+void winBadgeButtonsUpdate(WinWork* wp) {
+    UpdateBadgeButtons(wp);
 }
 
 namespace {

@@ -72,6 +72,10 @@ struct BgSetAttackData {
 struct BattleSetGroup {
     // The group's id (the btl native GetBattleSetGroupId).
     const char* m_Id;
+    u8 pad_8[0x24 - 0x8];
+    // Which rate scales the star points of the group's units for their levels above Mario's
+    // (btl::unit::GetExp: 0 to 2 for 1.0, 3 for 1.1, 4 for 1.3, more for 1.5).
+    s32 m_ExpRate;
 };
 
 // The setup of the battle being fought (FieldBattleInfo::m_SetData).
@@ -100,6 +104,12 @@ struct FieldBattleInfo {
     // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
     // with the status window.
     s32 m_ArenaMatch;
+};
+
+// A unit entered to run a data event after the reactions (BattleWork::m_AfterReactions).
+struct AfterReaction {
+    s32 m_UnitId;     // the unit's index, -1 for a free entry
+    s32 m_DataIndex;  // the event's index in the unit's data table
 };
 
 class BattleWork {
@@ -171,7 +181,11 @@ public:
     u32 m_BattleFlags;
     u8 pad_544[0x54c - 0x544];
     s32 m_StoredExp;
-    u8 pad_550[0x564 - 0x550];
+    // The star points the display shows (ui::UIStarPoint counts it toward m_StoredExp) and the
+    // time it has counted since.
+    s32 m_ShownExp;    // 0x550
+    f32 m_ExpCountTime;  // 0x554
+    u8 pad_558[0x564 - 0x558];
     // BTLSEQ_PHASE_*
     s32 m_Phase;
     u8 pad_568[0x578 - 0x568];
@@ -197,7 +211,11 @@ public:
     u8 pad_1d54[0x1da0 - 0x1d54];
     s32 m_SuccessCountAC;
     s32 m_FailedCountAC;
-    u8 pad_1da8[0x24a4 - 0x1da8];
+    u8 pad_1da8[0x1db0 - 0x1da8];
+    // The units whose data event runs after the reactions of an attack (btl::unit
+    // AfterReactionEntry); a unit is entered once, free entries have m_UnitId -1.
+    AfterReaction m_AfterReactions[UNIT_MAX];
+    u8 pad_1fb0[0x24a4 - 0x1fb0];
     // The turns Mario's jump, hammer and item commands stay disabled (DisableMarioCommand).
     s32 m_MarioJumpDisableTurn;
     s32 m_MarioHammerDisableTurn;

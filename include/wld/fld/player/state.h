@@ -7,8 +7,13 @@
 // The overrides that are written come first in each class: the first one declared is the key
 // function, which emits the vtable and the deleting destructor in src/wld/fld/player/player.cpp.
 
+#include <functional>
 #include <string>
+#include <vector>
 
+#include "eft/handle.h"
+#include "math/vector.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/fld/player/player.h"
@@ -20,6 +25,7 @@ namespace state {
 
 class Damage : public State {
 public:
+    Damage(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x7100518518: empty
     void exit(Player* player) override;           // 0x710051851c: empty
     void enter(Player* player) override;          // 0x7100518400
@@ -28,6 +34,7 @@ public:
 
 class Fall : public State {
 public:
+    Fall(const char* name, s32 id);
     void update(Player* player) override;         // 0x710051892c: empty
     void postCollision(Player* player) override;  // 0x7100518930: empty
     void exit(Player* player) override;           // 0x7100518934: empty
@@ -36,14 +43,18 @@ public:
 
 class Hammer : public State {
 public:
+    Hammer(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x710051bfe0
     void exit(Player* player) override;           // 0x710051bfe8
     void enter(Player* player) override;          // 0x7100518960
     void update(Player* player) override;         // 0x710051964c
+
+    bool m_Unused = false;  // 0x4d (the base's tail padding): cleared by the constructor, read nowhere
 };
 
 class Idle : public State {
 public:
+    Idle(const char* name, s32 id);
     void update(Player* player) override;         // 0x710051c514: empty
     void postCollision(Player* player) override;  // 0x710051c518: empty
     void exit(Player* player) override;           // 0x710051c51c: empty
@@ -52,6 +63,7 @@ public:
 
 class Init : public State {
 public:
+    Init(const char* name, s32 id);
     void enter(Player* player) override;          // 0x710051c548: empty
     void update(Player* player) override;         // 0x710051c54c: empty
     void postCollision(Player* player) override;  // 0x710051c550: empty
@@ -60,6 +72,7 @@ public:
 
 class Jump : public State {
 public:
+    Jump(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x710051d400: empty
     void exit(Player* player) override;           // 0x710051d404: empty
     void enter(Player* player) override;          // 0x710051c580
@@ -68,6 +81,7 @@ public:
 
 class KnockBack : public State {
 public:
+    KnockBack(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x710051d5e8: empty
     void exit(Player* player) override;           // 0x710051d5ec: empty
     void enter(Player* player) override;          // 0x710051d430
@@ -76,21 +90,40 @@ public:
 
 class Ototo : public State {
 public:
+    Ototo(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x710051e510
     void enter(Player* player) override;          // 0x710051dc74
     void update(Player* player) override;         // 0x710051df48
     void exit(Player* player) override;           // 0x710051e54c
+
+    snd::Handle m_Se;  // 0x50: the sound enter starts
 };
 
 // The paper-plane state (another unit; its methods start at 0x71008dc58c). Only the member
 // Player::toPlaneMode sets is mapped.
 class PlaneMode : public State {
 public:
+    PlaneMode(const char* name, s32 id);
     ~PlaneMode() override;  // 0x71008dc58c: the key function, not decompiled
 
     u8 pad_4d[0x50 - 0x4d];
-    s32 m_Step;  // 0x50: PLANE_STEP_*
-    s32 m_Side;  // 0x54: PLANE_SIDE_*
+    s32 m_Step = 0;  // 0x50: PLANE_STEP_*
+    s32 m_Side = 0;  // 0x54: PLANE_SIDE_*
+    s32 m_EndReason = 0;  // 0x58: why postCollision moved to the last step (3, 4 or 5)
+    u8 pad_5c[0x60 - 0x5c];
+    void* m_Work = nullptr;     // 0x60: a 0x20-byte block enter allocates (not mapped)
+    void* m_SubWork = nullptr;  // 0x68: a 0x18-byte block enter allocates (not mapped)
+    bool m_FrontStart = false;  // 0x70: the plane started towards PLANE_SIDE_FRONT
+    bool m_SkipChecks = false;  // 0x71: cleared by enter; while clear update may stop before its end
+    u8 pad_72[0x78 - 0x72];
+    snd::Handle m_Se;            // 0x78: stopped by exit
+    u8 pad_88[0x90 - 0x88];
+    s32 m_Unused90 = 0;         // 0x90: cleared by enter, read nowhere
+    bool m_KeepSpeed = false;   // 0x94: cleared by enter; update keeps its speed while set
+    u8 pad_95[0x98 - 0x95];
+    s32 m_Unused98 = 0;         // 0x98: cleared by enter, read nowhere
+    bool m_KeepPos = false;     // 0x9c: update leaves the player's position and postCollision ends nothing while set; exit clears it
+    u8 pad_9d[0xa0 - 0x9d];
 };
 
 // PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
@@ -103,46 +136,77 @@ const s32 PLANE_SIDE_FRONT = 2;  // less than 180 degrees
 // Bowser's fire breath (methods from 0x71008efb40).
 class KoopaBreath : public State {
 public:
+    KoopaBreath(const char* name, s32 id);
     ~KoopaBreath() override;  // 0x71008efb40
     void enter(Player* player) override;          // 0x71008efb6c
     void update(Player* player) override;         // 0x71008efc04
     void postCollision(Player* player) override;  // 0x71008f0488
     void exit(Player* player) override;           // 0x71008f0718
+
+    // Ends the breath (player::ResetKoopaBreath).
+    void reset(Player* player);  // 0x71008f071c
+
+    s32 m_Step = 0;              // 0x50: -1 after enter and exit
+    u8 pad_54[0x58 - 0x54];
+    eft::Handle m_Effect;        // 0x58: the breath's effect, killed by exit
+    snd::Handle m_Se;            // 0x70: the breath's sound, stopped by exit
+    f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
+    u8 pad_84[0x88 - 0x84];
 };
 
 // The spring jump (methods from 0x71008f0b88).
 class JabaraJump : public State {
 public:
+    JabaraJump(const char* name, s32 id);
     ~JabaraJump() override;  // 0x71008f0b88
     void enter(Player* player) override;          // 0x71008f0bb4
     void update(Player* player) override;         // 0x71008f0c88
     void postCollision(Player* player) override;  // 0x71008f1374
     void exit(Player* player) override;           // 0x71008f1424
+
+    f32 m_Duration = 2.0f;       // 0x50: update compares the time to it and to its half
+    s32 m_Step = 0;              // 0x54: cleared by enter, advanced by update
+    bool m_Finished = false;     // 0x58: cleared by enter, tested by exit
+    u8 pad_59[0x60 - 0x59];
+    snd::Handle m_Se;            // 0x60: the sound enter starts
 };
 
 // The start of the ship mode (methods from 0x71008f67e0).
 class BeginShipMode : public State {
 public:
+    BeginShipMode(const char* name, s32 id);
     ~BeginShipMode() override;  // 0x71008f67e0
     void enter(Player* player) override;          // 0x71008f680c
     void update(Player* player) override;         // 0x71008f69f8
     void postCollision(Player* player) override;  // 0x71008f6da0: empty
     void exit(Player* player) override;           // 0x71008f6da4
+
+    math::Vec3 m_Pos;            // 0x50: cleared by the constructor
+    f32 m_Angle;                 // 0x60: update takes it modulo 360
+    s32 m_Step;                  // 0x64: set by enter
+    f32 m_CameraRate = 0.45f;     // 0x68: enter and update hand the three to the camera
+    f32 m_CameraScale = 0.08f;    // 0x6c
+    f32 m_CameraEndRate = 0.03f;  // 0x70
+    u8 pad_74[0x80 - 0x74];
 };
 
 // The start of the slit mode (methods from 0x71008f72b0).
 class BeginSlitMode : public State {
 public:
+    BeginSlitMode(const char* name, s32 id);
     ~BeginSlitMode() override;  // 0x71008f72b0
     void enter(Player* player) override;          // 0x71008f72dc
     void update(Player* player) override;         // 0x71008f745c
     void postCollision(Player* player) override;  // 0x71008f7b64
     void exit(Player* player) override;           // 0x71008f7c10
+
+    bool m_Finished = false;  // 0x4d (the base's tail padding): set as update changes to the next state; exit tests it
 };
 
 // The end of the slit mode (methods from 0x71008f7d60).
 class EndSlitMode : public State {
 public:
+    EndSlitMode(const char* name, s32 id);
     ~EndSlitMode() override;  // 0x71008f7d60
     void enter(Player* player) override;          // 0x71008f7d8c
     void update(Player* player) override;         // 0x71008f7e80
@@ -153,16 +217,25 @@ public:
 // The start of the roll mode (methods from 0x71008f9190).
 class BeginRollMode : public State {
 public:
+    BeginRollMode(const char* name, s32 id);
     ~BeginRollMode() override;  // 0x71008f9190
     void enter(Player* player) override;          // 0x71008f91bc
     void update(Player* player) override;         // 0x71008f93d4
     void postCollision(Player* player) override;  // 0x71008f9914: empty
     void exit(Player* player) override;           // 0x71008f9918
+
+    bool m_AnimeChanged = false;  // 0x4d (the base's tail padding): set once update has changed the animation
+    u8 pad_4e[0x50 - 0x4e];
+    f32 m_CameraRate = 0.45f;     // 0x50: as BeginShipMode's: enter and exit hand them to the camera
+    f32 m_CameraScale = 0.08f;    // 0x54
+    f32 m_CameraEndRate = 0.03f;  // 0x58
+    u8 pad_5c[0x60 - 0x5c];
 };
 
 // The end of the roll mode (methods from 0x71008f9b0c).
 class EndRollMode : public State {
 public:
+    EndRollMode(const char* name, s32 id);
     ~EndRollMode() override;  // 0x71008f9b0c
     void enter(Player* player) override;          // 0x71008f9b38
     void update(Player* player) override;         // 0x71008f9d98
@@ -173,44 +246,65 @@ public:
 // The start of the spin hammer (methods from 0x71008e2af8).
 class HammerKaiten : public State {
 public:
+    HammerKaiten(const char* name, s32 id);
     ~HammerKaiten() override;  // 0x71008e2af8
     void enter(Player* player) override;          // 0x71008e2b24
     void update(Player* player) override;         // 0x71008e2bec
     void postCollision(Player* player) override;  // 0x71008e3428
     void exit(Player* player) override;           // 0x71008e34d8
+
+    StickSpin m_Spin;            // 0x50: the stick's turning; enter clears all but the angle
+    f32 m_MaxSpin = 2.0f;        // 0x64: the most turns update counts
+    s32 m_Step = 0;              // 0x68: cleared by enter, advanced by update
+    u8 pad_6c[0x70 - 0x6c];
+    snd::Handle m_Se;            // 0x70: the sound enter starts
 };
 
 // Sinking into water (methods from 0x71008fa39c).
 class WaterDown : public State {
 public:
+    WaterDown(const char* name, s32 id);
     void exit(Player* player) override;           // 0x71008fab9c: empty
     void enter(Player* player) override;          // 0x71008fa39c
     void update(Player* player) override;         // 0x71008fa4d4
     void postCollision(Player* player) override;  // 0x71008fa9a8
+
+    f32 m_Time;                  // 0x50: cleared by enter, advanced by update
+    u8 pad_54[0x58 - 0x54];
 };
 
 // Rising out of water (methods from 0x71008fabc8).
 class WaterUp : public State {
 public:
+    WaterUp(const char* name, s32 id);
     void exit(Player* player) override;           // 0x71008fb530: empty
     void enter(Player* player) override;          // 0x71008fabc8
     void update(Player* player) override;         // 0x71008fae58
     void postCollision(Player* player) override;  // 0x71008fb4a8
+
+    f32 m_Time = 0.0f;           // 0x50: cleared by enter, advanced by update
+    u8 pad_54[0x58 - 0x54];
 };
 
 // The falling half of a jump (methods from 0x7100515fc0).
 class AirDown : public State {
 public:
+    AirDown(const char* name, s32 id);
     void exit(Player* player) override;           // 0x7100516db8
     void enter(Player* player) override;          // 0x7100515fc0
     void update(Player* player) override;         // 0x710051625c
     void postCollision(Player* player) override;  // 0x7100516ac4
+
+    f32 m_Time;              // 0x50: cleared by enter, advanced by the frame time in update
+    bool m_Once = false;     // 0x54: cleared by enter, set the first time update finds a hit
+    u8 pad_55[0x58 - 0x55];
 };
 
 // The end of the ship mode (another unit; its methods start at 0x71008f6db0). Only the members
 // the state manager sets are mapped.
 class EndShipMode : public State {
 public:
+    EndShipMode(const char* name, s32 id);
     ~EndShipMode() override;                      // 0x71008f6db0
     void enter(Player* player) override;          // 0x71008f6ddc
     void update(Player* player) override;         // 0x71008f6ed4
@@ -225,56 +319,208 @@ public:
     u8 pad_4d[0x50 - 0x4d];
     math::Vec3 m_LandPos;  // 0x50: where the ship landed
     f32 m_LandDir;         // 0x60
+    u8 pad_64[0x70 - 0x64];
 };
 
 class Stay : public State {
 public:
+    Stay(const char* name, s32 id);
     void postCollision(Player* player) override;  // 0x7100520060
     void enter(Player* player) override;          // 0x710051f24c
     void update(Player* player) override;         // 0x710051f88c
     void exit(Player* player) override;           // 0x71005201c8
 
-    u8 pad_4d[0x68 - 0x4d];
+    bool m_EventStarted = false;  // 0x4d: set once enter has started the "player_stay" script
+    s32 m_AnimeWait = 0;          // 0x50: frames left before update changes the animation
+    f32 m_DangerTime = 0.0f;      // 0x54: advanced by 2 a frame; -1 while off
+    snd::Handle m_DangerVoice;    // 0x58: the "V_MAR_Danger" voice enter starts
 };
 
 // The rising half of a jump (another unit; its methods start at 0x7100516e48). Only the member
 // the jump state clears is mapped.
 class AirUp : public State {
 public:
+    AirUp(const char* name, s32 id);
     void enter(Player* player) override;          // 0x7100516e48
     void update(Player* player) override;         // 0x7100516f64
     void postCollision(Player* player) override;  // 0x7100517258
     void exit(Player* player) override;           // 0x7100518220
 
     u8 pad_4d[0x50 - 0x4d];
-    f32 m_JabaraTime;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
+    f32 m_JabaraTime = -1.0f;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
+    u8 pad_54[0x58 - 0x54];
 };
 
 class Run : public State {
 public:
+    Run(const char* name, s32 id);
     void exit(Player* player) override;           // 0x710051f220: empty
     void enter(Player* player) override;          // 0x710051e690
     void update(Player* player) override;         // 0x710051ea40
     void postCollision(Player* player) override;  // 0x710051f0f8
+
+    f32 m_Dir = 0.0f;        // 0x50: the player's direction, taken by enter and update
+    f32 m_TurnTime = 0.0f;   // 0x54: cleared by enter, counted down by the frame time in update
 };
 
 class Stop : public State {
 public:
+    Stop(const char* name, s32 id);
     void update(Player* player) override;         // 0x7100520580
     void enter(Player* player) override;          // 0x71005203c4
     void postCollision(Player* player) override;  // 0x7100520600
     void exit(Player* player) override;           // 0x710052071c
 
-    bool m_EndHammer;    // 0x4d: put the hammer away once the stop-and-wait no longer keeps it
-    std::string m_Anime;  // 0x50
+    bool m_EndHammer = false;  // 0x4d: put the hammer away once the stop-and-wait no longer keeps it
+    std::string m_Anime = "";  // 0x50
 };
 
 class Walk : public State {
 public:
+    Walk(const char* name, s32 id);
     void exit(Player* player) override;           // 0x71005212d8: empty
     void enter(Player* player) override;          // 0x71005209cc
     void update(Player* player) override;         // 0x7100520c70
     void postCollision(Player* player) override;  // 0x71005211b0
+};
+
+// The style change (methods from 0x71008df4ac).
+class StyleChange : public StyleChangeState {
+public:
+    StyleChange(const char* name, s32 id);
+    ~StyleChange() override;                      // 0x71008df4ac
+    void enter(Player* player) override;          // 0x71008df6a0
+    void update(Player* player) override;         // 0x71008df748
+    void postCollision(Player* player) override;  // 0x71008df8cc
+    void exit(Player* player) override;           // 0x71008df8d0
+
+    u8 pad_54[0x58 - 0x54];
+    std::string m_Anime;         // 0x58: the animation enter sets
+    std::string m_StartStyle;    // 0x70: the style enter gives the player
+    std::string m_EndStyle;      // 0x88: the style update gives the player at the end
+    std::function<void()> m_OnEnd;  // 0xa0: called by update at the end
+};
+
+// The hip attack (methods from 0x71008e1270).
+class HipAttack : public State {
+public:
+    HipAttack(const char* name, s32 id);
+    void enter(Player* player) override;          // 0x71008e1270
+    void update(Player* player) override;         // 0x71008e13b4
+    void postCollision(Player* player) override;  // 0x71008e1d3c
+    void exit(Player* player) override;           // 0x71008e2128
+
+    s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
+    s32 m_Step = 0;              // 0x58: 0 to 3
+    bool m_NoSave = false;       // 0x5c: cleared by enter and update; postCollision saves the height only while clear
+    u8 pad_5d[0x60 - 0x5d];
+    f32 m_PrevY = 0.0f;          // 0x60: the player's height, saved by postCollision
+    f32 m_StartSpeed = 0.4f;     // 0x64: the speed enter starts from
+    f32 m_Speed = 0.0f;          // 0x68
+    f32 m_SpeedAdd = 0.1f;       // 0x6c: added to the speed every frame
+    f32 m_SpeedMax = 0.8f;       // 0x70
+    f32 m_WaitTime = 0.0f;       // 0x74: cleared by enter, advanced by the frame time in update
+    bool m_YSaved = false;       // 0x78: m_SavedY is set
+    bool m_PassedSavedY = false; // 0x79: the player came back up to m_SavedY
+    u8 pad_7a[0x7c - 0x7a];
+    f32 m_SavedY = 0.0f;         // 0x7c
+};
+
+// The partner's ability (methods from 0x71008e2204).
+class PartyAbility : public State {
+public:
+    PartyAbility(const char* name, s32 id);
+    ~PartyAbility() override;                     // 0x71008e2204
+    void enter(Player* player) override;          // 0x71008e22c0
+    void update(Player* player) override;         // 0x71008e2350
+    void postCollision(Player* player) override;  // 0x71008e2604
+    void exit(Player* player) override;           // 0x71008e2a34
+
+    std::string m_Anime;         // 0x50: assigned by enter and postCollision
+    u8 pad_68[0x70 - 0x68];
+    math::Vec3 m_StartPos;       // 0x70: the position enter keeps, given back to the player by exit
+    f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
+    u8 pad_84[0x90 - 0x84];
+};
+
+// Flying on Yoshi (methods from 0x71008e360c).
+class YoshiFlying : public State {
+public:
+    YoshiFlying(const char* name, s32 id);
+    void enter(Player* player) override;          // 0x71008e360c
+    void update(Player* player) override;         // 0x71008e382c
+    void postCollision(Player* player) override;  // 0x71008e3b9c
+    void exit(Player* player) override;           // 0x71008e3e8c
+
+    f32 m_SwingAngle;            // 0x50: grows by 7 a frame; the height swings by its sine
+    f32 m_SwingHeight;           // 0x54
+    f32 m_Time;                  // 0x58: advanced by update, compared to 60
+    u8 pad_5c[0x60 - 0x5c];
+    snd::Handle m_Se;            // 0x60: the sound enter starts, stopped by exit
+    eft::Handle m_Effect;        // 0x70: the effect enter starts, faded by exit
+};
+
+// The fall after the spring jump hit something (methods from 0x71008f15c8).
+class JabaraHitFall : public State {
+public:
+    JabaraHitFall(const char* name, s32 id);
+    void enter(Player* player) override;          // 0x71008f15c8
+    void update(Player* player) override;         // 0x71008f1708
+    void postCollision(Player* player) override;  // 0x71008f1f4c
+    void exit(Player* player) override;           // 0x71008f2010
+
+    s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
+    s32 m_Step = 0;              // 0x58
+    bool m_Landed = false;       // 0x5c: set by postCollision in step 4, which then moves to step 5
+    bool m_Played = false;       // 0x5d: set once update has played its effect in a step
+    u8 pad_5e[0x60 - 0x5e];
+    f32 m_WaitTime = 0.0f;       // 0x60: advanced by the frame time in step 4
+    u8 pad_64[0x68 - 0x64];
+};
+
+// The spring jump's grab (methods from 0x71008f2150).
+class JabaraGrab : public State {
+public:
+    JabaraGrab(const char* name, s32 id);
+    ~JabaraGrab() override;                       // 0x71008f2a04
+    void enter(Player* player) override;          // 0x71008f2150
+    void update(Player* player) override;         // 0x71008f2210
+    void postCollision(Player* player) override;  // 0x71008f2968
+    void exit(Player* player) override;           // 0x71008f296c
+
+    std::string m_Anime;         // 0x50: the animation update compares and sets
+    f32 m_Side = 0.0f;           // 0x68: 1 after enter; update tests its sign
+    u8 pad_6c[0x70 - 0x6c];
+};
+
+// The swing of the spin hammer (methods from 0x71009076d8).
+class HammerKaitenSwing : public State {
+public:
+    HammerKaitenSwing(const char* name, s32 id);
+    ~HammerKaitenSwing() override;                // 0x71009076d8
+    void enter(Player* player) override;          // 0x710090778c
+    void update(Player* player) override;         // 0x7100907d80
+    void postCollision(Player* player) override;  // 0x7100908670
+    void exit(Player* player) override;           // 0x71009090b0
+
+    s32 m_Step = 0;              // 0x50
+    f32 m_Time = 0.0f;           // 0x54: advanced by the frame time in update
+    f32 m_PrevTime = 0.0f;       // 0x58: the time of the frame before
+    bool m_Restarted = false;    // 0x5c: set as update goes back to step 1
+    u8 pad_5d[0x60 - 0x5d];
+    math::Vec3 m_HitPos;         // 0x60: positions postCollision takes from the hammer's hit
+    math::Vec3 m_HitPos2;        // 0x70
+    f32 m_Height;                // 0x80: set by postCollision
+    bool m_LowSet = false;       // 0x84: m_Low is set
+    u8 pad_85[0x88 - 0x85];
+    f32 m_Low = 0.0f;            // 0x88: the lowest height postCollision saw
+    bool m_Once = false;         // 0x8c: set by postCollision on its first frame
+    u8 pad_8d[0x90 - 0x8d];
+    s32 m_Level = 0;             // 0x90: compared with 3 by enter and update
+    u8 pad_94[0x98 - 0x94];
+    eft::Handle m_Effect;        // 0x98
+    std::vector<void*> m_Hits;   // 0xb0: cleared by enter; what it holds is not mapped
+    u8 pad_c8[0xd0 - 0xc8];
 };
 
 }  // namespace state

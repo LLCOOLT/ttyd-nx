@@ -15,7 +15,26 @@ void StartInfoNX::AddFlags(u32 flags) { m_Flags |= flags; }
 void StartInfoNX::SetPriority(s32 priority) { m_Priority = priority; }
 void StartInfoNX::SetActorPlayerId(s32 id) { m_ActorPlayerId = id; }
 s32 StartInfoNX::GetActorPlayerId() { return m_ActorPlayerId; }
+
+void StartInfoNX::SetSoundId(const char* name) {
+    s32 id = BaseNX::GetInstance()->GetItemId(name);
+    if (id != -1) {
+        m_SoundId = id;
+    }
+}
+
+// The back end, set when it is built (0x71024f48d0).
+// FAKE: file-local (`static`) in the original, where the constructor stores it; hidden until that
+// constructor is written, so the reads are not folded to null.
+__attribute__((visibility("hidden"))) BaseNX* s_Instance;
+
+BaseNX* BaseNX::GetInstance() { return s_Instance; }
+
 s32 StartInfoNX::GetSoundId() { return m_SoundId; }
+
+void StartInfoNX::SetListener(s32 index) {
+    m_Listener = &BaseNX::GetInstance()->m_Listeners[index];
+}
 void StartInfoNX::SetDelayTime(s32 time) { m_DelayTime = time; }
 s32 StartInfoNX::GetDelayTime() { return m_DelayTime; }
 
@@ -33,8 +52,8 @@ void SoundVoiceNX::Acquire(s32 id, s32 channelCount) {
         return;
     }
     nn::audio::AudioRendererConfig* config = &AudioSystem::GetInstance()->m_RendererConfig;
-    s32 bytes = m_FrameSize;
-    nn::audio::SampleFormat format = nn::audio::SampleFormat_Invalid;
+    s32 bytes;
+    nn::audio::SampleFormat format;
     switch (m_Format) {
     case FORMAT_PCM8:
         format = nn::audio::SampleFormat_PcmInt8;
@@ -47,6 +66,10 @@ void SoundVoiceNX::Acquire(s32 id, s32 channelCount) {
     case FORMAT_ADPCM:
         format = nn::audio::SampleFormat_Adpcm;
         bytes = 1;
+        break;
+    default:
+        format = nn::audio::SampleFormat_Invalid;
+        bytes = m_FrameSize;
         break;
     }
     m_ChannelCount = channelCount;

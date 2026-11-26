@@ -4,6 +4,8 @@
 // each audience member and the items they throw. Members are named after the btl::audience
 // natives that read and write them.
 
+#include <vector>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "math/vector.h"
@@ -17,12 +19,17 @@ namespace btl {
 namespace unit {
 class BTLUNIT;
 }
+namespace data {
+struct WEAPON;
+}
 
 const s32 AUDIENCE_MAX = 200;
 const s32 AUDIENCE_ITEM_MAX = 100;
 const s32 AUDIENCE_EVENT_MAX = 16;
 // The event requestLeaveEvent adds (AudienceWork::m_EventKinds).
 const s32 AUDIENCE_EVENT_LEAVE = 5;
+// The event declareACBad adds when the attack was a hammer's.
+const s32 AUDIENCE_EVENT_HAMMER = 7;
 // The seats of a row of the audience.
 const s32 AUDIENCE_COLUMNS = 20;
 // The flags tested to find a member that can be picked: in the audience (ENABLE) and neither
@@ -33,26 +40,37 @@ const u32 AUDIENCE_FLAG_FREE_MASK = 0x113;
 const u32 AUDIENCE_FLAG_SEATED_MASK = 0x103;
 // The number of audience kinds (AUDIENCE_KIND_*).
 const s32 AUDIENCE_KIND_NUM = 19;
+// The rows of the audience (AUDIENCE_MAX / AUDIENCE_COLUMNS).
+const s32 AUDIENCE_ROW_NUM = 10;
+
+// What the battle keeps for each audience kind (g_AudienceKindParams).
+struct AudienceKindParam {
+    // A large member, which takes two seats (an even one and the one after it).
+    bool m_Large : 1;
+    u8 pad_1[0x38 - 0x1];
+};
+// One per audience kind (0x7100ece6d0).
+extern AudienceKindParam g_AudienceKindParams[AUDIENCE_KIND_NUM];
 // The number of groups the members' voices are sorted into by where they sit.
 const s32 AUDIENCE_VOICE_GROUP_NUM = 10;
 // The rows at the front of the audience whose members' voices play.
 const s32 AUDIENCE_VOICE_ROW_NUM = 3;
 
+// The number of the audience's sound types (AUDIENCE_SOUND_TYPE_*).
+const s32 AUDIENCE_SOUND_TYPE_NUM = 13;
+
 // The data of an audience kind that its members' voices use.
 struct AudienceKindData {
-    u8 pad_0[0x10 - 0x0];
-    // The base names of the kind's voices (the stage set's suffix is added): cheering, great
-    // cheers, booing (also played when the audience escapes) and the special cheer.
-    const char* m_CheerVoice;
-    const char* m_GreatCheerVoice;
-    u8 pad_20[0x38 - 0x20];
-    const char* m_BooingVoice;
-    u8 pad_40[0x60 - 0x40];
-    const char* m_SpecialVoice;
+    // The base name of the kind's voice for each sound type (AUDIENCE_SOUND_TYPE_*); the stage
+    // set's suffix is added.
+    const char* m_Voices[AUDIENCE_SOUND_TYPE_NUM];
 };
 
 // One audience member.
 struct AudienceMember {
+    // Clears every member (out of line in main, 0x710044ea78).
+    AudienceMember();
+
     // AUDIENCE_FLAG_* (script namespace btl::audience)
     u32 m_Flags;
     s32 m_Seq;
@@ -116,18 +134,53 @@ struct AudienceMember {
     u8 pad_2a0[0x2b0 - 0x2a0];
     // The member's own great cheers (soundGreatCheersEx).
     snd::VoiceHandle m_GreatCheers;
-    u8 pad_2c0[0x340 - 0x2c0];
+    // The member's own voice in a crisis (soundCrisis).
+    snd::VoiceHandle m_CrisisVoice;
+    u8 pad_2d0[0x340 - 0x2d0];
 };
 
 // The voices of the audience that keep playing (AudienceWork::m_Sound).
 struct AudienceSound {
     u8 pad_0[0x30 - 0x0];
     snd::VoiceHandle m_ReactionVoice;
-    // The great cheers that soundGreatCheersEx starts again.
-    snd::VoiceHandle m_GreatCheers;
-    u8 pad_50[0x80 - 0x50];
+    // The great cheers or the surprise, which do not overlap.
+    snd::VoiceHandle m_BurstVoice;
+    // The fever loop (soundFever, StopFeverVoice).
+    snd::VoiceHandle m_FeverVoice;
+    // The bingo voice (StopBingoVoice).
+    snd::VoiceHandle m_BingoVoice;
+    // Stopped with a long fade by soundNoizeStop.
+    snd::VoiceHandle m_SubVoice;
     snd::VoiceHandle m_Enter;
+    // The members whose crisis voices play, by group (index 0 is not used).
+    std::vector<AudienceMember*> m_CrisisGroups[AUDIENCE_VOICE_GROUP_NUM];
+    // Set when the audience's crisis voices start (soundCrisis, soundBingoOut); m_CrisisType is
+    // the sound type (AUDIENCE_SOUND_TYPE_*) they play.
+    bool m_Crisis;
+    s32 m_CrisisType;
+    snd::VoiceHandle m_NoizeVoice;
+    // The name of the noise loop playing in m_NoizeVoice.
+    const char* m_NoizeName;
+    // Cleared with m_NoizeCount when the noise stops (soundNoizeStop).
+    bool m_Noize;
+    u8 pad_1a1[0x1a8 - 0x1a1];
+    s32 m_NoizeCount;
+    u8 pad_1ac[0x1b8 - 0x1ac];
+    // The name of the fever loop last started (soundFever).
+    const char* m_FeverName;
+    // The volume of the noise loop (refreshVoiceLoops sets 0.5).
+    f32 m_NoizeVolume;
+    u8 pad_1c4[0x1c8 - 0x1c4];
+    // Whether the fever loop's slot was at full volume when it started (soundFever).
+    bool m_FeverFullVolume;
 };
+
+// Stops the crisis voices at once and the reaction voices with a long fade (0x71006d7540).
+void StopCrisisVoices();
+// Stops the bingo voice with a long fade, then the crisis voices (0x71006dd270).
+void StopBingoVoice();
+// Stops the fever loop and brings its slot back to full volume (0x71006df6f0).
+void StopFeverVoice();
 
 // An item thrown by the audience.
 struct AudienceItem {
@@ -153,10 +206,25 @@ public:
     void joy(s32 rate, s32 subRate, s32 param, s32 kind);
     // The cheer that ends a battle (0x71006e0ebc); JoyEnding passes 3.
     void joyEnding(s32 kind);
+    // The bingo voice for `num` members, as many as the stage holds (0x71006dc824).
+    void soundBingoIn(f32 num);
     // The bingo slot sound for `num` (0x71006dca44).
-    void soundBingoOut(f32 num, s32 kind);
+    void soundBingoOut(f32 num, bool onlyPuni);
     // Adds `num` to the audience count (0x71006d3d84).
     void addNum(s32 num);
+    // Plays the voice of `member`'s kind for sound type `type` (AUDIENCE_SOUND_TYPE_*) after
+    // `wait` (0x71006d722c), or the voice `name`, both with the stage set's suffix (0x71006d73b8).
+    snd::VoiceHandle playVoice(AudienceMember* member, s32 type, f32 wait);
+    snd::VoiceHandle playVoice(AudienceMember* member, const char* name, f32 wait);
+    // Seats a new member of kind `kind` (AUDIENCE_KIND_*) at seat `no`, a large one at the even
+    // seat and the one after it, and starts it in status `status` (0x71006d3040); false when the
+    // seat is taken.
+    bool entry(s32 no, s32 kind, s32 status);
+    // Sets up the member just seated at `no` (0x71006e6a18).
+    void setupMember(s32 no, s32 kind, s32 status);
+    // An empty seat for a newcomer, picked at random with the front rows and the middle columns
+    // weighing most (0x71006d36ec); -1 when the stage is full.
+    s32 pickEmptySeat();
     // Gives audience member `no` the status `status` (0x71006d0688).
     void changeStatus(s32 no, s32 status);
     // Clears what audience member `no` is doing after it left (0x71006d2b08).
@@ -183,6 +251,9 @@ public:
     // Adds event `kind` with `param`; if it is already there, only a negative `param` replaces
     // its value (0x71006e11e0).
     void requestEvent(s32 kind, s32 param);
+    // An action command of `weapon` failed (0x71006d4784; the DeclareACResult native's -1): the
+    // members free and waiting cheer anyway, and a hammer adds AUDIENCE_EVENT_HAMMER.
+    void declareACBad(data::WEAPON* weapon);
     // A quarter of the base count leaves, booing (0x71006d48bc).
     void leaveBooing();
     // A fiftieth of the base count comes in (0x71006d64ac).
@@ -219,7 +290,12 @@ public:
     void soundSpecial();
     void soundCrisis();
     void soundNoizeStop(f32 fade);
-    void soundFever(s32 kind);
+    // Starts the fever loop for the members awake and their great cheers; `keepVolume` starts
+    // from the fever slot's current volume and lowers it again (0x71006dedb8).
+    void soundFever(bool keepVolume);
+    // Restarts the fever loop, or else the noise loop, for the number of members awake when that
+    // changed the loop's name (0x71006e0488).
+    void refreshVoiceLoops();
 
     u32 m_BaseFlags;
     u8 pad_4[0x450 - 0x4];

@@ -177,7 +177,7 @@ def main():
         n.newline()
         checked = list(objs)
         if bitcode:
-            n.build("build/lto/exports.map", "lto_exports", implicit=["tools/lto.py", "data/functions.csv"])
+            n.build("build/lto/exports.map", "lto_exports", implicit=["tools/lto.py", "data/functions.csv", "data/lto_symbols.txt"])
             n.build("build/lto/stubs.s", "lto_stubs", implicit=["tools/lto.py", "data/lto_symbols.txt"])
             n.build("build/lto/stubs.o", "as", "build/lto/stubs.s")
             inputs = bitcode

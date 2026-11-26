@@ -1,6 +1,10 @@
 // wld::res::ResLight (0x71003fa8f0).
 
 #include "wld/res/res_light.h"
+#include "get_as.h"
+#include "wld/res/res_file.h"
+#include "wld/res/res_model.h"
+#include "wld/res/res_texture.h"
 
 #include <string.h>
 
@@ -30,6 +34,19 @@ void ResLight::unload() {
 }
 
 bool ResLight::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
+
+// The classes' nodes in the type tree, and the handle's typed lookup for them.
+const ResType* ResFile::getType() const { return GetResType<ResFile>(); }
+const ResType* ResModel::getType() const { return GetResType<ResModel>(); }
+const ResType* ResTexture::getType() const { return GetResType<ResTexture>(); }
+const ResType* ResElf::getType() const { return GetResType<ResElf>(); }
+const ResType* ResLight::getType() const { return GetResType<ResLight>(); }
+
+template ResModel* ResHandle::getAs<ResModel>() const;
+template ResTexture* ResHandle::getAs<ResTexture>() const;
+template ResLight* ResHandle::getAs<ResLight>() const;
+template ResElf* ResHandle::getAs<ResElf>() const;
+template ResFile* ResHandle::getAs<ResFile>() const;
 
 }  // namespace res
 }  // namespace wld

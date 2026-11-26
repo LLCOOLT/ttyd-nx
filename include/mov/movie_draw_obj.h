@@ -50,7 +50,10 @@ public:
     // The planes of the frames; the destructor finalizes them in the order 4, 5, 0, 2, 1, 3.
     gfx::util::TextureSet m_Textures[TEXTURE_COUNT];  // 0x6d8
     gfx::util::Sampler m_Sampler;                     // 0xa68
-    u8 pad_ae8[0xaf8 - 0xae8];
+    u8 pad_ae8[0xaec - 0xae8];
+    // 0xaec: negative until a frame can be shown (mov::CanStartRendering).
+    s32 m_ShownIndex;
+    u8 pad_af0[0xaf8 - 0xaf0];
     nn::os::Mutex m_FramesMutex;  // 0xaf8
     std::list<Frame> m_Frames;    // 0xb18
     // Set once the last frame was drawn.

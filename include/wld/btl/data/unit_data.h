@@ -26,7 +26,9 @@ struct UNITDATA {
     u8 pad_0[0x10];
     // The name the unit's event contexts are called by ("<name>_<unit index>_<event>").
     const char* m_ScriptName;
-    u8 pad_18[0x3c - 0x18];
+    u8 pad_18[0x38 - 0x18];
+    // The star points the unit gives at Mario's level (btl::unit::GetExp).
+    s32 m_Exp;
     // The coins a defeated unit drops: m_CoinBase, plus one per roll of m_CoinRolls that
     // falls below m_CoinRate (out of 100).
     u32 m_CoinRolls;
@@ -78,7 +80,10 @@ struct WEAPON {
     // The weapon's raw powers (btl::weapon::GetWeaponRawPower): the damage function's
     // parameters, such as the power by action command level.
     s64 m_RawPower[8];
-    u8 pad_98[0xc0 - 0x98];
+    u8 pad_98[0xa0 - 0x98];
+    // The FP the weapon takes (weaponGetFPPowerDefault).
+    s64 m_FPRawPower;
+    u8 pad_a8[0xc0 - 0xa8];
     // WEAPON_TARGET_FLAG_*
     u32 m_TargetFlags;
     // WEAPON_ATTACK_FLAG_*
@@ -130,9 +135,12 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITPARTSFIXDA
 // Tables whose entries no decompiled code reads yet (class names from RTTI).
 struct UNITFIXDATA;
 struct BtlUnitItemList;
-// An action command's parameters (by weapon); only its name is mapped.
+// An action command's parameters (by weapon; btl::weapon GetACParam and the like).
 struct WeaponAC {
     const char* m_Name;
+    // Eight parameters for each level.
+    s32 m_Params[7][8];
+    s32 m_GaugeParams[4];
 };
 struct ENTRYUNIT;
 

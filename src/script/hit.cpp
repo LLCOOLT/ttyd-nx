@@ -7,6 +7,8 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "global/c_collision_scene.h"
+#include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/player/manager.h"
@@ -234,9 +236,21 @@ HIDDEN as::string GetHitMeshName(const as::string&, s32);
 HIDDEN as::string GetHitMeshName(wld::chr::ChrHandle, s32);
 HIDDEN bool CheckHitWaterSurface(wld::chr::ChrHandle);
 HIDDEN bool SearchSafetyZone(const math::Vec3&, f32);
-HIDDEN math::Vec3 GetSafetyZone();
-HIDDEN s32 GetSafetyZoneNum();
-HIDDEN math::Vec3 GetSafetyZone(s32);
+
+static math::Vec3 GetSafetyZone() {
+    as::Context::current()->done();
+    return g_CollisionScene->m_Scene->m_SafetyZones[0];
+}
+
+static s32 GetSafetyZoneNum() {
+    as::Context::current()->done();
+    return g_CollisionScene->m_Scene->m_SafetyZones.size();
+}
+
+static math::Vec3 GetSafetyZone(s32 index) {
+    as::Context::current()->done();
+    return g_CollisionScene->m_Scene->m_SafetyZones[index];
+}
 
 static as::RegisterNamespace s_Namespace("hit");
 static as::RegisterGlobalProperty s_HIT_PLACE_NONE("hit", "const as_s32 HIT_PLACE_NONE", &HIT_PLACE_NONE);

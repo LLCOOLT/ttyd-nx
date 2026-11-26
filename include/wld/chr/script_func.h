@@ -45,6 +45,21 @@ public:
     // Stops every running action (0x7100510164).
     void stop(s32 mode);
 
+    // Drops the contexts of the actions that have ended (0x710050f0a0); `mode` is passed on to
+    // what follows each ended action.
+    void releaseEnded(s32 mode);
+
+    // Whether the action `type` is running.
+    bool isRunning(u32 type) const {
+        if (m_Funcs[type].m_Started) {
+            as::Context* context = m_Funcs[type].m_Context.get();
+            if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+                return true;
+            }
+        }
+        return m_Last == &m_Funcs[type];
+    }
+
     // Whether a started action is still running.
     bool isBusy() const {
         for (u32 i = 0; i < m_Num; i++) {

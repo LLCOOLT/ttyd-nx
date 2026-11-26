@@ -9,9 +9,12 @@
 #include "as/register.h"
 #include "as/script.h"
 #include "as/string.h"
+#include "math/random.h"
 #include "math/vector.h"
+#include "sys/system.h"
 #include "wld/fld/npc/dispos_data.h"
 #include "wld/fld/npc/npc.h"
+#include "wld/fld/player/manager.h"
 
 using wld::fld::npc::DisposData;
 using wld::fld::npc::Npc;
@@ -1036,20 +1039,89 @@ static bool IsUrouroMoving(NpcHandle handle) {
     return handle->m_UrouroMoving;
 }
 
+static void SetAlive(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    npc->m_StateManager.setDefeat(false);
+    math::Vec3 pos = npc->m_FirstPos;
+    npc->m_Position = pos;
+    npc->m_Dir = npc->m_FirstDir;
+    if (!npc->m_DisposHidden) {
+        npc->show();
+    }
+}
+
+static bool IsAlive(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    if (npc == nullptr || npc->m_Dead) {
+        return false;
+    }
+    if (!npc->m_Undead && npc->m_ExitReason != 0) {
+        return false;
+    }
+    return true;
+}
+
+static bool IsAliveNoDefeat(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    if (npc == nullptr || npc->m_Dead) {
+        return false;
+    }
+    if (!npc->m_Undead && npc->m_ExitReason != 0) {
+        return false;
+    }
+    return !npc->m_StateManager.isDefeated();
+}
+
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void SetAlive(NpcHandle);
-HIDDEN bool IsAlive(NpcHandle);
-HIDDEN bool IsAliveNoDefeat(NpcHandle);
 HIDDEN void RunMain(NpcHandle);
 HIDDEN void SwitchMain(NpcHandle, const as::string&);
 HIDDEN void SwitchMainNoExecute(NpcHandle, const as::string&);
-HIDDEN void SetEnableCollision_BoundWeapon(NpcHandle);
-HIDDEN bool CheckOutsideTrace(NpcHandle);
+static void SetEnableCollision_BoundWeapon(NpcHandle handle) {
+    handle->m_HitCheckFlags |= wld::chr::CHECK_FLG_COLLISION_BOUND;
+    handle->m_HitCheckFlags |= wld::chr::CHECK_FLG_COLLISION_WEAPON;
+    handle->setCheckToHitMapUpper(true);
+    handle->setCheckToHitMapLower(true);
+    handle->setCheckToHitMapSide(true);
+    as::Context::current()->done();
+}
+
+// Whether Mario stands outside the NPC's trace area.
+static bool CheckOutsideTrace(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    wld::fld::player::Player* mario = wld::fld::player::GetMario();
+    return !wld::fld::npc::IsInsideArea(npc->m_TraceArea, mario);
+}
 HIDDEN void SetProwlParam(NpcHandle, math::Vec3, math::Vec3, f32);
 HIDDEN void SetTraceParam(NpcHandle, math::Vec3, math::Vec3, f32);
 HIDDEN void ResetViewParam(NpcHandle);
-HIDDEN void ResetProwlParam(NpcHandle);
-HIDDEN void ResetTraceParam(NpcHandle);
+// Copies an area field by field.
+static inline void CopyArea(wld::fld::npc::NpcArea& dst, const wld::fld::npc::NpcArea& src) {
+    dst.center.x = src.center.x;
+    dst.center.y = src.center.y;
+    dst.center.z = src.center.z;
+    dst.size.x = src.size.x;
+    dst.size.y = src.size.y;
+    dst.size.z = src.size.z;
+    dst.rot = src.rot;
+}
+
+static void ResetProwlParam(NpcHandle handle) {
+    Npc* npc = handle.get();
+    CopyArea(npc->m_ProwlArea, npc->m_DisposProwlArea);
+    npc->m_ProwlType = npc->m_DisposProwlType;
+    as::Context::current()->done();
+}
+
+static void ResetTraceParam(NpcHandle handle) {
+    Npc* npc = handle.get();
+    CopyArea(npc->m_TraceArea, npc->m_DisposTraceArea);
+    as::Context::current()->done();
+}
+
 HIDDEN void SetRangeActionFunc(NpcHandle, as::string, as::string);
 HIDDEN NpcHandle Entry(as::string&, bool);
 HIDDEN NpcHandle Entry(as::string&, bool, const math::Vec3&);
@@ -1059,33 +1131,156 @@ HIDDEN NpcHandle EntryGenerate(DisposData&, const math::Vec3&);
 HIDDEN NpcHandle EntryGenerate(DisposData&, const math::Vec3&, f32);
 HIDDEN NpcHandle EntryChild(const as::string&, const as::string&, NpcHandle);
 HIDDEN NpcHandle EntryNoChild(const as::string&, const as::string&, NpcHandle);
-HIDDEN void WaitIsReady(NpcHandle);
+static void WaitIsReady(NpcHandle handle) {
+    bool ready = handle.get()->m_StateReady;
+    as::Context* context = as::Context::current();
+    if (ready) {
+        context->done();
+    } else {
+        context->wait();
+    }
+}
+
 HIDDEN void Delete(NpcHandle, bool);
-HIDDEN NpcHandle GetParent(NpcHandle);
+static NpcHandle GetParent(NpcHandle handle) {
+    as::Context::current()->done();
+    return NpcHandle(handle->m_Parent);
+}
+
 HIDDEN void ResetRotNecessary(NpcHandle);
-HIDDEN void ForceFind(NpcHandle);
-HIDDEN bool IsStatusFind(NpcHandle);
-HIDDEN bool IsCanceledFind(NpcHandle);
-HIDDEN bool IsRunningAction(NpcHandle);
-HIDDEN bool IsPausedAction(NpcHandle);
-HIDDEN bool IsRunningMain(NpcHandle);
-HIDDEN bool IsPausedMain(NpcHandle);
+static void ForceFind(NpcHandle handle) {
+    if (sys::GetActiveSystemFlags() == 0) {
+        handle->m_FindManually = true;
+    }
+    as::Context::current()->done();
+}
+
+static bool IsStatusFind(NpcHandle handle) {
+    as::Context::current()->done();
+    return handle->isState(wld::fld::npc::NPC_STATE_FIND_PLAYER);
+}
+
+static bool IsCanceledFind(NpcHandle handle) {
+    as::Context::current()->done();
+    return handle->isState(wld::fld::npc::NPC_STATE_FIND_PLAYER);
+}
+
+// Whether a running context is held: paused, stopped by the run control, or held by its flags.
+static bool IsHeld(as::Context* context) {
+    if (context->m_PauseCount != 0) {
+        return true;
+    }
+    if ((context->m_RunCtrl & context->m_FrameRunCtrl) != 0) {
+        return true;
+    }
+    if ((context->m_HeldRunCtrl & context->m_RunCtrl) != 0) {
+        return true;
+    }
+    if ((context->m_Flags & as::Context::FLAG_HOLD) != 0) {
+        return true;
+    }
+    return (context->m_Flags & (as::Context::FLAG_SUSPENDED | as::Context::FLAG_STEP)) != 0;
+}
+
+static bool IsRunningAction(NpcHandle handle) {
+    as::Context::current()->done();
+    return handle->m_ActionScripts.isBusy();
+}
+
+static bool IsPausedAction(NpcHandle handle) {
+    as::Context::current()->done();
+    wld::chr::ActionScripts& actions = handle.get()->m_ActionScripts;
+    for (u32 i = 0; i < actions.m_Num; i++) {
+        as::Context* context = actions.m_Funcs[i].m_Context.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING && IsHeld(context)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool IsRunningMain(NpcHandle handle) {
+    as::Context::current()->done();
+    wld::chr::ActionScripts& actions = handle->m_ActionScripts;
+    wld::chr::ScriptFunc& main = actions.m_Funcs[wld::fld::npc::ACTION_TYPE_MAIN];
+    if (main.m_Started) {
+        as::Context* context = main.m_Context.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            return true;
+        }
+    }
+    return actions.m_Last == &main;
+}
+
+static bool IsPausedMain(NpcHandle handle) {
+    as::Context::current()->done();
+    as::Context* main = handle->m_ActionScripts.m_Funcs[wld::fld::npc::ACTION_TYPE_MAIN].m_Context.get();
+    if (main == nullptr || main->m_State != as::Context::STATE_RUNNING) {
+        return false;
+    }
+    return IsHeld(main);
+}
+
 HIDDEN void ChangeStateLost(NpcHandle);
 HIDDEN void ChangeStateEventWait(NpcHandle, bool);
 HIDDEN void ChangeStateEventWaitAll(bool);
 HIDDEN void ChangeStateReactionWind(NpcHandle);
-HIDDEN void ClearActionPrev(NpcHandle);
-HIDDEN void PushActionPrev(NpcHandle);
-HIDDEN void PeriodActionPrevAnim(NpcHandle);
+static void ClearActionPrev(NpcHandle handle) {
+    Npc* npc = handle.get();
+    npc->m_PrevAnime = "";
+    npc->m_PrevMotion = "";
+    npc->m_PrevDir = 0.0f;
+    as::Context::current()->done();
+}
+
+static void PushActionPrev(NpcHandle handle) {
+    handle.get()->pushActionPrev();
+    as::Context::current()->done();
+}
+
+static void PeriodActionPrevAnim(NpcHandle handle) {
+    handle.get()->periodActionPrevAnim(nullptr);
+    as::Context::current()->done();
+}
+
 HIDDEN void PlayEncountAnim(NpcHandle);
 HIDDEN void EntryDefeatedEffect(NpcHandle);
-HIDDEN bool IsNoProwl(NpcHandle);
-HIDDEN f32 GetProwlIntervalWithRandom(NpcHandle);
+static bool IsNoProwl(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.operator->();
+    if (npc->m_ProwlDisabled || npc->m_Prowl == nullptr) {
+        return true;
+    }
+    if (npc->m_DisposProwlArea.size.x != 0.0f) {
+        return false;
+    }
+    return handle->m_DisposProwlArea.size.z == 0.0f;
+}
+
+// A wait of 1000 to 1500 frames between two prowl moves, or 0 for an NPC without a prowl route.
+static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
+    as::Context::current()->done();
+    if (handle.get()->m_Prowl == nullptr) {
+        return 0.0f;
+    }
+    std::uniform_int_distribution<s32> dist(0, 500);
+    return dist(math::g_RandomEngine) + 1000.0f;
+}
+
 HIDDEN math::Vec3 GetProwlPoint(NpcHandle, s32);
 HIDDEN void AutoProwl(NpcHandle);
 HIDDEN math::Vec3 GetProwlPos(NpcHandle);
-HIDDEN bool IsOutsideProwl(NpcHandle);
-HIDDEN bool IsOutsideTrace(NpcHandle);
+static bool IsOutsideProwl(NpcHandle handle) {
+    as::Context::current()->done();
+    wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+    return !wld::fld::npc::IsInsideArea(area, handle.operator->());
+}
+
+static bool IsOutsideTrace(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.operator->();
+    return !wld::fld::npc::IsInsideArea(npc->m_TraceArea, npc);
+}
 HIDDEN void ReturnTraceWalk(NpcHandle, bool);
 HIDDEN bool IsEnterBattleLeader(NpcHandle);
 HIDDEN void SetFearNpcList(NpcHandle, const CScriptArray&);

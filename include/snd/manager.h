@@ -94,6 +94,10 @@ public:
     // Handles to the voice and the mixer slot called `name` (0x7100037d08, 0x7100037bb0).
     VoiceHandle GetVoiceHandle(const char* name);
     SlotHandle GetSlotHandle(const char* name);
+    // A handle to the voice called `name` that `actor` plays (0x7100037c70).
+    VoiceHandle GetVoiceHandle(const char* name, Handle& actor);
+    // Stops the sound effects of `actor` (0x71000373d0).
+    void StopAllSE(Fade fade, Handle actor);
     // Restarts the sequence voice `label` (0x71000375c0).
     void ResetSeqVoice(const char* label);
     // Kills every sound effect (0x71000321f4).

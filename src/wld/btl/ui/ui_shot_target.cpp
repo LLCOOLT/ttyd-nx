@@ -2,11 +2,13 @@
 
 #include "wld/btl/ui/ui_shot_target.h"
 
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
-#include "wld/btl/ui/sound.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/gfx_obj.h"
@@ -59,6 +61,39 @@ void UIShotTarget::release() {
     }
 }
 
+void UIShotTarget::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == SHOT_TARGET_STATE_SHOWN) {
+        u32 hold = g_BtlPads[0].m_Hold[0];
+        m_StickPushed = false;
+        if (hold & BTLPAD_STICK_RIGHT) {
+            m_StickPushed = true;
+        }
+        if (hold & BTLPAD_STICK_LEFT) {
+            m_StickPushed = true;
+        }
+        if (hold & BTLPAD_STICK_UP) {
+            m_StickPushed = true;
+        }
+        if (hold & BTLPAD_STICK_DOWN) {
+            m_StickPushed = true;
+        }
+    } else if (m_State == SHOT_TARGET_STATE_END) {
+        m_StickPushed = false;
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (m_EndTimer <= 0.0f) {
+            hide();
+            m_State = SHOT_TARGET_STATE_DONE;
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
+    }
+}
+
 void UIShotTarget::drawAC() {
     if (m_State == SHOT_TARGET_STATE_SHOWN || m_State == SHOT_TARGET_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -71,7 +106,7 @@ void UIShotTarget::drawAC() {
             m_Target->show();
             // The cursor's sound follows the target across the screen.
             if (!m_Sound.isValid()) {
-                m_Sound = se::Play("cursor_move", "SE_BTL_SYS_CLDA_Target", snd::Fade(0.0f), 0.0f, 1.0f);
+                m_Sound = snd::se::Play("cursor_move", "SE_BTL_SYS_CLDA_Target", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             if (m_Sound.isValid()) {
                 snd::se::SetPan(m_Sound, target.get_x() / 960.0f, 0.0f);
@@ -80,7 +115,7 @@ void UIShotTarget::drawAC() {
                 if (!m_OnTarget) {
                     m_OnTarget = true;
                     snd::VoiceHandle sound =
-                        se::Play("target_in", "SE_BTL_SYS_CLDA_Target_In", snd::Fade(0.0f), 0.0f, 1.0f);
+                        snd::se::Play("target_in", "SE_BTL_SYS_CLDA_Target_In", snd::Fade(0.0f), 0.0f, 1.0f);
                     if (sound.isValid()) {
                         snd::se::SetPan(sound, m_Aim->m_Position.get_x() / 960.0f, 0.0f);
                     }
@@ -135,7 +170,7 @@ void UIShotTarget::hide() {
     m_Base->hide();
     m_Stick->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

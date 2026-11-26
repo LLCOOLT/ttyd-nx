@@ -371,4 +371,11 @@ Emitter* Effect::createSubEmitter(void* drawObj) {
     return emitter;
 }
 
+Emitter* Effect::getEmitter(s32 index) const {
+    if (index >= m_EmitterCount) {
+        return nullptr;
+    }
+    return m_Emitters[index];
+}
+
 }  // namespace eft

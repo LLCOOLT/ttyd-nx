@@ -6,18 +6,10 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "nn/mem/mem_StandardAllocator.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
 #include <cstring>
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace dou_10_native {
-HIDDEN void nami_running_yure_func();
-}  // namespace dou_10_native
-
-using namespace dou_10_native;
 
 
 namespace dou_10 {
@@ -105,7 +97,7 @@ static bool evt_sub_entrymgr_check(s32 data) {
 // The entry of `data`, or the one past the last.
 static Entry* FindEntry(s32 data) {
     Entry* entry = dou_10::g_EntryMgr->m_Entries;
-    for (s32 i = dou_10::g_EntryMgr->m_Count; i > 0; i--, entry++) {
+    for (s32 i = 0; i < dou_10::g_EntryMgr->m_Count; i++, entry++) {
         if (entry->m_Data == data) {
             break;
         }
@@ -129,6 +121,15 @@ static void evt_sub_entrymgr_getreg(s32 data, f32& r0, f32& r1, f32& r2) {
     as::Context::current()->done();
 }
 
+
+// The sway of the running on the waves: a sine of the frame count, two degrees a frame, from -10
+// to 0.
+static f32 nami_running_yure_func() {
+    f32 deg = static_cast<f32>(static_cast<u32>(pouch::g_PouchData->vCount)) * 2.0f;
+    f32 yure = nn::util::SinEst(deg * 6.2831855f / 360.0f);
+    as::Context::current()->done();
+    return yure * 5.0f - 5.0f;
+}
 
 // A position the natives place things from (the map's base point).
 // FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.

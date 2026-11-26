@@ -1,19 +1,39 @@
 // The script namespace `housedoor`: house doors, their fades and what they show or hide.
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "wld/fld/mobj/mobj.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
 // The script type housedoor::HouseDoorData: a record of the field's house door table
 // (wld::fld::data::s_data, 0x60 bytes each); the script reaches its fields by offset.
-struct HouseDoorData;
+struct HouseDoorData {
+    const char* houseId;
+    u8 pad_8[0x60 - 0x8];
+};
+
+// The record of the house `house_id`, or the first one.
+static HouseDoorData* FindHouseDoorData(as::string house_id) {
+    fs::ElfFile* file = g_Wld->m_HouseDoorData.getAs<wld::res::ResElf>()->m_File;
+    const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::s_data_num"));
+    HouseDoorData* data = static_cast<HouseDoorData*>(file->getSymbol("wld::fld::data::s_data"));
+    HouseDoorData* house = data;
+    for (s32 i = 0; i < *num; i++, house++) {
+        if (std::strcmp(house->houseId, house_id.c_str()) == 0) {
+            return house;
+        }
+    }
+    return data;
+}
 
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN HouseDoorData* FindHouseDoorData(as::string house_id);
 HIDDEN void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle, const as::string&);
 HIDDEN void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle, const as::string&);
 HIDDEN void HideHouseExcept(const as::string&, wld::fld::mobj::MobjHandle);

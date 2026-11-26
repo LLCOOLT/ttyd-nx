@@ -41,5 +41,8 @@ public:
     as::ScriptHandle m_Script;  // 0x128
 };
 
+// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+extern template const ResType* GetResType<ResScript>();
+
 }  // namespace res
 }  // namespace wld

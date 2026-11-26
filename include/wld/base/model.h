@@ -14,12 +14,15 @@
 #include "gfx/srt.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
+#include "snd/handle_ptr.h"
 #include "snd/sound_signal_target.h"
 #include "types.h"
 #include "util/handle.h"
 
 namespace wld {
 namespace base {
+
+class SoundSignalTarget;
 
 // One of a model's render objects (the elements of Model::m_Objs; the class is not mapped).
 struct ModelUnit {
@@ -48,6 +51,22 @@ public:
         return objs[m_CurrentObj]->obj;
     }
 
+    // Whether a render object is shown now (a unit with an object in the current slot).
+    bool hasCurrentObj() const {
+        if (m_Objs.empty()) {
+            return false;
+        }
+        ModelUnit* unit = m_Objs[m_CurrentObj];
+        return unit != nullptr && unit->obj != nullptr;
+    }
+
+    // Creates the sound signal and the effect signal that follow the model, as asked, unless they
+    // exist (0x71003c7544); releases them (0x71003c805c).
+    void enableSoundSignal(bool sound, bool effect);
+    void disableSoundSignal(bool sound, bool effect);
+
+    // Plays the light animation `name` in slot `index` (0x71003c8c30).
+    void changeLightAnime(const char* name, s32 index);
     // Removes the animation in slot `index` (0x71003c8950).
     void destroyAnime(s32 index);
     // Moves the animation in slot `index` to `frame` (0x71003c8b58).
@@ -61,6 +80,10 @@ public:
     u8 pad_fc[0x100 - 0xfc];
     std::vector<ModelUnit*> m_Objs;  // 0x100
     bool m_Visible;  // 0x118 (chr::IsShow)
+    u8 pad_119[0x120 - 0x119];
+    SoundSignalTarget* m_SoundSignalTarget;  // 0x120: what the two signals follow
+    snd::Handle m_SoundSignal;   // 0x128
+    snd::Handle m_EffectSignal;  // 0x138
 };
 
 // Sounds that follow a model: their positions come from the model's bones, or from the named

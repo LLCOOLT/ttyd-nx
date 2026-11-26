@@ -163,6 +163,15 @@ public:
         return *this;
     }
 
+    // Writes `value` as the document's one object and flushes the generator.
+    template <class T>
+    void writeRoot(T& value) {
+        m_Stack.push(true);
+        *this & NameValue<T>("", value);
+        m_Generator->Flush();
+        m_Stack.pop();
+    }
+
     template <class T>
     void save(NameValue<T>& field);
     template <class T, size_t N>

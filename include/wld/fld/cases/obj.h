@@ -28,7 +28,7 @@ class Obj;
 // The condition of a case (RTTI wld::fld::cases::ObjCheck, the base of the Check_* classes).
 class ObjCheck {
 public:
-    virtual ~ObjCheck();
+    virtual ~ObjCheck() {}
     // The case `obj` was set up with this check.
     virtual void onEntry(Obj* obj);
     // Whether `chr` meets the condition of `obj`.
@@ -61,6 +61,9 @@ public:
     };
 
     any_unique() : m_Ptr(nullptr) {}
+    // Owns `ptr`.
+    template <class T>
+    explicit any_unique(T* ptr) : m_Ptr(new any_ptr<T>(ptr)) {}
     ~any_unique() { delete m_Ptr; }
 
     any_unique& operator=(any_unique&& other) {
@@ -75,6 +78,13 @@ public:
     void reset() {
         delete m_Ptr;
         m_Ptr = nullptr;
+    }
+
+    // The object, which is a T. The release build keeps the type() call of the check.
+    template <class T>
+    T* get() {
+        static_cast<void>(m_Ptr->type() == typeid(T));
+        return static_cast<any_ptr<T>*>(m_Ptr)->m_Ptr;
     }
 
     any_base* m_Ptr;
@@ -94,7 +104,12 @@ struct EntryData {
           m_Count(1),
           m_Callback(nullptr),
           m_Arg(nullptr),
-          m_Arg2(nullptr) {}
+          m_Arg2(nullptr) {
+        // The handle is cleared after the other members, its index first.
+        m_Script.m_Index = as::HandlePtr::INVALID_INDEX;
+        m_Script.m_Serial = 0;
+        m_Script.m_Ptr = nullptr;
+    }
 
     s32 m_Type;         // 0x00: the bit of Obj::m_TypeMask the case answers to (Obj::m_CaseType)
     u32 m_Flags;        // 0x04
@@ -102,7 +117,8 @@ struct EntryData {
     const char* m_Name;    // 0x10
     const char* m_Locate;  // 0x18
     const char* m_Func;    // 0x20: the script function the case runs
-    as::ContextHandle m_Context;  // 0x28
+    // The script the case's function is looked up in (the script of the context that entered it).
+    as::ScriptHandle m_Script;  // 0x28
     s32 m_Count;                  // 0x40
     // Called when the case has run; none leaves the case's own empty one.
     Callback m_Callback;  // 0x48
@@ -142,7 +158,8 @@ public:
     char m_Name[0x40];    // 0x24
     char m_Locate[0x40];  // 0x64
     char m_Func[0x40];    // 0xa4
-    as::ContextHandle m_Context;  // 0xe8
+    // The script the case's function runs in.
+    as::ScriptHandle m_Script;  // 0xe8
     // The context running the case's function.
     as::ContextHandle m_Running;  // 0x100
     s32 m_Count;                  // 0x118
@@ -166,6 +183,9 @@ public:
     ObjHandle() {}
     explicit ObjHandle(Obj* obj) : Handle<Obj>(obj) {}
     ~ObjHandle() override;
+
+    // Names the case `h` names (src/script/cases.cpp, the script's opAssign).
+    ObjHandle& operator=(const ObjHandle& h);
 };
 
 }  // namespace cases

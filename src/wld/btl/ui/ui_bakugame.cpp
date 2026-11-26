@@ -4,7 +4,6 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
-#include "wld/btl/ui/sound.h"
 
 namespace wld {
 namespace btl {
@@ -67,7 +66,7 @@ void UIBakugame::hide() {
     m_Gauge->hide();
     m_Bomb->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

@@ -17,6 +17,7 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void draw() override;
     void show() override;
     void hide() override;
@@ -25,6 +26,8 @@ public:
 
     // The part of draw() that follows the action command.
     void drawAC();
+    // The part of update() that follows the action command.
+    void updatePress();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

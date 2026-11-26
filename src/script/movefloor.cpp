@@ -25,17 +25,87 @@ static const s32 MOVE_FLOOR_KIND_TARU = 1;
 static const s32 MOVE_FLOOR_KIND_UZU = 2;
 
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN as::ContextHandle SetupYoko(const as::string&, const as::string&, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupYoko(const as::string&, const as::string&, f32, f32, s32, s32, s32);
-HIDDEN as::ContextHandle SetupYoko(const as::string&, f32, f32, s32, s32, const as::string&, const as::string&);
-HIDDEN as::ContextHandle SetupTate(const as::string&, const as::string&, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupTate(const as::string&, f32, f32, s32, s32, const as::string&, const as::string&, const as::string&, const as::string&);
+// The moving floor's script (0x710069ea80; not decompiled).
+as::Context* Setup(const as::string& mapobj, const as::string& hitobj, s32 mvmsec, s32 stmsec, s32 mode, f32 start,
+                   f32 end, const as::string& seid_move, const as::string& seid_stop,
+                   const as::string& seid_up, const as::string& seid_down, f32 qkmsec);
+
+static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
+                                   s32 mvmsec, s32 stmsec) {
+    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+                                 as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
+                                   s32 mvmsec, s32 stmsec, s32 qkmsec) {
+    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+                                 as::string(""), as::string(""), as::string(""), as::string(""), (f32)qkmsec);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
+                                   const as::string& seid_move, const as::string& seid_stop) {
+    as::Context* context = Setup(mobjname, as::string("None"), mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO, start, end,
+                                 seid_move, seid_stop, as::string(""), as::string(""), 0.0f);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
+                                   s32 mvmsec, s32 stmsec) {
+    as::Context* context = Setup(mapobj, hitobj, mvmsec, stmsec, MOVE_FLOOR_MODE_TATE, start, end,
+                                 as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
+                                   const as::string& seid_move, const as::string& seid_stop,
+                                   const as::string& seid_up, const as::string& seid_down) {
+    as::Context* context = Setup(mobjname, as::string("None"), mvmsec, stmsec, MOVE_FLOOR_MODE_TATE, start, end,
+                                 seid_move, seid_stop, seid_up, seid_down, 0.0f);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
 HIDDEN as::ContextHandle SetupRidedown(const as::string&, f32, f32, f32, s32, const as::string&, const as::string&, const as::string&, CScriptAny*);
-HIDDEN as::ContextHandle SetupUzuYoko(const as::string&, const as::string&, f32, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupUzuOkutemae(const as::string&, const as::string&, f32, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupUzuKaiten(const as::string&, const as::string&, f32, f32, f32, s32, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupTaruYoko(const as::string&, const as::string&, f32, f32, f32, s32, s32);
-HIDDEN as::ContextHandle SetupTaruOkutemae(const as::string&, const as::string&, f32, f32, f32, s32, s32);
+// The whirlpool's script (0x710069f250) and the barrel's (0x710069f950); not decompiled.
+as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
+                             s32 mvmsec, s32 mvmsec2, s32 stmsec, f32 start2, f32 end2, s32 mode);
+as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
+                              s32 mvmsec, s32 stmsec, s32 mode);
+
+static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
+                                      f32 end, s32 mvmsec, s32 stmsec) {
+    as::Context* context =
+        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, 0, stmsec, 0.0f, 0.0f, MOVE_FLOOR_MODE_YOKO);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
+                                          f32 end, s32 mvmsec, s32 stmsec) {
+    as::Context* context =
+        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, 0, stmsec, 0.0f, 0.0f, MOVE_FLOOR_MODE_OKUTEMAE);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
+                                        f32 end, s32 mvmsec, f32 start2, f32 end2, s32 mvmsec2, s32 stmsec) {
+    as::Context* context =
+        SetupUzu(mapobj, hitobj, turn, start, end, mvmsec, mvmsec2, stmsec, start2, end2, MOVE_FLOOR_MODE_KAITEN);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupTaruYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
+                                       f32 end, s32 mvmsec, s32 stmsec) {
+    as::Context* context = SetupTaru(mapobj, hitobj, turn, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+static as::ContextHandle SetupTaruOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
+                                           f32 end, s32 mvmsec, s32 stmsec) {
+    as::Context* context = SetupTaru(mapobj, hitobj, turn, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_OKUTEMAE);
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
 HIDDEN as::Variable Alloc();
 HIDDEN void Free(as::Variable&);
 HIDDEN void Initialize(as::Variable&);

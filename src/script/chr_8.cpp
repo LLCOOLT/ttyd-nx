@@ -18,8 +18,18 @@ HIDDEN void SetFollow(ChrHandle, ChrHandle, bool);
 HIDDEN void SetFollow(ChrHandle, const as::string&, ChrHandle, const as::string&, bool);
 HIDDEN void SetFollow(ChrHandle, const as::string&, const as::string&, bool, bool);
 HIDDEN void ForceEnableFollowFade(ChrHandle);
-HIDDEN void ClearRelativeFollowMtx(ChrHandle);
-HIDDEN void ClearRelativeFollowTranslate(ChrHandle);
+
+static void ClearRelativeFollowMtx(ChrHandle handle) {
+    wld::chr::Ride* ride = handle->m_Ride;
+    ride->relativeMtx = math::Mtx43::Identity();
+    as::Context::current()->done();
+}
+
+static void ClearRelativeFollowTranslate(ChrHandle handle) {
+    handle->m_Ride->relativeMtx.SetTranslate(math::Vec3Static::Zero());
+    as::Context::current()->done();
+}
+
 HIDDEN void ClearFollow(ChrHandle);
 
 static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle target, bool only_translate) {

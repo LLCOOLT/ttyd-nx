@@ -21,7 +21,7 @@ void Switch::setGsw(const char* name, s32 value) {
     if (it != m_Gsw.end()) {
         it->second = value;
     } else {
-        m_Gsw.emplace(name, value);
+        m_Gsw.insert(std::make_pair(name, value));
     }
 }
 
@@ -38,7 +38,7 @@ void Switch::setGswf(const char* name, bool value) {
     if (it != m_Gswf.end()) {
         it->second = value;
     } else {
-        m_Gswf.emplace(name, value);
+        m_Gswf.insert(std::make_pair(name, value));
     }
 }
 
@@ -66,7 +66,7 @@ void Switch::setLsw(const char* group, const char* name, s32 value) {
     if (it != g->second.words.end()) {
         it->second = value;
     } else {
-        g->second.words.emplace(name, value);
+        g->second.words.insert(std::make_pair(name, value));
     }
 }
 
@@ -82,7 +82,7 @@ void Switch::setLswf(const char* group, const char* name, bool value) {
     if (it != g->second.flags.end()) {
         it->second = value;
     } else {
-        g->second.flags.emplace(name, value);
+        g->second.flags.insert(std::make_pair(name, value));
     }
 }
 

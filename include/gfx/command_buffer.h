@@ -6,6 +6,8 @@
 
 #include <stddef.h>
 
+#include <vector>
+
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "types.h"
@@ -43,10 +45,10 @@ public:
 
     // The memory one of the buffers records into.
     struct Memory {
-        GpuMemory* m_Command;  // 0x00
-        u8 pad_08[0x18 - 0x08];
-        void* m_Control;       // 0x18
-        u8 pad_20[0x30 - 0x20];
+        // The blocks of command and control memory; the buffer records into the first ones
+        // (~CommandBuffer frees both lists).
+        std::vector<GpuMemory*> m_Commands;  // 0x00
+        std::vector<void*> m_Controls;       // 0x18
         u64 m_Used[2];         // 0x30
     };
 
@@ -54,6 +56,9 @@ public:
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
     NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
+    // Switches to the other buffer and gives it its first blocks of memory, before recording
+    // (include/gfx/manager.h; only inlined copies exist).
+    inline void reset();
     // Marks what the next commands of the current buffer draw, for a graphics debugger.
     void insertDebugMarker(const char* name) {
         nvnCommandBufferInsertDebugMarker(current().GetNvnCommandBuffer(), name);

@@ -51,8 +51,9 @@ public:
     virtual s32 GetChannel() const { return m_Channel; }
     virtual s32 GetType() const { return m_Type; }
     virtual void* GetTarget() const { return m_Target; }
-    virtual void Clear() {}
-    virtual bool IsActive() const { return false; }
+    // Passes the signal through untouched (only the equaliser's back end implements it).
+    virtual void SetBypass(bool bypass) {}
+    virtual bool IsBypassed() const { return false; }
     // Switch the effect on and off in the back end.
     virtual void Enable();
     virtual void Disable();

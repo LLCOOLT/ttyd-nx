@@ -1,0 +1,47 @@
+// gfx::AuroraSheetComponent.
+
+#include "gfx/aurora_sheet_component.h"
+
+#include <cstring>
+
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+
+namespace gfx {
+
+AuroraSheetComponent::~AuroraSheetComponent() {}
+
+// Sets the clip parameters of shape `shapeIndex` of `model`.
+static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z, f32 w) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_ClipParams[0] = x;
+    draw->m_Params->m_ClipParams[1] = y;
+    draw->m_Params->m_ClipParams[2] = z;
+    draw->m_Params->m_ClipParams[3] = w;
+    draw->m_ParamsWriteCount = 2;
+}
+
+// Sets the effect parameters of shape `shapeIndex` of `model`.
+static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z) {
+    models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
+    draw->m_Params->m_EffectParams[0] = x;
+    draw->m_Params->m_EffectParams[1] = y;
+    draw->m_Params->m_EffectParams[2] = z;
+    draw->m_ParamsWriteCount = 2;
+}
+
+void AuroraSheetComponent::calc() {
+    for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
+        nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+        s32 materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
+        std::string archive(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShaderArchiveName());
+        if (std::strcmp("aurora_sheet", archive.c_str()) == 0) {
+            SetShapeClipParams(m_Model, i, m_ClipX, m_ClipY, m_ClipZ, m_Enable ? 1.0f : 0.0f);
+            SetShapeEffectParams(m_Model, i, static_cast<f32>(m_EffectX), m_EffectY, m_EffectZ);
+        }
+    }
+}
+
+void AuroraSheetComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+
+}  // namespace gfx

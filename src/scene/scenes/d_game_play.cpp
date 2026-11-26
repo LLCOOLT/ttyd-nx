@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#include "as/manager.h"
+#include "as/script.h"
+#include "fade/fade.h"
+#include "gfx/manager.h"
 #include "msg/manager.h"
 #include "pouch/pouch.h"
 #include "snd/bgm.h"
@@ -9,6 +13,8 @@
 #include "snd/snd.h"
 #include "sys/time/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/state_exit_field.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "scene/manager.h"
@@ -67,7 +73,7 @@ D_GamePlay::~D_GamePlay() {
     wld::Manager* world;
     if (!wld::fld::g_Manager->m_GameOverEnd && (world = g_Wld)->m_InGame) {
         snd::se::StopAll(snd::Fade(0.0f));
-        pouch::g_PouchData->cameraShake = 2;
+        pouch::g_PouchData->cameraShake[0] = 2;
         if (world->m_Field != nullptr) {
             delete world->m_Field;
             world->m_Field = nullptr;
@@ -85,6 +91,106 @@ D_GamePlay::~D_GamePlay() {
     snd::slot::SetSendAuxAAll(0.0f, 0.0f);
     snd::g_GogoS->m_BGM->Clear(500.0f);
     snd::g_GogoS->m_MasterVolume = 1.0f;
+}
+
+// Whether every script is built (the build thread sets a script's state once it is).
+static inline bool ScriptsBuilt() {
+    as::Manager* manager = as::g_Manager;
+    manager->m_ScriptMutex.Lock();
+    for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+        if (script->m_BuildState <= 0) {
+            manager->m_ScriptMutex.Unlock();
+            return false;
+        }
+    }
+    manager->m_ScriptMutex.Unlock();
+    return true;
+}
+
+bool D_GamePlay::exec() {
+    switch (m_Step) {
+    case STEP_INIT:
+        m_Step = STEP_START;
+        break;
+    case STEP_START:
+        g_Wld->startGame();
+        wld::fld::g_Manager->enterMap(g_MapId, g_LinkId[0] != '\0' ? g_LinkId : nullptr);
+        m_Step = STEP_PLAY;
+        break;
+    case STEP_PLAY: {
+        wld::fld::Manager* field = wld::fld::g_Manager;
+        if (field->m_ExitRequest || field->m_GameOverEnd || field->m_ReturnTitle ||
+            field->m_ReturnStaffCredit) {
+            if (!field->m_ReturnTitle && !field->m_ReturnStaffCredit) {
+                fade::g_Manager->runOrNext(fade::CH_Field, "black_out", 200, math::Vec3());
+            }
+            m_Step = STEP_END;
+        }
+        break;
+    }
+    case STEP_END: {
+        sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
+        if (timer.m_IsPaused) {
+            timer.m_IsPaused = false;
+        }
+        if (!wld::fld::g_Manager->m_ExitRequest && !wld::fld::g_Manager->m_GameOverEnd &&
+            !wld::fld::g_Manager->m_ReturnTitle && !wld::fld::g_Manager->m_ReturnStaffCredit) {
+            fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
+            if (fade != nullptr && !fade->isEnd()) {
+                break;
+            }
+        }
+        as::g_Manager->m_DiscardTime = 0;
+        wld::fld::Manager* field = wld::fld::g_Manager;
+        if (field->isBattle()) {
+            field->m_InBattle = false;
+            field->m_NpcManager->m_BattleEntries.clear();
+            wld::fld::g_BattleEntryPending = false;
+            wld::fld::EndBattle();
+            pouch::g_PouchData->battleEntryFlag = false;
+        }
+        m_Step++;
+        break;
+    }
+    case STEP_EXIT_MAP:
+        if (!ScriptsBuilt() || !gfx::g_Manager->m_DelayQueue.m_List.empty()) {
+            break;
+        }
+        wld::fld::g_Manager->exitMap();
+        m_Step++;
+        break;
+    case STEP_NEXT: {
+        if (!ScriptsBuilt() || !gfx::g_Manager->m_DelayQueue.m_List.empty()) {
+            break;
+        }
+        wld::fld::Manager* field = wld::fld::g_Manager;
+        if (field->m_GameOverEnd) {
+            m_Step = STEP_GAME_OVER;
+        } else if (field->m_ReturnTitle) {
+            m_Step = STEP_TITLE;
+            field->m_ReturnTitle = false;
+        } else if (field->m_ReturnStaffCredit) {
+            m_Step = STEP_STAFF_CREDIT;
+            field->m_ReturnStaffCredit = false;
+        } else {
+            m_Step = STEP_RESTART;
+        }
+        break;
+    }
+    case STEP_GAME_OVER:
+        m_Manager->m_NextLabel = "*ゲームオーバー";
+        m_Manager->m_ChangeRequest = true;
+        return false;
+    case STEP_TITLE:
+        m_Manager->m_NextLabel = "*タイトル";
+        m_Manager->m_ChangeRequest = true;
+        return false;
+    case STEP_STAFF_CREDIT:
+        m_Manager->m_NextLabel = "*スタッフクレジット";
+        m_Manager->m_ChangeRequest = true;
+        return false;
+    }
+    return true;
 }
 
 Scene* D_GamePlay::Create(Manager* manager, const char* name) {

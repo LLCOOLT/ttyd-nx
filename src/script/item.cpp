@@ -1,10 +1,18 @@
 // The script namespace `item`: field items (entry, drops, the pouch, item data and get events).
 
+#include <cstring>
+#include <string>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "dbg/mobj_key.h"
 #include "math/vector.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/item/manager.h"
@@ -61,6 +69,8 @@ static const s32 ITEM_KIND_BADGE_PARAM = 16;
 static const s32 ITEM_KIND_BADGE_STATUS = 17;
 static const s32 ITEM_KIND_BADGE_OTHER = 18;
 static const s32 ITEM_KIND_IMMEDIATELY = 19;
+// Not registered: the kind of the items that are only an icon (item::GetItemType).
+static const s32 ITEM_KIND_ICON = 20;
 static const s32 ItemType_None = 0;
 static const s32 ItemType_Immediately = 1;
 static const s32 ItemType_Icon = 2;
@@ -70,6 +80,47 @@ static const s32 ItemType_Badge = 5;
 static const s32 ItemType_Trash = 6;
 static const s32 ITEM_DELETE_SOFT = 0;
 static const s32 ITEM_DELETE_DIRECT = 1;
+
+// The ItemType_* of an item of kind ITEM_KIND_*.
+static s32 KindToType(s32 kind) {
+    switch (kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+        return ItemType_KeyItem;
+    case ITEM_KIND_USE_NORMAL:
+    case ITEM_KIND_USE_ATTACK:
+    case ITEM_KIND_USE_DEFENCE:
+    case ITEM_KIND_USE_SUPPORT:
+    case ITEM_KIND_USE_RECOVERY:
+    case ITEM_KIND_USE_OTHER:
+    case ITEM_KIND_USE_COOK:
+        return ItemType_Pouch;
+    case ITEM_KIND_TRASH:
+        return ItemType_Trash;
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        return ItemType_Badge;
+    case ITEM_KIND_IMMEDIATELY:
+        return ItemType_Immediately;
+    case ITEM_KIND_ICON:
+        return ItemType_Icon;
+    default:
+        return ItemType_None;
+    }
+}
+
+// The item data at `index` of the item table, or null when the table is not loaded.
+static const wld::fld::item::ItemData* GetDataByIndex(s32 index) {
+    const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+        g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    return table != nullptr ? &table[index] : nullptr;
+}
 
 static void Undisplay(ItemHandle handle) {
     handle->m_ItemFlags &= ~wld::fld::item::ITEM_FLAG_DISPLAY;
@@ -198,60 +249,268 @@ HIDDEN ItemHandle EntryDropForMobj(const as::string&, const as::string&, const m
 HIDDEN ItemHandle EntryDropRecycle(ItemHandle, const math::Vec3&);
 HIDDEN void WaitIsReady(ItemHandle);
 HIDDEN void Display(ItemHandle);
-HIDDEN s32 GetNumDispos(const as::string&);
-HIDDEN as::string GetNameDispos(s32, const as::string&);
+static s32 GetNumDispos(const as::string& name) {
+    as::Context::current()->done();
+    return 0;
+}
+static as::string GetNameDispos(s32 index, const as::string& name) {
+    as::string none("");
+    return as::string(none);
+}
 HIDDEN ItemHandle GetHandleDispos(s32, const as::string&);
 HIDDEN void Delete(ItemHandle, s32);
-HIDDEN void EnableVanish(ItemHandle);
-HIDDEN void PlayGetEffect(ItemHandle, bool, bool);
+static void EnableVanish(ItemHandle handle) {
+    Item* item = handle.operator->();
+    item->m_VanishState = 1;
+    item->m_VanishActive = true;
+    item->m_VanishFlag = 1;
+    item->m_VanishTimer.elapsed = 0;
+    item->m_VanishTimer.limit = item->m_VanishFrames > 0.0f ? item->m_VanishFrames : 340.0f;
+    item->m_Blink.start = 150;
+    item->m_Blink.interval = 2;
+    item->m_BlinkTimer = {};
+    item->m_HouseOut = true;
+    as::Context::current()->done();
+}
+static void PlayGetEffect(ItemHandle handle, bool use_effect, bool use_se) {
+    handle->playGetEffect(use_effect, use_se);
+    as::Context::current()->done();
+}
 HIDDEN void Stop(ItemHandle);
-HIDDEN s32 GetItemLotCount(const as::string&);
+// The item lot `name`, or null.
+static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
+    const wld::fld::item::ItemLotData* lot = static_cast<const wld::fld::item::ItemLotData*>(
+        g_Wld->m_FldData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    if (lot != nullptr) {
+        for (; lot->name != nullptr; lot++) {
+            if (std::strcmp(lot->name, name) == 0) {
+                return lot;
+            }
+        }
+    }
+    return nullptr;
+}
+static s32 GetItemLotCount(const as::string& name) {
+    as::Context::current()->done();
+    const wld::fld::item::ItemLotData* lot = FindItemLot(name.c_str());
+    return lot != nullptr ? lot->count : 0;
+}
 HIDDEN bool GetItemTable(const as::string&, s32, as::string&, f32&);
 HIDDEN bool IsItemSetOnceItem(const as::string&);
 HIDDEN bool CheckPouch(const as::string&);
 HIDDEN bool CheckPouch(ItemHandle);
 HIDDEN bool TryAddPouch(ItemHandle, bool);
 HIDDEN bool TryAddPouch(const as::string&, bool);
-HIDDEN bool RemovePouch(const as::string&);
-HIDDEN bool IsStatKeyItem(ItemHandle);
-HIDDEN bool IsStatField(ItemHandle);
-HIDDEN bool IsStatBattle(ItemHandle);
+static bool RemovePouch(const as::string& item_id) {
+    as::Context::current()->done();
+    const char* id = item_id.c_str();
+    bool removed = pouch::g_PouchData->removeItem(id);
+    if (removed) {
+        pouch::g_PouchData->reviseMarioParam();
+        pouch::g_PouchData->revisePartyParam();
+    }
+    return removed;
+}
+static bool IsStatKeyItem(ItemHandle handle) {
+    as::Context::current()->done();
+    s32 kind = handle->m_Data->kind;
+    return kind >= ITEM_KIND_KEY_NORMAL && kind <= ITEM_KIND_KEY_STARSTONE;
+}
+static bool IsStatField(ItemHandle handle) {
+    as::Context::current()->done();
+    return handle->m_Data->statField;
+}
+static bool IsStatBattle(ItemHandle handle) {
+    as::Context::current()->done();
+    return handle->m_Data->statBattle;
+}
 HIDDEN void UsePouchItem(ItemHandle, const as::string&);
-HIDDEN bool IsCollected(const as::string&);
-HIDDEN void Collected(const as::string&);
-HIDDEN void SetUseEvent(const as::string&, const as::string&);
-HIDDEN void SetUseEvent(const as::string&);
+static bool IsCollected(const as::string& item_id) {
+    as::Context::current()->done();
+    std::string flag = wld::fld::item::GetCollectedFlag(item_id);
+    return pouch::g_Switch->getGswf(flag.c_str());
+}
+static void Collected(const as::string& item_id) {
+    as::Context::current()->done();
+    wld::fld::item::SetCollected(item_id);
+}
+static void SetUseEvent(const as::string& item_id, const as::string& func_name) {
+    as::Context::current()->done();
+    wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
+    for (s32 i = 0; i < 2; i++) {
+        if (manager->m_UseEvents[i].itemId.empty()) {
+            manager->m_UseEvents[i].itemId = item_id;
+            manager->m_UseEvents[i].funcName = func_name;
+            return;
+        }
+    }
+}
+static void SetUseEvent(const as::string& item_id) {
+    as::Context::current()->done();
+    wld::fld::item::g_Manager->setUseEvent(item_id);
+}
 HIDDEN void GotoEntryState(ItemHandle, f32, f32);
-HIDDEN void GotoWaitState(ItemHandle);
-HIDDEN void GotoFallState(ItemHandle, bool);
-HIDDEN void GotoEscapeState(ItemHandle);
-HIDDEN void SetNoGetCounter(ItemHandle, s32);
+// The bit of Chr::m_StatusFlags an item keeps while its no-get counter runs.
+static const u32 ITEM_STATUS_NO_GET = 0x10000;
+static void GotoWaitState(ItemHandle handle) {
+    Item* item = handle.operator->();
+    item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
+    item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+    as::Context::current()->done();
+}
+static void GotoFallState(ItemHandle handle, bool) {
+    handle->m_StateManager->change(wld::fld::item::ITEM_STATE_FALL);
+    as::Context::current()->done();
+}
+static void GotoEscapeState(ItemHandle handle) {
+    handle->m_StateManager->change(wld::fld::item::ITEM_STATE_ESCAPE_BOUND);
+    as::Context::current()->done();
+}
+static void SetNoGetCounter(ItemHandle handle, s32 count) {
+    Item* item = handle.get();
+    bool zero = (item->m_ItemFlags & ITEM_FLG_NO_GET_COUNTER_ZERO) != 0;
+    if (count < 0) {
+        count = zero ? 0 : 30;
+    } else if (zero) {
+        count = 0;
+    }
+    if (count != 0) {
+        item->m_StatusFlags |= ITEM_STATUS_NO_GET;
+    } else {
+        item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+    }
+    item->m_NoGetCounter = count;
+    as::Context::current()->done();
+}
 HIDDEN void GetFieldItem(ItemHandle);
 HIDDEN void WaitEvent(ItemHandle);
-HIDDEN bool IsWait(ItemHandle);
-HIDDEN bool IsEntryState(ItemHandle);
-HIDDEN void SetItemGetFlag(ItemHandle, bool);
+static bool IsWait(ItemHandle handle) {
+    as::Context::current()->done();
+    wld::base::State<Item>* state = handle->m_StateManager->m_Current;
+    return state != nullptr && state->m_Id == wld::fld::item::ITEM_STATE_WAIT;
+}
+static bool IsEntryState(ItemHandle handle) {
+    as::Context::current()->done();
+    wld::base::State<Item>* state = handle->m_StateManager->m_Current;
+    return state != nullptr && state->m_Id == wld::fld::item::ITEM_STATE_ENTRY;
+}
+static void SetItemGetFlag(ItemHandle handle, bool set) {
+    Item* item = handle.get();
+    if (!item->m_GetFlag.empty()) {
+        pouch::g_Switch->setGswf(item->m_GetFlag.c_str(), set);
+    }
+    as::Context::current()->done();
+}
 HIDDEN void ResetFlagAll(const as::string&);
-HIDDEN as::string GetContentsLabel(const as::string&);
-HIDDEN as::string GetLabel(const as::string&);
-HIDDEN as::string GetMonosiriLabel(const as::string&);
-HIDDEN as::string GetItemGetEvent(ItemHandle);
-HIDDEN void SetItemGetEvent(ItemHandle, const as::string&);
-HIDDEN void SetItemGetFunc(ItemHandle, const as::string&);
-HIDDEN void SetBoundSE(ItemHandle, const as::string&);
+static as::string GetContentsLabel(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return as::string(data->contentsLabel);
+}
+static as::string GetLabel(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return as::string(data->labelName);
+}
+static as::string GetMonosiriLabel(const as::string& item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    as::Context::current()->done();
+    return as::string(data->monosiriLabel);
+}
+static as::string GetItemGetEvent(ItemHandle handle) {
+    as::Context::current()->done();
+    return as::string(handle->m_GetEventName.c_str());
+}
+static void SetItemGetEvent(ItemHandle handle, const as::string& func_name) {
+    Item* item = handle.get();
+    const char* name = func_name.c_str();
+    item->m_GetEventName = name != nullptr ? name : "";
+    if (name != nullptr) {
+        item->m_GetEventType = 1;
+    }
+    as::Context::current()->done();
+}
+static void SetItemGetFunc(ItemHandle handle, const as::string& func_name) {
+    Item* item = handle.get();
+    const char* name = func_name.c_str();
+    item->m_GetFunc = name != nullptr ? name : "";
+    as::Context::current()->done();
+}
+static void SetBoundSE(ItemHandle handle, const as::string& label) {
+    Item* item = handle.get();
+    if (const char* name = label.c_str()) {
+        item->m_BoundSE = name;
+    }
+    as::Context::current()->done();
+}
 HIDDEN void SetStayEffect(ItemHandle, const as::string&);
-HIDDEN void SetGettableEffect(ItemHandle, const as::string&);
-HIDDEN s32 GetPrice(s32);
-HIDDEN as::string GetLabelName(s32);
-HIDDEN as::string GetId(s32);
-HIDDEN s32 GetItemKind(as::string);
-HIDDEN s32 GetItemType(as::string);
+static void SetGettableEffect(ItemHandle handle, const as::string& label) {
+    Item* item = handle.get();
+    if (const char* name = label.c_str()) {
+        item->m_GettableEffect = name;
+    } else {
+        item->m_GettableEffect = "";
+    }
+    as::Context::current()->done();
+}
+static s32 GetPrice(s32 itemIndex) {
+    const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
+    as::Context::current()->done();
+    return data != nullptr ? data->price : -1;
+}
+static as::string GetLabelName(s32 itemIndex) {
+    const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
+    as::Context::current()->done();
+    return as::string(data != nullptr ? data->labelName : nullptr);
+}
+static as::string GetId(s32 itemIndex) {
+    const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
+    as::Context::current()->done();
+    return as::string(data != nullptr ? data->id : nullptr);
+}
+static s32 GetItemKind(as::string item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    s32 kind = data != nullptr ? data->kind : ITEM_KIND_NONE;
+    as::Context::current()->done();
+    return kind;
+}
+static s32 GetItemType(as::string item_id) {
+    const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
+    s32 type = data != nullptr ? KindToType(data->kind) : ItemType_None;
+    as::Context::current()->done();
+    return type;
+}
 HIDDEN as::string GetItemIconId(as::string);
-HIDDEN bool IsExistDropItem();
-HIDDEN void RunGetFuncForMobj(wld::fld::item::ItemHandle);
-HIDDEN void CollectForDispos(wld::fld::item::ItemHandle);
-HIDDEN bool IsFirstInvisible(wld::fld::item::ItemHandle);
-HIDDEN bool IsDisposFirstInvisible(wld::fld::item::ItemHandle);
+static bool IsExistDropItem() {
+    as::Context::current()->done();
+    auto& list = wld::fld::item::g_Manager->m_ChrList;
+    for (auto it = list.begin(); it != list.end(); ++it) {
+        Item* item = static_cast<Item*>(&*it);
+        if (item->m_Dispos == nullptr) {
+            return true;
+        }
+    }
+    return false;
+}
+static void RunGetFuncForMobj(ItemHandle handle) {
+    handle->runGetFuncForMobj();
+    as::Context::current()->done();
+}
+static void CollectForDispos(ItemHandle handle) {
+    if (const void* dispos = handle->m_Dispos) {
+        dbg::mobj::g_CollectedManager->collect(static_cast<const dbg::mobj::CollectKey*>(dispos));
+    }
+    as::Context::current()->done();
+}
+static bool IsFirstInvisible(ItemHandle handle) {
+    as::Context::current()->done();
+    return handle->m_FirstInvisible;
+}
+static bool IsDisposFirstInvisible(ItemHandle handle) {
+    as::Context::current()->done();
+    const dbg::mobj::CollectKey* dispos = static_cast<const dbg::mobj::CollectKey*>(handle->m_Dispos);
+    return dispos != nullptr && dispos->firstInvisible;
+}
 
 static as::RegisterGlobalProperty s_ITEM_FLG_WALL_CHECK("item", "const as_s32 ITEM_FLG_WALL_CHECK", &ITEM_FLG_WALL_CHECK);
 static as::RegisterGlobalProperty s_ITEM_FLG_FIX_DROP_POS("item", "const as_s32 ITEM_FLG_FIX_DROP_POS", &ITEM_FLG_FIX_DROP_POS);

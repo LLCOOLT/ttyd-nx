@@ -2,8 +2,13 @@
 
 #include "wld/btl/ui/ui_gauge_timing.h"
 
+#include <algorithm>
+
+#include "pouch/pouch.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 
@@ -42,6 +47,39 @@ void UIGaugeTiming::entry() {
 void UIGaugeTiming::release() {
     if (isEntried()) {
         UIBase::release();
+    }
+}
+
+void UIGaugeTiming::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == GAUGE_TIMING_STATE_SHOWN) {
+        switch (g_BattleWork->m_AC->m_Timer) {
+        case 99:
+            m_PressDelay = 15.0f;
+            // fall through
+        case 100:
+        case 1000:
+        case 1001:
+        case 1003:
+            if (m_PressDelay > 0.0f) {
+                m_PressDelay = std::max(m_PressDelay - pouch::g_PouchData->fieldTimeStep, 0.0f);
+                if (g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) {
+                    m_PressDelay = 0.0f;
+                }
+            }
+            break;
+        }
+    } else if (m_State == GAUGE_TIMING_STATE_END) {
+        if (m_Base->isAnimeLooped(0)) {
+            hide();
+            m_State = GAUGE_TIMING_STATE_NONE;
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
     }
 }
 

@@ -21,6 +21,7 @@
 #include "sys/time/manager.h"
 #include "types.h"
 #include "util/handle.h"
+#include "wld/fld/handles.h"
 
 namespace wld {
 namespace fld {
@@ -186,14 +187,14 @@ public:
     // FLAG_* bits.
     u16 m_Flags;
     u8 pad_8ca[0x8d0 - 0x8ca];
-    util::Handle<wld::fld::gmap::Gmap> m_Gmap;        // 0x8d0
+    wld::fld::gmap::GmapHandle m_Gmap;                // 0x8d0
     util::Handle<wld::fld::player::Player> m_Player;  // 0x8f0
     // The characters the script belongs to (npc::GetHandle, party::GetHandle, mobj::GetHandle and
     // item::GetHandle search among their names; the handles' classes are not known).
     util::Handle<wld::fld::npc::Npc> m_Npc;        // 0x910
     util::Handle<wld::fld::party::Party> m_Party;  // 0x930
-    util::Handle<wld::fld::mobj::Mobj> m_Mobj;     // 0x950
-    util::Handle<wld::fld::item::Item> m_Item;     // 0x970
+    wld::fld::mobj::MobjHandle m_Mobj;             // 0x950
+    wld::fld::item::ItemHandle m_Item;             // 0x970
     // What a context passes on to the contexts it starts (run, post_run, run_brother).
     // The battle unit the script runs for (read by the battle natives); passed on with the rest.
     s32 m_BattleUnitId;

@@ -2,11 +2,14 @@
 
 #include "wld/btl/ui/ui_power_gauge.h"
 
+#include <algorithm>
+
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
-#include "wld/btl/ui/sound.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 
@@ -48,6 +51,47 @@ void UIPowerGauge::release() {
     }
 }
 
+// Counts down the press delay while the action command takes input; holding the keys ends it.
+void UIPowerGauge::updatePress() {
+    ACWork* ac = g_BattleWork->m_AC;
+    switch (ac->m_Timer) {
+    case 99:
+        m_PressDelay = 15.0f;
+        break;
+    case 100:
+    case 1000:
+    case 1001:
+    case 1003:
+        if (m_PressDelay > 0.0f) {
+            m_PressDelay = std::max(m_PressDelay - pouch::g_PouchData->fieldTimeStep, 0.0f);
+            if (ac->m_PowerKeys & g_BtlPads[0].m_Hold[0]) {
+                m_PressDelay = 0.0f;
+            }
+        }
+        break;
+    }
+}
+
+void UIPowerGauge::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == POWER_GAUGE_STATE_SHOWN) {
+        updatePress();
+    } else if (m_State == POWER_GAUGE_STATE_STOPPED) {
+        updatePress();
+    } else if (m_State == POWER_GAUGE_STATE_END) {
+        if (m_Base->isAnimeLooped(0)) {
+            hide();
+            m_State = POWER_GAUGE_STATE_NONE;
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
+    }
+}
+
 void UIPowerGauge::drawAC() {
     if (m_State == POWER_GAUGE_STATE_SHOWN || m_State == POWER_GAUGE_STATE_STOPPED ||
         m_State == POWER_GAUGE_STATE_END) {
@@ -77,14 +121,14 @@ void UIPowerGauge::drawAC() {
             // The gauge's sound rises with it.
             if (gauge <= 0.0f || ac->m_Result != 1 || m_State != POWER_GAUGE_STATE_SHOWN) {
                 if (m_Sound.isValid()) {
-                    se::Stop(m_Sound, snd::Fade(0.0f));
+                    snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }
             } else {
                 if (!m_Sound.isValid()) {
-                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                    m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 if (m_Sound.isValid()) {
-                    se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                    snd::se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
                 }
             }
             // The button's face.
@@ -174,7 +218,7 @@ void UIPowerGauge::hide() {
     m_Button2->hide();
     m_Check->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

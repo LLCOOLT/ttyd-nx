@@ -13,6 +13,17 @@ namespace state {
 
 Normal::Normal(const char* name, s32 id) : State(name, id) {}
 
+void Normal::enter(Npc* npc) {
+    npc->m_ExitReason = 0;
+    if (!npc->keepMainAction() && npc->m_StateReady) {
+        npc->m_ActionType = ACTION_TYPE_MAIN;
+        npc->m_ActionScripts.run(ACTION_TYPE_MAIN, npc->m_ActionStopMode);
+    }
+    npc->m_FallSpeed = 0.0f;
+    npc->m_FoundReturn = false;
+    npc->m_ChaseWaitFrames = 0;
+}
+
 void Normal::update(Npc* npc) {
     npc->updateFreeFall();
     if (npc->m_UrouroMoving) {

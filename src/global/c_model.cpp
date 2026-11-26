@@ -8,7 +8,7 @@ CModel::~CModel() {
         m_Meshes = nullptr;
     }
     m_MeshCount = 0;
-    m_Buffer.clear();
+    m_ExtraMeshes.clear();
 }
 
 void CModel::Allocate(u32 count) {}

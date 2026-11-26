@@ -6,6 +6,8 @@
 #include "wld/btl/ui/ui_air_gauge.h"
 #include "wld/btl/ui/ui_bakugame.h"
 #include "wld/btl/ui/ui_button_down.h"
+#include "wld/btl/ui/ui_caption.h"
+#include "wld/btl/ui/ui_deka.h"
 #include "wld/btl/ui/ui_gauge_timing.h"
 #include "wld/btl/ui/ui_gauge_timing2.h"
 #include "wld/btl/ui/ui_guard.h"
@@ -21,6 +23,7 @@
 #include "wld/btl/ui/ui_scissor.h"
 #include "wld/btl/ui/ui_shot.h"
 #include "wld/btl/ui/ui_shot_target.h"
+#include "wld/btl/ui/ui_suki.h"
 #include "wld/btl/ui/ui_signal_timing.h"
 #include "wld/btl/ui/ui_timing_a.h"
 #include "wld/btl/ui/ui_zubastar.h"
@@ -40,6 +43,7 @@ __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UICommandList::GetStaticType,
     UIEnemyName::GetStaticType,
     UIEnemyHP::GetStaticType,
+    UIMessage::GetStaticType,
     UIStatusIcon::GetStaticType,
     UIAudience::GetStaticType,
     UIBreakSlot::GetStaticType,
@@ -75,6 +79,9 @@ __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UIKeepLeft::GetStaticType,
     UISignalTiming::GetStaticType,
     UIZubastar::GetStaticType,
+    UIDeka::GetStaticType,
+    UISuki::GetStaticType,
+    UICaption::GetStaticType,
 };
 
 // FAKE: a second module that constructs the model handle, so that the UI units reach its vtable

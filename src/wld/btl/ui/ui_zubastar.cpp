@@ -2,8 +2,13 @@
 
 #include "wld/btl/ui/ui_zubastar.h"
 
+#include <algorithm>
+
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/ui/btl_pad.h"
 
 namespace wld {
 namespace btl {
@@ -82,6 +87,25 @@ void UIZubastar::entry() {
 void UIZubastar::release() {
     if (isEntried()) {
         UIBase::release();
+    }
+}
+
+void UIZubastar::updatePress() {
+    m_PressTimer = std::max(m_PressTimer - pouch::g_PouchData->fieldTimeStep, 0.0f);
+    if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
+        m_PressTimer = 12.0f;
+    }
+}
+
+void UIZubastar::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == ZUBASTAR_STATE_SHOWN) {
+        updatePress();
+    } else if (m_State == ZUBASTAR_STATE_END) {
+        updatePress();
     }
 }
 

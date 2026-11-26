@@ -30,7 +30,8 @@ struct SelectValue {
 
 // One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf).
 struct UISelectWindowData {
-    u8 pad_0[0x28];
+    const char* layoutName;  // 0x0: the window's layout (buildWindow)
+    u8 pad_8[0x28 - 0x8];
     const char* animPrefix;  // 0x28: put before the window's animation names
     u8 pad_30[0x5c - 0x30];
     s32 offsetX;   // 0x5c: added to the window's base x
@@ -63,7 +64,8 @@ struct SelectWork {
 
     struct Item {
         u16 flags;  // ITEM_CHECKED, ITEM_CHECKED_MANY
-        u8 pad_2[4];
+        s16 itemId;  // the item's index in the item table (wld::fld::data::s_Data)
+        u8 pad_4[2];
         u16 pouchIndex;
     };
 
@@ -77,7 +79,8 @@ struct SelectWork {
     u8 pad_18[0x2c - 0x18];
     Item items[300];
     s32 itemCount;  // 0x98c
-    u8 pad_990[0x9a0 - 0x990];
+    s32 addItem;  // 0x990: the item the discard window adds at the top, or 0
+    u8 pad_994[0x9a0 - 0x994];
     math::Vec3 basePos;  // 0x9a0: where the cursor points at the first row shown
     u8 pad_9b0[0x9c0 - 0x9b0];
     f32 rowHeight;       // 0x9c0
@@ -137,17 +140,25 @@ public:
     // The title shown with the next window (0x71009a68e4).
     void setArgTitle(const char* title);
     void setSelectable(s32 index, bool selectable, bool sameMode);  // 0x71009a7e10
+    // Loads the cursor layout, then the window of the kind the work holds (0x71009a6124).
+    void build();
+    // Loads the window layout of kind `kind` (0x71009a64e0).
+    void buildWindow(s32 kind);
 
     s32 m_Price;
     u8 pad_64[0xa50 - 0x64];
     SelectWork* m_Work;
-    u8 pad_a58[0xa68 - 0xa58];
+    s32 m_EraseRequest;  // 0xa58: set by ItemSelectIndex_Erase, cleared once the item is gone
+    u8 pad_a5c[0xa60 - 0xa5c];
+    s32 m_EraseIndex;  // 0xa60: the item to erase
+    u8 pad_a64[0xa68 - 0xa64];
     s32 m_Arg;
     u8 pad_a6c[0xa70 - 0xa6c];
     std::string m_ArgTitle;  // 0xa70: setArgTitle's title
     SceneNode* m_Node;     // 0xa88: "SelectWindow"
     Layer m_Layer;         // 0xa90
     Layer m_WindowLayer;   // 0xbf0: the window buildWindow sets up (Wdw_Select_Item_Key, ...)
+    s32 m_BuildStep;       // 0xd50: cleared with m_Prepared when the window's kind changes
 };
 
 }  // namespace hud

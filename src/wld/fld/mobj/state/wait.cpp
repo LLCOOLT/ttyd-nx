@@ -13,6 +13,12 @@ void Wait::enter(Mobj* mobj) {}
 
 void Wait::update(Mobj* mobj) {}
 
+void Wait::postCollision(Mobj* mobj) {
+    if (mobj->canReact()) {
+        mobj->directReaction(mobj->m_DrawFlags, false);
+    }
+}
+
 void Wait::exit(Mobj* mobj) {}
 
 }  // namespace state

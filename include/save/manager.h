@@ -23,6 +23,7 @@ namespace save {
 
 namespace data {
 class Config;
+class Pouch;
 }
 
 // The name the save data is mounted under ("save"; 0x7100eef1d8 holds it).
@@ -50,6 +51,22 @@ struct Paths {
     char m_Path[PATH_SIZE];      // 0x000: the file being worked on
     char m_BasePath[PATH_SIZE];  // 0x100: the save file's path, slot suffix and all
     char m_CopyPath[PATH_SIZE];  // 0x200: the file a copy reads
+};
+
+// The task slots of the save thread (what Storage::post fills): three tasks, each with a flag
+// that is set while the slot is free.
+struct StorageTasks {
+    struct Slot {
+        std::function<void()> m_Task;
+        bool m_Free;  // 0x30
+        u8 pad_31[0x40 - 0x31];
+    };
+
+    // Whether the save thread has nothing left to do.
+    bool isIdle() const { return m_Slots[0].m_Free && m_Slots[1].m_Free && m_Slots[2].m_Free; }
+
+    u8 pad_0[0x230];
+    Slot m_Slots[3];  // 0x230
 };
 
 // The files of the save mount (its code is the run of functions at 0x710093b514).
@@ -96,7 +113,8 @@ public:
 
     u8 pad_0[0x18];
     nn::account::Uid m_User;  // 0x18
-    u8 pad_28[0x38 - 0x28];
+    StorageTasks* m_Tasks;  // 0x28
+    u8 pad_30[0x38 - 0x30];
     nn::Result m_Result;         // 0x38
     u8 pad_3c[0x40 - 0x3c];
     nn::fs::FileHandle m_File;   // 0x40
@@ -111,7 +129,7 @@ class Manager {
 public:
     Paths* m_Paths;      // 0x00
     Storage* m_Storage;  // 0x08
-    u8 pad_10[0x18 - 0x10];
+    data::Pouch* m_Pouch;  // 0x10
     data::Config* m_Config;  // 0x18
 };
 

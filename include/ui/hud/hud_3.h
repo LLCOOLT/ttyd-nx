@@ -35,7 +35,7 @@ const s32 WIN_LOG_FOOD = 6;
 // Opens the tab before or after the open one (0x710049e4b0, 0x710049e6b0).
 void winTabPrev(WinWork* wp);
 void winTabNext(WinWork* wp);
-// Shows the tabs' buttons with tab `menu` selected (0x7100480298). Not decompiled yet.
+// Shows the tabs' buttons with tab `menu` selected (0x7100480298, src/ui/hud.cpp).
 void winTabSelect(WinWork* wp, s32 menu);
 // The Mario menu's cursor places from the first special move on (WinWork + 0x1dc; one per
 // move, Lct_Sp_Skill1 to 8).
@@ -47,8 +47,19 @@ void winMarioSkillPush(WinWork* wp, s32 cursor);
 
 // Sets up the menu of the open tab (0x710049e8a0).
 void winTabInit(WinWork* wp);
+// The party menu (src/ui/hud_2.cpp): its list of partners, made when the pause menu opens
+// (0x710049a520); its move buttons put back (0x710049ab40) and moved (0x710049c5c0); its change
+// buttons (0x710049aec0); the partners hidden as it closes (0x710049af40); the move picture's
+// window out (0x710049b220).
+void winPartyListMake(WinWork* wp);
+void winPartySkillsReset(WinWork* wp);
+void winPartySkillCursor(WinWork* wp, s32 from, s32 to);
+void winPartyChangeButtons(WinWork* wp, bool enable);
+void winPartyExit(WinWork* wp);
+void winPartyAcImgOut();
+
 // Set up each menu (0x71004abb80, 0x710049a860, 0x71004b24e0, 0x71004b9d00, 0x71004b64c0,
-// 0x7100996790). Not decompiled yet.
+// 0x7100996790).
 void winMarioInit(WinWork* wp);
 void winPartyInit(WinWork* wp);
 void winItemInit(WinWork* wp);
@@ -118,8 +129,16 @@ void winBadgeListRefresh(WinWork* wp);
 // Whether badge `index` of badge list `list` shows as disabled, costing more BP than are left
 // (0x71004bac50).
 bool winBadgeIsDisabled(WinWork* wp, bool list, s32 index);
-// Shows the badge list's visible buttons as usable or not (0x71004baab0).
+// Shows the badge list's visible buttons as usable or not (0x71004baab0), and those of list
+// `list` (0x71004b9860).
 void winBadgeButtonsUpdate(WinWork* wp);
+void winBadgeButtonsUpdateList(WinWork* wp, bool list);
+// Builds the badge menu's list and puts its cursors back at the top (0x71004b9b10).
+void winBadgeListMake(WinWork* wp);
+// The badge menu's states (WinWork::badgeState): in the list, the sort window, the badge window.
+const s32 WIN_BADGE_STATE_LIST = 10;
+const s32 WIN_BADGE_STATE_SORT = 1000;
+const s32 WIN_BADGE_STATE_WINDOW = 2000;
 // Shows button `to` of badge list `list` as chosen and button `from` as not (0x71004b99f0).
 void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to);
 // Moves the log's cursor by `dx` columns and `dy` rows to the next button that can be chosen; a

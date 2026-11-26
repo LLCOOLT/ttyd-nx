@@ -23,8 +23,8 @@ public:
 
     ~TracingPaperComponent() override;  // 0x71009d33b8
     void calc() override;               // 0x71009d3724 (empty)
-    // Slot 3 (0x71009d3728) binds the layer shader for a shape; it reads the shape index, a
-    // parameter ModelComponent's slot 3 does not declare yet, so it is not written here.
+    // Loads m_Shader, or in mode 1 the layer shader of shape `shapeIndex` (0x71009d3728).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     // Gives each layer shape of `model` its shader (0x71009d3768; called once by the model's
     // component factory).

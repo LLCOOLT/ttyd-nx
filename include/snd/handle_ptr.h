@@ -53,6 +53,13 @@ public:
         m_Serial = 0;
         m_Index = HandlePtr::INVALID_INDEX;
     }
+    // The same, writing the index first.
+    // FAKE: the sound library's effects store the index before the serial (FxMultiBridge); the
+    // game's code (ui::BindModel's destructor) needs the order of clear().
+    void Invalidate() {
+        m_Index = HandlePtr::INVALID_INDEX;
+        m_Serial = 0;
+    }
     // Points the handle at `ptr` (0x710002c610).
     void Set(const HandlePtr* ptr);
     // The object, or null if it is gone (0x710002c6a8).
@@ -62,6 +69,18 @@ public:
     T* Get() {
         HandlePtr* ptr = GetPtr();
         return ptr != nullptr ? static_cast<T*>(ptr) : nullptr;
+    }
+    // The object as a `T` if it is one or derives from one (by the sound library's type identity,
+    // snd::fnd::RuntimeTypeInfo), or null.
+    template <typename T>
+    T* DynamicCast() {
+        if (GetPtr() == nullptr) {
+            return nullptr;
+        }
+        if (!Get<T>()->GetRuntimeTypeInfo()->IsDerivedFrom(T::GetRuntimeTypeInfoStatic())) {
+            return nullptr;
+        }
+        return Get<T>();
     }
 
 private:

@@ -7,6 +7,7 @@
 #include "types.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/fld/handles.h"
 #include "wld/handle.h"
 #include "wld/res/res.h"
 
@@ -57,33 +58,18 @@ public:
     const MapData* m_Data;             // 0xf58
     GmapStateManager* m_StateManager;  // 0xf60
     res::ResHandle m_ScriptRes;        // 0xf68: the map's script (the last place a partner's action is looked up)
+    u8 pad_f88[0x10d8 - 0xf88];
+    // Set while the map's Prepare state runs (0x71005138c0, 0x7100513974).
+    bool m_Preparing;  // 0x10d8
+    // The map's action 2 has been run on leaving the map (once: maplink::Manager::update and the
+    // field's map change both test it).
+    bool m_ExitActionRun;  // 0x10d9
 };
 
-// The script type gmap::Handle (0x20 bytes; RTTI wld::fld::gmap::GmapHandle). Its vtable is defined
-// outside the natives.
-}  // namespace gmap
-}  // namespace fld
-}  // namespace wld
-
-// FAKE: util::Handle<Gmap>'s vtable is reached through the GOT, as when another unit defines it.
-extern template class util::Handle<wld::fld::gmap::Gmap>;
-
-namespace wld {
-namespace fld {
-namespace gmap {
-
-class GmapHandle : public Handle<Gmap> {
-public:
-    GmapHandle() {}
-    explicit GmapHandle(Gmap* gmap) : Handle<Gmap>(gmap) {}
-    GmapHandle(const GmapHandle& h) : Handle<Gmap>(h.get()) {}
-    explicit GmapHandle(const chr::ChrHandle& h) : Handle<Gmap>(chr::DynamicCast<Gmap>(h.get())) {}
-    virtual ~GmapHandle();
-    GmapHandle& operator=(const GmapHandle& h) = default;
-
-    // The script's opImplConv to chr::Handle (0x71005154ac).
-    chr::ChrHandle toChrHandle() const;
-};
+// The script type gmap::Handle: wld/fld/handles.h. Its constructors:
+inline GmapHandle::GmapHandle(Gmap* gmap) : Handle<Gmap>(gmap) {}
+inline GmapHandle::GmapHandle(const GmapHandle& h) : Handle<Gmap>(h.get()) {}
+inline GmapHandle::GmapHandle(const chr::ChrHandle& h) : Handle<Gmap>(chr::DynamicCast<Gmap>(h.get())) {}
 
 }  // namespace gmap
 }  // namespace fld

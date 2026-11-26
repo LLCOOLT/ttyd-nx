@@ -21,7 +21,7 @@ public:
         m_Shader->selectProgram();
     }
     ~DarknessHandComponent() override;  // 0x71009f86dc
-    void setupShader(CommandBuffer& buffer, ModelShaderType type) override;  // 0x71009f87c4
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009f87c4
 
     // Nothing to set up (DefaultObj::getComponent).
     void attach(models::DefaultObj* model) {}

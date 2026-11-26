@@ -1368,7 +1368,21 @@ static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) s32 AnimeGetLocalFrame(s32, s32);
+static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    s32 frame = 0;
+    if (p != nullptr) {
+        if (Model* model = GetObject(p->m_Model)) {
+            gfx::ModelAnim* anim = model->m_Model->getObj()->m_AnimSet->m_Anims[0];
+            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+                frame = anim->m_FrameCtrl->m_Frame;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return frame;
+}
+
 __attribute__((visibility("hidden"))) void SetGfxCharge(s32, s32, bool);
 __attribute__((visibility("hidden"))) void AddPartsRotate(s32, s32, f32, f32, f32);
 static void PartsMoveDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
@@ -1432,7 +1446,21 @@ static bool CheckDefinePoseType(s32 id, s32 parts, s32 type) {
     return defined;
 }
 
-__attribute__((visibility("hidden"))) void SetPartsBlur(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
+static void SetPartsBlur(s32 id, s32 parts, s32 r0, s32 g0, s32 b0, s32 a0, s32 r1, s32 g1, s32 b1, s32 a1) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        p->m_BlurColor[0][0] = r0;
+        p->m_BlurColor[0][1] = g0;
+        p->m_BlurColor[0][2] = b0;
+        p->m_BlurColor[0][3] = a0;
+        p->m_BlurColor[1][0] = r1;
+        p->m_BlurColor[1][1] = g1;
+        p->m_BlurColor[1][2] = b1;
+        p->m_BlurColor[1][3] = a1;
+    }
+    as::Context::current()->done();
+}
+
 __attribute__((visibility("hidden"))) void DisableShadow(s32, s32);
 // The locator called `name` on the current render object of the part's model, created if there
 // is none yet; null without a model, a render object or such a bone.

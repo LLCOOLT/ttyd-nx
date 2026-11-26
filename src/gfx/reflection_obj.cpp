@@ -102,7 +102,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     if (!m_IsDeferredEnabled) {
         return;
     }
-    element::Manager* elements = m_Scene->m_ElementManager;
+    element::Manager* elements = m_Scene->m_ElementManager.get();
     u32 mask = m_IsForwardEnabled && m_IsSsrEnabled ? 0x101 : 0x100;
     bool picksOverlay = m_SkipsArPixel;
     elements->pickup(

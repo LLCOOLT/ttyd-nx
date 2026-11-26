@@ -4,8 +4,8 @@
 // wld::base::State<wld::fld::npc::Npc>). The state manager's constructor (0x710054c0f4) creates them;
 // only the members their methods use are mapped.
 //
-// The empty overrides come first in each class: the first one declared is the key function,
-// which emits the vtable and the deleting destructor in the state's own file.
+// The first override declared in each class is one the state's file defines (an empty one where
+// there is one): it is the key function, which emits the vtable and the deleting destructor there.
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -160,26 +160,26 @@ public:
 class FindPlayer : public base::State<Npc> {
 public:
     FindPlayer(const char* name, s32 id);
+    void exit(Npc* npc) override;  // 0x710054682c
     void enter(Npc* npc) override;  // 0x710054618c
     void update(Npc* npc) override;  // 0x71005462f4
     void postCollision(Npc* npc) override;  // 0x7100546458
-    void exit(Npc* npc) override;  // 0x710054682c
 };
 
 class LostPlayer : public base::State<Npc> {
 public:
     LostPlayer(const char* name, s32 id);
+    void exit(Npc* npc) override;  // 0x7100546ba8
     void enter(Npc* npc) override;  // 0x7100546894
     void update(Npc* npc) override;  // 0x71005469b0
     void postCollision(Npc* npc) override;  // 0x7100546b14
-    void exit(Npc* npc) override;  // 0x7100546ba8
 };
 
 class Normal : public base::State<Npc> {
 public:
     Normal(const char* name, s32 id);
-    void enter(Npc* npc) override;  // 0x7100546be8
     void update(Npc* npc) override;  // 0x7100546cb4
+    void enter(Npc* npc) override;  // 0x7100546be8
     void postCollision(Npc* npc) override;  // 0x7100546d30
     void exit(Npc* npc) override;  // 0x71005471c8
 };
@@ -217,10 +217,10 @@ public:
 class Reaction : public base::State<Npc> {
 public:
     Reaction(const char* name, s32 id);
+    void exit(Npc* npc) override;  // 0x7100547d58
     void enter(Npc* npc) override;  // 0x7100547750
     void update(Npc* npc) override;  // 0x710054790c
     void postCollision(Npc* npc) override;  // 0x7100547be8
-    void exit(Npc* npc) override;  // 0x7100547d58
 };
 
 class ReactionWind : public base::State<Npc> {

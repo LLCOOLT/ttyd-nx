@@ -17,6 +17,7 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void draw() override;
     void show() override;
     void hide() override;
@@ -50,10 +51,12 @@ public:
     s32 m_State;  // 0x234
 };
 
-// UIShotTarget::m_State: off, shown, closing.
+// UIShotTarget::m_State: off, shown, closing, closed.
 const s32 SHOT_TARGET_STATE_NONE = 0;
 const s32 SHOT_TARGET_STATE_SHOWN = 1;
 const s32 SHOT_TARGET_STATE_END = 2;
+// Set once the closing display has ended.
+const s32 SHOT_TARGET_STATE_DONE = 3;
 
 }  // namespace ui
 }  // namespace btl

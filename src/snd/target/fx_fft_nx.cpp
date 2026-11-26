@@ -1,11 +1,28 @@
 #include "snd/target/fx_fft_nx.h"
 
+#include <cstring>
+#include <new>
+
 #include "nn/atk/atk_EffectBase.h"
+#include "nn/diag/diag_Abort.h"
 #include "snd/target/base_nx.h"
 #include "snd/target/fx_base.h"
+#include "snd/target/fx_eq_nx.h"
 
 namespace snd {
 namespace target {
+
+FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
+    : fx::FxFFT(owner, name, eq, eq2, type, option), m_Links() {
+    m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
+    m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxFFT), 0x20)) nn::atk::FxFFT());
+    m_Target->m_Aux->SetAudioFrameCount(option);
+    m_Target->m_Aux->SetChannelCount(type);
+    m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
+    m_Work = BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
+    NN_ABORT_UNLESS_NOT_NULL(m_Work);
+    m_Target->m_Aux->SetEnabled(true);
+}
 
 FxFFTNX::~FxFFTNX() {
     if (m_Target != nullptr) {
@@ -18,6 +35,108 @@ FxFFTNX::~FxFFTNX() {
 }
 
 void FxFFTNX::Update() {}
+
+void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
+    if (link->m_Thresholds[0] == nullptr || link->m_Gains[0] == nullptr) {
+        return;
+    }
+    nn::atk::FxFFT* effect = GetEffect();
+    s32 size = effect->m_FFTSize;
+    f32 sampleRate = effect->m_SampleRate;
+    for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
+        link->m_Levels[i] = -100;
+    }
+    u32 bands = 0;
+    u32 band = 0;
+    for (s32 i = 1; i < size - 1; i++) {
+        if (band >= nn::atk::FxEQ::BAND_COUNT) {
+            continue;
+        }
+        f32 frequency = sampleRate * i / size;
+        for (; band < nn::atk::FxEQ::BAND_COUNT; band++) {
+            if (frequency >= link->m_Edges[band] && frequency < link->m_Edges[band + 1]) {
+                break;
+            }
+        }
+        if (band >= nn::atk::FxEQ::BAND_COUNT) {
+            continue;
+        }
+        s32 level = effect->ToDecibels(effect->m_Spectrum.get()[i]);
+        for (s32 j = 0; j < nn::atk::FxEQ::BAND_COUNT; j++) {
+            if (link->m_Levels[band] < level) {
+                link->m_Levels[band] = level;
+            }
+            f32 threshold = link->m_Thresholds[band][j];
+            if (threshold >= 0.0f) {
+                break;
+            }
+            if (threshold <= level) {
+                bands |= 1 << band;
+                link->m_SetGains[band] = link->m_Gains[band][j];
+                eq->m_BandUserValues[band] = link->m_Thresholds[band][j];
+            }
+        }
+    }
+    for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
+        link->m_LastLevels[i] = link->m_Levels[i];
+    }
+    if (bands != 0) {
+        for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
+            if (bands & (1 << i)) {
+                eq->m_BandGains[i] = link->m_SetGains[i];
+            }
+        }
+        eq->m_RequestedBands |= bands;
+    }
+}
+
+void FxFFTNX::UpdateTime(f32 time) {
+    if (!m_Target->m_Aux.get()->IsEnabled()) {
+        return;
+    }
+    FxEQNX* eq = m_EQ.DynamicCast<FxEQNX>();
+    if (eq == nullptr) {
+        return;
+    }
+    FxEQNX* eq2 = m_EQ2.DynamicCast<FxEQNX>();
+    UpdateEQ(&m_Links[0], eq);
+    if (eq2 != nullptr) {
+        UpdateEQ(&m_Links[1], eq2);
+    }
+}
+
+// Takes the band edges and the user values of `eq`'s coefficients into `link`.
+static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
+    nn::atk::FxEQ::BiQuad4* filters = eq->GetEffect()->m_Filters.get();
+    for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
+        if (filters->m_Coefs[i]->m_Type == coef::FILTER_TYPE_PEAKING_EQ) {
+            s32 frequency =
+                static_cast<coef::PeakingEQ*>(filters->m_Coefs[i]->m_Filters[coef::FILTER_TYPE_PEAKING_EQ])->m_Frequency;
+            if (i + 1 < nn::atk::FxEQ::BAND_COUNT) {
+                s32 next = static_cast<coef::PeakingEQ*>(
+                               filters->m_Coefs[i + 1]->m_Filters[coef::FILTER_TYPE_PEAKING_EQ])
+                               ->m_Frequency;
+                link->m_Edges[i + 1] = frequency + (next - frequency) / 2;
+            } else {
+                link->m_Edges[i + 1] = frequency + frequency / 2;
+            }
+        }
+        link->m_Thresholds[i] = filters->m_Coefs[i]->m_UserParams[0];
+        link->m_Gains[i] = filters->m_Coefs[i]->m_UserParams[1];
+    }
+}
+
+void FxFFTNX::Apply() {
+    FxEQNX* eq = m_EQ.DynamicCast<FxEQNX>();
+    if (eq == nullptr) {
+        return;
+    }
+    FxEQNX* eq2 = m_EQ2.DynamicCast<FxEQNX>();
+    SetLink(&m_Links[0], eq);
+    if (eq2 != nullptr) {
+        SetLink(&m_Links[1], eq2);
+    }
+}
 
 void FxFFTNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {

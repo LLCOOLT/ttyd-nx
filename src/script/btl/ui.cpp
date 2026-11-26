@@ -77,7 +77,7 @@ static void StatusWindowSystemOff() {
 
 static void StatusBlinkClear() {
     ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
-    ::ui::hud::g_StatusBlink.flags = 0;
+    ::ui::hud::g_StatusWork.blink.flags = 0;
     status->setPartAnimEnd("Lct_Hp_MAR", 1);
     status->setPartAnimEnd("Lct_Hp_Party", 1);
     status->setPartAnimEnd("Lct_Fp", 1);
@@ -88,8 +88,8 @@ static void StatusBlinkClear() {
 static void StatusMarioHPBlink(f32 frame) {
     ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
     s32 frames = frame;
-    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_MARIO_HP;
-    ::ui::hud::g_StatusBlink.frames = frames;
+    ::ui::hud::g_StatusWork.blink.flags |= ::ui::hud::STATUS_BLINK_MARIO_HP;
+    ::ui::hud::g_StatusWork.blink.frames = frames;
     status->setPartAnimFrame("Lct_Hp_MAR", 1, 0.0f);
     as::Context::current()->done();
 }
@@ -97,8 +97,8 @@ static void StatusMarioHPBlink(f32 frame) {
 static void StatusPartyHPBlink(f32 frame) {
     ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
     s32 frames = frame;
-    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_PARTY_HP;
-    ::ui::hud::g_StatusBlink.frames = frames;
+    ::ui::hud::g_StatusWork.blink.flags |= ::ui::hud::STATUS_BLINK_PARTY_HP;
+    ::ui::hud::g_StatusWork.blink.frames = frames;
     status->setPartAnimFrame("Lct_Hp_Party", 1, 0.0f);
     as::Context::current()->done();
 }
@@ -106,8 +106,8 @@ static void StatusPartyHPBlink(f32 frame) {
 static void StatusFPBlink(f32 frame) {
     ::ui::Layer* status = ::ui::g_Manager->findBind("Info_Status");
     s32 frames = frame;
-    ::ui::hud::g_StatusBlink.flags |= ::ui::hud::STATUS_BLINK_FP;
-    ::ui::hud::g_StatusBlink.frames = frames;
+    ::ui::hud::g_StatusWork.blink.flags |= ::ui::hud::STATUS_BLINK_FP;
+    ::ui::hud::g_StatusWork.blink.frames = frames;
     status->setPartAnimFrame("Lct_Fp", 1, 0.0f);
     as::Context::current()->done();
 }
@@ -153,7 +153,7 @@ static bool IsStatusWindowAPRecoveryOn() {
 }
 
 static void StatusWinStopCheckValue(bool v) {
-    ::ui::hud::g_StatusWinStopCheck = v;
+    ::ui::hud::g_StatusWork.winStopCheck = v;
     as::Context::current()->done();
 }
 

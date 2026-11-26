@@ -79,7 +79,23 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
     }
 }
 
-void Manager::run(u32 ch, const char* name, s32 msec, const math::Vec3& center) {
+// Runs the fade with a copy of `center`. FAKE: the copy is passed by value so it gets a slot of its
+// own in each branch of runOrNext, as in main (clang 13 gives no lifetime markers to indirectly
+// passed temporaries).
+static inline void RunCopy(Manager* manager, u32 ch, const char* name, s32 msec, math::Vec3 center) {
+    manager->run(ch, name, msec, center);
+}
+
+void Manager::runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center) {
+    if (m_HasNextRun && m_NextRunChannel == ch) {
+        RunCopy(this, ch, m_NextRunName.c_str(), m_NextRunMsec, center);
+        m_HasNextRun = false;
+    } else {
+        RunCopy(this, ch, name, msec, center);
+    }
+}
+
+void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center) {
     const FadeData* data = findData(name);
     Fade* fade = m_Fades[ch];
     if (fade != nullptr) {

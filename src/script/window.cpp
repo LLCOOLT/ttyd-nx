@@ -10,16 +10,167 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "pouch/pouch.h"
+#include "wld/btl/constants.h"
 #include "script/game.h"
 #include "ui/hud/select_window.h"
 #include "ui/hud/selector.h"
 #include "ui/manager.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/fld/item/data.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
 using pouch::g_PouchData;
 
-HIDDEN as::string ItemSelect(CScriptArray* array);
+// More bits of SelectWork::flags.
+const u16 WORK_DISCARD = 0x100;   // the window lists an added item first (ItemSelectIndex_CreateDiscard)
+const u16 WORK_DECIDED = 0x1000;  // an item was chosen or the window cancelled
+const u16 WORK_CANCELED = 0x2000;
+
+// The index of the item called `name` in the item table, or -1.
+static s32 GetItemIndex(const char* name) {
+    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
+    const Table& table = wld::btl::data::g_ItemDataTable;
+    if (table.m_Sorted == nullptr) {
+        return -1;
+    }
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
+    return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
+}
+
+static ui::hud::SelectValue KindValue(s32 type);
+
+// Gives the select window the kind `type` and makes it build itself again.
+static void ChangeKind(ui::hud::SelectWindow* window, s32 type) {
+    window->m_WindowLayer.finalize();
+    window->m_Work->kind = KindValue(type);
+    window->buildWindow(type);
+    window->m_Prepared = false;
+    window->m_BuildStep = 0;
+}
+
+// The items ItemSelect offers (indices into the item table, -1 after the last; 0x71025b19a0).
+static s32 s_ItemSelectItems[64];
+
+// The name of item `index` of the item table.
+static const char* ItemName(s32 index) {
+    const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+        g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    const wld::fld::item::ItemData* data = table != nullptr ? &table[index] : nullptr;
+    return data->id;
+}
+
+// The value of the select window's kind a native passes: wld::btl::Same stands for none.
+static ui::hud::SelectValue KindValue(s32 type) {
+    ui::hud::SelectValue kind;
+    kind.type = ui::hud::SELECT_VALUE_INT;
+    kind.value.i = 0;
+    if (type == wld::btl::Same) {
+        kind.type = wld::btl::Same;
+    } else {
+        kind.value.i = type;
+    }
+    return kind;
+}
+
+// The pouch's value a HUD counter runs towards. The game leaves it unset for another kind.
+static s32 CounterTarget(const ui::hud::CounterWork* counter) {
+    s32 target;
+    switch (counter->kind) {
+    case ui::hud::COUNTER_COIN:
+        target = g_PouchData->coin;
+        break;
+    case ui::hud::COUNTER_SHINE:
+        target = g_PouchData->superCoin;
+        break;
+    case ui::hud::COUNTER_STAR_PIECE:
+        target = g_PouchData->starPiece;
+        break;
+    }
+    return target;
+}
+
+// The same, 0 for another kind (CoinOff).
+static s32 CounterTargetOrZero(const ui::hud::CounterWork* counter) {
+    switch (counter->kind) {
+    case ui::hud::COUNTER_COIN:
+        return g_PouchData->coin;
+    case ui::hud::COUNTER_SHINE:
+        return g_PouchData->superCoin;
+    case ui::hud::COUNTER_STAR_PIECE:
+        return g_PouchData->starPiece;
+    default:
+        return 0;
+    }
+}
+
+// Opens the HUD counter of `kind`; the script keeps its work.
+static as::Variable CounterOn(s32 kind) {
+    ui::hud::CounterWork* counter;
+    ui::hud::OpenCounter(kind, &counter);
+    as::Context::current()->done();
+    return as::Variable(static_cast<void*>(counter));
+}
+
+// Waits until the counter shows the pouch's value.
+static void CounterWait(as::Variable& work) {
+    ui::hud::CounterWork* counter = static_cast<ui::hud::CounterWork*>(work.getPointer());
+    bool busy = false;
+    if (counter != nullptr) {
+        s32 target = CounterTarget(counter);
+        busy = counter->value != target;
+    }
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+
+static as::string ItemSelect(CScriptArray* array) {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    if (as::Context::running()->isFirstCall()) {
+        work = nullptr;
+        if (array->GetSize() > 62) {
+            as::Context::current()->done();
+            return "";
+        }
+        for (s32 i = 0; i < 64; i++) {
+            s_ItemSelectItems[i] = -1;
+        }
+        for (u32 i = 0; i < array->GetSize(); i++) {
+            as::string name = *static_cast<as::string*>(array->At(i));
+            s_ItemSelectItems[i] = GetItemIndex(name.c_str());
+        }
+        ChangeKind(ui::g_Manager->m_SelectWindow, 0);
+    }
+    if (!ui::g_Manager->m_SelectWindow->prepare()) {
+        as::Context::current()->wait();
+        return "";
+    }
+    void* opened = work;
+    s32 item;
+    s32 cursor;
+    bool decided = ui::hud::RunItemSelectWindow(opened == nullptr, &work, s_ItemSelectItems, &item, &cursor, "");
+    if (opened == nullptr) {
+        as::Context::current()->m_AbortHandler = [work] { ui::g_Manager->m_SelectWindow->m_Work->closeRequests++; };
+    }
+    as::Context* context = as::Context::current();
+    if (!decided) {
+        context->wait();
+        return "";
+    }
+    context->done();
+    if (item >= 0) {
+        return ItemName(item);
+    }
+    return "";
+}
 
 HIDDEN void ItemSelect_Create(CScriptArray& array);
 
@@ -34,7 +185,18 @@ static void SelectWindowSetArgTitle(const as::string& title) {
     as::Context::current()->done();
 }
 
-HIDDEN void SelectWindowChangeType(s32 type);
+static void SelectWindowChangeType(s32 type) {
+    if (as::Context::running()->isFirstCall()) {
+        ChangeKind(ui::g_Manager->m_SelectWindow, type);
+    }
+    bool ready = ui::g_Manager->m_SelectWindow->prepare();
+    as::Context* context = as::Context::current();
+    if (!ready) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 static s32 SelectWindowGetCursor() {
     as::Context::current()->done();
@@ -45,7 +207,44 @@ HIDDEN void ItemSelectIndex_Create(u64& work, s32 type);
 
 HIDDEN void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string& addItem);
 
-HIDDEN as::string ItemSelectIndex_Select(u64& work, s32& dex);
+static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
+    }
+    if (as::Context::running()->isFirstCall()) {
+        ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
+        selectWork->flags &= 0xfff;
+        if (selectWork->closeRequests > 4) {
+            selectWork->closeRequests = 4;
+        }
+    }
+    ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
+    u16 flags = selectWork->flags;
+    if (!(flags & WORK_DECIDED)) {
+        as::Context::current()->wait();
+        return "";
+    }
+    s32 item;
+    s32 cursor;
+    if (flags & WORK_CANCELED) {
+        cursor = selectWork->cursor;
+        item = -1;
+    } else {
+        item = selectWork->addItem;
+        cursor = selectWork->cursor;
+        if (item == 0 || cursor != 0 || !(flags & WORK_DISCARD)) {
+            item = selectWork->items[cursor].itemId;
+        } else {
+            cursor = 0;
+        }
+    }
+    dex = cursor;
+    as::Context::current()->done();
+    if (item >= 0) {
+        return ItemName(item);
+    }
+    return "";
+}
 
 static as::string ItemSelect_Select(s32& dex) {
     u64 work;
@@ -79,7 +278,23 @@ static bool ItemSelectIndex_IsCheck(u64& work, s32& index) {
     return (ui::g_Manager->m_SelectWindow->m_Work->items[index].flags & ui::hud::ITEM_CHECKED) != 0;
 }
 
-HIDDEN void ItemSelectIndex_Erase(u64& work, s32 dex);
+static void ItemSelectIndex_Erase(u64& work, s32 dex) {
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
+    }
+    if (as::Context::running()->isFirstCall()) {
+        ui::hud::SelectWindow* window = ui::g_Manager->m_SelectWindow;
+        window->m_EraseIndex = dex;
+        window->m_EraseRequest = 1;
+    }
+    s32 request = ui::g_Manager->m_SelectWindow->m_EraseRequest;
+    as::Context* context = as::Context::current();
+    if (request != 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 static void ItemSelect_Erase(s32 dex) {
     u64 work;
@@ -97,11 +312,11 @@ static void ItemSelectIndex_Close(u64& work) {
     }
     bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
     as::Context* context = as::Context::current();
-    if (closed) {
-        context->done();
-    } else {
+    if (!closed) {
         context->wait();
+        return;
     }
+    context->done();
 }
 
 static void ItemSelect_Close() {
@@ -110,11 +325,11 @@ static void ItemSelect_Close() {
     }
     bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
     as::Context* context = as::Context::current();
-    if (closed) {
-        context->done();
-    } else {
+    if (!closed) {
         context->wait();
+        return;
     }
+    context->done();
 }
 
 static bool ItemSelectIndex_IsPressY() {
@@ -131,34 +346,73 @@ HIDDEN as::string OtherSelectIndex(s32 type, bool restoreCursor);
 
 HIDDEN s32 SelectIndex(s32 type, bool restoreCursor);
 
-HIDDEN void SelectIndex_Create(s32 type, bool restoreCursor);
+static void SelectIndex_Create(s32 type, bool restoreCursor) {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    ui::hud::SelectValue kind = KindValue(type);
+    work = ui::hud::OpenSelectWindow(kind, 0, 1, false, restoreCursor);
+    as::Context::current()->done();
+}
 
 HIDDEN s32 SelectIndex_Select();
 
 HIDDEN as::string SelectIndex_SelectLabel();
 
-HIDDEN void SelectIndex_Close();
+static void SelectIndex_Close() {
+    as::Context::current()->m_NativeWork.refPointer();
+    if (as::Context::running()->isFirstCall()) {
+        ui::g_Manager->m_SelectWindow->m_Work->closeRequests++;
+    }
+    bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
+    as::Context* context = as::Context::current();
+    if (!closed) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
-HIDDEN void TeresaBadgeItemListInit();
+static void TeresaBadgeItemListInit() {
+    ui::hud::InitTeresaBadgeItemList();
+    as::Context::current()->done();
+}
 
-HIDDEN as::Variable CoinOn();
+static as::Variable CoinOn() { return CounterOn(ui::hud::COUNTER_COIN); }
 
-HIDDEN void CoinOff(as::Variable& work);
+// Closes the counter once it shows the pouch's value.
+static void CoinOff(as::Variable& work) {
+    ui::hud::CounterWork* counter = static_cast<ui::hud::CounterWork*>(work.getPointer());
+    if (counter != nullptr) {
+        s32 target = CounterTargetOrZero(counter);
+        if (counter->value != target) {
+            as::Context::current()->wait();
+            return;
+        }
+        s32 index = counter->entry;
+        if (ui::hud::g_CounterEntries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
+            ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
+            entry.state = ui::hud::COUNTER_STATE_CLOSE;
+            entry.timer = 0;
+            entry.flags |= ui::hud::COUNTER_ENTRY_CLOSING;
+        }
+    }
+    work.setPointer(nullptr);
+    as::Context::current()->done();
+}
 
-HIDDEN void CoinWait(as::Variable& work);
+static void CoinWait(as::Variable& work) { CounterWait(work); }
 
-HIDDEN as::Variable ShineOn();
+static as::Variable ShineOn() { return CounterOn(ui::hud::COUNTER_SHINE); }
 
 // The shine and star piece counters share the coin counter's natives.
 static void ShineOff(as::Variable& work) { CoinOff(work); }
 
-HIDDEN void ShineWait(as::Variable& work);
+static void ShineWait(as::Variable& work) { CounterWait(work); }
 
-HIDDEN as::Variable StarPieceOn();
+static as::Variable StarPieceOn() { return CounterOn(ui::hud::COUNTER_STAR_PIECE); }
 
 static void StarPieceOff(as::Variable& work) { CoinOff(work); }
 
-HIDDEN void StarPieceWait(as::Variable& work);
+static void StarPieceWait(as::Variable& work) { CounterWait(work); }
 
 static void GetPartyRank(s32 id, s32& rank) {
     rank = g_PouchData->party[id].lv;

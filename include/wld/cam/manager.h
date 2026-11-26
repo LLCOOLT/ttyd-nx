@@ -113,6 +113,9 @@ public:
     // Slot 3: back to the state's defaults; the natives pass -1 (0x71003cad98).
     virtual void reset(s32 option);
 
+    // Takes every setting of `source` (0x71003caf08; called when a state is pushed).
+    void copyState(const MainCamera& source);
+
     char m_Name[0x80];
     bool m_UseRoad;
     bool m_UseAnim;
@@ -166,8 +169,82 @@ public:
     bool m_Changed;
 };
 
+// How a change between two states moves (0x40 bytes, no RTTI): a move type and its power, an
+// easing curve, a script array of easing curves or a spline.
+class ChangeMove {
+public:
+    enum Kind {
+        KIND_NONE = 0,
+        KIND_MOVE_TYPE = 1,
+        KIND_EASING = 2,
+        KIND_EASING_ARRAY = 3,
+        KIND_SPLINE = 4,
+    };
+
+    ChangeMove() : m_Kind(KIND_NONE) {}
+    ~ChangeMove() { clear(); }
+
+    // Lets go of what it holds.
+    void destroy() {
+        switch (m_Kind) {
+        case KIND_EASING_ARRAY:
+            m_EasingArray->Release();
+            break;
+        case KIND_SPLINE:
+            m_Spline.~RoundedNonuniformSpline();
+            break;
+        case KIND_EASING:
+            m_Easing.~EasingParam();
+            break;
+        }
+    }
+    void clear() {
+        destroy();
+        m_Kind = KIND_NONE;
+    }
+    // The move, over what it held (construct expects it destroyed).
+    void construct(u32 moveType, f32 pow) {
+        m_Kind = KIND_MOVE_TYPE;
+        m_MoveType = moveType;
+        m_Pow = pow;
+    }
+    void construct(math::RoundedNonuniformSpline& rns) {
+        m_Kind = KIND_SPLINE;
+        new (&m_Spline) math::RoundedNonuniformSpline(rns);
+    }
+    void construct(CScriptArray& easing) {
+        m_Kind = KIND_EASING_ARRAY;
+        m_EasingArray = &easing;
+        easing.AddRef();
+    }
+    void construct(math::bezier::EasingParam& easing) {
+        m_Kind = KIND_EASING;
+        new (&m_Easing) math::bezier::EasingParam(easing);
+    }
+    template <class... Args>
+    void set(Args&... args) {
+        destroy();
+        construct(args...);
+    }
+
+    s32 m_Kind;
+    union {
+        struct {
+            u32 m_MoveType;
+            f32 m_Pow;
+        };
+        math::bezier::EasingParam m_Easing;
+        CScriptArray* m_EasingArray;
+        math::RoundedNonuniformSpline m_Spline;
+    };
+};
+
 class Manager : public gfx::cam::CameraState {
 public:
+    // Deletes the states (0x71003ccd60).
+    ~Manager() override;
+    // Slot 2: moves the camera by the current state and the change in progress (0x71003ccff0).
+    void update(f32 step) override;
     // Slot 3: resets the current state (0x71003cdee0).
     virtual void reset(s32 option);
 
@@ -188,14 +265,31 @@ public:
     void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cf684
     void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cf75c
     // Pops the current state and changes back to the one below.
-    void popState(f32 frames, f32 pow, u32 moveType);  // 0x71003cf834
-    void popState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cf8f8
-    void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003cf9bc
-    void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003cfa80
-    void popState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003cfb44
-    void popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003cfc08
-    void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cfccc
-    void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cfd90
+    // FAKE: noinline keeps popState and the two-curve revertState forms calls in the cam
+    // natives, as in main (which inlines popState only into periodState, through popTo).
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType);  // 0x71003cf834
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cf8f8
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003cf9bc
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003cfa80
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003cfb44
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003cfc08
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cfccc
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cfd90
+    // The body of popState, which periodState inlines.
+    template <class... Args>
+    void popTo(f32 frames, Args&&... args) {
+        if (m_Level == 0) {
+            return;
+        }
+        bool wasChanging = isChanging();
+        m_PrevLevel = m_Level;
+        m_Level--;
+        m_ChangeFrames = frames;
+        setChangeMove(frames, static_cast<Args&&>(args)...);
+        m_ChangeCount = 0.0f;
+        current()->m_Active = true;
+        endChange(wasChanging, frames);
+    }
     // Pushes a state and starts a change to it that goes back and forth (the Period natives).
     void periodState(f32 frames, f32 pow, u32 moveType);  // 0x71003d0544
     void periodState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003d06d0
@@ -217,15 +311,25 @@ public:
             m_ChangeAtOnce = true;
         }
     }
+    // The move of the change about to start, over `frames` frames: none when it has no frames.
+    // The forms with two curves give the rotation its own (0x71003cdf00 to 0x71003ceefc).
+    void setChangeMove(f32 frames, f32 pow, u32 moveType);
+    void setChangeMove(f32 frames, math::RoundedNonuniformSpline& rns);
+    void setChangeMove(f32 frames, CScriptArray& easing);
+    void setChangeMove(f32 frames, math::bezier::EasingParam& easing);
+    void setChangeMove(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);
+    void setChangeMove(f32 frames, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);
+    void setChangeMove(f32 frames, CScriptArray& easing, CScriptArray& easingRot);
+    void setChangeMove(f32 frames, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
     // Drops the states above `level` and changes back to it.
     void revertState(s32 level, f32 frames, f32 pow, u32 moveType);  // 0x71003cfe54
-    void revertState(s32 level, f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cff4c
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cff4c
     void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003d0010
-    void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003d0108
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003d0108
     void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing);  // 0x71003d01cc
-    void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003d02c4
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003d02c4
     void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003d0388
-    void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003d0480
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003d0480
 
     gfx::CameraController* m_Controller;
     gfx::Camera* m_Camera;
@@ -235,7 +339,11 @@ public:
     s32 m_StateCapacity;
     // The length of the change between two states, in frames, and how far it is.
     f32 m_ChangeFrames;
-    u8 pad_248[0x2cc - 0x248];
+    // The move of the change, and the rotation's own when m_UseMoveRot is set.
+    ChangeMove m_Move;     // 0x248
+    ChangeMove m_MoveRot;  // 0x288
+    bool m_UseMoveRot;     // 0x2c8
+    u8 pad_2c9[0x2cc - 0x2c9];
     f32 m_ChangeCount;
     s32 m_PrevLevel;
     // The current state's index in m_States.

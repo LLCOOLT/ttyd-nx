@@ -10,12 +10,12 @@ namespace scenes {
 
 class A_Boot : public Scene {
 public:
-    // Not decompiled yet (inlined into Create).
+    // Ends a game still running, resets the pouch and reads the settings (inlined into Create).
     explicit A_Boot(Manager* manager);
     // Not decompiled yet (0x710031378c).
     bool exec() override;
 
-    // Creates the scene under the scene manager (0x7100313a88). Not decompiled yet.
+    // Creates the scene under the scene manager (0x7100313a88).
     static Scene* Create(Manager* manager, const char* name);
 
     // No save data existed at start-up (exec step 3).

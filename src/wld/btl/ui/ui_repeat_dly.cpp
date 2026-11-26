@@ -2,11 +2,14 @@
 
 #include "wld/btl/ui/ui_repeat_dly.h"
 
+#include <algorithm>
+
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
-#include "wld/btl/ui/sound.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 
@@ -51,6 +54,36 @@ void UIRepeatDly::entry() {
 void UIRepeatDly::release() {
     if (isEntried()) {
         UIBase::release();
+    }
+}
+
+void UIRepeatDly::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == REPEAT_DLY_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if ((ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) && ac->m_Timer == 1000) {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            m_PressTimer = std::max(m_PressTimer - step, 0.0f);
+            u32 key = ac->m_MashKey;
+            u32 first = ac->m_MashKeys[0];
+            u32 second = ac->m_MashKeys[1];
+            key = key == first ? first : second;
+            if (g_BtlPads[0].m_Trigger[0] & key) {
+                m_PressTimer = ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS ? 10.0f : 12.0f;
+                snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        }
+    } else if (m_State == REPEAT_DLY_STATE_END) {
+        if (m_Base->isAnimeLooped(0)) {
+            hide();
+            m_State = REPEAT_DLY_STATE_NONE;
+            if (isDeleteRequested()) {
+                release();
+            }
+        }
     }
 }
 
@@ -135,7 +168,7 @@ void UIRepeatDly::drawAC() {
                 // The gauge stops at the goal, with a sound when it gets there.
                 if (gauge >= goal) {
                     if (m_Escape2->getAnimeFrame(0) < goal) {
-                        se::Play("ok", "SE_BTL_SYS_Gauge_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                        snd::se::Play("ok", "SE_BTL_SYS_Gauge_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     m_Escape2->setAnimeFrame(goal, 0);
                 } else {
@@ -148,14 +181,14 @@ void UIRepeatDly::drawAC() {
                 m_Escape2->show();
                 if (gauge <= 0.0f || ac->m_Result != 1) {
                     if (m_Sound.isValid()) {
-                        se::Stop(m_Sound, snd::Fade(0.0f));
+                        snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }
                 } else {
                     if (!m_Sound.isValid()) {
-                        m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                        m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     if (m_Sound.isValid()) {
-                        se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                        snd::se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
                     }
                 }
             } else {
@@ -168,15 +201,15 @@ void UIRepeatDly::drawAC() {
                 m_Escape->changeAnime(gauge >= goal ? "AC_Escape_OK" : "AC_Escape_NG", 0, 0, 0.0f);
                 if (gauge <= 0.0f || ac->m_Result != 1) {
                     if (m_Sound.isValid()) {
-                        se::Stop(m_Sound, snd::Fade(0.0f));
+                        snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }
                 } else {
                     if (!m_Sound.isValid() && ac->m_Timer == 1000 &&
                         (ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
-                        m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                        m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     if (m_Sound.isValid()) {
-                        se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                        snd::se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
                     }
                 }
             }
@@ -204,7 +237,7 @@ void UIRepeatDly::hide() {
     m_Mash2->hide();
     m_Check->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

@@ -375,7 +375,8 @@ public:
 
     // How far from the 3D camera of the scene on screen the tail points (inlined everywhere).
     f32 getTargetDistance();
-    // Places the window by itself (0x71002a1d10; not decompiled yet).
+    // Places the window above or below its target by where the target is on screen, the tail
+    // pointing at it (0x71002a1d10).
     void setPosAuto();
     // The animations the speaker plays while talking and while waiting (0x71002a3074).
     void setChrAnime(const char* talkAnime, const char* stayAnime);

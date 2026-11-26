@@ -32,7 +32,11 @@ public:
     // Shuts the world down if it is running (0x71002f1560).
     virtual ~Manager();
 
-    GfxObj* m_GfxObj;                                    // 0x08: the world's render objects
+    // Starts a game: initializes the render objects, creates the field and loads the common
+    // resources (0x71002f24f0, not decompiled yet).
+    void startGame();
+
+    GfxObj* m_GfxObj;                                  // 0x08: the world's render objects
     res::Manager* m_ResManager;                          // 0x10
     fld::Manager* m_FldManager;                          // 0x18: finalized by the destructor
     u8 pad_20[0x30 - 0x20];
@@ -43,11 +47,17 @@ public:
     u8 pad_40[0xe8 - 0x40];
     // The data modules the world loads at start-up (0x71002f1ac4), each by a resource handle.
     res::ResHandle m_ItemData;  // 0xe8: contents:/data/character/data_character_item.elf
-    u8 pad_108[0x1e8 - 0x108];
+    u8 pad_108[0x1a8 - 0x108];
+    res::ResHandle m_FldData;   // 0x1a8: the module exporting "wld::fld::data::s_data" (the item lots)
+    u8 pad_1c8[0x1e8 - 0x1c8];
     res::ResHandle m_UiData;    // 0x1e8: contents:/data/data_ui.elf
-    u8 pad_208[0x248 - 0x208];
+    u8 pad_208[0x228 - 0x208];
+    res::ResHandle m_PlayerData;  // 0x228: the module exporting "wld::fld::player::s_playerData"
     res::ResHandle m_ChrData;   // 0x248: the module exporting "wld::chr::s_jumpData"
-    u8 pad_268[0x368 - 0x268];
+    u8 pad_268[0x2e8 - 0x268];
+    res::ResHandle m_FieldData;  // 0x2e8: the module exporting "wld::fld::data::s_data"
+    u8 pad_308[0x348 - 0x308];
+    res::ResHandle m_HouseDoorData;  // 0x348: the house door table (housedoor::HouseDoorData)
     util::FastAllocLite<base::Node, 0> m_NodeAlloc;  // 0x368
     bool m_Initialized;                              // 0x390: the managers above exist
     // A game is under way: its field exists (D_GamePlay's destructor ends it).

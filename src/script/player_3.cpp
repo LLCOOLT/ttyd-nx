@@ -4,9 +4,11 @@
 
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "math/vector.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/state.h"
 
 using namespace wld::fld::player;
 
@@ -81,24 +83,85 @@ static bool IsKeepPartyAbilityButton() {
 }
 
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void BeginPartyAbilityStop();
-HIDDEN void EndPartyAbilityStop();
+static void BeginPartyAbilityStop() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    mario->m_StateManager->change(STATE_PARTY_ABILITY);
+}
+static void EndPartyAbilityStop() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (mario->isState(STATE_STOP)) {
+        mario->m_StopWait->partyAbilityStop = false;
+    }
+    if (mario->m_StateManager->m_Current->m_Id == STATE_PARTY_ABILITY) {
+        if (mario->m_StatusFlags & wld::chr::STATUS_GROUND) {
+            mario->m_StateManager->change(STATE_STAY);
+        } else {
+            mario->m_StateManager->change(STATE_FALL);
+        }
+    }
+}
 HIDDEN void WaitStartPlaneMode();
 HIDDEN void ToShipMode(const math::Vec3&, f32);
 HIDDEN void EndShipMode(const math::Vec3&, f32);
-HIDDEN bool IsKaitenHammerCharge();
+static bool IsKaitenHammerCharge() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (!mario->isState(STATE_KAITEN_HAMMER_START)) {
+        return false;
+    }
+    return static_cast<state::HammerKaiten*>(mario->m_StateManager->m_States[STATE_KAITEN_HAMMER_START].get())
+               ->m_Step > 0;
+}
 HIDDEN bool IsNormalMode();
-HIDDEN void RollModeMoveReset();
-HIDDEN bool IsRollNarrowArea();
+static void RollModeMoveReset() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    mario->m_StateManager->m_Roll.reset(mario);
+}
+static bool IsRollNarrowArea() {
+    as::Context::current()->done();
+    Player* mario = GetMario();
+    if (mario->isPeraType(wld::chr::PERA_ROLL) || mario->isState(STATE_ROLL_MODE_START) ||
+        mario->isState(STATE_ROLL_MODE_END)) {
+        return !mario->m_StateManager->canEndRollMode();
+    }
+    return false;
+}
 HIDDEN void ToNormalMode();
 HIDDEN void WaitToNormalMode();
 HIDDEN void ToNormalModeImmediateEx(bool);
 HIDDEN bool IsVivianShadow();
 HIDDEN bool IsVivianShadowAll();
-HIDDEN void SetFixedSlitMode(bool);
-HIDDEN bool IsSlitNarrowArea();
-HIDDEN bool IsBusyPartyHello();
-HIDDEN void CancelPartyHello();
+static void SetFixedSlitMode(bool fixed) {
+    g_MoveWork.fixedSlitMode = fixed;
+    as::Context::current()->done();
+}
+static bool IsSlitNarrowArea() {
+    as::Context::current()->done();
+    Player* mario = GetMario();
+    if (mario->isPeraType(wld::chr::PERA_SLIT) && !mario->isState(STATE_SLIT_MODE_START) &&
+        !mario->isState(STATE_SLIT_MODE_END)) {
+        return mario->isSlitNarrowArea();
+    }
+    return false;
+}
+static bool IsBusyPartyHello() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    as::Context* context = mario->m_PartyEvent.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+static void CancelPartyHello() {
+    Player* mario = GetMario();
+    as::Context* context = mario->m_PartyEvent.get();
+    if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(mario->m_PartyEvent, true);
+        mario->m_PartyEvent.reset();
+    }
+    as::Context::current()->done();
+}
 HIDDEN bool CheckLeftForEndRollMode();
 
 static void ToShipMode() {

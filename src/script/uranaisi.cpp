@@ -16,10 +16,7 @@
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace uranaisi_native {
-HIDDEN void DataFree();
 HIDDEN void TableClear();
-HIDDEN void GetStarpieceCount();
-HIDDEN void GetSupercoinCount();
 }  // namespace uranaisi_native
 
 using namespace uranaisi_native;
@@ -64,6 +61,20 @@ static void DataAlloc(s32 mode, as::string& meshead) {
     uranaisi::DataAlloc(mode, meshead);
 }
 
+static void DataFree() {
+    as::Context::current()->done();
+    uranaisi::Data& data = uranaisi::g_Data;
+    if (data.m_Entries != nullptr) {
+        g_ScriptAllocator.Free(data.m_Entries);
+        data.m_Entries = nullptr;
+        data.m_Count = 0;
+        data.m_Prefix = nullptr;
+        data.m_Label = nullptr;
+        data.m_Index = 0;
+    }
+}
+
+
 static s32 GetNextCountRemain() {
     as::Context::current()->done();
     return uranaisi::GetNextCountRemain();
@@ -80,6 +91,20 @@ static as::string GetNextLabel(s32 speakNo) {
     pouch::g_Switch->setGsw("GSW_URANAI_NEXT_NUM", data.m_Entries[speakNo].m_No);
     sprintf(data.m_Label, "%s_%04d", data.m_Prefix, data.m_Entries[speakNo].m_No);
     return data.m_Label;
+}
+
+static s32 GetStarpieceCount() {
+    as::Context::current()->done();
+    uranaisi::Data& data = uranaisi::g_Data;
+    s32 count = 0;
+    for (s64 i = 0; i < data.m_Count; i++) {
+        char label[128];
+        sprintf(label, "%s_%04d", "un_starpiece", data.m_Entries[i].m_No);
+        if (!msg::GetReadFlag(label)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 static s32 GetStarpieceCountRemain() {
@@ -103,6 +128,20 @@ static void SetStarpieceReadFlag() {
 static s32 GetSupercoinCountRemain() {
     as::Context::current()->done();
     return uranaisi::GetSupercoinCountRemain();
+}
+
+static s32 GetSupercoinCount() {
+    as::Context::current()->done();
+    uranaisi::Data& data = uranaisi::g_Data;
+    s32 count = 0;
+    for (s64 i = 0; i < data.m_Count; i++) {
+        char label[128];
+        sprintf(label, "%s_%04d", "un_supercoin", data.m_Entries[i].m_No);
+        if (!msg::GetReadFlag(label)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 static as::string GetSupercoinLabel(s32 speakNo) {

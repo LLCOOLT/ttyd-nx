@@ -340,6 +340,15 @@ struct PouchData : PouchEventName, PouchStatus {
 
     // How many of item `id` the pouch holds (0x71002abae0).
     s32 checkItem(const char* id);
+    // Picks up item `id`: coins, hearts, flowers, star pieces and the like add to their counts, the
+    // boots and hammers raise their levels, a new badge sets its "GSWF_" flag; the others go in
+    // their list (0x71002a7bc8). False when the list is full.
+    bool getItem(const char* id);
+    // How many of the usable item slots are empty (0x71002aba2c).
+    s32 getEmptyHaveItemCount();
+    // Whether item `id` can be picked up: coins, hearts, flowers and the like always can, the
+    // others when their list has an empty slot (0x71002abf48).
+    bool canGetItem(const char* id);
     // Remove item `id` from the items (0x71002ac1bc); NoEq leaves badges equipped (0x71002ac4c8);
     // Index removes the one in slot `index` (0x71002ac8b8).
     bool removeItem(const char* id);
@@ -348,18 +357,43 @@ struct PouchData : PouchEventName, PouchStatus {
     // The same for the items left in storage (0x71002ad22c, 0x71002ad388).
     bool removeKeepItemIndex(const char* id, s32 index);
     bool removeKeepItem(const char* id);
-    // FAKE: noescape stands for the nocapture that link-time optimisation inferred from the body;
-    // without it the call before the native returns is not a tail call.
-    void openMail(const std::string& id __attribute__((noescape)));  // 0x71002acc94
-    s32 getMailState(const std::string& id);      // 0x71002acff8
-    void equipBadge(const char* id);              // 0x71002ad628
-    void unequipBadge(const char* id);            // 0x71002ad724
-    const char* getYoshiName();                   // 0x71002a9460
-    // The display name of partner `id` (the Yoshi's own name for PARTY_YOSHI; 0x71002a9388).
+    // Marks mail `id` as opened and seen (0x71002acc94).
+    void openMail(const std::string& id);
+    // Marks mail `id` as seen (0x71002acdbc) and tells whether it was (0x71002acedc).
+    void lookMail(const std::string& id);
+    bool isMailLook(const std::string& id);
+    s32 getMailState(const std::string& id);  // 0x71002acff8
+    // How many of badge `id` are equipped (0x71002ad480).
+    s32 equipCheckBadge(const char* id);
+    // Equips the badge in slot `index` of haveBadges, or takes it off (0x71002ad51c,
+    // 0x71002ad5b0); false when the slot is empty.
+    bool equipBadgeIndex(s32 index);
+    bool unequipBadgeIndex(s32 index);
+    // Equips the first badge `id`, or takes off the first equipped one (0x71002ad628,
+    // 0x71002ad724); false when there is none.
+    bool equipBadge(const char* id);
+    bool unequipBadge(const char* id);
+    // The message label of the Yoshi's name: the name it was given when the current language can
+    // show it, else the default (0x71002a9460).
+    const char* getYoshiName();
+    // The Yoshi's name as text, or the default name's text (0x71002adae0).
+    const char* getYoshiNameText();
+    // The message label of partner `id`'s name (the Yoshi's from getYoshiName; 0x71002a9388).
     const char* getPartyName(s32 id);
+    // How many badges the pouch holds (0x71002a9788).
+    s32 getHaveBadgeCount();
+    // Whether the W emblem is equipped, and whether both the L and W emblems are (0x71002ad810,
+    // 0x71002ad8b0).
+    bool isWEmblemEquipped();
+    bool isLWEmblemEquipped();
+    // Whether Mario walks slowly: the Slow Go badge is equipped, Mario is playing and no lecture or
+    // minigame is running (0x71002ad9dc).
+    bool isSlowGo();
     // How many partners joined the party and are not away (0x71002a92ec).
     s32 getPartyCount();
-    void setYoshiName(const char* name, bool b);  // 0x71002a90ac
+    // Names the Yoshi (the default name when `name` is blank); `registerFont` has the fonts
+    // prepare its characters (0x71002a90ac).
+    void setYoshiName(const char* name, bool registerFont);
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
     // Resets the pouch for a new game and names the event the story starts with ("DEMO",
     // "GAMESTART") (0x71002a7810; not decompiled yet).
@@ -369,16 +403,8 @@ struct PouchData : PouchEventName, PouchStatus {
     // Sorts the items, the important things or the badges (0x71002a9824; POUCH_SORT_*).
     void sortItems(s32 type);
 
-    u8 getHammerLv() {
-        if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
-            hammerLv = 3;
-        } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
-            hammerLv = 2;
-        } else {
-            hammerLv = checkItem("ITEM_KEY_HAMMER_LV1") != 0;
-        }
-        return hammerLv;
-    }
+    // The hammer level from the hammers held, also stored in hammerLv (0x71002a7fa8).
+    u8 getHammerLv();
 
     u8 getBootsLv() {
         if (checkItem("ITEM_KEY_BELLOWS") != 0) {
@@ -389,6 +415,16 @@ struct PouchData : PouchEventName, PouchStatus {
             bootsLv = checkItem("ITEM_KEY_BOOTS_LV1") != 0;
         }
         return bootsLv;
+    }
+
+    // The slot of mail `id`, or -1.
+    s32 findMail(const std::string& id) {
+        for (s32 i = 0; i < MAIL_COUNT; i++) {
+            if (mails[i] == id) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     // Stores mail `id` after the mail received so far.
@@ -445,7 +481,11 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 hour;
     u8 minute;
     u8 second;
-    u8 pad_499f[0x49a5 - 0x499f];
+    u8 pad_499f;
+    // Half the frames the status bar blinks a changed number for (ui::hud::StatusWindowCheck).
+    s32 statusBlinkTime;  // 0x49a0
+    // Cleared by D_GamePlay::exec when it resets the battle entries.
+    bool battleEntryFlag;
     // When set, a game over does not record which way Mario faced.
     bool gameoverNoCheck;
     u8 pad_49a6[2];
@@ -473,8 +513,9 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 pad_4a90[0x4adc - 0x4a90];
     u32 stickTrigger;
     u8 pad_4ae0[0x4b24 - 0x4ae0];
-    s32 cameraShake;  // the battle camera's shake
-    u8 pad_4b28[0x4b50 - 0x4b28];
+    // The battle camera's shake, by byte (initGame sets all eight to 1).
+    u8 cameraShake[8];
+    u8 pad_4b2c[0x4b50 - 0x4b2c];
     // The kind of the last encounter (btl::GetEncountType).
     s32 encountType;
     u8 pad_4b54[0x4fe8 - 0x4b54];
@@ -521,6 +562,9 @@ static_assert(offsetof(PouchData, configGswEvent) == 0x4970, "PouchData layout")
 static_assert(offsetof(PouchData, titleSeq) == 0x49a8, "PouchData layout");
 static_assert(offsetof(PouchData, deathInfo) == 0x48f8, "PouchData layout");
 static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
+static_assert(offsetof(PouchData, battleEntryFlag) == 0x49a4, "PouchData layout");
+static_assert(offsetof(PouchData, cameraShake) == 0x4b24, "PouchData layout");
+static_assert(offsetof(PouchData, encountType) == 0x4b50, "PouchData layout");
 static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
 static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
 static_assert(offsetof(PouchData, monteKeep) == 0x54dc, "PouchData layout");
@@ -537,6 +581,12 @@ extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
 // Set when coins are gained while the purse is full (0x71026047fa; nothing in main reads it
 // through this address).
 extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;
+
+// Puts item `id` at the top of its list of the pouch in use, moving the others down; fails when the
+// list is full or the item is not kept in one (0x71002abca0).
+bool AddItem(const char* id);
+// Whether the list of item `id` in the pouch in use has an empty slot (0x71002ac090).
+bool HasItemRoom(const char* id);
 
 // The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name (0x71002a950c,
 // 0x71002a9600).

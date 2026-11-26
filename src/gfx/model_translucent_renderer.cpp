@@ -21,8 +21,10 @@ static_assert(offsetof(ModelTranslucentRenderer, m_Scene) == 0x7a8, "");
 
 // Incomplete: only the pickup of each translucent model's elements is written; the drawing
 // around it is not decompiled yet, so the function stays U.
+void ModelTranslucentRenderer::calc() {}
+
 void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager;
+    element::Manager* elements = m_Scene->m_ElementManager.get();
     for (ModelObj* model : m_Scene->m_Models) {
         const ModelTranslucentComponent* component = FindComponent<ModelTranslucentComponent>(model);
         if (component == nullptr) {
@@ -81,5 +83,9 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
 
 // The finalizer's own destructor finalizes what the constructor handed it.
 ModelTranslucentRenderer::~ModelTranslucentRenderer() {}
+
+bool ModelTranslucentRenderer::onEvent(s32 event, const void* arg) {
+    return false;
+}
 
 }  // namespace gfx

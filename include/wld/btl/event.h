@@ -7,6 +7,15 @@
 
 namespace wld {
 namespace btl {
+
+struct AudienceMember;
+
+// Member `no` of the audience, and whether that member is seated. main has no copy out of line:
+// the audience's sound functions (src/wld/btl/work.cpp) inline them at link time, which is why
+// their loops reload g_BattleWork after a store into a new vector.
+AudienceMember* GetAudienceMember(s32 no);
+bool IsAudienceSeated(s32 no);
+
 namespace unit {
 
 // True while the context `handle` names is registered and runs (0x71007267e0).

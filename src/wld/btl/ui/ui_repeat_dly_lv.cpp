@@ -4,7 +4,6 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
-#include "wld/btl/ui/sound.h"
 
 namespace wld {
 namespace btl {
@@ -62,16 +61,16 @@ void UIRepeatDlyLv::hide() {
     m_Check->hide();
     m_Star->hide();
     if (m_Sounds[0].isValid()) {
-        se::Stop(m_Sounds[0], snd::Fade(0.0f));
+        snd::se::Stop(m_Sounds[0], snd::Fade(0.0f));
     }
     if (m_Sounds[1].isValid()) {
-        se::Stop(m_Sounds[1], snd::Fade(0.0f));
+        snd::se::Stop(m_Sounds[1], snd::Fade(0.0f));
     }
     if (m_Sounds[2].isValid()) {
-        se::Stop(m_Sounds[2], snd::Fade(0.0f));
+        snd::se::Stop(m_Sounds[2], snd::Fade(0.0f));
     }
     if (m_Sounds[3].isValid()) {
-        se::Stop(m_Sounds[3], snd::Fade(0.0f));
+        snd::se::Stop(m_Sounds[3], snd::Fade(0.0f));
     }
 }
 

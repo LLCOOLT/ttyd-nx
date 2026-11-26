@@ -4,8 +4,8 @@
 // wld::base::State<wld::fld::party::Party>). The state manager's constructor (0x71005769b8) creates them;
 // only the members their methods use are mapped.
 //
-// The empty overrides come first in each class: the first one declared is the key function,
-// which emits the vtable and the deleting destructor in the state's own file.
+// The first override declared in each class is one the state's file defines (an empty one where
+// there is one): it is the key function, which emits the vtable and the deleting destructor there.
 
 #include <string>
 
@@ -36,8 +36,8 @@ public:
 class Command : public base::State<Party> {
 public:
     Command(const char* name, s32 id);
-    void enter(Party* party) override;  // 0x7100571f28
     void update(Party* party) override;  // 0x7100572280
+    void enter(Party* party) override;  // 0x7100571f28
     void postCollision(Party* party) override;  // 0x7100572414
     void exit(Party* party) override;  // 0x7100572e0c
 
@@ -64,9 +64,9 @@ public:
 class EndSlitMode : public base::State<Party> {
 public:
     EndSlitMode(const char* name, s32 id);
+    void postCollision(Party* party) override;  // 0x71008f9008
     void enter(Party* party) override;  // 0x71008f8c34
     void update(Party* party) override;  // 0x71008f8cfc
-    void postCollision(Party* party) override;  // 0x71008f9008
     void exit(Party* party) override;  // 0x71008f9010
 
     bool m_FacingLeft;  // 0x4d (the base's tail padding): whether the partner faced left on enter
@@ -75,9 +75,9 @@ public:
 class Fall : public base::State<Party> {
 public:
     Fall(const char* name, s32 id);
+    void postCollision(Party* party) override;  // 0x71005739c8
     void enter(Party* party) override;  // 0x7100573690
     void update(Party* party) override;  // 0x71005737ac
-    void postCollision(Party* party) override;  // 0x71005739c8
     void exit(Party* party) override;  // 0x7100573a90
 
     f32 m_Time;          // 0x50: the time fallen, advanced by the frame time
@@ -137,18 +137,18 @@ public:
 class Return : public base::State<Party> {
 public:
     Return(const char* name, s32 id);
+    void postCollision(Party* party) override;  // 0x7100575110
     void enter(Party* party) override;  // 0x7100574aac
     void update(Party* party) override;  // 0x7100574c2c
-    void postCollision(Party* party) override;  // 0x7100575110
     void exit(Party* party) override;  // 0x7100575118
 };
 
 class Stay : public base::State<Party> {
 public:
     Stay(const char* name, s32 id);
+    void postCollision(Party* party) override;  // 0x7100575e08
     void enter(Party* party) override;  // 0x7100575260
     void update(Party* party) override;  // 0x710057562c
-    void postCollision(Party* party) override;  // 0x7100575e08
     void exit(Party* party) override;  // 0x7100575e10
 };
 

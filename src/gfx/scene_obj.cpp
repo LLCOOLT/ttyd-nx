@@ -370,6 +370,39 @@ bool IsWorldCalculated(const ModelObj* model, bool skipsHidden) {
 
 }  // namespace
 
+SceneObj::SceneObj(Manager& manager, u32 flags) : RenderObj(manager), m_Renderer(m_Manager->m_Renderer) {
+    _setup(flags);
+}
+
+SceneObj::~SceneObj() {}
+
+void SceneObj::_setup(u32 flags) {
+    m_UpdateMode = UPDATE_MODE_EXCLUSIVE_TASK;
+    m_Models.reserve(0x400);
+    m_UpdateObjs.reserve(0x400);
+    m_Elements.reset(new element::List);
+    element::Manager::InitArg arg;
+    arg.m_FrontFace = 0;
+    arg.m_DisablesDepthClip = true;
+    arg.m_Capacity = 10000;
+    arg.m_Name = nullptr;
+    arg.m_Flag = (flags & 1) != 0;
+    m_ElementManager.reset(new element::Manager(arg));
+    m_SubElementManager.reset(new element::Manager(arg));
+    m_LodStarts.push_back(100.0f);
+    m_LodStarts.push_back(160.0f);
+    m_LodStarts.push_back(200.0f);
+    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
+        m_Divisors[0][i] = 1;
+    }
+    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
+        m_Divisors[1][i] = 2;
+    }
+    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
+        m_Divisors[2][i] = 4;
+    }
+}
+
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
@@ -447,9 +480,9 @@ void SceneObj::_update(bool serial) {
             }
         }
     }
-    SetElementView(m_ElementManager, m_Camera, m_UsesSharedTarget);
+    SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
     if (m_SubElementManager != nullptr) {
-        SetElementView(m_SubElementManager, m_Camera, m_UsesSharedTarget);
+        SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
     }
 }
 
@@ -511,19 +544,19 @@ void SceneObj::draw(CommandBuffer& buffer) {
 void SceneObj::prepareDraw() {
     if (m_ModelScene == nullptr) {
         setRendererView();
-        CollectModels(m_Models, m_ElementManager, m_Pass, true);
+        CollectModels(m_Models, m_ElementManager.get(), m_Pass, true);
     } else if (m_CollectsModelScene) {
         setRendererView();
         SceneObj* scene = m_ModelScene;
         scene->waitUpdateTask();
-        CollectModels(scene->m_Models, m_ElementManager, m_Pass, true);
+        CollectModels(scene->m_Models, m_ElementManager.get(), m_Pass, true);
     }
 }
 
 void SceneObj::drawPost(CommandBuffer& buffer) {}
 
 s32 SceneObj::_pickupCore(const element::Manager* manager) {
-    element::List* list = m_Elements;
+    element::List* list = m_Elements.get();
     if (m_Pass == 10) {
         return manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
                                    return (m_CollectMask & e->m_CollectType) != 0;
@@ -606,7 +639,7 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
 }
 
 s32 SceneObjForwardOpaque::_pickupCore(const element::Manager* manager) {
-    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+    return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
                                return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
                                       e->m_BlendType == 0;
                            }),
@@ -643,7 +676,7 @@ SceneObjForwardDefault::~SceneObjForwardDefault() {
 
 s32 SceneObjForwardDefault::_pickupCore(const element::Manager* manager) {
     u32 lateFlag = m_PicksLateElements ? 0x10000 : 0;
-    return manager->pickup(m_Elements, element::MakeFilter([this, lateFlag](const element::Element* e) {
+    return manager->pickup(m_Elements.get(), element::MakeFilter([this, lateFlag](const element::Element* e) {
                                return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
                                       e->m_BlendType != 0 && (e->m_Flags & 0x10000) == lateFlag;
                            }),
@@ -728,11 +761,29 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
             }
             return a->m_Depth > b->m_Depth;
         }));
-    // FAKE: main has a lambda without a std::function of its own between the ForwardDefault
-    // constructor's and SceneObjAfterPP2D::_setup's ($_31); this local one keeps the numbers of
-    // the later lambdas (FAKES.md).
-    auto setDepthStencil = [this, &buffer]() { buffer.current().SetDepthStencilState(&m_DepthStencil); };
-    setDepthStencil();
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+}
+
+namespace {
+
+// Lets `setup` write both buffers of `buffer`.
+void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
+    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+        setup(buffer.m_Buffers[buffer.m_Current].Map(), buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].Unmap();
+        buffer.m_Current ^= 1;
+    }
+}
+
+}  // namespace
+
+SceneObjAfterPP::SceneObjAfterPP(Manager& manager) : SceneObj(manager) {
+    for (s32 i = 0; i < CONSTANT_COUNT; i++) {
+        m_Constants[i] = nn::util::Vector3f::ConstantZero;
+    }
+    m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(m_Constants));
+    FillBuffers(m_Uniform, [](void* data, size_t size) { std::memset(data, 0, size); });
+    m_IsReady = true;
 }
 
 SceneObjAfterPP::~SceneObjAfterPP() {
@@ -807,7 +858,7 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (scene == nullptr || m_CollectsModelScene) {
         scene = this;
     }
-    element::Manager* manager = scene->m_ElementManager;
+    element::Manager* manager = scene->m_ElementManager.get();
     _pickupCore(manager);
     if (drawsDepthFirst()) {
         setDepthTarget(buffer);
@@ -818,8 +869,8 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
         if (drawsList) {
             m_Elements->draw(buffer, variant, 0, 0x25);
         } else {
-            element::Manager* sub = m_SubElementManager;
-            sub->m_List = m_Elements;
+            element::Manager* sub = m_SubElementManager.get();
+            sub->m_List = m_Elements.get();
             sub->drawPickedParallel(buffer, 0, 0x25);
             sub->m_List = nullptr;
         }
@@ -832,7 +883,7 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (!drawsList && manager->m_IsParallel) {
         element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
         const element::List* list = owner->m_List;
-        owner->m_List = m_Elements;
+        owner->m_List = m_Elements.get();
         owner->drawPickedParallel(buffer, 0, 0x25);
         owner->m_List = list;
     } else {
@@ -919,7 +970,7 @@ void SceneObjAfterPP2D::_setup() {
 }
 
 s32 SceneObjAfterPP2D::_pickupCore(const element::Manager* manager) {
-    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+    return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
                                return (e->m_ShaderType != 0x25) & ((m_CollectMask & e->m_CollectType) != 0);
                            }));
 }
@@ -965,6 +1016,10 @@ bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
 
 void SceneObjAfterPP2D::drawPost(CommandBuffer& buffer) {}
 
+SceneObjOrthoClipZ::SceneObjOrthoClipZ(Manager& manager) : SceneObj(manager) {
+    m_ClipElements.reset(new element::List);
+}
+
 SceneObjOrthoClipZ::~SceneObjOrthoClipZ() {}
 
 void SceneObjOrthoClipZ::calc() {
@@ -975,15 +1030,15 @@ void SceneObjOrthoClipZ::calc() {
 void SceneObjOrthoClipZ::prepareDraw() {
     SceneObj* scene = m_ModelScene;
     if (scene == nullptr) {
-        CollectModels(m_Models, m_ElementManager, m_Pass, true);
+        CollectModels(m_Models, m_ElementManager.get(), m_Pass, true);
     } else if (m_CollectsModelScene) {
         scene->waitUpdateTask();
-        CollectModels(scene->m_Models, m_ElementManager, m_Pass, true);
+        CollectModels(scene->m_Models, m_ElementManager.get(), m_Pass, true);
     }
 }
 
 s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
-    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+    return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
                                if (e->m_Depth >= m_ClipDepthMax || e->m_Depth < m_ClipDepthMin) {
                                    return false;
                                }
@@ -997,7 +1052,7 @@ s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
 // Incomplete: only the pickups of the clipped elements are written; the drawing around them (the
 // same steps as SceneObj::drawMain) is not decompiled yet (the function stays U).
 bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
-    element::Manager* manager = getElementScene()->m_ElementManager;
+    element::Manager* manager = getElementScene()->m_ElementManager.get();
     _pickupCore(manager);
     if (m_ClipsDepth) {
         element::List* list = m_ClipElements.get();
@@ -1100,12 +1155,12 @@ void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
 // function stays U).
 void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool second) {
     getElementScene()->m_ElementManager->pickup(
-        m_Elements, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
+        m_Elements.get(), element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
         element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
 }
 
 s32 SceneObjOffscreen::_pickupCore(const element::Manager* manager) {
-    return manager->pickup(m_Elements, element::MakeFilter([this](const element::Element* e) {
+    return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
                                return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType);
                            }),
                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
@@ -1161,7 +1216,7 @@ void SceneObjAfterReflection::prepareDraw() {
         return;
     }
     SceneObj::prepareDraw();
-    if (SceneObj::_pickupCore(getElementScene()->m_ElementManager) > 0) {
+    if (SceneObj::_pickupCore(getElementScene()->m_ElementManager.get()) > 0) {
         m_Renderer->m_HasAfterReflection = true;
     }
 }

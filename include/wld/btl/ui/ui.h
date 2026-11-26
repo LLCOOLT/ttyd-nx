@@ -18,6 +18,10 @@
 
 namespace wld {
 namespace btl {
+namespace unit {
+class BTLUNIT;
+}  // namespace unit
+
 namespace ui {
 
 // A node of the battle UI's type tree: each class's node points to its base class's. The nodes
@@ -308,6 +312,17 @@ public:
         }
     }
 
+    // Stops every object following a locator (part of clearFollowAll; inlined into
+    // UISignalTiming::update).
+    void clearFollows() {
+        while (!m_Follows.empty()) {
+            std::unique_ptr<Follow>& follow = m_Follows.front();
+            follow->m_Target->m_FixAngle = false;
+            follow.reset();
+            m_Follows.remove(follow);
+        }
+    }
+
     void* m_Layout;  // 0x698
     // The objects placed on the layout's locators, by kind.
     std::list<void*> m_LocatorModels;             // 0x6a0
@@ -320,48 +335,216 @@ public:
 // The UI objects the Manager keeps one of.
 
 // RTTI wld::btl::ui::UICommandList; only its type node is mapped.
+// The buttons a command list shows at once.
+const s32 COMMAND_LIST_BUTTON_MAX = 7;
+// UICommandList::m_State: closing (end returns at once in it).
+const s32 COMMAND_LIST_STATE_OUT = 6;
+
+// One button of a command list.
+struct UICommandListButton {
+    // The button's layout (Btn_Sub_*).
+    UIModel* m_Layout;
+    u8 pad_8[0xe60 - 0x8];
+};
+
+// The entries of a command list.
+struct UICommandListEntries {
+    u8 pad_0[0x8 - 0x0];
+    s32 m_Num;
+};
+
 class UICommandList : public UIBase {
 public:
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    // Closes the list (0x71007d418c; the command menu passes 0).
+    void end(s32 mode);
+
+    u8 pad_1f0[0x1f8 - 0x1f0];
+    // The finger cursor (Cursor_Finger1).
+    UIBase* m_Cursor;  // 0x1f8
+    UICommandListButton m_Buttons[COMMAND_LIST_BUTTON_MAX];  // 0x200
+    // The scroll arrows (Scroll_Arrow).
+    UIBase* m_ScrollArrow;  // 0x66a0
+    u8 pad_66a8[0x66e0 - 0x66a8];
+    // COMMAND_LIST_STATE_*
+    s32 m_State;  // 0x66e0
+    u8 pad_66e4[0x66e8 - 0x66e4];
+    // The entries shown.
+    UICommandListEntries* m_Entries;  // 0x66e8
 };
 
-// RTTI wld::btl::ui::UIEnemyName; only its type node is mapped.
+// The names of the units (RTTI wld::btl::ui::UIEnemyName, vtable 0x7100ee29c0;
+// src/wld/btl/ui/ui_enemy_name.cpp).
 class UIEnemyName : public UIBase {
 public:
+    ~UIEnemyName() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
 };
 
-// RTTI wld::btl::ui::UIStatusIcon; only its type node is mapped.
+// The explanation windows UIMessage keeps.
+const s32 MESSAGE_EXPLAIN_MAX = 9;
+
+// The battle's message windows (RTTI wld::btl::ui::UIMessage, vtable 0x7100ee01e0;
+// src/wld/btl/ui/ui_message.cpp).
+class UIMessage : public UIBase {
+public:
+    ~UIMessage() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    // One explanation window (Command_Explain) and its state, which hide() clears.
+    struct Explain {
+        UILayer* m_Layer;
+        s32 m_State;
+    };
+
+    s32 m_State;  // 0x1f0
+    UILayer* m_Layout;  // 0x1f8: Command_Layout
+    Explain m_Explains[MESSAGE_EXPLAIN_MAX];  // 0x200
+};
+
+// The balloons UIStatusIcon keeps.
+const s32 STATUS_ICON_BALLOON_MAX = 195;
+
+// The balloons of the units' statuses (RTTI wld::btl::ui::UIStatusIcon, vtable 0x7100ee0280;
+// src/wld/btl/ui/ui_status_icon.cpp).
 class UIStatusIcon : public UIBase {
 public:
+    ~UIStatusIcon() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    // The balloon of one status (Balloon_Condition).
+    struct Balloon {
+        UILayer* m_Layer;
+        u8 pad_8[0x420 - 0x8];
+    };
+
+    // Drops the status icons shown for `unit`, so that they are built again from its statuses
+    // (0x710078cbcc; btl::unit::CopyStatus).
+    void resetIcons(unit::BTLUNIT* unit);
+
+    Balloon m_Balloons[STATUS_ICON_BALLOON_MAX];  // 0x1f0
 };
 
-// RTTI wld::btl::ui::UIStarPoint; only its type node is mapped.
+// One star of UIStarPoint (layout Sp).
+struct UIStarPointStar {
+    UILayer* m_Layer;
+    u8 pad_8[0x30 - 0x8];
+};
+
+const s32 STAR_POINT_STAR_MAX = 20;
+
+// The star points gained in the battle, in the command layout (RTTI wld::btl::ui::UIStarPoint,
+// vtable 0x7100ee2ba0; src/wld/btl/ui/ui_star_point.cpp).
 class UIStarPoint : public UIBase {
 public:
+    ~UIStarPoint() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, creates their locators and shows the layout.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    UILayer* m_Base;  // 0x1f0: Command_Layout
+    u8 pad_1f8[0x200 - 0x1f8];
+    UIStarPointStar m_Stars[STAR_POINT_STAR_MAX];  // 0x200
+    // STAR_POINT_STATE_*
+    s32 m_State;  // 0x5c0
 };
 
-// RTTI wld::btl::ui::UIResultStarPoint; only its type node is mapped.
+// UIStarPoint::m_State: not loaded yet, ready.
+const s32 STAR_POINT_STATE_NONE = 0;
+const s32 STAR_POINT_STATE_READY = 1;
+
+// The stars UIResultStarPoint shows.
+const s32 RESULT_STAR_POINT_STAR_MAX = 19;
+
+// The star points shown at the battle's end (RTTI wld::btl::ui::UIResultStarPoint, vtable
+// 0x7100ee2c40; src/wld/btl/ui/ui_result_star_point.cpp).
 class UIResultStarPoint : public UIBase {
 public:
+    ~UIResultStarPoint() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    UILayer* m_Layout;  // 0x1f0: Result_Layout
+    u8 pad_1f8[0x610 - 0x1f8];
+    // The stars (layout Sp).
+    struct Star {
+        UILayer* m_Layer;
+        u8 pad_8[0x50 - 0x8];
+    };
+    Star m_Stars[RESULT_STAR_POINT_STAR_MAX];  // 0x610
+    u8 pad_bf0[0x11f0 - 0xbf0];
+    // 1 once hide() has run.
+    s32 m_Hidden;  // 0x11f0
 };
 
 // RTTI wld::btl::ui::UILevelUp; only its type node is mapped.
@@ -376,40 +559,117 @@ public:
 // Defined in wld/btl/ui/ui_monosiri_view.h.
 class UIMonosiriView;
 
-// RTTI wld::btl::ui::UIElementAP; only its type node is mapped.
+// RTTI wld::btl::ui::UIElementAP (vtable 0x7100ee32f8; src/wld/btl/ui/ui_element_ap.cpp).
 class UIElementAP : public UIBase {
 public:
+    ~UIElementAP() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
 };
 
-// RTTI wld::btl::ui::UIHelpAC; only its type node is mapped.
+// The explanation window of the action commands (RTTI wld::btl::ui::UIHelpAC, vtable
+// 0x7100ee31b8; src/wld/btl/ui/ui_help_ac.cpp).
 class UIHelpAC : public UIBase {
 public:
+    ~UIHelpAC() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    UILayer* m_Layout;   // 0x1f0: Command_Layout
+    UILayer* m_Explain;  // 0x1f8: Command_Explain
+    // Counts down while the window is open; it closes once this has run out.
+    f32 m_Timer;  // 0x200
+    // HELP_AC_STATE_*
+    s32 m_State;  // 0x204
 };
 
-// RTTI wld::btl::ui::UIAC; only its type node is mapped.
+// UIHelpAC::m_State: off, shown, shown until m_Timer runs out, closing.
+const s32 HELP_AC_STATE_NONE = 0;
+const s32 HELP_AC_STATE_SHOWN = 1;
+const s32 HELP_AC_STATE_TIMED = 2;
+const s32 HELP_AC_STATE_END = 3;
+
+// The action command texts (RTTI wld::btl::ui::UIAC, vtable 0x7100ee3438; src/wld/btl/ui/uiac.cpp).
 class UIAC : public UIBase {
 public:
+    ~UIAC() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
 };
 
-// RTTI wld::btl::ui::UIACEffect; only its type node is mapped.
+// The effects UIACEffect keeps.
+const s32 AC_EFFECT_MAX = 5;
+
+// The effects of the action commands (RTTI wld::btl::ui::UIACEffect, vtable 0x7100ee45b8;
+// src/wld/btl/ui/uiac_effect.cpp).
 class UIACEffect : public UIBase {
 public:
+    ~UIACEffect() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    // One effect (Effect_AC).
+    struct Effect {
+        UILayer* m_Layer;
+        u8 pad_8[0x18 - 0x8];
+    };
+
+    Effect m_Effects[AC_EFFECT_MAX];  // 0x1f0
+    u8 pad_268[0x26c - 0x268];
+    // 1 once setup() has run.
+    s32 m_State;  // 0x26c
 };
 
 // RTTI wld::btl::ui::UIAcrobat; only its type node is mapped.
@@ -421,21 +681,54 @@ public:
     }
 };
 
-// RTTI wld::btl::ui::UIKeyAssign; only its type node is mapped.
+// The window that shows the battle's button assignment (RTTI wld::btl::ui::UIKeyAssign, vtable
+// 0x7100ee4030; src/wld/btl/ui/ui_key_assign.cpp).
 class UIKeyAssign : public UIBase {
 public:
+    ~UIKeyAssign() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layout is loaded, creates its locator and hides it.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
+
+    UILayer* m_Layout;  // 0x1f0: Command_Layout
+    // KEY_ASSIGN_STATE_*
+    s32 m_State;  // 0x1f8
 };
+
+// UIKeyAssign::m_State: off, shown, closing.
+const s32 KEY_ASSIGN_STATE_NONE = 0;
+const s32 KEY_ASSIGN_STATE_SHOWN = 1;
+const s32 KEY_ASSIGN_STATE_END = 2;
 
 // Defined in wld/btl/ui/ui_guard.h.
 class UIGuard;
 
-// The audience window of the command menu (vtable 0x7100ee2b00).
+// The audience window of the command menu (vtable 0x7100ee2b00; src/wld/btl/ui/ui_audience.cpp).
 class UIAudience : public UIBase {
 public:
+    ~UIAudience() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
@@ -443,8 +736,12 @@ public:
 
     bool m_WindowVisible;
     u8 pad_1f1[0x220 - 0x1f1];
-    // The glow around the window (Command_Layout_Audience_Glow).
-    UIModel* m_Glow;
+    // The window's layout (Command_Layout), whose channel 1 plays the glow around the window
+    // (Command_Layout_Audience_Glow).
+    UIModel* m_Glow;  // 0x220
+    u8 pad_228[0x628 - 0x228];
+    // 1 once setup() has run.
+    s32 m_State;  // 0x628
 };
 
 // The break slot (vtable 0x7100ee0b90).
@@ -459,30 +756,62 @@ public:
     UIModel* m_Slot;
 };
 
-// The Glitz Pit's battle UI (getUI 0x71006a8ba8).
+// The Glitz Pit's battle UI (getUI 0x71006a8ba8, vtable 0x7100f079d0; src/wld/btl/ui/ui_arena.cpp).
 class UIArena : public UIBase {
 public:
+    ~UIArena() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
 
-    u8 pad_1f0[0x214 - 0x1f0];
+    // 1 once setup() has run.
+    s32 m_State;  // 0x1f0
+    u8 pad_1f4[0x1f8 - 0x1f4];
+    UILayer* m_Window;  // 0x1f8: Wdw_Arena
+    UILayer* m_Check;   // 0x200: AC_Parts_Check
+    u8 pad_208[0x214 - 0x208];
     // Shown with the status window (btl::ui::StatusWindowOn, StatusWindowOff).
     bool m_Visible;
 };
 
 // One enemy's HP gauge (UIEnemyHP::m_Gauges).
 struct UIEnemyHPGauge {
-    UIModel* m_Model;
-    u8 pad_8[0x240 - 0x8];
+    UILayer* m_Model;  // Gauge_EnemyHP
+    u8 pad_8[0x230 - 0x8];
+    // Set to -1 and false by UIEnemyHP::entry.
+    s32 m_UnitId;  // 0x230
+    bool m_Active;  // 0x234
+    u8 pad_235[0x240 - 0x235];
 };
 
 const s32 ENEMY_HP_GAUGE_MAX = 16;
 
-// The HP gauges of the enemies (vtable 0x7100ee2a60).
+// The HP gauges of the enemies (vtable 0x7100ee2a60; src/wld/btl/ui/ui_enemy_hp.cpp).
 class UIEnemyHP : public UIBase {
 public:
+    ~UIEnemyHP() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, hides them.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
@@ -496,9 +825,24 @@ public:
     s32 m_State;
 };
 
-// The numbers that rise from a unit (vtable 0x7100ee4658).
+// The numbers UIDamage shows at once.
+const s32 DAMAGE_NUMBER_MAX = 32;
+
+// The numbers that rise from a unit (vtable 0x7100ee4658; src/wld/btl/ui/ui_damage.cpp).
 class UIDamage : public UIBase {
 public:
+    ~UIDamage() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
@@ -510,24 +854,61 @@ public:
     void healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode);
     void healFP(f32 x, f32 y, f32 z, s32 num, bool mode);
     void damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer);
+
+    // The layouts of one number.
+    struct Number {
+        u8 pad_0[0x8 - 0x0];
+        UILayer* m_Damage;    // Eff_Damage
+        UILayer* m_Recovery;  // Eff_Recovery
+        u8 pad_18[0x240 - 0x18];
+    };
+
+    Number m_Numbers[DAMAGE_NUMBER_MAX];  // 0x1f0
+    u8 pad_49f0[0x49f4 - 0x49f0];
+    // 1 once setup() has run.
+    s32 m_State;  // 0x49f4
 };
 
-// The button the audience attack shows (vtable 0x7100ee5038).
+// The button the audience attack shows (vtable 0x7100ee5038; src/wld/btl/ui/ui_audience_attack.cpp).
 class UIAudienceAttack : public UIBase {
 public:
+    ~UIAudienceAttack() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
     }
 
-    UIModel* m_Button;
+    UILayer* m_Button;  // 0x1f0: Action_XY
     // 0: off, 1: started by AudienceAttackButtonStart, 3: ended.
     s32 m_State;
 };
 
-// The ring of commands (vtable 0x7100ee2878).
+// The ring of commands (vtable 0x7100ee2878; src/wld/btl/ui/ui_ring_command.cpp).
 class UIRingCommand : public UIBase {
 public:
+    ~UIRingCommand() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, readies the object.
+    virtual void setup();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;
@@ -535,6 +916,8 @@ public:
 
     // Closes the ring (0x71007cf59c).
     void end(s32 mode, s32 wait);
+    // Closes the ring at once (0x71007cf2d4; the command menu calls it when it closes the ring).
+    void close();
 };
 
 // The break slot's state bits (OnBreakSlotFlag, BATTLE_BREAKSLOT_FLAG_*; 0x7100ee0970) and the

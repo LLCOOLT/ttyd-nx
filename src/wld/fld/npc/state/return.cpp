@@ -18,6 +18,14 @@ void Return::enter(Npc* npc) {
     npc->m_ChaseWaitFrames = 0;
 }
 
+void Return::update(Npc* npc) {
+    npc->updateFreeFall();
+    if (npc->m_StateLocked || npc->m_ActionScripts.isBusy()) {
+        return;
+    }
+    npc->changeState(NPC_STATE_NORMAL, false);
+}
+
 void Return::exit(Npc* npc) {
     npc->m_ForceReturn = false;
     npc->endAction(ACTION_TYPE_RETURN);

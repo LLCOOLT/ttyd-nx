@@ -38,7 +38,7 @@ void DefaultCallback(Obj*) {}
 
 void Obj::reset() {
     m_Flags = 0;
-    m_Context.reset();
+    m_Script.reset();
     m_Running.reset();
     m_Count = 1;
     m_Name[0] = 0;
@@ -77,7 +77,7 @@ void Obj::setup(EntryData& data) {
         data.m_Flags |= FLAG_HAS_OPTION;
     }
     m_Flags |= data.m_Flags;
-    m_Context = data.m_Context;
+    m_Script = data.m_Script;
     m_Count = data.m_Count;
     EntryData::Callback callback = DefaultCallback;
     if (data.m_Callback != nullptr) {

@@ -3,8 +3,10 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/random.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/fld/nannpc.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
@@ -15,7 +17,6 @@ namespace bom_01_native {
 HIDDEN void bom_fall();
 HIDDEN void evt_bom1000();
 HIDDEN void check_bom1000_all_stay();
-HIDDEN void bom1000_msg();
 HIDDEN void bom1000_jump();
 HIDDEN void bom1000_all_jump();
 HIDDEN void bom1000_minnnanokoe();
@@ -41,6 +42,21 @@ struct Bom {
 extern __attribute__((visibility("hidden"))) Bom* g_Bom;
 
 }  // namespace bom_01
+
+// The position of the bob-omb that speaks next, from the left (`mode` 0) or right half of the
+// crowd, and the next speaker of that half (`x`, among 14).
+static void bom1000_msg(s32& mode, s32& x, math::Vec3& vPos) {
+    s32 base = 42;
+    if (mode != 0) {
+        base = 140;
+    }
+    mode = mode == 0;
+    s32 index = base + x;
+    x = (math::Randi(0, 1) * 4 + x + 4) % 14;
+    wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
+    vPos = math::Vec3(npc.pos.get_x(), 0.0f, npc.pos.get_z());
+    as::Context::current()->done();
+}
 
 static void bom_01_bom_disp_off() {
     bom_01::g_Bom->m_Disp->m_Flags |= bom_01::BOM_DISP_OFF;

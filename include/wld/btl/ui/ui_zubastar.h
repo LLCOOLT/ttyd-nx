@@ -24,10 +24,14 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of update() that counts down the press glow; pressing A restarts it.
+    void updatePress();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -42,7 +46,9 @@ public:
     u8 pad_410[0x420 - 0x410];
     // ZUBASTAR_STATE_*
     s32 m_State;  // 0x420
-    u8 pad_424[0x430 - 0x424];
+    // Set at each press of A and counted down (update).
+    f32 m_PressTimer;  // 0x424
+    u8 pad_428[0x430 - 0x428];
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x430
 };

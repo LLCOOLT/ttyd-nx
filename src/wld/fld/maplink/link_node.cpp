@@ -180,6 +180,11 @@ f32 LinkNode::getDirection() {
     return direction;
 }
 
+// FAKE: noinline (docs/FAKES.md): getType itself, the copy main calls where it does not inline it.
+__attribute__((noinline)) s32 LinkNode::getTypeOutOfLine() {
+    return getType();
+}
+
 }  // namespace maplink
 }  // namespace fld
 }  // namespace wld

@@ -43,6 +43,24 @@ struct UnitWork {
         void* pointer;
     } m_Value;
 
+    UnitWork() = default;
+    // The values of the units' data tables (wld/btl/unit/<kind>/<name>.cpp): an event function's
+    // name, a number.
+    UnitWork(const char* str) {
+        m_Type = UNITWORK_STRING;
+        m_Value.str = str;
+    }
+    UnitWork(s32 i) {
+        m_Type = UNITWORK_INT;
+        // FAKE: the pointer member, not `m_Value.i = i`, so that the files whose data tables hold
+        // no string still fill them in their static initialisers instead of as constant data.
+        m_Value.pointer = reinterpret_cast<void*>(static_cast<s64>(i));
+    }
+    UnitWork(void* pointer) {
+        m_Type = UNITWORK_POINTER;
+        m_Value.pointer = pointer;
+    }
+
     // The value as a pointer or a 64-bit integer (0 for a float or none).
     s64 getPointer() const {
         switch (m_Type) {
@@ -190,7 +208,11 @@ public:
     f32 m_MotionSpeed;
     f32 m_MotionFrame;
     f32 m_PoseBlend;
-    u8 pad_4d0[0x9a0 - 0x4d0];
+    u8 pad_4d0[0x4e4 - 0x4d0];
+    // The two colours of the part's motion blur, red, green, blue and alpha each
+    // (btl::unit::SetPartsBlur).
+    u8 m_BlurColor[2][4];
+    u8 pad_4ec[0x9a0 - 0x4ec];
     // The part's model; empty while the part has none.
     ModelHandle m_Model;
     u8 pad_9c0[0x9d8 - 0x9c0];

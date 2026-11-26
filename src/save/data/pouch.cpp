@@ -138,3 +138,4 @@ X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32) X(s
 }
 }
 template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
+template void save::data::JsonWriter::writeRoot<pouch::PouchData>(pouch::PouchData&);

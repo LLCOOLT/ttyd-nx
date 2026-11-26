@@ -76,3 +76,23 @@ void Manager::unloadCommon() {
 template class util::FastAllocLite<wld::res::Res, 64>;
 template class util::FastAllocBase<wld::res::Res, 64, u16>;
 
+
+namespace wld {
+namespace res {
+class ResFile;
+class ResLight;
+class ResModel;
+class ResScript;
+class ResTexture;
+}  // namespace res
+}  // namespace wld
+
+// The resources' type nodes (main keeps them here, after g_Manager; every user reaches them
+// through the GOT).
+template const wld::res::ResType* wld::res::GetResType<wld::res::Res>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResScript>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResFile>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResModel>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResTexture>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResElf>();
+template const wld::res::ResType* wld::res::GetResType<wld::res::ResLight>();

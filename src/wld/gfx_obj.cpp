@@ -59,18 +59,19 @@ void GfxObj::createMemoryPoolSet(Category category) {
     pools->m_Mode = 2;
     // Hand the set to the category's scenes.
     gfx::MemoryPoolSet* current = m_MemoryPoolSets[category].get();
-    if (category == CATEGORY_FLD) {
+    switch (category) {
+    case CATEGORY_BTL:
+        m_Scenes[1].m_SceneObj->m_MemoryPoolSet = current;
+        m_Scenes[1].m_SceneObj2d->m_MemoryPoolSet = current;
+        m_Scenes[1].m_Scene2dEarly->m_MemoryPoolSet = current;
+        break;
+    case CATEGORY_FLD:
         m_Scenes[0].m_SceneObj->m_MemoryPoolSet = current;
         m_Scenes[0].m_Scene2dAfter->m_MemoryPoolSet = current;
         m_Scenes[0].m_SceneObj2d->m_MemoryPoolSet = current;
         m_Scenes[0].m_Scene2dEarly->m_MemoryPoolSet = current;
         m_CombineAlbedoScene->m_MemoryPoolSet = current;
-        return;
-    }
-    if (category == CATEGORY_BTL) {
-        m_Scenes[1].m_SceneObj->m_MemoryPoolSet = current;
-        m_Scenes[1].m_SceneObj2d->m_MemoryPoolSet = current;
-        m_Scenes[1].m_Scene2dEarly->m_MemoryPoolSet = current;
+        break;
     }
 }
 

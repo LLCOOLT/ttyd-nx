@@ -22,5 +22,8 @@ public:
     fs::LightResFile* m_File;  // 0x128
 };
 
+// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+extern template const ResType* GetResType<ResLight>();
+
 }  // namespace res
 }  // namespace wld

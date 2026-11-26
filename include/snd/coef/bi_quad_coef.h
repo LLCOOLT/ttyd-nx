@@ -201,14 +201,24 @@ public:
     // The rest belongs to the effects that run the filter. The share of the filtered signal in the
     // output (0 - 1); the effects skip the filter while it is 0.
     f32 m_Mix;
-    // The equaliser's switching envelope (snd::target::FxEQNX), in milliseconds: the fade-in time
-    // left, 1 while the band is on, the time left before the fade-out starts, and the fade-out time
-    // left.
+    // The equaliser's switching envelope (snd::target::FxEQNX), in frames: the fade-in time left
+    // (the mix rises over 4 frames), 1 while the band is on, the time left before the fade-out
+    // starts, and the fade-out time left.
     f32 m_FadeInTime;
     f32 m_On;
     f32 m_HoldTime;
     f32 m_FadeOutTime;
-    u8 pad_7c[0xd0 - 0x7c];
+    // The equaliser band's gain in decibels, and values copied from its data that the library does
+    // not read.
+    f32 m_Gain;
+    f32 m_UserParams[2][8];
+    // The lengths of the hold and the fade-out, in frames.
+    s32 m_HoldFrames;
+    s32 m_FadeOutFrames;
+    // The band's gain with the back end's offset added, and a value the back end copies in every
+    // frame that the library does not read.
+    f32 m_CurrentGain;
+    f32 m_UserValue;
 };
 
 // The history of one channel through a biquad section: the last two inputs and outputs.

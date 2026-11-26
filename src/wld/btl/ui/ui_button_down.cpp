@@ -2,6 +2,14 @@
 
 #include "wld/btl/ui/ui_button_down.h"
 
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -82,6 +90,82 @@ void UIButtonDown::update() {
             release();
         }
     }
+}
+
+void UIButtonDown::draw() {
+    if (m_State == BUTTON_DOWN_STATE_SHOWN || m_State == BUTTON_DOWN_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            s32 count = ac->m_Params[2];
+            // Each button's face (the frames of AC_Parts_Key: A, B, X, Y, L, R).
+            for (s32 i = 0; i < count; i++) {
+                u32 key = ac->m_ButtonDownKeys[i];
+                if (key == 0) {
+                    continue;
+                }
+                if ((ac->m_Flag & 1) && i > ac->m_OutputParams[0]) {
+                    continue;
+                }
+                switch (key) {
+                case BTLPAD_A:
+                    m_Keys[i].m_Button->setAnimeFrame(0.0f, 0);
+                    break;
+                case BTLPAD_B:
+                    m_Keys[i].m_Button->setAnimeFrame(1.0f, 0);
+                    break;
+                case BTLPAD_X:
+                    m_Keys[i].m_Button->setAnimeFrame(2.0f, 0);
+                    break;
+                case BTLPAD_Y:
+                    m_Keys[i].m_Button->setAnimeFrame(3.0f, 0);
+                    break;
+                case BTLPAD_TRIGGERLEFT:
+                    m_Keys[i].m_Button->setAnimeFrame(4.0f, 0);
+                    break;
+                case BTLPAD_TRIGGERRIGHT:
+                    m_Keys[i].m_Button->setAnimeFrame(5.0f, 0);
+                    break;
+                }
+            }
+            for (s32 i = 0; i < count; i++) {
+                if (i == ac->m_ButtonDownIndex) {
+                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                }
+                if (ac->m_ButtonDownResults[i] != 0 || ac->m_ResultAC == 2 || ac->m_ResultAC == 4) {
+                    if (ac->m_ButtonDownResults[i] != 0) {
+                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                    }
+                    if (ac->m_ButtonDownResults[i] == 1) {
+                        if (!m_Keys[i].m_Check->isShow()) {
+                            if (ac->m_Params[3] == -4) {
+                                snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                            } else {
+                                snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                            }
+                        }
+                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                        m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                        m_Keys[i].m_Check->show();
+                    } else {
+                        // A wrong button ends the display.
+                        if (!m_Keys[i].m_Check->isShow()) {
+                            snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                        m_Keys[i].m_Check->show();
+                        break;
+                    }
+                }
+                if (ac->m_ButtonDownResults[i] == 0) {
+                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
+                    m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                }
+            }
+        }
+    }
+    UIBase::draw();
 }
 
 void UIButtonDown::show() {}

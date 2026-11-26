@@ -46,4 +46,26 @@ public:
 // The manager (0x7102525080).
 extern Manager* g_Manager;
 
+// One font file the manager loads: its name under contents:/font and a parameter for it.
+struct FontFileEntry {
+    const char* name;
+    s32 param;
+};
+
+// The font files of one language (FONT_FILE_COUNT entries).
+struct LanguageFonts {
+    s32 language;  // nn::settings::Language
+    const FontFileEntry* files;
+};
+const s32 LANGUAGE_FONTS_COUNT = 17;
+
+// The font files of each language (0x7100eba018); languages that share a script share files.
+extern __attribute__((visibility("hidden"))) const LanguageFonts g_LanguageFonts[LANGUAGE_FONTS_COUNT];
+
+// The fonts of `language`, or of the first entry for a language the table does not have.
+inline const LanguageFonts& GetLanguageFonts(s32 language) {
+    u32 index = language - 1;
+    return g_LanguageFonts[index < LANGUAGE_FONTS_COUNT - 1 ? index + 1UL : 0UL];
+}
+
 }  // namespace font

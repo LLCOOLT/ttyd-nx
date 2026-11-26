@@ -8,6 +8,7 @@
 #include "as/manager.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
+#include "get_as.h"
 #include "wld/res/manager.h"
 
 namespace wld {
@@ -69,6 +70,10 @@ void Manager::loadCommon() {
     popCategory();
     m_CommonLoaded = true;
 }
+
+const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
+
+template ResScript* ResHandle::getAs<ResScript>() const;
 
 }  // namespace res
 }  // namespace wld

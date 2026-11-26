@@ -65,7 +65,9 @@ struct LightAnim {
     u8 pad_01[0x40 - 0x01];
     AnimFrameCtrl* m_FrameCtrl;  // 0x40
     f32 m_Speed;       // 0x48 (chr::SetLightAnimeSpeed)
-    u8 pad_4c[0x50 - 0x4c];
+    u8 pad_4c[0x4e - 0x4c];
+    bool m_IsEnd;      // 0x4e: a one-shot animation reached its end (chr::WaitLightAnimeEnd)
+    u8 pad_4f;
 };
 
 // The light animations of a model object (DefaultObj + 0x7a8).

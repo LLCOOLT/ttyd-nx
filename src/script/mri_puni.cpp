@@ -10,8 +10,10 @@
 #include "math/vector.h"
 #include "pouch/switch.h"
 #include "script/game.h"
+#include "snd/snd.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
+#include "wld/fld/npc/npc.h"
 
 using mri::Puni;
 
@@ -23,13 +25,7 @@ using mri::Puni;
 namespace mri_puni {
 HIDDEN void Init();
 HIDDEN void SetMaze();
-HIDDEN void InitPuni(s32 num, s32 mode, f32 x, f32 y, f32 z);
-HIDDEN void InitPuniFlag(s32 num, s32 mode, f32 x, f32 y, f32 z);
 HIDDEN void MovePosition2(s32 num, math::Vec3 pos, f32 speed);
-HIDDEN void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3& pos);
-HIDDEN void AllFallCheck();
-HIDDEN void ForceSeOff();
-HIDDEN void AllSave();
 HIDDEN void Setup(s32 kind, s32 kind2, s32 dir);
 HIDDEN void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz);
 HIDDEN void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& areaname);
@@ -134,10 +130,100 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-static math::Vec3 GetPosition(s32 num) {
+// Places character `num` of the punis (a puni, or one of the special characters, whose NPC is
+// shown) at (x, y, z) in mode `mode`. With `check`, a special character is placed only once its
+// GSWF is set, and a puni only if it is within GSW_MRI_PUNI_MAX.
+static void InitPuniSub(s32 num, u16 mode, s32 check, f32 x, f32 y, f32 z) {
     Puni* punis = mri::g_Punis;
+    Puni* puni = &punis[num];
+    s32 kind;
+    switch (num) {
+    case mri::GUIDE_NUM:
+        if (check && !pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) {
+            return;
+        }
+        wld::fld::npc::GetHandle(mri::GUIDESTRING.c_str(), wld::fld::npc::NpcHandle())->show();
+        mri::g_PuniSystem->m_Guide = puni;
+        kind = mri::PUNI_FLAG_Guide;
+        break;
+    default:
+        if (check && num >= pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + mri::PUNI_NUM) {
+            return;
+        }
+        kind = mri::PUNI_FLAG_Puni;
+        break;
+    case mri::GUIDESIS_NUM:
+        if (check && !pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) {
+            return;
+        }
+        wld::fld::npc::GetHandle(mri::GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle())->show();
+        mri::g_PuniSystem->m_GuideSis = puni;
+        kind = mri::PUNI_FLAG_GuideSis;
+        break;
+    case mri::RIVAL_NUM:
+        if (check && !pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) {
+            return;
+        }
+        wld::fld::npc::GetHandle(mri::RIVALSTRING.c_str(), wld::fld::npc::NpcHandle())->show();
+        mri::g_PuniSystem->m_Rival = puni;
+        kind = mri::PUNI_FLAG_Rival;
+        break;
+    case mri::CHIBITOGE_NUM:
+        if (check && !pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE")) {
+            return;
+        }
+        wld::fld::npc::GetHandle(mri::CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle())->show();
+        mri::g_PuniSystem->m_ChibiToge = puni;
+        kind = mri::PUNI_FLAG_ChibiToge;
+        break;
+    }
+    // FAKE: the character is addressed again by a byte offset from the same base.
+    Puni& p = *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(punis) + num * sizeof(Puni));
+    p.m_Mode = mode;
+    p.m_Anim = 0;
+    p.m_AnimTime = 1000;
+    p.m_Radius = 0.6f;
+    p.m_Height = 0.2f;
+    p.m_SubMode = 0;
+    p.m_Weight = 0.3f;
+    p.m_Hp = mri::PUNI_PARA_HP;
+    p.m_MaxHp = mri::PUNI_PARA_HP;
+    p.m_HpAdd = mri::PUNI_PARA_HPADD;
+    p.m_HpTimer = 60.0f;
+    p.m_HpCount = mri::PUNI_PARA_HPCNT;
+    p.m_Str = mri::PUNI_PARA_STR;
+    p.m_Def = mri::PUNI_PARA_DEF;
+    p.m_Agi = mri::PUNI_PARA_AGI;
+    p.m_Damage = 0;
+    p.m_DamageCount = 0;
+    p.m_Hit = mri::PUNI_PARA_HIT;
+    p.m_EscapeHit = mri::PUNI_PARA_ESCAPEHIT;
+    p.m_HitCount = 0;
+    p.m_Follower = nullptr;
+    p.m_Target = nullptr;
+    p.m_Flags |= kind;
+    p.m_Leader = nullptr;
+    p.m_Pos = math::Vec3(x, y, z);
+    p.m_PrevPos = math::Vec3(x, y, z);
+    mri::ResetPuni(puni);
+    p.m_Flags |= mri::PUNI_FLAG_Mikata | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Atari;
+}
+
+static void InitPuni(s32 num, s32 mode, f32 x, f32 y, f32 z) {
+    InitPuniSub(num, mode, 0, x, y, z);
     as::Context::current()->done();
-    return punis[num].m_Pos;
+}
+
+static void InitPuniFlag(s32 num, s32 mode, f32 x, f32 y, f32 z) {
+    InitPuniSub(num, mode, 1, x, y, z);
+    as::Context::current()->done();
+}
+
+static math::Vec3 GetPosition(s32 num) {
+    math::Vec3 pos;
+    pos = mri::g_Punis[num].m_Pos;
+    as::Context::current()->done();
+    return pos;
 }
 
 static void SetPosition(s32 num, f32 x, f32 y, f32 z) {
@@ -317,15 +403,14 @@ static void SetDokanOn(const as::string& name) {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     s32 index = FindMapLink(links, name.c_str());
     if (index != -1) {
-        Puni* punis = mri::g_Punis;
-        Puni* dummies = &punis[mri::DUMMY_NUM];
+        // The dummies are indexed from DUMMY_NUM twice over (from DUMMY_NUM * 2).
         for (s32 i = mri::DUMMY_NUM; i <= mri::DUMMY_END; i++) {
-            if (dummies[i].m_LinkIndex == index) {
-                dummies[i].m_Flags |= mri::PUNI_FLAG_Option;
+            if (mri::PuniNo(mri::DUMMY_NUM + i).m_LinkIndex == index) {
+                mri::PuniNo(mri::DUMMY_NUM + i).m_Flags |= mri::PUNI_FLAG_Option;
                 break;
             }
         }
-        punis[0].m_DokanEnabled = true;
+        mri::g_Punis[0].m_DokanEnabled = true;
     }
     as::Context::current()->done();
 }
@@ -335,15 +420,14 @@ static void SetDokanOff(const as::string& name) {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     s32 index = FindMapLink(links, name.c_str());
     if (index != -1) {
-        Puni* punis = mri::g_Punis;
-        Puni* dummies = &punis[mri::DUMMY_NUM];
+        // The dummies are indexed from DUMMY_NUM twice over (from DUMMY_NUM * 2).
         for (s32 i = mri::DUMMY_NUM; i <= mri::DUMMY_END; i++) {
-            if (dummies[i].m_LinkIndex == index) {
-                dummies[i].m_Flags &= ~mri::PUNI_FLAG_Option;
+            if (mri::PuniNo(mri::DUMMY_NUM + i).m_LinkIndex == index) {
+                mri::PuniNo(mri::DUMMY_NUM + i).m_Flags &= ~mri::PUNI_FLAG_Option;
                 break;
             }
         }
-        punis[0].m_DokanEnabled = false;
+        mri::g_Punis[0].m_DokanEnabled = false;
     }
     as::Context::current()->done();
 }
@@ -378,12 +462,22 @@ static void SetSystemMode(s32 mode) {
 
 // Waits until the system is in `mode`.
 static void WaitSystemMode(s32 mode) {
+    s32 current = mri::g_PuniSystem->m_SystemMode;
     as::Context* context = as::Context::current();
-    if (mri::g_PuniSystem->m_SystemMode != mode) {
-        context->wait();
-    } else {
+    if (current == mode) {
         context->done();
+    } else {
+        context->wait();
     }
+}
+
+static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3& pos) {
+    std::string group(base.c_str());
+    mri::LswData data;
+    mri::GetLswData(group, index, &data);
+    area = data.m_Area;
+    pos = math::Vec3(data.m_X * 0.1f, data.m_Y * 0.1f, data.m_Z * 0.1f);
+    as::Context::current()->done();
 }
 
 static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 pos) {
@@ -399,11 +493,13 @@ static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 
 
 // Whether trap `index` of the map has gone off (GSW_MRI_TRAP_0 onward, eight to a word).
 static s32 GetTrapIndex(s32 index) {
-    s32 on = 0;
-    if (index <= 102) {
+    s32 on;
+    if (index > 102) {
+        on = 0;
+    } else {
         char name[64];
         sprintf(name, "GSW_MRI_TRAP_%d", index / 8);
-        on = (pouch::g_Switch->getGsw(name) >> (index % 8)) & 1;
+        on = (pouch::g_Switch->getGsw(name) >> (index & 7)) & 1;
     }
     as::Context::current()->done();
     return on;
@@ -412,9 +508,12 @@ static s32 GetTrapIndex(s32 index) {
 static void SetTrapIndex(s32 index, s32 flag) {
     if (index <= 102) {
         char name[64];
+        s32 bit = index % 8;
         sprintf(name, "GSW_MRI_TRAP_%d", index / 8);
         s32 bits = pouch::g_Switch->getGsw(name);
-        pouch::g_Switch->setGsw(name, static_cast<u8>((bits & ~(1 << (index % 8))) | flag << (index % 8)));
+        bits &= ~(1 << bit);
+        bits |= flag << bit;
+        pouch::g_Switch->setGsw(name, static_cast<u8>(bits));
     }
     as::Context::current()->done();
 }
@@ -424,35 +523,67 @@ static void SetYMode(s32 ypostype) {
     as::Context::current()->done();
 }
 
-// Lets every puni move again.
-static void AllMove() {
+// Every puni out that has no floor under it starts to fall.
+static void AllFallCheck() {
     for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
-            puni.m_Flags &= ~mri::PUNI_FLAG_NoMove;
+        if (!(puni.m_Flags & mri::PUNI_FLAG_Active)) {
+            continue;
         }
+        math::Vec3 start(puni.m_Pos.get_x(), puni.m_Pos.get_y() + 0.1f, puni.m_Pos.get_z());
+        CollisionSegment segment(start, start + math::Vec3(0.0f, -0.2f, 0.0f));
+        CollisionResult result;
+        if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+            mri::ResetPuni(&puni);
+            puni.m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+            puni.m_Mode = mri::PUNI_MODE_FALL;
+            puni.m_SubMode = 0;
+            mri::StartPuniMode(&puni);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Lets every puni move again.
+static void AllMove() {
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    while (i < mri::MIKATA_KAZU) {
+        if (mri::PuniAt(offset).m_Flags & mri::PUNI_FLAG_Active) {
+            mri::PuniAt(offset).m_Flags &= ~mri::PUNI_FLAG_NoMove;
+        }
+        i++;
+        offset += sizeof(Puni);
     }
     as::Context::current()->done();
 }
 
 // Stops every puni.
 static void AllStop() {
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
-            puni.m_Flags |= mri::PUNI_FLAG_NoMove;
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    while (i < mri::MIKATA_KAZU) {
+        if (mri::PuniAt(offset).m_Flags & mri::PUNI_FLAG_Active) {
+            mri::PuniAt(offset).m_Flags |= mri::PUNI_FLAG_NoMove;
         }
+        i++;
+        offset += sizeof(Puni);
     }
     as::Context::current()->done();
 }
 
 // The punis out and with the player.
 static s32 Count() {
-    Puni* punis = mri::g_Punis;
     s32 count = 0;
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        u32 flags = punis[i].m_Flags;
-        count += (flags & mri::PUNI_FLAG_Active) && !(flags & mri::PUNI_FLAG_Hagure);
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    while (i < mri::MIKATA_KAZU) {
+        u32 flags = mri::PuniAt(offset).m_Flags;
+        if (flags & mri::PUNI_FLAG_Active) {
+            count += !(flags & mri::PUNI_FLAG_Hagure);
+        }
+        i++;
+        offset += sizeof(Puni);
     }
     as::Context::current()->done();
     return count;
@@ -460,17 +591,21 @@ static s32 Count() {
 
 // The punis within `size` of `center` (on the XZ plane, at about its height), not stray.
 static s32 CountArea(math::Vec3 center, f32 size) {
-    Puni* punis = mri::g_Punis;
     s32 count = 0;
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        Puni& puni = punis[i];
-        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Anim != mri::POSE_WLK2_NUM &&
-            puni.m_Mode != mri::PUNI_MODE_HAGURE &&
-            std::fabs(center.get_x() - puni.m_Pos.get_x()) <= size &&
-            std::fabs(center.get_y() - puni.m_Pos.get_y()) <= 1.0f &&
-            std::fabs(center.get_z() - puni.m_Pos.get_z()) <= size) {
-            count++;
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    while (i < mri::MIKATA_KAZU) {
+        Puni& puni = mri::PuniAt(offset);
+        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Random != 3 &&
+            puni.m_Mode != mri::PUNI_MODE_HAGURE) {
+            math::Vec3 d = center - puni.m_Pos;
+            if (!(std::fabs(d.get_y()) > 1.0f) && !(std::fabs(d.get_x()) > size) &&
+                !(std::fabs(d.get_z()) > size)) {
+                count++;
+            }
         }
+        i++;
+        offset += sizeof(Puni);
     }
     as::Context::current()->done();
     return count;
@@ -478,15 +613,15 @@ static s32 CountArea(math::Vec3 center, f32 size) {
 
 // Every puni out takes the damage pose.
 static void AllDamagePose() {
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        Puni& puni = mri::g_Punis[i];
-        if (puni.m_Flags & mri::PUNI_FLAG_Active) {
-            puni.m_Mode = mri::PUNI_MODE_DAMAGE_POSE;
-            puni.m_SubMode = 0;
-            puni.m_RouteEnd = 0;
-            puni.m_Velocity.set_x(0.0f);
-            puni.m_Velocity.set_y(0.0f);
-            puni.m_Speed = 0.0f;
+    Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
+    for (s32 i = 0; i < mri::MIKATA_KAZU; i++, puni++) {
+        if (puni->m_Flags & mri::PUNI_FLAG_Active) {
+            puni->m_Mode = mri::PUNI_MODE_DAMAGE_POSE;
+            puni->m_SubMode = 0;
+            puni->m_Rolling = false;
+            puni->m_Roll = 0.0f;
+            puni->m_RollScale = 0.0f;
+            puni->m_RollSpeed = 0.0f;
         }
     }
     as::Context::current()->done();
@@ -511,51 +646,61 @@ static s32 CountAreaRaw(math::Vec3 center, f32 size) {
 
 // True when no puni is left standing.
 static bool MikataZenmetsuCheck() {
-    Puni* punis = mri::g_Punis;
-    s32 count = 0;
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        u32 flags = punis[i].m_Flags;
-        count += (flags & mri::PUNI_FLAG_Active) && !(flags & mri::PUNI_FLAG_Dead);
-    }
     as::Context::current()->done();
+    s32 count = 0;
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    while (i < mri::MIKATA_KAZU) {
+        u32 flags = mri::PuniAt(offset).m_Flags;
+        if (flags & mri::PUNI_FLAG_Active) {
+            count += !(flags & mri::PUNI_FLAG_Dead);
+        }
+        i++;
+        offset += sizeof(Puni);
+    }
     return count == 0;
 }
 
 // True when no jabbi is left standing.
 static bool TekiZenmetsuCheck() {
-    Puni* punis = mri::g_Punis;
-    s32 count = 0;
-    for (s32 i = mri::TEKI_NUM; i <= mri::TEKI_END; i++) {
-        u32 flags = punis[i].m_Flags;
-        count += (flags & mri::PUNI_FLAG_Active) && !(flags & mri::PUNI_FLAG_Dead);
-    }
     as::Context::current()->done();
+    s32 count = 0;
+    s64 i = 0;
+    size_t offset = sizeof(Puni) * mri::TEKI_NUM;
+    while (i < mri::TEKI_KAZU) {
+        u32 flags = mri::PuniAt(offset).m_Flags;
+        if (flags & mri::PUNI_FLAG_Active) {
+            count += !(flags & mri::PUNI_FLAG_Dead);
+        }
+        i++;
+        offset += sizeof(Puni);
+    }
     return count == 0;
 }
 
 // True when no puni is above `land`.
 static bool MikataLandonCheck(f32 land) {
+    as::Context::current()->done();
     Puni* punis = mri::g_Punis;
     s32 count = 0;
     for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        if ((punis[i].m_Flags & mri::PUNI_FLAG_Active) && land < punis[i].m_Pos.get_y()) {
-            count++;
+        if (punis[i].m_Flags & mri::PUNI_FLAG_Active) {
+            count += land < punis[i].m_Pos.get_y();
         }
     }
-    as::Context::current()->done();
     return count == 0;
 }
 
 // True when no jabbi is above `land`.
 static bool TekiLandonCheck(f32 land) {
+    as::Context::current()->done();
     Puni* punis = mri::g_Punis;
     s32 count = 0;
     for (s32 i = mri::TEKI_NUM; i <= mri::TEKI_END; i++) {
-        if ((punis[i].m_Flags & mri::PUNI_FLAG_Active) && land < punis[i].m_Pos.get_y()) {
-            count++;
+        if (punis[i].m_Flags & mri::PUNI_FLAG_Active) {
+            count += land < punis[i].m_Pos.get_y();
         }
     }
-    as::Context::current()->done();
     return count == 0;
 }
 
@@ -616,8 +761,46 @@ static void WindDispOff() {
 
 // Sets the wind on every puni.
 static void DummySetKaze(f32 kaze) {
+    Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
+    for (s32 i = 0; i < mri::MIKATA_KAZU; i++, puni++) {
+        puni->m_Wind = kaze;
+    }
+    as::Context::current()->done();
+}
+
+// Stops the punis' following and pipe sounds.
+static void ForceSeOff() {
+    if (mri::g_PuniSystem->m_FollowSe.isValid()) {
+        snd::se::Stop(mri::g_PuniSystem->m_FollowSe, snd::Fade(0.0f));
+        mri::g_PuniSystem->m_FollowSe.Invalidate();
+    }
+    if (mri::g_PuniSystem->m_DokanSe.isValid()) {
+        snd::se::Stop(mri::g_PuniSystem->m_DokanSe, snd::Fade(0.0f));
+        mri::g_PuniSystem->m_DokanSe.Invalidate();
+    }
+    as::Context::current()->done();
+}
+
+// Saves where each puni out is: the area and position of a stray one, nothing for the others.
+static void AllSave() {
     for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        mri::g_Punis[i].m_Wind = kaze;
+        Puni& puni = mri::g_Punis[i];
+        if ((puni.m_Flags & (mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Event)) != mri::PUNI_FLAG_Active) {
+            continue;
+        }
+        mri::LswData data;
+        if (puni.m_Flags & mri::PUNI_FLAG_Hagure) {
+            data.m_Area = mri::g_PuniSystem->m_AreaCode;
+            data.m_X = puni.m_Pos.get_x() / 0.1f;
+            data.m_Y = puni.m_Pos.get_y() / 0.1f;
+            data.m_Z = puni.m_Pos.get_z() / 0.1f;
+        } else {
+            data.m_Area = 0;
+            data.m_X = 0;
+            data.m_Y = 0;
+            data.m_Z = 0;
+        }
+        mri::SetLswData(std::string("LSW_MRI_GUIDE_HAGURE"), puni.m_Random - 1, &data);
     }
     as::Context::current()->done();
 }
@@ -670,19 +853,19 @@ static s32 GetTalk2Id() {
 // The punis within 3 of `cpos` hop on the turning floor.
 static void KururinFloorHop(const math::Vec3& cpos) {
     if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
-        Puni* punis = mri::g_Punis;
-        for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-            Puni& puni = punis[i];
-            if ((puni.m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
-                !(std::fabs(puni.m_Pos.get_x() - cpos.get_x()) > 3.0f) &&
-                !(std::fabs(puni.m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
-                puni.m_PrevMode = puni.m_Mode;
-                mri::ResetPuni(&puni);
-                puni.m_Floor = mri::g_PuniSystem->m_KururinFloor;
-                puni.m_Mode = 0x1f;
-                puni.m_SubMode = 0;
-                puni.m_Anim = mri::POSE_WON_NUM;
+        Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
+        for (s32 i = 0; i < mri::MIKATA_KAZU; i++) {
+            if ((puni->m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
+                !(std::fabs(puni->m_Pos.get_x() - cpos.get_x()) > 3.0f) &&
+                !(std::fabs(puni->m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
+                puni->m_PrevMode = puni->m_Mode;
+                mri::ResetPuni(puni);
+                puni->m_Floor = mri::g_PuniSystem->m_KururinFloor;
+                puni->m_Mode = 0x1f;
+                puni->m_SubMode = 0;
+                puni->m_Anim = mri::POSE_WON_NUM;
             }
+            puni++;
         }
     }
     as::Context::current()->done();
@@ -691,19 +874,19 @@ static void KururinFloorHop(const math::Vec3& cpos) {
 // The punis within 3 of `cpos` jump on the turning floor.
 static void KururinFloorJump(const math::Vec3& cpos) {
     if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
-        Puni* punis = mri::g_Punis;
-        for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-            Puni& puni = punis[i];
-            if ((puni.m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
-                !(std::fabs(puni.m_Pos.get_x() - cpos.get_x()) > 3.0f) &&
-                !(std::fabs(puni.m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
-                puni.m_PrevMode = puni.m_Mode;
-                mri::ResetPuni(&puni);
-                puni.m_Floor = mri::g_PuniSystem->m_KururinFloor;
-                puni.m_Mode = 0x20;
-                puni.m_SubMode = 0;
-                puni.m_Anim = mri::POSE_WON_NUM;
+        Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
+        for (s32 i = 0; i < mri::MIKATA_KAZU; i++) {
+            if ((puni->m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
+                !(std::fabs(puni->m_Pos.get_x() - cpos.get_x()) > 3.0f) &&
+                !(std::fabs(puni->m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
+                puni->m_PrevMode = puni->m_Mode;
+                mri::ResetPuni(puni);
+                puni->m_Floor = mri::g_PuniSystem->m_KururinFloor;
+                puni->m_Mode = 0x20;
+                puni->m_SubMode = 0;
+                puni->m_Anim = mri::POSE_WON_NUM;
             }
+            puni++;
         }
     }
     as::Context::current()->done();
@@ -713,9 +896,9 @@ static void KururinFloorJump(const math::Vec3& cpos) {
 static bool KururinFloorCheckOnPuni(const math::Vec3& cpos) {
     bool on = false;
     if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
-        Puni* punis = mri::g_Punis;
-        for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-            Puni& puni = punis[i];
+        Puni* punis = &mri::g_Punis[mri::MIKATA_NUM];
+        for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++, punis++) {
+            Puni& puni = *punis;
             if ((puni.m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
                 !(std::fabs(puni.m_Pos.get_x() - cpos.get_x()) > 3.0f) &&
                 !(std::fabs(puni.m_Pos.get_z() - cpos.get_z()) > 3.0f)) {

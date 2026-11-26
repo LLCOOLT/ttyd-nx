@@ -20,8 +20,14 @@ ExtraEmissionComponent::~ExtraEmissionComponent() {}
 
 PeraShadowComponent::~PeraShadowComponent() {}
 
+void PeraShadowComponent::calc() {}
+
+void PeraShadowComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+
 MapOpenComponent::~MapOpenComponent() {}
 
 EventFilterComponent::~EventFilterComponent() {}
+
+void EventFilterComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
 
 }  // namespace gfx

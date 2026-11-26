@@ -1,12 +1,26 @@
-// wld::btl::unit::UNITPARTS: the members that reach the part's model.
+// The state machine of a unit's model (wld::btl::unit::ModelStateManager), and the members of
+// wld::btl::unit::UNITPARTS that reach the part's model.
+
+#include <memory>
 
 #include "gfx/lct/locator.h"
 #include "wld/base/model.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/btl/unit/state.h"
 
 namespace wld {
 namespace btl {
 namespace unit {
+
+ModelStateManager::ModelStateManager(Model* model)
+    : StateManager(model, MODEL_STATE_NUM), m_Model(model) {
+    m_States[MODEL_STATE_IDLE] = std::make_unique<state::Idle>("Idle", MODEL_STATE_IDLE);
+    m_States[MODEL_STATE_INIT] = std::make_unique<state::Init>("Init", MODEL_STATE_INIT);
+    m_States[MODEL_STATE_MAIN] = std::make_unique<state::Main>("Main", MODEL_STATE_MAIN);
+    change(MODEL_STATE_IDLE);
+}
+
+ModelStateManager::~ModelStateManager() {}
 
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in the natives of
 // src/script/btl/unit_2.cpp that reach a part's model (docs/FAKES.md).

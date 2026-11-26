@@ -76,6 +76,26 @@ void UISignalTiming::release() {
     }
 }
 
+void UISignalTiming::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State == SIGNAL_TIMING_STATE_END && m_Base->isAnimeLooped(0)) {
+        hide();
+        m_Clda->clearFollows();
+        m_Bomb->clearFollows();
+        m_Plate->clearFollows();
+        m_Keys[0].m_Button->clearFollows();
+        m_Keys[1].m_Button->clearFollows();
+        m_Keys[2].m_Button->clearFollows();
+        m_State = SIGNAL_TIMING_STATE_NONE;
+        if (isDeleteRequested()) {
+            release();
+        }
+    }
+}
+
 void UISignalTiming::show() {}
 
 void UISignalTiming::hide() {

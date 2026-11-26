@@ -14,11 +14,15 @@
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 #include "wld/chr/script_func.h"
+#include "wld/fld/handles.h"
 #include "wld/handle.h"
 #include "wld/res/res.h"
 
 namespace wld {
 namespace fld {
+namespace player {
+class SubModel;
+}  // namespace player
 namespace party {
 
 // A timed state effect on a partner (the object at 0x2448; the class is not mapped).
@@ -26,6 +30,15 @@ class Affect {
 public:
     // Starts effect `type` on `owner` for `frames` frames, or for good when it is -1 (0x710050196c).
     void start(chr::Chr* owner, s32 type, s32 frames);
+};
+
+// The character a partner targets: one of two (the object at 0x1300; the class is not mapped).
+struct Target {
+    chr::Chr* get() const { return isSecond ? second : first; }
+
+    bool isSecond;
+    chr::Chr* first;   // 0x08
+    chr::Chr* second;  // 0x10
 };
 
 // What a partner floats on (the object at 0x12f0; the class is not mapped).
@@ -181,13 +194,17 @@ public:
     as::ContextHandle m_StayEvent;    // 0x12d0: "stay_event"
     u8 pad_12e8[0x12f0 - 0x12e8];
     FloatState* m_FloatState;     // 0x12f0
-    u8 pad_12f8[0x1360 - 0x12f8];
+    u8 pad_12f8[0x1300 - 0x12f8];
+    Target m_Target;              // 0x1300 (GetTargetChr)
+    u8 pad_1318[0x1360 - 0x1318];
     math::Vec3 m_ValidHomePos;    // 0x1360 (CalcHomePos, GetValidHomePos, SetValidHomePos)
     u8 pad_1370[0x1380 - 0x1370];
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
     u8 pad_1384[0x1390 - 0x1384];
     math::Vec3 m_FollowOffsetPosition;  // 0x1390 (SetFollowOffsetPosition)
-    u8 pad_13a0;
+    // Copied each frame from the character the partner follows (0x710042ba18); while set,
+    // leaving the Fall and FallDir states does not show the model again.
+    bool m_KeepHidden;            // 0x13a0
     bool m_JumpDisabled;          // 0x13a1 (party::DisableJump)
     u8 pad_13a2[0x2420 - 0x13a2];
     s32 m_PrevStateId;            // 0x2420: the state left by the last changeState
@@ -230,38 +247,21 @@ public:
     // The names of the stops in force ("#no_name" for an unnamed one).
     std::vector<std::string> m_StopNames;  // 0x2678
     s32 m_StopTime;               // 0x2690: reset by the first stop
-    u8 pad_2694[0x2748 - 0x2694];
+    u8 pad_2694[0x26c4 - 0x2694];
+    s32 m_ReturnCount;            // 0x26c4: advanced by the Return state's update; cleared by its enter and by Stay's exit
+    u8 pad_26c8[0x2748 - 0x26c8];
     bool m_MoveSound;             // 0x2748 (EnableMoveSound)
-    u8 pad_2749[0x2758 - 0x2749];
+    u8 pad_2749[0x2750 - 0x2749];
+    // The model shown in the slit mode (party::ChangeSlitAnime).
+    player::SubModel* m_SlitModel;  // 0x2750
     chr::ChrHandle m_KouraHitChr;  // 0x2758 (GetKouraHitChr, ResetKouraHitChr)
     bool m_ReleaseAbilityKeep;    // 0x2778
 };
 
-// The script type party::Handle (0x20 bytes; RTTI wld::fld::party::PartyHandle). Its vtable is defined
-// outside the natives.
-}  // namespace party
-}  // namespace fld
-}  // namespace wld
-
-// FAKE: util::Handle<Party>'s vtable is reached through the GOT, as when another unit defines it.
-extern template class util::Handle<wld::fld::party::Party>;
-
-namespace wld {
-namespace fld {
-namespace party {
-
-class PartyHandle : public Handle<Party> {
-public:
-    PartyHandle() {}
-    explicit PartyHandle(Party* party) : Handle<Party>(party) {}
-    PartyHandle(const PartyHandle& h) : Handle<Party>(h.get()) {}
-    explicit PartyHandle(const chr::ChrHandle& h) : Handle<Party>(chr::DynamicCast<Party>(h.get())) {}
-    virtual ~PartyHandle();
-    PartyHandle& operator=(const PartyHandle& h) = default;
-
-    // The script's opImplConv to chr::Handle (0x710057690c).
-    chr::ChrHandle toChrHandle() const;
-};
+// The script type party::Handle: wld/fld/handles.h. Its constructors:
+inline PartyHandle::PartyHandle(Party* party) : Handle<Party>(party) {}
+inline PartyHandle::PartyHandle(const PartyHandle& h) : Handle<Party>(h.get()) {}
+inline PartyHandle::PartyHandle(const chr::ChrHandle& h) : Handle<Party>(chr::DynamicCast<Party>(h.get())) {}
 
 // The partner called `name` (0x71003f7ff0), among those of `owner`'s script.
 PartyHandle GetHandle(const char* name, PartyHandle owner);

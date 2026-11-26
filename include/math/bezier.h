@@ -139,6 +139,10 @@ public:
         m_TimeRateEnabled = false;
     }
 
+    // A copy that takes its own reference to, or copy of, the control values (0x71003d0c5c;
+    // not decompiled yet).
+    EasingParam(const EasingParam& other);
+
     virtual ~EasingParam() { Clear(); }
 
     // Script `opAssign`: copies the control values into an owned vector (0x71002d439c). Not

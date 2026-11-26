@@ -6,6 +6,10 @@
 #include "types.h"
 #include "wld/res/res.h"
 
+namespace fs {
+class ElfFile;
+}  // namespace fs
+
 namespace wld {
 namespace cam {
 class RoadData;
@@ -39,8 +43,23 @@ public:
     // Lets go of the loaded map: the camera's road, the collision and every event case
     // (0x71003efc84).
     void unloadMap();
+    // Enters the map `mapId` by the link `linkId` (null: the map's default) when a game starts
+    // (0x71003e3d3c, not decompiled yet).
+    void enterMap(const char* mapId, const char* linkId);
+    // Leaves the map and the field's script group when a game ends (0x71003e6b78, not
+    // decompiled yet).
+    void exitMap();
+    // The data module `name` the loaded map holds (0x7100a2a884, not decompiled yet).
+    fs::ElfFile* getElf(const char* name);
+    // Keeps the files of the map `name` in the field's cache (0x71003ef308, not decompiled yet).
+    void cacheLoad(const char* name);
 
-    u8 pad_8[0xb - 0x8];
+    u8 pad_8[0x9 - 0x8];
+    // A request to leave the field (provisional name): D_GamePlay ends the game on it as on the
+    // game over and the returns below.
+    bool m_ExitRequest;  // 0x9
+    // Set while a map is entered (enterMap sets it, exitMap tests and clears it).
+    bool m_InMap;  // 0xa
     // Set by the game over states once their script has ended.
     bool m_GameOverEnd;  // 0xb
     u8 pad_c[0x10 - 0xc];
@@ -72,7 +91,11 @@ public:
     u8 pad_f8[0x188 - 0xf8];
     // The script module the characters' common functions are looked up in last.
     res::ResHandle m_ScriptRes;  // 0x188
-    u8 pad_1a8[0x1ca - 0x1a8];
+    u8 pad_1a8[0x1c0 - 0x1a8];
+    // The map is shown without its events: the map link's enter does not start the map's
+    // init state, and the field's update skips most of its work.
+    bool m_ViewerMode;  // 0x1c0
+    u8 pad_1c1[0x1ca - 0x1c1];
     // The script's skip of the previous scene (skip::SetPrevSkip, ClearPrevSkip, IsPrevSkip).
     bool m_PrevSkip;
     bool m_RequestGameOver;
@@ -97,7 +120,10 @@ public:
     bool m_DisableNoAutoCinema;  // 0x20b
     // gmap::DisablePushDeathGroupLog: the next map change keeps no log of the death groups.
     bool m_DisablePushDeathGroupLog;  // 0x20c
-    u8 pad_20d[0x230 - 0x20d];
+    u8 pad_20d[0x220 - 0x20d];
+    // fs::DisableCpuBoost: the field leaves the CPU boost off.
+    bool m_DisableCpuBoost;  // 0x220
+    u8 pad_221[0x230 - 0x221];
     // The road of the field camera (the gmap RoadCurve* natives).
     cam::RoadData* m_RoadData;  // 0x230
 };

@@ -11,6 +11,8 @@
 #include <cstring>
 
 #include "gfx/script_targets.h"
+#include "math/matrix.h"
+#include "nn/util/util_MathEst.h"
 #include "fade/fade.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -99,6 +101,78 @@ void Player::setDisableMoveX(bool negative, bool positive) {
     m_DisableMoveX[1] = positive;
 }
 
+// The entry `name` of the player's style table (wld::fld::player::s_playerData), null when there is
+// none.
+static const PlayerStyle* FindPlayerData(const char* name) {
+    const PlayerStyle* data = static_cast<const PlayerStyle*>(
+        g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    for (; data->m_Name != nullptr; data++) {
+        if (std::strcmp(data->m_Name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// Takes the style `name` and sizes the collision object and the character from it.
+// FAKE: always_inline; main has the three copies whole (setPeachSizeNormal, Big, Small).
+__attribute__((always_inline)) static inline void SetStyleSize(Player* player, const char* name) {
+    *player->m_Style = *FindPlayerData(name);
+    chr::HitObj* hit = player->m_HitObj;
+    hit->offsetY = player->m_Style->m_HitOffsetY;
+    math::Vec3 size = player->m_Style->m_HitSize;
+    f32 x = size.get_x();
+    f32 z = size.get_z();
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
+    hit->baseSize = size;
+    hit->size = size;
+    f32 width = player->m_Style->m_HitSize.get_x() * 2.0f;
+    f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
+    player->m_HitWidth = width;
+    player->m_HitDepth = width;
+    player->m_RenderWidth = width;
+    player->m_RenderDepth = width;
+    player->m_HitHeight = height;
+    player->m_RenderHeight = height;
+    player->setHitSize(math::Vec3(width, height, width));
+}
+
+void Player::setPeachSizeNormal() {
+    SetStyleSize(this, "Peach");
+}
+
+void Player::setPeachSizeBig() {
+    SetStyleSize(this, "PeachBig");
+}
+
+void Player::setPeachSizeSmall() {
+    SetStyleSize(this, "PeachSmall");
+}
+
+s32 Player::getKoopa2DLevel() {
+    if (!m_Koopa2D) {
+        return -1;
+    }
+    std::string_view style = m_Style->m_Name;
+    if (style == "KoopaActionLv0") {
+        return 0;
+    }
+    if (style == "KoopaActionLv1") {
+        return 1;
+    }
+    if (style == "KoopaActionLv2") {
+        return 2;
+    }
+    if (style == "KoopaActionLv3") {
+        return 3;
+    }
+    return 0;
+}
+
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
@@ -110,6 +184,48 @@ template class wld::base::StateManager<wld::fld::player::Player, wld::fld::playe
 namespace wld {
 namespace fld {
 namespace player {
+
+PlayerStateManager::PlayerStateManager(Player* player) : StateManager(player, STATE_NUM), m_Player(player) {
+    m_States[STATE_IDLE] = std::make_unique<state::Idle>("Idle", STATE_IDLE);
+    m_States[STATE_INIT] = std::make_unique<state::Init>("Init", STATE_INIT);
+    m_States[STATE_STAY] = std::make_unique<state::Stay>("Stay", STATE_STAY);
+    m_States[STATE_WALK] = std::make_unique<state::Walk>("Walk", STATE_WALK);
+    m_States[STATE_RUN] = std::make_unique<state::Run>("Run", STATE_RUN);
+    m_States[STATE_JUMP] = std::make_unique<state::Jump>("Jump", STATE_JUMP);
+    m_States[STATE_FALL] = std::make_unique<state::Fall>("Fall", STATE_FALL);
+    m_States[STATE_AIR_UP] = std::make_unique<state::AirUp>("AirUp", STATE_AIR_UP);
+    m_States[STATE_AIR_DOWN] = std::make_unique<state::AirDown>("AirDown", STATE_AIR_DOWN);
+    m_States[STATE_HAMMER] = std::make_unique<state::Hammer>("Hammer", STATE_HAMMER);
+    m_States[STATE_DAMAGE] = std::make_unique<state::Damage>("Damage", STATE_DAMAGE);
+    m_States[STATE_STOP] = std::make_unique<state::Stop>("Stop", STATE_STOP);
+    m_States[STATE_OTOTO] = std::make_unique<state::Ototo>("Ototo", STATE_OTOTO);
+    m_States[STATE_KNOCK_BACK] = std::make_unique<state::KnockBack>("KnockBack", STATE_KNOCK_BACK);
+    m_States[STATE_PLANE_MODE] = std::make_unique<state::PlaneMode>("PlaneMode", STATE_PLANE_MODE);
+    m_States[STATE_STYLE_CHANGE] = std::make_unique<state::StyleChange>("StyleChange", STATE_STYLE_CHANGE);
+    m_States[STATE_HIP_ATTACK] = std::make_unique<state::HipAttack>("HipAttack", STATE_HIP_ATTACK);
+    m_States[STATE_PARTY_ABILITY] = std::make_unique<state::PartyAbility>("PartyAbility", STATE_PARTY_ABILITY);
+    m_States[STATE_KAITEN_HAMMER_START] = std::make_unique<state::HammerKaiten>("HammerKaiten", STATE_KAITEN_HAMMER_START);
+    m_States[STATE_YOSHI_FLYING] = std::make_unique<state::YoshiFlying>("YoshiFlying", STATE_YOSHI_FLYING);
+    m_States[STATE_KOOPA_BREATH] = std::make_unique<state::KoopaBreath>("KoopaBreath", STATE_KOOPA_BREATH);
+    m_States[STATE_JABARA_JUMP] = std::make_unique<state::JabaraJump>("JabaraJump", STATE_JABARA_JUMP);
+    m_States[STATE_JABARA_HIT_FALL] = std::make_unique<state::JabaraHitFall>("JabaraHitFall", STATE_JABARA_HIT_FALL);
+    m_States[STATE_JABARA_GRAB] = std::make_unique<state::JabaraGrab>("JabaraGrab", STATE_JABARA_GRAB);
+    m_States[STATE_SHIP_MODE_START] = std::make_unique<state::BeginShipMode>("BeginShipMode", STATE_SHIP_MODE_START);
+    m_States[STATE_SHIP_MODE_END] = std::make_unique<state::EndShipMode>("EndShipMode", STATE_SHIP_MODE_END);
+    m_States[STATE_SLIT_MODE_START] = std::make_unique<state::BeginSlitMode>("BeginSlitMode", STATE_SLIT_MODE_START);
+    m_States[STATE_SLIT_MODE_END] = std::make_unique<state::EndSlitMode>("EndSlitMode", STATE_SLIT_MODE_END);
+    m_States[STATE_ROLL_MODE_START] = std::make_unique<state::BeginRollMode>("BeginRollMode", STATE_ROLL_MODE_START);
+    m_States[STATE_ROLL_MODE_END] = std::make_unique<state::EndRollMode>("EndRollMode", STATE_ROLL_MODE_END);
+    m_States[STATE_WATER_UP] = std::make_unique<state::WaterUp>("WaterUp", STATE_WATER_UP);
+    m_States[STATE_WATER_DOWN] = std::make_unique<state::WaterDown>("WaterDown", STATE_WATER_DOWN);
+    m_States[STATE_KAITEN_HAMMER_SWING] = std::make_unique<state::HammerKaitenSwing>("HammerKaitenSwing", STATE_KAITEN_HAMMER_SWING);
+    change(STATE_IDLE);
+    m_Roll.lctAngleX = 0.0f;
+    m_Roll.lctAngleZ = 0.0f;
+    m_Roll.dirLeft = false;
+    m_Roll.dir = player->m_Dir;
+    m_Roll.reset(player);
+}
 
 PlayerStateManager::~PlayerStateManager() {}
 
@@ -719,6 +835,101 @@ void PlayerStateManager::checkGroundChange() {
     }
 }
 
+void Player::setupHitObj() {
+    chr::HitObj* hit = m_HitObj;
+    if (hit == nullptr) {
+        return;
+    }
+    hit->offsetY = m_Style->m_HitOffsetY;
+    hit->probeRate = 0.110000007f / m_Style->m_HitSize.get_x();
+    hit->probeRateWide = 0.77f / m_Style->m_HitSize.get_x();
+    hit->jumpParam = m_JumpData->hitObjParam;
+    math::Vec3 size;
+    size = m_Style->m_HitSize;
+    f32 x = size.get_x();
+    f32 z = size.get_z();
+    hit->baseSize = size;
+    hit->size = size;
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
+    hit->matrix = math::Mtx43::Identity();
+    math::Vec3 pos;
+    pos = m_Position;
+    hit->startPos = pos;
+    hit->pos = pos;
+    hit->nextPos = pos;
+    hit->updateProbes();
+    hit->isResolved = false;
+    hit->pushCount = 0;
+    for (math::Vec3& push : hit->pushes) {
+        push = math::Vec3();
+    }
+    hit->prevPos = hit->pos;
+    for (s32 i = 0; i < hit->contactCount; i++) {
+        hit->contacts[i].reset();
+    }
+    hit->groundContact.reset();
+    hit->stayPushed = false;
+    hit->stayPushedPrev = false;
+}
+
+// The hammer head's offset over the swing, two keys a frame (frames 0 to 6), before the player's
+// scale and direction.
+static const nn::util::Vector3fType s_HammerHeadPos[13] = {
+    {{-2.9114127f, 2.630854f, -0.2f, 0.0f}},
+    {{-2.6412816f, 3.362545f, -0.2f, 0.0f}},
+    {{-2.1953244f, 4.0118995f, -0.2f, 0.0f}},
+    {{-0.6248166f, 4.8304477f, -0.2f, 0.0f}},
+    {{1.1744603f, 4.12921f, -0.2f, 0.0f}},
+    {{2.081867f, 3.4792879f, -0.2f, 0.0f}},
+    {{2.7548246f, 2.5990214f, -0.2f, 0.0f}},
+    {{2.91914f, 1.3203874f, -0.2f, 0.0f}},
+    {{2.4433851f, 0.003063662f, -0.2f, 0.0f}},
+    {{2.1604376f, -0.506808f, -0.2f, 0.0f}},
+    {{1.7830324f, -0.93946713f, -0.2f, 0.0f}},
+    {{1.5245513f, -1.0525122f, -0.2f, 0.0f}},
+    {{1.2393693f, -1.1217959f, -0.2f, 0.0f}},
+};
+
+bool Player::getHammerHeadPos(f32 frame, math::Vec3* pos) {
+    if (frame > 6.0f) {
+        frame = 6.0f;
+    }
+    f32 key = frame * 2.0f;
+    s32 index = static_cast<s32>(key);
+    f32 t = key - static_cast<f32>(static_cast<s32>(key));
+    s32 next = index < 12 ? index + 1 : 12;
+    math::Vec3 offset = math::Vec3(s_HammerHeadPos[index]._v) * (1.0f - t) + math::Vec3(s_HammerHeadPos[next]._v) * t;
+    math::Vec3 scaled = math::Mtx43::MakeScale(m_Scale).Transform(offset);
+    f32 angle = -nn::util::DegreeToRadian(m_Dir - 90.0f);
+    math::Mtx43 rotation = math::Mtx43::Identity();
+    rotation.SetRotate(math::Vec3(0.0f, angle, 0.0f));
+    math::Vec3 turned;
+    turned = rotation.Transform(scaled);
+    *pos = m_Position + turned;
+    return true;
+}
+
+void Player::exitDamageEvent() {
+    if (m_InDamageEvent) {
+        m_InDamageEvent = false;
+        if (m_DamageEvent.get() != nullptr) {
+            m_DamageType = 0;
+            as::g_Manager->stopContext(m_DamageEvent, true);
+        }
+        m_InDamageEvent = false;
+        m_DamageType = 0;
+        m_DamageEvent.reset();
+        m_DamageChr.reset();
+        m_Flags->event &= ~EVENT_DAMAGE_PARAM;
+        // A damage parameter requested meanwhile takes effect now.
+        if (m_Flags->event & EVENT_DAMAGE_PARAM_REQUEST) {
+            m_Flags->event &= ~EVENT_DAMAGE_PARAM_REQUEST;
+            m_Flags->event |= EVENT_DAMAGE_PARAM;
+        }
+    }
+}
+
 void Player::startTogeFall() {
     if (m_SystemCtrl->type == SYSTEM_CTRL_DAMAGE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
         return;
@@ -798,255 +1009,6 @@ void Player::setSubModelAnime(std::string_view name, bool restart) {
     m_SubModel->setAnime(name, restart);
 }
 
-namespace state {
-
-void AirUp::enter(Player* player) {
-    g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
-    if (!player->isAnime("紙解除")) {
-        player->changeAnime("ジャンプ", 0.0f, 0, false, false);
-    }
-    if (player->m_Pera->m_Type == chr::PERA_SLIT) {
-        player->setSubModelAnime("ジャンプ", true);
-    }
-    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
-    player->m_SystemCtrl->jumpCount = 0;
-}
-
-void AirUp::exit(Player* player) {
-    g_MoveWork.waterRange = 0.0f;
-    m_JabaraTime = -1.0f;
-}
-
-void Stop::postCollision(Player* player) {
-    if (player->isOnGround()) {
-        player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
-    }
-    if (m_EndHammer) {
-        player->updateHammerHit();
-    }
-    if (m_Anime != player->m_AnimeNames[0].c_str()) {
-        m_Anime = player->m_AnimeNames[0].c_str();
-        player->setSubModelAnime(player->m_AnimeNames[0].c_str(), false);
-    }
-}
-
-void Damage::enter(Player* player) {
-    player->changeAnime("ダメージ", 0.0f, 0, false, false);
-    chr::Bound& bound = player->getBound();
-    bound.damping = 0.7f;
-    bound.start(player->m_Dir, 4.0f / bound.chr->m_Weight);
-}
-
-void Damage::update(Player* player) {
-    chr::Bound& bound = player->getBound();
-    bound.update();
-    if (!(bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) && !(bound.speed > 0.0f)) {
-        player->m_StateManager->change(STATE_STAY);
-    }
-}
-
-void Jump::update(Player* player) {
-    player->m_StateManager->updateHeight();
-    player->m_StateManager->updateStickMove();
-    player->m_StateManager->updateAirStick();
-    if (player->isJabaraJumpData()) {
-        static_cast<AirUp*>(player->m_StateManager->m_States[STATE_AIR_UP].get())->m_JabaraTime = 0.0f;
-        player->m_JabaraJumping = true;
-    }
-    player->m_StateManager->change(STATE_AIR_UP);
-}
-
-void Stay::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
-    if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x2)) &&
-        !player->isDamageEvent(true)) {
-        player->m_StateManager->change(STATE_FALL);
-        if (player->isCountedFall()) {
-            g_MoveWork.fallCount++;
-        }
-    }
-    player->m_StateManager->postCollisionCommon();
-}
-
-void KnockBack::enter(Player* player) {
-    player->setSlideVec(math::Vec3Static::Zero());
-    player->setSlideVec(math::Vec3Static::Zero());
-}
-
-void KnockBack::update(Player* player) {
-    chr::Bound& bound = player->getBound();
-    bound.update();
-    if (!(bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) && !(bound.speed > 0.0f)) {
-        player->m_StateManager->change(STATE_STAY);
-    }
-}
-
-void Run::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
-    if (!player->isOnGround() && !player->isDamageEvent(true)) {
-        player->m_StateManager->change(STATE_FALL);
-    }
-    player->m_StateManager->postCollisionCommon();
-}
-
-void Walk::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
-    if (!player->isOnGround() && !player->isDamageEvent(true)) {
-        player->m_StateManager->change(STATE_FALL);
-    }
-    player->m_StateManager->postCollisionCommon();
-}
-
-void Fall::update(Player* player) {}
-
-void Fall::postCollision(Player* player) {}
-
-void Fall::exit(Player* player) {}
-
-void Hammer::postCollision(Player* player) {
-    player->updateHammerHit();
-}
-
-void Hammer::exit(Player* player) {
-    if (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) {
-        player->m_Hammer->m_Kept = true;
-    } else {
-        player->endHammer();
-    }
-}
-
-void Stop::update(Player* player) {
-    if (m_EndHammer && !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
-        player->endHammer();
-        m_EndHammer = false;
-    }
-    if (!player->m_StopWait->restarting) {
-        chr::HitObj* hit = player->m_HitObj;
-        hit->stayTime = std::min(
-            hit->stayTime + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate, 1000.0f);
-    }
-}
-
-void Stop::enter(Player* player) {
-    player->m_SlitFrame = 0;
-    m_EndHammer = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) != 0;
-    player->m_Flags->event |= EVENT_STOP;
-    g_Manager->m_Param->reset();
-    player->m_SystemCtrl->stopTime = 0.0f;
-    if (player->m_StopWait->keepFlags == 1 && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
-        player->m_StateManager->updateHeight();
-        player->m_StateManager->updateStickMove();
-    }
-    if (!player->m_FixAnime) {
-        player->setSubModelAnime("静止", true);
-    }
-    m_Anime = "";
-    player->m_HitObj->stayPushed = false;
-    player->m_Flags->action &= ~ACTION_MOVE;
-    const char* name = player->m_Style->m_JumpDataName;
-    const chr::JumpData* data = static_cast<const chr::JumpData*>(
-        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
-    if (data != nullptr) {
-        for (;; data++) {
-            if (data->name == nullptr) {
-                data = nullptr;
-                break;
-            }
-            if (std::strcmp(data->name, name) == 0) {
-                break;
-            }
-        }
-    }
-    player->m_JumpData = data;
-    if (!m_EndHammer) {
-        player->m_Direction.m_CorrectAngle = 0.0f;
-    }
-    if (!player->m_StopWait->silhouette) {
-        g_Wld->m_GfxObj->m_PlayerSilhouette->setHiddenByScript(true);
-    }
-    if (player->m_Pera->m_Type == chr::PERA_ROLL) {
-        player->resetRoll();
-    }
-}
-
-void Stop::exit(Player* player) {
-    if (m_EndHammer) {
-        player->endHammer();
-        m_EndHammer = false;
-    }
-    player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
-    const math::Vec3 zero = math::Vec3Static::Zero();
-    player->setSlideVec(zero);
-    player->setSlideVecFree(math::Vec3Static::Zero());
-    player->m_Flags->event &= ~EVENT_STOP;
-    player->m_Flags->event &= ~EVENT_STOP_WAIT;
-    player->m_Flags->action &= ~ACTION_STOP;
-    player->m_SystemCtrl->type = SYSTEM_CTRL_NONE;
-    gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
-    if ((silhouette->m_HideFlags & 7) != 0) {
-        silhouette->m_FadeAlpha = 1.0f;
-        silhouette->m_FadeTime = 0.0f;
-        silhouette->m_FadeElapsed = 0.0f;
-        silhouette->m_FadeState = 2;
-    }
-    silhouette->setHiddenByScript(false);
-    StopWait* stopWait = player->m_StopWait;
-    stopWait->silhouette = false;
-    stopWait->keepStar = false;
-    if (player->m_StateManager->m_Request != STATE_STAY) {
-        player->m_HitObj->stayTime = 0.0f;
-    }
-    if (player->m_Pera->m_Type == chr::PERA_ROLL) {
-        player->resetRoll();
-    }
-}
-
-void Idle::enter(Player* player) {
-    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
-}
-
-void Idle::update(Player* player) {}
-
-void Idle::postCollision(Player* player) {}
-
-void Idle::exit(Player* player) {}
-
-void Init::enter(Player* player) {}
-
-void Init::update(Player* player) {}
-
-void Init::postCollision(Player* player) {}
-
-void Init::exit(Player* player) {}
-
-void Damage::postCollision(Player* player) {}
-
-void Damage::exit(Player* player) {}
-
-void Jump::postCollision(Player* player) {}
-
-void Jump::exit(Player* player) {}
-
-void KnockBack::postCollision(Player* player) {}
-
-void KnockBack::exit(Player* player) {}
-
-void Run::exit(Player* player) {}
-
-void Walk::exit(Player* player) {}
-
-void Ototo::postCollision(Player* player) {
-    if (player->m_StatusFlags & chr::STATUS_GROUND) {
-        player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
-    } else if (player->m_Position.get_y() < player->m_SetPos.get_y()) {
-        player->m_StatusFlags =
-            (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | chr::STATUS_FALL;
-    } else {
-        player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
-    }
-}
-
-}  // namespace state
 
 }  // namespace player
 }  // namespace fld

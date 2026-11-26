@@ -1,0 +1,20 @@
+// The battle unit data file enemy/board_kuribo: fixed data for the battle data module.
+
+#include "wld/btl/unit/unit_fix_data.h"
+
+namespace wld {
+namespace btl {
+namespace unit {
+namespace enemy {
+
+data::BATTLEDATA board_kuribo_data_table[] = {
+    {0, 0},
+};
+
+data::UNITFIXDATA unit_board_kuribo("ENEMY_BOARD_KURIBO_BASIC_PARAM", 0x42004000, "ENEMY_BOARD_KURIBO_REGIST_STATUS", 1,
+                                    "board_kuribo_parts", "board_kuribo_init_event", board_kuribo_data_table);
+
+}  // namespace enemy
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld

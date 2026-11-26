@@ -4,9 +4,17 @@
 // lto_symbols.txt gives them stand-ins: the registration records take their addresses with
 // adrp/add, as from this file.
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fs/manager.h"
+#include "mov/manager.h"
+#include "mov/movie_draw_obj.h"
 #include "script/game.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -19,39 +27,141 @@ static void Unset() {
     as::Context::current()->done();
 }
 
-HIDDEN bool Playback(const as::string& webm, bool disableAudio);
+static bool Playback(const as::string& webm, bool disableAudio) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    bool exists = fs::g_Manager->exists(path.c_str());
+    if (exists) {
+        mov::g_Manager->playback(path.c_str(), disableAudio);
+    }
+    as::Context::current()->done();
+    return exists;
+}
 
-HIDDEN bool IsPlaying();
+static bool IsPlaying() {
+    std::vector<std::unique_ptr<mov::Movie>>& movies = mov::g_Manager->m_Movies;
+    bool playing = std::any_of(movies.begin(), movies.end(),
+                               [](const std::unique_ptr<mov::Movie>& movie) {
+        mov::MovieDrawObj* draw = movie->m_DrawObj;
+        if (draw != nullptr && !draw->m_IsDone) {
+            return true;
+        }
+        mov::MovieSound* sound = movie->m_Sound;
+        return sound != nullptr && !sound->m_IsDone;
+    });
+    as::Context::current()->done();
+    return playing;
+}
+static void Stop() {
+    mov::Manager* manager = mov::g_Manager;
+    for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
+        movie->stop();
+    }
+    manager->m_Movies.clear();
+    as::Context::current()->done();
+}
 
-HIDDEN void Stop();
+static void SetTarget(u64& work, const as::string& textureName) {
+    mov::g_Manager->setTarget(work, textureName.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void SetTarget(u64& work, const as::string& textureName);
+static void AddRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName) {
+    mov::g_Manager->addRenderingTarget(handle, textureName.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void AddRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName);
-
-HIDDEN void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName);
+static void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName) {
+    mov::g_Manager->removeRenderingTarget(handle, textureName.c_str());
+    as::Context::current()->done();
+}
 
 HIDDEN void Prepare(const as::string& webm, bool chromakeyMask);
 
 HIDDEN void PrepareBackground(const as::string& webm);
 
-HIDDEN void Start(const as::string& webm);
+static void Start(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    const char* name = path.c_str();
+    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+        if (movie->m_Path.compare(name) == 0) {
+            movie->m_Held = false;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Stop(const as::string& webm);
+static void Stop(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::g_Manager->stop(path.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN void StartAndPause(const as::string& webm);
+static void StartAndPause(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    const char* name = path.c_str();
+    for (std::unique_ptr<mov::Movie>& entry : mov::g_Manager->m_Movies) {
+        mov::Movie* movie = entry.get();
+        if (movie->m_Path.compare(name) == 0) {
+            movie->m_Held = false;
+            movie->m_Paused = true;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void Restart(const as::string& webm);
+static void Restart(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    const char* name = path.c_str();
+    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+        if (movie->m_Path.compare(name) == 0) {
+            movie->m_Paused = false;
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN bool CanStartRendering(const as::string& webm);
+static bool CanStartRendering(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    const char* name = path.c_str();
+    bool can = false;
+    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+        if (movie->m_Path.compare(name) == 0) {
+            mov::MovieDrawObj* draw = movie->m_DrawObj;
+            if (draw != nullptr) {
+                can = draw->m_ShownIndex >= 0;
+            }
+            break;
+        }
+    }
+    as::Context::current()->done();
+    return can;
+}
 
-HIDDEN void Preload(const as::string& webm);
+static void Preload(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::g_Manager->preload(path.c_str());
+    as::Context::current()->done();
+}
 
-HIDDEN bool isReadyPreload(const as::string& webm);
+static bool isReadyPreload(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    bool ready = mov::g_Manager->isReadyPreload(path.c_str());
+    as::Context::current()->done();
+    return ready;
+}
 
-HIDDEN bool isReadyPreloadAll();
+static bool isReadyPreloadAll() {
+    bool ready = mov::g_Manager->isReadyPreloadAll();
+    as::Context::current()->done();
+    return ready;
+}
 
-HIDDEN void SetVolume(f32 vol);
+static void SetVolume(f32 vol) {
+    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+        movie->m_Volume = std::fmax(vol, 0.0f);
+    }
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterGlobalFunction s_Setup("mov", asFUNCTION(Setup), "void Setup()");

@@ -55,11 +55,44 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
 HIDDEN void WalkMSecCore(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                          bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir,
                          f32 msec);  // 0x710058e2e0
+
+static Chr* LookupSerialFirst(const ChrHandle& handle);
+
+// FAKE (HIDDEN): the walk core under the Walk* natives: walks to `pos` (or along `rnsPos`), facing
+// `dir` when the walk has no direction of its own; in `msec` or at the walk speed (msec 0); not
+// decompiled yet.
+HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
+                     bool height, bool alwaysWalk, const char* walkAnime,
+                     const char* runAnime, f32 msec, f32 dist);  // 0x710058c1f0
+
+// The position `dist` ahead of the character, and the direction it faces.
 HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walkAnime, const char* runAnime,
-                             f32 dist);  // 0x710058ec80
-HIDDEN void WalkDistanceMSecCore(ChrHandle handle, bool alwaysWalk, const char* walkAnime,
-                                 const char* runAnime,
-                                 f32 msec, f32 dist);  // 0x710058eef0
+                             f32 dist) {
+    math::Vec3 pos;
+    math::Vec3 dir;
+    if (as::Context::running()->isFirstCall()) {
+        Chr* chr = LookupSerialFirst(handle);
+        f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(chr->m_Dir));
+        f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(chr->m_Dir));
+        dir = math::Vec3(sin, 0.0f, -cos);
+        pos = chr->m_Position + dir * dist;
+    }
+    WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
+}
+
+HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
+                                 const char* runAnime) {
+    math::Vec3 pos;
+    math::Vec3 dir;
+    if (as::Context::running()->isFirstCall()) {
+        Chr* chr = LookupSerialFirst(handle);
+        f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(chr->m_Dir));
+        f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(chr->m_Dir));
+        dir = math::Vec3(sin, 0.0f, -cos);
+        pos = chr->m_Position + dir * dist;
+    }
+    WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, msec, dist);
+}
 
 // FAKE: the trail core behind the TrailTo natives (follows a position within `trailR`, keeping its
 // state in the script's `work`; speed -1 for the walk speed); not decompiled yet.
@@ -326,11 +359,11 @@ static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_spee
 
 static void WalkDistanceMSec_Anime(ChrHandle handle, f32 move_msec, f32 dist, as::string walkAnime,
                                    as::string runAnime, bool always_walk) {
-    WalkDistanceMSecCore(handle, always_walk, walkAnime.c_str(), runAnime.c_str(), move_msec, dist);
+    WalkDistanceMSecCore(handle, move_msec, dist, always_walk, walkAnime.c_str(), runAnime.c_str());
 }
 
 static void WalkDistanceMSec(ChrHandle handle, f32 move_msec, f32 dist) {
-    WalkDistanceMSecCore(handle, false, nullptr, nullptr, move_msec, dist);
+    WalkDistanceMSecCore(handle, move_msec, dist, false, nullptr, nullptr);
 }
 
 static void WalkDistance_Anime(ChrHandle handle, f32 dist, as::string walkAnime, as::string runAnime,

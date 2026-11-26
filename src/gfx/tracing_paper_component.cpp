@@ -54,6 +54,20 @@ void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
 
 void TracingPaperComponent::calc() {}
 
+void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    Shader* shader = m_Shader.get();
+    if (shader == nullptr) {
+        if (m_Mode != 1) {
+            return;
+        }
+        shader = m_Shaders[shapeIndex].get();
+        if (shader == nullptr) {
+            return;
+        }
+    }
+    shader->m_Program->Load(&buffer.current());
+}
+
 void TracingPaperComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());

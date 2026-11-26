@@ -29,6 +29,8 @@ public:
     JsonStreamGenerator& Uint64(uint64_t value);                  // 0x710000818c
     JsonStreamGenerator& Float(float value);                      // 0x7100008480
     JsonStreamGenerator& String(const char* str, size_t length);  // 0x7100008744
+    // Writes out what is buffered; false on an error (0x7100005284).
+    bool Flush();
 
     JsonStreamGenerator& Key(const char* key) { return Key(key, strlen(key)); }
     JsonStreamGenerator& String(const char* str) { return String(str, strlen(str)); }

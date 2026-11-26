@@ -1,30 +1,100 @@
-// The script namespace `gor_02`.
+// The script namespace `gor_02`: the status bar, the lecture and the tattle log flags of gor_02.
+
+#include <stdio.h>
+#include <string.h>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
-#include "math/vector.h"
-#include "script/game.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "ui/hud/hud.h"
+#include "ui/hud/monosiri.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
+static void evt_StatusOpen() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
+    }
+    as::Context::current()->done();
+}
 
-namespace gor_02_native {
-HIDDEN void evt_StatusOpen();
-HIDDEN void evt_StatusClose();
-HIDDEN void lectureOn();
-HIDDEN void lectureCheck();
-HIDDEN void lectureSetKeyOffFlag();
-HIDDEN void lectureWait();
-HIDDEN void is_monosiri();
-HIDDEN void set_monosiri();
-HIDDEN void monosiri_on();
-}  // namespace gor_02_native
+static void evt_StatusClose() {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        u32 flags = ui::hud::g_StatusWork.flags;
+        if (flags & ui::hud::STATUS_OPENED) {
+            flags = (flags & 0xfde0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            ui::hud::g_StatusWork.flags = flags;
+        } else if (flags & ui::hud::STATUS_OPENING) {
+            flags = (flags & 0xfdf0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            ui::hud::g_StatusWork.flags = flags;
+        }
+        if (flags & ui::hud::STATUS_CLOSED) {
+            ui::hud::g_StatusWork.flags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+        } else if (flags & ui::hud::STATUS_CLOSING) {
+            ui::hud::g_StatusWork.flags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+        }
+    }
+    as::Context::current()->done();
+}
 
-using namespace gor_02_native;
+static void lectureOn() {
+    ui::hud::g_WinWork.flags |= ui::hud::WIN_LECTURE_KEY_OFF | ui::hud::WIN_HIDDEN;
+    ui::hud::g_WinWork.lectureStep = 0;
+    as::Context::current()->done();
+}
 
+static bool lectureCheck() {
+    u16 flags = ui::hud::g_WinWork.flags;
+    if (!(flags & ui::hud::WIN_HIDDEN)) {
+        ui::hud::g_WinWork.flags = flags & ~ui::hud::WIN_HIDDEN;
+    }
+    as::Context::current()->done();
+    return (flags & ui::hud::WIN_HIDDEN) != 0;
+}
+
+static void lectureSetKeyOffFlag(bool isOn) {
+    ui::hud::g_WinWork.flags =
+        (ui::hud::g_WinWork.flags & ~ui::hud::WIN_LECTURE_KEY_OFF) | (isOn ? ui::hud::WIN_LECTURE_KEY_OFF : 0);
+    as::Context::current()->done();
+}
+
+static void lectureWait(s32 seq) {
+    if (as::Context::running()->isFirstCall()) {
+        ui::hud::g_WinWork.flags &= ~ui::hud::WIN_LECTURE_KEY_OFF;
+        as::Context::current()->done();
+    }
+    if (ui::hud::g_WinWork.lectureStep < seq) {
+        as::Context::running()->wait();
+        return;
+    }
+    ui::hud::g_WinWork.flags |= ui::hud::WIN_LECTURE_KEY_OFF;
+    as::Context::current()->done();
+    as::Context::current()->done();
+}
+
+static bool is_monosiri(as::string kind) {
+    char name[128];
+    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
+    as::Context::current()->done();
+    return pouch::g_Switch->getGswf(name);
+}
+
+static inline void set_monosiri(as::string kind) {
+    char name[128];
+    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
+    pouch::g_Switch->setGswf(name, true);
+    as::Context::current()->done();
+}
+
+static as::string monosiri_on(as::string kind) {
+    set_monosiri(kind);
+    const ui::hud::MonosiriData* data = ui::hud::GetMonosiriData(kind.c_str());
+    as::Context::current()->done();
+    if (strcmp(data->kind, "RAMPELL") == 0) {
+        return "btl_un_rampell";
+    }
+    return data->name;
+}
 
 // The script API of namespace `gor_02`.
 static as::RegisterGlobalFunction s_evt_StatusOpen("gor_02", asFUNCTION(evt_StatusOpen), "void evt_StatusOpen()");

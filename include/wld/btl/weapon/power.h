@@ -2,8 +2,8 @@
 
 // The damage functions a weapon names (WEAPON::m_DamageFunction): each works out the power of
 // an attack by `attacker` with `weapon` on `parts` of `target`. data::GetDamageFunction finds
-// them by these names. Most sit in a unit of their own (0x71004011f0 onward), not decompiled
-// yet; the special moves' are with the special moves (src/wld/btl/sac/power.cpp).
+// them by these names. Most sit in a unit of their own (0x71004011f0 onward,
+// src/wld/btl/weapon/power.cpp); the special moves' are with the special moves (src/wld/btl/sac/power.cpp).
 
 #include "types.h"
 

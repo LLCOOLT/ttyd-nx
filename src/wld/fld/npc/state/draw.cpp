@@ -16,6 +16,15 @@ void Draw::enter(Npc* npc) {
     npc->runAction(ACTION_TYPE_DRAW, npc->m_ActionStopMode);
 }
 
+void Draw::update(Npc* npc) {
+    if (npc->m_ActionScripts.isBusy()) {
+        return;
+    }
+    npc->m_StatusFlags &= ~NPC_STATUS_ESCAPED;
+    m_Locked = false;
+    npc->changeState(NPC_STATE_NORMAL, false);
+}
+
 void Draw::exit(Npc* npc) {
     npc->endAction(ACTION_TYPE_DRAW);
 }

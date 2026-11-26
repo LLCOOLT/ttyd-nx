@@ -4,8 +4,8 @@
 // wld::base::State<wld::fld::item::Item>). The state manager's constructor (0x710055a6c8) creates them;
 // only the members their methods use are mapped.
 //
-// The empty overrides come first in each class: the first one declared is the key function,
-// which emits the vtable and the deleting destructor in the state's own file.
+// The first override declared in each class is one the state's file defines (an empty one where
+// there is one): it is the key function, which emits the vtable and the deleting destructor there.
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -28,19 +28,19 @@ public:
 class Bound : public base::State<Item> {
 public:
     Bound(const char* name, s32 id);
+    void exit(Item* item) override;  // 0x7100555c68
     void enter(Item* item) override;  // 0x7100555824
     void update(Item* item) override;  // 0x71005558ac
     void postCollision(Item* item) override;  // 0x710055591c
-    void exit(Item* item) override;  // 0x7100555c68
 };
 
 class Entry : public base::State<Item> {
 public:
     Entry(const char* name, s32 id);
+    void exit(Item* item) override;  // 0x71005560c8
     void enter(Item* item) override;  // 0x7100555ca4
     void update(Item* item) override;  // 0x7100555cf4
     void postCollision(Item* item) override;  // 0x7100555d6c
-    void exit(Item* item) override;  // 0x71005560c8
 };
 
 class EntryWait : public base::State<Item> {
@@ -64,10 +64,10 @@ public:
 class Fall : public base::State<Item> {
 public:
     Fall(const char* name, s32 id);
+    void exit(Item* item) override;  // 0x7100556934
     void enter(Item* item) override;  // 0x71005565d0
     void update(Item* item) override;  // 0x7100556660
     void postCollision(Item* item) override;  // 0x71005566d0
-    void exit(Item* item) override;  // 0x7100556934
 
     f32 m_Time;  // 0x50: the time fallen, advanced by the frame time
     u8 pad_54[0x58 - 0x54];

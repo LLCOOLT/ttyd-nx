@@ -25,6 +25,10 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/handle.h"
+#include "ui/hud/hud_3.h"
+#include "wld/fld/item/data.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 namespace msg {
 
@@ -667,6 +671,24 @@ void Message::setSpeaker(const char* name) {
     }
 }
 
+void Message::setPosAuto() {
+    math::Vec3 target;
+    m_Toge.getTargetPos(&target);
+    gfx::Camera* camera = GetCamera3d();
+    math::Vec3 screen;
+    if (camera == nullptr || !camera->calcScreenPosForMessage(&screen, target)) {
+        return;
+    }
+    // A target low on the screen puts the window at the top, the tail pointing down.
+    if (screen.get_y() < 0.2f) {
+        setPos(0.0f, 350.0f);
+        m_Toge.setDir(1);
+    } else {
+        setPos(0.0f, -300.0f);
+        m_Toge.setDir(0);
+    }
+}
+
 void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     if (chr.get() == nullptr) {
         return;
@@ -891,6 +913,46 @@ bool IsSpace(const char* label, s32 count) {
         } while (left > 0);
     }
     return space;
+}
+
+namespace {
+
+// The place of item `id`'s name (an index into the item table) in the message sort table.
+inline u32 ItemSortIndex(s16 id) {
+    const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+        g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    const wld::fld::item::ItemData* data = table != nullptr ? &table[id] : nullptr;
+    return data->labelName != nullptr ? g_Manager->getSortIndex(data->labelName) : 0;
+}
+
+}  // namespace
+
+s32 CompareItemSortIndex(const void* a, const void* b) {
+    s16 idA = *static_cast<const s16*>(a);
+    s16 idB = *static_cast<const s16*>(b);
+    u32 indexA = ItemSortIndex(idA);
+    u32 indexB = ItemSortIndex(idB);
+    if (indexA > indexB) {
+        return 1;
+    }
+    if (indexA < indexB) {
+        return -1;
+    }
+    return 0;
+}
+
+s32 CompareItemSortIndexReverse(const void* a, const void* b) {
+    s16 idA = *static_cast<const s16*>(a);
+    s16 idB = *static_cast<const s16*>(b);
+    u32 indexA = ItemSortIndex(idA);
+    u32 indexB = ItemSortIndex(idB);
+    if (indexA > indexB) {
+        return -1;
+    }
+    if (indexA < indexB) {
+        return 1;
+    }
+    return 0;
 }
 
 }  // namespace msg

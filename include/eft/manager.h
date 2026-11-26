@@ -47,6 +47,8 @@ struct Category {
     // everything in an active one (0x71009380b8).
     void reset();
     // Suspends the category, its effects and their emitters.
+    // Kills the effects marked to be skipped (0x71009383c8; the script's eft::KillSkip).
+    void killSkip();
     void suspend() {
         m_IsSuspended = true;
         for (Effect& effect : m_Effects) {
@@ -129,6 +131,14 @@ public:
 // Requests the resource files the effect `label` needs, unless they are all loaded already
 // (0x710022cb40).
 void RequestResources(const char* label);
+
+// What the script's natives call on a handle's effect: the frame of the animation `index` of its
+// model emitters (0x710022acf0), whether that animation ended (0x710022ab80), detaching it from what
+// it follows (0x710022ae00) and its sound signal (0x710022af70).
+void SetAnimeFrame(const Handle& handle, f32 frame, s32 index);
+bool IsAnimeEnd(const Handle& handle, s32 index);
+void ClearBind(const Handle& handle, bool replace);
+void SetSoundSignal(const Handle& handle, bool enable);
 
 // The manager in use (0x7102525070).
 extern Manager* g_Manager;

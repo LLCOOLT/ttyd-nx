@@ -1,0 +1,37 @@
+#pragma once
+
+// gfx::AuroraCoatingComponent (RTTI name): draws chosen shapes of a model with the
+// "aurora_coating" shading model of the "aurora_sheet" archive and writes its settings to their
+// effect and clip parameters. Member names are invented (NAME_PROVENANCE.md).
+
+#include <memory>
+#include <vector>
+
+#include "gfx/model_component.h"
+#include "gfx/shader.h"
+#include "types.h"
+
+namespace gfx {
+
+class AuroraCoatingComponent : public ModelComponent {
+public:
+    AuroraCoatingComponent();            // 0x71009ec9cc
+    ~AuroraCoatingComponent() override;  // 0x71009ecadc
+    // Writes the settings to the parameters of every shape of m_Shapes (0x71009ecc20).
+    void calc() override;
+    // Loads m_Shader for the shapes of m_Shapes drawn with variant 0 (0x71009ecd44).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+
+    models::DefaultObj* m_Model;       // 0x08
+    u8 pad_10[0x20 - 0x10];
+    std::shared_ptr<Shader> m_Shader;  // 0x20
+    // The effect parameters: x, then y as 1 or 0, then z.
+    f32 m_EffectX = 1.5f;      // 0x30
+    bool m_EffectY = false;    // 0x34
+    f32 m_EffectZ = 1.5f;      // 0x38
+    f32 m_ClipX = 1.0f;        // 0x3c
+    std::vector<bool> m_Shapes;  // 0x40: by shape index, the shapes drawn with the coating
+    f32 m_ClipYZW[3] = {};     // 0x58: the clip parameters y, z and w
+};
+
+}  // namespace gfx

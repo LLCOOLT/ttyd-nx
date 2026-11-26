@@ -4,8 +4,8 @@
 // wld::base::State<wld::fld::mobj::Mobj>). The state manager's constructor (0x710056acec) creates them;
 // only the members their methods use are mapped.
 //
-// The empty overrides come first in each class: the first one declared is the key function,
-// which emits the vtable and the deleting destructor in the state's own file.
+// The first override declared in each class is one the state's file defines (an empty one where
+// there is one): it is the key function, which emits the vtable and the deleting destructor there.
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -37,8 +37,8 @@ public:
 class Prepare : public base::State<Mobj> {
 public:
     Prepare(const char* name, s32 id);
-    void update(Mobj* mobj) override;  // 0x71005682c4
     void exit(Mobj* mobj) override;  // 0x7100568440
+    void update(Mobj* mobj) override;  // 0x71005682c4
 };
 
 class Reaction : public base::State<Mobj> {

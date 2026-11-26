@@ -23,10 +23,14 @@ public:
     void entry() override;
     void release() override;
     void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+
+    // The part of draw() that follows the action command.
+    void drawAC();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -39,7 +43,9 @@ public:
     UILayer* m_Star;  // 0x3b0: AC_Parts_Redstar
     UILayer* m_Stick;  // 0x3b8: AC_Parts_Stick
     UILayer* m_Check;  // 0x3c0: AC_Parts_Check
-    u8 pad_3c8[0x3f4 - 0x3c8];
+    u8 pad_3c8[0x3f0 - 0x3c8];
+    // How long the stick has been held (draw, while the action command takes input).
+    f32 m_HoldTime;  // 0x3f0
     // The last light lit, -1 for none.
     s32 m_LitPoint;  // 0x3f4
     // KEEP_LEFT_STATE_*

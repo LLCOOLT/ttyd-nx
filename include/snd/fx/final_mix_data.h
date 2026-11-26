@@ -22,7 +22,11 @@ struct FilterBand {
     f32 gain;
     f32 slope;
     bool constantSkirtGain;
-    u8 pad_21[0x6c - 0x21];
+    // The equaliser's: the hold before a band fades out and the fade-out, in milliseconds, and
+    // values passed on to the band's BiQuadCoef::m_UserParams.
+    s32 holdTime;
+    s32 fadeOutTime;
+    f32 userParams[2][8];
 };
 
 struct FinalMixData {

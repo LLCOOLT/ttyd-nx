@@ -4,6 +4,8 @@
 #include "wld/chr/chr.h"
 
 #include "gfx/anim/anim_set.h"
+#include "snd/manager.h"
+#include "snd/voice.h"
 #include "wld/cam/target.h"
 
 namespace wld {
@@ -383,6 +385,17 @@ f32 Target::getOffsetZ() {
 
 Chr* Target::getChr() {
     return m_Chr;
+}
+
+// Stops the voice `name` (the character's name when null) its sound actor plays.
+void Chr::stopSE(const char* name) {
+    if (name == nullptr) {
+        name = m_Name;
+    }
+    snd::VoiceHandle voice = snd::g_Manager->GetVoiceHandle(name, m_SoundActor);
+    if (voice.isValid()) {
+        voice.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
+    }
 }
 
 }  // namespace chr

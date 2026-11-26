@@ -14,8 +14,23 @@ public:
     explicit D_GamePlay(Manager* manager);
     // Ends the game the scene ran (0x710064fbd0).
     ~D_GamePlay() override;
-    // Not decompiled yet (0x710064fdb8).
+    // Starts the game, waits for the field to ask to leave, ends the game and moves on to the
+    // game over, the title or the staff credits (0x710064fdb8).
     bool exec() override;
+
+    // The steps of exec().
+    enum Step {
+        STEP_INIT = 0,
+        STEP_START = 1,
+        STEP_PLAY = 2,
+        STEP_END = 1000,       // the fade out is done: end the battle
+        STEP_EXIT_MAP = 1001,  // the scripts are built: leave the map
+        STEP_NEXT = 1002,      // pick the next scene
+        STEP_RESTART = 1003,   // nothing to go to: stay
+        STEP_GAME_OVER = 1004,
+        STEP_TITLE = 1005,
+        STEP_STAFF_CREDIT = 1006,
+    };
 
     // Creates the scene under the scene manager (0x7100650184).
     static Scene* Create(Manager* manager, const char* name);

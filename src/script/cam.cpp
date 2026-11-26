@@ -2211,3 +2211,11 @@ static as::RegisterGlobalProperty s_M_FULL_RENDER_WIDTH("cam", "int M_FULL_RENDE
 static as::RegisterGlobalProperty s_M_FULL_RENDER_HEIGHT("cam", "int M_FULL_RENDER_HEIGHT", &M_FULL_RENDER_HEIGHT);
 static as::RegisterGlobalProperty s_M_UI_RENDER_WIDTH("cam", "int M_UI_RENDER_WIDTH", &M_UI_RENDER_WIDTH);
 static as::RegisterGlobalProperty s_M_UI_RENDER_HEIGHT("cam", "int M_UI_RENDER_HEIGHT", &M_UI_RENDER_HEIGHT);
+
+// FAKE: the cases natives (src/script/cases.cpp) reach the vtable of their trigger parameters
+// through the GOT, as from a vtable another unit also emits; this use stands in for the cases'
+// own files (wld/fld/cases), which are not decompiled yet.
+#include "script/game.h"
+__attribute__((used)) static void UseHitObjTriggerParam(wld::fld::cases::any_unique& any) {
+    any.m_Ptr = new wld::fld::cases::any_unique::any_ptr<wld::fld::cases::Check_HitObjTrigger::Param>(nullptr);
+}

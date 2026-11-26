@@ -8,7 +8,6 @@
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
-#include "wld/btl/ui/sound.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 
@@ -96,14 +95,14 @@ void UIGaugeTiming2::drawAC() {
             m_Gauge->setAnimeFrame(gauge, 1);
             if (gauge <= 0.0f || ac->m_Result != 1) {
                 if (m_Sound.isValid()) {
-                    se::Stop(m_Sound, snd::Fade(0.0f));
+                    snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }
             } else {
                 if (!m_Sound.isValid()) {
-                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                    m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 if (m_Sound.isValid()) {
-                    se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
+                    snd::se::SetPitch(m_Sound, gauge / 100.0f, snd::Fade(0.0f));
                 }
             }
             f32 pos = ac->m_TimingGauge;
@@ -135,7 +134,7 @@ void UIGaugeTiming2::drawAC() {
                 if (result != -1) {
                     if (result == 1) {
                         if (!key->m_Check->isShow()) {
-                            se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                            snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
                         key->m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
                         key->m_Check->show();
@@ -146,7 +145,7 @@ void UIGaugeTiming2::drawAC() {
                     }
                 }
                 if (!key->m_Check->isShow()) {
-                    se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 key->m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
                 key->m_Check->show();
@@ -175,7 +174,7 @@ void UIGaugeTiming2::hide() {
     m_Keys[3].m_Button->hide();
     m_Keys[3].m_Check->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

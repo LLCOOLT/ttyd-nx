@@ -22,6 +22,22 @@ void ExitByDashAttack::enter(Npc* npc) {
     npc->runAction(ACTION_TYPE_EXIT_BY_DASH_ATTACK, ACTION_STOP_DEFAULT);
 }
 
+void ExitByDashAttack::update(Npc* npc) {
+    if (npc->m_ActionScripts.isBusy()) {
+        return;
+    }
+    NpcStateId next;
+    if (npc->m_Undead) {
+        npc->m_StatusFlags &= ~(NPC_STATUS_DRAW | NPC_STATUS_ESCAPED);
+        m_Locked = false;
+        next = NPC_STATE_NORMAL;
+    } else {
+        npc->m_Model->m_Visible = false;
+        next = NPC_STATE_ZOMBIE;
+    }
+    npc->changeState(next, false);
+}
+
 }  // namespace state
 }  // namespace npc
 }  // namespace fld

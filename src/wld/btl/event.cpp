@@ -3,9 +3,19 @@
 #include "wld/btl/event.h"
 
 #include "as/context.h"
+#include "wld/btl/audience/constants.h"
+#include "wld/btl/battle.h"
 
 namespace wld {
 namespace btl {
+
+AudienceMember* GetAudienceMember(s32 no) { return &g_BattleWork->m_Audience->m_Members[no]; }
+
+bool IsAudienceSeated(s32 no) {
+    return (g_BattleWork->m_Audience->m_Members[no].m_Flags & AUDIENCE_FLAG_SEATED_MASK) ==
+           audience::BATTLE_AUDIENCE_FLAG_ENABLE;
+}
+
 namespace unit {
 
 bool IsRunningEvent(const as::ContextHandle& handle) {

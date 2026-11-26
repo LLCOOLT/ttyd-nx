@@ -1,23 +1,41 @@
 // The script namespace `save`: saving the game.
 //
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
+// FAKE: SaveByGameover is not decompiled yet: it is only declared, with hidden visibility
+// (HIDDEN), and data/lto_symbols.txt gives it a stand-in: the registration record takes its
+// address with adrp/add, as from this file.
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "save/data/pouch.h"
+#include "save/manager.h"
 #include "script/game.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
-HIDDEN void Save();
+// Saves the game in the current slot; the call ends when the save thread is done.
+static void Save() {
+    if (as::Context::running()->isFirstCall()) {
+        save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
+    }
+    bool busy = !save::g_Manager->m_Storage->m_Tasks->isIdle();
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+    } else {
+        context->done();
+    }
+}
 
 HIDDEN void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert);
 
-HIDDEN void Revert();
+// Takes the pouch back to what the last save read.
+static void Revert() {
+    save::g_Manager->m_Pouch->revert();
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterNamespace s_Namespace("save");

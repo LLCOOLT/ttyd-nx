@@ -4,7 +4,6 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
-#include "wld/btl/ui/sound.h"
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
@@ -96,14 +95,14 @@ void UIAirGauge::drawAC() {
             // The gauge's sound rises with it.
             if (rate <= 0.0f || ac->m_Result != 1) {
                 if (m_Sound.isValid()) {
-                    se::Stop(m_Sound, snd::Fade(0.0f));
+                    snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }
             } else {
                 if (!m_Sound.isValid()) {
-                    m_Sound = se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+                    m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 if (m_Sound.isValid()) {
-                    se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
+                    snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
                 }
             }
             m_Gauge->setLocatorScale("Step1", 1.0f, 1.0f, 1.0f);
@@ -136,7 +135,7 @@ void UIAirGauge::hide() {
     m_Gauge->hide();
     m_Key->hide();
     if (m_Sound.isValid()) {
-        se::Stop(m_Sound, snd::Fade(0.0f));
+        snd::se::Stop(m_Sound, snd::Fade(0.0f));
     }
 }
 

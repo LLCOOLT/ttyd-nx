@@ -12,8 +12,22 @@ namespace snd {
 namespace target {
 
 class Sound3DActorNX;
-class Sound3DListenerNX;
 class SoundHandleNX;
+
+// A 3D listener of the back end (class names from RTTI; vtable 0x7100e97150). BaseNX holds an
+// array of them. Only the parts decompiled so far are declared.
+class Sound3DListener {
+public:
+    virtual ~Sound3DListener() {}
+};
+
+class Sound3DListenerNX : public Sound3DListener {
+public:
+    // (0x7100060e58, 0x7100060f30)
+    ~Sound3DListenerNX() override;
+
+    u8 pad_08[0x100 - 0x08];
+};
 
 // The back end's 3D engine (class names from RTTI); snd::TargetSound3DEngine derives from the NX
 // version.
@@ -38,7 +52,7 @@ public:
     virtual void SetPriority(s32 priority) = 0;
     virtual void SetActorPlayerId(s32 id) = 0;
     virtual s32 GetActorPlayerId() = 0;
-    virtual void SetSoundId() = 0;
+    virtual void SetSoundId(const char* name) = 0;
     virtual s32 GetSoundId() = 0;
     virtual void SetSoundName(s32 index, s32 id, const char* name, bool prepare) = 0;
     virtual void SetUserCallback(void* handle) = 0;
@@ -60,10 +74,14 @@ public:
     void SetPriority(s32 priority) override;
     void SetActorPlayerId(s32 id) override;
     s32 GetActorPlayerId() override;
+    // The id of the item called `name`; kept unchanged if there is none.
+    void SetSoundId(const char* name) override;
     s32 GetSoundId() override;
     void SetDelayTime(s32 time) override;
     s32 GetDelayTime() override;
     void ResetFade() override;
+    // Plays the sound for the back end's listener `index`.
+    void SetListener(s32 index) override;
 
     u32 m_Flags;
     s32 m_Priority;
@@ -74,7 +92,8 @@ public:
     u8 pad_20[0x138 - 0x20];
     s32 m_FadeMode;
     bool m_FadeHold;
-    u8 pad_13d[0x168 - 0x13d];
+    u8 pad_13d[0x160 - 0x13d];
+    Sound3DListenerNX* m_Listener;
 };
 
 // A voice of the back end (class names from RTTI): a voice slot of the nn::audio renderer that
@@ -192,7 +211,10 @@ public:
 
     u8 pad_08[0x12 - 0x08];
     bool m_Switches[5];
-    u8 pad_17[0x8320 - 0x17];
+    u8 pad_17[0x7a30 - 0x17];
+    // Seven fit before the frame time that slot 9 reads at 0x8210.
+    Sound3DListenerNX m_Listeners[7];
+    u8 pad_8130[0x8320 - 0x8130];
 };
 
 }  // namespace target

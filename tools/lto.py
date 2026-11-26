@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Inputs for the link-time-optimised build of the game code.
 
-  python tools/lto.py exports <out.map>   # version script: keep every function main has, hide the rest
+  python tools/lto.py exports <out.map>   # version script: keep every function main has (but the
+                                          # "local" ones of data/lto_symbols.txt), hide the rest
   python tools/lto.py stubs <out.s>       # the regular object that data/lto_symbols.txt asks for
 
 The game units are linked with ThinLTO as one executable, the way main was. LTO internalises
@@ -16,7 +17,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_PATH = os.path.join(ROOT, "data", "functions.csv")
 SYMBOLS_PATH = os.path.join(ROOT, "data", "lto_symbols.txt")
-KINDS = ("extern", "direct")
+KINDS = ("extern", "direct", "local")
 
 
 def write_if_changed(path, text):
@@ -34,7 +35,10 @@ def write_if_changed(path, text):
 
 def exports(out):
     with open(CSV_PATH, newline="") as f:
-        names = sorted({r["Name"] for r in csv.DictReader(f) if r["Name"]})
+        names = {r["Name"] for r in csv.DictReader(f) if r["Name"]}
+    # A function main internalised stays out of the version script, so LTO may change its
+    # signature (dead-argument elimination) the way it did in main.
+    names = sorted(names - set(symbols()["local"]))
     lines = ["{", "  global:"] + [f"    {n};" for n in names] + ["  local: *;", "};", ""]
     write_if_changed(out, "\n".join(lines))
 

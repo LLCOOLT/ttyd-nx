@@ -4,6 +4,13 @@ namespace util {
 
 HandleBase::~HandleBase() {}
 
+// FAKE: main has it among the cases natives (0x710057b494), inline in some header, but reaches it
+// through the GOT from every registration (cases, chr): defined in this file, it is outside
+// every registration's unit.
+bool HandleBase::isValid() const {
+    return get() != nullptr;
+}
+
 HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) {
     u32 start = g_HandleNext[type];
     HandleSlot* slots = g_HandleSlots[type];

@@ -2,6 +2,8 @@
 // set each one up once it has loaded. The rest of the unit is not decompiled yet.
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -15,9 +17,12 @@
 #include "ui/hud/win_model.h"
 #include "eft/emitter.h"
 #include "eft/manager.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "sys/proc/proc.h"
+#include "ui/hud/items.h"
 #include "ui/manager.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/fld/player/manager.h"
@@ -414,6 +419,65 @@ void winLugBookOpen() {
     }
 }
 
+namespace {
+
+// How many badges the pouch holds.
+inline s32 CountBadges() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 count = 0;
+    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+        if (pouch->haveBadges[i] != "ITEM_NULL") {
+            count++;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+void winMenuIn(WinWork* wp) {
+    WinModel& model = g_WinModel;
+    model.m_Common.show();
+    model.m_FrontFade.show();
+    model.m_FrontFade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
+    model.m_Common.show();
+    model.m_Common.playAnim("MainMenu_Common_In", 0, false, false, false);
+    g_Manager->m_Explain->m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 130.0f, 0.0f};
+
+    bool partyOpen = pouch::GswEvent().CompareLE("STG0_07") || pouch::g_PouchData->party[1].joined;
+    const char* badgeState =
+        pouch::GswEvent().CompareLE("STG0_17") || CountBadges() > 0 ? "Tab_Stt_Default" : "Tab_Off";
+    const char* partyState = pouch::g_PouchData->getPartyCount() > 0 ? "Tab_Stt_Default" : "Tab_Stt_Disable";
+    if (!partyOpen) {
+        partyState = "Tab_Off";
+    }
+
+    model.m_Common.playPartAnim("Lct_Tab_MAR", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Party", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Item", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Badge", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Log", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Setting", "Tab_In", 0, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_MAR", "Tab_View_MAR", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Party", "Tab_View_Party", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Item", "Tab_View_Item", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Badge", "Tab_View_Badge", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Log", "Tab_View_Log", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Setting", "Tab_View_Setting", 1, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_MAR", "Tab_Stt_Default", 2, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Party", partyState, 2, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Item", "Tab_Stt_Default", 2, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Badge", badgeState, 2, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Log", "Tab_Stt_Default", 2, false, false, false);
+    model.m_Common.playPartAnim("Lct_Tab_Setting", "Tab_Stt_Default", 2, false, false, false);
+    model.m_Common.setPartText("Lct_Tab_MAR", "Txt_", "MainMenuCommon_Tab_01");
+    model.m_Common.setPartText("Lct_Tab_Party", "Txt_", "MainMenuCommon_Tab_02");
+    model.m_Common.setPartText("Lct_Tab_Item", "Txt_", "MainMenuCommon_Tab_03");
+    model.m_Common.setPartText("Lct_Tab_Badge", "Txt_", "MainMenuCommon_Tab_04");
+    model.m_Common.setPartText("Lct_Tab_Log", "Txt_", "MainMenuCommon_Tab_05");
+    model.m_CursorFinger.show();
+}
+
 void winMenuOut(WinWork* wp) {
     WinModel& model = g_WinModel;
     model.m_FrontFade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -554,13 +618,13 @@ void winItemWindowClose(WinWork* wp, bool now) {
 
 
 void winLogVoicesStop(WinWork* wp) {
-    for (s32 i = 1; i < 8; i++) {
-        if (wp->logVoices[i].isValid()) {
-            snd::se::Stop(wp->logVoices[i], snd::Fade(0.0f));
+    for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
+        if (wp->stoneVoices[i].isValid()) {
+            snd::se::Stop(wp->stoneVoices[i], snd::Fade(0.0f));
         }
     }
-    if (wp->logVoices[0].isValid()) {
-        snd::se::Stop(wp->logVoices[0], snd::Fade(0.0f));
+    if (wp->stoneDecideVoice.isValid()) {
+        snd::se::Stop(wp->stoneDecideVoice, snd::Fade(0.0f));
     }
 }
 
@@ -683,6 +747,119 @@ void winOpen() {
     }
 }
 
+namespace {
+
+// Lets go of what the emitters of the slot's effect follow, then kills the effect.
+inline void KillSlot(WinSlot& slot) {
+    if (slot.isValid()) {
+        // FAKE: winEffectUnbind is defined in another file so that it is inlined at link time.
+        winEffectUnbind(slot.ptr);
+        if (slot.isValid()) {
+            eft::g_Manager->killEffect(slot.ptr);
+        }
+        slot.ptr = nullptr;
+    }
+}
+
+// Releases the process called `name`, if it runs.
+inline void ReleaseProc(const char* name) {
+    if (sys::proc::Proc* proc = sys::proc::g_Manager->find(name)) {
+        sys::proc::g_Manager->release(proc);
+    }
+}
+
+}  // namespace
+
+void winOpenFinalize() {
+    WinModel& model = g_WinModel;
+    for (s32 id = 1; id <= WIN_PARTY_CHR_COUNT; id++) {
+        model.m_PartyChrs[id].finalize();
+    }
+    model.m_MarioChr.finalize();
+    model.m_LevelUpMarioChr.finalize();
+    for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
+        model.m_Stones[i].finalize();
+    }
+    for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
+        KillSlot(model.m_Slots[i]);
+    }
+}
+
+void winModelFinalize() {
+    WinModel& model = g_WinModel;
+    winOpenFinalize();
+    model.m_Common.finalize();
+    for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
+        model.m_Menus[i].finalize();
+    }
+    model.m_LogWindow.finalize();
+    for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
+        model.m_LogButtons[i].finalize();
+    }
+    model.m_LogMap.finalize();
+    model.m_LogMapWorld.finalize();
+    model.m_LogStarStone.finalize();
+    model.m_LogListEnemy.finalize();
+    model.m_LogList.finalize();
+    for (s32 i = 0; i < WIN_LOG_LIST_UNIT_COUNT; i++) {
+        model.m_LogListUnits[i].finalize();
+    }
+    model.m_LogMemo.finalize();
+    for (s32 i = 0; i < WIN_MEMO_BUTTON_COUNT; i++) {
+        model.m_MemoStarPieceButtons[i].finalize();
+    }
+    for (s32 i = 0; i < WIN_MEMO_BUTTON_COUNT; i++) {
+        model.m_MemoShineButtons[i].finalize();
+    }
+    model.m_LogGallery.finalize();
+    for (s32 i = 0; i < WIN_GALLERY_BUTTON_COUNT; i++) {
+        model.m_GalleryButtons[i].finalize();
+    }
+    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
+        model.m_ArtUnits[i].finalize();
+    }
+    model.m_SystemKey.finalize();
+    for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
+        model.m_SoundButtons[i].finalize();
+    }
+    model.m_SettingVibe.finalize();
+    model.m_SettingBright.finalize();
+    model.m_SettingWindow.finalize();
+    model.m_Fade.finalize();
+    model.m_FrontFade.finalize();
+    model.m_CursorFinger.finalize();
+    for (s32 list = 0; list < 2; list++) {
+        for (s32 i = 0; i < WIN_ITEM_UNIT_COUNT; i++) {
+            model.m_ItemUnits[list][i].finalize();
+        }
+    }
+    model.m_LugBook.finalize();
+    for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
+        model.m_MailUnits[i].finalize();
+    }
+    model.m_MailOpenWindow.finalize();
+    model.m_ItemWindow.finalize();
+    for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
+        model.m_BadgeUnits[i].finalize();
+    }
+    for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
+        model.m_BadgeWindowUnits[i].finalize();
+    }
+    g_Manager->clearBinds();
+    ReleaseProc("ShopMain");
+    ReleaseProc("ItemLctMain");
+    Manager* manager = g_Manager;
+    if (manager->m_Keyboard != nullptr) {
+        manager->m_Keyboard->close();
+        manager->m_Keyboard = nullptr;
+    }
+    manager = g_Manager;
+    if (manager->m_TouRanking != nullptr) {
+        manager->m_TouRanking->close();
+        manager->m_TouRanking = nullptr;
+    }
+}
+
 bool winModelIsLoaded() {
     WinModel& model = g_WinModel;
     if (!model.m_Common.isLoaded()) {
@@ -778,22 +955,6 @@ bool winModelIsLoaded() {
     }
     return model.m_BadgeWindowUnits[WIN_BADGE_UNIT_COUNT - 1].isLoaded();
 }
-
-namespace {
-
-// Lets go of what the emitters of the slot's effect follow, then kills the effect.
-inline void KillSlot(WinSlot& slot) {
-    if (slot.isValid()) {
-        // FAKE: winEffectUnbind is defined in another file so that it is inlined at link time.
-        winEffectUnbind(slot.ptr);
-        if (slot.isValid()) {
-            eft::g_Manager->killEffect(slot.ptr);
-        }
-        slot.ptr = nullptr;
-    }
-}
-
-}  // namespace
 
 void winLogPagesHide() {
     WinModel& model = g_WinModel;
@@ -908,6 +1069,298 @@ void winLogStarStoneOpen() {
             stone.playAnim("StarStone_Gray", 0, false, false, false);
         }
     }
+}
+
+namespace {
+
+// The sounds of the crystal stars turning, in the order they are found.
+// FAKE: `used` keeps a table of absolute pointers, as main has.
+__attribute__((used)) const char* const s_StoneVoices[WIN_STONE_COUNT] = {
+    "SE_SYS_Menu_StarStone_Turn_DiamondStar",  "SE_SYS_Menu_StarStone_Turn_EmeraldStar",
+    "SE_SYS_Menu_StarStone_Turn_GoldStar",     "SE_SYS_Menu_StarStone_Turn_RubyStar",
+    "SE_SYS_Menu_StarStone_Turn_SapphireStar", "SE_SYS_Menu_StarStone_Turn_GarnetStar",
+    "SE_SYS_Menu_StarStone_Turn_CrystalStar",
+};
+
+}  // namespace
+
+void winLogStarStoneVoice(WinWork* wp, s32 stone) {
+    wp->stoneVoices[stone] = snd::se::Play("", s_StoneVoices[stone], snd::Fade(0.0f), 0.0f, 1.0f);
+    wp->stoneDecideVoice = snd::se::Play("", "SE_SYS_Menu_StarStone_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+void winLogEnemyCursorAnim(WinWork* wp, s32 prev, s32 next) {
+    if (prev == next) {
+        return;
+    }
+    char locator[0x40];
+    if (prev >= 0) {
+        std::sprintf(locator, "Lct_EnemyNum%02d", prev + 1);
+        g_WinModel.m_LogListEnemy.playPartAnim(locator, "Unit_List_Enemy_Default", 0, false, false, false);
+    }
+    if (next >= 0) {
+        std::sprintf(locator, "Lct_EnemyNum%02d", next + 1);
+        g_WinModel.m_LogListEnemy.playPartAnim(locator, "Unit_List_Enemy_Select", 0, false, false, false);
+    }
+}
+
+void winLogListCursorAnim(WinWork* wp, s32 list, s32 row) {
+    s32 prev;
+    if (list == 0) {
+        prev = g_WinWork.logBadgeList.selected;
+    } else if (list == 1) {
+        prev = g_WinWork.logFoodList.selected;
+    } else {
+        return;
+    }
+    WinModel& model = g_WinModel;
+    if (row < 0 || row >= WIN_LOG_LIST_UNIT_COUNT) {
+        if (!(prev < 0 || prev >= WIN_LOG_LIST_UNIT_COUNT)) {
+            model.m_LogListUnits[prev].playAnim("Unit_List_Icon_Default", 2, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_LOG_LIST_UNIT_COUNT) {
+            model.m_LogListUnits[prev].playAnim("Unit_List_Icon_Default", 2, false, false, false);
+        }
+        model.m_LogListUnits[row].playAnim("Unit_List_Icon_Select", 2, false, false, false);
+    }
+    // FAKE: winLogListSelect is defined in another file so that it is inlined at link time.
+    winLogListSelect(list, row);
+}
+
+void winMemoStarPieceSelect(WinWork* wp, s32 index) {
+    WinModel& model = g_WinModel;
+    s32 prev = g_WinWork.memoStarPieceCursor;
+    if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
+        if (!(prev < 0 || prev >= WIN_MEMO_BUTTON_COUNT)) {
+            model.m_MemoStarPieceButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_MEMO_BUTTON_COUNT) {
+            model.m_MemoStarPieceButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+        model.m_MemoStarPieceButtons[index].playAnim("Btn_Select_Log_Memo_Select", 0, false, false, false);
+    }
+    g_WinWork.memoStarPieceCursor = index;
+}
+
+void winMemoShineSelect(WinWork* wp, s32 index) {
+    WinModel& model = g_WinModel;
+    s32 prev = g_WinWork.memoShineCursor;
+    if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
+        if (!(prev < 0 || prev >= WIN_MEMO_BUTTON_COUNT)) {
+            model.m_MemoShineButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_MEMO_BUTTON_COUNT) {
+            model.m_MemoShineButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+        model.m_MemoShineButtons[index].playAnim("Btn_Select_Log_Memo_Select", 0, false, false, false);
+    }
+    g_WinWork.memoShineCursor = index;
+}
+
+void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
+    float32x4_t v = pos._v;
+    f32 x = vgetq_lane_f32(v, 0);
+    f32 y = vgetq_lane_f32(v, 1);
+    if (wp->cursorX != x || wp->cursorY != y) {
+        if (__builtin_isnan(x) || __builtin_isnan(y)) {
+            return;
+        }
+        if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+            x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+        }
+        wp->cursorX = x;
+        wp->cursorY = y;
+    }
+}
+
+void winLogStarStoneCenterUpdate() {
+    Layer& page = g_WinModel.m_LogStarStone;
+    if (page.m_Parts.empty() || !page.isShown()) {
+        return;
+    }
+    gfx::lct::Locator* locator = page.findLocator("Lct_C_");
+    winLogStoneCenterSet(&g_WinWork, locator == nullptr ? nn::util::Vector3f::ConstantZero
+                                                        : reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
+}
+
+void winMailUnitsUpdate(WinWork* wp, s32 top) {
+    for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
+        Layer& unit = g_WinModel.m_MailUnits[i];
+        s32 row = top + i - 1;
+        bool hidden = row < 0 || row >= g_WinWork.mailCount;
+        bool shown = unit.isShown();
+        if (hidden) {
+            if (shown) {
+                unit.hide();
+            }
+        } else if (!shown) {
+            unit.show();
+        }
+    }
+}
+
+void winMailUnitSelect(WinWork* wp, s32 index) {
+    WinModel& model = g_WinModel;
+    s32 prev = g_WinWork.mailSelected;
+    if (index < 0 || index >= WIN_MAIL_UNIT_COUNT) {
+        if (!(prev < 0 || prev >= WIN_MAIL_UNIT_COUNT)) {
+            model.m_MailUnits[prev].playAnim("Btn_Select_Mail_Default", 4, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_MAIL_UNIT_COUNT) {
+            model.m_MailUnits[prev].playAnim("Btn_Select_Mail_Default", 4, false, false, false);
+        }
+        model.m_MailUnits[index].playAnim("Btn_Select_Mail_Select", 4, false, false, false);
+    }
+    g_WinWork.mailSelected = index;
+}
+
+void winLogListScrollBar(WinWork* wp, s32 top, s32 count, s32 visible) {
+    winScrollBar(g_WinModel.m_LogList.findPartModel("Lct_Scroll"), top, count, visible, "Scroll_L");
+}
+
+void winMemoScrollBar(WinWork* wp, const std::string& part, s32 top, s32 count, s32 visible) {
+    winScrollBar(g_WinModel.m_LogMemo.findPartModel(part.c_str()), top, count, visible, "Scroll_L");
+}
+
+namespace {
+
+// The height of locator `name` of the layout, 0 when there is none.
+inline f32 LocatorY(Layer& layer, const char* name) {
+    gfx::lct::Locator* locator = layer.findLocator(name);
+    const nn::util::Float3& pos = locator == nullptr
+                                      ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
+                                      : locator->m_WorldPos;
+    return pos.y;
+}
+
+}  // namespace
+
+void winMailListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor) {
+    WinModel& model = g_WinModel;
+    Layer& menu = model.m_Menus[WIN_MENU_ITEM];
+    f32 second = LocatorY(menu, "Lct_Mail01");
+    f32 step = std::round(second - LocatorY(menu, "Lct_Mail00"));
+    if (std::fabs(step) < 1.0f) {
+        return;
+    }
+    f32 target = step * static_cast<f32>(row);
+    f32 prev = *scroll;
+    f32 delta = (target - prev) * 0.25f;
+    *scroll = std::fabs(delta) > 1.0f ? prev + delta : target;
+    f32 now = *scroll;
+    f32 size = std::fabs(step);
+    f32 rest = std::fabs(now);
+    while (rest > size) {
+        rest -= size;
+    }
+    f32 offset = now < 0.0f ? -rest : rest;
+    f32 margin = step * 0.5f + 10.0f;
+    f32 base = LocatorY(menu, "Lct_Mail00") - step;
+    f32 limit = base - margin;
+    f32 y = base - offset;
+    f32 back = step > 0.0f ? -step : step;
+    while (y >= limit) {
+        y += back;
+    }
+    s32 prevTop = static_cast<s32>((step + (prev - margin)) / step);
+    s32 newTop = static_cast<s32>((step + (*scroll - margin)) / step);
+    if (prevTop != newTop) {
+        // FAKE: winMailListUpdate never reads its WinWork and main passes none.
+        WinWork* unset;
+        winMailListUpdate(unset, newTop);
+        s32 distance = newTop - row;
+        if (static_cast<s32>(distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 && g_WinWork.itemState != WIN_ITEM_STATE_TABS &&
+            g_WinWork.itemState != WIN_ITEM_STATE_SORT) {
+            winMailUnitSelect(wp, cursor - newTop + 1);
+        }
+    }
+    *top = newTop;
+    f32 first = y - base - step;
+    for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
+        Layer& unit = model.m_MailUnits[i];
+        if (!unit.m_Parts.empty()) {
+            menu.attach("Lct_Mail00", &unit, math::Vec3(0.0f, step * static_cast<f32>(i) + first, 0.0f));
+        }
+    }
+}
+
+namespace {
+
+// Where the story stands against the event called `name` (pouch::GswEvent::CompareNo).
+inline s32 CompareEvent(const char* name) {
+    // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
+    // object at all (x0 is left as it is), which an object that is never set gives.
+    const pouch::GswEvent* event;
+    return event->CompareNo(as::string(name).c_str());
+}
+
+}  // namespace
+
+s32 winGetChapter() {
+    if (CompareEvent("STG0_END") == -1) {
+        return 1;
+    }
+    if (CompareEvent("STG1_END") == -1) {
+        return 2;
+    }
+    if (CompareEvent("STG2_END") == -1) {
+        return 3;
+    }
+    if (CompareEvent("STG3_END") == -1) {
+        return 4;
+    }
+    if (CompareEvent("STG4_END") == -1) {
+        return 5;
+    }
+    if (CompareEvent("STG5_END") == -1) {
+        return 6;
+    }
+    if (CompareEvent("STG6_END") == -1) {
+        return 7;
+    }
+    if (CompareEvent("STG7_END") == -1) {
+        return 8;
+    }
+    if (CompareEvent("STG8_END") == -1) {
+        return 9;
+    }
+    return 10;
+}
+
+s32 winGetGalleryChapter() {
+    if (CompareEvent("STG0_END") == -1) {
+        return 1;
+    }
+    if (CompareEvent("STG1_30") == -1) {
+        return 2;
+    }
+    if (CompareEvent("STG2_40") == -1) {
+        return 3;
+    }
+    if (CompareEvent("STG3_50") == -1) {
+        return 4;
+    }
+    if (CompareEvent("STG4_30") == -1) {
+        return 5;
+    }
+    if (CompareEvent("STG5_60") == -1) {
+        return 6;
+    }
+    if (CompareEvent("STG6_70") == -1) {
+        return 7;
+    }
+    if (CompareEvent("STG7_52") == -1) {
+        return 8;
+    }
+    if (CompareEvent("STG8_END") == -1) {
+        return 9;
+    }
+    return 10;
 }
 
 }  // namespace hud

@@ -13,8 +13,10 @@
 
 #include "as/context.h"
 #include "eft/handle.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "nn/util/util_IntrusiveList.h"
+#include "snd/handle_ptr.h"
 #include "sys/system.h"
 #include "types.h"
 #include "wld/chr/model.h"
@@ -143,7 +145,7 @@ public:
                 const math::Vec3& view, bool fixPeraDir);  // 0x710050c868
 
     s32 m_PeraType;   // 0x0 (PeraType_*; chr::GetPeraType)
-    u8 pad_4[0x8 - 0x4];
+    s32 m_PrevPeraType;  // 0x4: the type chr::FixFrontDir replaced (UnfixFrontDir restores it)
     // The side shown (0-5, as PeraCalculator's): from calcSide, or the calculator's.
     u32 m_Side;       // 0x8
     u32 m_Flags;      // 0xc (DIRECTION_*)
@@ -275,14 +277,59 @@ public:
 
 // The collision object that follows a character (the object at 0x348; the class is not mapped).
 struct HitObj {
+    // A point where the object touched the map (0x70 bytes; the class is not mapped).
+    struct Contact {
+        // Forgets the contact: no part, the normal straight up.
+        void reset() {
+            part = 0;
+            normal = math::Vec3(0.0f, 1.0f, 0.0f);
+            group = -2;
+        }
+
+        u8 pad_0[0x20];
+        s16 part;  // 0x20
+        u8 pad_22[0x30 - 0x22];
+        math::Vec3 normal;  // 0x30
+        u8 pad_40[0x60 - 0x40];
+        s16 group;  // 0x60
+        u8 pad_62[0x70 - 0x62];
+    };
+
+    // Places the probe contacts around the position from the shape (0x71008fd670).
+    void updateProbes();
+
     math::Vec3 pos;
-    u8 pad_10[0x20 - 0x10];
+    math::Vec3 nextPos;  // 0x10
     bool isResolved;
-    u8 pad_21[0xc0 - 0x21];
+    u8 pad_21[0x60 - 0x21];
+    math::Vec3 pushes[5];  // 0x60: cleared when the object is set up
+    s32 pushCount;  // 0xb0
+    f32 jumpParam;  // 0xb4: the character's jump data + 0x38
+    u8 pad_b8[0xc0 - 0xb8];
     math::Vec3 prevPos;
-    u8 pad_d0[0x12ce0 - 0xd0];
+    u8 pad_d0[0x170 - 0xd0];
+    f32 offsetY;    // 0x170: 1.2 for characters, the style's for the player
+    f32 maxRadius;  // 0x174: the larger of the size's x and z
+    f32 minRadius;  // 0x178: the smaller
+    u8 pad_17c[0x190 - 0x17c];
+    math::Vec3 size;      // 0x190
+    u8 pad_1a0[0x1b0 - 0x1a0];
+    math::Vec3 baseSize;  // 0x1b0
+    math::Mtx43 matrix;  // 0x1c0: identity when set up
+    u8 pad_200[0x122e0 - 0x200];
+    math::Vec3 startPos;  // 0x122e0
+    u8 pad_122f0[0x122f4 - 0x122f0];
+    f32 probeRate;      // 0x122f4: 0.11 over the radius for the player
+    f32 probeRateWide;  // 0x122f8: 0.77 over the radius for the player
+    u8 pad_122fc[0x12a00 - 0x122fc];
+    Contact* contacts;  // 0x12a00: the probes (in the object's own buffer)
+    s32 contactCount;   // 0x12a08
+    u8 pad_12a0c[0x12c40 - 0x12a0c];
+    Contact groundContact;  // 0x12c40
+    u8 pad_12cb0[0x12ce0 - 0x12cb0];
     bool stayPushed;  // 0x12ce0: cleared when the player's stop state starts
-    u8 pad_12ce1[0x12cf4 - 0x12ce1];
+    bool stayPushedPrev;  // 0x12ce1: cleared with it when the object is set up
+    u8 pad_12ce2[0x12cf4 - 0x12ce2];
     f32 stayTime;  // 0x12cf4: frames the player has stood still, up to 1000 (the stop state)
     u8 pad_12cf8[0x17f50 - 0x12cf8];
     // Which sides of the map the character collides with (Chr::setCheckToHitMapUpper, ...).
@@ -306,9 +353,24 @@ struct HitShape {
     struct Part {
         // The collision object the part was registered as (the class is not mapped).
         struct Shape {
-            u8 pad_0[0x10a];
+            // Both flags set: the shape takes part in the collisions (player::IsKoopaBreath).
+            bool isEnabled() const { return enabled && active; }
+
+            u8 pad_0[0x108];
+            bool enabled;  // 0x108
+            u8 pad_109[0x10a - 0x109];
             bool dirty;  // 0x10a: the part changed and is registered again
+            bool sizeRead;  // 0x10b: set when the part's size is read (Part::getRadius)
+            bool active;  // 0x10c
         };
+
+        // The part's radius (party::GetCloudaWindDist).
+        f32 getRadius() {
+            if (shape != nullptr) {
+                shape->sizeRead = true;
+            }
+            return radius;
+        }
 
         // The part's own group and the groups it collides with; changing them marks the
         // registered shape.
@@ -329,7 +391,9 @@ struct HitShape {
         Shape* shape;  // 0x18
         bool enabled;  // 0x20
         bool reactionActive;  // 0x21 (chr::DisableChrPush clears the reaction while it is set)
-        u8 pad_22[0x90 - 0x22];
+        u8 pad_22[0x30 - 0x22];
+        f32 radius;  // 0x30
+        u8 pad_34[0x90 - 0x34];
         u32 group;        // 0x90
         u32 collideMask;  // 0x94: the groups it collides with
         u8 pad_98[0xa4 - 0x98];
@@ -352,8 +416,19 @@ struct HitShape {
     // The shape called `name` (0x71008cb710).
     Part* findPart(std::string_view name);
 
-    u8 pad_0[0x108];
-    bool enabled;  // chr::EnableHit, DisableHit
+    // Sets the collision mask of every part and the mask new parts get (mobj::EnableShapeHitMaskParty).
+    void setCollideMask(u32 mask) {
+        for (std::vector<Part*>::iterator it = parts.begin(), end = parts.end(); it != end; ++it) {
+            (*it)->setCollideMask(mask);
+        }
+        collideMask = mask;
+    }
+
+    u8 pad_0[0x20];
+    std::vector<Part*> parts;  // 0x20
+    u8 pad_38[0x104 - 0x38];
+    u32 collideMask;  // 0x104: the mask of the parts added later
+    bool enabled;  // 0x108 (chr::EnableHit, DisableHit)
     u8 pad_109[0x10c - 0x109];
     bool active;   // 0x10c (chr::IsEnabledHit)
 
@@ -402,7 +477,9 @@ struct Access {
 // "wld::chr::s_jumpData" (0x48 bytes each, ended by a null name; the class name is not known).
 struct JumpData {
     const char* name;  // "mario_jumpstand", ...
-    u8 pad_8[0x48 - 0x8];
+    u8 pad_8[0x38 - 0x8];
+    f32 hitObjParam;  // 0x38: copied into the player's HitObj (HitObj::jumpParam)
+    u8 pad_3c[0x48 - 0x3c];
 };
 
 // The clock a character's owner runs by (the class is not mapped).
@@ -451,6 +528,10 @@ struct Ride {
     u8 pad_20[0x74 - 0x20];
     bool ignoreVisible;  // 0x74 (chr::SetIgnoreVisibleOfFollow)
     bool keepHitMap;  // 0x75 (chr::SetIgnoreHitOfFollow stores its argument here): the rider still collides with the map itself
+    u8 pad_76[0x80 - 0x76];
+    // The rider's placement relative to the locator it follows (chr::ClearRelativeFollowMtx,
+    // ClearRelativeFollowTranslate).
+    math::Mtx43 relativeMtx;  // 0x80
 };
 
 struct GroundInfo {
@@ -511,12 +592,18 @@ const u32 STYLE_YOSHI_RIDE = 0x1000;   // player::BeginYoshiRide
 const u32 STYLE_BARREL_LIFT = 0x2000;  // player::BeginBarrelLift
 const u32 STYLE_DOT = 0x4000;          // chr::EnableDotMode
 
+// The bit of Chr::m_DrawFlags that isDrawn tests.
+const u32 DRAW_FLAG_DRAWN = 0x80;
+
 // Chr::m_ExistState: left out of the managers' lists.
 const s32 EXIST_STATE_REMOVED = 2;
 
 // Bits of Chr::m_HitCheckFlags (script constants chr::CHECK_FLG_*).
 const u32 CHECK_FLG_PLAYER_ACCESS = 0x4;       // npc::EnableTalk, DisableTalk
 const u32 CHECK_FLG_COLLISION_FLY = 0x100000;  // npc::SetEnableCollision_Fly
+// The two bits npc::SetEnableCollision_BoundWeapon sets.
+const u32 CHECK_FLG_COLLISION_BOUND = 0x200000;
+const u32 CHECK_FLG_COLLISION_WEAPON = 0x400000;
 
 // Chr::m_SurfaceMaterial values.
 const s32 SURFACE_WATER = 10;
@@ -555,6 +642,14 @@ inline const ChrType* StaticChrType() {
 // The base of the tree's root.
 struct NoBase {
     static const ChrType* GetStaticType() { return nullptr; }
+};
+
+// How an emotion balloon ("!", "?") is shown (chr::Bikkuri and its variants).
+enum EmotionBalloonViewType {
+    EMOTION_BALLOON_VIEW_NORMAL = 0,
+    EMOTION_BALLOON_VIEW_UPSIDE_DOWN = 1,
+    EMOTION_BALLOON_VIEW_DEFERRED = 2,
+    EMOTION_BALLOON_VIEW_FRONT = 3,
 };
 
 class Chr : public Object, public nn::util::IntrusiveListBaseNode<Chr>, public Param {
@@ -601,7 +696,8 @@ public:
     virtual void updateHitShape();     // slot 38 (0x7100417fa8)
     virtual void playInSE();           // slot 39 (0x71004180a8): tests m_InSE
     virtual void playOutSE();          // slot 40 (0x71004181a8): tests m_OutSE
-    virtual void updateModelColor();   // slot 41 (0x71004182a8)
+    // Whether a footstep of the model's sound signal is due (slot 41, 0x71004182a8).
+    virtual bool isFootstepsTiming();
     virtual void notifyEvent(void* event);  // slot 42 (0x7100418344)
     virtual void checkHit(void* result, s32 kind);  // slot 43 (0x710041910c)
     virtual void updateHitAfter();     // slot 44 (0x7100419df8)
@@ -656,6 +752,18 @@ public:
     void startModelFadeIn();       // 0x710041cbe8
     void startModelFadeOut();      // 0x710041cf80
     void setModelFadeToDefault();  // 0x710041d350
+
+    // Plays the sound effect `flagName` (with the voice `name`) from the character's actor, when
+    // its sound effects are on (0x7100416ebc, 0x7100416fa0); stops the voice `name` (0x710041708c).
+    snd::VoiceHandle playSE(const char* flagName, f32 vol, f32 fade);
+    snd::VoiceHandle playSE(const char* name, const char* flagName, f32 vol, f32 fade);
+    void stopSE(const char* name);
+
+    // Shows the "!" (0x710041bb94) or "?" (0x710041bed0) balloon over `chr` for `frame` frames.
+    // Static: the natives keep the call for a null character (a member call would let the
+    // compiler assume `this` is not null).
+    static void bikkuri(Chr* chr, EmotionBalloonViewType view, f32 frame);
+    static void hatena(Chr* chr, EmotionBalloonViewType view, f32 frame);
 
     // The position of the model's locator `name`; false when it has none (0x710041a830).
     bool getLocatorPos(math::Vec3* pos, const char* name);
@@ -860,7 +968,9 @@ public:
     gfx::Handle<base::Model> m_Model;  // 0x7d0
     u8 pad_7f0[0x808 - 0x7f0];
     std::string* m_AnimeNames;  // 0x808: the animation playing, by anime index (changeAnime)
-    u8 pad_810[0x870 - 0x810];
+    u8 pad_810[0x820 - 0x810];
+    std::string* m_LightAnimeNames;  // 0x820: the light animation playing, by index (chr::ChangeLightAnime)
+    u8 pad_828[0x870 - 0x828];
     std::string m_MotionName;   // 0x870: the motion the animations follow (npc::PopActionPrev)
     u8 pad_888[0x8a0 - 0x888];
     Direction m_Direction;  // 0x8a0
@@ -899,7 +1009,10 @@ public:
     u8 pad_b14[0xb18 - 0xb14];
     ActionScripts m_ActionScripts;  // 0xb18
     as::Variable** m_Works;  // 0xc58: PRIV_WORK_COUNT private variables, then the script's
-    u8 pad_c60[0xc7a - 0xc60];
+    u8 pad_c60[0xc68 - 0xc60];
+    snd::Handle m_SoundActor;    // 0xc68: the sound actor its voices play from (chr::PlaySE)
+    bool m_HidingSE;             // 0xc78 (chr::EnableHidingSE, DisableHidingSE)
+    u8 pad_c79;
     bool m_HitMapDisabled;       // 0xc7a: no collision with the map at all
     bool m_StateReady;           // 0xc7b: state changes run at once (else an NPC keeps the request)
     bool m_Visible;              // 0xc7c (show, hide, isHidden)
@@ -910,11 +1023,14 @@ public:
     u8 pad_c81[0xc88 - 0xc81];
     std::unique_ptr<Wind> m_Wind;  // 0xc88
     StyleMode* m_Pera;  // 0xc90 (owned; freed by the destructor)
-    u8 pad_c98[0xcdc - 0xc98];
+    u8 pad_c98[0xcb0 - 0xc98];
+    snd::Handle m_SoundTrigger;  // 0xcb0 (chr::SoundTriggerSetString)
+    u8 pad_cc0[0xcdc - 0xcc0];
     bool m_LockLook;             // 0xcdc: chr::LockLook, UnlockLook
     u8 pad_cdd[0xce0 - 0xcdd];
     math::Vec3 m_LockLookPos;    // 0xce0: the position chr::LockLook keeps the character facing
-    u8 pad_cf0[0xdb8 - 0xcf0];
+    Handle<Chr> m_LockLookTarget;  // 0xcf0: the character chr::LockLook keeps it facing
+    u8 pad_d10[0xdb8 - 0xd10];
     std::string m_EffectLctName;  // 0xdb8
     u8 pad_dd0[0xdd8 - 0xdd0];
     s32 m_BlendCh;                // 0xdd8 (chr::SetBlendCh)

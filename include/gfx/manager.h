@@ -167,7 +167,10 @@ public:
     DirectionalLight m_GlobalLight;  // 0x60
     u8 pad_80[0x24d - 0x80];
     bool m_EnablesDarkFlame;       // 0x24d
-    u8 pad_24e[0x2d4 - 0x24e];
+    // gfx::DepthShadowObj draws its cascades only while this is set, with its own switch
+    // (provisional name).
+    bool m_EnablesDepthShadow;     // 0x24e
+    u8 pad_24f[0x2d4 - 0x24f];
     f32 m_PeraCharaDirectSpecularScale;  // 0x2d4
     std::string m_CharaParamsId;   // 0x2d8
     std::string m_ItemParamsId;    // 0x2f0
@@ -183,7 +186,11 @@ public:
     // The views of the scenes, by pass (SceneObj::m_Pass; the count is not traced: the draw
     // caches bound it).
     cam::RenderView m_Views[28];  // 0x530
-    u8 pad_1f70[0x1fc8 - 0x1f70];
+    u8 pad_1f70[0x1fc0 - 0x1f70];
+    // Cleared by gfx::DepthShadowObj::draw while the draw thread waits for the cascades
+    // recorded on their threads (provisional name).
+    bool m_UsesDrawCache[3];  // 0x1fc0: by Manager::getDrawThreadIndex
+    u8 pad_1fc3[0x1fc8 - 0x1fc3];
     // What a draw thread bound last (six pointers; not traced further).
     struct DrawCache {
         const void* m_Bound[6];
@@ -200,7 +207,11 @@ public:
     f32 m_SilhouetteVisibility;    // 0x2684
     u8 pad_2688[0x2690 - 0x2688];
     s32 m_StartDrawPriority;       // 0x2690: where the filters start (SetStartDrawPriotiryTo*)
-    u8 pad_2694[0x2699 - 0x2694];
+    // Set by gfx::DepthShadowObj after its draw: something was drawn into a cascade's map, and
+    // something of the second (non-base) pass was (provisional names).
+    bool m_HasDepthShadow;         // 0x2694
+    bool m_HasDepthShadowNonBase;  // 0x2695
+    u8 pad_2696[0x2699 - 0x2696];
     // SceneObjAfterReflection draws only while this is set.
     bool m_EnablesAfterReflection;  // 0x2699
     u8 pad_269a;
@@ -413,6 +424,20 @@ void Manager::setViewport(CommandBuffer& buffer, f32 width, f32 height) {
     data->scissor[2] = static_cast<s32>(width);
     data->scissor[3] = static_cast<s32>(height);
     buffer.current().SetViewportScissorState(&state);
+}
+
+void CommandBuffer::reset() {
+    m_Current = (m_Current + 1) % BUFFER_COUNT;
+    current().Reset();
+    Memory& memory = m_Memory[m_Current];
+    memory.m_Used[0] = 0;
+    memory.m_Used[1] = 0;
+    size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(&m_Manager->m_Device);
+    GpuMemory* command = m_Memory[m_Current].m_Commands[0];
+    ptrdiff_t offset = (command->m_Offset + alignment - 1) & -alignment;
+    current().AddCommandMemory(&command->m_Pool, offset, command->m_Size);
+    void* control = m_Memory[m_Current].m_Controls[0];
+    current().AddControlMemory(control, m_ControlSize);
 }
 
 void Renderer::clearDrawCache() {

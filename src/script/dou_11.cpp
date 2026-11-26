@@ -1,32 +1,206 @@
 // The script namespace `dou_11`.
 
+#include <cstdio>
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/fld/nannpc.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
+using wld::fld::nannpc::NanNpc;
 
-namespace dou_11_native {
-HIDDEN void TorinokoSuifu_nannpc_init();
-HIDDEN void TorinokoSuifu_nannpc_entry();
-HIDDEN void TorinokoSuifu_nannpc_set_func_null();
-HIDDEN void TorinokoSuifu_nannpc_animtbl();
-HIDDEN void TorinokoSuifu_nannpc_entry_flag_size();
-HIDDEN void WatarikiriSuifu_nannpc_init();
-HIDDEN void WatarikiriSuifu_nannpc_entry();
-HIDDEN void WatarikiriSuifu_nannpc_flag_size();
-HIDDEN void WatarikiriSuifu_nannpc_entry_flag_size();
-HIDDEN void Ukishima_nannpc_subfunc_flag_size();
-HIDDEN void Bombwall_after_nannpc_set_subfunc();
-}  // namespace dou_11_native
 
-using namespace dou_11_native;
+// The script's default index (the first crowd NPC).
+static const s32 INDEX_DEFAULT = -250000000;
 
+// The crowd NPC of a script index as the crowd's functions name it: the default index is passed
+// on as it is, with index 0.
+static inline wld::fld::nannpc::Id MakeId(s32 index) {
+    wld::fld::nannpc::Id id;
+    if (index == INDEX_DEFAULT) {
+        id.kind = INDEX_DEFAULT;
+        id.name = nullptr;
+    } else {
+        id.kind = wld::fld::nannpc::ID_INDEX;
+        id.index = index;
+    }
+    return id;
+}
+
+// The crowd NPC of a script index, which must exist.
+static NanNpc* Find(s32 index) {
+    if (index == INDEX_DEFAULT) {
+        index = 0;
+    }
+    NanNpc* table;
+    s32 i = 0;
+    do {
+        table = wld::fld::nannpc::g_Work.table;
+        std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", index);
+    } while (std::strcmp(table[i++].name, wld::fld::nannpc::g_NameBuffer) != 0);
+    return &table[i - 1];
+}
+
+// The sailors of the crowd (0x7100f00228): the 101 NPCs of both set-ups.
+static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
+    {"ボロ水夫", "N_WaitA1", 0.0f},
+
+    {"ボロ水夫", "N_WaitA1", 2.0f},
+
+    {"ボロ水夫", "N_WaitA1", 4.0f},
+
+    {"ボロ水夫", "N_WaitA1", 6.0f},
+
+    {"ボロ水夫", "N_WaitA1", 8.0f},
+
+    {"ボロ水夫", "N_WaitA1", 10.0f},
+
+    {"ボロ水夫", "N_WaitA1", 12.0f},
+
+    {"ボロ水夫", "N_WaitA1", 14.0f},
+
+    {"ボロ水夫", "N_WaitA1", 16.0f},
+
+    {"ボロ水夫", "N_WaitA1", 18.0f},
+
+    {"ボロ水夫", "N_WaitA1", 20.0f},
+
+    {"ボロ水夫", "N_WaitA1", 22.0f},
+
+    {"ボロ水夫", "N_WaitA1", 24.0f},
+
+    {"ボロ水夫", "N_WaitA1", 26.0f},
+
+    {"ボロ水夫", "N_WaitA1", 28.0f},
+
+    {"ボロ水夫", "N_WaitA1", 30.0f},
+
+    {"ボロ水夫", "N_WaitA1", 32.0f},
+
+    {"ボロ水夫", "N_WaitA1", 34.0f},
+
+    {"ボロ水夫", "N_WaitA1", 36.0f},
+
+    {"ボロ水夫", "N_WaitA1", 38.0f},
+
+    {"ボロ水夫", "N_RunA1", 0.0f},
+
+    {"ボロ水夫", "N_RunA1", 2.0f},
+
+    {"ボロ水夫", "N_RunA1", 4.0f},
+
+    {"ボロ水夫", "N_RunA1", 6.0f},
+
+    {"ボロ水夫", "N_RunA1", 8.0f},
+
+    {"ボロ水夫", "N_RunA1", 10.0f},
+
+    {"ボロ水夫", "N_RunA1", 12.0f},
+
+    {"ボロ水夫", "N_RunA1", 14.0f},
+
+    {"ボロ水夫", "N_RunA1", 16.0f},
+
+    {"ボロ水夫", "N_RunA1", 18.0f},
+
+    {"ボロ水夫", "N_SurpriseA1", 0.0f},
+
+    {nullptr, nullptr, 0.0f},
+};
+
+// The sailors' motions (0x7100f00528, 0x7100f0057a, 0x7100f005a4).
+static const s16 s_SuifuAnime0[] = {
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
+    10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
+    -1,
+};
+static const s16 s_SuifuAnime1[] = {
+    20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29,
+    -1,
+};
+static const s16 s_SuifuAnime2[] = {30, -1};
+
+static void TorinokoSuifu_nannpc_init() {
+    wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 101);
+    wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
+    as::Context::current()->done();
+}
+
+static void TorinokoSuifu_nannpc_entry(s32 index) {
+    wld::fld::nannpc::AddNpc(MakeId(index));
+    as::Context::current()->done();
+}
+
+static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
+    wld::fld::nannpc::g_Work.table[index].update = nullptr;
+    as::Context::current()->done();
+}
+
+static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
+    if (number == 0) {
+        wld::fld::nannpc::SetAnimeTable(MakeId(index), s_SuifuAnime0, -1.0f);
+    } else if (number == 1) {
+        wld::fld::nannpc::SetAnimeTable(MakeId(index), s_SuifuAnime1, -1.0f);
+    } else {
+        wld::fld::nannpc::SetAnimeTable(MakeId(index), s_SuifuAnime2, -1.0f);
+    }
+    as::Context::current()->done();
+}
+
+static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
+    wld::fld::nannpc::AddNpc(MakeId(index));
+    wld::fld::nannpc::SetNFlag(MakeId(index), 0, 6);
+    Find(index)->paper->flags &= ~1;
+    wld::fld::nannpc::SetSize(MakeId(index), 3.0f, 2.0f);
+    as::Context::current()->done();
+}
+
+static void WatarikiriSuifu_nannpc_init() {
+    wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 101);
+    wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
+    wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
+    as::Context::current()->done();
+}
+
+static void WatarikiriSuifu_nannpc_entry(s32 index) {
+    wld::fld::nannpc::AddNpc(MakeId(index));
+    wld::fld::nannpc::g_Work.table[index].update = nullptr;
+    wld::fld::nannpc::SetAnimeTable(MakeId(index), s_SuifuAnime0, -1.0f);
+    as::Context::current()->done();
+}
+
+static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
+    wld::fld::nannpc::SetNFlag(MakeId(index), 0, 0xc);
+    wld::fld::nannpc::SetSize(MakeId(index), 3.0f, 0.8f);
+    as::Context::current()->done();
+}
+
+static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
+    wld::fld::nannpc::AddNpc(MakeId(index));
+    wld::fld::nannpc::SetNFlag(MakeId(index), 0, 0xe);
+    Find(index)->paper->flags &= ~1;
+    wld::fld::nannpc::SetSize(MakeId(index), 3.0f, 2.0f);
+    as::Context::current()->done();
+}
+
+static void Ukishima_nannpc_subfunc_flag_size() {
+    wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
+    for (s64 i = 0; i < 94; i++) {
+        wld::fld::nannpc::Id flag = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(flag, 0, 0xc);
+        wld::fld::nannpc::Id size = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetSize(size, 3.0f, 0.8f);
+    }
+    as::Context::current()->done();
+}
+
+static void Bombwall_after_nannpc_set_subfunc() {
+    wld::fld::nannpc::g_Work.subFunc = nullptr;
+    as::Context::current()->done();
+}
 
 // A position the natives place things from (the map's base point).
 // FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.

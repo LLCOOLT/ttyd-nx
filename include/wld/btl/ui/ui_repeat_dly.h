@@ -17,6 +17,7 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
     void draw() override;
     void show() override;
     void hide() override;

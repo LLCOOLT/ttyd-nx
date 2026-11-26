@@ -36,7 +36,16 @@ public:
     CMeshWiiU* m_Meshes;  // 0x18: new[]
     math::Vec3 m_Min;     // 0x20
     math::Vec3 m_Max;     // 0x30
-    // Cleared and freed by the destructor; nothing in CModel's own code fills it.
-    std::vector<u8> m_Buffer;  // 0x40
+    // Meshes after the array, counted after it (CCollisionScene's mesh lookups); the destructor only
+    // empties the vector.
+    std::vector<CMeshWiiU*> m_ExtraMeshes;  // 0x40
 };
 static_assert(sizeof(CModel) == 0x60, "CModel layout");
+
+class CModelWiiU : public CModel {
+public:
+    virtual void Allocate(u32 count);     // 0x7100211b6c
+    virtual void Load(void* stream);      // 0x7100211c58
+    virtual CMeshT* GetMesh(u32 index);   // 0x7100211d20: a function-local static mesh
+    virtual void Reserved();               // 0x7100211e48
+};

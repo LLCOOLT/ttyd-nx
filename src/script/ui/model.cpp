@@ -101,25 +101,25 @@ HIDDEN void StatusCoinHold(bool flag);
 
 static void StatusForceOpen() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusFlags = (ui::hud::g_StatusFlags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
     }
     as::Context::current()->done();
 }
 
 static void StatusForceOff() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        u32 flags = ui::hud::g_StatusFlags;
+        u32 flags = ui::hud::g_StatusWork.flags;
         if (flags & ui::hud::STATUS_OPENED) {
             flags = (flags & 0xfde0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
-            ui::hud::g_StatusFlags = flags;
+            ui::hud::g_StatusWork.flags = flags;
         } else if (flags & ui::hud::STATUS_OPENING) {
             flags = (flags & 0xfdf0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
-            ui::hud::g_StatusFlags = flags;
+            ui::hud::g_StatusWork.flags = flags;
         }
         if (flags & ui::hud::STATUS_CLOSED) {
-            ui::hud::g_StatusFlags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         } else if (flags & ui::hud::STATUS_CLOSING) {
-            ui::hud::g_StatusFlags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         }
     }
     as::Context::current()->done();
@@ -127,32 +127,32 @@ static void StatusForceOff() {
 
 static void StatusForceClose() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusFlags = (ui::hud::g_StatusFlags & 0xff0a) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff0a) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
     }
     as::Context::current()->done();
 }
 
 static void StatusWinDispOn() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusFlags = ui::hud::g_StatusFlags & ~ui::hud::STATUS_WIN_HIDDEN;
+        ui::hud::g_StatusWork.flags = ui::hud::g_StatusWork.flags & ~ui::hud::STATUS_WIN_HIDDEN;
     }
     as::Context::current()->done();
 }
 
 static void StatusWinDispOff() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusFlags = ui::hud::g_StatusFlags | ui::hud::STATUS_WIN_HIDDEN;
+        ui::hud::g_StatusWork.flags = ui::hud::g_StatusWork.flags | ui::hud::STATUS_WIN_HIDDEN;
     }
     as::Context::current()->done();
 }
 
 static bool StatusIsClose() {
     as::Context::current()->done();
-    return (ui::hud::g_StatusFlags & (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSED)) != 0;
+    return (ui::hud::g_StatusWork.flags & (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSED)) != 0;
 }
 
 static void StatusOpenStatusOnly() {
-    ui::hud::g_StatusFlags |= ui::hud::STATUS_STATUS_ONLY;
+    ui::hud::g_StatusWork.flags |= ui::hud::STATUS_STATUS_ONLY;
     as::Context::current()->done();
 }
 

@@ -264,6 +264,10 @@ public:
     // badges and the item badges), clear for the partner (the _P badges); bit 2 set for a unit
     // that takes no shared badge (0x710071d330).
     void equipItem(u32 flags, std::string item);
+    // Counts the unit's badges: bit 0 of `flags` clears the counts first; with bit 1 or 2 the
+    // pouch's equipped badges are counted (bit 0 cleared), else the one badge `item`. The system
+    // NPC takes none. Then the HP and FP limits are worked out again (0x710071d068).
+    void equipItems(u32 flags, const char* item, bool fromPouch);
     // Takes the badge `item` off a unit other than the system NPC; then collects the party-wide
     // badge flags from the pouch's equipped badges and works out the HP and FP limits again
     // (0x710071dd10).

@@ -1,5 +1,7 @@
 // A field item's Reaction state (wld::fld::item::state::Reaction).
 
+#include "gfx/anim/anim_set.h"
+#include "sys/system.h"
 #include "wld/fld/item/state.h"
 
 namespace wld {
@@ -8,6 +10,43 @@ namespace item {
 namespace state {
 
 Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
+
+void Reaction::enter(Item* item) {
+    if (!item->m_GetEventName.empty()) {
+        return;
+    }
+    as::Context* event = item->m_GetEvent.get();
+    if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {
+        return;
+    }
+    item->changeAnime("取得", 0.0f, 0, false, false);
+}
+
+void Reaction::update(Item* item) {
+    if (!item->m_GetEventName.empty()) {
+        return;
+    }
+    gfx::ModelAnim* anim = item->m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd() && item->isVisible()) {
+        return;
+    }
+    item->m_StateManager->change(ITEM_STATE_ZOMBIE);
+}
+
+void Reaction::postCollision(Item* item) {
+    if (item->m_GetEventName.empty()) {
+        return;
+    }
+    as::Context* event = item->m_GetEvent.get();
+    if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {
+        return;
+    }
+    if (item->m_ItemGetFlagTaken) {
+        item->m_ItemGetFlagTaken = false;
+        sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_ITEMGET;
+    }
+    item->m_StatusFlags |= chr::STATUS_REMOVABLE;
+}
 
 void Reaction::exit(Item* item) {}
 

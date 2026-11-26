@@ -15,11 +15,41 @@
 #include "as/variable.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "msg/message.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "ui/hud/selector.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
+
+namespace msg {
+namespace pm2 {
+
+// The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
+// The destructor is out of line in main (0x710029a3dc).
+struct InsertValues {
+    ~InsertValues();
+
+    Message::Value values[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+};
+
+// The values and whether the native set them.
+struct PrintValues {
+    InsertValues values;
+    bool set;
+};
+
+// What a message calls when it closes (the Print*Callback natives).
+using PrintCallbackFunc = void (*)();
+
+// Opens the message `label` the first time, then tells whether it has closed (0x710096de30).
+// `result`, `state` and `toge` are the native's work variables, `pos` where the tail points.
+bool PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, bool direct,
+               const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
+               PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
+
+}  // namespace pm2
+}  // namespace msg
 
 namespace msg {
 namespace pm2 {
@@ -154,7 +184,44 @@ static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s
     as::Context::current()->done();
 }
 
-HIDDEN void Print(const as::string& msg);
+static void Print(const as::string& msg) {
+    const char* label = msg.c_str();
+    s32& result = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    as::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    s32 index = 0;
+    if (as::Context::running()->isFirstCall()) {
+        result = 0;
+        index = s_Index;
+        u32 flags = s_TogeFlags;
+        s_TogeFlags = 0;
+        state = 0;
+        toge = flags;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_Index = 0;
+        s_VoicePan = 0.0f;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = msg::pm2::PrintCore(first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos, false,
+                                      label, nullptr, nullptr, wld::chr::ChrHandle(), msg::pm2::PrintValues(),
+                                      voice.c_str(), "会話", "静止", pan);
+    as::Context* context = as::Context::current();
+    if (!closed) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 HIDDEN void PrintCallback(const as::string& msg, const as::string& callbackFunc);
 

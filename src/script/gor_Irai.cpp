@@ -17,8 +17,6 @@ namespace gor_Irai_native {
 HIDDEN void irai_cancel_func();
 HIDDEN void irai_init_func();
 HIDDEN void irai_check_func();
-HIDDEN void get_progress_irai_hint_msg();
-HIDDEN void get_irai_hint_msg();
 }  // namespace gor_Irai_native
 
 using namespace gor_Irai_native;
@@ -41,6 +39,41 @@ __attribute__((visibility("hidden"))) s32 GetProgressHintLevel();
 
 }  // namespace gor_Irai
 
+// The hint message of each request (GSW_IRI_NUM) at each hint level from 1.
+static const char* const s_HintMsg[31][7] = {
+    {"", "", "", "", "", "", ""},  // 0
+    {"", "irai_hint_012", "", "", "", "", ""},  // 1
+    {"", "", "", "", "", "", ""},  // 2
+    {"", "", "", "", "", "", ""},  // 3
+    {"", "irai_hint_017", "irai_hint_018", "irai_hint_019", "", "", ""},  // 4
+    {"", "", "", "", "", "", ""},  // 5
+    {"", "", "", "", "", "", ""},  // 6
+    {"irai_hint_021", "", "", "", "", "", ""},  // 7
+    {"", "", "", "", "", "", ""},  // 8
+    {"", "irai_hint_022", "", "", "", "", ""},  // 9
+    {"irai_hint_023", "", "", "", "", "", ""},  // 10
+    {"", "", "", "", "", "", ""},  // 11
+    {"irai_hint_056", "", "", "", "", "", ""},  // 12
+    {"", "irai_hint_025", "", "", "", "", ""},  // 13
+    {"irai_hint_026", "irai_hint_027", "irai_hint_055", "", "", "", ""},  // 14
+    {"", "irai_hint_028", "irai_hint_029", "", "", "", ""},  // 15
+    {"irai_hint_057", "irai_hint_030", "", "", "", "", ""},  // 16
+    {"", "irai_hint_031", "irai_hint_032", "irai_hint_033", "", "", ""},  // 17
+    {"", "irai_hint_034", "", "", "", "", ""},  // 18
+    {"", "irai_hint_035", "", "", "", "", ""},  // 19
+    {"", "", "", "", "", "", ""},  // 20
+    {"irai_hint_037", "irai_hint_038", "", "", "", "", ""},  // 21
+    {"irai_hint_039", "", "", "", "", "", ""},  // 22
+    {"", "", "", "", "", "", ""},  // 23
+    {"", "irai_hint_040", "", "", "", "", ""},  // 24
+    {"", "", "irai_hint_042", "irai_hint_043", "irai_hint_044", "", ""},  // 25
+    {"irai_hint_046", "", "", "", "", "", ""},  // 26
+    {"", "irai_hint_047", "", "", "", "", ""},  // 27
+    {"", "", "", "", "", "", ""},  // 28
+    {"", "irai_hint_048", "irai_hint_049", "irai_hint_050", "irai_hint_051", "", ""},  // 29
+    {"", "irai_hint_054", "", "", "", "", ""},  // 30
+};
+
 static void irai_start_func() {
     gor_Irai::StartIrai();
     as::Context::current()->done();
@@ -54,12 +87,8 @@ static void irai_end_func() {
 static void set_buy_hint_flag() {
     if (pouch::g_Switch->getGsw("GSW_IRI_NUM") == 29 && !pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA") &&
         pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") == 0 && pouch::g_Switch->getGswf("GSWF_IRI_29_KONARIKIN")) {
-        s32 present = pouch::g_Switch->getGsw("GSW_IRI_29_PRESENT");
-        if (present == 1) {
-            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", true);
-        } else if (present != 0) {
-            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", true);
-        } else {
+        switch (pouch::g_Switch->getGsw("GSW_IRI_29_PRESENT")) {
+        case 0: {
             bool comp = pouch::g_Switch->getGswf("GSWF_IRI_COMP_18");
             pouch::Switch* sw = pouch::g_Switch;
             if (comp) {
@@ -67,6 +96,14 @@ static void set_buy_hint_flag() {
             } else {
                 sw->setGswf("GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE", true);
             }
+            break;
+        }
+        case 1:
+            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", true);
+            break;
+        default:
+            pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", true);
+            break;
         }
     }
     as::Context::current()->done();
@@ -81,6 +118,22 @@ static s32 get_progress_hint_level() {
 static void prepare_hint_level() {
     gor_Irai::PrepareHintLevel();
     as::Context::current()->done();
+}
+
+static as::string get_progress_irai_hint_msg() {
+    s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
+    s32 level = gor_Irai::GetProgressHintLevel();
+    const char* msg = level > 0 ? s_HintMsg[num][level - 1] : "";
+    as::Context::current()->done();
+    return msg;
+}
+
+static as::string get_irai_hint_msg() {
+    s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
+    s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+    const char* msg = level > 0 ? s_HintMsg[num][level - 1] : "";
+    as::Context::current()->done();
+    return msg;
 }
 
 static s32 get_irai_wrk00() {

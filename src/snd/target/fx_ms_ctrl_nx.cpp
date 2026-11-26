@@ -1,11 +1,27 @@
 #include "snd/target/fx_ms_ctrl_nx.h"
 
+#include <new>
+
 #include "nn/atk/atk_EffectBase.h"
+#include "nn/diag/diag_Abort.h"
 #include "snd/target/base_nx.h"
 #include "snd/target/fx_base.h"
+#include "snd/target/fx_ms_nx.h"
 
 namespace snd {
 namespace target {
+
+FxMSCtrlNX::FxMSCtrlNX(Manager* owner, const char* name, Handle handle, s32 type, s32 option)
+    : fx::FxMSCtrl(owner, name, handle, type, option), m_Threshold(-100), m_Rate(0.0f) {
+    m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
+    m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxMSCtrl), 0x20)) nn::atk::FxMSCtrl());
+    m_Target->m_Aux->SetAudioFrameCount(option);
+    m_Target->m_Aux->SetChannelCount(type);
+    m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
+    m_Work = BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
+    NN_ABORT_UNLESS_NOT_NULL(m_Work);
+    m_Target->m_Aux->SetEnabled(true);
+}
 
 FxMSCtrlNX::~FxMSCtrlNX() {
     if (m_Target != nullptr) {
@@ -18,6 +34,24 @@ FxMSCtrlNX::~FxMSCtrlNX() {
 }
 
 void FxMSCtrlNX::Update() {}
+
+void FxMSCtrlNX::UpdateTime(f32 time) {
+    if (!GetEffect()->IsEnabled()) {
+        return;
+    }
+    FxMSNX* split = m_Handle.DynamicCast<FxMSNX>();
+    if (split == nullptr) {
+        return;
+    }
+    if (m_Threshold > -100) {
+        if (GetEffect()->m_Level > m_Threshold) {
+            split->SetRate(1.0f);
+        } else {
+            split->SetRate(0.0f);
+        }
+    }
+    m_Rate = split->GetRate();
+}
 
 void FxMSCtrlNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {

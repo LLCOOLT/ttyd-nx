@@ -1,34 +1,76 @@
 // The script namespace `fs`: file preloading and the file cache.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
+
+#include <functional>
+#include <mutex>
 
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
 #include "script/game.h"
+#include "wld/fld/manager.h"
 
-#define HIDDEN __attribute__((visibility("hidden")))
+// The field leaves the CPU boost off.
+static void DisableCpuBoost() {
+    wld::fld::g_Manager->m_DisableCpuBoost = true;
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableCpuBoost();
+// The maps linked to the current one are no longer loaded ahead.
+static void DisableAutoPreLoad() {
+    fs::g_Manager->m_AutoPreLoad = false;
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableAutoPreLoad();
+static void EnableAutoPreLoad() {
+    fs::g_Manager->m_AutoPreLoad = true;
+    as::Context::current()->done();
+}
 
-HIDDEN void EnableAutoPreLoad();
+// Loads the files of the map `mapId` ahead of use, with its object placements.
+static void PreLoad(const as::string& mapId) {
+    fs::g_Manager->preLoad(mapId.c_str(), true, false, false);
+    as::Context::current()->done();
+}
 
-HIDDEN void PreLoad(const as::string& mapId);
+static void PreLoadDetail(const as::string& mapId, bool cludeDispos, bool cludeScript, bool decomped) {
+    fs::g_Manager->preLoad(mapId.c_str(), cludeDispos, cludeScript, decomped);
+    as::Context::current()->done();
+}
 
-HIDDEN void PreLoadDetail(const as::string& mapId, bool cludeDispos, bool cludeScript, bool decomped);
+// Loads the file `path` ahead of use.
+static void PreLoadFile(const as::string& path) {
+    fs::g_Manager->preLoadFile(path.c_str(), std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
+    as::Context::current()->done();
+}
 
-HIDDEN void PreLoadFile(const as::string& path);
+static void PreLoadFileDecomped(const as::string& path) {
+    fs::g_Manager->preLoadFileDecomped(path.c_str(), std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
+    as::Context::current()->done();
+}
 
-HIDDEN void PreLoadFileDecomped(const as::string& path);
+// Turns the file cache off or on; the cache starts over either way.
+static void DisableCache() {
+    {
+        fs::Manager* manager = fs::g_Manager;
+        std::lock_guard<nn::os::ReaderWriterLock> lock(manager->m_CacheLock);
+        manager->m_CacheEnabled = false;
+    }
+    fs::g_Manager->resetCache();
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableCache();
-
-HIDDEN void EnableCache();
+static void EnableCache() {
+    {
+        fs::Manager* manager = fs::g_Manager;
+        std::lock_guard<nn::os::ReaderWriterLock> lock(manager->m_CacheLock);
+        manager->m_CacheEnabled = true;
+    }
+    fs::g_Manager->resetCache();
+    as::Context::current()->done();
+}
 
 // The script API.
 static as::RegisterNamespace s_Namespace("fs");

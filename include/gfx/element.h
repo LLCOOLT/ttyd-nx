@@ -10,6 +10,7 @@
 #include <typeinfo>
 #include <vector>
 
+#include "mem/manager.h"
 #include "math/vector.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
@@ -225,10 +226,15 @@ public:
     s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
     void setDrawStep(s32 step) { m_DrawStep = step; }
 
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main
+    // still tests the owning pointer it has just cleared after allocating the list
+    // (SceneObjOrthoClipZ's constructor), which the builtin `new` lets the optimiser skip.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+
     std::vector<const Element*> m_Elements;  // 0x00
-    const Manager* m_Manager;  // 0x18: the manager the elements were picked from
-    s32 m_DrawStep;            // 0x20: the manager's when they were picked
-    bool m_IsDrawn;            // 0x24: cleared by each pickup (provisional name)
+    const Manager* m_Manager = nullptr;  // 0x18: the manager the elements were picked from
+    s32 m_DrawStep = 0;                  // 0x20: the manager's when they were picked
+    bool m_IsDrawn = false;              // 0x24: cleared by each pickup (provisional name)
 };
 
 s32 Manager::pickup(List* list, const Filter& filter) const {

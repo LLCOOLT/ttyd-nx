@@ -20,6 +20,11 @@ public:
     static const s32 SLOT_TEMP = 4;
     static const s32 SLOT_CURRENT = 5;
 
+    // Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread (0x71009f8cb4,
+    // not decompiled yet).
+    const char* save(s32 slot, const char* path);
+    // Reads the pouch back from m_Buffer, the last slot read (0x71009fa4a4, not decompiled yet).
+    void revert();
     // Takes the slot from the base path's "_<digit>" suffix (0x71009f87ec).
     void initSlot();
     // Reads slot m_Slot's file into m_Buffer (0x71009f8938).

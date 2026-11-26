@@ -61,7 +61,9 @@ public:
     explicit ModelTranslucentRenderer(Manager& manager);  // 0x7100a87e40
     ~ModelTranslucentRenderer() override;                 // 0x7100a88b54
 
+    void calc() override;                       // 0x7100a885bc (empty)
     void draw(CommandBuffer& buffer) override;  // 0x7100a885c0
+    bool onEvent(s32 event, const void* arg) override;  // 0x7100a88b4c (returns false)
 
     std::shared_ptr<Shader> m_Shaders[PHASE_COUNT];  // 0x630: option "phase" 0, 1 and 2
     nn::gfx::RasterizerState m_Rasterizer;           // 0x660

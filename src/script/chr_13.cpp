@@ -13,7 +13,10 @@ using wld::chr::ChrHandle;
 
 // FAKE: natives not decompiled yet, declared for their registration records.
 HIDDEN bool IsInScreen(ChrHandle, f32, f32);
-HIDDEN bool IsInScreen(ChrHandle);
+
+static bool IsInScreen(ChrHandle handle) {
+    return IsInScreen(handle, 0.0f, 0.0f);
+}
 
 static as::RegisterGlobalFunction s_IsInScreen("chr", asFUNCTIONPR(IsInScreen, (ChrHandle, f32, f32), bool), "bool IsInScreen( Handle handle, float expand_w, float expand_h) ");
 static as::RegisterGlobalFunction s_IsInScreen2("chr", asFUNCTIONPR(IsInScreen, (ChrHandle), bool), "bool IsInScreen( Handle handle) ");

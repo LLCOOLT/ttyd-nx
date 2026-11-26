@@ -62,6 +62,8 @@ struct ACGuardInput {
 };
 
 const s32 AC_TARGET_POSITION_MAX = 32;
+// The number of buttons ui::UIButtonDown shows (its layers; the work's arrays have room for more).
+const s32 AC_BUTTON_DOWN_MAX = 7;
 // The length of ACWork::m_StickGaugeLog (the space before the next known member).
 const s32 AC_STICK_GAUGE_LOG_MAX = 19;
 
@@ -106,7 +108,9 @@ public:
     bool m_CounterButtonMode;
     u8 pad_afa[0xb00 - 0xafa];
     u32 m_TimingFlags;
-    u8 pad_b04[0xb28 - 0xb04];
+    u8 pad_b04[0xb24 - 0xb04];
+    // The held stick (ui::UIKeepLeft): the star lights while this has not passed m_Params[5].
+    f32 m_KeepLeftStarTime;  // 0xb24
     // The held stick (ui::UIKeepLeft): how many of the lights are lit.
     s32 m_KeepLeftLights;  // 0xb28
     u8 pad_b2c[0xbf8 - 0xb2c];
@@ -133,7 +137,14 @@ public:
     math::Vec4 m_ShotTargetPos;  // 0xd30
     math::Vec4 m_ShotCursorPos;  // 0xd40
     bool m_ShotOnTarget;  // 0xd50
-    u8 pad_d51[0xe50 - 0xd51];
+    u8 pad_d51[0xd84 - 0xd51];
+    // The buttons pressed in order (ui::UIButtonDown): the one to press now, each button (a
+    // BTLPAD_* key, 0 for none) and whether each was pressed right (1) or wrongly.
+    u32 m_ButtonDownIndex;  // 0xd84
+    u32 m_ButtonDownKeys[AC_BUTTON_DOWN_MAX];  // 0xd88
+    u8 pad_da4[0xdbc - 0xda4];
+    s32 m_ButtonDownResults[AC_BUTTON_DOWN_MAX];  // 0xdbc
+    u8 pad_dd8[0xe50 - 0xdd8];
     f32 m_PendulumFrame;  // 0xe50
     u8 pad_e54[0xe74 - 0xe54];
     f32 m_AirGauge;  // 0xe74

@@ -215,6 +215,9 @@ public:
     // offsets; false when it is behind the camera (0x71002403bc, 0x71002404ec).
     bool calcScreenPos(math::Vec3* screen, const math::Vec3& world);
     bool calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world);
+    // The screen position the message windows place themselves by (0x710024061c; only msg
+    // calls it). Not decompiled yet.
+    bool calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world);
     // Copies the view and projection of `source` into this one (0x710024026c).
     void copyTo(Viewproj* source);
 

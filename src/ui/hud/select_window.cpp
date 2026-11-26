@@ -3,8 +3,13 @@
 
 #include "ui/hud/select_window.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "gfx/anim/anim_set.h"
+#include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
@@ -16,6 +21,19 @@
 
 namespace ui {
 namespace hud {
+
+// The scene called `name` of the renderer, or null (as in the HUD's natives). Not file-local, so
+// that its lambda does not take a number from the callbacks' ones.
+inline gfx::SceneObj* FindScene(const char* name) {
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
+        scenes.begin(), scenes.end(),
+        [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+    }
+    return nullptr;
+}
 
 namespace {
 
@@ -755,6 +773,35 @@ std::string SelectWindow::getAnimName(const char* name) {
     const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
         g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UISelectWindowData"));
     return std::string(data[index].animPrefix) + std::string(name);
+}
+
+void SelectWindow::build() {
+    m_Layer.setup("Cursor_Finger", m_Node, FindScene("fldScene2d"), false);
+    m_Layer.setOnLoaded([this] { m_Layer.hide(); });
+    buildWindow(m_Work->getKindIndex());
+}
+
+void SelectWindow::buildWindow(s32 kind) {
+    SceneNode* root = m_Node;
+    gfx::SceneObj* scene = FindScene("fldScene2d");
+    const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
+        g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UISelectWindowData"));
+    m_WindowLayer.setup(data[kind].layoutName, root, scene, false);
+    m_WindowLayer.setOnLoaded([kind, this] {
+        m_WindowLayer.hide();
+        if (m_WindowLayer.m_Model != nullptr) {
+            m_WindowLayer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, -2000.0f)._v;
+        }
+        m_WindowLayer.setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
+        const char* keyLabel = "Wdw_Select_Item_Key";
+        if (kind == WINMGR_SELECT_SHOP_RECEIVE) {
+            keyLabel = "Wdw_Select_Item_Key_03";
+        }
+        if (kind == WINMGR_SELECT_MODE_PARTYDOWN || kind == WINMGR_SELECT_MODE_MARIOLEVELDOWN) {
+            keyLabel = "Wdw_Select_Item_Key_02";
+        }
+        m_WindowLayer.setText(std::string("Txt_Key"), std::string(keyLabel));
+    });
 }
 
 SelectWindow::~SelectWindow() {

@@ -133,11 +133,16 @@ public:
     bool exists(const char* name);
     // Drops a file whose last reference is gone (0x7100303a00).
     void release(File* file);
+    // Loads the files of the map `name` ahead of use: its object placements (`dispos`), its
+    // script (`script`), decompressed or not (`decomped`) (0x7100304a78, not decompiled yet).
+    void preLoad(const char* name, bool dispos, bool script, bool decomped);
     // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
     // already open (0x71003060a8). preLoadFileDecomped makes a fs::DecompedCacheFile (0x7100305e44).
     void preLoadFile(const char* name, std::function<void(CacheFile*)> callback, nn::MemoryResource* memory);
-    void preLoadFileDecomped(const char* name, std::function<void(CacheFile*)> callback,
-                             nn::MemoryResource* memory);
+    // FAKE: noinline keeps link-time optimisation from importing it into the fs natives' unit,
+    // which would export DecompedCacheFile's constructor and keep it out of line here.
+    __attribute__((noinline)) void preLoadFileDecomped(const char* name, std::function<void(CacheFile*)> callback,
+                                                       nn::MemoryResource* memory);
     // The file `name` as a T, opened and queued for loading unless it is open already; its data
     // comes from `memory`. A file that was preloaded or is being dropped is opened again.
     // Instances: fs::ResFile 0x710022f940, fs::File 0x71003b9c58, fs::BntxFile 0x710024accc,

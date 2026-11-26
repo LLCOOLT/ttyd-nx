@@ -1,24 +1,27 @@
-// The script namespace `gra_00`.
+// The script namespace `gra_00`: camera effects of a gra_00 event.
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
-#include "script/game.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
+// Frames the camera has shaken so far.
+static s32 s_YureCount;
 
-namespace gra_00_native {
-HIDDEN void CameraYure();
-HIDDEN void Zoom();
-HIDDEN void CamR();
-}  // namespace gra_00_native
+static void CameraYure(const s32 times) {
+    if (s_YureCount++ >= times) {
+        as::Context::current()->done();
+    }
+    as::Context::running()->wait();
+}
 
-using namespace gra_00_native;
+static void Zoom(math::Vec3& v, math::Vec3& at) {
+    as::Context::current()->done();
+}
 
+static void CamR(const s32 r) {
+    as::Context::current()->done();
+}
 
 // The script API of namespace `gra_00`.
 static as::RegisterGlobalFunction s_CameraYure("gra_00", asFUNCTION(CameraYure), "void CameraYure(const int times)");

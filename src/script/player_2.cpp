@@ -4,7 +4,9 @@
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
+#include "eft/manager.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/state.h"
 
 using namespace wld::fld::player;
 
@@ -313,25 +315,110 @@ static void UnetLockerMode() {
 }
 
 // FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN bool IsSlitModeAll();
-HIDDEN bool isSlitModeOnly();
-HIDDEN bool IsRollModeAll();
+static bool IsSlitModeAll() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isPeraType(wld::chr::PERA_SLIT) || mario->isState(STATE_SLIT_MODE_START) ||
+           mario->isState(STATE_SLIT_MODE_END);
+}
+static bool isSlitModeOnly() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isPeraType(wld::chr::PERA_SLIT) && !mario->isState(STATE_SLIT_MODE_START) &&
+           !mario->isState(STATE_SLIT_MODE_END);
+}
+static bool IsRollModeAll() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return mario->isPeraType(wld::chr::PERA_ROLL) || mario->isState(STATE_ROLL_MODE_START) ||
+           mario->isState(STATE_ROLL_MODE_END);
+}
 HIDDEN f32 GetPlaneModeRotate();
 HIDDEN void FixPlaneModeRotate(f32);
-HIDDEN void UnfixPlaneModeRotate();
-HIDDEN void SetPlaneModeStop(bool);
+static state::PlaneMode* GetPlaneModeState(Player* player) {
+    return static_cast<state::PlaneMode*>(player->m_StateManager->m_States[STATE_PLANE_MODE].get());
+}
+static void UnfixPlaneModeRotate() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    state::PlaneMode* plane = GetPlaneModeState(mario);
+    plane->m_KeepSpeed = false;
+    plane->m_Unused98 = 0;
+}
+static void SetPlaneModeStop(bool stop) {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    GetPlaneModeState(mario)->m_KeepPos = stop;
+}
 HIDDEN void StartPlaneModeLoopSound();
 HIDDEN void StopPlaneModeLoopSound();
-HIDDEN void StartShipModeLoopSound();
-HIDDEN void StopShipModeLoopSound();
-HIDDEN s32 GetKaitenHammerChargeLevel();
-HIDDEN s32 GetJabaraJumpChargeLevel();
-HIDDEN bool IsKaitenHammerChargeState();
-HIDDEN bool IsJabaraJumpChargeState();
-HIDDEN bool IsAccessYShipCancel();
-HIDDEN void EraseEffectForShipModeGame();
+static void StartShipModeLoopSound() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    mario->m_StopShipModeLoopSound = false;
+}
+static void StopShipModeLoopSound() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    mario->m_StopShipModeLoopSound = true;
+}
+static s32 GetKaitenHammerChargeLevel() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (!mario->isState(STATE_KAITEN_HAMMER_START)) {
+        return 0;
+    }
+    s32 step = static_cast<state::HammerKaiten*>(
+                   mario->m_StateManager->m_States[STATE_KAITEN_HAMMER_START].get())
+                   ->m_Step;
+    return step == -1 ? 0 : step;
+}
+static s32 GetJabaraJumpChargeLevel() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (!mario->isState(STATE_JABARA_JUMP)) {
+        return 0;
+    }
+    s32 step = static_cast<state::JabaraJump*>(mario->m_StateManager->m_States[STATE_JABARA_JUMP].get())->m_Step;
+    return step == -1 ? 0 : step;
+}
+static bool IsKaitenHammerChargeState() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (!mario->isState(STATE_KAITEN_HAMMER_START)) {
+        return false;
+    }
+    return static_cast<state::HammerKaiten*>(mario->m_StateManager->m_States[STATE_KAITEN_HAMMER_START].get())
+               ->m_Step != -1;
+}
+static bool IsJabaraJumpChargeState() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (!mario->isState(STATE_JABARA_JUMP)) {
+        return false;
+    }
+    return static_cast<state::JabaraJump*>(mario->m_StateManager->m_States[STATE_JABARA_JUMP].get())->m_Step != -1;
+}
+static bool IsAccessYShipCancel() {
+    wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param;
+    as::Context::current()->done();
+    return (param->m_YAccess != 0) & (param->m_YAccessType == wld::fld::player::ACCESS_Y_SHIP_CANCEL);
+}
+static void EraseEffectForShipModeGame() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    if (mario->m_ShipEffect.isValid()) {
+        eft::g_Manager->killEffect(mario->m_ShipEffect.m_Effect);
+        mario->m_ShipEffect.m_Effect = nullptr;
+        mario->m_ShipEffect.m_Id = 0;
+        mario->m_ShipEffectShown = false;
+    }
+}
 HIDDEN void DisablePaperModeBgmControl();
-HIDDEN void EnablePaperModeBgmControl();
+static void EnablePaperModeBgmControl() {
+    GetMario()->m_DisablePaperModeBgmControl = false;
+    as::Context::current()->done();
+}
 
 static as::RegisterGlobalFunction s_IsPlaneMode("player", asFUNCTION(IsPlaneMode), "bool IsPlaneMode(void)");
 static as::RegisterGlobalFunction s_IsPlaneModeAll("player", asFUNCTION(IsPlaneModeAll), "bool IsPlaneModeAll(void)");

@@ -21,5 +21,8 @@ public:
     fs::File* m_File;  // 0x128
 };
 
+// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+extern template const ResType* GetResType<ResTexture>();
+
 }  // namespace res
 }  // namespace wld

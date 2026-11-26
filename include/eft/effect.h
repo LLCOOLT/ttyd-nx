@@ -70,13 +70,9 @@ public:
 
     // Places a new emitter in the next slot (createEmitter, createSubEmitter).
     void addEmitter(Emitter* emitter);
-    // The emitter in slot `index`, or null past the last one.
-    Emitter* getEmitter(s32 index) const {
-        if (index >= m_EmitterCount) {
-            return nullptr;
-        }
-        return m_Emitters[index];
-    }
+    // The emitter in slot `index`, or null past the last one. Out of line: the script natives
+    // that loop over the emitters keep the loop's shape from before link-time inlining.
+    Emitter* getEmitter(s32 index) const;
     // Forgets the emitter in slot `index`; the effect is empty once every slot is null.
     void removeEmitter(s32 index) {
         m_Emitters[index] = nullptr;

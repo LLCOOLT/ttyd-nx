@@ -13,7 +13,6 @@
 
 namespace tou_02_native {
 HIDDEN void evt_ext_entry();
-HIDDEN void get_fan_pos_range();
 }  // namespace tou_02_native
 
 using namespace tou_02_native;
@@ -23,6 +22,13 @@ namespace tou_02 {
 // The fans that have finished. Hidden: the fans' update, not decompiled yet, is in this file in
 // main (0x710260a480).
 extern __attribute__((visibility("hidden"))) s32 g_EndCount;
+
+// The range the fans stand in (0x710260a490 to 0x710260a49c). Hidden: set by the fans' set-up, not
+// decompiled yet.
+extern __attribute__((visibility("hidden"))) f32 g_FanMinX;
+extern __attribute__((visibility("hidden"))) f32 g_FanMaxX;
+extern __attribute__((visibility("hidden"))) f32 g_FanMinZ;
+extern __attribute__((visibility("hidden"))) f32 g_FanMaxZ;
 
 }  // namespace tou_02
 
@@ -34,6 +40,14 @@ static void evt_ext_init() {
 static s32 evt_end_count() {
     as::Context::current()->done();
     return tou_02::g_EndCount;
+}
+
+static void get_fan_pos_range(f32& min_x, f32& max_x, f32& min_z, f32& max_z) {
+    min_x = tou_02::g_FanMinX;
+    max_x = tou_02::g_FanMaxX;
+    min_z = tou_02::g_FanMinZ;
+    max_z = tou_02::g_FanMaxZ;
+    as::Context::current()->done();
 }
 
 

@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "gfx/element.h"
@@ -33,8 +34,9 @@ class UpdateObj;
 
 class SceneObj : public RenderObj {
 public:
-    // Inlined into the subclasses' constructors (CombineAlbedoScene's, 0x7100a80928).
-    explicit SceneObj(Manager& manager);
+    // Inlined into the subclasses' constructors (CombineAlbedoScene's, 0x7100a80928) and into
+    // wld::GfxObj::initialize. Bit 0 of `flags` makes the element managers parallel.
+    explicit SceneObj(Manager& manager, u32 flags = 0);
     ~SceneObj() override;                          // 0x7100337a3c
     bool destroy() override;                       // 0x710032f8a8
     void calc() override;                          // 0x710032fbbc
@@ -115,63 +117,64 @@ public:
     }
     SceneObj* getElementScene() { return m_ModelScene != nullptr && !m_CollectsModelScene ? m_ModelScene : this; }
 
+    // Reserves the model lists and creates the element list and both element managers
+    // (0x710032f32c; the constructor's tail). Bit 0 of `flags` is the managers' InitArg::m_Flag.
+    void _setup(u32 flags);
+
     Renderer* m_Renderer;  // 0x598: the manager's
-    Camera* m_Camera;      // 0x5a0
+    Camera* m_Camera = nullptr;  // 0x5a0
     // The frame buffer the scene draws into, unless it draws into the shared targets.
     std::weak_ptr<FrameBuffer> m_FrameBuffer;  // 0x5a8
     // The depth buffer the scene draws with in place of its own (provisional name).
-    DepthBuffer* m_DepthBuffer;  // 0x5b8
+    DepthBuffer* m_DepthBuffer = nullptr;  // 0x5b8
     // Another scene whose models this scene draws, or null for its own.
-    SceneObj* m_ModelScene;     // 0x5c0
+    SceneObj* m_ModelScene = nullptr;     // 0x5c0
     // The model scene's models are collected into this scene's element manager; otherwise its
     // elements are drawn as that scene collected them.
-    bool m_CollectsModelScene;  // 0x5c8
-    u8 pad_5c9[0x5d0 - 0x5c9];
+    bool m_CollectsModelScene = false;  // 0x5c8
     std::vector<ModelObj*> m_Models;  // 0x5d0: the models the scene draws
     std::vector<UpdateObj*> m_UpdateObjs;  // 0x5e8: deleted with the scene
-    element::List* m_Elements;  // 0x600: what _pickupCore picked
-    u8 pad_608[0x620 - 0x608];
+    std::unique_ptr<element::List> m_Elements;  // 0x600: what _pickupCore picked
+    // Empty in every scene traced (provisional name).
+    std::string m_Label;  // 0x608
     // The point and spot lights of the scene (eft::Emitter makes and destroys its lights in it).
-    LightGroup* m_LightGroup;  // 0x620
+    LightGroup* m_LightGroup = nullptr;  // 0x620
     // The draw elements of the scene (prepareDraw passes them to _pickupCore); other render
     // objects pick from them too.
-    element::Manager* m_ElementManager;  // 0x628
-    // A second element manager given the same view, if any (provisional name).
-    element::Manager* m_SubElementManager;  // 0x630
+    std::unique_ptr<element::Manager> m_ElementManager;  // 0x628
+    // A second element manager given the same view (provisional name).
+    std::unique_ptr<element::Manager> m_SubElementManager;  // 0x630
     // The collect types (element::Element::m_CollectType bits) the scene picks.
-    u32 m_CollectMask;  // 0x638
-    u8 pad_63c[0x640 - 0x63c];
+    u32 m_CollectMask = 1;  // 0x638
     // The pass the scene draws: its renderer view and what its models collect.
-    size_t m_Pass;  // 0x640
+    size_t m_Pass = 9;  // 0x640
     // The scene draws into the manager's shared buffers rather than its own frame buffer; such a
     // scene (and one drawing another scene's models) has no parameters of its own unless
     // m_HasOwnParams is set (provisional names).
-    bool m_UsesSharedTarget;  // 0x648
+    bool m_UsesSharedTarget = false;  // 0x648
     // Among the shared targets, the scene draws into Manager::m_SharedFrameBuffer and the whole
     // screen rather than into m_SceneFrameBuffer (provisional name).
-    bool m_DrawsAlone;  // 0x649
-    u8 pad_64a[0x650 - 0x64a];
+    bool m_DrawsAlone = false;  // 0x649
+    s32 m_DrawOption = 0;  // 0x64c: zero in every scene traced (provisional name)
     // The states drawMain leaves as they are (element::Manager::applyStates).
-    s32 m_StateMask;  // 0x650
-    u8 pad_654[0x658 - 0x654];
+    s32 m_StateMask = 0;  // 0x650
     // The distances where the models switch to their level-of-detail models 1-3 ("start_lod1"...).
-    f32* m_LodStarts;  // 0x658
-    u8 pad_660[0x670 - 0x660];
+    std::vector<f32> m_LodStarts;  // 0x658
     // The step of drawMain: 1 while the depth is drawn first, 2 after it, else 0.
-    s32 m_DrawStep;  // 0x670
-    u8 pad_674[0x678 - 0x674];
+    s32 m_DrawStep = 0;  // 0x670
     // The GPU memory of the scene's render objects (wld::GfxObj::createMemoryPoolSet).
-    MemoryPoolSet* m_MemoryPoolSet;  // 0x678
-    bool m_HasCustomSize;  // 0x680
-    s32 m_CustomWidth;     // 0x684
-    s32 m_CustomHeight;    // 0x688
-    bool m_HasOwnParams;      // 0x68c
-    bool m_UsesAnisoSetting;  // 0x68d: "useAnisoSetting"
-    u8 pad_68e[0x6e6 - 0x68e];
-    bool m_EnablesPostDraw;  // 0x6e6: the SetEnablePostDraw_ForwardDefault native
-    // The forward default scene picks the elements whose flag 0x10000 equals this (provisional
-    // name).
-    bool m_PicksLateElements;  // 0x6e7
+    MemoryPoolSet* m_MemoryPoolSet = nullptr;  // 0x678
+    bool m_HasCustomSize = false;  // 0x680
+    s32 m_CustomWidth = 0;     // 0x684
+    s32 m_CustomHeight = 0;    // 0x688
+    bool m_HasOwnParams = false;      // 0x68c
+    bool m_UsesAnisoSetting = false;  // 0x68d: "useAnisoSetting"
+    // Three rows of seven divisors (1, 2 and 4) set by _setup; their use is not traced
+    // (provisional name).
+    static const s32 DIVISOR_ROWS = 3;
+    static const s32 DIVISOR_COUNT = 7;
+    s32 m_Divisors[DIVISOR_ROWS][DIVISOR_COUNT];  // 0x690
+    u8 m_PassBits = 0x3f;  // 0x6e4: six bits set in every scene traced (provisional name)
 };
 
 class SceneObjForwardOpaque : public SceneObj {
@@ -182,6 +185,7 @@ public:
 
 class SceneObjOrthoClipZ : public SceneObj {
 public:
+    explicit SceneObjOrthoClipZ(Manager& manager);  // 0x710033397c
     ~SceneObjOrthoClipZ() override;  // 0x7100337c4c
     // SceneObj's update, viewed orthographically (0x7100333b60).
     void calc() override;
@@ -192,13 +196,14 @@ public:
 
     std::unique_ptr<element::List> m_ClipElements;  // 0x6e8 (provisional name)
     // drawMain picks the elements between the two depths into m_ClipElements (provisional names).
-    bool m_ClipsDepth;   // 0x6f0
-    f32 m_ClipDepthMax;  // 0x6f4: the elements picked are nearer
-    f32 m_ClipDepthMin;  // 0x6f8: and not nearer than this
+    bool m_ClipsDepth = true;    // 0x6f0
+    f32 m_ClipDepthMax = 1.0f;   // 0x6f4: the elements picked are nearer
+    f32 m_ClipDepthMin = 0.0f;   // 0x6f8: and not nearer than this
 };
 
 class SceneObjAfterPP : public SceneObj {
 public:
+    explicit SceneObjAfterPP(Manager& manager);  // 0x7100332264
     ~SceneObjAfterPP() override;  // 0x710033253c
     void calc() override;          // 0x71003326bc
     void draw(CommandBuffer& buffer) override;  // 0x7100332f28
@@ -209,10 +214,14 @@ public:
     u8 pad_6e8[0x6f0 - 0x6e8];
     // Set by SceneObjAfterPP2D::_setup (its lambda has this signature; provisional name).
     std::function<void(CommandBuffer&)> m_DrawHook;  // 0x6f0
-    u8 pad_720[0x770 - 0x720];
+    // The constants and their buffer are set up; calc fills them only then (provisional name).
+    bool m_IsReady = false;  // 0x720
+    // What calc accumulates and writes into m_Uniform (provisional name).
+    static const s32 CONSTANT_COUNT = 4;
+    nn::util::Vector3fType m_Constants[CONSTANT_COUNT];  // 0x730
     UniformBuffer m_Uniform;  // 0x770: bound to constant buffer slot 10 by drawMain
     // drawMain draws into the manager's cleared "full_d24s8" depth buffer (provisional name).
-    bool m_UsesSharedDepth;  // 0x810
+    bool m_UsesSharedDepth = false;  // 0x810
 };
 
 class SceneObjAfterPP2D : public SceneObjAfterPP, private UtilMixin {

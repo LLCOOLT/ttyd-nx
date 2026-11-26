@@ -7,6 +7,7 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/fld/nannpc.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
@@ -14,13 +15,8 @@
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace jin_00_native {
-HIDDEN void ExtEntry();
-HIDDEN void TikadukuStop();
 HIDDEN void Syugo();
-HIDDEN void DispOff();
 HIDDEN void Huttobu();
-HIDDEN void Turiageru();
-HIDDEN void End();
 }  // namespace jin_00_native
 
 using namespace jin_00_native;
@@ -29,7 +25,9 @@ namespace jin_00 {
 
 // One of the event's sequences (0x70 bytes).
 struct Seq {
-    u8 pad_0[0x68];
+    u8 pad_0[0x60];
+    f32 m_Time;  // 0x60: set far ahead by TikadukuStop and Turiageru
+    u8 pad_64[0x68 - 0x64];
     u8 m_Seq;  // GetSeq
     u8 pad_69[0x70 - 0x69];
 };
@@ -43,10 +41,104 @@ extern __attribute__((visibility("hidden"))) bool g_EventFlag;       // 0x710261
 // FAKE: `used` keeps its loads while the event that sets it is not written (0x71026101f0).
 __attribute__((used)) math::Vec3 g_RotCenter;
 
+// The crowd's set-up and update (0x7100a59ee0, 0x7100a5a700; not decompiled yet).
+HIDDEN void initTeresa();
+HIDDEN void updateTeresa();
+
 }  // namespace jin_00
+
+// The Boos of the crowd.
+static const wld::fld::nannpc::Entry s_Entries[] = {
+    {"テレサ", "N_WaitA1", 0.0f},
+    {"テレサ", "N_WaitA1", 5.0f},
+    {"テレサ", "N_WaitA1", 10.0f},
+    {"テレサ", "N_WaitA1", 15.0f},
+    {"テレサ", "N_WaitA1", 20.0f},
+    {"テレサ", "N_WaitA1", 25.0f},
+    {"テレサ", "N_WaitA1", 30.0f},
+    {"テレサ", "N_WaitA1", 35.0f},
+    {"テレサ", "N_WaitA1", 40.0f},
+    {"テレサ", "N_WaitA1", 45.0f},
+    {"テレサ", "N_WaitA1", 50.0f},
+    {"テレサ", "N_WaitA1", 55.0f},
+    {"テレサ", "N_WaitA1", 60.0f},
+    {"テレサ", "N_WaitA1", 65.0f},
+    {"テレサ", "N_WaitA1", 70.0f},
+    {"テレサ", "N_WaitA1", 75.0f},
+    {"テレサ", "N_WalkA1", 0.0f},
+    {"テレサ", "N_WalkA1", 2.0f},
+    {"テレサ", "N_WalkA1", 4.0f},
+    {"テレサ", "N_WalkA1", 6.0f},
+    {"テレサ", "N_WalkA1", 8.0f},
+    {"テレサ", "N_DamageA1", 0.0f},
+    {"テレサ", "N_DamageA1", 2.0f},
+    {"テレサ", "N_DamageA1", 4.0f},
+    {"テレサ", "N_DamageA1", 6.0f},
+    {"テレサ", "N_AttackB1", 0.0f},
+    {"テレサ", "N_AttackB1", 1.0f},
+    {"テレサ", "N_AttackB1", 2.0f},
+    {"テレサ", "N_AttackB1", 3.0f},
+    {"テレサ", "N_AttackB1", 4.0f},
+    {"テレサ", "N_AttackB1", 5.0f},
+    {"テレサ", "N_AttackB1", 6.0f},
+    {"テレサ", "N_AttackB1", 7.0f},
+    {"テレサ", "N_AttackB1", 8.0f},
+    {"テレサ", "N_AttackB1", 9.0f},
+    {nullptr, nullptr, 0.0f},
+};
+
+static void ExtEntry() {
+    wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_00::initTeresa, jin_00::updateTeresa, nullptr);
+    as::Context::current()->done();
+}
 
 static void SetEventFlag(bool flag) {
     jin_00::g_EventFlag = flag;
+    as::Context::current()->done();
+}
+
+// Stops the Boos that are not flying off.
+static void TikadukuStop() {
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    jin_00::Seq* seqs = jin_00::g_Seqs;
+    for (s32 i = 0; i < num; i++) {
+        jin_00::Seq& seq = seqs[i];
+        if (seq.m_Seq != 10 && seq.m_Seq != 11) {
+            seq.m_Seq = 4;
+            seq.m_Time = 99999.0f;
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void DispOff() {
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    for (s32 i = 0; i < num; i++, npc++) {
+        npc->flags = 0;
+    }
+    as::Context::current()->done();
+}
+
+static void Turiageru() {
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    jin_00::g_EndProcNum = 0;
+    jin_00::Seq* seqs = jin_00::g_Seqs;
+    for (s32 i = 0; i < num; i++) {
+        jin_00::Seq& seq = seqs[i];
+        if (seq.m_Seq != 9) {
+            if (seq.m_Seq == 7) {
+                seq.m_Seq = 80;
+            } else {
+                seq.m_Time = 99999.0f;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+static void End() {
+    wld::fld::nannpc::ReleaseWithCount();
     as::Context::current()->done();
 }
 

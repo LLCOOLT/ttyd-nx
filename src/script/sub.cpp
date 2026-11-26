@@ -9,6 +9,7 @@
 #include "nn/util/util_MathEst.h"
 #include "nn/os/os_Tick.h"
 #include "math/random.h"
+#include "ui/manager.h"
 #include <random>
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
@@ -21,7 +22,6 @@ HIDDEN void LoadProgressTime();
 HIDDEN void SaveProgressTime();
 HIDDEN void SetProgressTime();
 HIDDEN void StopCountDown();
-HIDDEN void SetCountDownEvent();
 HIDDEN void IntplFrameInitFloat();
 HIDDEN void IntplFrameGetFloat();
 }  // namespace sub_native
@@ -107,6 +107,12 @@ static void SetCountDonwFlagOn(u16 flag) {
 
 static void SetCountDonwFlagOff(u16 flag) {
     g_PouchData->countDown.flags &= ~flag;
+    as::Context::current()->done();
+}
+
+// Shows the count-down's timer at its place for events.
+static void SetCountDownEvent(bool flag) {
+    ui::g_Manager->m_Timer->m_EventPos = flag;
     as::Context::current()->done();
 }
 

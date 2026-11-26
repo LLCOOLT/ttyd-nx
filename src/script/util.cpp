@@ -9,6 +9,7 @@
 #include "nn/util/util_MathEst.h"
 #include "math/random.h"
 #include "math/angle.h"
+#include "wld/angle.h"
 #include <random>
 #include <cmath>
 
@@ -63,7 +64,7 @@ static f32 GetFrameCount() {
 
 static f32 AngleABf(f32 x1, f32 y1, f32 x2, f32 y2) {
     as::Context::current()->done();
-    return math::AngleABf(x1, y1, x2, y2);
+    return wld::AngleABf(x1, y1, x2, y2);
 }
 
 static f32 IntplGetValue(s32 type, f32 s, f32 e, s32 t, s32 tm) {

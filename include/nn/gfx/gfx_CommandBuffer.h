@@ -85,6 +85,8 @@ public:
     void Dispatch(int groupCountX, int groupCountY, int groupCountZ);
     // Sets the viewports and scissor rectangles of `state` (0x71001feabc).
     void SetViewportScissorState(const TViewportScissorState<TTarget>* state);
+    // Runs the commands recorded in `nestedCommandBuffer` from this one (0x71001ff6dc).
+    void CallCommandBuffer(const TCommandBuffer<TTarget>* nestedCommandBuffer);
 
     // The NVN command buffer behind the object (the SDK's ToData()->pNvnCommandBuffer, at 0xb0).
     ::NVNcommandBuffer* GetNvnCommandBuffer() const {

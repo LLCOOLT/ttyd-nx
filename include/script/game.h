@@ -228,7 +228,8 @@ const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map);
 
 class LinkNode : public HandlePtr {
 public:
-    LinkNode();
+    // An empty link (inline: main builds the manager's links in place, 0x710055ee84).
+    LinkNode() : HandlePtr(HANDLE_TYPE_WORLD) { clear(); }
     // A link with the settings of `data` (0x710055e3a8).
     explicit LinkNode(const LinkData& data);
     // Inline: the vtable has no key function, so the two units that use it both reach it through
@@ -317,6 +318,10 @@ public:
 
     // The link's LINK_TYPE_*.
     s32 getType();
+    // The same, out of line (0x710055ee34).
+    s32 getTypeOutOfLine();
+    // getEnterFunc with getType out of line.
+    const char* getEnterFuncOutOfLine();
     // The script functions run when the player enters and leaves by the link: its own, else the
     // default of its type.
     const char* getEnterFunc();
@@ -347,7 +352,12 @@ namespace ctrl {
 // LinkDoor, ... derive from it).
 class CtrlBase {
 public:
-    virtual ~CtrlBase();
+    // FAKE: inline, with a body that is not empty: the vtable store stays in the D2 but dies in the
+    // derived deleting destructors (setupEnter, the first virtual defined out of line, keeps the
+    // vtable in ctrl_base.cpp).
+    virtual ~CtrlBase() {
+        ;
+    }
     // Sets up the event cases of `link` when the map's links are loaded.
     virtual void entry(LinkNode* link) = 0;
     // Slots 3 and 4: hand `link` to the script thread `context` that runs the link's enter or
@@ -355,6 +365,20 @@ public:
     virtual void setupEnter(as::ContextHandle context, LinkNode* link);
     virtual void setupExit(as::ContextHandle context, LinkNode* link);
 };
+
+// The callback of the cases the links set up: leaves the map by the link the case is named after,
+// with the script thread that ran the case (0x7100579718).
+void ExitByCase(cases::Obj* obj);
+
+}  // namespace ctrl
+
+class Manager;
+
+// The map link manager, as the field keeps it next to its other managers (0x7102579b00; the
+// field's initialisation sets it).
+extern __attribute__((visibility("hidden"))) Manager* g_Instance;
+
+namespace ctrl {
 
 }  // namespace ctrl
 
@@ -467,19 +491,33 @@ public:
     // (gmap::Exit; 0x7100562de4).
     // Forgets the map's links, enter and exit, and stops the link scripts (0x7100562c10).
     void reset();
+    // Runs a step of the sequences that bring the player in and take the player out by a link
+    // (0x710055fc88; the field's update calls it every frame).
+    void update();
     // Loads and builds the script of the links' default functions (0x710055fb74).
     void loadScript();
     void exit(const char* name, bool start);
     // The same, then runs the link's exit function as a script of `owner` (gmap::ExitEvent;
     // 0x7100563180).
     void exitEvent(gmap::Gmap* gmap, const char* name, s32 priority);
+    // Brings the player in by the link m_EntryBeroName: stops the player and runs the link's enter
+    // function (0x7100562094).
+    void enterEvent();
+    // The priority of the script context enterEvent starts.
+    static const s32 ENTER_EVENT_PRIORITY = 1;
     // Selects the links that share the locator of the link called `name` (0x7100563aa4).
     void selectSameLocateLink(const char* name);
     // The fades of the map change by the link called `name`, or null (0x7100563d6c, 0x7100563e64).
     const char* getExitFadeOut(const char* name);
     const char* getNextFadeIn(const char* name);
 
-    u8 pad_0[0xc];
+    // Builds the links' controls and empties the links (0x710055ee84).
+    Manager();
+    virtual ~Manager();  // 0x710055f7f0
+
+    // The destructor releases m_Script while set.
+    bool m_OwnsScript;  // 0x8
+    u8 pad_9[0xc - 0x9];
     u32 m_Flags;
     // The side of the map the player arrives on: SIDE_FRONT, or SIDE_BACK when the link the exit
     // leads to is a background one.
@@ -526,6 +564,8 @@ public:
     as::string m_LastMapId;      // 0xe60
     as::string m_LastEnterNode;  // 0xe78
     as::string m_LastExitNode;   // 0xe90
+    // The link the player enters by when the map has none (a copy of the save link).
+    LinkNode m_DefaultLink;  // 0xea8
 };
 
 
@@ -596,6 +636,14 @@ inline const char* LinkNode::getEnterFunc() {
     return func;
 }
 
+inline const char* LinkNode::getEnterFuncOutOfLine() {
+    const char* func = m_EnterFunc.c_str();
+    if (*func == 0) {
+        func = GetDefaultEnterFunc(getTypeOutOfLine());
+    }
+    return func;
+}
+
 inline const char* LinkNode::getExitFunc() {
     const char* func = m_ExitFunc.c_str();
     if (*func == 0) {
@@ -662,14 +710,17 @@ struct CollisionSegment {
     math::Vec3 m_End;
 };
 
-// A non-virtual wrapper around the field's CCollisionScene (global/c_collision_scene.h); the name is
-// invented (NAME_PROVENANCE.md), the class has no RTTI.
+// A non-virtual wrapper around the field's collision; the name is invented (NAME_PROVENANCE.md),
+// the class has no RTTI.
+class CollisionMap;  // global/c_collision_scene.h
 class CollisionWorld {
 public:
     // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
     bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
     // The same against the floor kinds (0x7100212e6c).
     bool checkFloor(const CollisionSegment& segment, CollisionResult* result);
+
+    CollisionMap* m_Scene;  // 0x00
 };
 
 // The collision kinds the field's floor tests use.
@@ -707,3 +758,265 @@ namespace snd {
 // Whether the sound groups pushed last are loaded (0x7100089810).
 bool IsGroupLoaded();
 }  // namespace snd
+
+// ---- maps (end_00, gor_*, ...): declarations of other areas the map natives use --------------
+namespace as {
+// The script engine the manager creates at start-up (0x7102502488); end_00's dictionaries look
+// their key array type up in it.
+extern asIScriptEngine* g_ScriptEngine;
+}  // namespace as
+
+// ---- chr natives: classes of other areas that the character natives use -----------------------
+#include "snd/name.h"
+#include "snd/param.h"
+namespace snd {
+// A sound actor: what voices play from (RTTI class name; laid out as snd::SoundSignal).
+class Actor : public Obj, public Param, public HandlePtr {};
+}  // namespace snd
+
+// ---- cases: the checks of the field's event cases (wld::fld::cases::Check_*) -----------------
+// A check holds no state: the cases natives share one instance of each (instance()).
+namespace wld {
+namespace fld {
+namespace cases {
+
+// A case that runs when the script asks (cases::DbgEntryTest).
+class Check_DbgTest : public ObjCheck {
+public:
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_DbgTest* instance() {
+        static Check_DbgTest s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character touches a hit object.
+class Check_HitObjTrigger : public ObjCheck {
+public:
+    struct Param {
+        Param() : m_Flags(0) {}
+        u16 m_Flags;
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_HitObjTrigger* instance() {
+        static Check_HitObjTrigger s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character crosses the centre of a hit object along X.
+class Check_CrossObjCenterX : public ObjCheck {
+public:
+    struct Param {
+        Param() : m_Left(false), m_Right(false), m_Side(0) {}
+        bool m_Left;   // 0x0
+        bool m_Right;  // 0x1
+        u8 m_Side;     // 0x2
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_CrossObjCenterX* instance() {
+        static Check_CrossObjCenterX s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character leaves a hit object.
+class Check_HitObjRelease : public ObjCheck {
+public:
+    struct Param {
+        Param() : m_Flags(0) {}
+        u16 m_Flags;
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_HitObjRelease* instance() {
+        static Check_HitObjRelease s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character pushes against a hit object for a time.
+class Check_HitObjPushMsec : public ObjCheck {
+public:
+    struct Work {
+        explicit Work(f32 msec) : m_Elapsed(0) { m_Msec = msec; }
+        f32 m_Msec;
+        u32 m_Elapsed;
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_HitObjPushMsec* instance() {
+        static Check_HitObjPushMsec s_Instance;
+        return &s_Instance;
+    }
+};
+
+// The script opens the pause menu.
+class Check_CallMenu : public ObjCheck {
+public:
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_CallMenu* instance() {
+        static Check_CallMenu s_Instance;
+        return &s_Instance;
+    }
+};
+
+// The player calls the partner.
+class Check_CallParty : public ObjCheck {
+public:
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_CallParty* instance() {
+        static Check_CallParty s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character enters the area of a hit object.
+class Check_HitObjAreaIn : public ObjCheck {
+public:
+    struct Param {
+        Param() : m_PrevPos(), m_Chr(nullptr), m_Inside(false) {}
+        math::Vec3 m_PrevPos;
+        chr::Chr* m_Chr;
+        bool m_Inside;
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_HitObjAreaIn* instance() {
+        static Check_HitObjAreaIn s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A character leaves the area of a hit object.
+class Check_HitObjAreaOut : public ObjCheck {
+public:
+    struct Param {
+        Param() : m_PrevPos(), m_Chr(nullptr), m_Inside(false) {}
+        math::Vec3 m_PrevPos;
+        chr::Chr* m_Chr;
+        bool m_Inside;
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_HitObjAreaOut* instance() {
+        static Check_HitObjAreaOut s_Instance;
+        return &s_Instance;
+    }
+};
+
+// A script value becomes true: a bool, an as::Variable or what a script function returns.
+class Check_VariableIsTrue : public ObjCheck {
+public:
+    class Param {
+    public:
+        Param()
+            : m_Variable(nullptr),
+              m_Flag(nullptr),
+              m_Getter(nullptr),
+              m_GetterContext(nullptr),
+              m_Script(),
+              m_Context(),
+              m_Value(false),
+              m_Changed(false),
+              m_Done(false) {}
+        virtual ~Param() {
+            if (m_Getter != nullptr) {
+                m_Getter->Release();
+            }
+            delete[] m_GetterContext;
+        }
+
+        // Reads the value from what `getter` returns, run in the calling script (0x7100571a84).
+        void setGetter(asIScriptFunction* getter);
+
+        as::Variable* m_Variable;      // 0x8
+        bool* m_Flag;                  // 0x10
+        asIScriptFunction* m_Getter;   // 0x18
+        u8* m_GetterContext;           // 0x20
+        as::ScriptHandle m_Script;     // 0x28: the script the getter runs in
+        as::ContextHandle m_Context;   // 0x40: the context that runs the getter
+        bool m_Value;    // 0x58
+        bool m_Changed;  // 0x59
+        // Set when the case has run; ResetVariableIsTrue clears it.
+        bool m_Done;  // 0x5a
+    };
+
+    bool check(Obj* obj, chr::Chr* chr) override;
+    static Check_VariableIsTrue* instance() {
+        static Check_VariableIsTrue s_Instance;
+        return &s_Instance;
+    }
+};
+
+// The player talks to a character: the access balloon shows over it.
+class Check_Access : public ObjCheck {
+public:
+    struct Param {
+        explicit Param(s32 balloon) : m_BalloonType(balloon) {}
+        s32 m_BalloonType;  // the balloon shown (script chr::BalloonType_*)
+    };
+
+    void onEntry(Obj* obj) override;
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void onCancel(Obj* obj) override;
+    void onUncancel(Obj* obj) override;
+    static Check_Access* instance() {
+        static Check_Access s_Instance;
+        return &s_Instance;
+    }
+};
+
+}  // namespace cases
+}  // namespace fld
+}  // namespace wld
+
+// ---- window and msg natives: the HUD counters and the select window's opening -----------------
+#include "ui/hud/select_window.h"
+
+namespace ui {
+namespace hud {
+
+// The kinds of counter the HUD shows over the window natives (CounterWork::kind).
+const s32 COUNTER_COIN = 0;
+const s32 COUNTER_SHINE = 1;       // shine sprites (pouch superCoin)
+const s32 COUNTER_STAR_PIECE = 2;
+
+// The counter the window natives open (0x7102604840): which entry of g_CounterEntries shows it,
+// and the value it shows, which runs towards the pouch's.
+struct CounterWork {
+    s32 entry;
+    s32 value;
+    u8 pad_8[4];
+    s32 kind;  // COUNTER_*
+};
+
+// One counter window of the HUD (0x68 bytes).
+struct CounterEntry {
+    u32 flags;  // COUNTER_ENTRY_*
+    s32 state;  // COUNTER_STATE_*
+    s32 timer;
+    u8 pad_c[0x68 - 0xc];
+};
+const u32 COUNTER_ENTRY_ACTIVE = 0x1;
+const u32 COUNTER_ENTRY_CLOSING = 0x8;
+const s32 COUNTER_STATE_CLOSE = 2;
+
+// The HUD's counter windows (0x7102604888). Hidden: main reaches it directly from the natives.
+extern __attribute__((visibility("hidden"))) CounterEntry* g_CounterEntries;
+
+// Opens the counter of `kind` and gives its work (0x71009710d0).
+void OpenCounter(s32 kind, CounterWork** work);
+// Builds the item list of the badge-exchange window (0x71009b99e0).
+void InitTeresaBadgeItemList();
+// Opens the select window of `kind` and gives its work (0x7100971d10).
+// Runs the item select window over the items `items` (indices into the item table, -1 ends the
+// list), creating it first when `create`; true once an item is chosen, given in `item` and `cursor`
+// (0x7100970980).
+bool RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
+SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool arg3, bool restoreCursor);
+
+}  // namespace hud
+}  // namespace ui

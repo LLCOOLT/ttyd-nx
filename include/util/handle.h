@@ -30,7 +30,7 @@ extern s32 g_HandleCounts[HANDLE_TYPE_COUNT];
 // Where the search for a free slot of each type starts (0x710251c7f0), the size of each table
 // (0x7100ebeef0) and the serial number last given out for each type (0x710251c7c8).
 extern u32 g_HandleNext[HANDLE_TYPE_COUNT];
-extern const u32 g_HandleCapacity[HANDLE_TYPE_COUNT];
+extern u32 g_HandleCapacity[HANDLE_TYPE_COUNT];
 extern u64 g_HandleSerials[HANDLE_TYPE_COUNT];
 
 // The part of an object that owns its table slot.
@@ -44,6 +44,8 @@ public:
     explicit HandlePtr(u32 type);
     // Frees the slot, if it is still this object's.
     virtual ~HandlePtr();
+    // An assigned object keeps its own slot (maplink::Manager's enter assigns a LinkNode).
+    HandlePtr& operator=(const HandlePtr&) { return *this; }
 
     u32 m_Type;
     u32 m_Index;

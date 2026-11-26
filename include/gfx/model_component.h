@@ -25,10 +25,13 @@ public:
     virtual ~ModelComponent() {}
     // Per-frame update of the model's materials (slot 2, no arguments).
     virtual void calc() {}
-    // Sets the component's shader parameters for a draw with `type` (slot 3).
-    virtual void setupShader(CommandBuffer& buffer, ModelShaderType type) {}
-    // Sets per-shape state before shape `shapeIndex` is drawn with `type` (slot 4).
-    virtual void setupShape(CommandBuffer& buffer, s32 pass, ModelShaderType type, s32 shapeIndex) {}
+    // DefaultObj::drawElement calls slots 3 and 4 around the draw of shape `shapeIndex` with
+    // `type`, passing the shader variant it chose for the shape (0 for the material's default;
+    // provisional name).
+    // Before the draw (slot 3): binds the component's states and shader parameters.
+    virtual void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+    // After the draw (slot 4).
+    virtual void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
 };
 
 // Components without members of their own: the destructors are empty.
@@ -111,7 +114,7 @@ public:
 
     ~PeraShadowComponent() override;  // 0x71009ed9e0
     void calc() override;             // 0x71009eda0c
-    void setupShader(CommandBuffer& buffer, ModelShaderType type) override;  // 0x71009ede00
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009ede00
 
     u8 pad_8[0x54 - 0x8];
     bool m_CastShadow;  // 0x54 (chr::SetCastPeraShadowEnable)
@@ -131,7 +134,12 @@ class ModelFadeComponent : public ModelComponent {
 public:
     static const u16 KIND = 6;
 
-    u8 pad_8[0xb0 - 0x8];
+    ~ModelFadeComponent() override;  // 0x71003a9f80
+    // Binds the fade's constants for the draws with variant 0xb or 0xc (0x71003aa404).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+
+    models::DefaultObj* m_Model;  // 0x08
+    UniformBuffer m_Constants;    // 0x10
     std::function<void(models::DefaultObj*)> m_OnFadeInEnd;     // 0xb0: shadow back on
     std::function<void(models::DefaultObj*)> m_OnFadeOutEnd;    // 0xe0: shadow off if on
     std::function<void(models::DefaultObj*)> m_OnFadeOutStart;  // 0x110: shadow off
@@ -173,6 +181,13 @@ public:
     // DefaultObj::getComponent).
     inline void attach(models::DefaultObj* model);
 
+    ~OverWriteColorComponent() override;  // 0x71009ec7b0
+    // Writes the colour to the constants (0x71009ec8a8).
+    void calc() override;
+    // Binds the constants for the colour's draw: blend type 0 draws with variant 0x18, 1 with
+    // 0x19, the others with every variant (0x71009ec93c).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+
     models::DefaultObj* m_Model = nullptr;  // 0x08
     s32 m_BlendType = 0;                    // 0x10
     UniformBuffer m_UniformBuffer;          // 0x18
@@ -192,7 +207,7 @@ public:
     static const u16 KIND = 0x3d;
 
     ~EventFilterComponent() override;  // 0x71009f3aec
-    void setupShader(CommandBuffer& buffer, ModelShaderType type) override;  // 0x71009f3b18
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009f3b18
 
     // Nothing to set up (DefaultObj::getComponent).
     void attach(models::DefaultObj* model) {}

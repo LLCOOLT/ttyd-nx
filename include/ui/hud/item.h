@@ -6,6 +6,8 @@
 // ui/hud_4 (0x71006a1ca0 onward), not decompiled yet; the constructor is inlined into every
 // derived one. The virtual slots' names are invented (NAME_PROVENANCE.md).
 
+#include <arm_neon.h>
+
 #include <string>
 
 #include "nn/util/util_IntrusiveList.h"
@@ -35,8 +37,8 @@ public:
     // Set to have the HUD manager destroy the element.
     bool m_Destroy = false;  // 0x20
     u8 pad_21[0x30 - 0x21];
-    // Cleared by the constructor; no code seen so far reads them.
-    u64 pad_30[2] = {};
+    // Where the element shows; the item-use window puts its window's model there.
+    float32x4_t m_Pos = {};  // 0x30
     bool m_Prepared = false;  // 0x40: prepare() has finished
     bool pad_41 = false;
     u8 pad_42[0x48 - 0x42];

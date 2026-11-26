@@ -149,6 +149,10 @@ struct CalcViewArg {
 
 class DefaultObj : public ModelObj {
 public:
+    // What the model is built from (0x28 bytes, built on the stack by the callers). Not mapped.
+    struct CreateArg;
+
+    DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg);  // 0x71002596c4
     ~DefaultObj() override;  // 0x7100263c28
     // Releases the model's textures, then ModelObj::destroy (0x7100264778).
     bool destroy() override;
@@ -210,6 +214,14 @@ public:
         draw->m_Params->m_ClipParams[3] = w;
         draw->m_ParamsWriteCount = 2;
     }
+    // The draw data of shape `shapeIndex`, or null when the model has none or the index is out of
+    // range (inlined into TwoPassTransparentComponent::setOpacity).
+    ShapeDraw* findShapeDraw(s32 shapeIndex) {
+        if (m_ShapeDraws.size() == 0 || shapeIndex < 0 || shapeIndex >= m_G3dModel.GetShapeCount()) {
+            return nullptr;
+        }
+        return m_ShapeDraws[shapeIndex].get();
+    }
     // Runs the animations now, unless they already ran this frame (calc then skips them once;
     // inlined into wld::base::SoundSignalTarget's bone queries).
     void calcAnimOnce() {
@@ -224,6 +236,7 @@ public:
     // m_DisplayType values the character natives set.
     enum DisplayType : s32 {
         DISPLAY_TYPE_DEFAULT = 0,
+        DISPLAY_TYPE_NEAR_HIDE = 1,  // mobj::IsNearHide
         DISPLAY_TYPE_LAYER = 2,  // chr::ChangeLayer
         DISPLAY_TYPE_PHOTO = 3,  // chr::ChangeDisplayTypeToPhoto
         DISPLAY_TYPE_OCEAN_CLIP = 4,  // chr::ChangeDisplayTypeToOceanClip
@@ -338,13 +351,15 @@ public:
     u8 pad_910[0x91c - 0x910];
     mutable s32 m_CollectCount;  // 0x91c: collect calls since the last calc
     bool m_IsWorldCalculated;    // 0x920: set by calcWorld, cleared by calc
-    u8 pad_921[0x924 - 0x921];
+    bool m_VisibilityAnimToScale;  // 0x921 (mobj::SetVisibilityAnimToScaleFlag)
+    u8 pad_922[0x924 - 0x922];
     s32 m_TranslucencyRenderOrder;  // 0x924 (btl::unit::SetTranslucencyRenderOrder)
     u8 pad_928[0x92c - 0x928];
     u32 m_ReflectionFlags;  // 0x92c: REFLECTION_FLAG_*
     // Set to MENU_DRAW_MODE by the pause menu for its character and crystal-star models.
     s32 m_MenuDrawMode;  // 0x930
-    u8 pad_934[0x938 - 0x934];
+    // The data ends at 0x934 and the size is 0x940 (16-byte alignment): the subclasses put
+    // members of their own from 0x934 on (PeraChara, the class built by 0x710093df7c).
 };
 
 }  // namespace models

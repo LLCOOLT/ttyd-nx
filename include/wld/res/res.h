@@ -18,13 +18,51 @@ namespace res {
 // A node of the resources' type tree: each class's node points at its base class's.
 class ResType {
 public:
+    explicit ResType(const ResType* parent) : m_Parent(parent) {}
+
+    // Whether this is `type` or a class derived from it.
+    bool isKindOf(const ResType* type) const {
+        const ResType* node = this;
+        while (node != nullptr && node != type) {
+            node = node->m_Parent;
+        }
+        return node != nullptr;
+    }
+
     const ResType* m_Parent;
 };
+
+class Res;
+
+// The node of T's class's base: every resource class derives from Res, the root.
+template <class T>
+struct ResParent {
+    static const ResType* get();
+};
+template <>
+struct ResParent<Res> {
+    static const ResType* get() { return nullptr; }
+};
+
+// The node of T's class, made the first time it is asked for.
+template <class T>
+inline const ResType* GetResType() {
+    static ResType s_Type(ResParent<T>::get());
+    return &s_Type;
+}
+
+template <class T>
+inline const ResType* ResParent<T>::get() {
+    return GetResType<Res>();
+}
+
+// FAKE: the type nodes are instantiated in src/wld/res/manager.cpp only (see the end of the file).
+extern template const ResType* GetResType<Res>();
 
 // A resource, kept in one of the resource manager's lists (its node at 0x10) and in a slot of its
 // pool (wld::res::Manager). The pool's slots have room for 64 more bytes, for the members of the
 // derived classes (RTTI util::FastAllocLite<wld::res::Res, 64u>).
-class Res : public HandlePtr, public nn::util::IntrusiveListBaseNode<Res> {
+class Res : public nn::util::IntrusiveListBaseNode<Res>, public HandlePtr {
 public:
     Res() : HandlePtr(HANDLE_TYPE_WORLD), m_RefCount(0), m_Name(), m_Category(0) {}
 
@@ -53,6 +91,7 @@ class ResElf : public Res {
 public:
     // Inline: main builds it in place (wld::fld::maplink::Manager holds one at 0x878).
     ResElf() : m_File(nullptr) {}
+
     ~ResElf() override;  // 0x71003f9f98
 
     const ResType* getType() const override;  // 0x71003fb1a0
@@ -81,6 +120,10 @@ public:
     template <class T>
     T* getAs() const;
 };
+
+// FAKE: the type nodes are instantiated in src/wld/res/manager.cpp only, so that every other
+// unit reaches them through the GOT, as main does (they sit in the resource manager's data).
+extern template const ResType* GetResType<ResElf>();
 
 }  // namespace res
 }  // namespace wld

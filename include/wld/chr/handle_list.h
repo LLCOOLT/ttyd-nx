@@ -23,7 +23,8 @@ public:
     virtual Chr* get() const { return **this; }
 
     bool operator==(const HandleIterator& it) const {
-        return it == static_cast<const std::list<Chr*>::iterator&>(*this);
+        std::list<Chr*>::iterator other = it;
+        return static_cast<const std::list<Chr*>::iterator&>(*this) == other;
     }
     HandleIterator& operator++() {
         std::list<Chr*>::iterator::operator++();

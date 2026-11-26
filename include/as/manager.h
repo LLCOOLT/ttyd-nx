@@ -111,6 +111,12 @@ public:
     asIScriptFunction* findFunction(Script* script, const char* decl, Script* caller, bool global);
     // The function `decl` of the script `script` names (inline: include/wld/fld/find_function.h).
     asIScriptFunction* findFunction(const ScriptHandle& script, const char* decl);
+    // The method `decl` of the class `type` in namespace `ns` of `script` (0x71002fab70). Not
+    // decompiled yet.
+    asIScriptFunction* findMethod(Script* script, const char* ns, const char* type, const char* decl);
+    // The same in the script `script` names (inline: include/wld/fld/find_function.h).
+    asIScriptFunction* findMethod(const ScriptHandle& script, const char* ns, const char* type,
+                                  const char* decl);
     // The loaded script named `name` (0x71002f7cf4). Not decompiled yet.
     ScriptHandle findScript(const char* name);
     // The loaded script whose file is `path` (0x71002f7e2c).
@@ -167,6 +173,8 @@ public:
     bool destroyContext(Context* context);
     // Unloads a script nothing uses any more (0x71002f550c).
     void destroyScript(Script* script);
+    // Releases and unloads every script (0x71002f9648, not decompiled yet).
+    void destroyScripts();
 
     // Hands the context to an executer thread that runs nothing; false if all three are busy.
     bool dispatch(Context* context);

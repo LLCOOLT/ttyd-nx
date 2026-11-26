@@ -97,6 +97,9 @@ public:
                  s32 value4);
     // Sets the text of node `node` from message `msgLabel` (0x71002ed60c).
     void setText(const char* node, const char* msgLabel);
+    // The same with the node as a path, "part/node" for a node of the model on locator `part`
+    // (0x71002ef348).
+    void setText(const std::string& node, const std::string& msgLabel);
     // Sets the text of node `node` of the model on locator `part` (null: the layout's own model)
     // from message `msgLabel` (0x71002ee00c).
     void setPartText(const char* part, const char* node, const char* msgLabel);

@@ -3,6 +3,7 @@
 
   python tools/update_readme.py
 """
+import json
 import os
 import re
 import sys
@@ -29,12 +30,26 @@ def main():
     o = p["overall"]
     code, funcs, named = pct(o["o"], o["bytes"]), pct(o["fo"], o["fn"]), pct(o["named"], o["fn"])
 
+    drafted = []
+    # build/drafts.json: written from `tools/check.py --similarity` on a build of the current tip.
+    try:
+        with open(os.path.join(ROOT, "build", "drafts.json"), encoding="utf-8") as f:
+            drafted = json.load(f)
+    except (OSError, ValueError):
+        pass
+
     lines = [
         "| Measure | Value |",
         "|---|---|",
         f"| **Code matching** (by code size) | **{code:.2f}%** ({o['o']:,} / {o['bytes']:,} bytes) |",
         f"| Functions matching | {o['fo']:,} / {o['fn']:,} ({funcs:.2f}%) |",
         f"| Near-matches (`m`/`M`) | {o['fnear']:,} functions, {o['n']:,} bytes |",
+    ]
+    if drafted:
+        close = sum(1 for d in drafted if d["similarity"] >= 0.9)
+        lines.append(f"| Written, not matching yet | {len(drafted):,} functions ({close:,} with 90%+ of "
+                     f"instructions equal) |")
+    lines += [
         f"| Functions named | {o['named']:,} / {o['fn']:,} ({named:.2f}%) |",
         f"| Library code, not counted (`L`) | {o['lib']:,} bytes |",
         "",

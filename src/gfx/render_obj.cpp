@@ -38,18 +38,7 @@ void RenderObj::makeDrawTask() {
     m_IsDrawn = false;
     m_IsDrawDone = false;
     m_TaskCount = 0;
-    buffer->m_Current = (buffer->m_Current + 1) % CommandBuffer::BUFFER_COUNT;
-    buffer->current().Reset();
-    CommandBuffer::Memory& memory = buffer->m_Memory[buffer->m_Current];
-    memory.m_Used[0] = 0;
-    memory.m_Used[1] = 0;
-    size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(&buffer->m_Manager->m_Device);
-    GpuMemory* command = buffer->m_Memory[buffer->m_Current].m_Command;
-    buffer->current().AddCommandMemory(&command->m_Pool,
-                                       (command->m_Offset + alignment - 1) & -alignment,
-                                       command->m_Size);
-    buffer->current().AddControlMemory(buffer->m_Memory[buffer->m_Current].m_Control,
-                                       buffer->m_ControlSize);
+    buffer->reset();
     m_Tasks[m_TaskCount++].setExclusive([this](int taskIndex) {
         nn::gfx::CommandBuffer& commands = m_CommandBuffer->current();
         commands.Begin();

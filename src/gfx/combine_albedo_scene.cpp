@@ -23,7 +23,7 @@ static_assert(offsetof(CombineAlbedoScene, m_TargetCount) == 0x900, "");
 // Incomplete: only the pickup of each combining model's elements is written; the drawing around
 // it is not decompiled yet, so the function stays U.
 void CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const {
-    element::Manager* elements = m_Scene->m_ElementManager;
+    element::Manager* elements = m_Scene->m_ElementManager.get();
     for (ModelObj* model : m_Scene->m_Models) {
         const CombineAlbedoComponent* component = FindComponent<CombineAlbedoComponent>(model);
         if (component == nullptr) {
@@ -117,7 +117,7 @@ void CombineAlbedoScene::draw(CommandBuffer& buffer) {
 void CombineAlbedoScene::prepareDraw() {
     m_Manager->m_UpdateFlags &= ~0x40ull;
     setRendererView();
-    CollectModels(m_Models, m_ElementManager, m_Pass, true);
+    CollectModels(m_Models, m_ElementManager.get(), m_Pass, true);
     m_Manager->m_UpdateFlags |= 0x40;
 }
 

@@ -1,5 +1,7 @@
 #include "global/c_mesh_wii_u.h"
 
+#include "global/c_model.h"
+
 CMeshT::~CMeshT() {
     if (m_Vertices != nullptr) {
         delete[] m_Vertices;
@@ -51,3 +53,5 @@ void CMeshWiiU::Free() {
     m_FaceMax = 0;
     m_Faces = nullptr;
 }
+
+void CModelWiiU::Reserved() {}

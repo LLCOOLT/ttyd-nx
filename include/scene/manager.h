@@ -20,7 +20,13 @@ public:
 
 class Manager : public sys::proc::Proc {
 public:
-    u8 pad_58[0xa0 - 0x58];
+    u8 pad_58[0x60 - 0x58];
+    // A scene asks to be replaced: the debug menu label (s_Menu) of the scene to go to, and
+    // the request.
+    bool m_ChangeRequest;  // 0x60
+    u8 pad_61[0x88 - 0x61];
+    const char* m_NextLabel;  // 0x88
+    u8 pad_90[0xa0 - 0x90];
     Params* m_Params;  // 0xa0
 };
 

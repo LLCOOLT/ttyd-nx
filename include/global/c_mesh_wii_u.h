@@ -51,7 +51,14 @@ public:
     // The bounding box of the vertices (read by CModel::CalcBounds).
     math::Vec3 m_Min;  // 0x80
     math::Vec3 m_Max;  // 0x90
-    u8 pad_a0[0x1a8 - 0xa0];
+    u8 pad_a0[0x198 - 0xa0];
+    // The collision group the mesh belongs to (CCollisionScene's group table).
+    u16 m_Group;  // 0x198
+    u8 pad_19a[0x19c - 0x19a];
+    // Set while the mesh's collision is switched off (the default mesh starts with it set).
+    u32 m_Disabled : 1;  // 0x19c
+    u32 pad_19c : 31;
+    u8 pad_1a0[0x1a8 - 0x1a0];
     void* m_Work;
     bool m_OwnsBuffer : 1;
     u8 pad_1b1[0xF];

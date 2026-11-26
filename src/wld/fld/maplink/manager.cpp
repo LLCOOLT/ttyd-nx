@@ -16,15 +16,72 @@
 #include "script/game.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/gmap/state.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/maplink/ctrl/link_bero.h"
+#include "wld/fld/maplink/ctrl/link_bero_door.h"
+#include "wld/fld/maplink/ctrl/link_dokan.h"
+#include "wld/fld/maplink/ctrl/link_door.h"
+#include "wld/fld/maplink/ctrl/link_event.h"
+#include "wld/fld/maplink/ctrl/link_goal_block.h"
+#include "wld/fld/maplink/ctrl/link_pitfall.h"
+#include "wld/fld/maplink/ctrl/link_save_block.h"
+#include "wld/fld/maplink/ctrl/link_stair_down.h"
+#include "wld/fld/maplink/ctrl/link_stair_up.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "wld/handle.h"
 #include "wld/fld/find_function.h"
+#include "wld/fld/state_exit_field.h"
+#include "sys/system.h"
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
 
 namespace wld {
 namespace fld {
 namespace maplink {
+
+Manager::Manager()
+    : m_OwnsScript(false), m_Flags(0), m_ArriveSide(0), m_Step(0), m_Count(0), m_EnterName(""),
+      m_EntryBeroName(""), m_ArriveId(""), m_DownDokanCount(0), m_Started(false),
+      m_CourseCaption(true), m_Ready(false), m_LastStageId(""), m_LastCourseId(""), m_LastMapId(""),
+      m_LastEnterNode(""), m_LastExitNode("") {
+    m_ExitLink.clear();
+    m_EnterLink.clear();
+    m_EnterContext.reset();
+    m_ExitContext.reset();
+    m_ExitEventContext.reset();
+    m_Ctrls[LINK_TYPE_BERO] = new ctrl::LinkBero;
+    m_Ctrls[LINK_TYPE_BERO_BG] = new ctrl::LinkBero;
+    m_Ctrls[LINK_TYPE_BERO_DOOR_BG] = new ctrl::LinkBeroDoor;
+    m_Ctrls[LINK_TYPE_DOKAN] = new ctrl::LinkDokan;
+    m_Ctrls[LINK_TYPE_DOKAN_BG] = new ctrl::LinkDokan;
+    m_Ctrls[LINK_TYPE_DOOR] = new ctrl::LinkDoor;
+    m_Ctrls[LINK_TYPE_GOAL] = new ctrl::LinkGoalBlock;
+    m_Ctrls[LINK_TYPE_SAVE] = new ctrl::LinkSaveBlock;
+    m_Ctrls[LINK_TYPE_EVENT] = new ctrl::LinkEvent;
+    m_Ctrls[LINK_TYPE_PITFALL] = new ctrl::LinkPitfall;
+    m_Ctrls[LINK_TYPE_PITFALL_BG] = new ctrl::LinkPitfall;
+    m_Ctrls[LINK_TYPE_STAIR_UP] = new ctrl::LinkStairUp;
+    m_Ctrls[LINK_TYPE_STAIR_DOWN] = new ctrl::LinkStairDown;
+    clearLinks();
+}
+
+Manager::~Manager() {
+    if (m_OwnsScript) {
+        if (m_Script.get() != nullptr) {
+            as::g_Manager->releaseScript(m_Script);
+        }
+        m_OwnsScript = false;
+    }
+    for (s32 i = 0; i < LINK_TYPE_COUNT; i++) {
+        if (m_Ctrls[i] != nullptr) {
+            delete m_Ctrls[i];
+        }
+        m_Ctrls[i] = nullptr;
+    }
+}
+
 
 s32 Manager::getLinkType(const char* kind) {
     if (strncmp(kind, "ベロ", strlen("ベロ")) == 0) {
@@ -206,6 +263,13 @@ void Manager::exit(const char* name, bool start) {
     }
 }
 
+// The link every map has: the one the player arrives by after loading a save.
+static LinkData s_SaveLink = {
+    "map_default", "__save", "map_default", "",    false,  "マリオ", "セーブ",       "",    0.0f,  "none",
+    "none",        "",       "",            "",    false,  "none",   0,              false, false, "",
+    "",            "",       0,             false, "none", "none",   {false, false}, "OFF",
+};
+
 // The declaration of the script function `func`.
 static inline as::string FunctionDecl(const char* func) {
     char decl[256];
@@ -271,6 +335,82 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     m_ExitContext = as::ContextHandle(context);
     m_Ctrls[m_ExitLink.getType()]->setupExit(as::ContextHandle(m_ExitEventContext.get()), &m_ExitLink);
     as::g_Manager->executeContext(m_ExitEventContext);
+}
+
+void Manager::enterEvent() {
+    gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
+    g_Manager->m_PlayerManager->find("mario")->changeAnime("静止", 0.0f, 0, false, false);
+    m_Started = false;
+    if (!g_Manager->m_ViewerMode) {
+        gmap->m_StateManager->change(gmap::GMAP_STATE_INIT);
+    }
+    pouch::CountDown& countDown = pouch::g_PouchData->countDown;
+    if (countDown.flags & pouch::COUNTDOWN_RUNNING) {
+        countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
+    }
+    if (m_EntryBeroName.c_str_or_null() == nullptr) {
+        return;
+    }
+    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    mario->m_StopWait->requestStop(mario, "MapEntry Stop", as::ContextHandle(), false, true, 800, false, true,
+                               false, true);
+    mario->m_SystemCtrl->type = player::SYSTEM_CTRL_MAP_ENTRY;
+    // The link the player enters by: the one named, else the map's first, else the save link.
+    LinkNode* link = find(m_EntryBeroName.c_str_or_null());
+    bool save = false;
+    if (link == nullptr) {
+        if (m_Count != 0) {
+            link = m_Links[0];
+        } else {
+            m_DefaultLink = LinkNode(s_SaveLink);
+            link = &m_DefaultLink;
+        }
+    } else {
+        const char* linkName = link->m_Name.c_str();
+        if (*linkName != 0) {
+            m_LastEnterNode = linkName;
+        }
+        if (strcmp(m_EntryBeroName.c_str(), "__save") == 0) {
+            // After loading a save the player arrives where it was saved.
+            char locate[256];
+            sprintf(locate, "*%.2f,%.2f,%.2f", m_ArrivePos[0], m_ArrivePos[1], m_ArrivePos[2]);
+            link->m_Locate = locate;
+            link->m_Angle = m_ArrivePos[3];
+            save = true;
+        }
+    }
+    const char* func = link->getEnterFunc();
+    if (save) {
+        LinkNode* saveLink = find("@save");
+        if (saveLink != nullptr) {
+            func = saveLink->getEnterFuncOutOfLine();
+        }
+    }
+    // The enter function is looked up in the map's script, then in the links' own; without it the
+    // default of the link's type runs.
+    if (as::g_Manager->findFunction(gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
+                                    FunctionDecl(func).c_str()) != nullptr) {
+        m_EnterContext = as::g_Manager->createNamedContext(
+            EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(),
+            gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(), FunctionDecl(func).c_str(),
+            ENTER_EVENT_PRIORITY, 0x10, 2);
+    } else {
+        as::string decl = FunctionDecl(func);
+        m_EnterContext = as::g_Manager->createNamedContext(
+            EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
+            ENTER_EVENT_PRIORITY, 0x10, 2);
+    }
+    if (m_EnterContext.get() == nullptr) {
+        as::string decl = FunctionDecl(GetDefaultEnterFunc(link->getType()));
+        m_EnterContext = as::g_Manager->createNamedContext(
+            EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
+            ENTER_EVENT_PRIORITY, 0x10, 2);
+    }
+    m_Ctrls[link->getType()]->setupEnter(as::ContextHandle(m_EnterContext.get()), link);
+    m_Flags = (m_Flags & ~FLAG_EXIT_CANCEL) | FLAG_ENTER;
+    if (m_EnterContext.get() != nullptr) {
+        as::g_Manager->executeContext(m_EnterContext);
+    }
 }
 
 // FAKE: noinline (see FAKES.md): the gmap natives call these two.
@@ -350,13 +490,6 @@ __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, con
     }
     return FindMapLinksIn(file, map);
 }
-
-// The link every map has: the one the player arrives by after loading a save.
-static LinkData s_SaveLink = {
-    "map_default", "__save", "map_default", "",    false,  "マリオ", "セーブ",       "",    0.0f,  "none",
-    "none",        "",       "",            "",    false,  "none",   0,              false, false, "",
-    "",            "",       0,             false, "none", "none",   {false, false}, "OFF",
-};
 
 void Manager::setEnterLink(const char* map, const char* name) {
     res::ResElf* mapElf = g_Manager->m_MapElf;
@@ -556,6 +689,157 @@ void Manager::loadScript() {
     m_Script = as::g_Manager->openScriptNow("contents:/script/wld/fld/map/fld_map_maplink.bin", false, true);
     while (!as::g_Manager->buildScript(m_Script, false)) {
         nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(1));
+    }
+}
+
+// Whether the context of `handle` is running.
+static inline bool IsRunning(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+// The step the exit goes on with once the field runs: 6 waits for the exit event, 7 runs the
+// exit, 11 cancels it.
+static inline s32 GetExitStep(u32 flags) {
+    s32 step = (flags & Manager::FLAG_EXIT_EVENT) != 0 ? 6 : 7;
+    if ((flags & Manager::FLAG_EXIT_CANCEL) != 0) {
+        step = 11;
+    }
+    return step;
+}
+
+void Manager::update() {
+    switch (m_Step) {
+    case 0:
+        if ((m_Flags & FLAG_ENTER) == 0) {
+            return;
+        }
+        m_Step = 1;
+        break;
+    case 1:
+        m_Step = 2;
+        break;
+    case 2: {
+        if (IsRunning(m_EnterContext)) {
+            return;
+        }
+        m_Flags &= ~FLAG_ENTER;
+        m_EnterContext.reset();
+        m_Step = 3;
+        player::Player* player = g_Manager->m_PlayerManager->find("mario");
+        player->m_StopWait->restart(player, "MapEntry Stop", false);
+        sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BERO;
+        return;
+    }
+    case 3:
+        m_Step = 4;
+        break;
+    case 4: {
+        if ((m_Flags & FLAG_EXIT) == 0) {
+            return;
+        }
+        if (g_Manager->m_StateManager->m_Current->m_Id == fld::STATE_FIELD_MAIN) {
+            s32 step = GetExitStep(m_Flags);
+            m_Step = step;
+            if (step == 11) {
+                return;
+            }
+            pouch::CountDown& countDown = pouch::g_PouchData->countDown;
+            if ((countDown.flags & pouch::COUNTDOWN_RUNNING) != 0) {
+                countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
+            }
+            if (m_Step == 7) {
+                sys::SetSystemFlag(sys::SYSTEM_FLAG_BERO, true);
+            }
+            return;
+        }
+        as::Context* context = m_ExitContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
+            context->m_PauseCount++;
+        }
+        m_Step = 5;
+        break;
+    }
+    case 5: {
+        if (g_Manager->m_StateManager->m_Current->m_Id != fld::STATE_FIELD_MAIN) {
+            return;
+        }
+        as::Context* context = m_ExitContext.get();
+        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+            context->m_PauseCount != 0) {
+            context->m_PauseCount--;
+        }
+        m_Step = GetExitStep(m_Flags);
+        break;
+    }
+    case 6:
+        if ((m_Flags & FLAG_EXIT_EVENT) != 0) {
+            return;
+        }
+        m_Step = 7;
+        break;
+    case 7:
+        m_Step = 8;
+        break;
+    case 8: {
+        bool running = IsRunning(m_ExitContext);
+        u32 flags = m_Flags;
+        if (running) {
+            if ((flags & FLAG_EXIT_CANCEL) == 0) {
+                return;
+            }
+            sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BERO;
+            m_Step = 11;
+            break;
+        }
+        m_Flags = flags & ~(FLAG_EXIT | FLAG_EXIT_EVENT | FLAG_EXIT_CANCEL);
+        m_ExitContext.reset();
+        m_Step = 9;
+        gmap::Gmap* gmap = gmap::g_Manager->getGmap();
+        if (!gmap->m_ExitActionRun) {
+            gmap->m_ActionScripts.run(2, 0x10);
+            gmap->m_ActionScripts.releaseEnded(1);
+            gmap->m_ExitActionRun = true;
+        }
+        return;
+    }
+    case 9: {
+        gmap::Gmap* gmap = gmap::g_Manager->getGmap();
+        if (gmap->m_Preparing) {
+            return;
+        }
+        if (gmap->m_ActionScripts.isRunning(2)) {
+            return;
+        }
+        m_Step = 10;
+        break;
+    }
+    case 10:
+        m_Step = 0;
+        return;
+    case 11:
+        m_Step = 12;
+        m_EntryBeroName = m_ExitLink.nextNameOrNull();
+        return;
+    case 12: {
+        bool running = IsRunning(m_ExitContext);
+        u32 flags = m_Flags;
+        if (running) {
+            if ((flags & FLAG_EXIT_CANCEL) != 0) {
+                return;
+            }
+            m_Step = 7;
+            break;
+        }
+        m_Flags = flags & ~(FLAG_EXIT | FLAG_EXIT_EVENT | FLAG_EXIT_CANCEL);
+        m_Step = 13;
+        break;
+    }
+    case 13:
+        m_Step = 4;
+        m_ExitContext.reset();
+        m_Flags &= ~FLAG_EXIT;
+        break;
     }
 }
 
