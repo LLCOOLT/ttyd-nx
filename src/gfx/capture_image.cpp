@@ -1,0 +1,442 @@
+// gfx::CaptureImage.
+//
+// Lambda numbers: main numbers _writeStencilMask's element filter $_0, then the constructor's
+// sampler and state lambdas $_1-$_7, so _writeStencilMask comes before the constructor here.
+
+#include <cstring>
+
+#include "gfx/camera.h"
+#include "gfx/element.h"
+#include "gfx/frame_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/model_component.h"
+#include "gfx/model_obj.h"
+#include "gfx/scene_obj.h"
+#include "gfx/script_targets.h"
+#include "gfx/util/state.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/gfx/gfx_Nvn.h"
+
+namespace gfx {
+
+static_assert(offsetof(CaptureImage, m_Scene) == 0x630, "");
+static_assert(offsetof(CaptureImage, m_CopyShaders) == 0x710, "");
+static_assert(offsetof(CaptureImage, m_StackTextures) == 0x740, "");
+static_assert(offsetof(CaptureImage, m_SamplerSlot) == 0x858, "");
+static_assert(offsetof(CaptureImage, m_BlendShader) == 0x8a8, "");
+static_assert(offsetof(CaptureImage, m_BlendConstants) == 0x960, "");
+static_assert(offsetof(CaptureImage, m_UsesViewport) == 0xa29, "");
+
+namespace {
+
+// The barrier between the copies: the primitives drawn, then the textures read again.
+const int COPY_BARRIER = NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
+
+// The first view of `buffer` and its slot.
+CaptureImage::StackTexture MakeStackTexture(ColorBuffer* buffer) {
+    CaptureImage::StackTexture texture;
+    texture.m_View = buffer->m_Views.get();
+    texture.m_Slot = buffer->getSlot();
+    return texture;
+}
+
+// Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height` (Manager::setViewport
+// at an origin; inlined).
+void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 width, f32 height) {
+    nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
+    nn::gfx::ViewportScissorState::Data* data = state.ToData();
+    data->viewport[0] = x;
+    data->viewport[1] = y;
+    data->viewport[2] = width;
+    data->viewport[3] = height;
+    data->depthRange[0] = 0.0;
+    data->depthRange[1] = 1.0;
+    data->scissor[0] = static_cast<s32>(x);
+    data->scissor[1] = static_cast<s32>(y);
+    data->scissor[2] = static_cast<s32>(width);
+    data->scissor[3] = static_cast<s32>(height);
+    buffer.current().SetViewportScissorState(&state);
+}
+
+}  // namespace
+
+// 0x71009cdbc0
+void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
+    if (!m_WritesStencilMask) {
+        return;
+    }
+    {
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        frame->setDepthTarget(buffer);
+    }
+    m_Manager->setScreenViewport(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+    s32 count = m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 0xd; },
+                                                  0);
+    if (count <= 0) {
+        return;
+    }
+    nn::gfx::GpuAddress address;
+    m_Camera->m_Uniform.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetDepthStencilState(m_CreateMaskType != 0 ? &m_MaskNoDepthStencil : &m_MaskDepthStencil);
+    Renderer* renderer = m_Manager->m_Renderer;
+    // FIXME: pass 11 of the renderer's views, which drawPicked culls against; not traced.
+    renderer->m_Views[11] = m_Camera->m_RenderView;
+    renderer->clearDrawCache();
+    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+}
+
+// 0x71009cc56c
+CaptureImage::CaptureImage(Manager& manager)
+    : ScreenSpaceObj(manager, {0, false, 0, 0, 0, nn::gfx::ComparisonFunction_Never, false}) {
+    m_CopyType = COPY_TYPE_MASKED;
+    m_FlipType = 0;
+    m_CreateMaskType = 0;
+    m_ExtMaskType = 0;
+    m_StackIndex = 0;
+    m_CaptureIndex = 0;
+    m_IsCaptureRequested = false;
+    m_IsCaptured = false;
+    m_HoldsCapture = false;
+    m_IsCleared = false;
+    m_WritesStencilMask = true;
+    m_UsesViewport = false;
+
+    m_CopyShaders[0] = std::make_shared<Shader>("filter", "copy");
+    m_CopyShaders[0]->addOption("v_flip", 0);
+    m_CopyShaders[0]->addOption("alpha_fixed_to_1", 1);
+    m_CopyShaders[0]->selectProgram();
+    m_CopyShaders[1] = std::make_shared<Shader>("filter", "copy");
+    m_CopyShaders[1]->addOption("v_flip", 1);
+    m_CopyShaders[1]->addOption("alpha_fixed_to_1", 1);
+    m_CopyShaders[1]->selectProgram();
+
+    m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
+    m_ViewportScreen[0] = 1600.0f;
+    m_ViewportScreen[1] = 900.0f;
+    m_StackBuffers[0] = m_Manager->findColorBuffer("capture_r10g10b10a2");
+    m_StackTextures[0] = MakeStackTexture(m_StackBuffers[0]);
+    m_StackBuffers[1] = m_Manager->findColorBuffer("capture_r10g10b10a2-1");
+    m_StackTextures[1] = MakeStackTexture(m_StackBuffers[1]);
+
+    m_LinearSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+            info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        },
+        &m_Finalizer);
+    {
+        // FIXME: util::Sampler::initialize, inlined; the original hands the util::Sampler to the
+        // finalizer (0x7100a7bda8), the split members here hand the nn::gfx sampler.
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
+            info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+            info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+        };
+        if (setup) {
+            setup(info);
+        }
+        m_Sampler.Initialize(&g_Manager->m_Device, info);
+        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+        m_Finalizer += &m_Sampler;
+    }
+
+    // The stencil mask is written to bits 0-2 with 1, through the depth test or not.
+    util::InitializeDepthStencilState(
+        &m_MaskDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_MaskNoDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    // The copies inside and outside the mask: no depth test, the stencil compared with 1.
+    util::InitializeDepthStencilState(
+        &m_InsideMaskDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_OutsideMaskDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            front.SetStencilRef(1);
+            back.SetStencilRef(1);
+        },
+        &m_Finalizer);
+
+    m_BlendShader = std::make_shared<Shader>("housedoor", "blend_capture");
+    m_BlendShader->selectProgram();
+    util::InitializeBlendState(&m_BlendState, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    m_BlendSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
+        &m_Finalizer);
+    m_BlendConstants.initialize(m_Manager->m_BufferMemory, 8);
+    m_BlendConstants.zero();
+    m_Finalizer += &m_BlendConstants;
+    util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false, &m_Finalizer);
+}
+
+// 0x71009ccfb4
+CaptureImage::~CaptureImage() {
+    m_Finalizer.finalize();
+}
+
+// 0x71009cd21c
+void CaptureImage::calc() {
+    if (m_HoldsCapture) {
+        if (!m_IsCaptureRequested) {
+            if (m_IsCaptured) {
+                m_IsCaptured = false;
+            }
+            m_CreateMaskType = 0;
+            m_ExtMaskType = 0;
+            m_IsCaptureRequested = true;
+            m_CaptureIndex = m_StackIndex;
+        }
+    } else if (!m_IsCaptureRequested) {
+        return;
+    }
+    ScreenSpaceObj::calc();
+    if (!m_UsesViewport) {
+        return;
+    }
+    s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Width;
+    s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Height;
+    f32 x = m_Viewport.get_x();
+    f32 y = m_Viewport.get_y();
+    f32 viewWidth = m_Viewport.get_z();
+    f32 viewHeight = m_Viewport.get_w();
+    SceneObj* scene = m_Scene;
+    scene->waitUpdateTask();
+    f32 screenWidth = static_cast<f32>(width);
+    f32 scaleX = screenWidth / m_ViewportScreen[0];
+    f32 screenHeight = static_cast<f32>(height);
+    f32 scaleY = screenHeight / m_ViewportScreen[1];
+    f32 heightRate = (viewHeight * scaleY) / screenHeight;
+    f32 invWidthRate = 1.0f / ((viewWidth * scaleX) / screenWidth);
+    f32 invHeightRate = 1.0f / heightRate;
+    for (ModelObj* model : scene->m_Models) {
+        if (model == nullptr) {
+            continue;
+        }
+        MonitorComponent* monitor = FindComponent<MonitorComponent>(model);
+        if (monitor == nullptr) {
+            continue;
+        }
+        monitor->m_ScreenParams[0] = invWidthRate;
+        monitor->m_ScreenParams[1] = invHeightRate;
+        monitor->m_ScreenParams[2] = ((scaleX * -x) / screenWidth) * invWidthRate;
+        monitor->m_ScreenParams[3] = invHeightRate * ((y * scaleY) / screenHeight + heightRate - 1.0f);
+    }
+}
+
+// 0x71009cd484
+void CaptureImage::draw(CommandBuffer& buffer) {
+    if (m_IsCleared) {
+        for (s32 i = 0; i < 2; i++) {
+            buffer.current().ClearColor(m_StackBuffers[i]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+            m_ViewportScreen[0] = 1600.0f;
+            m_ViewportScreen[1] = 900.0f;
+            m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
+            nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+        }
+        m_IsCleared = false;
+    }
+    if (!m_IsCaptureRequested) {
+        return;
+    }
+    if (m_CopyType != COPY_TYPE_FULL && m_ExtMaskType == 0) {
+        _writeStencilMask(buffer);
+    }
+    s32 index = m_CaptureIndex;
+    buffer.current().ClearColor(m_StackBuffers[index]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    {
+        const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+    }
+    m_Manager->setScreenViewport(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
+    m_CopyShaders[m_FlipType]->load(buffer.current());
+    const nn::gfx::DepthStencilState* depthStencil;
+    if (m_ExtMaskType == 0) {
+        const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
+                                                      &m_DepthStencil};
+        depthStencil = states[m_CopyType];
+    } else {
+        depthStencil = &m_DepthStencil;
+    }
+    buffer.current().SetDepthStencilState(depthStencil);
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+    if (!m_HoldsCapture) {
+        m_IsCaptureRequested = false;
+    }
+    m_IsCaptured = true;
+
+    if (m_ExtMaskType != 1) {
+        return;
+    }
+    // The copy again, inside the viewport and only into the alpha.
+    if (m_CopyType != COPY_TYPE_FULL) {
+        _writeStencilMask(buffer);
+    }
+    index = m_CaptureIndex;
+    source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    {
+        const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+    }
+    f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / m_ViewportScreen[0];
+    f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / m_ViewportScreen[1];
+    SetViewport(m_Manager, buffer, m_Viewport.get_x() * scaleX, m_Viewport.get_y() * scaleY, m_Viewport.get_z() * scaleX,
+                m_Viewport.get_w() * scaleY);
+    {
+        const f32 zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
+    }
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
+    m_CopyShaders[m_FlipType]->load(buffer.current());
+    const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
+                                                  &m_DepthStencil};
+    buffer.current().SetDepthStencilState(states[m_CopyType]);
+    buffer.current().SetBlendState(&m_AlphaBlend);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+}
+
+// 0x71009cdeac
+void CaptureImage::setToModel(const char* model, const char* scene, const char* material, const char* suffix,
+                              bool useStackTex) {
+    s32 index = useStackTex ? 1 - m_StackIndex : m_StackIndex;
+    SceneObj* target = m_Manager->m_Renderer->find<SceneObj>(scene);
+    if (target == nullptr) {
+        return;
+    }
+    target->waitUpdateTask();
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = m_StackTextures[index].m_View;
+    ref.descriptorSlot = m_StackTextures[index].m_Slot;
+    for (ModelObj* obj : target->m_Models) {
+        if (std::strcmp(model, obj->m_Name) != 0) {
+            continue;
+        }
+        nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+        for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+            nn::g3d::MaterialObj* materialObj =
+                static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterial(i);
+            const nn::g3d::ResMaterial* res = materialObj->GetResource();
+            if (material != nullptr && *material != '\0' && std::strcmp(material, res->GetName()) != 0) {
+                continue;
+            }
+            for (s32 sampler = 0; sampler < res->GetSamplerCount(); sampler++) {
+                if (suffix == nullptr || std::strcmp(res->GetSamplerName(sampler), suffix) == 0) {
+                    materialObj->SetTexture(sampler, ref);
+                }
+            }
+        }
+    }
+}
+
+// 0x71009ce278
+bool CaptureImage::onEvent(s32 event, const void* arg) {
+    if (event == 1) {
+        m_UsesViewport = false;
+        return true;
+    }
+    return event == 0;
+}
+
+// 0x71009ce29c
+void CaptureImage::drawBlend(CommandBuffer& buffer, bool masked) {
+    s32 index = m_StackIndex;
+    {
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+        buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
+                                          FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
+    }
+    nn::gfx::DescriptorSlot slot = m_StackTextures[index].m_Slot;
+    buffer.current().SetBlendState(&m_BlendState);
+    nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_BlendSampler.m_Slot);
+    nn::gfx::GpuAddress address;
+    m_BlendConstants.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, 8);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, 8);
+    m_BlendShader->load(buffer.current());
+    if (!masked) {
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+    }
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
+}
+
+}  // namespace gfx

@@ -188,11 +188,11 @@ public:
     u16 m_Flags;
     u8 pad_8ca[0x8d0 - 0x8ca];
     wld::fld::gmap::GmapHandle m_Gmap;                // 0x8d0
-    util::Handle<wld::fld::player::Player> m_Player;  // 0x8f0
+    ::util::Handle<wld::fld::player::Player> m_Player;  // 0x8f0
     // The characters the script belongs to (npc::GetHandle, party::GetHandle, mobj::GetHandle and
     // item::GetHandle search among their names; the handles' classes are not known).
-    util::Handle<wld::fld::npc::Npc> m_Npc;        // 0x910
-    util::Handle<wld::fld::party::Party> m_Party;  // 0x930
+    ::util::Handle<wld::fld::npc::Npc> m_Npc;        // 0x910
+    ::util::Handle<wld::fld::party::Party> m_Party;  // 0x930
     wld::fld::mobj::MobjHandle m_Mobj;             // 0x950
     wld::fld::item::ItemHandle m_Item;             // 0x970
     // What a context passes on to the contexts it starts (run, post_run, run_brother).
@@ -213,6 +213,9 @@ public:
     public:
         virtual ~Owned();
     };
+    // FIXME: RTTI names the owned object's class as::Context::WorkMemoryBase (the chr natives'
+    // VerticalJumpParam derives from it); Owned is kept for the code that uses it.
+    typedef Owned WorkMemoryBase;
     Owned* m_Owned;
     u8 pad_a68[0xa70 - 0xa68];
 };

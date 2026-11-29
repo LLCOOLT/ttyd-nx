@@ -16,10 +16,27 @@ struct ObjectKey {
     u8 pad_40[0x60 - 0x40];
     // The item set the object gives (mobj::IsDisposItemSet), or null.
     const char* itemSetId;  // 0x60
-    u8 pad_68[0xc0 - 0x68];
+    u8 pad_68[0x90 - 0x68];
+    // The character the object follows, the locator it follows at and whether it keeps its
+    // placement relative to it (Mobj::updateVisibility), or null.
+    const char* followName;     // 0x90
+    const char* followLocator;  // 0x98
+    bool followKeepRelative;    // 0xa0
+    u8 pad_a1[0xb0 - 0xa1];
+    // Partners do not stand on the object (IsUnsafeGround in party.cpp).
+    bool noPartyStand;  // 0xb0
+    u8 pad_b1[0xc0 - 0xb1];
     // The locator items come out of (mobj::CheckItemAppearLct).
     const char* itemAppearLct;  // 0xc0
-    u8 pad_c8[0x130 - 0xc8];
+    u8 pad_c8[0xc9 - 0xc8];
+    // The object is erased by the house the camera is in (Mobj::updateVisibility).
+    bool distErase;  // 0xc9
+    u8 pad_ca[0x118 - 0xca];
+    // The record's own script functions of the map object's init, main and action, or null
+    // (wld::fld::mobj::Mobj::runInit, runMain, runAction look them up before the kind's).
+    const char* funcInit;    // 0x118
+    const char* funcMain;    // 0x120
+    const char* funcAction;  // 0x128
     // The script functions called back at init, action start and action end (mobj::CallBack_*),
     // or null.
     const char* callBacks[3];  // 0x130

@@ -31,6 +31,7 @@ void Script::finalize() {
     }
 }
 
+// 0x7100208108
 bool Script::isLoaded() {
     if (m_Loaded) {
         return true;

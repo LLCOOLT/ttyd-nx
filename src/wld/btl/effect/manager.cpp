@@ -1,0 +1,99 @@
+// What owns the battle's effects (wld::btl::effect::Manager) and the effects' entry functions.
+
+#include <cstring>
+#include <new>
+
+#include "eft/manager.h"
+#include "math/vector.h"
+#include "wld/btl/effect.h"
+#include "wld/btl/unit/model.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/chr/handle.h"
+
+namespace wld {
+namespace btl {
+namespace effect {
+
+namespace {
+
+// `effect` as an Effect, or null when its class is not one (the type tree of Effect::getType).
+Effect* CastEffect(Effect* effect) {
+    const EffectType* type = effect->getType();
+    const EffectType* target = Effect::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
+        }
+    }
+    return effect;
+}
+
+// Puts a new effect in the manager's list, or gives its slot back when its eft effect could not
+// start; the handle names it, or nothing.
+EffectHandle Finish(Manager* owner, Effect* effect) {
+    if (!effect->m_Handle.isValid()) {
+        effect->~Effect();
+        owner->m_Alloc.Free(effect);
+        effect = nullptr;
+    } else {
+        owner->m_List.push_back(*effect);
+    }
+    return EffectHandle(effect);
+}
+
+}  // namespace
+
+// 0x71007ace48 (the deleting destructor 0x71007acf9c follows it)
+Manager::~Manager() {
+    // FIXME: the pool is a member of a union here, so it is destroyed by hand.
+    m_Alloc.~FastAllocLite<Effect, 0>();
+}
+
+// 0x71007ad068
+Effect* Manager::find(const char* name) {
+    for (Effect& node : m_List) {
+        Effect* effect = CastEffect(&node);
+        if (std::strcmp(effect->m_Name, name) == 0) {
+            return &node;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71007ad14c
+EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label, const math::Vec3& pos,
+                   const math::Vec3& rot) {
+    Effect* effect = new (owner->m_Alloc.Alloc()) Effect(owner);
+    std::strcpy(effect->m_Name, name);
+    std::strcpy(effect->m_Label, label);
+    effect->m_Position = pos;
+    effect->m_Scale = math::Vec3(scale, scale, scale);
+    effect->m_Rotate = rot;
+    effect->m_Handle = eft::g_Manager->entry(label, pos, rot, scale, false);
+    effect->setDefaultRotateOrder();
+    return Finish(owner, effect);
+}
+
+// 0x71007ad388
+EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UNITPARTS* parts,
+                   const char* locator) {
+    // Only effects of the "Eff_" kind can be put on a part.
+    if (std::strncmp(label, "Eff_", 4) != 0) {
+        return EffectHandle();
+    }
+    Effect* effect = new (owner->m_Alloc.Alloc()) Effect(owner);
+    std::strcpy(effect->m_Name, name);
+    std::strcpy(effect->m_Label, label);
+    if (parts != nullptr) {
+        chr::ChrHandle model(parts->m_Model.get());
+        effect->m_Handle = eft::g_Manager->entry(label, model, locator, math::Vec3::Zero(), 1.0f);
+    }
+    return Finish(owner, effect);
+}
+
+}  // namespace effect
+}  // namespace btl
+}  // namespace wld

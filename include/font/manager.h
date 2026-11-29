@@ -13,6 +13,8 @@ namespace font {
 // their virtual functions after fs::File's are 0x71002334cc onward for the bitmap font).
 class FontFile : public fs::File {
 public:
+    FontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory) : fs::File(manager, name, memory) {}
+
     // Stores `value` at 0x4dc of a bitmap font file.
     virtual void setParameter(s32 value);
     virtual nn::font::Font* getFont();
@@ -35,12 +37,33 @@ public:
         }
     }
 
+    static const s32 PAIR_FONT_COUNT = 13;
+
+    // Clears the file table (0x7100232398).
+    Manager();
+    // Opens the font files of the game's language (0x7100232438).
+    void load();
+    // Once a frame: pairs the fonts once every file has loaded, and the extra file's font once
+    // it has (0x71002329fc).
+    void main();
+    // The font of style font `index` (0x710023320c).
+    const nn::font::Font* getFont(u32 index);
+    // Pair font `index`: m_Font, then m_Fonts.
+    nn::font::PairFont& pairFont(s32 index) { return index == 0 ? m_Font : m_Fonts[index - 1]; }
+
     union {
         u8 pad_0[0x148];
         FontFile* m_Files[FONT_FILE_COUNT];
     };
-    // The message font (its exact nn::font class is not known yet).
-    nn::font::Font m_Font;
+    // The message font: file 7's scalable font over file 0's bitmap font (0x148).
+    nn::font::PairFont m_Font;
+    // The other pair fonts (0x170, 0x28 bytes each): 1 pairs the extra file, 2 the message
+    // font with file 1, 3 to 7 the style fonts of the CJK languages, 8 to 12 their outlines.
+    nn::font::PairFont m_Fonts[PAIR_FONT_COUNT - 1];
+    bool m_IsReady;       // 0x350: the pair fonts are set up
+    bool m_IsExtraReady;  // 0x351
+    s32 m_ExtraMode;      // 0x354: -1; 0 pairs the extra file into pair font 1
+    FontFile* m_ExtraFile;  // 0x358
 };
 
 // The manager (0x7102525080).

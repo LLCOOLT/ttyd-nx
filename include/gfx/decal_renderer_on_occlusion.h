@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "gfx/decal_renderer.h"
 #include "gfx/render_obj.h"
 #include "gfx/util/sampler.h"
 #include "gfx/uniform_buffer.h"
@@ -16,14 +17,19 @@
 
 namespace gfx {
 
+class Camera;
 class DecalRenderer;
 class FrameBuffer;
 class Shader;
 
 class DecalRendererOnOcclusion : public RenderObj {
 public:
-    // How the decals blend (RTTI names the type; the values are not traced).
-    enum BlendMode : s32;
+    // How the decals blend (RTTI names the type; the values are named after the blend each
+    // picks, and are also the Pass values: the mode is stored in m_Pass).
+    enum BlendMode : s32 {
+        BLEND_MODE_MIN_ALPHA = 1,  // the smaller alpha, colour kept (the occlusion pass)
+        BLEND_MODE_MULTIPLY = 2,   // the colour multiplied (the post-lighting pass)
+    };
 
     // Draws the decals of `renderer` (0x71003a457c).
     DecalRendererOnOcclusion(Manager& manager, ::util::PtrHolder<DecalRenderer> renderer, BlendMode mode);
@@ -47,18 +53,18 @@ public:
     DecalRenderer* m_Renderer;  // 0x598: whose decals are drawn
     // The renderer whose opacity this one draws with, if not its own.
     DecalRendererOnOcclusion* m_OpacitySource;  // 0x5a0
-    u8 pad_5a8[0x5b0 - 0x5a8];
+    Camera* m_Camera;  // 0x5a8: whose constants and eye the decals are drawn with
     std::weak_ptr<FrameBuffer> m_FrameBuffer;   // 0x5b0: the one draw renders into
     nn::gfx::BlendState m_Blend;                // 0x5c0
     nn::gfx::RasterizerState m_Rasterizer;      // 0x5e8
     nn::gfx::DepthStencilState m_DepthTest;     // 0x618
     nn::gfx::DepthStencilState m_DepthTestOff;  // 0x634
-    s32 m_Pass;      // 0x650: a Pass
+    s32 m_Pass;      // 0x650: a Pass (the constructor's BlendMode)
     // The shader variations and the number of values of each option, which give a variation's
     // index (provisional names).
-    std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x658
-    std::vector<s32> m_OptionCounts;                 // 0x670
-    util::Sampler m_Samplers[2];                     // 0x688 (provisional name)
+    DecalShader m_Shader;  // 0x658
+    // The depth texture's sampler (the first) and an unused one, both default (provisional name).
+    util::Sampler m_Samplers[2];                     // 0x688
     UniformBuffer m_Uniform;  // 0x788: an OcclusionBlock
     f32 m_Opacity;   // 0x828
 };

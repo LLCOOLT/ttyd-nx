@@ -27,8 +27,10 @@ public:
     // Finishes setting the element up once its layouts have loaded; true when done (slot 3,
     // 0x71006a1ce8 returns true).
     virtual bool prepare();
-    // Slot 4 (0x71006a1c94 returns false) and slot 5 (0x71006a1c9c does nothing).
-    virtual bool isBusy();
+    // Slot 4 (0x71006a1c94 returns 0) and slot 5 (0x71006a1c9c does nothing). FIXME: slot 4
+    // returns a number, not a flag: the notifications return their kind (NotificationItem 1,
+    // NotificationNews 2); the name is kept until its meaning is known.
+    virtual s32 isBusy();
     virtual void draw();
     // Starts closing the element (slot 6).
     virtual void close() = 0;
@@ -40,11 +42,13 @@ public:
     // Where the element shows; the item-use window puts its window's model there.
     float32x4_t m_Pos = {};  // 0x30
     bool m_Prepared = false;  // 0x40: prepare() has finished
-    bool pad_41 = false;
+    // The field's releaseMap closes the element when it leaves the map.
+    bool m_CloseOnMapChange = false;  // 0x41
     u8 pad_42[0x48 - 0x42];
     std::string m_Name;  // 0x48
 };
 static_assert(sizeof(Item) == 0x60, "Item layout");
+static_assert(offsetof(Item, m_CloseOnMapChange) == 0x41, "Item layout");
 
 }  // namespace hud
 }  // namespace ui

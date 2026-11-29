@@ -1,0 +1,27 @@
+#pragma once
+
+// The check of the cases the door links set up (RTTI wld::fld::cases::Check_Door).
+
+#include "wld/fld/cases/obj.h"
+
+namespace wld {
+namespace fld {
+namespace cases {
+
+class Check_Door : public ObjCheck {
+public:
+    // The parameters of a door's case (RTTI wld::fld::cases::Check_Door::Param; 0xc bytes, cleared
+    // by LinkDoor::entry, 0x710057a0a0).
+    struct Param {
+        u32 pad_0[2];
+        bool m_Touching;  // 0x8: touched last frame
+        bool m_Entered;   // 0x9: the touch that started at the last change
+    };
+
+    void onEntry(Obj* obj) override;               // 0x7100570920
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71005709ac
+};
+
+}  // namespace cases
+}  // namespace fld
+}  // namespace wld

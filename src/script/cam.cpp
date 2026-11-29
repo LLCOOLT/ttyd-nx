@@ -1,20 +1,22 @@
 // The script namespace `cam`: the field camera (wld::cam::Manager and its states), its shakes,
 // view, projection and sound listener.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
+#include <cmath>
 #include <cstring>
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/models/default_obj.h"
 #include "math/bezier.h"
+#include "math/interp.h"
+#include "math/quat.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
+#include "sys/time/manager.h"
+#include "wld/base/model.h"
 #include "wld/cam/constants.h"
 #include "wld/cam/manager.h"
 #include "wld/chr/handle.h"
@@ -22,8 +24,6 @@
 
 using namespace wld::cam;
 using wld::chr::ChrHandle;
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 // Script times in milliseconds become frames (60 per second).
 static const f32 MSEC_TO_FRAMES = 0.060000002f;
@@ -114,6 +114,7 @@ static void StartShake_Step(f32 w, f32 h, f32 steps, u32 channel) {
 }
 
 
+// 0x71002b7f80
 static void StartShake_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
     shake.m_Width = w;
@@ -148,6 +149,7 @@ static void StartShakeTypeWind_Step(f32 w, f32 h, f32 steps, u32 channel) {
 }
 
 
+// 0x71002b8350
 static void StartShakeTypeWind_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
     shake.m_Width = w;
@@ -209,6 +211,7 @@ static void UseRoad(bool use) {
 }
 
 
+// 0x71002b8b30
 static void SetRoadTargetChr(ChrHandle chr) {
     if (wld::chr::Chr* c = chr.get()) {
         GetManager()->current()->m_Target.set(c->m_CamTarget);
@@ -217,6 +220,7 @@ static void SetRoadTargetChr(ChrHandle chr) {
 }
 
 
+// 0x71002b8cc0
 static ChrHandle GetRoadTargetChr() {
     as::Context::current()->done();
     MainCamera* state = GetManager()->current();
@@ -228,6 +232,7 @@ static ChrHandle GetRoadTargetChr() {
 }
 
 
+// 0x71002b8e60
 static void SetRoadTargetPos(math::Vec3& pos) {
     MainCamera* state = GetManager()->current();
     state->m_Target.set(nullptr);
@@ -236,6 +241,7 @@ static void SetRoadTargetPos(math::Vec3& pos) {
 }
 
 
+// 0x71002b8f70
 static math::Vec3 GetRoadTargetPos() {
     as::Context::current()->done();
     MainCamera* state = GetManager()->current();
@@ -247,6 +253,7 @@ static math::Vec3 GetRoadTargetPos() {
 }
 
 
+// 0x71002b90b0
 static void RoadReset(bool callResetCameraTarget) {
     GetManager()->current()->reset(-1);
     if (callResetCameraTarget) {
@@ -259,6 +266,7 @@ static void RoadReset(bool callResetCameraTarget) {
 }
 
 
+// 0x71002b9210
 static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
     Manager* manager = GetManager();
     manager->current()->reset(-1);
@@ -275,6 +283,7 @@ static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
 }
 
 
+// 0x71002b93a0
 static void ResetCameraTarget(ChrHandle chr_handle) {
     if (wld::chr::Chr* chr = chr_handle.get()) {
         chr->onPosSet();
@@ -287,7 +296,7 @@ static as::string GetCurrentRoadCurveName() {
     as::Context::current()->done();
     RoadPlay* play = GetManager()->current()->m_Road->m_Play;
     const char* name;
-    if (!play->m_Curve.m_Valid || (name = play->m_Curve.m_Name) == nullptr) {
+    if (!play->m_Current.m_On || (name = play->m_Current.m_Curve->m_Name) == nullptr) {
         name = "";
     }
     return as::string(name);
@@ -298,7 +307,7 @@ static as::string GetCurrentCompStartRoadCurveName() {
     as::Context::current()->done();
     RoadPlay* play = GetManager()->current()->m_Road->m_Play;
     const char* name;
-    if (!play->m_InComp || !play->m_CompStart.m_Valid || (name = play->m_CompStart.m_Name) == nullptr) {
+    if (!play->m_Blending || !play[1].m_Target.m_On || (name = play[1].m_Target.m_Curve->m_Name) == nullptr) {
         name = "";
     }
     return as::string(name);
@@ -309,7 +318,7 @@ static as::string GetCurrentCompEndRoadCurveName() {
     as::Context::current()->done();
     RoadPlay* play = GetManager()->current()->m_Road->m_Play;
     const char* name;
-    if (!play->m_InComp || !play->m_CompEnd.m_Valid || (name = play->m_CompEnd.m_Name) == nullptr) {
+    if (!play->m_Blending || !play->m_Target.m_On || (name = play->m_Target.m_Curve->m_Name) == nullptr) {
         name = "";
     }
     return as::string(name);
@@ -319,15 +328,15 @@ static as::string GetCurrentCompEndRoadCurveName() {
 static f32 GetCurrentCompRate() {
     as::Context::current()->done();
     RoadPlay* play = GetManager()->current()->m_Road->m_Play;
-    if (!play->m_InComp) {
+    if (!play->m_Blending) {
         return -1.0f;
     }
-    return play->m_CompRate;
+    return play->m_BlendT;
 }
 
 
 static void SetIgnoreCompOnce() {
-    GetManager()->current()->m_Road->m_Play->m_IgnoreCompOnce = true;
+    GetManager()->current()->m_Road->m_Play->m_FinishBlend = true;
     as::Context::current()->done();
 }
 
@@ -540,15 +549,116 @@ static void ResetRoadProjectionNear() {
     as::Context::current()->done();
 }
 
-HIDDEN void SetMayaParam(f32, f32, f32, f32, f32, f32, f32, f32, f32);  // 0x71002bb990
-HIDDEN void SetMayaParam_old(f32, f32, f32, f32, f32, f32, f32, f32, f32);  // 0x71002bbde0
-HIDDEN void SetEventParam(const math::Vec3&, const math::Vec3&);  // 0x71002bbfb0
-HIDDEN void SetEventParamRecastAt(const math::Vec3&, const math::Vec3&, const math::Vec3&);  // 0x71002bc120
+// Clears the offsets on top of the view and the zoom: the event cameras below start from a
+// plain view.
+static inline void ClearViewExt(gfx::cam::View* view) {
+    view->m_ExtTargetDistanceScale = 1.0f;
+    view->m_ExtTargetRotDegOffset = math::Vec3();
+    view->m_ExtPosOffset = math::Vec3();
+}
+
+// A camera exported from Maya: its position, its rotation in degrees and its vertical field of
+// view. The point it looks at lies the current target distance ahead of it. `near` and `far`
+// are not read.
+// 0x71002bb990
+static void SetMayaParam(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, f32 near, f32 far) {
+    f32 distance = GetManager()->current()->m_View->m_TargetDistance;
+    math::Quat rot = math::Quat::FromEulerianAngle(math::Vec3(
+        nn::util::DegreeToRadian(rx), nn::util::DegreeToRadian(ry), nn::util::DegreeToRadian(rz)));
+    math::Vec3 ahead = rot.Rotate(math::Vec3(0.0f, 0.0f, -distance));
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_TargetDistance = distance;
+    view->m_At = math::Vec3(x, y, z) + ahead;
+    view->m_TargetRotDeg = math::Vec3(-rx, ry, -rz);
+    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    view->calcTarget();
+    ClearViewExt(view);
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_FovyDeg = fovy;
+    projection->clearZoom();
+    as::Context::current()->done();
+}
+
+// The older form: (x, y, z) is the point looked at, at the current target distance.
+// 0x71002bbde0
+static void SetMayaParam_old(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, f32 near, f32 far) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = math::Vec3(x, y, z);
+    view->m_TargetRotDeg = math::Vec3(-rx, ry, -rz);
+    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    view->calcTarget();
+    ClearViewExt(view);
+    gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
+    projection->m_FovyDeg = fovy;
+    projection->clearZoom();
+    as::Context::current()->done();
+}
+
+// The view from `eye` to `at`, upright.
+// 0x71002bbfb0
+static void SetEventParam(const math::Vec3& eye, const math::Vec3& at) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = at;
+    view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->m_Eye = eye;
+    view->calcLookAt();
+    ClearViewExt(view);
+    GetManager()->current()->m_Projection->clearZoom();
+    as::Context::current()->done();
+}
+
+// SetEventParam with `at` moved along the line of sight to the point nearest `target_pos`
+// (kept as is when that point lies behind the eye).
+// 0x71002bc120
+static void SetEventParamRecastAt(const math::Vec3& eye, const math::Vec3& at, const math::Vec3& target_pos) {
+    math::Vec3 dir = at - eye;
+    if (dir == math::Vec3::Zero()) {
+        gfx::cam::View* view = GetManager()->current()->m_View;
+        view->m_At = at;
+        view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+        view->m_Eye = eye;
+        view->calcLookAt();
+        ClearViewExt(view);
+        GetManager()->current()->m_Projection->clearZoom();
+        as::Context::current()->done();
+        return;
+    }
+    f32 t = dir.Dot(target_pos - eye) / dir.Dot(dir);
+    gfx::cam::View* view;
+    if (t <= 0.0f) {
+        view = GetManager()->current()->m_View;
+        view->m_At = at;
+    } else {
+        view = GetManager()->current()->m_View;
+        view->m_At = eye + dir * t;
+    }
+    view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->m_Eye = eye;
+    view->calcLookAt();
+    ClearViewExt(view);
+    GetManager()->current()->m_Projection->clearZoom();
+    as::Context::current()->done();
+}
+
+// 0x71002bc510
 static void RecastAt(const math::Vec3& target_pos) {
     gfx::cam::View* view = GetManager()->current()->m_View;
     SetEventParamRecastAt(math::Vec3(view->m_Eye), math::Vec3(view->m_At), target_pos);
 }
-HIDDEN void SetEventAtParam(const math::Vec3&, f32);  // 0x71002bc590
+// Looks at `at`, moving the eye `zoom` percent of the way towards it.
+// 0x71002bc590
+static void SetEventAtParam(const math::Vec3& at, f32 zoom) {
+    gfx::cam::View* view = GetManager()->current()->m_View;
+    view->m_At = at;
+    f32 rate = zoom / 100.0f;
+    math::Vec3 eye(view->m_Eye);
+    view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->m_Eye = eye + (at - eye) * rate;
+    view->calcLookAt();
+    ClearViewExt(view);
+    GetManager()->current()->m_Projection->clearZoom();
+    as::Context::current()->done();
+}
 
 static void SetListenerSmoothMove(bool v) {
     GetManager()->current()->m_Listener.m_SmoothMove = v;
@@ -617,7 +727,33 @@ static void SetModeDefaultAlwaysHomingPlayer(bool v) {
     as::Context::current()->done();
 }
 
-HIDDEN void MoveListener(f32, f32, f32, f32, f32, f32, f32, s32);  // 0x71002bce60
+// Moves the listener from (x0, y0, z0) to (x1, y1, z1) over `ms` milliseconds by the curve
+// `type` (intplGetValue). The native work holds the frame count, the second work the length.
+// 0x71002bce60
+static void MoveListener(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, f32 ms, s32 type) {
+    if (as::Context::current()->isFirstCall()) {
+        as::Context::current()->m_NativeWork.setInt(0);
+        as::Context::current()->m_NativeWork2.setInt(static_cast<s32>(ms / 16.666666f));
+    }
+    s32 count = as::Context::current()->m_NativeWork.getInt();
+    s32 frames = as::Context::current()->m_NativeWork2.getInt();
+    f32 x = intplGetValue(type, x0, x1, count, frames);
+    f32 y = intplGetValue(type, y0, y1, count, frames);
+    f32 z = intplGetValue(type, z0, z1, count, frames);
+    Listener& listener = GetManager()->current()->m_Listener;
+    listener.m_Mode = LISTENER_MODE_FIX_XYZ;
+    listener.m_Param[0] = x;
+    listener.m_Param[1] = y;
+    listener.m_Param[2] = z;
+    listener.m_SmoothMove = false;
+    count += static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate);
+    if (count >= frames) {
+        as::Context::current()->done();
+        return;
+    }
+    as::Context::current()->m_NativeWork.setInt(count);
+    as::Context::current()->wait();
+}
 
 static void EnableListener() {
     GetManager()->current()->m_Listener.m_Disable = false;
@@ -643,7 +779,22 @@ static void UseAnim(bool use) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetAnim(ChrHandle, s32, as::string);  // 0x71002bd6b0
+// The camera animation `sceneAnimCameraName` of the character's current model, from frame
+// `animIdx` (Manager::playAnim reads it back).
+// 0x71002bd6b0
+static void SetAnim(ChrHandle asChrHandle, s32 animIdx, as::string sceneAnimCameraName) {
+    gfx::models::DefaultObj* model = asChrHandle->m_ModelLoads.m_Model->getCurrentObj();
+    MainCamera* state = GetManager()->current();
+    const char* name = sceneAnimCameraName.c_str();
+    state->m_AnimTarget.set(model);
+    state->m_AnimFrame = animIdx;
+    if (name != nullptr) {
+        strcpy(state->m_AnimName, name);
+    } else {
+        state->m_AnimName[0] = '\0';
+    }
+    as::Context::current()->done();
+}
 
 static math::Vec3 GetViewEye() {
     as::Context::current()->done();
@@ -857,6 +1008,7 @@ static void SetViewTargetDistance(f32 distance) {
 }
 
 
+// 0x71002bf910
 static void SetViewExtPosOffset(math::Vec3 offset) {
     GetManager()->current()->m_View->m_ExtPosOffset._v = offset._v;
     as::Context::current()->done();
@@ -869,6 +1021,7 @@ static void SetViewExtTargetDistanceScale(f32 scale) {
 }
 
 
+// 0x71002bfb10
 static void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg) {
     GetManager()->current()->m_View->m_ExtTargetRotDegOffset._v = offsetDeg._v;
     as::Context::current()->done();
@@ -1748,7 +1901,68 @@ static void WaitChangeState() {
     }
 }
 
-HIDDEN void WaitChangeMove();  // 0x71002c7620
+// How far apart two angles in degrees are (0 to 180).
+static inline f32 AngleDistance(f32 a, f32 b) {
+    f32 d = __builtin_fabsf(a - b);
+    if (d > 180.0f) {
+        d -= 360.0f;
+    }
+    return __builtin_fabsf(d);
+}
+
+// Frames the camera must stay still for, after the first one, before the wait ends.
+static const s32 CHANGE_MOVE_STILL_FRAMES = 0;
+
+// Waits until the camera stops moving: its eye, target rotation and field of view stay within
+// 0.01 of the last frame's. The native works keep the last frame's values and how many frames
+// in a row they held still.
+// 0x71002c7620
+static void WaitChangeMove() {
+    as::Context::current()->done();
+    math::Vec3 eye(GetCamera()->m_View->m_Eye);
+    as::Context::current()->done();
+    math::Vec3 rot(GetCamera()->m_View->m_TargetRotDeg);
+    f32 fovy = GetManager()->current()->m_Projection->m_FovyDeg;
+    if (as::Context::current()->isFirstCall()) {
+        as::Context::current()->m_NativeWork.setFloat(eye.get_x());
+        as::Context::current()->m_NativeWork2.setFloat(eye.get_y());
+        as::Context::current()->m_NativeWorks[0].setFloat(eye.get_z());
+        as::Context::current()->m_NativeWorks[1].setFloat(rot.get_x());
+        as::Context::current()->m_NativeWorks[2].setFloat(rot.get_y());
+        as::Context::current()->m_NativeWorks[3].setFloat(rot.get_z());
+        as::Context::current()->m_NativeWorks[4].setFloat(fovy);
+        as::Context::current()->m_NativeWorks[5].setInt(0);
+    } else {
+        f32 lastEyeX = as::Context::current()->m_NativeWork.getFloat();
+        f32 lastEyeY = as::Context::current()->m_NativeWork2.getFloat();
+        f32 lastEyeZ = as::Context::current()->m_NativeWorks[0].getFloat();
+        f32 lastRotX = as::Context::current()->m_NativeWorks[1].getFloat();
+        f32 lastRotY = as::Context::current()->m_NativeWorks[2].getFloat();
+        f32 lastRotZ = as::Context::current()->m_NativeWorks[3].getFloat();
+        f32 lastFovy = as::Context::current()->m_NativeWorks[4].getFloat();
+        s32 stillFrames = as::Context::current()->m_NativeWorks[5].getInt();
+        f32 moved = (eye - math::Vec3(lastEyeX, lastEyeY, lastEyeZ)).Length();
+        s32 count = 0;
+        if (AngleDistance(fovy, lastFovy) <= 0.01f && AngleDistance(rot.get_z(), lastRotZ) <= 0.01f &&
+            AngleDistance(rot.get_y(), lastRotY) <= 0.01f && AngleDistance(rot.get_x(), lastRotX) <= 0.01f &&
+            moved <= 0.01f) {
+            if (stillFrames >= CHANGE_MOVE_STILL_FRAMES) {
+                as::Context::current()->done();
+                return;
+            }
+            count = stillFrames + 1;
+        }
+        as::Context::current()->m_NativeWork.setFloat(eye.get_x());
+        as::Context::current()->m_NativeWork2.setFloat(eye.get_y());
+        as::Context::current()->m_NativeWorks[0].setFloat(eye.get_z());
+        as::Context::current()->m_NativeWorks[1].setFloat(rot.get_x());
+        as::Context::current()->m_NativeWorks[2].setFloat(rot.get_y());
+        as::Context::current()->m_NativeWorks[3].setFloat(rot.get_z());
+        as::Context::current()->m_NativeWorks[4].setFloat(fovy);
+        as::Context::current()->m_NativeWorks[5].setInt(count);
+    }
+    as::Context::current()->wait();
+}
 
 static void ForceUpdatePera() {
     GetManager()->m_ForceUpdatePera = true;
@@ -1765,8 +1979,103 @@ static math::Vec3 GetResultDirRight() {
     as::Context::current()->done();
     return GetDirRight();
 }
-HIDDEN math::Vec3 GetResultDirFoward();  // 0x71002c8c90
-HIDDEN s32 GetVectorLook(f32, math::Vec3, f32, f32, f32);  // 0x71002c8eb0
+// The camera's forward direction on the ground.
+// 0x71002c8c90
+static math::Vec3 GetResultDirFoward() {
+    as::Context::current()->done();
+    f32 sin;
+    f32 cos;
+    nn::util::SinCosEst(&sin, &cos, nn::util::DegreeToRadian(-GetCamera()->m_View->m_RotDeg._v[1]));
+    return math::Vec3(-sin, 0.0f, cos);
+}
+
+// The table the octant arctangent below scales by (0x7100d18094).
+extern "C" const f32 g_AtanOctantTable[];
+
+// The angle (0 to 360 degrees) of the direction (dx, dz) on the ground, by the octant
+// approximation the field uses (the same as wld::base's).
+static f32 GetAngleXZ(f32 dx, f32 dz) {
+    f32 ax = __builtin_fabsf(dx);
+    f32 az = __builtin_fabsf(dz);
+    f32 angle;
+    f32 base;
+    if (ax <= az) {
+        if (dz == 0.0f) {
+            return 0.0f;
+        }
+        angle = (ax / az) * 45.0f;
+        f32 t = angle + angle;
+        s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+        angle *= g_AtanOctantTable[index];
+        if (dz < 0.0f) {
+            if (dx >= 0.0f) {
+                return angle;
+            }
+            return 360.0f - angle;
+        }
+        base = 180.0f;
+        if (dx < 0.0f) {
+            return angle + base;
+        }
+        return base - angle;
+    }
+    angle = (az / ax) * 45.0f;
+    f32 t = angle + angle;
+    s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+    angle *= g_AtanOctantTable[index];
+    if (dx >= 0.0f) {
+        base = 90.0f;
+        if (dz < 0.0f) {
+            return base - angle;
+        }
+        return angle + base;
+    }
+    base = 270.0f;
+    if (dz < 0.0f) {
+        return angle + base;
+    }
+    return base - angle;
+}
+
+// Which of the eight directions (1 to 8) `vec` points in, seen from a camera turned `dir`
+// degrees. The vector is first scaled across (`scale_whidth`) and along (`scale_depth`) the
+// view; `diagonal_dir` (0 to 90 degrees) is how wide the diagonal directions are. 0 for a zero
+// vector.
+// 0x71002c8eb0
+static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_whidth, f32 scale_depth) {
+    as::Context::current()->done();
+    f32 rad = nn::util::DegreeToRadian(-dir);
+    f32 sin = std::sin(rad);
+    f32 cos = std::cos(rad);
+    f32 across = (cos * vec.get_x() - sin * vec.get_z()) * scale_whidth;
+    f32 along = (sin * vec.get_x() + cos * vec.get_z()) * scale_depth;
+    rad = nn::util::DegreeToRadian(dir);
+    sin = std::sin(rad);
+    cos = std::cos(rad);
+    math::Vec3 look(cos * across - sin * along, 0.0f, sin * across + cos * along);
+    if (!look.Normalize()) {
+        return 0;
+    }
+    if (look == math::Vec3::Zero()) {
+        return 0;
+    }
+    f32 diagonal = 0.0f;
+    if (diagonal_dir >= 0.0f) {
+        diagonal = diagonal_dir / 90.0f;
+    }
+    f32 angle = std::fmod(180.0f - GetAngleXZ(look.get_x(), look.get_z()) + dir, 360.0f);
+    angle = std::fmod(angle + 360.0f, 360.0f);
+    f32 octant = angle / 45.0f;
+    u32 index = static_cast<u32>(octant);
+    f32 width = (index & 1) ? diagonal : 1.0f - diagonal;
+    width *= 45.0f;
+    if (width <= 0.0f) {
+        index++;
+    } else if (width < 45.0f && width < angle - static_cast<s32>(octant) * 45.0f) {
+        index++;
+    }
+    return (index & 7) + 1;
+}
 
 static f32 GetResultRoll() {
     as::Context::current()->done();
@@ -1880,6 +2189,7 @@ static f32 GetResultProjectionFar() {
 }
 
 
+// 0x71002ca3a0
 static math::Vec3 GetScreenPos(const math::Vec3& world, bool& result) {
     return ScreenPos(world, &result);
 }
@@ -1890,6 +2200,7 @@ static math::Vec3 GetScreenPos(const math::Vec3& world) {
 }
 
 
+// 0x71002ca5b0
 static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result) {
     return ScreenPosNoEft(world, &result);
 }
@@ -1927,7 +2238,24 @@ static bool IsScreenPosNoEft(const math::Vec3& world) {
     return result;
 }
 
-HIDDEN math::Vec3 GetScreenToWorldPos(const math::Vec3&, ChrHandle, const math::Vec3&, f32);  // 0x71002caa20
+// The world position at screen point `screen` moved by `offset`, at the depth where the
+// character, drawn `scale` times as large, fills half the screen's height (the offset is scaled
+// by its hit size and the 16:9 screen).
+// 0x71002caa20
+static math::Vec3 GetScreenToWorldPos(const math::Vec3& screen, ChrHandle handle, const math::Vec3& offset, f32 scale) {
+    wld::chr::Chr* chr = handle.operator->();
+    f32 height = chr->m_HitHeight;
+    f32 tan = nn::util::TanEst(nn::util::DegreeToRadian(GetCamera()->m_Projection->m_FovyDeg * 0.5f));
+    f32 width = chr->m_HitWidth;
+    math::Vec3 world;
+    f32 offsetX = scale * offset.get_x();
+    f32 offsetY = scale * offset.get_y();
+    math::Vec3 point(screen.get_x() + (width / height) * (offsetX + offsetX) * (16.0f / 9.0f),
+                     screen.get_y() + offsetY + offsetY, 0.0f);
+    GetCamera()->calcWorldPos(&world, point, ((height / scale) * 0.5f) / tan);
+    as::Context::current()->done();
+    return world;
+}
 
 static void MainProcess() {
     GetCamera()->m_Controller->m_State->update(0.0f);

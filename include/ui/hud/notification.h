@@ -1,28 +1,160 @@
 #pragma once
 
-// ui::hud::NotificationNews (RTTI name): a HUD item that shows a notice in a layout (the code at
-// 0x71006b1224 onward). Only the members the decompiled slots use are mapped; their names are
-// invented (NAME_PROVENANCE.md).
+// ui::hud::NotificationItem and ui::hud::NotificationNews (RTTI names): the HUD items that tell
+// of an item got or used, in the window "Info_GetItem", and of a key item got, in the corner
+// window "Info_GetKeyItem" (the code at 0x71006b00fc onward). Only the members the decompiled
+// code uses are mapped; their names are invented (NAME_PROVENANCE.md).
 
+#include <string>
+
+#include "math/vector.h"
+#include "msg/message.h"
+#include "msg/text_writer.h"
 #include "types.h"
 #include "ui/hud/item.h"
 #include "ui/layer.h"
+#include "wld/chr/handle.h"
+
+namespace fs {
+class BntxFile;
+}  // namespace fs
+
+namespace gfx {
+class SceneObj;
+}  // namespace gfx
 
 namespace ui {
+
+struct SceneNode;
+
 namespace hud {
 
+// The window of an item got or used. The msg item natives open one (OpenNotification) and keep
+// it in the context's native work until it closes.
+class NotificationItem : public Item {
+public:
+    // Makes the node "NotificationItem" of the 2D scene; drawn into `scene`, or into the
+    // world's 2D scene when null (0x71006b00fc).
+    NotificationItem(Manager* manager, gfx::SceneObj* scene);
+    ~NotificationItem() override;  // 0x71006b2d5c
+    // Slot 2 (0x71006b0758): loads the window, shows the message, waits and closes.
+    void update() override;
+    // Slot 4 (0x71006b2d54): 1.
+    s32 isBusy() override;
+    // Slot 6 (0x71006b0608): plays the key star's exit and the sound of moving on, and lets the
+    // music back up early.
+    void close() override;
+
+    // Sets the message `label` about item `itemId`, whose name the message inserts (0x71006b0504).
+    void setMessage(const char* label, const char* itemId);
+
+    wld::chr::ChrHandle m_Chr;  // 0x60: the character the item is got from (msg::GetEvt)
+    u8 pad_80[0x90 - 0x80];
+    SceneNode* m_Node;  // 0x90: "NotificationItem"
+    u8 pad_98[0xa0 - 0x98];
+    Layer m_Layer;  // 0xa0: "Info_GetItem"
+    char16_t m_Text[0x400];  // 0x200: the expanded message
+    fs::BntxFile* m_IconFile;  // 0xa00: "contents:/ui/icon/icon.bntx"
+    gfx::SceneObj* m_Scene;    // 0xa08
+    s32 m_State;               // 0xa10: NOTIFICATION_STATE_*
+    u8 pad_a14[0xa18 - 0xa14];
+    msg::pm2::InsertValues m_Values;  // 0xa18: the item's name
+    u8 pad_b58[0xb60 - 0xb58];
+    std::string m_Label;   // 0xb60: the message
+    std::string m_ItemId;  // 0xb78
+    std::string m_SE;      // 0xb90: played as the window opens
+    std::string m_Text2;   // 0xba8: freed by the destructor; nothing seen sets it
+    bool m_Use;            // 0xbc0: set by the UseEvt natives
+    // The frames until the music, turned down for the jingle, comes back up (-1: not turned
+    // down yet).
+    s32 m_MuteTimer;  // 0xbc4
+    bool m_Badge;     // 0xbc8: a badge (its jingle waits longer)
+    s32 m_WaitTimer;  // 0xbcc: the frames before the key star shows
+    f32 m_OffsetPosY;  // 0xbd0: OpenNotification's offsetPosY
+    f32 m_IconScale;   // 0xbd4: 5 for a badge, 4 otherwise
+    u8 pad_bd8[0xbe0 - 0xbd8];
+    math::Vec3 m_Pos;  // 0xbe0: where the item appears, when m_PosSet
+    bool m_PosSet;     // 0xbf0
+    u8 pad_bf1[0xbf4 - 0xbf1];
+    f32 m_MuteVolume;  // 0xbf4: the music's volume during the jingle (0.2)
+    s32 m_KeyStarKind;  // 0xbf8: the key star's look (0 none, 1, 2 key item, 5, 6)
+    bool m_Quick;          // 0xbfc: OpenNotification's quick (a shorter wait)
+    bool m_Full;           // 0xbfd: OpenNotification's isFull
+    bool m_Under;          // 0xbfe: OpenNotification's isTransparent: "Info_GetItem_Pos_Under"
+    u8 pad_bff;
+};
+static_assert(sizeof(NotificationItem) == 0xc00, "NotificationItem layout");
+
+// NotificationItem::m_State: load, build, show, open, wait for the key star, show it, wait for
+// close(), close, wait for the exit, done.
+const s32 NOTIFICATION_STATE_LOAD = 0;
+const s32 NOTIFICATION_STATE_BUILD = 1;
+const s32 NOTIFICATION_STATE_SHOW = 2;
+const s32 NOTIFICATION_STATE_OPEN = 3;
+const s32 NOTIFICATION_STATE_WAIT = 4;
+const s32 NOTIFICATION_STATE_KEY_STAR = 5;
+const s32 NOTIFICATION_STATE_SHOWN = 6;
+const s32 NOTIFICATION_STATE_CLOSE = 7;
+const s32 NOTIFICATION_STATE_CLOSING = 8;
+const s32 NOTIFICATION_STATE_END = 9;
+
+// The corner window of a key item got. A new one pushes the open ones up.
 class NotificationNews : public Item {
 public:
+    // Makes the node "NotificationNews" and starts loading "Info_GetKeyItem" (0x71006b1224).
+    explicit NotificationNews(Manager* manager);
     ~NotificationNews() override;  // 0x71006b1760
     void update() override;        // 0x71006b19c4
+    // Slot 4 (0x71006b2fa4): 2.
+    s32 isBusy() override;
+    // Slot 5 (0x71006b15c4): another notice opened below: moves up a row and closes sooner.
+    // FIXME: Item names the slot draw; the notices are the only items that override it, and
+    // NotificationNews's constructor calls it on every notice open.
+    void draw() override;
     // Slot 6 (0x71006b171c): plays "Get_Out" and closes.
     void close() override;
 
-    u8 pad_60[0xa0 - 0x60];
-    Layer m_Layer;  // 0xa0
-    u8 pad_200[0xa4c - 0x200];
-    s32 m_State;  // 0xa4c: NEWS_STATE_*
+    // Sets the message `label` about item `itemId`, whose name the message inserts; with `flag`
+    // the text takes the message's colour and the full-pouch note shows, without it the text is
+    // red (0x71006b1610).
+    void setMessage(const char* label, const char* itemId, bool flag);
+
+    // Moves the notice a quarter of the way to m_TargetPos and starts a fade to shown, or to
+    // hidden while the menu is open (inlined into each state of update).
+    void step();
+
+    math::Vec3 m_Offset;     // 0x60: zero
+    math::Vec3 m_CurPos;     // 0x70: starts at (1200, -222), off screen to the right
+    // 0x80: (650, -222); y goes up 90 and z down 1 for each newer notice, x back to 1200 to close.
+    math::Vec3 m_TargetPos;
+    SceneNode* m_Node;       // 0x90: "NotificationNews"
+    u8 pad_98[0xa0 - 0x98];
+    Layer m_Layer;  // 0xa0: "Info_GetKeyItem"
+    fs::BntxFile* m_IconFile;  // 0x200: "contents:/ui/icon/icon.bntx"
+    msg::TagProcessor m_TagProcessor;  // 0x208
+    char16_t m_Text[0x400];  // 0x240: the expanded message
+    s32 m_Frame;    // 0xa40
+    s32 m_Timer;    // 0xa44: the frames it stays (60; the third newer notice clears it)
+    s32 m_Row;      // 0xa48: the newer notices opened below it
+    s32 m_State;    // 0xa4c: 0 load, 1 show, 2 open, 3 wait, 4 leave, NEWS_STATE_CLOSING, 6 done
+    msg::pm2::InsertValues m_Values;  // 0xa50: the item's name
+    u8 pad_b90[0xb98 - 0xb90];
+    std::string m_Label;   // 0xb98
+    std::string m_ItemId;  // 0xbb0
+    std::string m_Text2;   // 0xbc8: freed by the destructor; nothing seen sets it
+    bool m_Flag;           // 0xbe0: setMessage's `flag` (true until set)
+    u8 pad_be1[0xbe4 - 0xbe1];
+    // The fade of the notice's opacity: from m_AlphaFrom to m_AlphaTo over m_FadeFrames along
+    // curve m_FadeType (a math::MOVE_TYPE_*), m_Alpha now.
+    f32 m_FadeFrame;   // 0xbe4
+    f32 m_FadeFrames;  // 0xbe8
+    f32 m_AlphaFrom;   // 0xbec
+    f32 m_AlphaTo;     // 0xbf0
+    f32 m_Alpha;       // 0xbf4
+    s32 m_FadeType;    // 0xbf8
+    u8 pad_bfc[0xc00 - 0xbfc];
 };
+static_assert(sizeof(NotificationNews) == 0xc00, "NotificationNews layout");
 
 // NotificationNews::m_State once close() has run.
 const s32 NEWS_STATE_CLOSING = 5;

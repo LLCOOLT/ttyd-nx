@@ -1,5 +1,6 @@
 // The status bar of the HUD ("Info_Status": HP, FP, star power, coins; unit ui/hud_4, from
-// 0x7100968b70). The silhouette resolver at the start of the unit is gfx code.
+// 0x7100968b70). The silhouette resolver before it is gfx code in a unit of its own
+// (src/gfx/filters/silhouette_resolver.cpp).
 
 #include <algorithm>
 #include <cstring>
@@ -22,6 +23,8 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
+#include "gfx/filters/silhouette_resolver.h"
+#include <cmath>
 
 namespace ui {
 namespace hud {
@@ -185,6 +188,32 @@ bool StatusIsIdle() {
     return g_StatusWork.shown.starPoint == now.starPoint;
 }
 
+// 0x710096ce60
+void StatusSetText(const std::string& node, const std::string& label, s32 value) {
+    std::unordered_map<std::string, s32>::iterator it = s_StatusTexts.find(node);
+    if (it != s_StatusTexts.end() && it->second == value) {
+        return;
+    }
+    s_StatusTexts[node] = value;
+    Layer* status = g_Manager->findBind("Info_Status");
+    size_t slash = node.find('/');
+    UI* ui;
+    if (slash != std::string::npos) {
+        std::string part(node, 0, slash);
+        std::string name(node, slash + 1);
+        ui = status->findUI(part.c_str(), name.c_str());
+    } else {
+        ui = status->findUI(node.c_str());
+    }
+    if (ui == nullptr) {
+        return;
+    }
+    // TODO: the text: the node's text writer (its handle at 0x230-0x23c resolves through the
+    // locator table) is reset, `label` is expanded with `value` as the first insert value
+    // (msg::pm2::ExpandText, 0x40 UTF-16 units), styled (msg::SetTextStyle) and printed
+    // (nn::font::TextWriterBase<u16>::PrintImpl), keeping the writer's cursor.
+}
+
 void StatusPartyHpIconSet(s32 frame) {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         status->setPartAnimFrame("Lct_Hp_Party", 2, frame);
@@ -288,6 +317,38 @@ void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     }
 }
 
+// The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than
+// Mario's is played or STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the
+// numbers and the key assignments.
+// 0x7100968e30
+void StatusWindowMain() {
+    Layer* status = g_Manager->findBind("Info_Status");
+    if (status == nullptr || status->m_Parts.empty()) {
+        return;
+    }
+    if (pouch::g_PouchData->side != pouch::SIDE_MARIO || (g_StatusWork.flags & STATUS_WIN_HIDDEN)) {
+        status->playAnim("Info_Status_Hide", 0, false, false, false);
+        status->playAnim("Info_Status_Coin_Hide", 1, false, false, false);
+        status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
+        status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
+        status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
+        return;
+    }
+    // TODO (about 11.5 KB, not drafted): the rest of the frame. Known from the disassembly: the
+    // bar stays out while the field is in or entering a battle (wld::fld::Manager::m_InBattle,
+    // NPC battle entries, m_BattleStarting) or a shop runs ("ShopMain"); the coin counter's
+    // place follows the bone "IO_Coin"; the numbers are compared (StatusWindowCheck) and
+    // written with StatusSetText to "Lct_Hp_MAR/Txt_1", "Lct_Hp_Party/Txt_1", "Lct_Fp/Txt_1"
+    // and their "_2"/"_Sdw" nodes, the partner's icon set (StatusPartyHpIconSet), coins
+    // gained or paid sound "SE_SYS_Coin_Get"/"SE_SYS_Coin_Pay" ("Info_Status_Change_Coin_Lost"),
+    // the star power gauge ("Lct_Sp", "Txt_Sp_Sdw", "Info_Status_Gauge_SpSkill_In/_Out/_Hide",
+    // "SE_BTL_SYS_Special_Gauge_Lamp_On_Lv"/"_Off_Lv" by the crystal stars, STG0_07/STG0_17),
+    // the bar's slide ("Info_Status_In"/"_Out"/"_Open1", "Info_Status_Coin_In"/"_Out") and the
+    // key parts ("Lct_Key" "Info_Status_Key_In"/"_Out", "Info_Status_Key_L_Enable"/"_Disable";
+    // "Lct_KeyAssign_1"/"_2" "Unit_Status_Key_M_In"/"_M_Out") by Mario's stop
+    // (Player::isLowPriorityStop) and the badges held; the caption opens (Caption::open).
+}
+
 void StatusFlashCoin() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Coin", 5);
@@ -327,6 +388,7 @@ void StatusAPBlink(s32 frames) {
     status->setAnimFrame(6, 0.0f);
 }
 
+// 0x710096bde0
 bool StatusWindowCheck() {
     if (g_StatusWork.winStopCheck) {
         return false;
@@ -471,6 +533,8 @@ void Initialize() {
     }
     gfx::SceneObj* scene = FindScene("fldScene2d");
     status->setup("Info_Status", root, scene);
+    // The lambda's call operator:
+    // 0x710096d398
     status->setOnLoaded([status] {
         status->playAnim("Info_Status_Out", 0, false, true, false);
         status->playAnim("Info_Status_Coin_Out", 1, false, true, false);
@@ -531,7 +595,8 @@ void StatusReset() {
     s_StatusTexts.clear();
 }
 
-// Sends the status bar out for a change of map and closes the caption (0x7100968990).
+// 0x7100968990
+// Sends the status bar out for a change of map and closes the caption.
 void StatusMapChange() {
     g_StatusWork.idleFrames = 0;
     g_StatusWork.stayFrames = 0.0f;

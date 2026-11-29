@@ -34,6 +34,7 @@ typedef ZSTD_DCtx ZSTD_DStream;
 #define ZSTD_FRAMEHEADERSIZE_MAX 18
 
 unsigned long long ZSTD_getFrameContentSize(const void* src, size_t srcSize);  // 0x710000df50
+size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);  // 0x710000e8b0
 ZSTD_DStream* ZSTD_createDStream_advanced(ZSTD_customMem customMem);           // 0x710000f1e0
 size_t ZSTD_freeDStream(ZSTD_DStream* zds);                                    // 0x710000f2d0
 size_t ZSTD_initDStream(ZSTD_DStream* zds);                                    // 0x710000f380

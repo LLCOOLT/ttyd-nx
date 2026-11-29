@@ -3,6 +3,7 @@
 // snd::fx::FxI3dl2Reverb: the I3DL2 reverb (class name from RTTI); snd::target::FxI3dl2ReverbNX is its back-end version.
 // Only the parts decompiled so far are declared.
 
+#include "nn/util/util_MathEst.h"
 #include "snd/fx/fx_base.h"
 
 namespace snd {
@@ -23,6 +24,16 @@ struct I3dl2ReverbParam {
     f32 hfReference;
     f32 dryGain;
 };
+
+// Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
+// (inlined in the effects' SetParam).
+inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
+    f32 scale = nn::util::SinEst(nn::util::DegreeToRadian(rate * 90.0f));
+    if (max == 0.0f) {
+        return min * (1.0f - (1.0f - gain / min) * scale);
+    }
+    return max + (min - max) * (1.0f - (1.0f - (gain - max) / (min - max)) * scale);
+}
 
 class FxI3dl2Reverb : public FxBase {
 public:

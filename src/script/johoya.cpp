@@ -5,77 +5,11 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "script/johoya.h"
 
 namespace johoya {
 
-// One piece of news the news seller can tell (0x18 bytes).
-struct Entry {
-    u16 m_Flags;  // ENTRY_READ
-    u8 pad_2[0x14 - 0x2];
-    s16 m_No;  // its bit in the read flags
-    u8 pad_16[0x18 - 0x16];
-};
-const u16 ENTRY_READ = 0x1;
-
-// Eight read flags (a byte of Data::m_ReadFlags).
-struct Flags {
-    u8 bit0 : 1;
-    u8 bit1 : 1;
-    u8 bit2 : 1;
-    u8 bit3 : 1;
-    u8 bit4 : 1;
-    u8 bit5 : 1;
-    u8 bit6 : 1;
-    u8 bit7 : 1;
-};
-
-// The read flags of Keti's, the perfect and Luigi's news, at these byte offsets of m_ReadFlags.
-const s32 FLAGS_KETI = 0x0;
-const s32 FLAGS_PERFECT = 0xd;
-const s32 FLAGS_LUIGI = 0x1a;
-
-// The news of the current visit (0x7102607e70; filled by DataAlloc).
-struct Data {
-    Entry* m_Entries;
-    s32 m_Count;
-    bool m_Loaded;
-    u8 pad_d[0x58 - 0xd];
-    s32 m_Index;  // the news being told
-    u8 pad_5c[0x60 - 0x5c];
-    Flags* m_ReadFlags;
-};
-
-extern Data g_Data;
-
-// Loads the news (0x71009b6820), makes the label, title and price of the `labelIndex`th new one
-// (0x71009b6be0) and the label of the `labelIndex`th old one (0x71009b6d90).
-void DataAlloc(as::string& meshead);
-bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin);
-as::string GetKetiOldjohoLabel(s32 labelIndex);
-
-// Flag `no` of `flags`.
-static u8 GetFlag(const Flags* flags, s16 no) {
-    const Flags& byte = flags[no / 8];
-    switch (no & 7) {
-    case 0:
-        return byte.bit0;
-    case 1:
-        return byte.bit1;
-    case 2:
-        return byte.bit2;
-    case 3:
-        return byte.bit3;
-    case 4:
-        return byte.bit4;
-    case 5:
-        return byte.bit5;
-    case 6:
-        return byte.bit6;
-    default:
-        return byte.bit7;
-    }
-}
-
+// FIXME: main inlines GetFlag (0x71009b6b40) in this file.
 static void SetFlag(Flags* flags, s16 no) {
     Flags& byte = flags[no / 8];
     switch (no & 7) {
@@ -120,10 +54,11 @@ static void DataFree() {
         g_ScriptAllocator.Free(data.m_Entries);
         data.m_Entries = nullptr;
         data.m_Count = 0;
-        data.m_Loaded = false;
+        data.m_Prefix[0] = '\0';
     }
 }
 
+// 0x7100a768c0
 static s32 GetKetiNewjohoCount() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
@@ -136,6 +71,7 @@ static s32 GetKetiNewjohoCount() {
     return count;
 }
 
+// 0x7100a76a40
 static s32 GetKetiOldspeakCount() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
@@ -153,6 +89,7 @@ static bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::strin
     return johoya::MakeKetiNewjohoLabel(labelIndex, retLabel, retTitle, retCostCoin);
 }
 
+// 0x7100a76ca0
 static void SetKetiNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
@@ -165,18 +102,21 @@ static as::string GetKetiOldjohoLabel(s32 labelIndex) {
     return johoya::GetKetiOldjohoLabel(labelIndex);
 }
 
+// 0x7100a76e90
 static void SetKetiOldjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
     data.m_Entries[data.m_Index].m_Flags |= johoya::ENTRY_READ;
 }
 
+// 0x7100a76f60
 static void SetPerfectNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
     johoya::SetFlag(data.m_ReadFlags + johoya::FLAGS_PERFECT, data.m_Entries[data.m_Index].m_No);
 }
 
+// 0x7100a77070
 static void SetLuigiNewjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;

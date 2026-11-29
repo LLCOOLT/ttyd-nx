@@ -31,7 +31,8 @@
 #pragma warning (disable:4786)
 #endif
 
-#include <string>
+// TTYD: the game builds the script builder on as::string.
+#include "../../../../include/as/string.h"
 #include <map>
 #include <set>
 #include <vector>
@@ -50,7 +51,7 @@ typedef int (*INCLUDECALLBACK_t)(const char *include, const char *from, CScriptB
 // This callback will be called for each #pragma directive encountered by the builder.
 // The application can interpret the pragmaText and decide what do to based on that.
 // If the callback returns a negative value the builder will report an error and abort the compilation.
-typedef int(*PRAGMACALLBACK_t)(const std::string &pragmaText, CScriptBuilder &builder, void *userParam);
+typedef int(*PRAGMACALLBACK_t)(const as::string &pragmaText, CScriptBuilder &builder, void *userParam);
 
 // Helper class for loading and pre-processing script files to
 // support include directives and metadata declarations
@@ -97,23 +98,23 @@ public:
 
 	// Enumerate included script sections
 	unsigned int GetSectionCount() const;
-	std::string  GetSectionName(unsigned int idx) const;
+	as::string  GetSectionName(unsigned int idx) const;
 
 #if AS_PROCESS_METADATA == 1
 	// Get metadata declared for classes, interfaces, and enums
-	std::vector<std::string> GetMetadataForType(int typeId);
+	std::vector<as::string> GetMetadataForType(int typeId);
 
 	// Get metadata declared for functions
-	std::vector<std::string> GetMetadataForFunc(asIScriptFunction *func);
+	std::vector<as::string> GetMetadataForFunc(asIScriptFunction *func);
 
 	// Get metadata declared for global variables
-	std::vector<std::string> GetMetadataForVar(int varIdx);
+	std::vector<as::string> GetMetadataForVar(int varIdx);
 
 	// Get metadata declared for class variables
-	std::vector<std::string> GetMetadataForTypeProperty(int typeId, int varIdx);
+	std::vector<as::string> GetMetadataForTypeProperty(int typeId, int varIdx);
 
 	// Get metadata declared for class methods
-	std::vector<std::string> GetMetadataForTypeMethod(int typeId, asIScriptFunction *method);
+	std::vector<as::string> GetMetadataForTypeMethod(int typeId, asIScriptFunction *method);
 #endif
 
 protected:
@@ -125,12 +126,13 @@ protected:
 
 	int  SkipStatement(int pos);
 
-	int  ExcludeCode(int start);
+	// TTYD: `isElse` is set when an #else ends the excluded block.
+	int  ExcludeCode(int start, bool &isElse);
 	void OverwriteCode(int start, int len);
 
 	asIScriptEngine           *engine;
 	asIScriptModule           *module;
-	std::string                modifiedScript;
+	as::string                modifiedScript;
 
 	INCLUDECALLBACK_t  includeCallback;
 	void              *includeParam;
@@ -139,8 +141,8 @@ protected:
 	void             *pragmaParam;
 
 #if AS_PROCESS_METADATA == 1
-	int  ExtractMetadata(int pos, std::vector<std::string> &outMetadata);
-	int  ExtractDeclaration(int pos, std::string &outName, std::string &outDeclaration, int &outType);
+	int  ExtractMetadata(int pos, std::vector<as::string> &outMetadata);
+	int  ExtractDeclaration(int pos, as::string &outName, as::string &outDeclaration, int &outType);
 
 	enum METADATATYPE
 	{
@@ -154,30 +156,31 @@ protected:
 	// Temporary structure for storing metadata and declaration
 	struct SMetadataDecl
 	{
-		SMetadataDecl(std::vector<std::string> m, std::string n, std::string d, int t, std::string c, std::string ns) : metadata(m), name(n), declaration(d), type(t), parentClass(c), nameSpace(ns) {}
-		std::vector<std::string> metadata;
-		std::string              name;
-		std::string              declaration;
+		// 0x71000c4bd4
+		SMetadataDecl(std::vector<as::string> m, as::string n, as::string d, int t, as::string c, as::string ns) : metadata(m), name(n), declaration(d), type(t), parentClass(c), nameSpace(ns) {}
+		std::vector<as::string> metadata;
+		as::string              name;
+		as::string              declaration;
 		int                      type;
-		std::string              parentClass;
-		std::string              nameSpace;
+		as::string              parentClass;
+		as::string              nameSpace;
 	};
 	std::vector<SMetadataDecl> foundDeclarations;
-	std::string currentClass;
-	std::string currentNamespace;
+	as::string currentClass;
+	as::string currentNamespace;
 
 	// Storage of metadata for global declarations
-	std::map<int, std::vector<std::string> > typeMetadataMap;
-	std::map<int, std::vector<std::string> > funcMetadataMap;
-	std::map<int, std::vector<std::string> > varMetadataMap;
+	std::map<int, std::vector<as::string> > typeMetadataMap;
+	std::map<int, std::vector<as::string> > funcMetadataMap;
+	std::map<int, std::vector<as::string> > varMetadataMap;
 
 	// Storage of metadata for class member declarations
 	struct SClassMetadata
 	{
-		SClassMetadata(const std::string& aName) : className(aName) {}
-		std::string className;
-		std::map<int, std::vector<std::string> > funcMetadataMap;
-		std::map<int, std::vector<std::string> > varMetadataMap;
+		SClassMetadata(const as::string& aName) : className(aName) {}
+		as::string className;
+		std::map<int, std::vector<as::string> > funcMetadataMap;
+		std::map<int, std::vector<as::string> > varMetadataMap;
 	};
 	std::map<int, SClassMetadata> classMetadataMap;
 
@@ -198,17 +201,17 @@ protected:
 
 	struct ci_less
 	{
-		bool operator()(const std::string &a, const std::string &b) const
+		bool operator()(const as::string &a, const as::string &b) const
 		{
 			return _stricmp(a.c_str(), b.c_str()) < 0;
 		}
 	};
-	std::set<std::string, ci_less> includedScripts;
+	std::set<as::string, ci_less> includedScripts;
 #else
-	std::set<std::string>      includedScripts;
+	std::set<as::string>      includedScripts;
 #endif
 
-	std::set<std::string>      definedWords;
+	std::set<as::string>      definedWords;
 };
 
 END_AS_NAMESPACE

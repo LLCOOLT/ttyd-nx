@@ -1,0 +1,155 @@
+// The start of the player's roll mode (wld::fld::player::state::BeginRollMode).
+
+#include <cstring>
+
+#include "gfx/anim/anim_set.h"
+#include "math/interp.h"
+#include "snd/data/data.h"
+#include "snd/snd.h"
+#include "wld/base/model.h"
+#include "wld/cam/manager.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+#include "wld/manager.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+// The entry `name` of the player's style table (as player.cpp's).
+static const PlayerStyle* FindPlayerData(const char* name) {
+    const PlayerStyle* data = static_cast<const PlayerStyle*>(
+        g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    for (; data->m_Name != nullptr; data++) {
+        if (std::strcmp(data->m_Name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// The frame control of the first animation of the player's model, or null.
+static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    return anim != nullptr ? anim->m_FrameCtrl : nullptr;
+}
+
+// Turns the player to the camera's side and works the roll's angles out from there.
+static void ResetRollDir(Player* player) {
+    player->m_Direction.setPeraType(chr::PeraType_Nothing);
+    f32 camera = player->m_ModelLoads.m_Model->getCameraAngle();
+    player->m_Rot.set_y(0.0f);
+    player->m_Dir = camera + 270.0f;
+    RollWork& roll = player->m_StateManager->m_Roll;
+    roll.lctAngleX = 0.0f;
+    roll.lctAngleZ = 0.0f;
+    roll.dirLeft = false;
+    roll.dir = player->m_Dir;
+    roll.reset(player);
+    player->m_StateManager->m_Roll.updateLct(player);
+}
+
+// 0x71008f91bc
+void BeginRollMode::enter(Player* player) {
+    player->changeMotion("ロールモード");
+    player->changeAnime("ロール変身", 0.0f, 0, false, false);
+    player->m_MoveSpeed = 0.0f;
+    if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
+        snd::slot::SetVolume("BGM", 0.7f, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
+        f32 lpf = snd::data::GetDefineData("SND_PAPERMODE_LOWPASS")->value.f;
+        snd::slot::SetLPFEx("AMB_Master", lpf, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
+    }
+    player->m_StyleFlags = (player->m_StyleFlags & ~(chr::STYLE_SLIT_MODE | chr::STYLE_SLIT_NARROW)) |
+                           chr::STYLE_ROLL_MODE;
+    if (player->m_Pera != nullptr) {
+        player->m_Pera->update();
+    }
+    player->m_Direction.m_CorrectAngle = 0.0f;
+    player->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | 0x100);
+    ResetRollDir(player);
+    m_AnimeChanged = false;
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_Step = m_CameraRate * m_CameraScale;
+    blend->m_Target = m_CameraRate;
+    player->startPartyBye();
+}
+
+// 0x71008f93d4
+void BeginRollMode::update(Player* player) {
+    // Restarted unless the roll's transformation is already playing in the roll motion.
+    if (player->m_ModelLoads.m_AnimeNames[0] != "ロール変身" || player->m_ModelLoads.m_MotionName != "ロールモード") {
+        player->changeMotion("ロールモード");
+        player->changeAnime("ロール変身", 0.0f, 0, false, false);
+        ResetRollDir(player);
+    }
+    if (!m_AnimeChanged && player->m_ModelLoads.m_AnimeNames[0] == "ロール変身") {
+        gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
+        if (ctrl != nullptr && ctrl->m_Frame > 42.0f) {
+            player->updateDispModel(true);
+            m_AnimeChanged = true;
+        }
+    }
+    // The collision object shrinks from the slit mode's size to the roll mode's as the
+    // transformation plays.
+    const PlayerStyle* roll = FindPlayerData("MarioRollMode");
+    const PlayerStyle* slit = FindPlayerData("MarioSlitMode");
+    f32 frame = 0.0f;
+    f32 end = 0.0f;
+    gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
+    if (ctrl != nullptr) {
+        frame = ctrl->m_Frame;
+        end = ctrl->m_EndFrame;
+    }
+    f32 rate = intplGetValue(0, 0.0f, 1.0f, frame, end);
+    math::Vec3 size = slit->m_HitSize + (roll->m_HitSize - slit->m_HitSize) * rate;
+    size.set_y(roll->m_HitSize.get_y());
+    chr::HitObj* hit = player->m_HitObj;
+    f32 x = size.get_x();
+    f32 z = size.get_z();
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
+    hit->baseSize = size;
+    hit->size = size;
+    ctrl = GetModelFrameCtrl(player);
+    if (ctrl != nullptr && ctrl->m_EndFrame != ctrl->m_Frame) {
+        return;
+    }
+    if (player->m_ModelLoads.m_AnimeNames[0] == "ロール変身") {
+        player->m_StateManager->change(STATE_STAY);
+    }
+}
+
+// 0x71008f9918
+void BeginRollMode::exit(Player* player) {
+    player->changeMotion("ロールモード");
+    player->changeAnime("静止", 0.0f, 0, false, false);
+    ResetRollDir(player);
+    StickSpin& spin = player->m_StateManager->m_RollSpin;
+    spin.turned = 0.0f;
+    spin.active = false;
+    spin.done = false;
+    spin.frames = 0.0f;
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_NextTarget = 0.0f;
+    blend->m_NextStep = m_CameraEndRate * -m_CameraRate;
+    // The collision object takes the roll mode's size.
+    const PlayerStyle* roll = FindPlayerData("MarioRollMode");
+    chr::HitObj* hit = player->m_HitObj;
+    math::Vec3 size = roll->m_HitSize;
+    f32 x = size.get_x();
+    f32 z = size.get_z();
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
+    hit->baseSize = size;
+    hit->size = size;
+}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

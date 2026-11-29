@@ -1,11 +1,16 @@
 // The script namespace `chr`: a character's motions (changes, cross-fades, speed, frames, blend
 // channels) and light animations.
 
+#include <cmath>
+#include <cstring>
+#include <random>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "gfx/anim/anim_set.h"
+#include "math/random.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/model.h"
 #include "wld/chr/handle.h"
@@ -15,14 +20,54 @@ using wld::chr::ChrHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
-// FAKE: the cores behind the ChangeAnime natives (a plain change, a cross-fade and a forced one;
-// the flags suppress the sound and effect signals of the motion); not decompiled yet.
-HIDDEN void ChangeAnimeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                            bool noEffectSignal);  // 0x71005af700
-HIDDEN void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                                 bool noEffectSignal, f32 fadeFrame);  // 0x71005af8a0
-HIDDEN void ChangeAnimeForceCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                                 bool noEffectSignal);  // 0x71005afa60
+// The cores behind the ChangeAnime natives (a plain change, a cross-fade and a forced one; the
+// flags suppress the sound and effect signals of the motion). Names invented.
+
+// Creates the model's sound and effect signals, or releases the ones the flags suppress
+// (inlined into each core).
+static inline void SetAnimeSignals(Chr* chr, bool noSoundSignal, bool noEffectSignal) {
+    wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
+    if (!noSoundSignal && !noEffectSignal) {
+        model->enableSoundSignal(true, true);
+    } else {
+        model->disableSoundSignal(noSoundSignal, noEffectSignal);
+    }
+}
+
+// 0x71005af700
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
+                            bool noEffectSignal) {
+    if (Chr* chr = handle.get()) {
+        const char* name = anime.c_str();
+        SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
+        chr->changeAnime(name, 0.0f, index, false, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005af8a0
+static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
+                                 bool noEffectSignal, f32 fadeFrame) {
+    Chr* chr = handle.get();
+    const char* name = anime.c_str();
+    SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
+    chr->changeAnime(name, fadeFrame, index, false, false);
+    as::Context::current()->done();
+}
+
+// 0x71005afa60
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
+                                 bool noEffectSignal) {
+    Chr* chr = handle.get();
+    const char* name = anime.c_str();
+    SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
+    chr->changeAnime(name, 0.0f, index, true, false);
+    as::Context::current()->done();
+}
 
 static void ChangeAnime(ChrHandle handle, const as::string& anime, s32 anime_index, bool no_signal) {
     ChangeAnimeCore(handle, anime, anime_index, no_signal, no_signal);
@@ -62,15 +107,16 @@ static void ChangeAnimeForce(ChrHandle handle, const as::string& anime, s32 anim
 }
 
 static void SetBlendAnime(ChrHandle handle, s32 anime_index, f32 alpha) {
-    gfx::ModelAnimSet* set = handle->m_Model->getObj()->m_AnimSet;
+    gfx::ModelAnimSet* set = handle->m_ModelLoads.m_Model->getObj()->m_AnimSet;
     if (set->m_Anims[anime_index] != nullptr) {
         set->m_Alphas[anime_index] = alpha;
     }
     as::Context::current()->done();
 }
 
+// 0x71005affb0
 static void WaitAnimeEnd(ChrHandle handle, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_FrameCtrl->m_EndFrame == 0.0f) {
         as::Context::current()->done();
         return;
@@ -84,48 +130,119 @@ static void WaitAnimeEnd(ChrHandle handle, s32 index) {
     }
 }
 
+// TODO: matched while m_Model and m_AnimeNames were direct Chr members. Through the embedded
+// ModelLoads the two field accesses share one address, and the optimiser then drops handle.get()'s
+// null tests (320 bytes vs 352).
 static void DestroyAnime(ChrHandle handle, s32 index) {
     as::Context::current()->done();
     Chr* chr = handle.get();
-    std::string& name = chr->m_AnimeNames[index];
+    std::string& name = chr->m_ModelLoads.m_AnimeNames[index];
     if (!name.empty()) {
         name = "";
-        chr->m_Model->destroyAnime(index);
+        chr->m_ModelLoads.m_Model->destroyAnime(index);
     }
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN bool HasAnime(ChrHandle, const as::string&, bool);
+// `other` is not read; the talk animations are always searched.
+// 0x71005b0430
+static bool HasAnime(ChrHandle handle, const as::string& anime, bool other) {
+    Chr* chr = handle.get();
+    return chr->m_ModelLoads.hasAnime(anime.c_str(), chr->m_ModelLoads.m_ModelStyle, true);
+}
+
 static as::string GetAnimeName(ChrHandle handle, s32 index) {
     as::Context::current()->done();
-    return as::string(handle->m_AnimeNames[index].c_str());
+    return as::string(handle->m_ModelLoads.m_AnimeNames[index].c_str());
 }
 
-HIDDEN as::string GetAnimeMayaName(ChrHandle, s32);
+// The resource name behind the animation playing on channel `index`, or the
+// animation's own name when the model set has none.
+// 0x71005b0620
+static as::string GetAnimeMayaName(ChrHandle handle, s32 index) {
+    as::Context::current()->done();
+    Chr* chr = handle.unchecked();
+    const std::string& anime = chr->m_ModelLoads.m_AnimeNames[index];
+    const char* name = anime.c_str();
+    const wld::chr::ModelLoads::AnimeEntry* entry =
+        chr->m_ModelLoads.findAnime(chr->m_ModelLoads.m_MotionName, chr->m_ModelLoads.m_ModelStyle, anime, true);
+    if (entry != nullptr && !entry->name.empty()) {
+        name = entry->name.c_str();
+    }
+    return as::string(name);
+}
+
 static void SetAnimeFrame(ChrHandle handle, f32 frame, s32 index) {
-    handle.unchecked()->m_Model->setAnimeFrame(frame, index);
+    handle.unchecked()->m_ModelLoads.m_Model->setAnimeFrame(frame, index);
     as::Context::current()->done();
 }
 
-HIDDEN void SetAnimeFrameNoSetSoundSignal(ChrHandle, f32, s32);
-HIDDEN void SetAnimeRandFrame(ChrHandle, f32, f32, s32);
-HIDDEN void SetAnimeState(ChrHandle, const as::string&);
+// Sets the frame through the animation's play policy without the model's
+// sound signals.
+// 0x71005b0ec0
+static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index) {
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr) {
+        gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+        if (ctrl != nullptr) {
+            ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
+            anim->m_IsEnded = false;
+            anim->m_IsLooped = false;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// A random whole frame between `start_frame` and `end_frame`, both clamped to the
+// animation; an `end_frame` of 0 or less means the animation's end.
+// 0x71005b1000
+static void SetAnimeRandFrame(ChrHandle handle, f32 start_frame, f32 end_frame, s32 index) {
+    Chr* chr = handle.get();
+    f32 total = 0.0f;
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        total = anim->m_FrameCtrl->m_EndFrame;
+    }
+    f32 lo = std::fmin(std::fmax(start_frame, 0.0f), total);
+    f32 hi = end_frame > 0.0f ? std::fmin(std::fmax(end_frame, lo), total) : total;
+    std::uniform_real_distribution<f32> dist(lo, hi);
+    chr->m_ModelLoads.m_Model->setAnimeFrame(std::floor(dist(math::g_RandomEngine)), index);
+    as::Context::current()->done();
+}
+
+// Changes the motion the animations follow and takes its animations again.
+// 0x71005b1380
+static void SetAnimeState(ChrHandle handle, const as::string& state) {
+    Chr* chr = handle.get();
+    const char* name = state.c_str();
+    if (chr->m_ModelLoads.m_MotionSource != nullptr && std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) != 0) {
+        chr->m_ModelLoads.m_MotionName = name;
+        chr->m_ModelLoads.reload();
+    }
+    as::Context::current()->done();
+}
+
 static as::string GetAnimeState(ChrHandle handle) {
     as::Context::current()->done();
     return as::string(handle->getMotionName());
 }
 
-HIDDEN void ResizeCh(ChrHandle, s32);
-static void ChangeLightAnime(ChrHandle handle, const as::string& light_anime, s32 light_index) {
-    Chr* chr = handle.get();
-    const char* name = light_anime.c_str();
-    chr->m_LightAnimeNames[light_index] = name;
-    chr->m_Model->changeLightAnime(name, light_index);
+// 0x71005b17a0
+static void ResizeCh(ChrHandle handle, s32 num) {
+    handle.get()->m_ModelLoads.resizeCh(num);
     as::Context::current()->done();
 }
 
+static void ChangeLightAnime(ChrHandle handle, const as::string& light_anime, s32 light_index) {
+    Chr* chr = handle.get();
+    const char* name = light_anime.c_str();
+    chr->m_ModelLoads.m_LightAnimeNames[light_index] = name;
+    chr->m_ModelLoads.m_Model->changeLightAnime(name, light_index);
+    as::Context::current()->done();
+}
+
+// 0x71005b1c90
 static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
-    gfx::LightAnimSet* lights = handle->m_Model->getObj()->m_LightAnim;
+    gfx::LightAnimSet* lights = handle->m_ModelLoads.m_Model->getObj()->m_LightAnim;
     bool end = true;
     if (lights != nullptr) {
         gfx::LightAnim& anim = lights->m_Anims[light_index];
@@ -143,7 +260,7 @@ static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
 static bool IsAnimeEnd(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim != nullptr) {
         gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
         if (ctrl != nullptr) {
@@ -157,18 +274,18 @@ static bool IsAnimeEnd(ChrHandle handle, s32 index) {
 }
 
 static bool IsPlayingAnimeAny(ChrHandle handle, s32 anime_index) {
-    return handle->m_Model->getObj()->m_AnimSet->m_Anims[anime_index] != nullptr;
+    return handle->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[anime_index] != nullptr;
 }
 
 static f32 GetAnimeSpeed(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     return anim != nullptr ? anim->m_Speed : 1.0f;
 }
 
 static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim != nullptr) {
         anim->m_Speed = step;
     }
@@ -176,7 +293,7 @@ static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
 }
 
 static void ResetAnimeSpeed(ChrHandle handle, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim != nullptr) {
         anim->m_Speed = 1.0f;
     }
@@ -187,7 +304,7 @@ static f32 GetTotalFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     f32 total = 0.0f;
-    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         total = anim->m_FrameCtrl->m_EndFrame;
     }
@@ -198,7 +315,7 @@ static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     f32 frame = 0.0f;
-    gfx::ModelAnim* anim = chr->m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         frame = anim->m_FrameCtrl->m_Frame;
     }
@@ -206,7 +323,7 @@ static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
 }
 
 static void SetAnimeAlpha(ChrHandle handle, f32 alpha, s32 index) {
-    gfx::ModelAnimSet* set = handle->m_Model->getObj()->m_AnimSet;
+    gfx::ModelAnimSet* set = handle->m_ModelLoads.m_Model->getObj()->m_AnimSet;
     if (set->m_Anims[index] != nullptr) {
         set->m_Alphas[index] = alpha;
     }
@@ -214,7 +331,7 @@ static void SetAnimeAlpha(ChrHandle handle, f32 alpha, s32 index) {
 }
 
 static void SetLightAnimeSpeed(ChrHandle handle, f32 light_speed, s32 light_index) {
-    gfx::LightAnimSet* lights = handle->m_Model->getObj()->m_LightAnim;
+    gfx::LightAnimSet* lights = handle->m_ModelLoads.m_Model->getObj()->m_LightAnim;
     if (lights != nullptr && lights->m_Anims[light_index].m_IsPlaying) {
         lights->m_Anims[light_index].m_Speed = light_speed;
     }
@@ -236,6 +353,7 @@ static void SetAnimeStopSystemFlag(ChrHandle handle, u32 sys_flag) {
     as::Context::current()->done();
 }
 
+// 0x71005b1980
 static void FixAnime(ChrHandle handle, bool is_fix) {
     handle.unchecked()->m_FixAnime = is_fix;
     as::Context::current()->done();

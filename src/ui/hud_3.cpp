@@ -10,14 +10,22 @@
 #include <unordered_map>
 
 #include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
+#include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/shapes/text_pane.h"
 #include "msg/manager.h"
+#include "msg/pm2.h"
+#include "msg/text_writer.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
 #include "script/game.h"
 #include "snd/fade.h"
+#include "snd/fnd/string_find.h"
 #include "snd/snd.h"
+#include "snd/sound_signal.h"
 #include "sys/qqsort.h"
 #include "ui/hud/hud_3.h"
 #include "ui/hud/items.h"
@@ -26,10 +34,15 @@
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/chr/style_mode.h"
 #include "wld/fld/data/ui_mail_data.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
+#include "wld/res/manager.h"
 #include "wld/res/res.h"
+#include "gfx/scene_obj.h"
 
 namespace ui {
 namespace hud {
@@ -157,12 +170,450 @@ void winTabInit(WinWork* wp) {
     }
 }
 
+namespace {
+
+// Prints message `label` on text node `node` of the part on locator `part` of `layer`.
+inline void SetPartLabel(Layer* layer, const char* part, const char* node, const char* label) {
+    UI* ui = layer->findUI(part, node);
+    if (ui != nullptr) {
+        msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
+        writer->StartPrint();
+        writer->resetCursor();
+        writer->printLabel(label);
+        writer->EndPrint();
+    }
+}
+
+// Draws the menu on sheet `sheet`.
+inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
+    const WinSheet& at = wp->sheets[sheet];
+    f32 z = sheet != 0 ? -50.0f : 0.0f;
+    switch (at.menu) {
+    case WIN_MENU_MARIO:
+        winMarioDisp(camera, wp, sheet);
+        break;
+    case WIN_MENU_PARTY:
+        winPartyDisp(camera, wp, sheet);
+        break;
+    case WIN_MENU_ITEM:
+        SetMenuPos(WIN_MENU_ITEM, at, z);
+        winItemDisp(wp, WIN_ITEM_LIST_ITEM, at.x, at.y);
+        winItemDisp(wp, WIN_ITEM_LIST_KEY, at.x, at.y);
+        break;
+    case WIN_MENU_BADGE:
+        winBadgeDisp(camera, wp, sheet);
+        break;
+    case WIN_MENU_LOG: {
+        SetMenuPos(WIN_MENU_LOG, at, z);
+        Layer& enemies = g_WinModel.m_LogListEnemy;
+        if ((wp->logState | 8) == 10 && !enemies.m_Parts.empty() && enemies.m_Model != nullptr) {
+            float32x4_t pos = {at.x, at.y, 121.0f, 0.0f};
+            enemies.m_Model->m_Translate = pos;
+        }
+        break;
+    }
+    case WIN_MENU_SETTING:
+        SetMenuPos(WIN_MENU_SETTING, at, z);
+        break;
+    }
+}
+
+}  // namespace
+
+// 0x71004a0290
+void winRootDisp(s32 camera, WinWork* wp) {
+    if (wp->state == 0) {
+        return;
+    }
+    // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
+    // still coming in (100), or it is turning over (10, 11).
+    for (s32 sheet = 5; sheet > 0; sheet--) {
+        const WinSheet& at = wp->sheets[sheet];
+        if (at.timer != -1 && wp->sheets[sheet - 1].timer != 100 && (at.timer & ~1) != 10) {
+            DispSheet(camera, wp, sheet);
+        }
+    }
+    DispSheet(camera, wp, 0);
+    // The sort window's button texts.
+    Layer* sort = g_Manager->findBind("Wdw_Sort");
+    if (sort != nullptr) {
+        for (s32 i = 0; i < wp->sortCount; i++) {
+            std::string button = winSortButtonName(wp->sortCount, i);
+            const char* msg = g_WinSortData[wp->sortKind][i].msg;
+            SetPartLabel(sort, button.c_str(), "Txt_Btn", msg);
+            SetPartLabel(sort, button.c_str(), "Txt_Btn_Sdw", msg);
+        }
+    }
+    // The cursor finger, while the menu takes input and the open sheet is in place.
+    Layer& finger = g_WinModel.m_CursorFinger;
+    if ((wp->flags & WIN_CLOSING) != 0 || wp->sheets[0].timer != 100) {
+        finger.hide();
+    } else {
+        if (finger.m_Model != nullptr) {
+            // TODO: main reads WinWork + 0x1c8, 0x1cc and 0x1d0 here; check against cursorX/Y.
+            float32x4_t pos = {wp->cursorX + 2.0f, wp->cursorY - 2.0f, wp->logWindowOffset, 0.0f};
+            finger.m_Model->m_Translate = pos;
+        }
+        finger.show();
+    }
+}
+
+// The pause menu's states (WinWork::state) besides the menus' (WIN_STATE_MENU + menu): opening,
+// and choosing a tab.
+const s32 WIN_STATE_OPEN = 0;
+const s32 WIN_STATE_TABS = 10;
+
+// 0x710049e8f0
+s32 winRootMain(WinWork* wp) {
+    s32 result = 0;
+    switch (wp->state) {
+    case WIN_STATE_OPEN: {
+        winMenuIn(wp);
+        // TODO: the tabs (wp->tabs, tabCount): Mario, the party once the story has opened it,
+        // items, badges once the pouch holds one, the log, the settings; the sheets' places;
+        // and the opening sound (0x710049e938-0x710049f600).
+        wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
+        winPartyListMake(wp);
+        winItemListMake(wp);
+        winBadgeListMake(wp);
+        winLogListMake(wp);
+        // TODO: winSettingListMake (0x7100996650), and the cursor finger's and the sort window's
+        // places (-1000 off screen) and the sortUsed / sortTypes reset.
+        for (s32 i = 0; i < WIN_SORT_KIND_COUNT; i++) {
+            wp->sortTypes[i] = 0;
+        }
+        wp->state = WIN_STATE_TABS;
+        switch (wp->tabs[wp->tab].menu) {
+        case WIN_MENU_MARIO:
+            winMarioInit(wp);
+            break;
+        case WIN_MENU_PARTY:
+            winPartyInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_PARTY + 1;
+            wp->flags |= 0x4000;
+            break;
+        case WIN_MENU_ITEM:
+            winItemInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_ITEM + 1;
+            wp->flags |= 0x4000;
+            break;
+        case WIN_MENU_BADGE:
+            winBadgeInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_BADGE + 1;
+            wp->flags |= 0x4000;
+            break;
+        case WIN_MENU_LOG:
+            winLogInit(wp);
+            wp->state = WIN_STATE_MENU + WIN_MENU_LOG + 1;
+            wp->flags |= 0x4000;
+            break;
+        }
+        winTabInit(wp);
+        break;
+    }
+    case WIN_STATE_TABS:
+        // TODO: B and the start key close the menu; A opens the tab once its sheet is in place
+        // (timer 100, state 20); the stick's left and right turn the tabs.
+        if (wp->repeat & WIN_KEY_STICK_LEFT) {
+            winTabPrev(wp);
+        } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
+            winTabNext(wp);
+        }
+        break;
+    case WIN_STATE_MENU + WIN_MENU_MARIO:
+        result = winMarioMain(wp);
+        break;
+    case WIN_STATE_MENU + WIN_MENU_PARTY:
+        result = winPartyMain(wp);
+        break;
+    case WIN_STATE_MENU + WIN_MENU_ITEM:
+        result = winItemMain(wp);
+        break;
+    case WIN_STATE_MENU + WIN_MENU_BADGE:
+        result = winBadgeMain(wp);
+        break;
+    case WIN_STATE_MENU + WIN_MENU_LOG:
+        result = winLogMain(wp);
+        break;
+    default:
+        // TODO: the settings menu's states (0x7100994d60, 0x7100995230, 0x71009959b0,
+        // 0x7100996110) and the closing states: winMenuOut, then "SE_SYS_Menu_Close", the
+        // renderer's event 0xe, Mario's model shown again ("mario"), winModelHide, winMarioExit,
+        // winPartyExit, winMailUnitsHide, winItemWindowClose(wp, true), 0x710048a3e0 and
+        // winLogExit (0x710049fa00-0x710049ff60).
+        break;
+    }
+    // TODO: the sheets' slide, the mail list's scroll (winMailListScroll), the item and badge
+    // lists' scrolls (a quarter of the way to row * 72 each frame), winLogMain2 and the sort
+    // window (winSortMain with the keys pressed and repeating) (0x710049ff60-0x71004a0280).
+    winLogMain2(wp);
+    if (wp->sortBusy != 0) {
+        winSortMain(wp, wp->trigger, wp->repeat);
+    }
+    return result;
+}
+
+// 0x71004af180
 void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
         std::string part = "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILL + 1);
         g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Push", 0, true, false, false);
     }
 }
+
+// The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows
+// are set up in; out of line here, unlike the lookups of src/ui/hud.cpp.
+// 0x71004af280
+static gfx::SceneObj* FindScene2d(gfx::Renderer* renderer) {
+    std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;
+    const char* name = "fldScene2d";
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
+        scenes.begin(), scenes.end(),
+        [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+    }
+    return nullptr;
+}
+
+namespace {
+
+// The part of the Mario menu's button at cursor place `cursor`: the special moves' button, or a
+// special move's ("Lct_Sp_Skill1" to 8); "" for the other places.
+inline std::string MarioCursorPart(s32 cursor) {
+    if (cursor == WIN_MARIO_CURSOR_SKILLS) {
+        return "Lct_Btn";
+    }
+    return "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILLS);
+}
+
+}  // namespace
+
+// 0x71004ac520
+void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
+    if (from != to) {
+        Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
+        if (from == WIN_MARIO_CURSOR_SKILLS) {
+            menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Default", 0, false, false, false);
+        } else if (static_cast<u32>(from - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
+            std::string part = MarioCursorPart(from);
+            menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
+        }
+        if (to == WIN_MARIO_CURSOR_SKILLS) {
+            menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false, false);
+        } else if (static_cast<u32>(to - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
+            std::string part = MarioCursorPart(to);
+            menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Select", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Cursor_S");
+        }
+        if (from >= 0) {
+            PlayMenuSe("SE_SYS_Menu_Cursor");
+        }
+    }
+    wp->marioCursor = to;
+}
+
+namespace {
+
+// Gives back a resource the Mario menu holds, once.
+inline void ReleaseWinRes(wld::res::ResHandle& handle) {
+    if (handle.isValid()) {
+        wld::res::g_ResManager->release(wld::res::ResHandle(handle.get()));
+        handle = wld::res::ResHandle();
+    }
+}
+
+}  // namespace
+
+// 0x71004acb10
+void winMarioExit() {
+    WinModel& model = g_WinModel;
+    Layer& chr = model.m_MarioChr;
+    chr.hide();
+    gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
+    obj->setTextureFile(0, nullptr);
+    // TODO: then puts back each material's textures from its resource (the loop over the
+    // model's materials, DefaultObj + 0x632 and + 0x648, calling each one's texture callback
+    // when a texture changes); the inline helper is not mapped yet.
+    if (!chr.m_Parts.empty()) {
+        if (chr.m_Model->m_SoundSignal.GetPtr() != nullptr) {
+            snd::SoundSignal::StartAnime(chr.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
+                                         chr.m_Model->m_SignalTarget, "N_WaitA1", 0);
+        }
+        chr.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
+    }
+    ReleaseWinRes(model.m_Res0);
+    ReleaseWinRes(model.m_Res1);
+    g_Manager->removeBind("MainMenu_MAR_Controller");
+    g_Manager->removeBind("MainMenu_MAR_Controller_Parent");
+    g_Manager->removeBind("Wdw_AcImg");
+}
+
+// A rank of Mario's: from level `level` on, its title (0x7100edcb70, ends with a negative level).
+struct WinMarioRank {
+    s32 level;
+    const char* msg;  // 0x8
+    u8 pad_10[0x18 - 0x10];
+};
+extern const WinMarioRank g_WinMarioRanks[];
+
+// 0x71004af310
+void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
+    SetMenuPos(WIN_MENU_MARIO, wp->sheets[sheet], sheet != 0 ? -50.0f : 0.0f);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_Lv", "MainMenuMario_Status_00", pouch->level, 0);
+    // The title of the highest rank reached.
+    const WinMarioRank* rank = nullptr;
+    for (const WinMarioRank* r = g_WinMarioRanks; r->level >= 0 && pouch->level >= r->level; r++) {
+        rank = r;
+    }
+    const char* title = rank != nullptr ? rank->msg : nullptr;
+    if (!menu.m_Parts.empty()) {
+        s32 width = winCalcTextWidth(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
+        gfx::lct::Locator* lct = menu.m_Parts.empty() ? nullptr : menu.findLocator("Lct_Rank");
+        if (lct != nullptr) {
+            // The title is centred on the locator: it moves left by half its width.
+            lct->m_IsEnabled = true;
+            lct->m_Translate->set(math::Vec3(static_cast<f32>(-30 - width / 2), 0.0f, 0.0f));
+        }
+    }
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1", "MainMenuMario_Status_04", pouch->hp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1_Sdw", "MainMenuMario_Status_04", pouch->hp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum2", "MainMenuMario_Status_04", pouch->maxHp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum2_Sdw", "MainMenuMario_Status_04", pouch->maxHp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_FpNum1", "MainMenuMario_Status_04", pouch->fp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_FpNum1_Sdw", "MainMenuMario_Status_04", pouch->fp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_FpNum2", "MainMenuMario_Status_04", pouch->maxFp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_FpNum2_Sdw", "MainMenuMario_Status_04", pouch->maxFp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_BpNum", "MainMenuMario_Status_04", pouch->maxBp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_BpNum_Sdw", "MainMenuMario_Status_04", pouch->maxBp, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_CoinNum", "MainMenuMario_Info3_07", pouch->coin, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPieceNum", "MainMenuMario_Info3_07", pouch->starPiece, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPointNum", "MainMenuMario_Info3_07", pouch->starPoint, 0);
+    winMenuSetText(wp, WIN_MENU_MARIO, "Txt_ShineNum", "MainMenuMario_Info3_07", pouch->superCoin, 0);
+    winMarioSpAnim(wp, pouch->ap, pouch->maxAp);
+    // The selection frame follows the cursor: channel 2's animation is held at the cursor
+    // place's frame (g_WinMarioCursors).
+    menu.playAnim("MainMenu_MAR_Select", 2, false, false, false);
+    menu.setAnimFrame(2, static_cast<f32>(g_WinMarioCursors[wp->marioCursor].selectFrame));
+    // TODO: the rest (0x71004af5f0 on): the special moves' buttons ("Lct_Sp_Skill" + n, their
+    // "Txt_" names and costs "MainMenuMario_SpSkill_01"/"_02" by the crystal stars held) and the
+    // key assignment parts ("MainMenu_MAR_KeyAssign_Enable"/"_Disable").
+}
+
+namespace {
+
+// Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup,
+// inlined here with the scene of FindScene2d).
+inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
+    SceneNode* root = g_SceneNodes->findRoot();
+    gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer);
+    layer->finalize();
+    layer->m_Visible = visible;
+    layer->m_Root = root;
+    layer->m_Scene = scene;
+    layer->m_Name = name;
+    layer->m_Model = nullptr;
+    layer->m_State = 0;
+    layer->load();
+}
+
+// Shows the thin black fade just behind a window at depth `z` and fades it in.
+inline void FadeInBehind(f32 z) {
+    Layer& fade = g_WinModel.m_Fade;
+    if (fade.m_Parts.empty()) {
+        return;
+    }
+    if (!fade.isShown()) {
+        fade.show();
+    }
+    if (fade.m_Model != nullptr) {
+        fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z - 1.0f, 0.0f};
+    }
+    fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
+}
+
+// Holds the animation on channel 1 of `layer` at `frame`.
+inline void HoldAnimFrame(Layer* layer, f32 frame) {
+    if (!layer->m_Parts.empty()) {
+        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[1]) {
+            anim->m_Speed = 0.0f;
+        }
+        layer->setAnimFrame(1, frame);
+    }
+}
+
+// Shows the part on locator `name` of `layer` and hides its locator node.
+inline void EnableLocator(Layer* layer, const char* name) {
+    gfx::lct::Locator* locator = layer->findLocator(name);
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_IsVisible = false;
+}
+
+// Prints `length` units of `text` from the writer's origin in the style of `style`.
+inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 length, const char* style) {
+    writer->StartPrint();
+    writer->resetCursor();
+    msg::SetTextStyle(writer, style);
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->EndPrint();
+}
+
+// The text writer of node `node` of the layer's own model; the node must exist.
+inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
+    return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer;
+}
+
+// The partners that have joined and are not away.
+inline s32 CountPresentPartners() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 count = 0;
+    for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
+        if (pouch->party[i].joined) {
+            count += !pouch->party[i].away;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+// The weapons of Mario's special moves, by WIN_MARIO_CURSOR_SKILL order (0x7100ecc288).
+const char* const g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT] = {
+    "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA",    "MARIO_WEAPON_BAKUGAME", "MARIO_WEAPON_MUKI",
+    "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI",     "MARIO_WEAPON_ZUBASTAR",
+};
+
+// 0x71004abb80
+void winMarioInit(WinWork* wp) {
+    // The cursor finger points at the part of the cursor's place.
+    math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].part, nullptr);
+    // TODO: the finger's move to `pos` (cursorX/cursorY, -960/-1080 while off screen), the
+    // explanation window's "Wdw_Explain_In" and the key items' checks (ITEM_KEY_BELLOWS,
+    // ITEM_KEY_BOOTS_LV1/2, ITEM_KEY_HAMMER_LV1/3, ITEM_KEY_KAITEN_HAMMER) that pick the
+    // explanation.
+    winExplainSet(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].explain, "", "", -1);
+    for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
+        std::string part = MarioCursorPart(WIN_MARIO_CURSOR_SKILL + i);
+        g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false,
+                                                         false);
+    }
+    winMarioCursorMove(wp, -1, wp->marioCursor);
+    // Mario's picture wears the texture of the emblem badges he has on.
+    Layer& chr = g_WinModel.m_MarioChr;
+    gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
+    obj->setTextureFile(0, nullptr);
+    // TODO: the choice of "contents:/character/pera/MAR.WL.bntx", "MAR.W.bntx" or "MAR.L.bntx"
+    // by ITEM_BADGE_SUPER_EMBLEM_L/W (and _GOLD), loaded with
+    // wld::res::g_ResManager->loadNow<wld::res::ResTexture>(path) into m_Res0 and set with
+    // setTextureFile(0, ...); then "N_WaitA1" on the picture (as in winMarioExit).
+}
+
 
 void winExplainSet(WinWork* wp, s32 menu, const char* label, const char* label1, const char* label2,
                    s32 needBp) {
@@ -404,6 +855,7 @@ inline u32 MailSortIndex(const wld::fld::data::UIMailData* data) {
 
 }  // namespace
 
+// 0x71004a5860
 s32 winCompMailName(const void* a, const void* b) {
     const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
     const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
@@ -441,6 +893,7 @@ s32 winCompMailName(const void* a, const void* b) {
     return -(mailA->order < mailB->order);
 }
 
+// 0x71004a5b10
 s32 winCompMailNameReverse(const void* a, const void* b) {
     const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
     const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
@@ -606,6 +1059,7 @@ s32 winCompNameItemReverse2(const void* a, const void* b) {
     return CompareNameReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
 
+// 0x71004a3800
 void winSortLogBadgeAiueo(WinWork* wp) {
     bool byTable = IsSortTableLanguage();
     QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem;
@@ -613,6 +1067,7 @@ void winSortLogBadgeAiueo(WinWork* wp) {
     SortItemList(wp->logBadgeList, wp->sortDescending == 0 ? compare : reverse);
 }
 
+// 0x71004a42e0
 void winSortLogFoodAiueo(WinWork* wp) {
     bool byTable = IsSortTableLanguage();
     QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
@@ -736,6 +1191,7 @@ inline s32 GetMonosiriPlaceOrder(const char* label) {
 
 }  // namespace
 
+// 0x71004a4a00
 void winSortLogEnemyPlace(WinWork* wp) {
     std::unordered_map<std::string_view, s32> order;
     for (const WinMonosiriEntry* const& entry : wp->logEnemies) {
@@ -909,6 +1365,7 @@ void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 coun
     winScrollBar(FindMenuModel(menu, part), top, count, visible, name);
 }
 
+// 0x71004a17e0
 std::string winSortButtonName(s32 count, s32 index) {
     return std::string("Lct_Btn") + std::to_string(count) + "_" + std::to_string(index + 1);
 }
@@ -927,6 +1384,162 @@ bool winSortCheck(WinWork* wp) {
         winSortClose();
     }
     return busy != 0;
+}
+
+namespace {
+
+// The check mark of sort button `index`: on, the way the list is sorted, for the button of the
+// last sort.
+inline const char* SortCheckAnim(const WinWork* wp, s32 index) {
+    if (index != wp->sortCursor) {
+        return "Btn_Common_Sort_Check_Off";
+    }
+    return wp->sortDescending != 0 ? "Btn_Common_Sort_Check_On_Descending" : "Btn_Common_Sort_Check_On_Ascending";
+}
+
+}  // namespace
+
+// 0x71004a1490
+void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
+    s32 count = 0;
+    for (const WinSortData* data = g_WinSortData[kind]; data->msg != nullptr; data++) {
+        count++;
+    }
+    wp->sortKind = kind;
+    wp->sortCount = count;
+    wp->sortCursor = wp->sortTypes[kind] / 2;
+    wp->sortToX = x;
+    wp->sortY = y;
+    wp->sortToY = y;
+    g_WinWork.flags |= WIN_CLOSING;
+    wp->sortX = -1000.0f;
+    wp->sortBusy = 1;
+    wp->sortDescending = wp->sortTypes[kind] & 1;
+    Layer* sort = g_Manager->findBind("Wdw_Sort");
+    if (sort == nullptr) {
+        return;
+    }
+    sort->show();
+    if (sort->m_Model != nullptr) {
+        float32x4_t pos = {0.0f, 0.0f, 130.0f, 0.0f};
+        sort->m_Model->m_Translate = pos;
+    }
+    sort->playAnim(wp->sortCount == 2 ? "Wdw_Sort_ViewBtn2" : "Wdw_Sort_ViewBtn3", 0, false, false, false);
+    sort->playAnim("Wdw_Sort_In", 1, false, false, false);
+    const char* state = "Wdw_Sort_Off";
+    if (wp->sortUsed[wp->sortKind]) {
+        state = wp->sortDescending != 0 ? "Wdw_Sort_On_Descending" : "Wdw_Sort_On_Ascending";
+    }
+    sort->playAnim(state, 2, false, false, false);
+    for (s32 i = 0; i < wp->sortCount; i++) {
+        std::string button = winSortButtonName(wp->sortCount, i);
+        sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default",
+                           0, false, false, false);
+        sort->playPartAnim(button.c_str(),
+                           wp->sortUsed[wp->sortKind] ? SortCheckAnim(wp, i) : "Btn_Common_Sort_Check_Off", 1,
+                           false, false, false);
+    }
+    PlayMenuSe("SE_SYS_Menu_Sort_In");
+}
+
+// 0x71004a21f0
+void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
+    s32 cursor = wp->sortCursor;
+    bool sorted = false;
+    if (trigger & (WIN_KEY_B | WIN_KEY_X)) {
+        if (wp->sheets[0].menu == WIN_MENU_BADGE) {
+            s32 badges = 0;
+            for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+                    badges++;
+                }
+            }
+            if (badges == 0) {
+                g_WinWork.flags |= WIN_CLOSING;
+            }
+        }
+        wp->sortBusy = 0;
+        wp->sortToX = -600.0f;
+    } else if (repeat & WIN_KEY_STICK_UP) {
+        if (cursor != 0) {
+            wp->sortCursor = cursor - 1;
+        } else if (trigger & WIN_KEY_STICK_UP) {
+            wp->sortCursor = wp->sortCount - 1;
+        }
+    } else if (repeat & WIN_KEY_STICK_DOWN) {
+        if (cursor != wp->sortCount - 1) {
+            wp->sortCursor = cursor + 1;
+        } else if (trigger & WIN_KEY_STICK_DOWN) {
+            wp->sortCursor = 0;
+        }
+    } else if (trigger & WIN_KEY_A) {
+        // The first sort of a kind runs first to last; the same button again turns the order.
+        s32 kind = wp->sortKind;
+        if (!wp->sortUsed[kind]) {
+            wp->sortUsed[kind] = true;
+            wp->sortDescending = 0;
+        } else if (wp->sortTypes[kind] == wp->sortDescending + wp->sortCursor * 2) {
+            wp->sortDescending = 1 - wp->sortDescending;
+        }
+        g_WinSortData[wp->sortKind][wp->sortCursor].func(wp);
+        wp->sortTypes[wp->sortKind] = wp->sortDescending + wp->sortCursor * 2;
+        switch (wp->sheets[0].menu) {
+        case WIN_MENU_LOG:
+            winLogSortSe(wp);
+            winLogListUpdate(wp);
+            break;
+        case WIN_MENU_BADGE:
+            PlayMenuSe("SE_SYS_Menu_Badge_Sort");
+            winBadgeButtonsUpdate(wp);
+            break;
+        case WIN_MENU_ITEM:
+            if (wp->itemList == WIN_ITEM_LIST_ITEM) {
+                PlayMenuSe("SE_SYS_Menu_Item_Sort");
+            }
+            if (wp->itemList == WIN_ITEM_LIST_KEY) {
+                PlayMenuSe("SE_SYS_Menu_Item_Sort_KeyItem");
+            }
+            if (wp->itemList == WIN_ITEM_LIST_MAIL) {
+                PlayMenuSe("SE_SYS_Menu_Item_Sort_Mail");
+            }
+            winSortItemsDone(wp);
+            break;
+        }
+        sorted = true;
+    } else if (trigger & WIN_KEY_PAD_LEFT) {
+        wp->sortBusy = 0;
+        wp->sortToX = -600.0f;
+    }
+    if (wp->sortBusy == 0) {
+        // TODO: the slide of the window (sortX/sortY easing to sortToX/sortToY) after
+        // 0x71004a26cc.
+        return;
+    }
+    std::string chosen = winSortButtonName(wp->sortCount, wp->sortCursor);
+    Layer* sort = g_Manager->findBind("Wdw_Sort");
+    if (sort != nullptr) {
+        if (sorted) {
+            for (s32 i = 0; i < wp->sortCount; i++) {
+                std::string button = winSortButtonName(wp->sortCount, i);
+                sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Push" : "Btn_Common_Sort_Default",
+                                   0, true, false, false);
+                sort->playPartAnim(button.c_str(), SortCheckAnim(wp, i), 1, false, false, false);
+                sort->playAnim(wp->sortDescending != 0 ? "Wdw_Sort_On_Descending" : "Wdw_Sort_On_Ascending", 2, false,
+                               false, false);
+            }
+        } else if (cursor != wp->sortCursor) {
+            PlayMenuSe("SE_SYS_Menu_Cursor");
+            for (s32 i = 0; i < wp->sortCount; i++) {
+                std::string button = winSortButtonName(wp->sortCount, i);
+                sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default",
+                                   0, false, false, false);
+            }
+        }
+        // TODO: once the window's animation has ended, points the cursor finger at the chosen
+        // button's "Lct_C_" locator (cursorX, cursorY; NaN skipped, clamped to +-1920 as in
+        // winLogStoneCenterSet).
+    }
+    // TODO: the window's slide (0x71004a26cc on).
 }
 
 void winItemCursorSe(s32 list) {
@@ -1019,6 +1632,160 @@ void winLogListUpdate(WinWork* wp) {
 
 namespace {
 
+// Where the story stands against the event called `name` (as src/ui/hud.cpp's CompareEvent).
+inline s32 CompareLogEvent(const char* name) {
+    // FAKE: CompareNo works on the global pouch and never reads its object.
+    const pouch::GswEvent* event;
+    return event->CompareNo(as::string(name).c_str());
+}
+
+// Makes the log's button for page `page` (GC winLogAddMenu).
+inline void AddLogText(WinWork* wp, s32 page, bool enabled) {
+    WinLogText& text = wp->logTexts[page];
+    text.page = page;
+    text.text = std::string();
+    text.enabled = enabled;
+    wp->logTextCount++;
+}
+
+}  // namespace
+
+// 0x71004b5d30
+void winLogListMake(WinWork* wp) {
+    wp->logState = 0;
+    wp->logCursor = 0;
+    wp->logTextCount = 0;
+    bool food = winLogFoodEnabled(wp);
+    AddLogText(wp, 0, true);
+    // The pages open as the prologue's events pass.
+    AddLogText(wp, WIN_LOG_PAGE_STONE, CompareLogEvent("STG0_16") < 2);
+    AddLogText(wp, 1, CompareLogEvent("STG0_07") < 2);
+    AddLogText(wp, WIN_LOG_PAGE_BADGE, CompareLogEvent("STG0_17") < 2);
+    AddLogText(wp, WIN_LOG_PAGE_FOOD, food);
+    AddLogText(wp, WIN_LOG_PAGE_MEMO,
+               pouch::g_Switch->getGswf("GSWF_IRI_1ST") || pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST"));
+    AddLogText(wp, WIN_LOG_PAGE_ART, true);
+    // TODO: the rest (0x71004b6070 on): the sound gallery's button, the pages' states (WinWork
+    // 0xf70-0xf90), the enemy, badge and recipe lists (0x7100997d40, 0x710099bb20,
+    // 0x7100aaafc0), and the clearing of the art and sound galleries' state (0x15a4-0x17c8, with
+    // winArtViewExit).
+}
+
+// 0x71004b7060
+void winLogExit(WinWork* wp) {
+    WinModel& model = g_WinModel;
+    for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
+        model.m_LogButtons[i].hide();
+    }
+    winLogMonosiriExit(wp);
+    winArtViewExit();
+    winLogPagesHide();
+}
+
+// 0x71004b64c0
+void winLogInit(WinWork* wp) {
+    WinModel& model = g_WinModel;
+    // Each page's button: its title, and locked until the page opens.
+    for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
+        Layer& button = model.m_LogButtons[i];
+        const WinLogText& text = wp->logTexts[i];
+        button.playAnim(i == wp->logCursor ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default", 0, false, false,
+                        false);
+        button.playAnim(text.enabled ? "Btn_Common_Log_Unlock" : "Btn_Common_Log_Lock", 1, false, false, false);
+        // TODO: the title from text.text on "Txt_Btn" and "Txt_Btn_Sdw", and the new mark
+        // ("Lct_New": "Info_New_On"/"Info_New_Off") of pages with something new
+        // (0x71004b6600-0x71004b6f00).
+    }
+    g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    // TODO: the explanation of the chosen page (winExplainSet) and the cursor finger.
+}
+
+// 0x71004b7570
+s32 winLogMain(WinWork* wp) {
+    switch (wp->logState) {
+    case 0: {
+        // Choosing a page.
+        s32 cursor = wp->logCursor;
+        // TODO: A opens an enabled page ("SE_SYS_Menu_Decide", its button "Btn_Common_Log_Push",
+        // state 11); B closes the log (-2); the stick moves the cursor (winLogCursorMove with
+        // the column and row steps and the fresh press).
+        if (cursor != wp->logCursor) {
+            g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Select", 0, false, false, false);
+            g_WinModel.m_LogButtons[cursor].playAnim("Btn_Common_Log_Default", 0, false, false, false);
+            winExplainSet(wp, WIN_MENU_LOG, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
+        }
+        break;
+    }
+    case 10:
+        // The sort window.
+        if (!winSortCheck(wp)) {
+            wp->logState = wp->logMenu;
+            // TODO: the open list's cursor shown again (0x7100997730, 0x710099c470,
+            // winLogEnemyCursorAnim, winLogListCursorAnim).
+        }
+        break;
+    default:
+        // TODO: the pages' mains by state: 1 the map (0x7100999e40, 0x7100998820), 2 the tattle
+        // log (0x710099e150), 3 the crystal stars (0x7100997fb0), 4 the badges (0x71009a03a0),
+        // 5 the memo (0x7100aaa690, 0x7100aa92d0, 0x7100aa8260), 6 the recipes (0x71009a0af0),
+        // 7 the art gallery by WinWork + 0x15a0 (0x7100aade10 .. 0x7100ab0750), 8 the sound
+        // gallery (0x7100ab3920, 0x7100ab2f40); 9 the page's window closing
+        // ("Wdw_Common_L_Out", "SE_SYS_Menu_Record_Window_Out", "Fade_Thin_Black_Out"); 11 the
+        // page opening ("Fade_Thin_Black_In", then the page's open function, 0x710099a140,
+        // 0x710099bda0, ...).
+        break;
+    }
+    return 0;
+}
+
+// 0x71004b7e70
+void winLogMain2(WinWork* wp) {
+    switch (wp->logCursor) {
+    case WIN_LOG_PAGE_STONE: {
+        // The stars turn the short way round to the chosen one.
+        f32 to = static_cast<f32>(wp->stoneCursor) * (360.0f / WIN_STONE_COUNT);
+        f32 angle = wp->stoneAngle;
+        f32 diff = to - angle;
+        if (diff > 180.0f) {
+            angle += 360.0f;
+        } else if (diff < -180.0f) {
+            angle -= 360.0f;
+        }
+        angle += (to - angle) * 0.25f;
+        wp->stoneAngle = angle;
+        winLogStarStonePlace(angle);
+        break;
+    }
+    case WIN_LOG_PAGE_BADGE: {
+        WinItemList& list = wp->logBadgeList;
+        winLogListScroll(wp, 0, &list.scroll, &list.top, list.topPrev, list.cursor, list.count, 7, 3);
+        break;
+    }
+    case WIN_LOG_PAGE_MEMO:
+        if (!wp->memoStarPieces.empty()) {
+            winMemoStarPieceScroll(wp, &wp->memoStarPieceScroll, &wp->memoStarPieceTop, wp->memoStarPieceRow,
+                                   wp->memoStarPieceIndex);
+        }
+        if (!wp->memoShines.empty()) {
+            winMemoShineScroll(wp, &wp->memoShineScroll, &wp->memoShineTop, wp->memoShineRow, wp->memoShineIndex);
+        }
+        break;
+    case WIN_LOG_PAGE_FOOD: {
+        WinItemList& list = wp->logFoodList;
+        winLogListScroll(wp, 1, &list.scroll, &list.top, list.topPrev, list.cursor, list.count, 7, 3);
+        break;
+    }
+    case WIN_LOG_PAGE_ART:
+        winArtGalleryScroll(wp);
+        break;
+    case WIN_LOG_PAGE_SOUND:
+        winSoundGalleryScroll(wp);
+        break;
+    }
+}
+
+namespace {
+
 // How many items the pouch holds.
 inline s32 CountHaveItems() {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -1056,6 +1823,7 @@ void winItemNumUpdate(WinWork* wp) {
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01_Sdw", "MainMenuItem_ItemNum02", capacity, 0);
 }
 
+// 0x71004b0f00
 void winItemScrollUpdate(WinWork* wp, bool item, bool key, bool mail) {
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
     menu.playAnim(item ? "MainMenu_Item_Sub_Item_In" : "MainMenu_Item_Sub_Item_Out", 6, false, false, false);
@@ -1262,9 +2030,10 @@ void winItemInit(WinWork* wp) {
                   false);
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_Num_New", "MainMenuItem_Btn03_Unread", unread, 0);
     winExplainSet(wp, 0, label.c_str(), "", "", -1);
-    wp->pad_350 = 0;
+    wp->useItem = 0;
 }
 
+// 0x71004b2a60
 void winItemCursorMove(WinWork* wp, s32 from, s32 to) {
     if (from == to) {
         return;
@@ -1300,6 +2069,182 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
     Layer* units = g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM];
     units[index].playAnim(name, 0, true, false, false);
 }
+
+// ---- The item-use windows (GC win_item.c window_desc, itemUseDisp) ----
+
+struct WinMgrEntry;
+
+namespace {
+
+// Opens or closes one of the HUD's counter windows, if it is in use.
+inline void OpenCounterEntry(s32 index) {
+    CounterEntry& entry = g_CounterEntries[index];
+    if (entry.flags & COUNTER_ENTRY_ACTIVE) {
+        entry.state = COUNTER_STATE_OPEN;
+        entry.timer = 0;
+        entry.param = 0;
+        entry.text.clear();
+    }
+}
+
+inline void CloseCounterEntry(s32 index) {
+    CounterEntry& entry = g_CounterEntries[index];
+    if (entry.flags & COUNTER_ENTRY_ACTIVE) {
+        entry.state = COUNTER_STATE_CLOSE;
+        entry.timer = 0;
+    }
+}
+
+}  // namespace
+
+// 0x71004b2da0
+void winItemUseOpen(WinWork* wp) {
+    OpenCounterEntry(wp->useWindows[0]);
+    OpenCounterEntry(wp->useWindows[1]);
+    UseItem* use = g_Manager->m_UseItem;
+    use->m_Item = wp->useItem;
+    use->m_WindowOffset = math::Vec3Static::Zero();
+    if (use->m_Window.m_Model != nullptr) {
+        use->m_Window.m_Model->m_Translate = vaddq_f32(use->m_Pos, use->m_WindowOffset._v);
+    }
+    use->open(true);
+}
+
+// 0x71004b2f10
+void winItemUseClose(WinWork* wp) {
+    CloseCounterEntry(wp->useWindows[0]);
+    CloseCounterEntry(wp->useWindows[1]);
+    g_Manager->m_UseItem->close();
+}
+
+// 0x71004b14e0
+void winItemListMake(WinWork* wp) {
+    wp->itemList = WIN_ITEM_LIST_ITEM;
+    // TODO: the first state: the list of items when the pouch holds any (0x71004b14e0-0x71004b1570).
+    wp->itemState = CountHaveItems() > 0 ? WIN_ITEM_STATE_LIST : WIN_ITEM_STATE_TABS;
+    wp->itemCursor[0] = wp->itemCursor[1] = 0;
+    wp->itemTop[0] = wp->itemTop[1] = 0;
+    // TODO: the mail list: wp->mailCount letters once ITEM_KEY_MAIL_RECIEVER is held (else it
+    // is taken), each a WinMailEntry {order, name} pushed onto wp->mails for every pouch letter
+    // with a name (0x71004b15a0-0x71004b2390).
+    wp->mailScroll = 0;
+    wp->mailSelect = 0;
+    wp->mailSelected = 0;
+    wp->mailCursor = 0;
+    wp->mailTop = 0;
+    winItemListRefresh(wp);
+    // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
+    // 0x71004b23a0
+    auto setTab = [](const std::string& part, const std::string& label) {
+        Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
+        if (!menu.m_Parts.empty()) {
+            SetPartLabel(&menu, part.c_str(), "Txt_Btn", label.c_str());
+        }
+        menu.playPartAnim(part.c_str(), "Btn_Item_Default", 0, false, false, false);
+        menu.playPartAnim(part.c_str(), "Btn_Item_Unread_Off", 1, false, false, false);
+    };
+    // TODO: check the three parts' names (built on the stack: "Lct_Btn_" + ...).
+    setTab("Lct_Btn_Item", "MainMenuItem_Btn01");
+    setTab("Lct_Btn_KeyItem", "MainMenuItem_Btn02");
+    setTab("Lct_Btn_Mail", "MainMenuItem_Btn03");
+    Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
+    menu.playPartAnim("Lct_Scroll_Item", "Scroll_L_Type_Item", 0, false, false, false);
+    menu.playPartAnim("Lct_Scroll_KeyItem", "Scroll_L_Type_Item", 0, false, false, false);
+    menu.playPartAnim("Lct_Scroll_Mail", "Scroll_L_Type_Mail", 0, false, false, false);
+    winMailUnitsSet();
+    // TODO: the item counts ("Txt_ItemNum_00"/"_01" from "MainMenuItem_ItemNum01"/"02", the
+    // limit raised by ITEM_KEY_POUCH), the backgrounds' "MainMenu_Item_Bg_KeyItem_In" and
+    // "_Mail_In", the mail units' "Btn_Select_Mail_Default"/"_Select" and the mail list's
+    // places from "Lct_Mail00"/"01" (0x71004b1c00 on).
+}
+
+// 0x71004b5810
+void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
+    s32 count;
+    if (list == WIN_ITEM_LIST_MAIL) {
+        count = wp->mailCount;
+    } else if (list == WIN_ITEM_LIST_KEY) {
+        count = std::min<s32>(wp->keyCount, WIN_ITEM_UNIT_COUNT);
+    } else if (list == WIN_ITEM_LIST_ITEM) {
+        count = std::min(CountHaveItems(), WIN_ITEM_UNIT_COUNT);
+    } else {
+        count = 0;
+    }
+    Layer* units = g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM];
+    s32 i = 0;
+    for (; i < count; i++) {
+        s32 id;
+        if (list == WIN_ITEM_LIST_ITEM) {
+            id = GetHaveItemId(i);
+        } else {
+            id = wp->keyIds[i];
+        }
+        f32 scroll = wp->itemScroll[list];
+        s32 row = i / 2;
+        // The rows below the bottom of the screen are not placed.
+        if (y + 100.0f - static_cast<f32>(row * 38) - 10.0f + 20.0f + scroll < -240.0f) {
+            break;
+        }
+        // The row height and the column width come from the first three locators of the list.
+        bool items = list == WIN_ITEM_LIST_ITEM;
+        math::Vec3 first = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item00" : "Lct_KeyItem00", nullptr);
+        math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item01" : "Lct_KeyItem01", nullptr);
+        math::Vec3 third = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item02" : "Lct_KeyItem02", nullptr);
+        f32 rowHeight = first.get_y() - third.get_y();
+        if (rowHeight > 0.0f) {
+            wp->itemRowHeight = rowHeight;
+            math::Vec3 pos(x + static_cast<f32>(i & 1) * (second.get_x() - first.get_x()),
+                           scroll + rowHeight * static_cast<f32>(-row), 0.0f);
+            winItemUnitSet(wp, list, pos, id, &units[i], "Txt_", "MainMenuItem_Name", true);
+        }
+    }
+    // The units past the last item are emptied.
+    for (; i < WIN_ITEM_UNIT_COUNT; i++) {
+        winItemUnitSet(wp, list, math::Vec3Static::Zero(), 0, &units[i], "Txt_", "MainMenuItem_Name", true);
+    }
+}
+
+// 0x71004b3070
+s32 winItemMain(WinWork* wp) {
+    switch (wp->itemState) {
+    case WIN_ITEM_STATE_TABS:
+        // TODO: choosing a list: the stick moves between the items, the important things and
+        // the mail ("MainMenu_Item_Select_ItoK", "_KtoI", "_ItoM", "_MtoI", "_KtoM", "_MtoK", the
+        // backgrounds' "MainMenu_Item_Bg_KeyItem_In"/"_Out", "_Bg_Mail_In"/"_Out"/"_Hide",
+        // "MainMenu_Item_Sub_KeyItem_In"), A enters it (WIN_ITEM_STATE_LIST), B closes (-2).
+        break;
+    case WIN_ITEM_STATE_LIST:
+        // TODO: in a list: the cursor (winItemCursorMove, winItemCursorSe, the slide sounds
+        // "SE_SYS_Menu_Item_Slide_Up"/"_Down"/"_UpStop"/"_DownStop" and winItemScrollUpdate), A
+        // uses an item (winItemPush, winItemUseOpen) or opens Luigi's books
+        // (ITEM_KEY_LUIGI__BOOK1-5, ITEM_KEY_GHOST_DIARY: winLugBookOpen), the sort key opens the
+        // sort window (winSortEntry, WIN_ITEM_STATE_SORT), B goes back to the tabs.
+        break;
+    case WIN_ITEM_STATE_MAIL:
+        // TODO: reading a letter (winMailListScroll, winMailUnitSelect, "Txt_Body_L"/"_R",
+        // "Txt_Page_L_Num"/"_R_Num").
+        break;
+    case WIN_ITEM_STATE_SORT:
+        if (!winSortCheck(wp)) {
+            wp->itemState = wp->sortReturnState;
+        }
+        break;
+    default:
+        // TODO: the item-use window's states (winItemUseClose once it has closed) and Luigi's
+        // book ("Wdw_LUGbook_Page", "_Closing_On"/"_Off", "_End", "_Continue", "_Type",
+        // "Txt_Closing", "SE_SYS_Menu_Book_Page_Next_NG"); the mail window's "Wdw_Common_Out"
+        // and "Fade_Thin_Black_Out" (0x71004b3070-0x71004b54b4).
+        break;
+    }
+    return 0;
+}
+
+// The draw callbacks of the two item-use windows' descriptors (0x7100ed1b28, 0x7100ed1b58: the
+// GC window_desc values). The Switch draws the windows with their layouts, so both are empty.
+// 0x71004b5cf0
+static void itemUseDisp(WinMgrEntry* entry) {}
+// 0x71004b5d00
+static void itemUseDisp2(WinMgrEntry* entry) {}
 
 namespace {
 
@@ -1348,6 +2293,7 @@ inline s32 CountHaveBadges() {
     return count;
 }
 
+// 0x71004b99f0
 void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
     Layer* toUnit = &g_WinModel.m_BadgeUnits[to % WIN_BADGE_UNIT_COUNT];
     if (list) {
@@ -1387,6 +2333,7 @@ inline void UpdateBadgeButtons(WinWork* wp) {
 
 }  // namespace
 
+// 0x71004b9d00
 void winBadgeInit(WinWork* wp) {
     s32 badges = CountHaveBadges();
     Explain* explain = g_Manager->m_Explain;
@@ -1404,6 +2351,7 @@ void winBadgeInit(WinWork* wp) {
     UpdateBadgeButtons(wp);
 }
 
+// 0x71004b9860
 void winBadgeButtonsUpdateList(WinWork* wp, bool list) {
     s32 count = wp->badgeEntryCount;
     if (!list) {
@@ -1425,6 +2373,141 @@ void winBadgeButtonsUpdate(WinWork* wp) {
     UpdateBadgeButtons(wp);
 }
 
+// The badge menu's state while the worn badges' window closes.
+const s32 WIN_BADGE_STATE_WINDOW_OUT = 2002;
+
+// 0x71004b83c0
+s32 winBadgeListMain(WinWork* wp, bool list) {
+    s32 index = list ? 1 : 0;
+    s32 count = list ? wp->badgeEntryCount : CountHaveBadges();
+    u32 trigger = wp->trigger;
+    if (count > 0 && (trigger & WIN_KEY_A)) {
+        // A wears or takes off the badge under the cursor: refused (SE_SYS_Menu_NG) when it
+        // costs more BP than are left.
+        s32 slot = list ? wp->badgeEntries[wp->badgeCursor[1]].slot : wp->badgeCursor[0];
+        bool worn = list ? wp->badgeEntries[wp->badgeCursor[1]].have
+                         : pouch::g_PouchData->equipBadges[slot] != "ITEM_NULL";
+        if (!worn) {
+            s32 id = list ? wp->badgeEntries[wp->badgeCursor[1]].id
+                          : GetItemIndex(std::string(pouch::g_PouchData->haveBadges[slot]).c_str());
+            if (pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp) {
+                PlayMenuSe("SE_SYS_Menu_NG");
+            } else {
+                winBadgeOnSe();
+                pouch::g_PouchData->equipBadgeIndex(slot);
+            }
+        } else {
+            winBadgeOffSe();
+            pouch::g_PouchData->unequipBadgeIndex(slot);
+        }
+        // TODO: the pushed button ("Btn_Select_Badge_Push"/"_DisablePush"), the BP gauge's
+        // "MainMenu_Badge_BPlack", the list refreshed (RefreshBadgeEntries, UpdateBadgeButtons)
+        // and Mario's picture's texture changed for the emblem badges
+        // ("contents:/character/pera/MAR.W.bntx", "MAR.L.bntx", "MAR.WL.bntx",
+        // ITEM_BADGE_SUPER_EMBLEM_L) (0x71004b85b8-0x71004b8fc0).
+    }
+    if (trigger & WIN_KEY_B) {
+        if (list) {
+            PlayMenuSe("SE_SYS_Menu_Badge_Window_Close");
+            return -2;
+        }
+        return -2;
+    }
+    // TODO: the stick and the triggers (0x5000, 0xa000) move the cursor and page
+    // (winBadgeCursorMove, the scroll to row * 72); X opens the worn badges' window
+    // ("Wdw_Badge", at the menu's "Lct_Pos_Wdw" with winItemWindowOpen, "Wdw_Badge_View_Default",
+    // WIN_BADGE_STATE_WINDOW); the sort key opens the sort window (winSortEntry,
+    // WIN_BADGE_STATE_SORT) (0x71004b8fc0 on).
+    (void)index;
+    return 0;
+}
+
+// 0x71004ba100
+s32 winBadgeMain(WinWork* wp) {
+    s32 top = wp->badgeTop[0];
+    s32 badges = CountHaveBadges();
+    Layer& menu = g_WinModel.m_Menus[WIN_MENU_BADGE];
+    menu.playPartAnim("Lct_Scroll", badges > 8 ? "Scroll_L_Type_Badge" : "Scroll_L_Off", 0, false, false, false);
+    winMenuScrollBar(wp, WIN_MENU_BADGE, "Lct_Scroll", top, badges, 8, "Scroll_L");
+    switch (wp->badgeState) {
+    case WIN_BADGE_STATE_LIST: {
+        s32 result = winBadgeListMain(wp, false);
+        if (result != 0) {
+            return result;
+        }
+        break;
+    }
+    case WIN_BADGE_STATE_SORT:
+        if (!winSortCheck(wp)) {
+            wp->badgeState = wp->sortReturnState;
+        }
+        if (wp->trigger & WIN_KEY_PAD_LEFT) {
+            winSortClose();
+        }
+        break;
+    case WIN_BADGE_STATE_WINDOW: {
+        Layer* window = g_Manager->findBind("Wdw_Badge");
+        if (window != nullptr && wp->badgeEntryCount > 7) {
+            BindModel* scroll = nullptr;
+            for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = window->m_PartModels.begin();
+                 it != window->m_PartModels.end(); ++it) {
+                if (strcmp("Lct_Scroll", it->first->m_Name) == 0) {
+                    scroll = it->second;
+                }
+            }
+            winScrollBar(scroll, wp->badgeTop[1], wp->badgeEntryCount, 7, "Scroll_S");
+        }
+        s32 result = winBadgeListMain(wp, true);
+        if (result == -2) {
+            RefreshBadgeEntries(wp);
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            wp->badgeState = WIN_BADGE_STATE_LIST;
+        } else if (result != 0) {
+            if (result != -1) {
+                return result;
+            }
+            g_WinWork.flags |= WIN_CLOSING;
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            wp->badgeState = WIN_BADGE_STATE_WINDOW_OUT;
+        }
+        break;
+    }
+    case WIN_BADGE_STATE_WINDOW_OUT:
+        // Back in the list once the window's closing animation has ended.
+        if (g_WinModel.m_ItemWindow.isPartAnimEnd(nullptr, 0)) {
+            RefreshBadgeEntries(wp);
+            wp->badgeState = WIN_BADGE_STATE_LIST;
+        }
+        break;
+    }
+    winItemWindowClose(wp, false);
+    return 0;
+}
+
+// 0x71004ba7f0
+void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    SetMenuPos(WIN_MENU_BADGE, wp->sheets[sheet], sheet != 0 ? -50.0f : 0.0f);
+    winMenuSetText(wp, WIN_MENU_BADGE, "Txt_BP", "MainMenuBadge_01", pouch->maxBp, 0);
+    winMenuSetText(wp, WIN_MENU_BADGE, "Txt_BP_Sdw", "MainMenuBadge_01", pouch->maxBp, 0);
+    winMenuSetText(wp, WIN_MENU_BADGE, "Txt_BPUnused", "MainMenuBadge_02", pouch->unallocatedBp, 0);
+    winMenuSetText(wp, WIN_MENU_BADGE, "Txt_BPUnused_Sdw", "MainMenuBadge_02", pouch->unallocatedBp, 0);
+    winBadgeBpAnim(wp, pouch->unallocatedBp, pouch->maxBp);
+    // The held badges' rows are as far apart as the menu's first two badge locators.
+    math::Vec3 first = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
+    math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
+    winBadgeListDisp(wp, false, math::Vec3Static::Zero(), first.get_y() - second.get_y());
+    // The worn badges' window spaces its rows by its own locators (zero for a missing one).
+    Layer* window = g_Manager->findBind("Wdw_Badge");
+    gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
+    f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.y : 0.0f;
+    gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
+    f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.y : 0.0f;
+    winBadgeListDisp(wp, true, math::Vec3Static::Zero(), y0 - y1);
+}
+
 namespace {
 
 // The index in the item table of the item called `name`, found by its name; -1 when it has none.
@@ -1442,6 +2525,69 @@ inline s32 FindItemIndex(const char* name) {
 }
 
 }  // namespace
+
+// 0x71004bae30
+void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowHeight) {
+    s32 count;
+    if (list) {
+        count = wp->badgeEntryCount;
+    } else {
+        count = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+                count++;
+            }
+        }
+    }
+    // The worn badges' window draws its rows only while it is open.
+    s32 shown = 0;
+    if (wp->badgeState == WIN_BADGE_STATE_WINDOW + 10 || wp->badgeState == WIN_BADGE_STATE_WINDOW ||
+        (wp->badgeState == WIN_BADGE_STATE_SORT && wp->sortReturnState == WIN_BADGE_STATE_WINDOW)) {
+        if (g_Manager->findBind("Wdw_Badge") != nullptr) {
+            shown = count;
+        }
+    }
+    if (!list) {
+        shown = count;
+    }
+    for (s32 row = 0; row < WIN_BADGE_UNIT_COUNT; row++) {
+        winBadgeUnitDisp(wp, row, math::Vec3Static::Zero(), 0, list, -1, false, false, false, false);
+    }
+    f32 scroll = wp->badgeScroll[list];
+    s32 first = static_cast<s32>((scroll - 36.0f) / 72.0f);
+    s32 last = first + 10;
+    if (shown <= last) {
+        last = shown;
+    }
+    for (s32 i = first; i < last; i++) {
+        if (i < 0) {
+            continue;
+        }
+        math::Vec3 pos(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight), offset.get_z());
+        bool selected = i == wp->badgeCursor[list];
+        if (!list) {
+            s32 id = FindItemIndex(std::string(pouch::g_PouchData->haveBadges[i]).c_str());
+            bool isNew = pouch::g_PouchData->newBadge[i];
+            bool worn;
+            bool disabled;
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_NULL") {
+                worn = false;
+                disabled = pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp;
+            } else {
+                worn = true;
+                disabled = false;
+            }
+            winBadgeUnitDisp(wp, i, pos, id, false, GetItemDataAt(id)->needBp, worn, disabled, selected, isNew);
+        } else {
+            WinBadgeEntry& entry = wp->badgeEntries[i];
+            s32 id = entry.id;
+            bool worn = entry.have;
+            bool isNew = pouch::g_PouchData->newBadge[entry.slot];
+            bool disabled = !worn && pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp;
+            winBadgeUnitDisp(wp, i, pos, id, true, GetItemDataAt(id)->needBp, worn, disabled, selected, isNew);
+        }
+    }
+}
 
 bool winBadgeIsDisabled(WinWork* wp, bool list, s32 index) {
     s32 id;
@@ -1466,6 +2612,140 @@ void winBadgeOnSe() {
 
 void winBadgeOffSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_Off");
+}
+
+// main has it in another unit (its closures are $_0 and $_1 there). Defined last, so that
+// its closures come after the sorts' ($_0-$_5) in this one.
+// 0x71004acef0
+s32 winMarioMain(WinWork* wp) {
+    // TODO: the menu's keys (0x71004acef0-0x71004af17c): cursor moves between the status rows
+    // and the special moves (winMarioCursorMove), the explanation (winExplainSet), the
+    // controller window (A on the controller row) and the special move picture (A on a move).
+    // Only the opening of the two windows is drafted below.
+    s32 cursor = wp->marioCursor;
+    if (cursor == WIN_MARIO_CURSOR_SKILLS) {
+        Layer* parent = g_Manager->addBind("MainMenu_MAR_Controller_Parent");
+        SetupWinLayer(parent, "Wdw_Common", false);
+        Layer* controller = g_Manager->addBind("MainMenu_MAR_Controller");
+        SetupWinLayer(controller, "MainMenu_MAR_Controller", false);
+        f32 z = 210.0f;
+        // $_0, once the controller window has loaded: the page of the controls Mario has
+        // learnt (channel 1's frame is their count: the story's first chapters, the curse
+        // moves, the boots' and the hammer's levels), the Joy-Con or Pro Controller picture,
+        // and the party rows disabled while fewer than two partners are present.
+        // 0x71004afb2c
+        controller->setOnLoaded([controller, z] {
+            FadeInBehind(z);
+            controller->setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
+            f32 count = 0.0f;
+            if (pouch::GswEvent().CompareLE("STG0_07")) {
+                count += 1.0f;
+            }
+            if (pouch::GswEvent().CompareLE("STG0_17")) {
+                count += 1.0f;
+            }
+            if (pouch::GswEvent().CompareLE("STG1_07")) {
+                count += 1.0f;
+            }
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            if (pouch->checkItem("ITEM_KEY_PLANE") > 0) {
+                count += 1.0f;
+            }
+            if (pouch->checkItem("ITEM_KEY_SLIT") > 0) {
+                count += 1.0f;
+            }
+            // The spin jump and the super hammer.
+            if (pouch->getBootsLv() >= 2) {
+                count += 1.0f;
+            }
+            if (pouch->getHammerLv() >= 2) {
+                count += 1.0f;
+            }
+            if (pouch->checkItem("ITEM_KEY_ROLL") > 0) {
+                count += 1.0f;
+            }
+            if (pouch->checkItem("ITEM_KEY_SHIP") > 0) {
+                count += 1.0f;
+            }
+            // The tornado jump and the ultra hammer.
+            if (pouch->getBootsLv() == 3) {
+                count += 1.0f;
+            }
+            if (pouch->getHammerLv() == 3) {
+                count += 1.0f;
+            }
+            controller->playAnim("MainMenu_MAR_Controller_Open", 1, false, false, false);
+            HoldAnimFrame(controller, count);
+            controller->playAnim(hid::g_Manager->m_IsFullKey ? "MainMenu_MAR_Controller_ProCon"
+                                                              : "MainMenu_MAR_Controller_JoyCon",
+                                 0, false, false, false);
+            if (count >= 6.0f) {
+                s32 partners = CountPresentPartners();
+                if (partners == 0) {
+                    controller->playAnim("MainMenu_MAR_Controller_Party_Disable", 2, false, false, false);
+                    controller->playAnim("MainMenu_MAR_Controller_PartyAbility_Disable", 3, false, false,
+                                         false);
+                    controller->playAnim("MainMenu_MAR_Controller_PartyHint_Disable", 5, false, false, false);
+                }
+                if (partners <= 1) {
+                    controller->playAnim("MainMenu_MAR_Controller_PartyChange_Disable", 4, false, false,
+                                         false);
+                }
+                if (wld::fld::player::GetMario()->m_Pera->m_Type == wld::chr::PERA_DOT) {
+                    controller->playAnim("MainMenu_MAR_Controller_MAR_Dot_Disable", 6, false, false, false);
+                }
+            }
+            controller->playPartAnim("Lct_MAR_1", "N_WaitA1", 0, false, false, false);
+            EnableLocator(controller, "Lct_MAR_1_1");
+            controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
+            controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
+            EnableLocator(controller, "Lct_MAR_3_1");
+            controller->refresh();
+        });
+    } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
+        winMarioSkillPush(wp, cursor);
+        PlayMenuSe("SE_SYS_Menu_Special_Window_Open");
+        Layer* picture = g_Manager->addBind("Wdw_AcImg");
+        SetupWinLayer(picture, "Wdw_AcImg", false);
+        s32 skill = cursor - WIN_MARIO_CURSOR_SKILL;
+        f32 z = 210.0f;
+        // $_1, once the move picture's window has loaded: its type "Wdw_AcImg_Type_SpSkill"
+        // held at the move's frame, and the title, action command and note texts of the move's
+        // weapon ("Txt_Title", "Txt_Ac", "Txt_Note"), as party_skill_guide_disp does.
+        // 0x71004b034c
+        picture->setOnLoaded([picture, skill, z] {
+            FadeInBehind(z);
+            picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
+            picture->playAnim("Wdw_AcImg_Type_SpSkill", 1, false, false, false);
+            HoldAnimFrame(picture, static_cast<f32>(skill));
+            if (picture->m_Model != nullptr) {
+                picture->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
+            }
+            const char* name = g_MarioSkillWeapons[skill];
+            snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
+                wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
+            const wld::btl::data::WEAPON* weapon = found != nullptr ? (*found)->m_Data : nullptr;
+
+            msg::pm2::InsertValues title;
+            title.values[0] = msg::Message::Value(weapon->m_MsgName);
+            char16_t text[0x80];
+            s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
+            PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
+
+            msg::pm2::InsertValues ac;
+            ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
+            length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
+            PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
+
+            std::string note = weapon->m_MsgNote;
+            msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
+            writer->StartPrint();
+            writer->resetCursor();
+            writer->printLabel(note.c_str());
+            writer->EndPrint();
+        });
+    }
+    return 0;
 }
 
 }  // namespace hud

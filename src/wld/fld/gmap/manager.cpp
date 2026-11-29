@@ -3,10 +3,33 @@
 #include <cstring>
 
 #include "wld/fld/gmap/manager.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace fld {
 namespace gmap {
+
+// 0x7100515558
+Manager::~Manager() {}
+
+// 0x710051569c
+GmapHandle Manager::create(const char* name, const char* dataName) {
+    Gmap* gmap = new Gmap(this);
+    // The entry called `dataName` of the field's map table (null-name terminated).
+    const MapData* data = static_cast<const MapData*>(
+        g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    if (data != nullptr) {
+        while (data->m_Name != nullptr && std::strcmp(data->m_Name, dataName) != 0) {
+            data++;
+        }
+        if (data->m_Name == nullptr) {
+            data = nullptr;
+        }
+    }
+    gmap->init(name, data);
+    m_ChrList.push_back(*gmap);
+    return GmapHandle(gmap);
+}
 
 Gmap* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {

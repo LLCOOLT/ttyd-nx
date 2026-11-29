@@ -14,6 +14,8 @@ namespace color {
 void SetBadgeColor(ChrHandle handle);             // 0x710095c500
 void SetBadgeColor(ChrHandle handle, s32 color);  // 0x710095c710
 s32 GetBadgeColor();                              // 0x710095c850
+// Only inlined copies exist; its lambda is 0x710095cd98.
+void SetGoldTexture(ChrHandle handle);
 
 }  // namespace color
 }  // namespace chr

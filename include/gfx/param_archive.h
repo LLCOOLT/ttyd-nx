@@ -35,16 +35,33 @@ public:
     static const s32 ENTRY_COUNT = 320;
     static const s32 VECTOR3_ENTRY_COUNT = 32;
     static const s32 VECTOR4_ENTRY_COUNT = 8;
+    static const s32 STRING_ENTRY_COUNT = 8;
+
+    // A text of up to 31 characters by the hash of its name.
+    struct StringEntry {
+        u32 m_Hash;
+        char m_Value[0x20];
+    };
 
     // The CRC-32 of the prefix followed by `name` (0x7100967788).
     u32 getHash(const char* name) const;
     // The 3-vector entry of `hash`, or null (0x7100967508).
     Vector3Entry* findVector3(u32 hash);
+    // Sets the text of `name` to `value`, adding an entry while there is room (0x71009678ec).
+    void setString(const char* name, const char* value);
 
     Entry* find(u32 hash) {
         for (s32 i = 0; i < ENTRY_COUNT; i++) {
             if (m_Entries[i].m_Hash == hash) {
                 return &m_Entries[i];
+            }
+        }
+        return nullptr;
+    }
+    StringEntry* findString(u32 hash) {
+        for (s32 i = 0; i < STRING_ENTRY_COUNT; i++) {
+            if (m_StringEntries[i].m_Hash == hash) {
+                return &m_StringEntries[i];
             }
         }
         return nullptr;
@@ -61,11 +78,12 @@ public:
     Entry m_Entries[ENTRY_COUNT];                       // 0x000
     Vector3Entry m_Vector3Entries[VECTOR3_ENTRY_COUNT];  // 0xa00
     Vector4Entry m_Vector4Entries[VECTOR4_ENTRY_COUNT];  // 0xc00
-    u8 pad_ca0[0xdc0 - 0xca0];
+    StringEntry m_StringEntries[STRING_ENTRY_COUNT];    // 0xca0
     size_t m_Count;                                     // 0xdc0
     size_t m_Vector3Count;                              // 0xdc8
     size_t m_Vector4Count;                              // 0xdd0
-    u8 pad_dd8[0xe00 - 0xdd8];
+    size_t m_StringCount;                               // 0xdd8
+    u8 pad_de0[0xe00 - 0xde0];
     std::string m_Prefix;                               // 0xe00
 };
 

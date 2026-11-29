@@ -6,7 +6,10 @@
 // code reads are mapped; the names are invented (NAME_PROVENANCE.md).
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
+#include <memory>
+#include <string>
 #include <typeinfo>
 #include <vector>
 
@@ -14,6 +17,9 @@
 #include "math/vector.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/os/os_LightEvent.h"
+#include "nn/os/os_Thread.h"
+#include "nn/os/os_ThreadLocalStorage.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
 
@@ -57,39 +63,41 @@ public:
     static const u8 FLAG_BLOOM_MASK = 1 << 5;
     // m_FilterFlags: the element is drawn into gfx::GlowFilter's stencil mask.
     static const u8 FILTER_FLAG_GLOW = 1 << 6;
+    // m_FilterFlags: the element takes no sun shadow (gfx::ShadowReceiver's mask; provisional name).
+    static const u8 FILTER_FLAG_NO_SUN_SHADOW = 1 << 7;
 
-    const char* m_Name;  // 0x00: the model's render object name, or null
-    s32 m_CollectType;  // 0x08: what the element was collected for (1, 2, 0x100 are seen)
+    const char* m_Name = nullptr;  // 0x00: the model's render object name, or null
+    s32 m_CollectType = 1;  // 0x08: what the element was collected for (1, 2, 0x100 are seen)
     // How the element blends: 0 for an opaque element; the scenes' sorts put 1 before 2-4 and 6,
     // 5 with the opaque ones.
-    s32 m_BlendType;    // 0x0c
+    s32 m_BlendType = 0;    // 0x0c
     DrawFunc m_Draw;    // 0x10: draws the element's model
-    s32 m_Pass;         // 0x40: ElementArg::m_Pass; the cull mode the rasterizer state is given
+    s32 m_Pass = 2;     // 0x40: ElementArg::m_Pass; the cull mode the rasterizer state is given
     // The scenes read the word as render flags (only elements with none but 0x08, 0x40 and one of
     // 0x20 or 0x80 are sorted by their blend type, the others after every such element);
     // gfx::DepthShadowObj reads its low byte as a signed layer, negative for the elements it
     // always skips.
     union {
-        u32 m_RenderFlags;  // 0x44
+        u32 m_RenderFlags = 0;  // 0x44
         s8 m_Layer;         // 0x44
     };
-    s32 m_Group;        // 0x48: ElementArg::m_Group
-    s32 m_ShaderType;   // 0x4c: the model shader the element draws with
+    s32 m_Group = 0;    // 0x48: ElementArg::m_Group
+    s32 m_ShaderType = 0;  // 0x4c: the model shader the element draws with
     // The scenes and gfx::ReflectionObj test bits of the word; gfx::GlowFilter reads its second
     // byte.
     union {
-        u32 m_Flags;  // 0x50
+        u32 m_Flags = 0;  // 0x50
         struct {
             u8 pad_50;         // 0x50
             u8 m_FilterFlags;  // 0x51
         };
     };
-    f32 m_Depth;        // 0x54: the sort key
-    bool m_IsSorted;    // 0x58: ElementArg::m_IsSorted; draw step 1 skips the others
-    s32 m_SortOrder;    // 0x5c: the forward scenes draw the higher orders first
-    s32 m_Priority;     // 0x60: the default scene draws the lower priorities first
+    f32 m_Depth = 0.0f;  // 0x54: the sort key
+    bool m_IsSorted = true;  // 0x58: ElementArg::m_IsSorted; draw step 1 skips the others
+    s32 m_SortOrder = -1;  // 0x5c: the forward scenes draw the higher orders first
+    s32 m_Priority = 0;    // 0x60: the default scene draws the lower priorities first
     u8 pad_64[0x68 - 0x64];
-    Owner m_Owner;      // 0x68
+    Owner m_Owner = {};  // 0x68
     u8 pad_78[0x80 - 0x78];
 };
 
@@ -163,6 +171,10 @@ public:
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
     // The same on the worker pool when the manager is parallel (0x71002436b8; provisional name).
     void drawPickedParallel(CommandBuffer& buffer, s32 shaderType, u64 flags);
+    // The body of the two worker threads of a parallel manager: each draws its half of the
+    // picked elements into its own command buffer when drawPickedParallel starts it
+    // (0x71002437b4; the argument is a TaskArg).
+    static void drawTask(void* arg);
     void setDrawStep(s32 step) { m_DrawStep = step; }
     // Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null
     // for the first element drawn); `stateMask` bits 0-2 skip one of the three (0x71002411f0).
@@ -174,8 +186,8 @@ public:
                      s32 drawStep, s32 variant) const;
 
     s32 m_Capacity;       // 0x00: the size of m_Elements
-    u8 pad_4[0x20 - 0x4];
-    Element* m_Elements;  // 0x20: what the models collected
+    std::string m_Name;   // 0x08: InitArg::m_Name
+    std::unique_ptr<Element[]> m_Elements;  // 0x20: what the models collected
     std::vector<const Element*> m_Picked;  // 0x28: what the last pickup chose, in draw order
     // A list drawPickedParallel draws in place of the picked elements, if set.
     const List* m_List;   // 0x40
@@ -188,6 +200,8 @@ public:
     static const s32 VARIANT_COUNT = 3;
     static const s32 BLEND_STATE_COUNT = 15;
     static const s32 BLEND_STATE_OPAQUE = 0;
+    // Main builds and destroys each row through std::array's constructor and destructor
+    // (0x7100243ef8, 0x7100243f84), so the rows are likely std::array in the original.
     mutable nn::gfx::BlendState m_BlendStates[VARIANT_COUNT][BLEND_STATE_COUNT];  // 0x90
     // Changed in place for each element: the cull mode, the depth and stencil tests.
     mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
@@ -200,9 +214,28 @@ public:
     // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
     // into the lists picked from the manager (provisional name).
     s32 m_DrawStep;  // 0x890
-    u8 pad_894[0x8a0 - 0x894];
+    // What drawPickedParallel hands the worker threads: the state mask and the model shader.
+    s32 m_TaskStateMask;   // 0x894
+    u64 m_TaskShaderType;  // 0x898
     bool m_IsParallel;  // 0x8a0: InitArg::m_Flag; drawPickedParallel splits the draw into tasks
-    u8 pad_8a1[0xca4 - 0x8a1];
+    // The command buffers the worker threads record into ("element_%d").
+    static const s32 TASK_COUNT = 2;
+    CommandBuffer* m_TaskBuffers[TASK_COUNT];  // 0x8a8
+    // A worker thread's argument.
+    struct TaskArg {
+        s32 m_Index;         // 0x00
+        Manager* m_Manager;  // 0x08
+    };
+    TaskArg m_TaskArgs[TASK_COUNT];  // 0x8b8
+    std::unique_ptr<u8[]> m_TaskStacks[TASK_COUNT];  // 0x8d8: 1 MB each
+    nn::os::ThreadType m_Threads[TASK_COUNT];  // 0x8e8
+    // Signalled by drawPickedParallel to start a worker and by the worker when it is done.
+    nn::os::LightEventType m_StartEvents[TASK_COUNT];  // 0xc68
+    nn::os::LightEventType m_DoneEvents[TASK_COUNT];   // 0xc80
+    bool m_IsRunning;  // 0xc98: cleared by the destructor to stop the workers
+    // Holds each worker's index (drawTask reads it back to pick its half).
+    nn::os::TlsSlot m_TaskSlot;  // 0xc9c
+    s32 m_FrontFace;   // 0xca0: InitArg::m_FrontFace
     bool m_DepthTest;  // 0xca4: the elements are depth tested
     u8 pad_ca5[0xcb0 - 0xca5];
     // Sets up the depth-stencil state of an element instead of the manager's own rules, when set.
@@ -215,6 +248,9 @@ public:
     // name).
     std::function<void(CommandBuffer&, const Element*, SubRenderPass)> m_DrawHook;  // 0xcf0
 };
+static_assert(offsetof(Manager, m_Threads) == 0x8e8, "element::Manager layout");
+static_assert(offsetof(Manager, m_StartEvents) == 0xc68, "element::Manager layout");
+static_assert(offsetof(Manager, m_DrawHook) == 0xcf0, "element::Manager layout");
 
 // The elements a scene picked from a manager, in draw order.
 class List {

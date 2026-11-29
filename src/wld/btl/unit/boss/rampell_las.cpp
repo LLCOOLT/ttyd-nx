@@ -1,5 +1,6 @@
 // The battle unit data file boss/rampell_las: fixed data for the battle data module.
 
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
@@ -97,6 +98,22 @@ data::BATTLEDATA bossRampellLas_data_table[] = {
 
 data::UNITFIXDATA unit_rampell_las("ENEMY_RAMPELL_LAS_BASIC_PARAM", 0, "ENEMY_RAMPELL_LAS_REGIST_STATUS", 2,
                                    "bossRampellLas_parts", "bossRampellLas_init_event", bossRampellLas_data_table);
+
+// Adds the boss's entry units and data tables to the battle data module.
+// 0x7100705860
+void bossRampellLasAddData() {
+    data::AddEntryUnit("bossRampellLas_entry_marilyn", &bossRampellLas_entry_marilyn);
+    data::AddEntryUnit("bossRampellLas_entry_majolyne", &bossRampellLas_entry_majolyne);
+    data::AddBattleData("bossRampellLas_data_table", bossRampellLas_data_table);
+    data::AddBattleData("data_table_fmarioRampellLas", data_table_fmarioRampellLas);
+    data::AddBattleData("data_table_christine", data_table_christine);
+    data::AddBattleData("data_table_nokotarou", data_table_nokotarou);
+    data::AddBattleData("data_table_clauda", data_table_clauda);
+    data::AddBattleData("data_table_yoshi", data_table_yoshi);
+    data::AddBattleData("data_table_vivian", data_table_vivian);
+    data::AddBattleData("data_table_barrel", data_table_barrel);
+    data::AddBattleData("data_table_chuchurina", data_table_chuchurina);
+}
 
 }  // namespace boss
 }  // namespace unit

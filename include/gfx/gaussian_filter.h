@@ -1,10 +1,16 @@
 #pragma once
 
 // gfx::GaussianFilter (name from its constructor's RTTI lambda): the separable Gaussian blur that
-// gfx::DepthShadowObj blurs its shadow maps with. Not decompiled yet; only the constant buffer
-// its users bind is mapped (NAME_PROVENANCE.md).
+// gfx::DepthShadowObj blurs its shadow maps with: a compute shader ("filter"/"gaussianFilter_cs")
+// per blur type and phase. Member names are invented (NAME_PROVENANCE.md).
 
+#include <memory>
+
+#include "gfx/shader.h"
+#include "gfx/tile_based_obj.h"
 #include "gfx/uniform_buffer.h"
+#include "nn/gfx/gfx_DescriptorSlot.h"
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
 
 namespace gfx {
@@ -13,14 +19,54 @@ class Manager;
 
 class GaussianFilter {
 public:
+    // The "type" option values of "gaussianFilter_cs" (the blur sizes, provisional).
+    static const s32 TYPE_COUNT = 6;
+    // The "phase" option values the constructor builds programs for.
+    static const s32 PHASE_COUNT = 3;
+    static const s32 WEIGHT_COUNT = 12;
+
+    // One program of "gaussianFilter_cs" per type (0x60 bytes; its destructor is 0x71009d496c).
+    struct ShaderSet {
+        std::shared_ptr<Shader> m_Shaders[TYPE_COUNT];
+    };
+
+    // The constant buffer of a pass (0x114 bytes; field names invented).
+    struct Params {
+        f32 m_Weights[WEIGHT_COUNT];         // 0x00
+        nn::util::Float4 m_WeightVecs[WEIGHT_COUNT];  // 0x30: each weight in x
+        f32 m_TexelStep[2];                  // 0xf0: one texel across the pass's direction
+        f32 m_InvSize[2];                    // 0xf8
+        s32 m_Spread;                        // 0x100: the sampling count
+        s32 m_Radius;                        // 0x104
+        f32 m_Param108;                      // 0x108
+        f32 m_Param10c;                      // 0x10c
+        f32 m_Scale;                         // 0x110
+    };
+
     explicit GaussianFilter(Manager& manager);  // 0x71009d414c
     ~GaussianFilter();                          // 0x71009d4788
 
-    u8 pad_000[0x250];
+    // Rewrites both passes' constants for a `width` x `height` source (0x71009d4b00).
+    void updateParams(f32 width, f32 height);
+    // Runs the compute blur of type `type` from `source` (texture 1) and `sourceB` (texture 2)
+    // into the work texture, then binds the result to texture 3 of the vertex stage
+    // (0x71009d4de8).
+    void blur(CommandBuffer& buffer, s32 type, nn::gfx::DescriptorSlot source, nn::gfx::DescriptorSlot sourceB);
+
+    ShaderSelector m_Selector;           // 0x000: "filter"/"gaussianFilter"
+    ShaderSet m_SpareShaders;            // 0x038: not filled by the constructor
+    ShaderSet m_Passes[PHASE_COUNT];     // 0x098: by "phase"
+    util::TextureSet m_Work;             // 0x1b8: 1 x 1, R16G16B16A16 float, mip images registered
     // Bound to slot 4 of the pixel and compute stages by gfx::DepthShadowObj's blur passes.
     UniformBuffer m_ParamBuffer;      // 0x250
     UniformBuffer m_LateParamBuffer;  // 0x2f0: for the last pass
-    u8 pad_390[0x3d8 - 0x390];
+    f32 m_Weights[WEIGHT_COUNT];      // 0x390
+    s32 m_Spread;                     // 0x3c0: the blur sampling count its users store
+    s32 m_Radius = 4;                 // 0x3c4: of the first pass
+    s32 m_LateRadius = 8;             // 0x3c8: of the last pass
+    f32 m_LateScale = 1.0f;           // 0x3cc
+    f32 m_Param3d0;                   // 0x3d0
+    f32 m_Param3d4;                   // 0x3d4
 };
 
 }  // namespace gfx

@@ -13,6 +13,7 @@
 #include "snd/manager.h"
 #include "snd/voice.h"
 #include "sys/time/manager.h"
+#include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
@@ -107,6 +108,41 @@ HammerKaiten::~HammerKaiten() {}
 
 KoopaBreath::~KoopaBreath() {}
 
+// 0x71008f0718
+void KoopaBreath::exit(Player* player) {
+    reset(player);
+}
+
+// 0x71008f2a04
+JabaraGrab::~JabaraGrab() {}
+
+// 0x71008f2968
+void JabaraGrab::postCollision(Player* player) {}
+
+// 0x71008f296c
+void JabaraGrab::exit(Player* player) {
+    player->m_Direction.m_Flags &= ~chr::DIRECTION_KEEP_SIDE;
+    const char* name = player->m_Style->m_JumpDataName;
+    const chr::JumpData* data = static_cast<const chr::JumpData*>(
+        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
+    if (data != nullptr) {
+        for (;; data++) {
+            if (data->name == nullptr) {
+                data = nullptr;
+                break;
+            }
+            if (std::strcmp(data->name, name) == 0) {
+                break;
+            }
+        }
+    }
+    player->m_JumpData = data;
+    player->m_SystemCtrl->shipModeEnded = true;
+}
+
+// 0x71009076d8
+HammerKaitenSwing::~HammerKaitenSwing() {}
+
 JabaraJump::~JabaraJump() {}
 
 BeginShipMode::~BeginShipMode() {}
@@ -167,9 +203,9 @@ void Stop::postCollision(Player* player) {
     if (m_EndHammer) {
         player->updateHammerHit();
     }
-    if (m_Anime != player->m_AnimeNames[0].c_str()) {
-        m_Anime = player->m_AnimeNames[0].c_str();
-        player->setSubModelAnime(player->m_AnimeNames[0].c_str(), false);
+    if (m_Anime != player->m_ModelLoads.m_AnimeNames[0].c_str()) {
+        m_Anime = player->m_ModelLoads.m_AnimeNames[0].c_str();
+        player->setSubModelAnime(player->m_ModelLoads.m_AnimeNames[0].c_str(), false);
     }
 }
 
@@ -284,7 +320,7 @@ void Stop::enter(Player* player) {
         player->setSubModelAnime("静止", true);
     }
     m_Anime = "";
-    player->m_HitObj->stayPushed = false;
+    player->m_HitObj->m_Rising = false;
     player->m_Flags->action &= ~ACTION_MOVE;
     const char* name = player->m_Style->m_JumpDataName;
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
@@ -403,6 +439,148 @@ void Ototo::postCollision(Player* player) {
     } else {
         player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
     }
+}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+namespace {
+
+// Whether Bowser stands in the 2D stages' water ("BB_Water" boxes), looked for `scale` of his
+// height above his feet.
+bool IsKoopaInWater(Player* player, f32 scale) {
+    PlayerStyle* style = player->m_Style;
+    math::Vec3 pos = player->m_Position +
+                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
+    return !col::g_Manager->findHitShape("BB_Water", pos, 0.0f).empty();
+}
+
+// The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
+// a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
+void SetWalkAnime(Player* player) {
+    if (player->m_Koopa2D &&
+        (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) ||
+         (player->m_Koopa2D && IsKoopaInWater(player, 0.7f)))) {
+        player->changeAnime("歩き(水中床)", 0.0f, 0, false, false);
+        return;
+    }
+    if (player->m_DisablePartyAbility) {
+        player->changeAnime("おっとっと弱め", 0.0f, 0, false, false);
+        return;
+    }
+    if (player->isPeraType(chr::PERA_SLIT)) {
+        if (g_MoveWork.slitDepth == 0 || static_cast<u32>(g_MoveWork.slitDepth + 4) > 8) {
+            player->changeAnime("歩き", 0.0f, 0, false, false);
+        } else {
+            player->setSlitEnterAnime();
+        }
+        player->m_SubModel->setMode(0);
+        player->m_SubModel->setAnime("歩き", true);
+        return;
+    }
+    if (player->isYoshiRide()) {
+        party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
+        if (yoshi != nullptr) {
+            yoshi->changeAnime("歩き", 0.0f, 0, false, false);
+        }
+    }
+    player->changeAnime("歩き", 0.0f, 0, false, false);
+}
+
+}  // namespace
+
+// 0x71005201c8
+void Stay::exit(Player* player) {
+    if (m_DangerVoice.isValid()) {
+        StopVoice(m_DangerVoice.Get<snd::Voice>(), snd::Fade(0));
+        m_DangerVoice = snd::Handle();
+    }
+    // TODO: the stay event keeps running while the event at 0x7102616c78 runs and the field's
+    // party manager has no partner following (0x28 -> 0x68 null); the global is not mapped.
+    if (Player::isRunning(player->m_StayEvent)) {
+        as::g_Manager->stopContext(player->m_StayEvent, true);
+    }
+    if (player->m_UseFootNormal) {
+        player->m_2ndRot = math::Vec3::Zero();
+    }
+    player->m_UseFootNormal = false;
+    if (player->m_StateManager->m_Request != STATE_STOP) {
+        player->m_HitObj->stayTime = 0.0f;
+    }
+    player->m_SystemCtrl->staying = false;
+}
+
+// 0x71005209cc
+void Walk::enter(Player* player) {
+    if (!player->m_UsePushAnime) {
+        // The slit mode's approach is inline here (the table at 0x7100ed3968).
+        SetWalkAnime(player);
+    }
+    player->m_StatusFlags &= ~0x186u;
+    // TODO: the camera's object at g_Wld->m_CamManager + 0x228 takes its words 0xa0 and 0xa4
+    // into 0x98 and 0x9c when 0xa0 is set, and clears them (not mapped).
+}
+
+// 0x7100520c70
+void Walk::update(Player* player) {
+    if (player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
+        Player::isRunning(player->m_SystemCtrlEvent)) {
+        return;
+    }
+    if (!player->m_UsePushAnime) {
+        SetWalkAnime(player);
+    }
+    if (IsMoonGravity()) {
+        // TODO: the model's object (m_Model -> 0x100[0xf8] -> 0x7a0 -> 0x18) takes
+        // g_MoveWork.moonGravityScale at 0x2f8 when there is one (not mapped).
+    }
+    // FIXME: SystemCtrl::jumpCount is read here as a float timer that runs down by the frame.
+    // TODO: if (timer >= 0) timer -= sys::time::g_TimeManager's frame step (0xa0).
+    PlayerStateManager* manager = player->m_StateManager;
+    manager->checkModeChange();
+    manager = player->m_StateManager;
+    if (!manager->m_Changed) {
+        Player* owner = manager->m_Player;
+        if (!owner->m_InDamageEvent && !Player::isRunning(owner->m_DamageEvent) &&
+            !Player::isRunning(owner->m_SystemCtrlEvent)) {
+            manager->updateMoveLevel();
+            manager = player->m_StateManager;
+            manager->updateMoveSpeed();
+            manager->updateGroundMove();
+            u32 limit = g_ActionParam.ototoCount;
+            switch (player->checkEdge()) {
+            case 1:
+                if (++player->m_SystemCtrl->edgeCount >= limit) {
+                    player->m_SystemCtrl->edgeCount = limit;
+                }
+                break;
+            case 2:
+                if (player->m_SystemCtrl->edgeCount >= limit) {
+                    if (++player->m_SystemCtrl->edgeCount >= limit) {
+                        player->m_SystemCtrl->edgeCount = limit;
+                    }
+                    break;
+                }
+                player->m_SystemCtrl->edgeCount = 0;
+                break;
+            default:
+                player->m_SystemCtrl->edgeCount = 0;
+                break;
+            }
+        }
+    }
+    player->m_StateManager->checkArea(player);
+    // TODO: while SystemCtrl's byte 0x228 is set and its timer (0x22c) is positive, the player
+    // moves on the ground towards the position at 0x230, by at most the tuning value at
+    // collision::dbg::g_DebugFlag + 0xa0 a frame; the hit object's byte 0x17f65 tells whether it
+    // moved (not mapped).
 }
 
 }  // namespace state

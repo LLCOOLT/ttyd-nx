@@ -16,6 +16,11 @@ s32 QueenHandSmallEntryEvt(bool isFirstCall);  // 0x71006f5d00
 s32 QueenHandSmallRecoveryEvt(bool isFirstCall);  // 0x71006f6270
 s32 QueenHandSmallDeadEvt(bool isFirstCall);  // 0x71006f6100
 s32 QueenHpDrain1Evt(bool isFirstCall);  // 0x71006f5200
+// `count` is the native's context counter: cleared on the first call, raised as the swarm comes up.
+s32 QueenHpDrain2Evt(bool isFirstCall, s32* count);  // 0x71006f5370
+// The init and main hooks shadow_queen_1000 sets the large crowd up with for the swarm of small hands.
+void QueenHandInit();  // 0x71006f4720
+void QueenHandMain();  // 0x71006f49e0
 s32 QueenHpDrain3Evt(bool isFirstCall);  // 0x71006f5780
 s32 QueenHpDrain5Evt(bool isFirstCall);  // 0x71006f5900
 s32 QueenHandSmallDrag1Evt(bool isFirstCall);  // 0x71006f69b0
@@ -39,6 +44,10 @@ void ZakogunStartSukima(s32 arg);  // 0x71006fbbf0
 s32 ZakogunAttack2(bool isFirstCall);  // 0x71006fee90
 s32 ZakogunAttack2Yusuri(bool isFirstCall);  // 0x71006ff150
 s32 ZakogunAttack32(bool isFirstCall);  // 0x7100700f70
+// The satellites of Magnus von Grapple 2.0 (battenSatelliteToInside, ...ToOutside): move the
+// unit `unitId`'s satellites in, or `num` of them out; non-zero when done.
+s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId);  // 0x71006f3230
+s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num);  // 0x71006f39e0
 
 }  // namespace boss
 }  // namespace unit

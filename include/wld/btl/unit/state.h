@@ -4,6 +4,7 @@
 // wld::btl::unit::ModelState, a wld::base::State<wld::btl::unit::Model>). The state manager's
 // constructor (0x71007a3324) creates them; only the members their methods use are mapped.
 
+#include "nn/os/os_Tick.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/btl/unit/model.h"
@@ -18,6 +19,10 @@ class ModelState : public base::State<Model> {
 public:
     ModelState(const char* name, s32 id) : State(name, id) {}
 };
+
+// The tick the current frame started at (0x7102557b40): the models' Init state sets up no more
+// models once 10 ms of the frame have passed.
+extern nn::os::Tick g_FrameStartTick;
 
 namespace state {
 

@@ -30,11 +30,13 @@ void EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 13; }, 0);
 }
 
-// Incomplete: only the stencil pass is written; the function stays U.
+// Incomplete: only the stencil pass is written. TODO: the rest of the draw.
+// 0x7100947bf0
 void EventMonitorFilter::draw(CommandBuffer& buffer) {
     _drawStencil(buffer);
 }
 
+// 0x7100947170
 EventMonitorFilter::EventMonitorFilter(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -113,6 +115,7 @@ EventMonitorFilter::EventMonitorFilter(Manager& manager)
     util::InitializeBlendState(&m_CopyBlend, 0, 1, 0xf, false);
 }
 
+// 0x71009477dc
 EventMonitorFilter::~EventMonitorFilter() {
     m_Sampler.Finalize(&m_Manager->m_Device);
     m_UniformBuffer.finalize();
@@ -122,6 +125,7 @@ EventMonitorFilter::~EventMonitorFilter() {
     m_StencilWrite.Finalize(&g_Manager->m_Device);
 }
 
+// 0x71009479f0
 void EventMonitorFilter::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();

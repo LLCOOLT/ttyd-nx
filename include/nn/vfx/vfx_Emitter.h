@@ -38,7 +38,13 @@ struct EmitterSetResource {
 
 // The binary data of an emitter.
 struct ResEmitter {
-    u8 pad_000[0x924];
+    u8 pad_000[0x755];
+    // Whether an effect light's brightness takes the emitter's scale value A (0x70), and (at 0x75b)
+    // value B (0x74) instead of 1 (names invented).
+    u8 m_UsesScaleA;  // 0x755
+    u8 pad_756[0x75b - 0x756];
+    u8 m_UsesScaleB;  // 0x75b
+    u8 pad_75c[0x924 - 0x75c];
     // eft::EffectEmitter gives an emitter of type 7 a work buffer (Emitter::m_pUserData).
     s32 m_CalcType;  // 0x924
 };
@@ -47,14 +53,26 @@ struct ResEmitter {
 struct EmitterResource {
     u8 pad_00[0x10];
     char name[1];
+    u8 pad_11[0x764 - 0x11];
+    // gfx::EffectDistributor moves the emitters whose value is 10 (name invented).
+    s32 m_DrawPath;  // 0x764
+    u8 pad_768[0x898 - 0x768];
+    // The emitter is drawn with the blend state of the gfx::EffectDrawObj drawing it (its
+    // render-state callbacks test it; the name is invented).
+    bool m_UsesDrawObjBlend;  // 0x898
 };
 
 // What the system set up for one emitter's binary data.
 struct EmitterRuntimeResource {
     u8 pad_000[0x10];
     ResEmitter* m_pResEmitter;  // 0x10
-    u8 pad_018[0x310 - 0x18];
+    u8 pad_018[0x300 - 0x18];
+    // The custom shader parameters; the game's draw paths bind a shader only for an emitter
+    // that has them.
+    void* m_pCustomShaderParam;  // 0x300
+    u8 pad_308[0x310 - 0x308];
     // Not null for an emitter that eft::EffectEmitter keeps calculating while it is hidden.
+    // FIXME: eft's light callbacks read it as the custom action parameters (EmitterLightParam).
     void* m_pCustomShader;  // 0x310
 };
 
@@ -64,20 +82,30 @@ class Emitter {
 public:
     // Number of live particles (0x71001c1e38).
     s32 GetParticleCount() const;
+    // Draws the emitter in view `flag` (0x71001c1dcc).
+    void SetDrawViewFlag(s32 flag) { m_DrawViewFlag = flag; }
 
-    u8 pad_000[0x78];
+    u8 pad_000[0x70];
+    // Two scale values of the emitter (its fade and the like) that eft's lights follow.
+    f32 m_ScaleA;  // 0x70
+    f32 m_ScaleB;  // 0x74
     EmitterSet* m_pEmitterSet;  // 0x78
     Emitter* m_pNextEmitter;  // 0x80
     u8 pad_088[0xa0 - 0x88];
     detail::EmitterResource* m_pEmitterResource;  // 0xa0
     u8 pad_0a8[0x238 - 0xa8];
     detail::EmitterRuntimeResource* m_pEmitterRes;  // 0x238
-    u8 pad_240[0x370 - 0x240];
+    u8 pad_240[0x340 - 0x240];
+    // The emitter's world matrix: its three axes (their lengths are its scale) and position.
+    float32x4_t m_WorldAxes[3];  // 0x340
     float32x4_t m_WorldPosition;  // 0x370
     u8 pad_380[0x3c0 - 0x380];
     // eft places the emitters of a set drawn on the screen here (the set's translation).
     float32x4_t m_ScreenPosition;  // 0x3c0
-    u8 pad_3d0[0x410 - 0x3d0];
+    u8 pad_3d0[0x400 - 0x3d0];
+    // The draw view the emitter is drawn in, as a bit index (eft::SetDrawViewFlag).
+    s32 m_DrawViewFlag;  // 0x400
+    u8 pad_404[0x410 - 0x404];
     void* m_pUserData;  // 0x410: freed by the game when it destroys the set
     u8 pad_418[0x440 - 0x418];
     Emitter* m_pChildHead;  // 0x440
@@ -123,7 +151,8 @@ public:
     bool m_IsReady;        // 0x0c
     u8 pad_00d[0x2c - 0xd];
     s32 m_CreateId;        // 0x2c
-    u8 pad_030[0x90 - 0x30];
+    s32 m_ResourceId;      // 0x30: the vfx resource the set was made from
+    u8 pad_034[0x90 - 0x34];
     float32x4_t m_Position;  // 0x90
     u8 pad_0a0[0x100 - 0xa0];
     nn::util::Vector4fType m_Color;  // 0x100

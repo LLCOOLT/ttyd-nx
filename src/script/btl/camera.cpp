@@ -1,11 +1,22 @@
 // The script namespace `btl::camera`: natives that send requests to the battle camera
 // (wld::btl::BattleCamera).
 
+#include <cmath>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/cam/viewproj.h"
+#include "pouch/pouch.h"
+#include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/camera/constants.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/system.h"
 
 using namespace wld::btl;
 
@@ -157,21 +168,225 @@ static void SetDirectListenerPos(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SetHomingUnit(s32, s32, s32);
-__attribute__((visibility("hidden"))) void SetHomingUnitParts(s32, s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void SetHomingUnitAudience(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void ShakeW(f32, f32, f32, s32, s32);
-__attribute__((visibility("hidden"))) void ShakeH(f32, f32, f32, s32, s32);
-__attribute__((visibility("hidden"))) void SetMoveTo(f32, f32, f32, f32, f32, f32, f32, s32, s32);
-__attribute__((visibility("hidden"))) void GetCameraPos(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void GetTargetPos(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void WaitMoveEnd();
-__attribute__((visibility("hidden"))) f32 GetcamDir();
-__attribute__((visibility("hidden"))) f32 GetCamDir();
-__attribute__((visibility("hidden"))) math::Vec3 WorldToScreenPosition(f32&, f32&, f32&);
+// The id of the unit's body (its first part with PARTSATTR_Body), or -1.
+static inline s32 GetBodyPartsId(unit::BTLUNIT* unit) {
+    for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+        if (parts->m_Attribute & unit::PARTSATTR_Body) {
+            return parts->getId();
+        }
+    }
+    return -1;
+}
+
+// Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position plus its
+// hit offsets scaled by the unit's size, mirrored by its side's facing.
+static inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
+    f32 x, y, z;
+    if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
+        unit::BTLUNIT* owner = parts->m_Unit;
+        y = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
+        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
+        z = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+    } else {
+        x = parts->m_Position.get_x();
+        y = parts->m_Position.get_y();
+        z = parts->m_Position.get_z();
+    }
+    f32 size = unit->m_StatusMg;
+    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
+    return math::Vec3(x + parts->m_HitBaseOffset.get_x() * size * dir + size * parts->m_HitOffset.get_x() * dir,
+                      y + parts->m_HitBaseOffset.get_y() * size + size * parts->m_HitOffset.get_y(),
+                      z + parts->m_HitBaseOffset.get_z() * size + size * parts->m_HitOffset.get_z());
+}
+
+// The 3D camera's view, which the battle camera moves.
+static inline gfx::cam::View* GetView() {
+    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View;
+}
+
+// Homes on the unit `target1` and, unless `target2` is -1, the hit position of `target2`'s
+// body. The priority is not checked.
+// 0x7100760300
+static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
+    as::Context* context = as::Context::current();
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    s32 index = BattleTransID(context, target1);
+    camera->m_HomingUnit[0] = index;
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(index);
+    camera->m_HomingParts[0] = GetBodyPartsId(unit);
+    camera->m_HomingPos[0] = unit->m_HomePosition;
+    if (target2 != -1) {
+        index = BattleTransID(context, target2);
+        camera->m_HomingUnit[1] = index;
+        unit = g_BattleWork->getUnit(index);
+        s32 id = GetBodyPartsId(unit);
+        camera->m_HomingParts[1] = id;
+        camera->m_HomingPos[1] = GetHitPos(unit, unit->getParts(id));
+    }
+    as::Context::current()->done();
+}
+
+// Homes on the part `target1_2` of the unit `target1_1` and, unless `target2_1` is -1, the hit
+// position of the part `target2_2` of `target2_1`.
+// 0x7100760660
+static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 target2_2, s32 pri) {
+    as::Context* context = as::Context::current();
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        s32 index = BattleTransID(context, target1_1);
+        camera->m_HomingUnit[0] = index;
+        camera->m_HomingParts[0] = target1_2;
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[index];
+        camera->m_HomingPos[0] = unit->m_HomePosition;
+        if (target2_1 != -1) {
+            index = BattleTransID(context, target2_1);
+            camera->m_HomingUnit[1] = index;
+            camera->m_HomingParts[1] = target2_2;
+            unit = g_BattleWork->getUnit(index);
+            camera->m_HomingPos[1] = GetHitPos(unit, unit != nullptr ? unit->getParts(target2_2) : nullptr);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Homes on the unit `unit` (its part `parts`) and the audience member `no`.
+// 0x71007609c0
+static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
+    as::Context* context = as::Context::current();
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        s32 index = BattleTransID(context, unit);
+        camera->m_HomingUnit[0] = index;
+        camera->m_HomingParts[0] = parts;
+        unit::BTLUNIT* target = g_BattleWork->m_Units[index];
+        camera->m_HomingAudience = no;
+        camera->m_HomingPos[0] = target->m_Position;
+        camera->m_HomingPos[1] = audience->m_Members[no].m_Position;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100760f60
+static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        camera->m_ShakeW0 = w0;
+        u32 flags = camera->m_Flags;
+        camera->m_ShakeW1 = w1;
+        camera->m_ShakeTypeW = type;
+        camera->m_Flags = flags | CAMERA_FLAG_SHAKE_W;
+        camera->m_ShakeFrameW = static_cast<s32>(frame);
+        camera->m_ShakeCountW = static_cast<f32>(static_cast<s32>(frame));
+        if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
+            pouch::g_PouchData->cameraShake[0] = 0;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100761070
+static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        camera->m_ShakeH0 = h0;
+        u32 flags = camera->m_Flags;
+        camera->m_ShakeH1 = h1;
+        camera->m_ShakeTypeH = type;
+        camera->m_Flags = flags | CAMERA_FLAG_SHAKE_H;
+        camera->m_ShakeFrameH = static_cast<s32>(frame);
+        camera->m_ShakeCountH = static_cast<f32>(static_cast<s32>(frame));
+        if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
+            pouch::g_PouchData->cameraShake[0] = 0;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Moves the eye to (x, y, z) and the at to (ax, ay, az) over `frame` frames with interpolation
+// `type`, from where the view is now.
+// 0x7100761260
+static void SetMoveTo(f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az, f32 frame, s32 type, s32 pri) {
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit <= pri) {
+        gfx::cam::View* view = GetView();
+        f32 scale = wld::btl::ui::g_DispScale;
+        camera->m_MoveToStartEye =
+            math::Vec3(view->m_Eye.GetX() / scale, view->m_Eye.GetY() / scale, view->m_Eye.GetZ() / scale);
+        camera->m_MoveToEye = math::Vec3(x, y, z);
+        camera->m_MoveToStartAt =
+            math::Vec3(view->m_At.GetX() / scale, view->m_At.GetY() / scale, view->m_At.GetZ() / scale);
+        camera->m_MoveToFrame = static_cast<s32>(frame);
+        camera->m_MoveToType = type;
+        camera->m_MoveToCount = static_cast<f32>(static_cast<s32>(frame));
+        camera->m_MoveToAt = math::Vec3(ax, ay, az);
+    }
+    as::Context::current()->done();
+}
+
+// The eye, unscaled.
+// 0x71007617f0
+static void GetCameraPos(f32& x, f32& y, f32& z) {
+    gfx::cam::View* view = GetView();
+    x = view->m_Eye.GetX() / wld::btl::ui::g_DispScale;
+    y = view->m_Eye.GetY() / wld::btl::ui::g_DispScale;
+    z = view->m_Eye.GetZ() / wld::btl::ui::g_DispScale;
+    as::Context::current()->done();
+}
+
+// The at, unscaled.
+// 0x71007618f0
+static void GetTargetPos(f32& x, f32& y, f32& z) {
+    gfx::cam::View* view = GetView();
+    x = view->m_At.GetX() / wld::btl::ui::g_DispScale;
+    y = view->m_At.GetY() / wld::btl::ui::g_DispScale;
+    z = view->m_At.GetZ() / wld::btl::ui::g_DispScale;
+    as::Context::current()->done();
+}
+
+// Waits until the camera has stopped (its last step 0.2 or less); never ends on the first call.
+// 0x7100761bb0
+static void WaitMoveEnd() {
+    if (as::Context::current()->isFirstCall()) {
+        as::Context::current()->wait();
+        return;
+    }
+    const math::Vec3& speed = g_BattleWork->m_Camera->m_MoveSpeed;
+    f32 len = std::sqrt(speed.get_z() * speed.get_z() + speed.get_x() * speed.get_x() +
+                        speed.get_y() * speed.get_y());
+    as::Context* context = as::Context::current();
+    if (len <= 0.2f) {
+        context->done();
+        return;
+    }
+    context->wait();
+}
+
+// 0x7100761f20
+static f32 GetcamDir() {
+    as::Context::current()->done();
+    return wld::GetCamDir();
+}
+
+// 0x7100761fd0
+static f32 GetCamDir() {
+    as::Context::current()->done();
+    return wld::GetCamDir();
+}
+
+// Where the battle position (x, y, z) is on the screen, in the UI's units from the centre; zero
+// when it is not in view.
+// 0x7100762310
+static math::Vec3 WorldToScreenPosition(f32& x, f32& y, f32& z) {
+    math::Vec3 world(x, y, z);
+    math::Vec3 screen;
+    math::Vec3 pos;
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+        pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+    }
+    as::Context::current()->done();
+    return pos;
+}
 
 static as::RegisterNamespace s_Namespace("btl::camera");
 static as::RegisterGlobalProperty s_BTL_CAMERA_MODE_DEFAULT("btl::camera", "const as_s32 BTL_CAMERA_MODE_DEFAULT", &wld::btl::camera::BTL_CAMERA_MODE_DEFAULT);

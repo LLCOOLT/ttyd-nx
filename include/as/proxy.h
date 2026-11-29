@@ -6,6 +6,7 @@
 // proxy's thread-local slot.
 
 #include "as_proxy.h"
+#include "nn/diag/diag_Abort.h"
 #include "nn/os/os_ThreadLocalStorage.h"
 #include "types.h"
 
@@ -15,6 +16,14 @@ class Manager;
 
 class ProxyAS : public IProxy {
 public:
+    // Takes the thread-local slot and gives the calling thread index 0 (inline in
+    // as::Manager::create).
+    explicit ProxyAS(Manager* manager) : m_Manager(manager) {
+        NN_ABORT_UNLESS_RESULT_SUCCESS(nn::os::AllocateTlsSlot(&m_ThreadIndexSlot, nullptr));
+        m_ThreadCount = 0;
+        nn::os::SetTlsValue(m_ThreadIndexSlot, 0);
+        m_ThreadCount = 0;
+    }
     ~ProxyAS() override;
 
     void Lock() override;

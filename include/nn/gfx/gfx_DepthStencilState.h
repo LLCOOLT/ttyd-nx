@@ -38,6 +38,8 @@ enum StencilOperation {
 // One face's stencil test.
 class StencilStateInfo {
 public:
+    void SetDefault();  // 0x71001fdd80
+
     void SetStencilFailOperation(StencilOperation value) { m_StencilFailOperation = value; }
     void SetDepthFailOperation(StencilOperation value) { m_DepthFailOperation = value; }
     void SetDepthPassOperation(StencilOperation value) { m_DepthPassOperation = value; }

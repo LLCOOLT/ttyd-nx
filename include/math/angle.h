@@ -30,10 +30,17 @@ f32 CompareAngle(f32 d1, f32 d2);
 void RotateDir(Vec3& pos, f32 dir);
 
 // Direction from `va` to `vb` on the XZ plane (0x7100286b40), and a step of `spd` in direction
-// `dir` (0x7100286c60, 0x7100286dd0). Not decompiled yet.
+// `dir` (0x7100286c60, 0x7100286dd0).
 f32 AngleABf(const Vec3& va, const Vec3& vb);
 void MoveDir(f32& x, f32& z, f32 spd, f32 dir);
 void MoveDir(Vec3& pos, f32 spd, f32 dir);
+
+// Direction of `v` on the XZ plane, in [0, 360) (0x7100286a30).
+f32 CalcDir(const Vec3& v);
+// `d` wrapped into [center - 180, center + 180) (0x7100286f90).
+f32 WrapDeg(f32 d, f32 center);
+// `value` with the mantissa bits below 2^(exponent + 1) cleared, toward zero (0x7100287080).
+f32 TruncateToPow2(f32 value, s8 exponent);
 
 // Script properties `float PI`, `INF` and `NaN`.
 const f32 PI = 3.14159265f;

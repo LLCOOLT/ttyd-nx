@@ -4,6 +4,7 @@
 
 namespace gfx {
 
+// 0x71009f86dc
 DarknessHandComponent::~DarknessHandComponent() {}
 
 void DarknessHandComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {

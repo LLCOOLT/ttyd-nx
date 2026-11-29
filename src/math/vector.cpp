@@ -104,6 +104,7 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
     return Vec3(nn::util::neon::VectorRotate(value._v, rotation._v));
 }
 
+// 0x7100872d20
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     return Vec3(nn::util::neon::VectorRotate(value._v, Quat::FromEulerianAngle(rotation)._v));
 }

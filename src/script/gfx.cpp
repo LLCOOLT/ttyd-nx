@@ -14,7 +14,17 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "eft/manager.h"
+#include "fade/fade.h"
+#include "fs/gfx_file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "gfx/darkness_filter.h"
 #include "gfx/decal_component.h"
+#include "gfx/house_door_filter.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/monitor_scene.h"
 #include "gfx/event_distortion_filter.h"
 #include "gfx/event_filters.h"
 #include "gfx/exponential_fog.h"
@@ -36,6 +46,9 @@
 #include "gfx/ssao_obj.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
@@ -179,6 +192,7 @@ static void DestroyLight(gfx::PointLight handle) {
     as::Context::current()->done();
 }
 
+// 0x71005dc7d0
 static void SetLightVisible(gfx::PointLight handle, bool visible) {
     handle.setVisible(visible);
     as::Context::current()->done();
@@ -248,6 +262,7 @@ static void DestroyLight(gfx::SpotLight handle) {
     as::Context::current()->done();
 }
 
+// 0x71005dd2f0
 static void SetLightVisible(gfx::SpotLight handle, bool visible) {
     handle.setVisible(visible);
     as::Context::current()->done();
@@ -307,9 +322,55 @@ static void setLightConeAngle(gfx::SpotLight handle, f32 innerConeAngle, f32 out
     as::Context::current()->done();
 }
 
-HIDDEN void SetLightCastShadow(const as::string& name, bool flag);  // 0x71005ddc60
-HIDDEN void SetLightCastShadowToDefault(const as::string& name);  // 0x71005dde20
-HIDDEN void SetLightIntensitySubMul(const as::string& name, f32 intensity);  // 0x71005ddfd0
+// The first light of `group` called `name`, or null (inlined into each native below). The natives
+// below pass no lambda: the first closure of this unit in main is EnableDistFog's ($_0).
+static inline gfx::LightInfo* FindNamedLight(const gfx::LightGroup& group, const as::string& name) {
+    for (const std::shared_ptr<gfx::LightInfo>& light : group.m_Lights) {
+        if (strlen(light->m_Name) == name.size() && memcmp(name.data(), light->m_Name, name.size()) == 0) {
+            return light.get();
+        }
+    }
+    return nullptr;
+}
+
+// 0x71005ddc60
+static void SetLightCastShadow(const as::string& name, bool flag) {
+    for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
+        if (!group->m_IsEnabled) {
+            continue;
+        }
+        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
+            light->m_CastShadow = flag;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005dde20
+static void SetLightCastShadowToDefault(const as::string& name) {
+    for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
+        if (!group->m_IsEnabled) {
+            continue;
+        }
+        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
+            light->m_CastShadow = light->m_DefaultCastShadow;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005ddfd0
+static void SetLightIntensitySubMul(const as::string& name, f32 intensity) {
+    for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
+        if (!group->m_IsEnabled) {
+            continue;
+        }
+        if (gfx::LightInfo* light = FindNamedLight(*group, name)) {
+            light->m_IntensitySubMul = intensity;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void SetFixedModeForLightCastShadow(bool isFixedMode) {
     gfx::g_Manager->m_Renderer->m_LightCastShadowMode = isFixedMode;
@@ -328,7 +389,14 @@ static void SetLightProbeBaseOffsetDirect(math::Vec3 pos) {
     as::Context::current()->done();
 }
 
-HIDDEN void ResetLightProbeBaseOffsetDirect();  // 0x71005de410
+// 0x71005de410
+// FIXME: the zero vector is a function-local static shared with chr_8, chr_11 and gmap (guard
+// 0x710251c960), so one header inline in the original.
+static void ResetLightProbeBaseOffsetDirect() {
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    gfx::g_Manager->m_Renderer->m_LightProbeBaseOffset = s_Zero;
+    as::Context::current()->done();
+}
 
 static math::Vec3 GetClearColor() {
     float32x4_t color = gfx::g_Manager->m_ClearColor._v;
@@ -357,9 +425,60 @@ static void SetFilterNoDepthTestWhenMask(bool enable) {
     as::Context::current()->done();
 }
 
-HIDDEN void BeginFilter();  // 0x71005de9d0
-HIDDEN void BeginFilter_NoPushEffect();  // 0x71005deb90
-HIDDEN void BeginFilterKeepEffectScene();  // 0x71005ded20
+// Shows the event filter with its layers, masks and dark frames reset (inlined into the
+// BeginFilter natives; the same reset as EventFilter::onEvent's event 1, without the hiding).
+static inline void ResetEventFilter(gfx::EventFilter* filter) {
+    filter->setHiddenByScript(false);
+    for (gfx::EventFilter::Layer& layer : filter->m_Layers) {
+        layer.m_Brightness = 0.0f;
+        layer.m_Color = {nn::util::neon::VectorZero()};
+        layer.m_Alpha = 0.0f;
+        layer.m_FillStrength = 0.0f;
+        layer.m_FillType = gfx::EventFilter::FILL_NONE;
+        layer.m_FillTypeChanged = false;
+    }
+    filter->m_MaskMode = 0;
+    filter->m_PassMode = 0;
+    filter->m_DrawStage = 0;
+    filter->m_DarkFrameCount = -1;
+    filter->m_LayerCount = 1;
+    filter->m_SpecialDarkAlpha = 1.0f;
+    filter->m_UsesSpecialDarkFrame = false;
+    filter->m_SpecialDarkColor = {nn::util::neon::VectorZero()};
+    for (gfx::EventFilter::DarkFrame& frame : filter->m_DarkFrames) {
+        frame.m_Position = {0.0f, 0.0f, 0.0f};
+        frame.m_Radius = -1.0f;
+    }
+    filter->m_NoDepthTestWhenMask = false;
+}
+
+// 0x71005de9d0
+static void BeginFilter() {
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    ResetEventFilter(gfx->m_EventFilter);
+    // The effects drawn over the filter get a category of their own until EndFilter.
+    eft::g_Manager->pushCategory(gfx->getSceneObj(), gfx->m_Scenes[0].m_SceneObj2d, gfx->m_Scenes[0].m_Scene2dEarly);
+    gfx->m_PushedEftCategory = true;
+    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    as::Context::current()->done();
+}
+
+// 0x71005deb90
+static void BeginFilter_NoPushEffect() {
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    ResetEventFilter(gfx->m_EventFilter);
+    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    as::Context::current()->done();
+}
+
+// The same as BeginFilter_NoPushEffect (the effect scene is kept).
+// 0x71005ded20
+static void BeginFilterKeepEffectScene() {
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    ResetEventFilter(gfx->m_EventFilter);
+    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    as::Context::current()->done();
+}
 
 static void SetEventFilterLayerCount(s32 layerCount) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
@@ -408,8 +527,28 @@ static void FilterFillAlpha(f32 a) {
     as::Context::current()->done();
 }
 
-HIDDEN void FilterFillBg(const as::string& id);  // 0x71005df520
-HIDDEN void FilterFillBg(const as::string& id, f32 a);  // 0x71005df680
+// The fade channel the event filter's background fills are drawn by.
+static const u32 FADE_CH_FILTER_BG = 4;
+
+// Fills layer 0 with the background fade `id` (run on the fade channel 4, or the fade queued
+// there by NextRun).
+// 0x71005df520
+static void FilterFillBg(const as::string& id) {
+    fade::g_Manager->runOrNext(FADE_CH_FILTER_BG, id.c_str(), 0, math::Vec3());
+    gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
+    fill.m_Alpha = 1.0f;
+    fill.m_FillType = gfx::EventFilter::FILL_BG;
+    as::Context::current()->done();
+}
+
+// 0x71005df680
+static void FilterFillBg(const as::string& id, f32 a) {
+    fade::g_Manager->runOrNext(FADE_CH_FILTER_BG, id.c_str(), 0, math::Vec3());
+    gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
+    fill.m_Alpha = a;
+    fill.m_FillType = gfx::EventFilter::FILL_BG;
+    as::Context::current()->done();
+}
 
 static void FilterDynamicPeraMaskFlag(bool flag) {
     g_Wld->m_GfxObj->m_UsesDynamicPeraMask = flag;
@@ -467,6 +606,8 @@ static void DisableDof() {
 }
 
 static void Dof_SetEnableIgnoreTranslucent(bool enable) {
+    // The lambda
+    // 0x71005ee6bc
     g_Wld->m_GfxObj->applyEventDof([enable](gfx::post::EventDof& dof) { dof.m_IgnoresTranslucent = enable; });
     as::Context::current()->done();
 }
@@ -500,8 +641,43 @@ static void DisableBloom() {
     as::Context::current()->done();
 }
 
-HIDDEN void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend, f32 emission);  // 0x71005e06f0
-HIDDEN void UpdateStaticObjShadow();  // 0x71005e0860
+// The argument of the renderer's events 4 (the static object shadows) and 0xe (the stop blur);
+// 0x50 bytes, only the stop blur's members are named (after RequestStopBlurFilter's parameters).
+struct RenderEventArg {
+    f32 m_Rate = 0.0f;       // 0x00
+    f32 m_BlurLevel = 0.0f;  // 0x04
+    f32 m_Frame = 0.0f;      // 0x08
+    f32 m_Fade = 0.0f;       // 0x0c: 1 when the blur fades
+    f32 m_AlphaTo = 0.0f;    // 0x10
+    u8 pad_14[0x28 - 0x14] = {};
+    s32 m_Type = 0;          // 0x28
+    u8 pad_2c[0x38 - 0x2c] = {};
+    std::string m_Name;      // 0x38
+};
+
+// The renderer's events these natives send (provisional names).
+static const s32 EVENT_UPDATE_STATIC_OBJ_SHADOW = 4;
+static const s32 EVENT_STOP_BLUR = 0xe;
+
+// 0x71005e06f0
+static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend, f32 emission) {
+    gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
+    auto it = model->m_Components.find(gfx::ExEmissionComponent::KIND);
+    if (it != model->m_Components.end() && it->second != nullptr) {
+        gfx::ExEmissionComponent* ex = static_cast<gfx::ExEmissionComponent*>(it->second);
+        ex->m_Emission = emission;
+        ex->m_ColorBlend = colorBlend;
+        ex->m_Enable = true;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005e0860
+static void UpdateStaticObjShadow() {
+    RenderEventArg arg;
+    gfx::g_Manager->m_Renderer->sendEvent(EVENT_UPDATE_STATIC_OBJ_SHADOW, &arg);
+    as::Context::current()->done();
+}
 
 static void PauseGobjAnime() {
     gfx::g_Manager->m_GobjManager->m_IsAnimePaused = true;
@@ -513,6 +689,7 @@ static void ResumeGobjAnime() {
     as::Context::current()->done();
 }
 
+// 0x71005e0b20
 static void SetGobjDrawModelEnable(bool enable) {
     gfx::g_Manager->m_GobjManager->m_DrawsModel = enable;
 }
@@ -523,8 +700,37 @@ static void SetWaterAlbedoFilterLut(const as::string& name) {
     as::Context::current()->done();
 }
 
-HIDDEN void RequestStopBlurFilter(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo);  // 0x71005e0c00
-HIDDEN void ReleaseStopBlurFilter();  // 0x71005e0d90
+// Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
+// 0x71005e0c00
+static void RequestStopBlurFilter(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
+    if (blurLevel != 0 && frame != 0) {
+        wld::GfxObj* gfx = g_Wld->m_GfxObj;
+        RenderEventArg arg;
+        arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
+        arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
+        arg.m_Fade = enableFade ? 1.0f : 0.0f;
+        arg.m_AlphaTo = alphaTo;
+        gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        arg.m_Rate = 1.0f;
+        arg.m_Type = 6;
+        gfx::g_Manager->m_Renderer->sendEvent(EVENT_STOP_BLUR, &arg);
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005e0d90
+static void ReleaseStopBlurFilter() {
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    {
+        RenderEventArg arg;
+        gfx::g_Manager->m_Renderer->sendEvent(EVENT_STOP_BLUR, &arg);
+    }
+    // Only the early 2D scene of the scene in use shows again.
+    gfx->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex);
+    gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
+    as::Context::current()->done();
+}
 
 static void SetPlayerSilhouetteVisibility(bool flag) {
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
@@ -580,13 +786,14 @@ static void SetOceanFogVisible(bool flag) {
     as::Context::current()->done();
 }
 
+// 0x71005e1630
 static void SetOceanFogMode(s32 mode) {
-    if (gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog")) {
-        switch (mode) {
-        case gfx::ShapedFog::MODE_DEFAULT:
-        case gfx::ShapedFog::MODE_ALPHA:
-            fog->m_Mode = mode;
-            break;
+    gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog");
+    if (fog != nullptr) {
+        if (mode == gfx::ShapedFog::MODE_DEFAULT) {
+            fog->m_Mode = gfx::ShapedFog::MODE_DEFAULT;
+        } else if (mode == gfx::ShapedFog::MODE_ALPHA) {
+            fog->m_Mode = gfx::ShapedFog::MODE_ALPHA;
         }
     }
     as::Context::current()->done();
@@ -707,7 +914,22 @@ static void ChangeSunShadowPreset(const as::string& presetName) {
     as::Context::current()->done();
 }
 
-HIDDEN void StartupMonitorScene();  // 0x71005e2a10
+// Shows the monitor scene and creates its texture the first time.
+// 0x71005e2a10
+static void StartupMonitorScene() {
+    if (gfx::MonitorScene* scene = FindRenderObj<gfx::MonitorScene>("monitorScene")) {
+        if ((scene->m_HideFlags & (gfx::RenderObj::HIDE_BY_SCRIPT | gfx::RenderObj::HIDE_BY_PARAMS |
+                                   gfx::RenderObj::HIDE_BY_LAYER)) != 0) {
+            scene->setHiddenByScript(false);
+        }
+        if (!scene->m_Enable) {
+            scene->m_Enable = true;
+            // Inlined: m_Target.initialize(1280, 720, format 0xf05, ...) with the sampler lambda $_5.
+            scene->_setupResource();
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void BeginVirtualScene() {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
@@ -730,7 +952,28 @@ static void SetVirtualSceneMonitorCount(s32 monitorCount) {
     as::Context::current()->done();
 }
 
-HIDDEN void EndVirtualScene();  // 0x71005e2f90
+// Ends the virtual scene: the source scene's shown models get their own albedo back.
+// 0x71005e2f90
+static void EndVirtualScene() {
+    if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
+        if (scene->m_IsBegun) {
+            gfx::SceneObj* source = scene->m_SourceScene;
+            source->waitUpdateTask();
+            for (gfx::ModelObj* model : source->m_Models) {
+                if ((model->m_HideFlags & (gfx::RenderObj::HIDE_BY_SCRIPT | gfx::RenderObj::HIDE_BY_PARAMS |
+                                           gfx::RenderObj::HIDE_BY_LAYER)) != 0) {
+                    continue;
+                }
+                gfx::ReplaceAlbedoComponent* albedo = gfx::FindComponent<gfx::ReplaceAlbedoComponent>(model);
+                if (albedo != nullptr && albedo->m_State == 0) {
+                    albedo->restoreTexture();
+                }
+            }
+        }
+        scene->m_IsBegun = false;
+    }
+    as::Context::current()->done();
+}
 
 static void SetVirtualSceneResolutionType(s32 resolutionType) {
     gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene");
@@ -1054,7 +1297,18 @@ static void HouseDoorFilterBegin_Map(math::Vec3 clearColor) {
     as::Context::current()->done();
 }
 
-HIDDEN void HouseDoorFilterBegin(const math::Vec3& clearColor, wld::fld::mobj::MobjHandle handle);  // 0x71005e69f0
+// Starts the filter on the door of the map object `handle` (`clearColor` is not read).
+// 0x71005e69f0
+static void HouseDoorFilterBegin(const math::Vec3& clearColor, wld::fld::mobj::MobjHandle handle) {
+    if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
+        gfx::models::DefaultObj* door = handle->m_ModelLoads.m_Model->getCurrentObj();
+        filter->m_DoorShape = door;
+        if (door != nullptr) {
+            filter->setBakeFadeModel(door);
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void HouseDoorFilterSetMask(s32 stencilMaskMode) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
@@ -1124,7 +1378,17 @@ static void HouseDoorFilterShowMapAll() {
     as::Context::current()->done();
 }
 
-HIDDEN void HouseDoorFilterShowMapShape(const as::string& nodeName);  // 0x71005e73b0
+// Shows the shapes of the node `nodeName` on the map and on the door.
+// 0x71005e73b0
+static void HouseDoorFilterShowMapShape(const as::string& nodeName) {
+    if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
+        const char* name = nodeName.c_str();
+        wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+        filter->showBoneShapes(gmap->m_ModelLoads.m_Model->getCurrentObj(), name);
+        filter->showBoneShapes(filter->m_DoorShape, name);
+    }
+    as::Context::current()->done();
+}
 
 static void HouseDoorFilterHideMapShape_NotCaptureMask() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
@@ -1175,6 +1439,8 @@ static void DisableEventMonitorFilter() {
 static void SetEventMonitorFilterHdrPass(bool enable) {
     // The filter is drawn before the HDR passes when it is one of them, else after the 2D layer.
     gfx::g_Manager->m_Renderer->setDrawPriority("EventMonitorFilter", enable ? 142 : 233);
+    // The lambda
+    // 0x71005ef8b8
     g_Wld->m_GfxObj->applyMonitorFilter([enable](gfx::EventMonitorFilter& filter) {
         filter.m_IsHdrPass = enable;
         filter.m_Source = filter.m_Manager->findColorBuffer(enable ? "full_r11g11b10" : "pre_hud");
@@ -1538,7 +1804,13 @@ static void SetSunShadowToOcclusionIntensity(s32 channel, f32 intensity) {
     as::Context::current()->done();
 }
 
-HIDDEN void CopyPeraShadowParams(s32 dstChannel, s32 srcChannel);  // 0x71005eb370
+// 0x71005eb370
+static void CopyPeraShadowParams(s32 dstChannel, s32 srcChannel) {
+    if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
+        shadow->m_Channels[dstChannel] = shadow->m_Channels[srcChannel];
+    }
+    as::Context::current()->done();
+}
 
 static void SetEnablePeraShadowDir(s32 channel, bool enable) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
@@ -1625,8 +1897,42 @@ static void SetEnableDarkFlame(bool enable) {
     as::Context::current()->done();
 }
 
-HIDDEN void StartDarknessFilter();  // 0x71005ec350
-HIDDEN void SetFillMode_DarknssFilter(bool enable);  // 0x71005ec520
+// Starts the darkness filter: loads its hand texture once, takes the saved state back and
+// restarts its events.
+// 0x71005ec350
+static void StartDarknessFilter() {
+    if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
+        gfx::DarknessFilter::LoadedFile* file = filter->m_LoadedFile.get();
+        filter->m_IsStarted = true;
+        if (file->m_File == nullptr) {
+            file->m_File = fs::g_Manager->open<fs::BntxFile>("contents:/graphics/textures/DarknessHand.bntx",
+                                                            &fs::g_Memory);
+        }
+        // FIXME: 0xd90-0xdd8 is one 0x48-byte state and 0xdd8-0xe20 its saved copy (the members
+        // there are mapped one by one); the copy runs from 0xd90 to 0xdd8.
+        memcpy(&filter->m_EventState, &filter->m_TexAnimFrame, sizeof(filter->m_EventState));
+        if (gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer) {
+            player->restart();
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Switches the filter's mode between fill (7) and normal (3), then skips its events ahead.
+// 0x71005ec520
+static void SetFillMode_DarknssFilter(bool enable) {
+    if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
+        gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer;
+        filter->m_Applied.m_Mode = enable ? 7 : 3;
+        if (static_cast<s32>(player->m_Events.size()) != 0) {
+            for (s32 i = 0; i < 1000; i++) {
+                player->play(nullptr, nullptr);
+            }
+        }
+        filter->m_KeepsMode = true;
+    }
+    as::Context::current()->done();
+}
 
 static void SetLightnessPosition_DarknssFilter(const math::Vec3& pos) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
@@ -1757,6 +2063,7 @@ static void SetSpecialDarkFrame(const math::Vec3& color, f32 alpha) {
     as::Context::current()->done();
 }
 
+// 0x71005edbc0
 static s32 AddDarkFrameData(const math::Vec3& pos, f32 initRadius) {
     s32 index = -1;
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {

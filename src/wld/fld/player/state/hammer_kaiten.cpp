@@ -1,0 +1,165 @@
+// The charge of the spin hammer (wld::fld::player::state::HammerKaiten).
+
+#include <algorithm>
+
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "sys/system.h"
+#include "wld/cam/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+#include "wld/manager.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+
+// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
+extern u32 g_KeyLockRelease;
+extern u32 g_KeyLock;
+
+namespace state {
+
+// hid::Manager::m_PadHold bit of the hammer button.
+static const u32 PAD_HAMMER = 0x2;
+
+// The animations of the charge by the hammer's level: its start, the turning at levels 1, 2
+// and 3, and the change to the next level (0x7100eed0a8, 0x7100eed0d8, 0x7100eed108,
+// 0x7100eed138, 0x7100eed168, 0x7100eed198; 16-byte entries, by level).
+// FIXME: the tables' strings are not read out yet.
+struct LevelAnime {
+    const char* name;
+    u64 length;
+};
+extern const LevelAnime s_KaitenStartAnime[4];
+extern const LevelAnime s_KaitenLv1Anime[4];
+extern const LevelAnime s_KaitenLv1ChargeAnime[4];
+extern const LevelAnime s_KaitenLv2Anime[4];
+extern const LevelAnime s_KaitenLv2ChargeAnime[4];
+extern const LevelAnime s_KaitenLv3Anime[4];
+
+// The hammer's level: the move work's override, or the pouch's.
+static u32 GetHammerLevel() {
+    u32 level = g_MoveWork.hammerLevel;
+    if (level == 0) {
+        level = pouch::g_PouchData->getHammerLv();
+    }
+    return level;
+}
+
+// The camera blend moves to `target`.
+static void SetCameraBlend(f32 target) {
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_Step = target * g_MoveWork.kaitenCameraRate;
+    blend->m_Target = target;
+}
+
+// The swing starts at the charge's level.
+static void StartSwing(Player* player, s32 level) {
+    static_cast<HammerKaitenSwing*>(player->m_StateManager->m_States[STATE_KAITEN_HAMMER_SWING].get())->m_Level =
+        level;
+    player->m_StateManager->change(STATE_KAITEN_HAMMER_SWING);
+}
+
+// 0x71008e2b24
+void HammerKaiten::enter(Player* player) {
+    player->setDirFromCamera(true);
+    player->applyDir(true, false);
+    player->changeAnime("睨む", 0.0f, 0, false, false);
+    m_Se = player->playSE("V_MAR_HammarR", 1.0f, 0.0f);
+    player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
+    player->m_Flags->action |= 0x2;
+    m_Step = 0;
+    m_Spin.turned = 0.0f;
+    m_Spin.active = false;
+    m_Spin.done = false;
+    m_Spin.frames = 0.0f;
+}
+
+// 0x71008e2bec
+void HammerKaiten::update(Player* player) {
+    if (player->m_StopWait->request) {
+        player->m_StateManager->change(STATE_STAY);
+        return;
+    }
+    f32 turns = m_Spin.update(player->m_HitOffsetY, player->m_HitOffsetZ);
+    f32 charge = std::min(std::max(turns - 0.5f, 0.0f), m_MaxSpin);
+    bool held = (hid::g_Manager->m_PadHold & PAD_HAMMER) != 0;
+    if (m_Step == 0) {
+        if (!held) {
+            player->m_StateManager->change(STATE_STAY);
+            return;
+        }
+        if (turns >= 0.5f) {
+            m_Step = 1;
+            player->changeAnime(s_KaitenStartAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            SetCameraBlend(g_MoveWork.kaitenCameraBlend[1]);
+        }
+    }
+    if (m_Step == 1) {
+        if (player->isAnimeEnd(0)) {
+            player->changeAnime(s_KaitenLv1Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+        }
+        if (charge >= m_MaxSpin * 0.5f) {
+            player->changeAnime(s_KaitenLv1ChargeAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            SetCameraBlend(g_MoveWork.kaitenCameraBlend[2]);
+            m_Step++;
+        }
+        if (!held) {
+            StartSwing(player, 1);
+            return;
+        }
+    }
+    if (m_Step == 2) {
+        if (player->isAnimeEnd(0)) {
+            player->changeAnime(s_KaitenLv2Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+        }
+        if (charge >= m_MaxSpin) {
+            player->changeAnime(s_KaitenLv2ChargeAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            SetCameraBlend(g_MoveWork.kaitenCameraBlend[3]);
+            m_Step++;
+        }
+        if (!held) {
+            StartSwing(player, 2);
+            return;
+        }
+    }
+    if (m_Step != 3) {
+        return;
+    }
+    if (player->isAnimeEnd(0)) {
+        player->changeAnime(s_KaitenLv3Anime[GetHammerLevel()].name, 0.0f, 0, false, false);
+    }
+    if (held) {
+        return;
+    }
+    StartSwing(player, 3);
+    player->m_SucceededKaitenHammer = true;
+}
+
+// 0x71008e3428
+void HammerKaiten::postCollision(Player* player) {
+    player->m_StateManager->checkGroundChange();
+    if (!player->isOnGround() && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+        player->m_StateManager->change(STATE_FALL);
+    }
+}
+
+// 0x71008e34d8
+void HammerKaiten::exit(Player* player) {
+    if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
+        !Player::isRunning(player->m_SystemCtrlEvent)) {
+        player->changeAnime("静止", 0.0f, 0, false, false);
+    }
+    player->m_Flags->action &= ~0x2u;
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_Step = -g_MoveWork.kaitenCameraEndStep;
+    blend->m_Target = 0.0f;
+    snd::se::Stop(m_Se, snd::Fade(0.0f));
+}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

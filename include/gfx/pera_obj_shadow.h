@@ -1,24 +1,80 @@
 #pragma once
 
-// gfx::PeraObjShadow (RTTI names). Only the delayed deletion is decompiled so far; the members are not
-// mapped yet.
+// gfx::PeraObjShadow (RTTI names): the shadows of the paper characters ("pera"). Only part of
+// the members are mapped.
 
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gfx/cam/viewproj.h"
 #include "gfx/render_obj.h"
 #include "gfx/texture.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
+#include "gfx/uniform_buffer.h"
+#include "nn/g3d/g3d_Bounding.h"
 
 namespace gfx {
 
+namespace element {
+class Manager;
+}
+class GaussianFilter;
+class ModelObj;
+class SceneObj;
+
 class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
+    // The full-screen quad the shadows are resolved with: two buffers and its vertex state
+    // (0xc8 bytes; the class name is not known).
+    struct Mesh;
+    // The passes of one blur level (nine owned objects; the class name is not known).
+    struct BlurPass;
+    // The shadow of one caster, by name (0x230 bytes; the class name is not known). The first part
+    // is what the model's calcView is handed to gather the box of its shapes (the same layout as
+    // models::CalcViewArg, whose bounds start at 0x10).
+    struct Caster {
+        s32 m_State = 1;                        // 0x000: 0xc (the pass the models collect for) once made
+        u8 pad_4[0x10 - 0x4];
+        nn::g3d::Aabb m_Bounds;                 // 0x010: the box of the shapes of a mass-instanced model
+        // TODO: six std::vector members at 0x30-0xbf (their element types are not traced).
+        u8 pad_30[0xd0 - 0x30];
+        std::unique_ptr<element::Manager> m_Elements;  // 0x0d0
+        ModelObj* m_Model;                      // 0x0d8
+        cam::RenderView m_View;                 // 0x0e0: the caster's light view
+        u8 pad_1d0[0x210 - 0x1d0];
+        s32 m_Slot = -1;                        // 0x210: the order the casters were found in; picks the constant buffers
+        s32 m_Index = -1;                       // 0x214: the same, kept for the passes
+        bool m_Enable = false;                  // 0x218: inside the camera's view (always, for a mass-instanced model)
+        bool m_IsMainKind = true;               // 0x219: the component's kind is 0 or 2, not the NPC kind
+        u8 pad_21a[0x21c - 0x21a];
+        s32 m_Kind;                             // 0x21c: the component's kind (PeraShadowComponent::m_Kind)
+        bool m_HasShapes;                       // 0x220: calcShadowMtxs found shapes that cast
+        u8 pad_221[0x224 - 0x221];
+        s32 m_Channel;                          // 0x224: the channel's settings the shadow uses
+        bool m_Flag228;                         // 0x228: the component's byte 0x75
+        bool m_Flag229;                         // 0x229: the component's byte 0x76
+        bool m_IsMassInstanced;                 // 0x22a: the model's name holds "ExtObj"
+        u8 pad_22b[0x230 - 0x22b];
+    };
+
+    explicit PeraObjShadow(Manager& manager);  // 0x71009e1e9c (not finished)
+    ~PeraObjShadow() override;                 // 0x71009e3b30
+    // Gathers the casters and fits the shadow views (0x71009e4468; not finished).
+    void calc() override;
+    // Copies the views to the renderer and collects each enabled caster's model (0x71009e806c).
+    void prepareDraw() override;
+    // Event 1 forgets every caster and resets each channel's occlusion (0x71009e8d54).
+    bool onEvent(s32 event, const void* arg) override;
     // Hands the object to the manager's delayed deletion (0x71009e43a0).
     bool destroy() override;
     void draw(CommandBuffer& buffer) override;                   // 0x71009e6ed0
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x71009e8288
     // Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages
-    // (0x71009e82a4, provisional name).
-    void bindShadowTexture(CommandBuffer& buffer);
+    // (0x71009e82a4; slot 10, called by the "AR_PeraObjShadow" transfer object).
+    void drawPost(CommandBuffer& buffer) override;
     // The "pera_shadow" parameters (0x71009e8374).
     void exchangeParams(ParamArchive& archive) override;
     // Draws the shadows (0x71009e6f10; name from its lambdas, the flag is not traced).
@@ -26,9 +82,11 @@ public:
 
     // The shadow settings of one channel (the pera shadow natives' `channel`).
     struct Channel {
-        u8 pad_0[0x04];
+        // Handed to the shaders with the two mapping values; not set by the parameters (names
+        // invented).
+        f32 m_ShaderValue0;                 // 0x00
         f32 m_ShadowMappingNear;            // 0x04
-        u8 pad_8[0x0c - 0x08];
+        f32 m_ShaderValue8;                 // 0x08
         f32 m_DarknessMappingMin;           // 0x0c
         bool m_UsesDarkness;                // 0x10: "usePeraShadowDarkness"
         s32 m_Darkness;                     // 0x14: "peraShadowDarkness"
@@ -52,25 +110,115 @@ public:
         u8 pad_65[0x70 - 0x65];
     };
 
-    u8 pad_5b0[0xf10 - 0x5b0];
+    // The shadow maps come in four sizes, picked per caster by Caster::m_Kind, the size of its shadow
+    // volume and the two "NPC" switches: 128, 64, 256 and 512 texels square, in this order.
+    static const s32 TEXTURE_SIZE_COUNT = 4;
+    static const s32 TEXTURE_SIZES[TEXTURE_SIZE_COUNT];
+    // At most this many casters shadow at once (the constant buffer sets below).
+    static const s32 MAX_CASTERS = 64;
+
+    std::unique_ptr<Mesh> m_Mesh;           // 0x5b0
+    // One constant buffer per caster slot, bound while the slot's shadow map is drawn.
+    UniformBuffer* m_SlotConstants[MAX_CASTERS];  // 0x5b8
+    element::Manager* m_ElementManager;     // 0x7b8: the elements of the casters' models
+    std::map<std::string, Caster> m_Casters;  // 0x7c0
+    // The scene whose models cast (waitUpdateTask is called before the models are read).
+    SceneObj* m_CasterScene;                // 0x7d8
+    cam::Viewproj* m_Camera;                // 0x7e0: the view the scene is drawn from
+    u8 pad_7e8[0x9b8 - 0x7e8];
+    // The Gaussian blur of each shadow map size (128, 64, 256 and 512 texels square), the passes of
+    // the blur of the 256 size in between.
+    std::unique_ptr<GaussianFilter> m_Gaussian128;  // 0x9b8
+    u8 pad_9c0[0xaf8 - 0x9c0];
+    std::unique_ptr<GaussianFilter> m_Gaussian64;   // 0xaf8
+    u8 pad_b00[0xc30 - 0xb00];
+    std::unique_ptr<BlurPass> m_BlurPass;          // 0xc30
+    std::unique_ptr<GaussianFilter> m_Gaussian256;  // 0xc38
+    u8 pad_c40[0xd78 - 0xc40];
+    std::unique_ptr<GaussianFilter> m_Gaussian512;  // 0xd78
+    u8 pad_d80[0xf10 - 0xd80];
     util::Sampler m_ShadowSampler;          // 0xf10 (provisional name)
     u8 pad_f90[0x1090 - 0xf90];
     s32 m_BlurSamplingCount;                // 0x1090
     f32 m_BlurIntensity;                    // 0x1094
-    f32 m_BlurBias;                         // 0x1098
-    u8 pad_109c[0x88a0 - 0x109c];
+    f32 m_BlurBias;                         // 0x1098: the variance of the blur's Gaussian
+    s32 m_MaxCasterCount;                   // 0x109c: MAX_CASTERS, reset by calc
+    // m_DrawConstants' layout (0xc0 bytes; names invented).
+    struct DrawConstants {
+        nn::util::FloatColumnMajor4x4 m_ViewProj;         // 0x00
+        nn::util::FloatColumnMajor4x4 m_InverseViewProj;  // 0x40
+        f32 m_LightKept;        // 0x80: 1 - darkness / 100
+        f32 m_DarknessMinRate;  // 0x84
+        f32 m_DarknessMaxRate;  // 0x88
+        f32 m_DarknessFade;     // 0x8c: 1 with the darkness fade on
+        f32 m_BlurMinRate;      // 0x90
+        f32 m_BlurMaxRate;      // 0x94
+        f32 m_BlurFade;         // 0x98: 1 with the blur fade on
+        f32 m_ToOcclusion;      // 0x9c: m_SunShadowToOcclusion / 100, 0 to 1
+        f32 m_LightDir[4];      // 0xa0
+        f32 m_Mapping[4];       // 0xb0: the channel's first four values (shadow mapping near, darkness mapping min)
+    };
+    // m_ReceiveConstants' layout (0x6c bytes; names invented).
+    struct ReceiveConstants {
+        nn::util::FloatColumnMajor4x4 m_ViewProj;  // 0x00
+        f32 m_Mapping[4];        // 0x40: the channel's first three values, then 0
+        f32 m_LightDir[4];       // 0x50
+        nn::util::Float3 m_Center;  // 0x60: the shadow volume's centre
+    };
+    // What m_SlotConstants' buffers hold (gfx::Volume::Data; 0x60 bytes): the world matrix of the
+    // caster's shadow volume (a cube mesh's placement) and its inverse, each as 3 columns of 4.
+    struct VolumeConstants {
+        nn::util::FloatColumnMajor4x3 m_World;    // 0x00
+        nn::util::FloatColumnMajor4x3 m_Inverse;  // 0x30
+    };
+    static_assert(sizeof(VolumeConstants) == 0x60);
+    // Per caster slot: the shadow views, the fade and blur settings and the light direction of
+    // the draw; the same views for the receivers; and the blur scale.
+    UniformBuffer m_DrawConstants[MAX_CASTERS];       // 0x10a0
+    UniformBuffer m_ReceiveConstants[MAX_CASTERS];    // 0x38a0
+    UniformBuffer m_BlurScaleConstants[MAX_CASTERS];  // 0x60a0
     Texture* m_ShadowTexture;               // 0x88a0 (provisional name)
-    u8 pad_88a8[0x8910 - 0x88a8];
+    u8 pad_88a8[0x8908 - 0x88a8];
+    s32 m_CasterCount;                      // 0x8908: casters whose shadow volume is not empty this frame
+    s32 m_Flag75CasterCount;                // 0x890c: of them, those whose component has byte 0x75
     s32 m_MaxChannelCount;                  // 0x8910
     u8 pad_8914[0x8920 - 0x8914];
     static const s32 CHANNEL_COUNT = 2;
     Channel m_Channels[CHANNEL_COUNT];      // 0x8920
-    u8 pad_8a00[0x8a12 - 0x8a00];
+    u8 pad_8a00[0x8a04 - 0x8a00];
+    // How far the shadow camera's near plane is moved, and how far its far plane is, from the shadow
+    // volume (calcShadowMtxs' offset and depth).
+    f32 m_NearOffset;                       // 0x8a04
+    f32 m_FarDepth;                         // 0x8a08
+    // The sun shadow's "to occlusion" percentage (ShadowReceiver's, scaled by the channel's).
+    s32 m_SunShadowToOcclusion;             // 0x8a0c
+    u8 pad_8a10[0x8a12 - 0x8a10];
+    // The casters of the NPC kind (and the like) shadow only while this is set.
     bool m_LimitBreakMode;                  // 0x8a12
     u8 pad_8a13[0x8a16 - 0x8a13];
     bool m_UsesHighQualityForNpc;           // 0x8a16: "useHighLevelShadowTexForNPC"
-    u8 pad_8a17[0x8a18 - 0x8a17];
+    // Picks the 64 texel map in place of the 128 one where m_UsesHighQualityForNpc allows a choice.
+    bool m_UsesSmallTexture;                // 0x8a17
     bool m_DisableScaleOffsetVolumeForNpc;  // 0x8a18
+};
+
+// Read off its unique_ptr reset (0x71009e4240): both buffers are finalized with m_Device, then the
+// vertex state (and its memory).
+struct PeraObjShadow::Mesh {
+    nn::gfx::Device* m_Device;                // 0x00
+    nn::gfx::Buffer m_Buffers[2];             // 0x08
+    // TODO: a std::vector at 0x98 freed through the heap allocator (its element type is not
+    // traced).
+    u8 pad_98[0xb0 - 0x98];
+    nn::gfx::VertexState m_VertexState;       // 0xb0
+};
+
+// Read off its unique_ptr reset (0x71009e9134).
+struct PeraObjShadow::BlurPass {
+    u8 pad_00[0x28];
+    // TODO: nine owned objects at 0x28-0x68, deleted through their virtual destructors (types not
+    // traced).
+    u8 pad_28[0x70 - 0x28];
 };
 
 }  // namespace gfx

@@ -41,7 +41,7 @@ void Exit::update(Npc* npc) {
             next = NPC_STATE_NORMAL;
         }
     } else {
-        npc->m_Model->m_Visible = false;
+        npc->m_ModelLoads.m_Model->m_Visible = false;
         next = NPC_STATE_ZOMBIE;
     }
     npc->changeState(next, false);

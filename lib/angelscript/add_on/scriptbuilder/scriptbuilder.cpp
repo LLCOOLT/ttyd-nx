@@ -1,7 +1,11 @@
 #include "scriptbuilder.h"
 #include <vector>
 #include <assert.h>
-using namespace std;
+// TTYD: the game builds the script builder on as::string.
+using as::string;
+using std::map;
+using std::set;
+using std::vector;
 
 #include <stdio.h>
 #if defined(_MSC_VER) && !defined(_WIN32_WCE) && !defined(__S3E__)
@@ -22,6 +26,7 @@ static string GetCurrentDir();
 static string GetAbsolutePath(const string &path);
 
 
+// 0x71000bec8c
 CScriptBuilder::CScriptBuilder()
 {
 	engine = 0;
@@ -46,6 +51,7 @@ void CScriptBuilder::SetPragmaCallback(PRAGMACALLBACK_t callback, void *userPara
 	pragmaParam = userParam;
 }
 
+// 0x71000bed1c
 int CScriptBuilder::StartNewModule(asIScriptEngine *inEngine, const char *moduleName)
 {
 	if(inEngine == 0 ) return -1;
@@ -65,6 +71,7 @@ asIScriptEngine *CScriptBuilder::GetEngine()
 	return engine;
 }
 
+// 0x71000bee4c
 asIScriptModule *CScriptBuilder::GetModule()
 {
 	return module;
@@ -95,7 +102,9 @@ int CScriptBuilder::AddSectionFromFile(const char *filename)
 {
 	// The file name stored in the set should be the fully resolved name because
 	// it is possible to name the same file in multiple ways using relative paths.
-	string fullpath = GetAbsolutePath(filename);
+	// TTYD: the game keeps the name as given (the inlined copy in ProcessScriptSection calls no
+	// GetAbsolutePath).
+	string fullpath = filename;
 
 	if( IncludeIfNotAlreadyIncluded(fullpath.c_str()) )
 	{
@@ -112,6 +121,7 @@ int CScriptBuilder::AddSectionFromFile(const char *filename)
 // Returns 1 if the section was included
 // Returns 0 if the section was not included because it had already been included before
 // Returns <0 if there was an error
+// 0x71000bf2e0
 int CScriptBuilder::AddSectionFromMemory(const char *sectionName, const char *scriptCode, unsigned int scriptLength, int lineOffset)
 {
 	if( IncludeIfNotAlreadyIncluded(sectionName) )
@@ -126,11 +136,13 @@ int CScriptBuilder::AddSectionFromMemory(const char *sectionName, const char *sc
 	return 0;
 }
 
+// 0x71000c0fe8
 int CScriptBuilder::BuildModule()
 {
 	return Build();
 }
 
+// 0x71000c3204
 void CScriptBuilder::DefineWord(const char *word)
 {
 	string sword = word;
@@ -140,6 +152,7 @@ void CScriptBuilder::DefineWord(const char *word)
 	}
 }
 
+// 0x71000bed7c
 void CScriptBuilder::ClearAll()
 {
 	includedScripts.clear();
@@ -155,6 +168,7 @@ void CScriptBuilder::ClearAll()
 #endif
 }
 
+// 0x71000bee54
 bool CScriptBuilder::IncludeIfNotAlreadyIncluded(const char *filename)
 {
 	string scriptFile = filename;
@@ -170,6 +184,7 @@ bool CScriptBuilder::IncludeIfNotAlreadyIncluded(const char *filename)
 	return true;
 }
 
+// 0x71000bef4c
 int CScriptBuilder::LoadScriptSection(const char *filename)
 {
 	// Open the script file
@@ -222,6 +237,7 @@ int CScriptBuilder::LoadScriptSection(const char *filename)
 	return ProcessScriptSection(code.c_str(), (unsigned int)(code.length()), filename, 0);
 }
 
+// 0x71000bf35c
 int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length, const char *sectionname, int lineOffset)
 {
 	vector<string> includes;
@@ -233,8 +249,11 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 		modifiedScript = script;
 
 	// First perform the checks for #if directives to exclude code that shouldn't be compiled
+	// TTYD: the game's builder also knows #ifdef, #ifndef, #else and #define, each in lower or
+	// upper case.
 	unsigned int pos = 0;
 	int nested = 0;
+	bool isElse = false;
 	while( pos < modifiedScript.size() )
 	{
 		asUINT len = 0;
@@ -251,7 +270,7 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 
 			pos += len;
 
-			if( token == "if" )
+			if( token == "if" || token == "IF" || token == "ifdef" || token == "IFDEF" )
 			{
 				t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
 				if( t == asTC_WHITESPACE )
@@ -273,7 +292,7 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 					if( definedWords.find(word) == definedWords.end() )
 					{
 						// Exclude all the code until and including the #endif
-						pos = ExcludeCode(pos);
+						pos = ExcludeCode(pos, isElse);
 					}
 					else
 					{
@@ -281,13 +300,68 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 					}
 				}
 			}
-			else if( token == "endif" )
+			else if( token == "else" || token == "ELSE" )
+			{
+				// The included part has ended: exclude the rest until the #endif
+				OverwriteCode(start, pos-start);
+				pos = ExcludeCode(pos, isElse);
+			}
+			else if( token == "endif" || token == "ENDIF" )
 			{
 				// Only remove the #endif if there was a matching #if
 				if( nested > 0 )
 				{
 					OverwriteCode(start, pos-start);
 					nested--;
+				}
+			}
+			else if( token == "ifndef" || token == "IFNDEF" )
+			{
+				t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
+				if( t == asTC_WHITESPACE )
+				{
+					pos += len;
+					t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
+				}
+
+				if( t == asTC_IDENTIFIER )
+				{
+					string word;
+					word.assign(&modifiedScript[pos], len);
+
+					pos += len;
+					OverwriteCode(start, pos-start);
+
+					if( definedWords.find(word) == definedWords.end() )
+					{
+						nested++;
+					}
+					else
+					{
+						// Exclude the code until the #else or the #endif; an #else opens a block
+						pos = ExcludeCode(pos, isElse);
+						nested += isElse;
+					}
+				}
+			}
+			else if( token == "define" || token == "DEFINE" )
+			{
+				t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
+				if( t == asTC_WHITESPACE )
+				{
+					pos += len;
+					t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
+				}
+
+				if( t == asTC_IDENTIFIER )
+				{
+					string word;
+					word.assign(&modifiedScript[pos], len);
+
+					pos += len;
+					OverwriteCode(start, pos-start);
+
+					DefineWord(word.c_str());
 				}
 			}
 		}
@@ -302,7 +376,9 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 	declaration.reserve(100);
 #endif
 
-	// Then check for meta data and #include directives
+	// Then check for meta data and pre-processor directives
+	// TTYD: the game's loop compares substrings of the script instead of keeping a token, and
+	// knows only "class" (not "interface" or the decorators before it).
 	pos = 0;
 	while( pos < modifiedScript.size() )
 	{
@@ -548,6 +624,12 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 	return 0;
 }
 
+// 0x71000c4bd4
+// CScriptBuilder::SMetadataDecl::SMetadataDecl is defined inline in scriptbuilder.h.
+
+// TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+#line 721
+// 0x71000c0fec
 int CScriptBuilder::Build()
 {
 	int r = module->Build();
@@ -741,6 +823,7 @@ int CScriptBuilder::Build()
 	return 0;
 }
 
+// 0x71000c4e44
 int CScriptBuilder::SkipStatement(int pos)
 {
 	asUINT len = 0;
@@ -780,7 +863,10 @@ int CScriptBuilder::SkipStatement(int pos)
 }
 
 // Overwrite all code with blanks until the matching #endif
-int CScriptBuilder::ExcludeCode(int pos)
+// TTYD: or until an #else at the same level, which sets `isElse`. The nested directives are the
+// game's set: #if, #ifdef and #ifndef, each in lower or upper case.
+// 0x71000c3904
+int CScriptBuilder::ExcludeCode(int pos, bool &isElse)
 {
 	asUINT len = 0;
 	int nested = 0;
@@ -798,11 +884,18 @@ int CScriptBuilder::ExcludeCode(int pos)
 			token.assign(&modifiedScript[pos], len);
 			OverwriteCode(pos, len);
 
-			if( token == "if" )
+			if( token == "if" || token == "IF" || token == "ifdef" || token == "IFDEF" ||
+			    token == "ifndef" || token == "IFNDEF" )
 			{
 				nested++;
 			}
-			else if( token == "endif" )
+			else if( (token == "else" || token == "ELSE") && nested == 0 )
+			{
+				isElse = true;
+				pos += len;
+				break;
+			}
+			else if( token == "endif" || token == "ENDIF" )
 			{
 				if( nested-- == 0 )
 				{
@@ -822,6 +915,7 @@ int CScriptBuilder::ExcludeCode(int pos)
 }
 
 // Overwrite all characters except line breaks with blanks
+// 0x71000c3868
 void CScriptBuilder::OverwriteCode(int start, int len)
 {
 	char *code = &modifiedScript[start];
@@ -834,6 +928,7 @@ void CScriptBuilder::OverwriteCode(int start, int len)
 }
 
 #if AS_PROCESS_METADATA == 1
+// 0x71000c3f8c
 int CScriptBuilder::ExtractMetadata(int pos, vector<string> &metadata)
 {
 	metadata.clear();
@@ -890,6 +985,7 @@ int CScriptBuilder::ExtractMetadata(int pos, vector<string> &metadata)
 	return pos;
 }
 
+// 0x71000c4464
 int CScriptBuilder::ExtractDeclaration(int pos, string &name, string &declaration, int &type)
 {
 	declaration = "";
@@ -897,7 +993,7 @@ int CScriptBuilder::ExtractDeclaration(int pos, string &name, string &declaratio
 
 	int start = pos;
 
-	std::string token;
+	string token;
 	asUINT len = 0;
 	asETokenClass t = asTC_WHITESPACE;
 
@@ -1071,6 +1167,7 @@ vector<string> CScriptBuilder::GetMetadataForTypeMethod(int typeId, asIScriptFun
 }
 #endif
 
+// 0x71000c32f0
 string GetAbsolutePath(const string &file)
 {
 	string str = file;
@@ -1155,7 +1252,7 @@ string GetCurrentDir()
 	#else
 	return _getcwd(buffer, (int)1024);
 	#endif // _MSC_VER
-#elif defined(__APPLE__) || defined(__linux__)
+#elif (defined(__APPLE__) || defined(__linux__)) && !defined(NN_NINTENDO_SDK) // TTYD: no getcwd on the Switch
 	return getcwd(buffer, 1024);
 #else
 	return "";

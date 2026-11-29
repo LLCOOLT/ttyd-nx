@@ -2,8 +2,73 @@
 
 #include "gfx/change_ibl_component.h"
 
+#include "gfx/command_buffer.h"
+#include "gfx/env_obj.h"
+#include "gfx/manager.h"
+
 namespace gfx {
 
+ChangeIblComponent::ChangeIblComponent() {}
+
 ChangeIblComponent::~ChangeIblComponent() {}
+
+// Binds the texture `name` of the environment's manager at `slot` of the pixel and compute
+// stages, with the environment's sampler (inlined into beginShape).
+static inline void BindIblTexture(CommandBuffer& buffer, EnvObj* env, s32 slot, const char* name) {
+    if (name == nullptr || name[0] == '\0') {
+        return;
+    }
+    nn::gfx::DescriptorSlot texture = env->m_Manager->m_TextureLibrary->findTexture(1, name);
+    if (!texture.IsValid()) {
+        return;
+    }
+    buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, env->m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, texture, env->m_SamplerSlot);
+}
+
+// 0x7100a7d85c
+void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (m_IsDisabled || m_Environment == nullptr) {
+        return;
+    }
+    for (Shape& shape : m_Shapes) {
+        if (shape.m_ShapeIndex != shapeIndex) {
+            continue;
+        }
+        BindIblTexture(buffer, m_Environment, 0xd, shape.m_TextureNames[0].c_str());
+        BindIblTexture(buffer, m_Environment, 0x1e, shape.m_TextureNames[1].c_str());
+        BindIblTexture(buffer, m_Environment, 0x1c, shape.m_TextureNames[2].c_str());
+        return;
+    }
+}
+
+// 0x7100a7da64
+void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (m_IsDisabled) {
+        return;
+    }
+    if (m_Environment != nullptr) {
+        m_Environment->setTextures(buffer);
+    }
+}
+
+// 0x7100a7da7c
+void ChangeIblComponent::addShape(s32 shapeIndex, const char* specular, const char* diffuse,
+                                  const char* metalSpecular) {
+    for (Shape& shape : m_Shapes) {
+        if (shape.m_ShapeIndex == shapeIndex) {
+            shape.m_TextureNames[0] = specular;
+            shape.m_TextureNames[1] = diffuse;
+            shape.m_TextureNames[2] = metalSpecular;
+            return;
+        }
+    }
+    Shape shape;
+    shape.m_TextureNames[0] = specular;
+    shape.m_TextureNames[1] = diffuse;
+    shape.m_TextureNames[2] = metalSpecular;
+    shape.m_ShapeIndex = shapeIndex;
+    m_Shapes.push_back(shape);
+}
 
 }  // namespace gfx

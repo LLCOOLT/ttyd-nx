@@ -10,6 +10,7 @@
 using mri::Puni;
 
 // The state function of a jabbi in a line: keep close to the one in front.
+// 0x7100a50bf0
 static void FollowLeader(Puni* puni) {
     math::Vec3 diff = puni->m_Leader->m_Pos - puni->m_Pos;
     f32 distance = math::Vec3Static::Distance(math::Vec3Static::Zero(), diff);
@@ -26,6 +27,7 @@ static void FollowLeader(Puni* puni) {
 static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
 
 // The state function of a puni that jumps for joy (PuniWinAttack).
+// 0x7100a50d80
 static void WinJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         puni->m_JumpA = -7.2f;
@@ -56,6 +58,7 @@ static void WinJump(Puni* puni) {
 }
 
 // Hides every jabbi that is out.
+// 0x7100a50ea0
 static void TogeEnterInit() {
     for (s32 i = mri::TEKI_NUM; i <= mri::TEKI_END; i++) {
         Puni& toge = mri::g_Punis[i];
@@ -70,6 +73,7 @@ static void TogeEnterInit() {
 }
 
 // Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`.
+// 0x7100a50fb0
 static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s32 child_end) {
     s16 parentIndex = parent;
     s16 start = child_start;
@@ -129,6 +133,7 @@ static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
 }
 
 // Heals the punis; those still standing take the victory pose.
+// 0x7100a512d0
 static void PuniWinInit() {
     for (s32 i = 1; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
@@ -149,6 +154,7 @@ static void PuniWinInit() {
 }
 
 // The punis rush from `start` to `end`; the jumpers jump.
+// 0x7100a51420
 static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_WinState = 2;
@@ -176,6 +182,7 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
 }
 
 // The punis gather around `start` and set off for `end`.
+// 0x7100a51610
 static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
     mri::g_PuniSystem->m_Attack = 0;
     for (s32 i = 1; i <= mri::MIKATA_END; i++) {

@@ -9,23 +9,29 @@
 #include "angelscript.h"
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/variable.h"
 #include "types.h"
+#include "wld/handle.h"
 
 class CScriptAny;
 
 namespace wld {
 namespace chr {
 
+class Chr;
+
 class ScriptFunc {
 public:
-    // Sets the function `funcName` of `script` ("void <funcName>(void)" unless `arg` is given);
-    // `category` names the slot in messages (0x710050eb48).
-    void set(const char* category, const char* funcName, const as::ScriptHandle& script, bool enable,
-             bool withArg, CScriptAny* arg);
+    // Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type
+    // when `arg` is given). Without `replace` a slot that has a function keeps it; with `check`
+    // a function the script lacks clears the script handle. `category` names the slot in messages
+    // (0x710050eb48).
+    void set(const char* category, const char* funcName, const as::ScriptHandle& script, bool replace,
+             bool check, CScriptAny* arg);
 
-    u8 pad_0[0x18];
+    std::string m_Category;    // 0x00: set's `category`, written by every set
     std::string m_FuncName;    // 0x18
-    u8 pad_30[0x38 - 0x30];
+    CScriptAny* m_Arg;         // 0x30: the function's argument, or null
     as::ScriptHandle m_Script;  // 0x38
     as::ContextHandle m_Context;  // 0x50: the context running the function, if any
     bool m_Started;  // 0x68: the function was run (cleared when its context is stopped)
@@ -44,6 +50,8 @@ public:
     void run(u32 type, s32 stopMode);
     // Stops every running action (0x7100510164).
     void stop(s32 mode);
+    // Stops the actions and forgets what ran (0x71005102ac; npc::ChangeStateEventWait).
+    void reset();
 
     // Drops the contexts of the actions that have ended (0x710050f0a0); `mode` is passed on to
     // what follows each ended action.
@@ -76,12 +84,32 @@ public:
         return false;
     }
 
-    u8 pad_0[0x38];
+    // Makes action `type` the pending one with its three arguments, unless one is pending and
+    // `force` is clear (0x710050fbcc).
+    void request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
+                 const as::Variable& arg2);
+    // Creates the context of the pending action ("void <chr>_<func>(void)" in the action's
+    // script, else the function itself) and runs it (0x710050f208).
+    void start(s32 mode);
+    // Releases the arguments after stopping the actions (0x710050ef0c).
+    ~ActionScripts();
+
+    Handle<Chr> m_Owner;          // 0x00: the character
+    as::ContextHandle m_Stopped;  // 0x20: the context of the action stopped last
     ScriptFunc* m_Funcs;  // 0x38: by action type
-    u8 pad_40[0x80 - 0x40];
+    // FIXME: one table mapped twice. stop, releaseEnded and request keep the flag of action `type`
+    // as bit (type & 7) of word (type >> 3) of m_RunWords; m_RunFlags is its first word, which
+    // is all the flags of the first eight types.
+    union {
+        u32 m_RunFlags;       // 0x40: bit (1 << type) while the action of the type runs
+        u32 m_RunWords[16];   // 0x40
+    };
     u32 m_Num;            // 0x80: the number of action types
     ScriptFunc* m_Last;   // 0x88: an entry that keeps the table busy once the search reaches it
-    u8 pad_90[0x128 - 0x90];
+    as::Variable m_Args[3];       // 0x90: the arguments of the pending action (request)
+    as::ContextHandle m_Pending;  // 0x108: cleared by request
+    u32 m_LastType;               // 0x120: the type request was given last
+    u8 pad_124[0x128 - 0x124];
     as::ContextHandle m_Current;  // 0x128: the context of the action run last
 };
 

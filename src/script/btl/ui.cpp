@@ -1,23 +1,25 @@
 // The script namespace `btl::ui`: natives for the battle's status window, break slot, damage
 // numbers and the UI objects scripts create (wld::btl::ui, through btl::UIHandle).
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
+
+#include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/scissor_obj.h"
+#include "pouch/pouch.h"
 #include "ui/hud/hud.h"
 #include "ui/manager.h"
+#include "wld/base/model.h"
+#include "wld/btl/ac.h"
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/handle.h"
 #include "wld/btl/ui/constants.h"
 #include "wld/btl/ui/ui.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
+#include "wld/btl/unit/parts.h"
 
 using namespace wld::btl;
 using wld::btl::ui::DynamicCast;
@@ -41,15 +43,216 @@ UIScript* Manager::getUI<UIScript>() {
 }  // namespace btl
 }  // namespace wld
 
-HIDDEN void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 frame);
+// Empties announcement `work` (as Manager::clearWork does each).
+static inline void ClearAnnounce(btlui::Manager::Work& work) {
+    work.m_Id = 0;
+    for (s32 i = 0; i < 4; i++) {
+        work.m_Values[i].m_Type = unit::UNITWORK_INT;
+        work.m_Values[i].m_Value = 0;
+    }
+    memset(work.m_Data, 0, sizeof(work.m_Data));
+}
 
-HIDDEN void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& msg, f32 frame, const as::string& param);
+// Whether message window `window` is still open.
+static inline bool IsAnnounceOpen(s32 window) {
+    return g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->m_Explains[window].m_State != 0;
+}
 
-HIDDEN void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg, f32 frame, s32 param);
+// Shows message `msg` in message window `type` at (x, y) for `frame` frames (of the field
+// clock), and waits until the time is up or the window has closed.
+// 0x7100780120
+static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 frame) {
+    btlui::Manager* manager = g_BattleWork->m_UIManager;
+    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    if (msg.length() == 0) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::running()->isFirstCall()) {
+        left = frame;
+        btlui::Manager::Work& work = manager->m_Works[type];
+        ClearAnnounce(work);
+        work.m_Place.m_Window = type;
+        work.m_Message.m_Frames = frame;
+        work.m_Place.m_X = static_cast<s32>(x);
+        work.m_Place.m_Y = static_cast<s32>(y);
+        strcpy(work.m_Message.m_Text, msg.c_str());
+        g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
+    }
+    left -= pouch::g_PouchData->fieldTimeStep;
+    if (left > 0.0f && IsAnnounceOpen(type)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
-HIDDEN void StatusWindowOn();
+// The window that AnnounceMessageArgString's stacked messages (window 1) start in, the last
+// of them, and the frames each waiting message adds before the next opens.
+static const s32 ANNOUNCE_STACK_FIRST = 1;
+static const s32 ANNOUNCE_STACK_LAST = 5;
+static const f32 ANNOUNCE_STACK_GAP = 20.0f;
 
-HIDDEN void StatusWindowOff();
+// AnnounceMessage with the text `param` for the message's insert value. Window 1 stacks: the
+// message takes the first free window from 1 to 5 (else window `type`), and opens after the
+// delays of the waiting ones. Waits until the message has opened and closed.
+// 0x71007804b0
+static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& msg, f32 frame,
+                                     const as::string& param) {
+    s32& window = as::Context::current()->m_NativeWork2.refInt();
+    if (msg.length() == 0) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::running()->isFirstCall()) {
+        btlui::Manager* manager = g_BattleWork->m_UIManager;
+        f32 delay = 0.0f;
+        if (type == ANNOUNCE_STACK_FIRST) {
+            for (s32 i = ANNOUNCE_STACK_FIRST; i <= ANNOUNCE_STACK_LAST; i++) {
+                f32 wait = manager->m_Works[i].m_Message.m_Delay;
+                if (wait > 0.0f) {
+                    delay = wait + ANNOUNCE_STACK_GAP + delay;
+                }
+            }
+        }
+        s32 free;
+        if (!IsAnnounceOpen(1)) {
+            free = 1;
+        } else if (!IsAnnounceOpen(2)) {
+            free = 2;
+        } else if (!IsAnnounceOpen(3)) {
+            free = 3;
+        } else if (!IsAnnounceOpen(4)) {
+            free = 4;
+        } else if (!IsAnnounceOpen(5)) {
+            free = 5;
+        } else {
+            free = type;
+        }
+        window = free;
+        btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[free];
+        ClearAnnounce(work);
+        work.m_Place.m_Window = free;
+        work.m_Message.m_Frames = frame;
+        work.m_Message.m_Delay = delay;
+        work.m_Place.m_X = static_cast<s32>(x);
+        work.m_Place.m_Y = static_cast<s32>(y);
+        work.m_Values[0].m_Value = reinterpret_cast<s64>(param.c_str());
+        work.m_Values[0].m_Type = unit::UNITWORK_STRING;
+        strcpy(work.m_Message.m_Text, msg.c_str());
+        g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
+    }
+    btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[window];
+    if (work.m_Message.m_Delay > 0.0f || (work.m_Message.m_Frames > 0.0f && IsAnnounceOpen(window))) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// AnnounceMessage with the number `param` for the message's insert value.
+// 0x7100780950
+static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg, f32 frame, s32 param) {
+    btlui::Manager* manager = g_BattleWork->m_UIManager;
+    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    if (msg.length() == 0) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::running()->isFirstCall()) {
+        left = frame;
+        btlui::Manager::Work& work = manager->m_Works[type];
+        ClearAnnounce(work);
+        work.m_Message.m_Frames = frame;
+        work.m_Place.m_Window = type;
+        work.m_Place.m_X = static_cast<s32>(x);
+        work.m_Place.m_Y = static_cast<s32>(y);
+        work.m_Values[0].m_Value = param;
+        strcpy(work.m_Message.m_Text, msg.c_str());
+        g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
+    }
+    left -= pouch::g_PouchData->fieldTimeStep;
+    if (left > 0.0f && IsAnnounceOpen(type)) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The BattleWork::m_BattleFlags bit StatusWindowOff sets while it holds the guard off
+// (BATTLE_FLAG_GUARD), for StatusWindowOn to put it back.
+static const u32 BATTLE_FLAG_GUARD_HELD = 2;
+
+// Clears the action command's guard input (as ResetResultACDefence).
+static inline void ResetGuardInput() {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+}
+
+// Shows the status window (and the Glitz Pit's window and the break slot's), and gives the
+// guard back if StatusWindowOff held it.
+// 0x7100780cf0
+static void StatusWindowOn() {
+    BattleWork* wp = g_BattleWork;
+    wp->m_StatusWindowOn = true;
+    wp->updateStatusWindow();
+    if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
+        g_BattleWork->m_UIManager->getUI<btlui::UIArena>()->m_Visible = true;
+    }
+    // FIXME: UIBreakSlot::m_SetupDone (0x570) is set with the status window here; the name may be wrong.
+    g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_SetupDone = true;
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_GUARD_HELD) {
+        g_BattleWork->m_BattleFlags = (g_BattleWork->m_BattleFlags & ~(BATTLE_FLAG_GUARD_HELD | BATTLE_FLAG_GUARD)) |
+                                      BATTLE_FLAG_GUARD;
+        ResetGuardInput();
+    }
+    as::Context::current()->done();
+}
+
+// The frames StatusWindowOff waits for the window to slide out (fewer when it is already
+// closing or closed).
+static const f32 STATUS_WINDOW_OFF_FRAMES = 60.0f;
+static const f32 STATUS_WINDOW_OFF_FRAMES_CLOSED = 10.0f;
+
+// Hides the status window and holds the guard off, then waits for the window to go (and for
+// the AP recovery display to end).
+// 0x7100780e20
+static void StatusWindowOff() {
+    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    if (as::Context::running()->isFirstCall()) {
+        left = STATUS_WINDOW_OFF_FRAMES;
+        BattleWork* wp = g_BattleWork;
+        wp->m_StatusWindowOn = false;
+        wp->updateStatusWindow();
+        if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
+            g_BattleWork->m_UIManager->getUI<btlui::UIArena>()->m_Visible = false;
+        }
+        g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_SetupDone = false;
+        u32 flags = g_BattleWork->m_BattleFlags;
+        if (flags & BATTLE_FLAG_GUARD) {
+            flags |= BATTLE_FLAG_GUARD_HELD;
+            g_BattleWork->m_BattleFlags = flags;
+        }
+        g_BattleWork->m_BattleFlags = flags & ~BATTLE_FLAG_GUARD;
+        ResetGuardInput();
+        if (::ui::hud::g_StatusWork.flags & (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSED)) {
+            left = STATUS_WINDOW_OFF_FRAMES_CLOSED;
+        }
+    }
+    if (g_BattleWork->m_StatusWindowAPRecovery) {
+        as::Context::running()->wait();
+        return;
+    }
+    left -= pouch::g_PouchData->fieldTimeStep;
+    if (left <= 0.0f) {
+        as::Context::current()->done();
+        return;
+    }
+    as::Context::current()->wait();
+}
 
 static void StatusWindowOffNoWait() {
     BattleWork* wp = g_BattleWork;
@@ -197,6 +400,7 @@ static void DisableStatusWindowEpilogue() {
     as::Context::current()->done();
 }
 
+// 0x7100782430
 static void HealHP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -223,6 +427,7 @@ static void HealHP(s32 num, f32 x, f32 y, f32 z, f32 dispScale) {
     as::Context::current()->done();
 }
 
+// 0x7100782810
 static void HealFP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -271,11 +476,42 @@ static void RingCommandEnd() {
     as::Context::current()->done();
 }
 
-HIDDEN UIHandle EntryUIModel3D(const as::string& name, const as::string& folder, const as::string& model);
+inline UIHandle::UIHandle(UIBase* object) : Handle<UIBase>(object) {}
 
-HIDDEN UIHandle EntryUIModel2D(const as::string& name, const as::string& folder, const as::string& model);
+// A new UI object of the script UI: entered, added to its children and loaded with `load`.
+template <class T>
+static inline T* EntryScriptUI() {
+    T* ui = new T(g_BattleWork->m_UIManager);
+    g_BattleWork->m_UIManager->getUI<btlui::UIScript>()->addChild(ui);
+    return ui;
+}
 
-HIDDEN UIHandle EntryUILayer(const as::string& name, const as::string& folder, const as::string& model);
+// Creates a 3D model UI object of model `model` in folder `folder`, called `name`.
+// 0x7100782e90
+static UIHandle EntryUIModel3D(const as::string& name, const as::string& folder, const as::string& model) {
+    UIModel* ui = EntryScriptUI<UIModel>();
+    ui->load(name.c_str(), folder.c_str(), model.c_str());
+    as::Context::current()->done();
+    return UIHandle(ui);
+}
+
+// The same with a 2D layout.
+// 0x7100783110
+static UIHandle EntryUIModel2D(const as::string& name, const as::string& folder, const as::string& model) {
+    UIModel* ui = EntryScriptUI<UIModel>();
+    ui->loadLayout(name.c_str(), folder.c_str(), model.c_str());
+    as::Context::current()->done();
+    return UIHandle(ui);
+}
+
+// The same as a layer, which other objects can follow.
+// 0x7100783390
+static UIHandle EntryUILayer(const as::string& name, const as::string& folder, const as::string& model) {
+    UILayer* ui = EntryScriptUI<UILayer>();
+    ui->loadLayout(name.c_str(), folder.c_str(), model.c_str());
+    as::Context::current()->done();
+    return UIHandle(ui);
+}
 
 static void WaitEntryUI(UIHandle handle) {
     UIBase* ui = handle.get();
@@ -459,9 +695,45 @@ static void SetFrameAnimeUI(UIHandle handle, f32 frame, s32 ch) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target, bool pos_only);
+// Makes `target` follow the locator `name` of layer `handle`: a model as a follower (only its
+// position if `pos_only`), any other object on the locator.
+// 0x7100785560
+static void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target, bool pos_only) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    UIBase* object = target.get();
+    if (DynamicCast<UIModel>(object) != nullptr) {
+        if (layer != nullptr) {
+            layer->setFollow(name.c_str(), object, pos_only);
+        }
+    } else if (DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
+        layer->setFollowLocator(name.c_str(), object);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void ClearFollowUI(UIHandle handle, UIHandle target);
+// Stops `target` following a locator of layer `handle`.
+// 0x71007858a0
+static void ClearFollowUI(UIHandle handle, UIHandle target) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    UIBase* object = target.get();
+    if (DynamicCast<UIModel>(object) != nullptr) {
+        if (layer != nullptr) {
+            layer->clearFollow(object);
+        }
+    } else if (DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
+        for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
+             it != layer->m_LocatorTexts.end(); ++it) {
+            if ((*it)->m_Target == object) {
+                object->m_FixAngle = false;
+                (*it)->m_Target = nullptr;
+                (*it)->m_Locator = nullptr;
+                layer->m_LocatorTexts.remove(*it);
+                break;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void ClearFollowAllUI(UIHandle handle) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
@@ -471,7 +743,15 @@ static void ClearFollowAllUI(UIHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetVisibilityAnimToScaleFlag(UIHandle handle, bool flag);
+// Makes the visibility animations of layer `handle`'s model scale it (`flag` is not read).
+// 0x7100785d50
+static void SetVisibilityAnimToScaleFlag(UIHandle handle, bool flag) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr && layer->m_ModelCreated) {
+        layer->m_Model->getObj()->m_VisibilityAnimToScale = true;
+    }
+    as::Context::current()->done();
+}
 
 static void ChangeItemIconUI(UIHandle handle, const as::string& item_id, const as::string& mt_name) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
@@ -489,21 +769,124 @@ static void CreateScissorUI(UIHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetScissorOnAreaUI(UIHandle handle, f32 x, f32 y, f32 w, f32 h, f32 z);
+// The screen's middle in 1920x1080 units (the scissor's origin is its top left).
+static const f32 SCISSOR_ORIGIN_X = 960.0f;
+static const f32 SCISSOR_ORIGIN_Y = 540.0f;
 
-HIDDEN void SetScissorOffAreaUI(UIHandle handle, f32 z);
+// The depth at which `scissor` sorts, for the battle depth `z`.
+// TODO: main inlines the camera's view and projection maths here (the scene camera's matrices
+// at 0x10 and 0x90: the projected depth of (0, 0, z)); not mapped yet.
+// FIXME: returns z itself until the maths is mapped.
+static inline f32 ScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
+    return z;
+}
 
-HIDDEN void SetScissorVisibleUI(UIHandle handle, bool visible);
+// Clips layer `handle` to the rectangle (x, y, w, h) around the screen's middle, from depth z.
+// 0x71007860f0
+static void SetScissorOnAreaUI(UIHandle handle, f32 x, f32 y, f32 w, f32 h, f32 z) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr && layer->m_Scissor != nullptr) {
+        layer->m_Scissor->m_Scissor[0] = static_cast<s32>(x + SCISSOR_ORIGIN_X);
+        layer->m_Scissor->m_Scissor[1] = static_cast<s32>(y + SCISSOR_ORIGIN_Y - h);
+        layer->m_Scissor->m_Scissor[2] = static_cast<s32>(w);
+        layer->m_Scissor->m_Scissor[3] = static_cast<s32>(h);
+        layer->m_Scissor->m_ElementDepth = ScissorDepth(layer->m_Scissor, z);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetScissorVisibleUI(UIHandle handle, bool vis_on, bool vis_off);
+// Ends layer `handle`'s clipping at depth z.
+// 0x7100786300
+static void SetScissorOffAreaUI(UIHandle handle, f32 z) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr && layer->m_ScissorOff != nullptr) {
+        layer->m_ScissorOff->m_ElementDepth = ScissorDepth(layer->m_ScissorOff, z);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetMessageUI(UIHandle handle, const as::string& msg, const as::string& node, u32 mode);
+// Turns layer `handle`'s clipping on or off.
+// 0x7100786490
+static void SetScissorVisibleUI(UIHandle handle, bool visible) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr) {
+        if (layer->m_Scissor != nullptr) {
+            layer->m_Scissor->setHiddenByScript(!visible);
+        }
+        if (layer->m_ScissorOff != nullptr) {
+            layer->m_ScissorOff->setHiddenByScript(!visible);
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void SetMessageArgCharUI(UIHandle handle, const as::string& msg, s32 no, const as::string& node, u32 mode);
+// The same for the start and the end of the clipping apart.
+// 0x71007865d0
+static void SetScissorVisibleUI(UIHandle handle, bool vis_on, bool vis_off) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr) {
+        if (layer->m_Scissor != nullptr) {
+            layer->m_Scissor->setHiddenByScript(!vis_on);
+        }
+        if (layer->m_ScissorOff != nullptr) {
+            layer->m_ScissorOff->setHiddenByScript(!vis_off);
+        }
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void CreateLocatorUI(UIHandle handle, const as::string& loc);
+// SetMessageUI's text flags when the script gives none.
+static const u32 MESSAGE_UI_DEFAULT_MODE = 0x10004;
 
-HIDDEN math::Vec3 GetLocatorWorldPositionUI(UIHandle handle, const as::string& loc);
+// Writes message `msg` in text pane `node` of layer `handle`.
+// 0x7100786710
+static void SetMessageUI(UIHandle handle, const as::string& msg, const as::string& node, u32 mode) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr) {
+        u32 flags = MESSAGE_UI_DEFAULT_MODE;
+        if (mode != 0) {
+            flags = mode;
+        }
+        layer->setText(msg.c_str(), node.c_str(), flags, 1.0f);
+    }
+    as::Context::current()->done();
+}
+
+// Writes message `msg` up to character `no` in text pane `node` of layer `handle`.
+// 0x7100786870
+static void SetMessageArgCharUI(UIHandle handle, const as::string& msg, s32 no, const as::string& node, u32 mode) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr) {
+        u32 flags = MESSAGE_UI_DEFAULT_MODE;
+        if (mode != 0) {
+            flags = mode;
+        }
+        layer->setTextUpTo(msg.c_str(), no, node.c_str(), flags, 1.0f);
+    }
+    as::Context::current()->done();
+}
+
+// Creates the locator on bone `loc` of layer `handle`.
+// 0x71007869e0
+static void CreateLocatorUI(UIHandle handle, const as::string& loc) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    if (layer != nullptr) {
+        layer->createLocator(loc.c_str());
+    }
+    as::Context::current()->done();
+}
+
+// The world position of locator `loc` of layer `handle` (0 without the layer).
+// 0x7100786b10
+static math::Vec3 GetLocatorWorldPositionUI(UIHandle handle, const as::string& loc) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    math::Vec3 pos;
+    if (layer != nullptr) {
+        pos = layer->getLocatorWorldPos(loc.c_str());
+    }
+    as::Context::current()->done();
+    return pos;
+}
 
 static void BreakSlotBingOut() {
     g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_Slot->changeAnime("Slot_Layout_BINGO_Out", 1, 0, 0.0f);
@@ -536,6 +919,7 @@ static bool CheckLoopFlashAudienceWindow() {
 }
 
 // Plays the glow again once it reached its end.
+// 0x7100787190
 static void ContinueFlashAudienceWindow() {
     as::Context::current()->done();
     btlui::UIAudience* audience = g_BattleWork->m_UIManager->getUI<btlui::UIAudience>();
@@ -563,9 +947,19 @@ static void WaitFlashAudienceWindow() {
     }
 }
 
-HIDDEN void EnableSoundSignalAudienceWindow();
+// Turns the sound signals of the audience window's glow on.
+// 0x71007874f0
+static void EnableSoundSignalAudienceWindow() {
+    g_BattleWork->m_UIManager->getUI<btlui::UIAudience>()->m_Glow->enableSoundSignal();
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableSoundSignalAudienceWindow();
+// The same, off.
+// 0x71007875d0
+static void DisableSoundSignalAudienceWindow() {
+    g_BattleWork->m_UIManager->getUI<btlui::UIAudience>()->m_Glow->disableSoundSignal();
+    as::Context::current()->done();
+}
 
 static void StartElementAP() {
     g_BattleWork->m_UIManager->getUI<btlui::UIElementAP>();
@@ -579,9 +973,27 @@ static void StopElementAP() {
     as::Context::current()->done();
 }
 
-HIDDEN void EnableSoundSingnal(UIHandle handle);
+// Turns the sound signals of layer `handle`'s model on.
+// 0x7100787870
+static void EnableSoundSingnal(UIHandle handle) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    UIModel* model = DynamicCast<UIModel>(handle.get());
+    if (model != nullptr && layer != nullptr) {
+        model->enableSoundSignal();
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void DisableSoundSingnal(UIHandle handle);
+// The same, off.
+// 0x7100787a90
+static void DisableSoundSingnal(UIHandle handle) {
+    UILayer* layer = DynamicCast<UILayer>(handle.get());
+    UIModel* model = DynamicCast<UIModel>(handle.get());
+    if (model != nullptr && layer != nullptr) {
+        model->disableSoundSignal();
+    }
+    as::Context::current()->done();
+}
 
 static void StartEnemyHP() {
     btlui::UIEnemyHP* enemyHP = g_BattleWork->m_UIManager->getUI<btlui::UIEnemyHP>();

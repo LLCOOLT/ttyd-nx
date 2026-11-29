@@ -1,11 +1,21 @@
 // The script namespace `chr`: moving characters (speeds, positions, jumps, rotations).
 
+#include <cmath>
+#include <new>
+#include <vector>
+
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
+#include "as/memory.h"
 #include "as/register.h"
+#include "math/angle.h"
 #include "math/bezier.h"
+#include "math/interp.h"
+#include "math/math.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
+#include "script/game.h"
+#include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 
@@ -17,23 +27,543 @@ using wld::chr::ChrHandle;
 // Milliseconds per frame at 60 frames a second.
 static const f32 FRAME_TO_MSEC = 1000.0f / 60.0f;
 
-// FAKE: the movement cores behind the MovePos natives (target position, duration, interpolation by
-// type and power, a spline, an easing curve list or one easing curve); not decompiled yet.
-HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, s32 type, f32 x,
-                          f32 y, f32 z, f32 msec, ChrHandle target, f32 pow);  // 0x710059b490
-HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                            math::RoundedNonuniformSpline& rns, f32 x, f32 y, f32 z, f32 msec, ChrHandle target);  // 0x710059cb00
-HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                                CScriptArray& bezierArray, f32 x, f32 y, f32 z, f32 msec, ChrHandle target);  // 0x710059e250
-HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
-                            math::bezier::EasingParam& bezier, f32 x, f32 y, f32 z, f32 msec, ChrHandle target);  // 0x710059f6c0
+static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
 
-// FAKE (HIDDEN): the jump core behind the JumpTo natives (type 0 a jump, 1 up, 2 a fall; free fall
-// and the abyss safety checks); its name and parameter types are those of its lambda's mangled
-// name. Not decompiled yet.
+// The axes a MovePos core moves (the natives MovePos*, MovePosX, MovePosY and MovePosZ).
+enum MovePosMode {
+    MOVE_POS_XYZ = 0,
+    MOVE_POS_XZ = 1,  // a path is flattened to the character's height first
+    MOVE_POS_X = 2,
+    MOVE_POS_Y = 3,
+    MOVE_POS_Z = 4,
+};
+
+// The movement cores behind the MovePos natives keep, between calls: the milliseconds run
+// (m_NativeWork, an int), the duration (m_NativeWork2, an int), the start (works 0 to 2), the
+// target (works 3 to 5, relative to `target` when it names a character) and the interpolation
+// (work 6: a math::MOVE_TYPE_* or the curve; work 7: the power).
+
+// On the first call: the target, from x, y and z or the end of `rnsPos`.
+static inline void SetMovePosTarget(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
+                                    f32 y, f32 z) {
+    as::Context* context = as::Context::current();
+    if (rnsPos != nullptr) {
+        if (mode == MOVE_POS_XZ) {
+            FlattenPath(handle, *rnsPos);
+        }
+        math::Vec3 end = rnsPos->getPosition(rnsPos->getDistance());
+        x = end.get_x();
+        y = end.get_y();
+        z = end.get_z();
+    }
+    context->m_NativeWorks[3].setFloat(x);
+    context->m_NativeWorks[4].setFloat(y);
+    context->m_NativeWorks[5].setFloat(z);
+}
+
+// On the first call: the duration and the start; false for a move of no time, which is done at once.
+// FAKE: always_inline (docs/FAKES.md): with plain inline clang delays it ("increases the cost of
+// inlining") and keeps an out-of-line as::Variable::setInt here, which makes the copy next to the
+// variable registrations lose dso_local; their initialiser then takes its address through the GOT.
+__attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, f32 msec) {
+    s32 duration = static_cast<s32>(msec);
+    if (duration == 0) {
+        return false;
+    }
+    as::Context* context = as::Context::current();
+    context->m_NativeWork2.setInt(duration);
+    math::Vec3 start = chr->m_Position;
+    context->m_NativeWorks[0].setFloat(start.get_x());
+    context->m_NativeWorks[1].setFloat(start.get_y());
+    context->m_NativeWorks[2].setFloat(start.get_z());
+    return true;
+}
+
+// The target kept, relative to `target` when it names a character.
+static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
+    as::Context* context = as::Context::current();
+    math::Vec3 pos(context->m_NativeWorks[3].getFloat(), context->m_NativeWorks[4].getFloat(),
+                   context->m_NativeWorks[5].getFloat());
+    if (Chr* chr = target.get()) {
+        pos = pos + chr->m_Position;
+    }
+    return pos;
+}
+
+static inline math::Vec3 GetMovePosStart() {
+    as::Context* context = as::Context::current();
+    return math::Vec3(context->m_NativeWorks[0].getFloat(), context->m_NativeWorks[1].getFloat(),
+                      context->m_NativeWorks[2].getFloat());
+}
+
+// Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes
+// of `mode`, then waits for the next frame.
+static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
+                                const math::Vec3& target, f32 rate) {
+    f32 rest = 1.0f - rate;
+    switch (mode) {
+    case MOVE_POS_XYZ:
+    case MOVE_POS_XZ: {
+        math::Vec3 pos;
+        if (rnsPos == nullptr) {
+            pos = math::Vec3(target.get_x() * rate + start.get_x() * rest, target.get_y() * rate + start.get_y() * rest,
+                             target.get_z() * rate + start.get_z() * rest);
+        } else {
+            f32 clamped = std::fmin(rate, 1.0f);
+            if (clamped <= 0.0f) {
+                clamped = 0.0f;
+            }
+            pos = rnsPos->getPosition(clamped * rnsPos->getDistance());
+        }
+        chr->m_Position.set_x(pos.get_x());
+        if (mode == MOVE_POS_XYZ) {
+            chr->m_Position.set_y(pos.get_y());
+        }
+        chr->m_Position.set_z(pos.get_z());
+        break;
+    }
+    case MOVE_POS_X:
+        chr->m_Position.set_x(rate * target.get_x() + start.get_x() * rest);
+        break;
+    case MOVE_POS_Y:
+        chr->m_Position.set_y(rate * target.get_y() + start.get_y() * rest);
+        break;
+    default:
+        chr->m_Position.set_z(rate * target.get_z() + start.get_z() * rest);
+        break;
+    }
+    chr->updateAttached();
+    as::Context::current()->wait();
+}
+
+// Puts the character on the target on the axes of `mode`; the move is done.
+static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
+    switch (mode) {
+    case MOVE_POS_XYZ:
+        chr->m_Position = target;
+        break;
+    case MOVE_POS_XZ:
+        chr->m_Position.set_x(target.get_x());
+        chr->m_Position.set_z(target.get_z());
+        break;
+    case MOVE_POS_X:
+        chr->m_Position.set_x(target.get_x());
+        break;
+    case MOVE_POS_Y:
+        chr->m_Position.set_y(target.get_y());
+        break;
+    default:
+        chr->m_Position.set_z(target.get_z());
+        break;
+    }
+    chr->updateAttached();
+    as::Context::current()->done();
+}
+
+// The milliseconds the move has run, kept for the next call; the first call starts at 0.
+static inline s32 StepMovePosTime() {
+    as::Context* context = as::Context::current();
+    s32 elapsed = context->m_NativeWork.getInt() +
+                  static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC);
+    return elapsed;
+}
+
+// The move by a math::MOVE_TYPE_* interpolation `type`, blended with the linear one when `pow` is
+// under 1 (only the linear one when it is not positive).
+// 0x710059b490
+HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, s32 type, f32 x,
+                          f32 y, f32 z, f32 msec, ChrHandle target, f32 pow) {
+    Chr* chr = handle.get();
+    as::Context* context = as::Context::current();
+    bool timed = true;
+    s32 elapsed = 0;
+    if (as::Context::running()->isFirstCall()) {
+        SetMovePosTarget(mode, handle, rnsPos, x, y, z);
+        timed = SetMovePosStart(chr, msec);
+        if (timed) {
+            context->m_NativeWorks[6].setInt(type);
+            context->m_NativeWorks[7].setFloat(pow);
+        }
+    } else {
+        elapsed = StepMovePosTime();
+    }
+    math::Vec3 targetPos = GetMovePosTarget(target);
+    if (timed) {
+        context->m_NativeWork.setInt(elapsed);
+        s32 duration = context->m_NativeWork2.getInt();
+        if (elapsed < duration) {
+            math::Vec3 start = GetMovePosStart();
+            s32 interpType = context->m_NativeWorks[6].getInt();
+            f32 power = context->m_NativeWorks[7].getFloat();
+            f32 time = static_cast<f32>(elapsed);
+            f32 total = static_cast<f32>(duration);
+            f32 linear = duration != 0 && time < total ? time / total : 1.0f;
+            f32 rate;
+            if (power <= 0.0f) {
+                rate = linear;
+            } else {
+                rate = ::intplGetValue(interpType, 0.0f, 1.0f, time, total);
+                if (power < 1.0f) {
+                    rate = power * rate + (1.0f - power) * linear;
+                }
+            }
+            ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
+            return;
+        }
+    }
+    FinishMovePos(mode, chr, targetPos);
+}
+
+// The move along the curve `rns`: the rate is how far its point at the time has come from its
+// start, over the distance from its start to its end.
+// 0x710059cb00
+HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
+                            math::RoundedNonuniformSpline& rns, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+    Chr* chr = handle.get();
+    as::Context* context = as::Context::current();
+    bool timed = true;
+    s32 elapsed = 0;
+    if (as::Context::running()->isFirstCall()) {
+        SetMovePosTarget(mode, handle, rnsPos, x, y, z);
+        timed = SetMovePosStart(chr, msec);
+        if (timed) {
+            context->m_NativeWorks[6].setPointer(&rns);
+        }
+    } else {
+        elapsed = StepMovePosTime();
+    }
+    math::Vec3 targetPos = GetMovePosTarget(target);
+    if (timed) {
+        context->m_NativeWork.setInt(elapsed);
+        s32 duration = context->m_NativeWork2.getInt();
+        if (elapsed < duration) {
+            math::Vec3 start = GetMovePosStart();
+            math::RoundedNonuniformSpline* curve =
+                static_cast<math::RoundedNonuniformSpline*>(context->m_NativeWorks[6].getPointer());
+            f32 time = static_cast<f32>(elapsed) / static_cast<f32>(duration);
+            math::Vec3 first = curve->getPosition(curve->getDistance() * 0.0f);
+            math::Vec3 last = curve->getPosition(curve->getDistance());
+            f32 length = (last - first).Length();
+            f32 rate = 0.0f;
+            if (length != 0.0f) {
+                time = std::fmin(time, 1.0f);
+                if (time <= 0.0f) {
+                    time = 0.0f;
+                }
+                math::Vec3 now = curve->getPosition(time * curve->getDistance());
+                rate = (now - first).Length() / length;
+            }
+            ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
+            return;
+        }
+    }
+    FinishMovePos(mode, chr, targetPos);
+}
+
+// The move by the easing curves `bezierArray`, played one after another.
+// 0x710059e250
+HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
+                                CScriptArray& bezierArray, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+    Chr* chr = handle.get();
+    as::Context* context = as::Context::current();
+    bool timed = true;
+    s32 elapsed = 0;
+    if (as::Context::running()->isFirstCall()) {
+        SetMovePosTarget(mode, handle, rnsPos, x, y, z);
+        timed = SetMovePosStart(chr, msec);
+        if (timed) {
+            context->m_NativeWorks[6].setPointer(&bezierArray);
+        }
+    } else {
+        elapsed = StepMovePosTime();
+    }
+    math::Vec3 targetPos = GetMovePosTarget(target);
+    if (timed) {
+        context->m_NativeWork.setInt(elapsed);
+        s32 duration = context->m_NativeWork2.getInt();
+        if (elapsed < duration) {
+            math::Vec3 start = GetMovePosStart();
+            const CScriptArray& list = *static_cast<CScriptArray*>(context->m_NativeWorks[6].getPointer());
+            f32 rate = math::bezier::Curve(static_cast<f32>(elapsed), static_cast<f32>(duration), list);
+            ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
+            return;
+        }
+    }
+    FinishMovePos(mode, chr, targetPos);
+}
+
+// The move by the easing curve `bezier`.
+// 0x710059f6c0
+HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
+                            math::bezier::EasingParam& bezier, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
+    Chr* chr = handle.get();
+    as::Context* context = as::Context::current();
+    bool timed = true;
+    s32 elapsed = 0;
+    if (as::Context::running()->isFirstCall()) {
+        SetMovePosTarget(mode, handle, rnsPos, x, y, z);
+        timed = SetMovePosStart(chr, msec);
+        if (timed) {
+            context->m_NativeWorks[6].setPointer(&bezier);
+        }
+    } else {
+        elapsed = StepMovePosTime();
+    }
+    math::Vec3 targetPos = GetMovePosTarget(target);
+    if (timed) {
+        context->m_NativeWork.setInt(elapsed);
+        s32 duration = context->m_NativeWork2.getInt();
+        if (elapsed < duration) {
+            math::Vec3 start = GetMovePosStart();
+            const math::bezier::EasingParam& curve =
+                *static_cast<math::bezier::EasingParam*>(context->m_NativeWorks[6].getPointer());
+            f32 rate = math::bezier::Curve(static_cast<f32>(elapsed), static_cast<f32>(duration), curve);
+            ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
+            return;
+        }
+    }
+    FinishMovePos(mode, chr, targetPos);
+}
+
+// The kinds of jump of Jump_core_new.
+enum JumpType {
+    JUMP_TYPE_JUMP = 0,  // up by `height` above the higher end, then down
+    JUMP_TYPE_UP = 1,    // straight up to the target's height
+    JUMP_TYPE_FALL = 2,  // straight down to it
+};
+
+// Sets the character's air state (STATUS_GROUND, STATUS_JUMP or STATUS_FALL).
+static inline void SetAirStatus(Chr* chr, u32 status) {
+    chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | status;
+}
+
+// The motion `name`, when the character's animation is not fixed and its model has it.
+static inline void ChangeJumpAnime(Chr* chr, const char* name) {
+    if (!chr->m_FixAnime && chr->m_ModelLoads.hasAnime(name, chr->m_ModelLoads.m_ModelStyle, true)) {
+        chr->changeAnime(name, 0.0f, 0, false, false);
+    }
+}
+
+// The jump core behind the JumpTo natives (its name and parameter types are those of its lambda's
+// mangled name). The first call works out the frames of the jump (from `msec`, or from the
+// distance at `speed` with a minimum by the jump's rise), the frames to its peak, its gravity and
+// its first speed, and keeps them with the start in the native works; it turns off the map
+// collision below the character until the landing. Each call then moves the character along the
+// arc by the frames of the field timer. Without `freeFall` it lands on `pos` when the time is up;
+// with it the character falls on past the end until it meets the map (or, with the abyss checks,
+// falls below `abyssY` or `abyssYDist` under its start).
+// 0x710058f170
 HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Vec3& pos, s32 type, bool freeFall,
                           bool safetyAbyss, f32 speed, bool safetyYDistAbyss, f32 abyssYDist, f32 abyssY,
-                          u64 ignoreFlag);  // 0x710058f170
+                          u64 ignoreFlag) {
+    as::Context* context = as::Context::current();
+    Chr* chr = handle.get();
+    if (chr == nullptr) {
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+        return;
+    }
+    // The start: the character's position on the first call, else the one kept.
+    math::Vec3 start = chr->m_Position;
+    if (!as::Context::running()->isFirstCall()) {
+        start = math::Vec3(context->m_NativeWorks[3].getFloat(), context->m_NativeWorks[4].getFloat(),
+                           context->m_NativeWorks[5].getFloat());
+    }
+    // A zero target jumps on the spot.
+    math::Vec3 target = pos == math::Vec3::Zero() ? start : pos;
+
+    if (as::Context::running()->isFirstCall()) {
+        start = chr->m_Position;
+        f32 dx = start.get_x() - target.get_x();
+        f32 dz = start.get_z() - target.get_z();
+        f32 dist = std::sqrt(dz * dz + dx * dx + 0.0f);
+        if (dist != 0.0f && !chr->m_SetDirDisabled) {
+            chr->m_Dir = math::AngleABf(start.get_x(), start.get_z(), target.get_x(), target.get_z());
+        }
+        f32 startY = start.get_y();
+        f32 targetY = target.get_y();
+        // How far the character rises (or falls).
+        f32 rise;
+        if (type == JUMP_TYPE_JUMP) {
+            if (height <= 0.0f) {
+                height = chr->m_HitHeight * 1.3333334f;
+                if (height <= dist * 0.7f) {
+                    height = dist * 0.7f;
+                }
+            }
+            rise = targetY <= startY ? startY + height - targetY : targetY + height - startY;
+        } else if (type == JUMP_TYPE_UP) {
+            rise = targetY - startY;
+            height = rise;
+        } else {
+            rise = startY - targetY;
+            height = rise;
+        }
+        if (rise < 0.0f) {
+            as::Context::current()->end(as::NATIVE_SUSPEND);
+            return;
+        }
+        // The map collision below the character is off for the jump; the abort handler and the
+        // landing turn it back on.
+        context->m_NativeWorks[8].setBool(chr->isCheckToHitMapLower());
+        chr->setCheckToHitMapLower(false);
+        SetAirStatus(chr, wld::chr::STATUS_JUMP);
+        context->m_AbortHandler = [chr, context]() {
+            if (context->m_NativeWorks[8].getBool()) {
+                chr->setCheckToHitMapLower(true);
+                SetAirStatus(chr, wld::chr::STATUS_GROUND);
+            }
+        };
+        // The shortest distance the jump is timed for, by its rise.
+        f32 minDist;
+        if (rise >= 100.0f) {
+            minDist = (rise - 100.0f) * 0.05f + 30.000002f;
+        } else {
+            f32 r = rise / 100.0f - 1.0f;
+            minDist = std::sqrt(1.0f - r * r) * 30.000002f;
+        }
+        if (type != JUMP_TYPE_JUMP && dist > 0.0f) {
+            minDist *= 0.5f;
+        }
+        f32 frames;
+        if (msec <= 0.0f) {
+            frames = (dist <= minDist ? minDist : dist) / speed;
+        } else {
+            frames = msec / FRAME_TO_MSEC;
+        }
+        // The frames to the peak, the gravity and the first speed.
+        f32 upFrames;
+        f32 gravity;
+        f32 firstSpeed = 0.0f;
+        if (type == JUMP_TYPE_JUMP) {
+            if (targetY == startY) {
+                upFrames = frames * 0.5f;
+                gravity = height * -2.0f / (upFrames * upFrames);
+            } else if (startY < targetY) {
+                f32 rate = std::sqrt((targetY - startY) / height + 1.0f);
+                f32 downFrames = frames / (rate + 1.0f);
+                upFrames = frames - downFrames;
+                gravity = height * -2.0f / (downFrames * downFrames);
+            } else {
+                f32 rate = std::sqrt((startY - targetY) / height + 1.0f);
+                upFrames = frames / (rate + 1.0f);
+                gravity = height * -2.0f / (upFrames * upFrames);
+            }
+            firstSpeed = upFrames * -gravity;
+        } else {
+            upFrames = frames * 0.5f;
+            gravity = height * -2.0f / (upFrames * upFrames);
+            if (type == JUMP_TYPE_UP) {
+                firstSpeed = upFrames * -gravity;
+            }
+        }
+        context->m_NativeWork2.setFloat(frames);
+        context->m_NativeWorks[0].setFloat(upFrames);
+        context->m_NativeWorks[1].setFloat(gravity);
+        context->m_NativeWorks[2].setFloat(firstSpeed);
+        context->m_NativeWorks[3].setFloat(start.get_x());
+        context->m_NativeWorks[4].setFloat(start.get_y());
+        context->m_NativeWorks[5].setFloat(start.get_z());
+        // The frames run, whether it still rises, and the free fall's stall count.
+        context->m_NativeWorks[6].setFloat(0.0f);
+        context->m_NativeWorks[7].setBool(true);
+        context->m_NativeWorks[9].setInt(1);
+        if (type < JUMP_TYPE_FALL) {
+            ChangeJumpAnime(chr, "ジャンプ");
+            // FIXME: slot 38 is named updateHitShape in chr.h; check it against the jump start.
+            chr->updateHitShape();
+        }
+    }
+
+    f32 elapsed = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate +
+                  context->m_NativeWorks[6].getFloat();
+    context->m_NativeWorks[6].setFloat(elapsed);
+    f32 frames = context->m_NativeWork2.getFloat();
+    bool rising;
+    if (type == JUMP_TYPE_JUMP) {
+        rising = elapsed <= context->m_NativeWorks[0].getFloat();
+    } else {
+        rising = type == JUMP_TYPE_UP;
+    }
+    f32 rate = elapsed / frames;
+    math::Vec3 landing = target;
+    if (freeFall || rate < 1.0f) {
+        f32 gravity = context->m_NativeWorks[1].getFloat();
+        f32 firstSpeed = context->m_NativeWorks[2].getFloat();
+        f32 x = start.get_x() + rate * (target.get_x() - start.get_x());
+        f32 z = start.get_z() + rate * (target.get_z() - start.get_z());
+        f32 fall = elapsed * gravity * 0.5f;
+        f32 y = type == JUMP_TYPE_JUMP ? elapsed * (fall + firstSpeed) : elapsed * (fall * 0.5f + firstSpeed) * 0.5f;
+        math::Vec3 next(x, start.get_y() + y, z);
+        if (rising) {
+            chr->m_Position = next;
+            as::Context::current()->wait();
+            return;
+        }
+        if (context->m_NativeWorks[7].getBool()) {
+            // Past the peak.
+            context->m_NativeWorks[7].refBool() = false;
+            ChangeJumpAnime(chr, "ジャンプ下り");
+            SetAirStatus(chr, wld::chr::STATUS_FALL);
+        }
+        if (!freeFall) {
+            chr->m_Position = next;
+            as::Context::current()->wait();
+            return;
+        }
+        landing = next;
+        f32 chrY = chr->m_Position.get_y();
+        if ((!safetyYDistAbyss || abyssY <= chrY) && (!safetyAbyss || start.get_y() - abyssYDist <= chrY)) {
+            // The fall goes on until the step meets the map, at the hit offset or 0.8 of the
+            // character's height up. The map is not tested before the end while the hit is off.
+            bool testMap = rate >= 1.0f || chr->m_HitShape->isEnabled();
+            CollisionResult result;
+            math::Vec3 offset = chr->m_HitOffsetPos;
+            CollisionSegment segment(chr->m_Position + offset, next + offset);
+            if (testMap && g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
+                landing = result.m_Pos - offset;
+            } else {
+                math::Vec3 up(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
+                CollisionSegment upper(chr->m_Position + up, next + up);
+                if (testMap && g_CollisionScene->checkSegment(&result, upper, nullptr, ignoreFlag)) {
+                    landing = result.m_Pos - up;
+                } else {
+                    // No hit: the fall lands only once the height stops going down.
+                    as::Variable& stall = context->m_NativeWorks[9];
+                    bool stalled = false;
+                    if (stall.m_Type == as::Variable::TYPE_INT) {
+                        s32 count = stall.getInt();
+                        if (count >= 1) {
+                            stall.refInt() = count - 1;
+                            chr->m_Position = next;
+                            as::Context::current()->wait();
+                            return;
+                        }
+                    } else if (stall.m_Type == as::Variable::TYPE_FLOAT && chrY >= stall.getFloat()) {
+                        stalled = true;
+                    }
+                    stall.refFloat() = chrY;
+                    if (!stalled) {
+                        chr->m_Position = next;
+                        as::Context::current()->wait();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    // The landing.
+    chr->m_Position = landing;
+    if (type != JUMP_TYPE_UP) {
+        ChangeJumpAnime(chr, "静止");
+        // FIXME: slot 36 (updateDispModel in chr.h) called with true at the landing.
+        chr->updateDispModel(true);
+    }
+    if (context->m_NativeWorks[8].getBool()) {
+        chr->setCheckToHitMapLower(true);
+        SetAirStatus(chr, wld::chr::STATUS_GROUND);
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
 // FAKE: the JumpTo natives pass their handle through this copy (by value) to Jump_core_new;
 // calling the core directly schedules the handle copy differently in the natives with more
@@ -48,24 +578,249 @@ static void JumpCore(ChrHandle handle, f32 msec, f32 height, const math::Vec3& p
 // hit::COL_FLAG_IGNORE_NPC_MASK: the collision flags a jump ignores by default.
 static const u64 COL_FLAG_IGNORE_NPC_MASK = 0x210b6c084318b15;
 
-// FAKE: the walk cores behind the Walk* natives (to a position or along a spline, in a time or at
-// the walk speed, or over a distance; with their own walk and run motions); not decompiled yet.
+// The walk cores behind the Walk* natives (to a position or along a spline, in a time or at the
+// walk speed, or over a distance; with their own walk and run motions). WalkMain is below.
+HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
+                     bool height, bool alwaysWalk, const char* walkAnime,
+                     const char* runAnime, f32 msec, f32 dist);
+static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
+
+// The walk at the walk speed: on the first call, turns the character toward `pos` (or along the
+// start of `rnsPos`, flattened to its height unless `height`) and works out the distance and the
+// direction; then WalkMain walks it there.
+// 0x710058d950
 HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
-                     bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime);  // 0x710058d950
-HIDDEN void WalkMSecCore(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
+                     bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime) {
+    math::Vec3 target = pos;
+    math::Vec3 dir(0.0f, 0.0f, 0.0f);
+    f32 dist = 0.0f;
+    if (as::Context::running()->isFirstCall()) {
+        Chr* chr = handle.get();
+        if (rnsPos == nullptr) {
+            math::Vec3 diff = pos - chr->m_Position;
+            if (!height) {
+                diff.set_y(0.0f);
+                dist = diff.Length();
+                if (dist != 0.0f) {
+                    dir = diff;
+                    dir.Normalize();
+                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                }
+            } else {
+                dist = diff.Length();
+                if (dist != 0.0f) {
+                    dir = diff;
+                    dir.Normalize();
+                }
+                if (diff.XZ_Length() != 0.0f) {
+                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                }
+            }
+        } else {
+            if (!height) {
+                FlattenPath(handle, *rnsPos);
+            }
+            dist = rnsPos->getLength(14);
+            dir = rnsPos->getVelocity(rnsPos->getDistance() * 0.0f);
+            dir.Normalize();
+            chr->m_Dir = math::Atan2Deg(dir.get_x(), dir.get_z());
+            // The walk ends at the path's end.
+            target = rnsPos->getPosition(rnsPos->getDistance());
+        }
+    }
+    WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
+}
+
+// The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`.
+// 0x710058e2e0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                          bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir,
-                         f32 msec);  // 0x710058e2e0
+                         f32 msec) {
+    math::Vec3 target = pos;
+    math::Vec3 dir(0.0f, 0.0f, 0.0f);
+    f32 dist = 0.0f;
+    if (as::Context::running()->isFirstCall()) {
+        Chr* chr = handle.get();
+        if (rnsPos == nullptr) {
+            math::Vec3 diff = pos - chr->m_Position;
+            if (!height) {
+                diff.set_y(0.0f);
+                dist = diff.Length();
+                if (dist != 0.0f) {
+                    dir = diff;
+                    dir.Normalize();
+                    if (!fixDir) {
+                        chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                    }
+                }
+            } else {
+                dist = diff.Length();
+                if (dist != 0.0f) {
+                    dir = diff;
+                    dir.Normalize();
+                }
+                if (diff.XZ_Length() != 0.0f && !fixDir) {
+                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                }
+            }
+        } else {
+            if (!height) {
+                FlattenPath(handle, *rnsPos);
+            }
+            dist = rnsPos->getLength(14);
+            dir = rnsPos->getVelocity(rnsPos->getDistance() * 0.0f);
+            dir.Normalize();
+            if (!fixDir) {
+                chr->m_Dir = math::Atan2Deg(dir.get_x(), dir.get_z());
+            }
+            target = rnsPos->getPosition(rnsPos->getDistance());
+        }
+    }
+    WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, msec, dist);
+}
 
 static Chr* LookupSerialFirst(const ChrHandle& handle);
 
-// FAKE (HIDDEN): the walk core under the Walk* natives: walks to `pos` (or along `rnsPos`), facing
-// `dir` when the walk has no direction of its own; in `msec` or at the walk speed (msec 0); not
-// decompiled yet.
+// The walk core under the Walk* natives: walks `dist` to `pos` along `dir` (or along `rnsPos`, the
+// direction following the path), in `msec` or at the walk speed (msec 0), one step per frame of
+// the field timer. The first call keeps the target, the direction (or the path's length), the
+// distance left and the speed in the native works and starts the walk or run motion. When the
+// distance is used up the character is put on the target if it is near and the script resumes.
+// 0x710058c1f0
 HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
                      bool height, bool alwaysWalk, const char* walkAnime,
-                     const char* runAnime, f32 msec, f32 dist);  // 0x710058c1f0
+                     const char* runAnime, f32 msec, f32 dist) {
+    Chr* chr = LookupSerialFirst(handle);
+    math::Vec3 chrPos = chr->m_Position;
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::current()->m_NativeWorks[3].setFloat(pos.get_x());
+        as::Context::current()->m_NativeWorks[4].setFloat(pos.get_y());
+        as::Context::current()->m_NativeWorks[5].setFloat(pos.get_z());
+        if (rnsPos == nullptr) {
+            as::Context::current()->m_NativeWork.setFloat(dir.get_x());
+            as::Context::current()->m_NativeWork2.setFloat(dir.get_y());
+            as::Context::current()->m_NativeWorks[0].setFloat(dir.get_z());
+        } else {
+            // A path keeps its length instead.
+            as::Context::current()->m_NativeWork.setFloat(dist);
+        }
+        as::Context::current()->m_NativeWorks[1].setFloat(dist);
+        // An empty walk name plays no motion at all.
+        bool noAnime = walkAnime != nullptr && walkAnime[0] == '\0';
+        f32 speed = msec > 0.0f ? dist / (msec / FRAME_TO_MSEC) : chr->m_MoveSpeed;
+        as::Context::current()->m_NativeWorks[2].setFloat(speed);
+        if (!chr->m_FixAnime && !noAnime) {
+            const char* anime;
+            if (!alwaysWalk && chr->m_RunSpeed <= (speed >= 0.0f ? speed : chr->m_MoveSpeed)) {
+                anime = runAnime;
+                if (anime == nullptr) {
+                    anime = chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true) ? "走り" : nullptr;
+                }
+            } else {
+                anime = walkAnime;
+                if (anime == nullptr) {
+                    anime = chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true) ? "歩き" : nullptr;
+                }
+            }
+            if (anime != nullptr) {
+                chr->changeAnime(anime, 0.0f, 0, false, false);
+            }
+        }
+    }
+
+    // The direction (or the path's length), the target and the speed.
+    f32 dirX = as::Context::current()->m_NativeWork.getFloat();
+    f32 dirY = 0.0f;
+    f32 dirZ = 0.0f;
+    f32 length = dirX;
+    if (rnsPos == nullptr) {
+        dirY = as::Context::current()->m_NativeWork2.getFloat();
+        dirZ = as::Context::current()->m_NativeWorks[0].getFloat();
+    }
+    f32 targetX = as::Context::current()->m_NativeWorks[3].getFloat();
+    f32 targetY = as::Context::current()->m_NativeWorks[4].getFloat();
+    f32 targetZ = as::Context::current()->m_NativeWorks[5].getFloat();
+    f32 speed = as::Context::current()->m_NativeWorks[2].getFloat();
+    // FAKE: main looks the running context up here and drops it.
+    as::Context::current();
+
+    f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    // Where on the path the character is now.
+    math::Vec3 pathPos(0.0f, 0.0f, 0.0f);
+    if (rnsPos != nullptr) {
+        f32 left = as::Context::current()->m_NativeWorks[1].getFloat();
+        f32 rate = std::fmin((length - left) / length, 1.0f);
+        if (rate <= 0.0f) {
+            rate = 0.0f;
+        }
+        pathPos = rnsPos->getPosition(rnsPos->getDistance() * rate);
+    }
+    while (frames > 0.0f) {
+        f32 left = as::Context::current()->m_NativeWorks[1].getFloat();
+        f32 step = frames <= 1.0f ? speed * frames : speed;
+        f32 rest;
+        if (left <= step) {
+            // The last step: only what is left.
+            as::Context::current()->m_NativeWorks[2].setFloat(left);
+            rest = 0.0f;
+            step = left;
+        } else {
+            rest = left - step;
+        }
+        as::Context::current()->m_NativeWorks[1].setFloat(rest);
+
+        math::Vec3 move;
+        if (rnsPos == nullptr) {
+            move = math::Vec3(dirX * step, dirY * step, dirZ * step);
+        } else {
+            f32 rate = std::fmin((length - rest) / length, 1.0f);
+            if (rate <= 0.0f) {
+                rate = 0.0f;
+            }
+            math::Vec3 next = rnsPos->getPosition(rate * rnsPos->getDistance());
+            move = next - pathPos;
+            pathPos = next;
+            if (move.XZ_LengthSquared() > 0.0f) {
+                chr->m_Dir = math::Atan2Deg(move.get_x(), move.get_z());
+            }
+        }
+        chrPos = chrPos + move;
+        if (!height) {
+            // On the ground the height is the character's own.
+            chr->m_Position.set_x(chrPos.get_x());
+            chr->m_Position.set_z(chrPos.get_z());
+        } else {
+            f32 rise = chrPos.get_y() - chr->m_Position.get_y();
+            if (rise > 0.0f) {
+                chr->m_RiseHeight += rise;
+            }
+            chr->m_Position = chrPos;
+        }
+        if (rest <= 0.0f || step <= 0.0f) {
+            f32 dx = targetX - chrPos.get_x();
+            f32 dz = targetZ - chrPos.get_z();
+            f32 dy = height ? targetY - chrPos.get_y() : 0.0f;
+            if (std::sqrt(dx * dx + dz * dz + dy * dy) < step + 0.005f) {
+                // Close enough: put it on the target.
+                chr->m_Position.set_x(targetX);
+                chr->m_Position.set_z(targetZ);
+                if (height) {
+                    chr->m_Position.set_y(targetY);
+                }
+            }
+            // The script yields once more after the walk.
+            as::Context::current()->end(as::NATIVE_SUSPEND);
+            return;
+        }
+        frames -= 1.0f;
+    }
+    as::Context::current()->wait();
+}
 
 // The position `dist` ahead of the character, and the direction it faces.
+// 0x710058ec80
 HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walkAnime, const char* runAnime,
                              f32 dist) {
     math::Vec3 pos;
@@ -80,6 +835,7 @@ HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walk
     WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
 }
 
+// 0x710058eef0
 HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
                                  const char* runAnime) {
     math::Vec3 pos;
@@ -94,11 +850,114 @@ HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwa
     WalkMain(handle, pos, nullptr, dir, false, alwaysWalk, walkAnime, runAnime, msec, dist);
 }
 
-// FAKE: the trail core behind the TrailTo natives (follows a position within `trailR`, keeping its
-// state in the script's `work`; speed -1 for the walk speed); not decompiled yet.
+// The bits of a trail's `work` (InitTrail clears them; CheckStalledTrail counts 1 to 4).
+enum TrailWork {
+    TRAIL_WORK_MOVING = 0x1,  // moving last frame: the stop range is trailR, else trailR + 1
+    // Stalled this frame (blocked or riding), then the three frames before it.
+    TRAIL_WORK_STALL_0 = 0x2,
+    TRAIL_WORK_STALL_1 = 0x4,  // also set when the last steps came no closer
+    TRAIL_WORK_STALL_2 = 0x8,
+    TRAIL_WORK_STALL_3 = 0x10,
+    // Moved this frame, then the two frames before it.
+    TRAIL_WORK_MOVED_0 = 0x20,
+    TRAIL_WORK_MOVED_1 = 0x40,
+    TRAIL_WORK_MOVED_2 = 0x80,
+};
+
+// One frame of the TrailTo natives: steps the character toward `pos` (on the ground unless
+// `height`) at `speed` (the move speed when not positive) until it is within `trailR`, and plays
+// its walk, run or stay motion (the defaults when the names are null; none at all when the walk
+// name is empty). The history of the steps is kept in `work`. True while it still moves.
+// 0x710058bba0
 HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, bool alwaysWalk,
                       const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
-                      f32 trailR);  // 0x710058bba0
+                      f32 trailR) {
+    Chr* chr = handle.get();
+    math::Vec3 diff = pos - chr->m_Position;
+    if (!height) {
+        diff.set_y(0.0f);
+    }
+    f32 dist = diff.Length();
+    // FAKE: main looks the running context up here and drops it.
+    as::Context::current();
+    if (speed <= 0.0f) {
+        speed = chr->m_MoveSpeed;
+    }
+    if (trailR <= 0.0f) {
+        trailR = 0.0f;
+    }
+    // A moving character stops at trailR, a standing one starts only beyond trailR + 1.
+    f32 range = (work & TRAIL_WORK_MOVING) != 0 ? trailR : trailR + 1.0f;
+    f32 step = 0.0f;
+    bool moving;
+    if (dist <= range) {
+        speed = 0.0f;
+        moving = false;
+    } else {
+        math::Vec3 dir = diff * (1.0f / dist);
+        f32 frameSpeed = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * speed;
+        chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+        step = dist - trailR;
+        if (frameSpeed <= step) {
+            step = frameSpeed;
+        }
+        chr->m_Position = chr->m_Position + dir * step;
+        moving = step > 0.0f && dist - step > trailR;
+    }
+    if (moving) {
+        work |= TRAIL_WORK_MOVING;
+    } else {
+        work &= ~TRAIL_WORK_MOVING;
+    }
+
+    if (!chr->m_FixAnime && (walkAnime == nullptr || walkAnime[0] != '\0')) {
+        const char* anime = nullptr;
+        if (speed <= 0.0f) {
+            anime = stayAnime;
+            if (anime == nullptr && chr->m_ModelLoads.hasAnime("静止", chr->m_ModelLoads.m_ModelStyle, true)) {
+                anime = "静止";
+            }
+        } else if (!alwaysWalk && chr->m_RunSpeed <= (speed >= 0.0f ? speed : chr->m_MoveSpeed)) {
+            anime = runAnime;
+            if (anime == nullptr && chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
+                anime = "走り";
+            }
+        } else {
+            anime = walkAnime;
+            if (anime == nullptr && chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                anime = "歩き";
+            }
+        }
+        if (anime != nullptr) {
+            chr->changeAnime(anime, 0.0f, 0, false, false);
+        }
+    }
+
+    // Shifts the histories one frame on; bit 0 stays.
+    u32 bits = static_cast<u32>(work);
+    u32 next = (bits & 0xffffff00) | (bits & TRAIL_WORK_MOVING) | (((bits >> 1) & 1) << 2) |
+               (((bits >> 2) & 1) << 3) | (((bits >> 3) & 1) << 4) | (moving ? TRAIL_WORK_MOVED_0 : 0) |
+               (((bits >> 5) & 1) << 6) | (((bits >> 6) & 1) << 7);
+    work = static_cast<s32>(next);
+    if (moving && (step <= 0.0f || (chr->m_Ride != nullptr && chr->m_Ride->chr.get() != nullptr))) {
+        work |= TRAIL_WORK_STALL_0;
+    }
+    // Moving for the last two frames: stalled too when the positions last set came no closer.
+    if ((work & (TRAIL_WORK_MOVED_1 | TRAIL_WORK_MOVED_2 | TRAIL_WORK_STALL_1)) ==
+        (TRAIL_WORK_MOVED_1 | TRAIL_WORK_MOVED_2)) {
+        math::Vec3 setDiff = chr->m_SetPos - pos;
+        math::Vec3 prevDiff = chr->m_SetPosPrev - pos;
+        if (!height) {
+            setDiff.set_y(0.0f);
+            prevDiff.set_y(0.0f);
+        }
+        if (prevDiff.Length() <= speed / 10.0f + setDiff.Length()) {
+            work |= TRAIL_WORK_STALL_1;
+        }
+    }
+    as::Context::current()->done();
+    return moving;
+}
 
 // FAKE: the unchecked lookup reading the serial first, as some natives' code does (see chr_4.cpp).
 static Chr* LookupSerialFirst(const ChrHandle& handle) {
@@ -107,6 +966,28 @@ static Chr* LookupSerialFirst(const ChrHandle& handle) {
     util::HandleSlot& slot = slots[handle.m_Index];
     Chr* chr = static_cast<Chr*>(slot.object);
     return slot.serial == serial ? chr : nullptr;
+}
+
+// On a native's first call, puts every node of `path` at the character's height (the paths of
+// the walks that keep to the ground).
+// 0x710058d780
+static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
+    if (!as::Context::running()->isFirstCall()) {
+        return;
+    }
+    Chr* chr = handle.get();
+    std::vector<math::RoundedNonuniformSpline::Node>& nodes = path.getNodes();
+    std::vector<math::Vec3> points(nodes.size());
+    f32 y = chr->m_Position.get_y();
+    for (u32 i = 0; i < points.size(); i++) {
+        const math::Vec3& node = static_cast<const math::Vec3&>(nodes[i].position);
+        points[i] = math::Vec3(node.get_x(), y, node.get_z());
+    }
+    path.clearNodes();
+    for (u32 i = 0; i < points.size(); i++) {
+        path.addNode(points[i]);
+    }
+    path.build();
 }
 
 static f32 GetMoveSpeed(ChrHandle handle) {
@@ -339,6 +1220,7 @@ static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, ChrHandle 
     return TrailToTarget(handle, work, target, false, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+// 0x7100597c40
 static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r,
                                as::string walkAnime, as::string runAnime, as::string stayAnime,
                                bool always_walk) {
@@ -350,6 +1232,7 @@ static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, Chr
     return TrailToTarget(handle, work, target, true, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+// 0x7100597f50
 static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target,
                                       f32 trail_r, as::string walkAnime, as::string runAnime,
                                       as::string stayAnime, bool always_walk) {
@@ -391,6 +1274,7 @@ static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, math::Round
                  runAnime.c_str(), false, move_msec);
 }
 
+// 0x7100596eb0
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
     WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, true, false, nullptr, nullptr, false, move_msec);
 }
@@ -411,6 +1295,7 @@ static void WalkToMSec_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonun
                  runAnime.c_str(), false, move_msec);
 }
 
+// 0x7100596be0
 static void WalkToMSec(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
     WalkMSecCore(handle, math::Vec3Static::Zero(), &rnsPos, false, false, nullptr, nullptr, false, move_msec);
 }
@@ -967,16 +1852,183 @@ static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rns
 // Script constants (registered by address).
 static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void VerticalJumpTo(ChrHandle, f32, const math::Vec3&, f32, f32, f32, s32, s32);
-HIDDEN void VerticalJumpToEx(ChrHandle, f32, const math::Vec3&, f32, f32, f32, f32, f32, s32, s32, s32, s32);
-HIDDEN void VerticalJumpToMSec(ChrHandle, f32, const math::Vec3&, f32, f32, f32, s32, s32);
-HIDDEN void VerticalJumpToMSecEx(ChrHandle, f32, const math::Vec3&, f32, f32, f32, f32, f32, s32, s32, s32,
-                                 s32);
-HIDDEN void JumpSubFirst(ChrHandle);
-HIDDEN void JumpSubTop(ChrHandle);
-HIDDEN void JumpSubLanding(ChrHandle);
-HIDDEN void _FlyPos(const ChrHandle&, const math::Vec3&, f32, f32, bool, f32, f32, s32, bool);
+// The state of a vertical jump (the VerticalJumpTo natives): where it goes, how high, and the
+// easing curves of its rise and fall. The natives keep it as the context's owned work memory
+// (size 0x210) and VerticalJump_core runs it.
+class VerticalJumpParam : public as::Context::WorkMemoryBase {
+public:
+    // 0x71005a0cd8
+    VerticalJumpParam() {}
+
+    // Starts a jump of `handle` to `endPos`: `type` 0 at the speed `move`, 1 in `move`
+    // milliseconds. The form curves ease out on the way up and in on the way down, as do the
+    // move curves.
+    void set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
+             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate, s32 startFormCurveType,
+             s32 endFormCurveType, s32 startMoveCurveType, s32 endMoveCurveType);
+
+    Chr* m_Chr;                            // 0x08
+    math::Vec3 m_EndPos;                   // 0x10
+    f32 m_StartAdjustBaseY;                // 0x20
+    f32 m_EndAdjustBaseY;                  // 0x24
+    s32 m_Type;                            // 0x28: 0 by speed, 1 by time
+    f32 m_Move;                            // 0x2c: the speed, or the time in milliseconds
+    f32 m_HeightLimitMin;                  // 0x30
+    f32 m_HeightLimitMax;                  // 0x34
+    f32 m_HeightRate;                      // 0x38
+    math::bezier::EasingParam m_StartForm; // 0x40
+    math::bezier::EasingParam m_EndForm;   // 0x78
+    math::bezier::EasingParam m_StartMove; // 0xb0
+    math::bezier::EasingParam m_EndMove;   // 0xe8
+    // The rates VerticalJump_core works out for the rise and the fall.
+    f32 m_Rates[3];                        // 0x120
+    math::Vec3 m_ControlPos;               // 0x130: the control point between the tops
+    // What VerticalJump_core saves of the character's state before the jump and restores after.
+    bool m_SavedState;                     // 0x140
+    math::Vec3 m_StartPos;                 // 0x150
+    math::Vec3 m_TopPos;                   // 0x160
+    math::Vec3 m_EndTopPos;                // 0x170
+    math::RoundedNonuniformSpline m_RisePath;  // 0x180
+    math::RoundedNonuniformSpline m_FallPath;  // 0x198
+    math::bezier::EasingParam m_HeightCurve;   // 0x1b0
+    u8 pad_1e8[0x210 - 0x1e8];
+};
+
+// 0x71005a0b28
+void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
+                            f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                            s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                            s32 endMoveCurveType) {
+    m_Move = move;
+    m_Chr = handle.get();
+    m_Type = type;
+    m_EndPos.set_x(endPos.get_x());
+    m_EndPos.set_y(endPos.get_y());
+    m_EndPos.set_z(endPos.get_z());
+    m_StartAdjustBaseY = startAdjustBaseY;
+    m_EndAdjustBaseY = endAdjustBaseY;
+    m_HeightLimitMin = heightLimitMin;
+    m_HeightLimitMax = heightLimitMax;
+    m_HeightRate = heightRate;
+    m_StartForm.SetParam(startFormCurveType, math::bezier::EaseType_EaseOut);
+    m_EndForm.SetParam(endFormCurveType, math::bezier::EaseType_EaseIn);
+    m_StartMove.SetParam(startMoveCurveType, math::bezier::EaseType_EaseOut);
+    m_EndMove.SetParam(endMoveCurveType, math::bezier::EaseType_EaseIn);
+    m_HeightCurve.SetParam(math::bezier::CurveType_Linear, math::bezier::EaseType_Custom);
+}
+
+// Runs the jump that `param` describes, one step per call.
+// 0x7100590550
+HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
+    Chr* chr = param.m_Chr;
+    (void)chr;
+    // TODO: not drafted (5.7 KB). On the first call it saves the character's state
+    // (m_SavedState), works out m_StartPos, m_TopPos and m_EndTopPos from the adjust heights and
+    // limits, builds m_RisePath and m_FallPath (RoundedNonuniformSpline::addNode, build) and the
+    // rates m_Rates; each call then evaluates the form and move curves
+    // (math::bezier::Evaluate<float>), moves the character along the rise and then the fall,
+    // and changes its animation ("ジャンプ", "ジャンプ下り", "静止", when the model has them);
+    // a std::function (VerticalJump_core(VerticalJumpParam&)::$_2) is the context's abort
+    // handler, which restores the saved state.
+}
+
+// On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at
+// a speed, 1 over a time in milliseconds) with the curves and limits given.
+static void StartVerticalJump(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
+                              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                              s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                              s32 endMoveCurveType) {
+    if (!as::Context::running()->isFirstCall()) {
+        return;
+    }
+    as::Context* context = as::Context::current();
+    if (context->m_Owned != nullptr) {
+        context->m_Owned->~Owned();
+        as::PoolFree(context->m_Owned);
+        context->m_Owned = nullptr;
+    }
+    VerticalJumpParam* param = new (as::PoolAlloc(sizeof(VerticalJumpParam))) VerticalJumpParam();
+    context->m_Owned = param;
+    static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned)
+        ->set(handle, type, endPos, move, startAdjustBaseY, endAdjustBaseY, heightLimitMin, heightLimitMax, heightRate,
+              startFormCurveType, endFormCurveType, startMoveCurveType, endMoveCurveType);
+}
+
+// 0x7100598d10
+HIDDEN void VerticalJumpTo(ChrHandle handle, f32 speed, const math::Vec3& endPos, f32 adjustBaseY,
+                           f32 heightLimitMin, f32 heightLimitMax, s32 formCurveType, s32 moveCurveType) {
+    StartVerticalJump(handle, 0, endPos, speed, adjustBaseY, adjustBaseY, heightLimitMin, heightLimitMax, 1.0f,
+                      formCurveType, formCurveType, moveCurveType, moveCurveType);
+    VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
+}
+
+// 0x7100598ef0
+HIDDEN void VerticalJumpToEx(ChrHandle handle, f32 speed, const math::Vec3& endPos, f32 startAdjustBaseY,
+                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                             s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                             s32 endMoveCurveType) {
+    StartVerticalJump(handle, 0, endPos, speed, startAdjustBaseY, endAdjustBaseY, heightLimitMin, heightLimitMax,
+                      heightRate, startFormCurveType, endFormCurveType, startMoveCurveType, endMoveCurveType);
+    VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
+}
+
+// 0x71005990f0
+HIDDEN void VerticalJumpToMSec(ChrHandle handle, f32 msec, const math::Vec3& endPos, f32 adjustBaseY,
+                               f32 heightLimitMin, f32 heightLimitMax, s32 formCurveType, s32 moveCurveType) {
+    StartVerticalJump(handle, 1, endPos, msec, adjustBaseY, adjustBaseY, heightLimitMin, heightLimitMax, 1.0f,
+                      formCurveType, formCurveType, moveCurveType, moveCurveType);
+    VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
+}
+
+// 0x71005992d0
+HIDDEN void VerticalJumpToMSecEx(ChrHandle handle, f32 msec, const math::Vec3& endPos, f32 startAdjustBaseY,
+                                 f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                                 s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                                 s32 endMoveCurveType) {
+    StartVerticalJump(handle, 1, endPos, msec, startAdjustBaseY, endAdjustBaseY, heightLimitMin, heightLimitMax,
+                      heightRate, startFormCurveType, endFormCurveType, startMoveCurveType, endMoveCurveType);
+    VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
+}
+
+// 0x71005994d0
+HIDDEN void JumpSubFirst(ChrHandle handle) {
+    Chr* chr = handle.get();
+    ChangeJumpAnime(chr, "ジャンプ");
+    chr->updateHitShape();
+    as::Context::running()->done();
+}
+
+// 0x7100599620
+HIDDEN void JumpSubTop(ChrHandle handle) {
+    ChangeJumpAnime(handle.get(), "ジャンプ下り");
+    as::Context::running()->done();
+}
+
+// 0x7100599760
+HIDDEN void JumpSubLanding(ChrHandle handle) {
+    ChangeJumpAnime(handle.get(), "静止");
+    as::Context::running()->done();
+}
+
+// A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed
+// is 0), along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by
+// `mode`, `slide` and `type`, the animation synced to the move with `syncAnime`.
+// 0x710059a180
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
+                    f32 slide, s32 type, bool syncAnime) {
+    Chr* chr = handle.get();
+    if (!fixedDir) {
+        chr->m_Dir = math::AngleABf(chr->m_Position, tpos);
+    }
+    // TODO: not drafted (2.5 KB): the move by intplGetValue(type, ...) over the time from the
+    // context's native work, the run or walk animation (ModelLoads::hasAnime, changeAnime),
+    // and the end of the native once the character is there.
+    // FAKE: the arguments stay live, or the link-time optimiser drops the ones the stub does not
+    // read from the callers (the original reads them all).
+    asm volatile("" : : "w"(spd), "w"(ms), "w"(mode), "w"(slide), "r"(type), "r"(syncAnime));
+}
 
 // A flight at the speed `spd` or over `ms` milliseconds; the QuickNext natives let _FlyPos go
 // straight on to the next move.

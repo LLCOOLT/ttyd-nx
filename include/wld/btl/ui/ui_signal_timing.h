@@ -31,6 +31,7 @@ public:
     void entry() override;
     void release() override;
     void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
@@ -41,6 +42,9 @@ public:
         return &s_Type;
     }
 
+    // Opens the display when the command starts (0x7100814a7c).
+    void start();
+
     UILayer* m_Base;  // 0x1f0: AC_Layout
     UILayer* m_Plate;  // 0x1f8: AC_VVA1
     UILayer* m_Clda;  // 0x200: AC_CLDA4
@@ -49,7 +53,8 @@ public:
     UISignalTimingKey m_Keys[3];  // 0x2a0
     UILayer* m_Button;  // 0x360: AC_Parts_Key
     UILayer* m_Check;  // 0x368: AC_Parts_Check
-    u8 pad_370[0x374 - 0x370];
+    // ACWork::m_SignalTime as drawn the last frame (the go sound plays as it passes a signal).
+    f32 m_PrevTime;  // 0x370
     // SIGNAL_TIMING_STATE_*
     s32 m_State;  // 0x374
 };

@@ -21,6 +21,8 @@ const s32 MAX_IMPORTS = 96;
 
 class Script : public HandlePtr {
 public:
+    // A script of `manager` with nothing loaded (0x71002fdf24).
+    explicit Script(Manager* manager);
     virtual ~Script();
 
     // Whether the script's file and the scripts it imports are loaded (0x7100208108).
@@ -49,7 +51,9 @@ public:
     bool m_Loaded;
     // Set once the script has a module in the engine.
     bool m_Built;
-    u8 pad_13f[0x140 - 0x13f];
+    // Set while as::Manager::compileScript works on it, so that imports that import it back
+    // are not compiled again.
+    bool m_Compiling;
     // Built at most two a frame (as::Manager::buildScript).
     bool m_Deferred;
     // Set once the imported functions are bound.
@@ -72,7 +76,11 @@ public:
     s32 m_ImportCount;
     char m_ImportNames[MAX_IMPORTS][0x80];
     ScriptHandle m_Imports[MAX_IMPORTS];
-    u8 pad_3cd0[0x3ce0 - 0x3cd0];
+    u8 pad_3cd0[0x3cd4 - 0x3cd0];
+    // The time compiling the script took and binding its imports (as::Manager::compileScript).
+    s32 m_CompileTime;
+    s32 m_BindTime;
+    u8 pad_3cdc[0x3ce0 - 0x3cdc];
 };
 
 // The start of a script file: the offset and size of the byte code, and the names of the

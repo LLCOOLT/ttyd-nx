@@ -129,6 +129,7 @@ static void SetGroupId(eft::Handle handle, const as::string& groupId) {
     as::Context::current()->done();
 }
 
+// 0x7100934720
 static void SetColor(eft::Handle handle, const math::Vec3& color) {
     if (handle.isValid()) {
         nn::util::Vector4fType rgba = {nn::util::neon::VectorSet(color.get_x(), color.get_y(), color.get_z(), 1.0f)};
@@ -144,6 +145,7 @@ static void SetColor(eft::Handle handle, const math::Vec3& color) {
     as::Context::current()->done();
 }
 
+// 0x7100934850
 static void SetColorAndAlpha(eft::Handle handle, const math::Vec3& color, const f32 alpha) {
     if (handle.isValid()) {
         nn::util::Vector4fType rgba = {nn::util::neon::VectorSet(color.get_x(), color.get_y(), color.get_z(), alpha)};
@@ -213,6 +215,7 @@ static void SetScale(eft::Handle handle, const math::Vec3& scl) {
     as::Context::current()->done();
 }
 
+// 0x7100935040
 static void AttachAnime(eft::Handle handle, const as::string& name, s32 idx) {
     const char* anime = name.c_str();
     if (handle.isValid()) {
@@ -232,6 +235,7 @@ static void AttachAnime(eft::Handle handle, const as::string& name, s32 idx) {
     as::Context::current()->done();
 }
 
+// 0x71009351d0
 static void AppendAnime(eft::Handle handle, const as::string& name, s32 idx) {
     const char* anime = name.c_str();
     if (handle.isValid()) {
@@ -256,6 +260,7 @@ static void SetAnimeFrame(eft::Handle handle, f32 frame, s32 idx) {
     as::Context::current()->done();
 }
 
+// 0x7100935420
 static void SetAnimeSpeed(eft::Handle handle, f32 speed, s32 idx) {
     if (handle.isValid()) {
         s32 count = handle.m_Effect->m_EmitterCount;
@@ -326,13 +331,86 @@ static void SetForceCalculation(eft::Handle handle, bool calc) {
     as::Context::current()->done();
 }
 
-HIDDEN s32 LoadCategory(const as::string& name);
+// The index of the effect data's category `name`, or -1.
+static inline s32 FindCategoryIndex(const char* name) {
+    const eft::DataTable* table = g_Manager->m_DataTable;
+    const char* const* names = static_cast<const char* const*>(table->m_Categories);
+    for (u32 i = 0; i < table->m_CategoryCount; i++) {
+        if (strcmp(names[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
 
-HIDDEN void UnloadCategory(s32 category);
+// Whether category `category` is loaded and kept.
+static inline bool IsCategoryReady(s32 category) {
+    eft::Resource* resource = g_Manager->m_Resources->find(category);
+    return resource != nullptr && !resource->m_IsReleasable;
+}
 
-HIDDEN bool IsReadyCategory(s32 category);
+// Loads the category `name` into a free resident slot unless it is loaded already; its index,
+// or -1.
+// 0x7100935af0
+static s32 LoadCategory(const as::string& name) {
+    eft::ResourceManager* resources = g_Manager->m_Resources;
+    const char* label = name.c_str();
+    for (s32 slot = 0; slot < eft::ResourceManager::RESIDENT_MAX; slot++) {
+        if (resources->m_ResidentIndices[slot] >= 0) {
+            continue;
+        }
+        s32 index = FindCategoryIndex(label);
+        if (index >= 0) {
+            eft::Resource* resource = resources->find(index);
+            if (resource == nullptr || resource->m_IsReleasable) {
+                resources->m_ResidentIndices[slot] = index;
+                resources->load(label);
+            }
+        }
+        break;
+    }
+    as::Context::current()->done();
+    return FindCategoryIndex(name.c_str());
+}
 
-HIDDEN void WaitReadyCategory(s32 category);
+// Frees the resident slot of `category` and lets the category be released.
+// 0x7100935ce0
+static void UnloadCategory(s32 category) {
+    eft::ResourceManager* resources = g_Manager->m_Resources;
+    for (s32 slot = 0; slot < eft::ResourceManager::RESIDENT_MAX; slot++) {
+        if (resources->m_ResidentIndices[slot] != category) {
+            continue;
+        }
+        resources->m_ResidentIndices[slot] = -1;
+        if (resources->m_Pending.empty() && category >= 0) {
+            for (std::unique_ptr<eft::Category>& effects : resources->m_Manager->m_Categories) {
+                effects->killResource(category);
+            }
+            eft::Resource* resource = resources->find(category);
+            if (resource != nullptr) {
+                resource->m_IsReleasable = true;
+            }
+        }
+        break;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100935e60
+static bool IsReadyCategory(s32 category) {
+    as::Context::current()->done();
+    return IsCategoryReady(category);
+}
+
+// Waits until category `category` is loaded.
+// 0x7100935f60
+static void WaitReadyCategory(s32 category) {
+    if (IsCategoryReady(category)) {
+        as::Context::current()->done();
+    } else {
+        as::Context::current()->wait();
+    }
+}
 
 static void SetDelayFrame(eft::Handle handle, s32 frame) {
     if (handle.isValid()) {
@@ -441,6 +519,7 @@ static void SetSkip(bool skip) {
     as::Context::current()->done();
 }
 
+// 0x7100936b10
 static void SetVisibleAll(const as::string& name, bool visible) {
     eft::EffectList& effects = g_Manager->m_Categories.back()->m_Effects;
     for (eft::EffectList::iterator it = effects.begin(); it != effects.end(); ++it) {
@@ -451,6 +530,7 @@ static void SetVisibleAll(const as::string& name, bool visible) {
     as::Context::current()->done();
 }
 
+// 0x7100936c90
 static void SetSkipFlagAll(const as::string& label, bool skip) {
     eft::EffectList& effects = g_Manager->m_Categories.back()->m_Effects;
     for (eft::EffectList::iterator it = effects.begin(); it != effects.end(); ++it) {

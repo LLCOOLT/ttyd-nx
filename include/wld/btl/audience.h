@@ -4,16 +4,27 @@
 // each audience member and the items they throw. Members are named after the btl::audience
 // natives that read and write them.
 
+#include <stddef.h>
 #include <vector>
 
 #include "as/context.h"
 #include "as/handle.h"
+#include "gfx/handle.h"
 #include "math/vector.h"
 #include "nn/util/util_Color.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/res/res.h"
+
+namespace gfx {
+class SceneObj;
+}  // namespace gfx
 
 namespace wld {
+namespace base {
+class Model;
+}  // namespace base
 namespace btl {
 
 namespace unit {
@@ -25,7 +36,18 @@ struct WEAPON;
 
 const s32 AUDIENCE_MAX = 200;
 const s32 AUDIENCE_ITEM_MAX = 100;
+// The members after the AUDIENCE_MAX seats that DispMain also runs (the room before m_Items).
+const s32 AUDIENCE_GUEST_MAX = 4;
+// The number of member statuses mainMemberStatus runs an event for.
+const s32 AUDIENCE_STATUS_NUM = 28;
+// The bit of AudienceWork::m_BaseFlags that stops the audience's items and AP sources.
+const u32 AUDIENCE_BASE_FLAG_STOP = 0x20000;
 const s32 AUDIENCE_EVENT_MAX = 16;
+// The events whose chance grows each turn (AudienceWork::m_TurnEventRates, requestTurnEvents).
+const s32 AUDIENCE_TURN_EVENT_NUM = 16;
+// The bit of AudienceWork::m_BaseFlags requestTurnEvents sets instead when the battle's turn
+// was reset (BATTLEFLAG_TURN_RESET).
+const u32 AUDIENCE_BASE_FLAG_TURN_RESET = 0x200000;
 // The event requestLeaveEvent adds (AudienceWork::m_EventKinds).
 const s32 AUDIENCE_EVENT_LEAVE = 5;
 // The event declareACBad adds when the attack was a hammer's.
@@ -43,14 +65,36 @@ const s32 AUDIENCE_KIND_NUM = 19;
 // The rows of the audience (AUDIENCE_MAX / AUDIENCE_COLUMNS).
 const s32 AUDIENCE_ROW_NUM = 10;
 
-// What the battle keeps for each audience kind (g_AudienceKindParams).
+struct AudienceKindData;
+struct AudienceItemKind;
+
+// What the battle keeps for each audience kind (g_AudienceKindParams), copied from the kind's
+// AudienceData by SetupAudienceKindParams.
 struct AudienceKindParam {
-    // A large member, which takes two seats (an even one and the one after it).
-    bool m_Large : 1;
-    u8 pad_1[0x38 - 0x1];
+    union {
+        u32 m_Flags;
+        struct {
+            // A large member, which takes two seats (an even one and the one after it).
+            bool m_Large : 1;
+        };
+    };
+    // PROVISIONAL: a pointer of the kind's data, not traced (the model, after the GameCube
+    // game's animation table).
+    const char* m_Model;                 // 0x08
+    const AudienceItemKind* m_Items;     // 0x10
+    f32 m_ItemOffsetX;                   // 0x18
+    f32 m_ItemOffsetY;                   // 0x1c
+    f32 m_SpWeight;                      // 0x20
+    const char* const* m_Anims;          // 0x28
+    const AudienceKindData* m_KindData;  // 0x30
 };
+static_assert(sizeof(AudienceKindParam) == 0x38, "AudienceKindParam layout");
 // One per audience kind (0x7100ece6d0).
 extern AudienceKindParam g_AudienceKindParams[AUDIENCE_KIND_NUM];
+// Fills g_AudienceKindParams from the audience module (data::g_AudienceDataRes): each kind by
+// its Japanese name with the stage set's size suffix ("_小", "_中", "_大"), or without it when
+// that has no entry or `baseOnly` is set (0x71004e1de0).
+void SetupAudienceKindParams(bool baseOnly);
 // The number of groups the members' voices are sorted into by where they sit.
 const s32 AUDIENCE_VOICE_GROUP_NUM = 10;
 // The rows at the front of the audience whose members' voices play.
@@ -65,6 +109,32 @@ struct AudienceKindData {
     // set's suffix is added.
     const char* m_Voices[AUDIENCE_SOUND_TYPE_NUM];
 };
+
+// An item an audience kind can throw, and its chance (after the GameCube game's
+// BattleAudienceItemKind).
+struct AudienceItemKind {
+    const char* m_Item;
+    s32 m_Chance;
+};
+
+// The number of items and of animations of an AudienceData.
+const s32 AUDIENCE_ITEM_KIND_NUM = 19;
+const s32 AUDIENCE_ANIM_NUM = 20;
+
+// One audience kind of the audience module (wld::btl::data::s_data, ended by the name "NULL";
+// 0x260 bytes).
+struct AudienceData {
+    const char* m_Name;
+    u32 m_Flags;
+    const char* m_Model;  // 0x10, see AudienceKindParam::m_Model
+    f32 m_ItemOffsetX;
+    f32 m_ItemOffsetY;
+    f32 m_SpWeight;
+    AudienceItemKind m_Items[AUDIENCE_ITEM_KIND_NUM];  // 0x28
+    const char* m_Anims[AUDIENCE_ANIM_NUM];            // 0x158
+    AudienceKindData m_KindData;                       // 0x1f8
+};
+static_assert(sizeof(AudienceData) == 0x260, "AudienceData layout");
 
 // One audience member.
 struct AudienceMember {
@@ -82,27 +152,38 @@ struct AudienceMember {
     s32 m_Status;
     s32 m_Kind;
     s32 m_ItemOnIndex;
-    u8 pad_2c[0x40 - 0x2c];
+    // The model file of the member's kind (AudienceKindParam::m_Model; setupMember loads
+    // "contents:/<it>.bfres").
+    const char* m_ModelName;  // 0x30
+    // The animations of the member's kind (AudienceKindParam::m_Anims).
+    const char* const* m_Anims;  // 0x38
     // The data of the member's kind.
     const AudienceKindData* m_KindData;
-    u8 pad_48[0x50 - 0x48];
+    // The index in m_Anims of the animation playing on m_Model.
+    s32 m_Anime;  // 0x48
+    // A timer DispMain runs down while the member is seated and awake (flags 1 and 4).
+    f32 m_Timer;  // 0x4c
     f32 m_PolyAnimCount;
-    u8 pad_54[0x64 - 0x54];
+    // Cleared with the two counts above when an animation starts (meaning not traced).
+    f32 m_AnimeWork[4];  // 0x54
     // The colour added to the member's own; black after a status change.
     nn::util::Color4u8 m_AddColor;
     u8 pad_68[0x70 - 0x68];
     math::Vec3 m_Position;
-    u8 pad_80[0x90 - 0x80];
+    // 1 on each axis when the member is set up.
+    math::Vec3 m_Scale;  // 0x80
     math::Vec3 m_Stretch;
     math::Vec3 m_Skew;
     math::Vec3 m_Move;
     // The script's `_Move`.
     math::Vec3 m_SubMove;
-    u8 pad_d0[0xe0 - 0xd0];
+    // The way the member faces (mainMemberStatus compares it with the camera's direction).
+    math::Vec3 m_Front;  // 0xd0
     math::Vec3 m_Rotate;
     math::Vec3 m_RotateOffset;
     math::Vec3 m_HomePosition;
-    u8 pad_110[0x120 - 0x110];
+    // Where the member is drawn (checkMemberOutOfScreen projects it to the screen).
+    math::Vec3 m_DispPosition;  // 0x110
     math::Vec3 m_OffsetPosition;
     // The script's `_OffsetPosition`.
     math::Vec3 m_SubOffsetPosition;
@@ -111,24 +192,55 @@ struct AudienceMember {
     unit::BTLUNIT* m_Target;
     s32 m_TargetAud;
     s32 m_SleepTurn;
-    u8 pad_158[0x159 - 0x158];
+    // Cleared when the member's own great cheers start (soundGreatCheers).
+    bool m_GreatCheersStop;
     bool m_SoundSignal;
-    bool m_PoseLock;
+    // Set while the member is out of the screen and hidden (checkMemberOutOfScreen).
+    bool m_OutOfScreen;
     bool m_OutOfScreenCtrl;
     u8 pad_15c[0x170 - 0x15c];
     f32 m_WorkCount;
     f32 m_WorkFrame;
-    u8 pad_178[0x1b0 - 0x178];
+    // The scripted moves (the GameCube release's interp members): the start and end of each
+    // axis, the step of the speed and jump moves, the gravity of the jumps and the easing.
+    f32 m_MoveStartX;  // 0x178
+    f32 m_MoveEndX;
+    f32 m_MoveStartY;
+    f32 m_MoveEndY;
+    f32 m_MoveStartZ;
+    f32 m_MoveEndZ;
+    math::Vec3 m_MoveDelta;  // 0x190
+    f32 m_MoveGravity;       // 0x1a0
+    s32 m_MoveType;          // 0x1a4
+    u8 pad_1a8[0x1b0 - 0x1a8];
     s32 m_ShellTurn;
-    u8 pad_1b4[0x1dc - 0x1b4];
+    u8 pad_1b4[0x1d8 - 0x1b4];
+    // The phases a lit Bulky Bob-omb waits before it goes off (checkReactionPerPhase; GameCube
+    // TTYD's statusTimer).
+    s32 m_StatusTimer;  // 0x1d8
     s32 m_PakkunDstNo;
     // The script the member runs.
     as::ContextHandle m_Event;
-    u8 pad_1f8[0x234 - 0x1f8];
+    u8 pad_1f8[0x200 - 0x1f8];
+    // A move of the script (JumpPosition, MovePosition, FallPosition, DivePosition; laid out as
+    // the battle units' moves): where it started, the position it has reached, where it ends,
+    // the frames left, the speeds, the direction on the XZ plane (degrees) and the length there,
+    // the facing, and the kind of move (BTLUNIT::m_MoveMode's values).
+    math::Vec3 m_MoveStartPosition;   // 0x200
+    math::Vec3 m_MovePosition;        // 0x210
+    math::Vec3 m_MoveTargetPosition;  // 0x220
+    f32 m_MoveFrame;                  // 0x230
     f32 m_MoveSpeed;
     f32 m_FallAccel;
     f32 m_JumpSpeed;
-    u8 pad_240[0x290 - 0x240];
+    f32 m_MoveAngle;     // 0x240
+    f32 m_MoveDistance;  // 0x244
+    // DivePosition's depth below the line (provisional).
+    f32 m_DiveDepth;     // 0x248
+    s32 m_MoveDirection;  // 0x24c
+    u8 pad_250[0x280 - 0x250];
+    s32 m_MoveMode;  // 0x280
+    u8 pad_284[0x290 - 0x284];
     // The sound actor the member's voices play at.
     snd::Handle m_SoundHandle;
     u8 pad_2a0[0x2b0 - 0x2a0];
@@ -136,12 +248,35 @@ struct AudienceMember {
     snd::VoiceHandle m_GreatCheers;
     // The member's own voice in a crisis (soundCrisis).
     snd::VoiceHandle m_CrisisVoice;
-    u8 pad_2d0[0x340 - 0x2d0];
+    // The model file of the member's kind, loaded by setupMember.
+    res::ResHandle m_ModelRes;  // 0x2d0
+    // A second file of the member (resetMember releases it with m_ModelRes; not traced).
+    res::ResHandle m_SubRes;  // 0x2f0
+    // The member's model.
+    gfx::Handle<base::Model> m_Model;  // 0x310
+    // PROVISIONAL: what mainEvent creates m_Model on, entry m_SceneIndex (5) of an array at
+    // g_Wld->m_GfxObj + 0x20 (0x20 bytes an entry); the type is not traced.
+    gfx::SceneObj* m_Scene;  // 0x330
+    s32 m_SceneIndex;        // 0x338
+    u8 pad_33c[0x340 - 0x33c];
 };
+// From the btl::audience move natives (JumpPositionFirstSp 0x710076ecd0, MovePositionFrame
+// 0x710076f330): a 0x340 stride and these members.
+static_assert(sizeof(AudienceMember) == 0x340, "AudienceMember layout");
+static_assert(offsetof(AudienceMember, m_WorkCount) == 0x170, "AudienceMember layout");
+static_assert(offsetof(AudienceMember, m_MoveStartX) == 0x178, "AudienceMember layout");
+static_assert(offsetof(AudienceMember, m_MoveDelta) == 0x190, "AudienceMember layout");
+static_assert(offsetof(AudienceMember, m_MoveGravity) == 0x1a0, "AudienceMember layout");
+static_assert(offsetof(AudienceMember, m_MoveType) == 0x1a4, "AudienceMember layout");
 
 // The voices of the audience that keep playing (AudienceWork::m_Sound).
 struct AudienceSound {
-    u8 pad_0[0x30 - 0x0];
+    // Stops and releases the voices (0x71006d6674; AudienceWork::end deletes the sound).
+    ~AudienceSound();
+
+    // PROVISIONAL: cleared by initSound, not traced further.
+    u64 m_Work[5];
+    s32 m_WorkState;  // 0x28
     snd::VoiceHandle m_ReactionVoice;
     // The great cheers or the surprise, which do not overlap.
     snd::VoiceHandle m_BurstVoice;
@@ -163,14 +298,20 @@ struct AudienceSound {
     const char* m_NoizeName;
     // Cleared with m_NoizeCount when the noise stops (soundNoizeStop).
     bool m_Noize;
-    u8 pad_1a1[0x1a8 - 0x1a1];
-    s32 m_NoizeCount;
-    u8 pad_1ac[0x1b8 - 0x1ac];
+    u8 pad_1a1[0x1a4 - 0x1a1];
+    // mainSound fades m_NoizeVolume from m_NoizeFrom to m_NoizeTo over m_NoizeCount (the
+    // field clock's steps), m_NoizeTime being the time so far; 0 when no fade runs.
+    f32 m_NoizeTime;   // 0x1a4
+    f32 m_NoizeCount;  // 0x1a8
+    f32 m_NoizeFrom;
+    f32 m_NoizeTo;
+    u8 pad_1b4[0x1b8 - 0x1b4];
     // The name of the fever loop last started (soundFever).
     const char* m_FeverName;
     // The volume of the noise loop (refreshVoiceLoops sets 0.5).
     f32 m_NoizeVolume;
-    u8 pad_1c4[0x1c8 - 0x1c4];
+    // The level of the sound effect (bus 0's parameter 0) for how full the stage is (mainSound).
+    f32 m_EffectLevel;  // 0x1c4
     // Whether the fever loop's slot was at full volume when it started (soundFever).
     bool m_FeverFullVolume;
 };
@@ -184,23 +325,123 @@ void StopFeverVoice();
 
 // An item thrown by the audience.
 struct AudienceItem {
+    // Clears the item (0x71006d2e88; AudienceWork::itemOn builds one in place).
+    AudienceItem();
+
     u32 m_Flags;
     s32 m_Seq;
     f32 m_Count;
-    u8 pad_c[0x10 - 0xc];
+    // The seat of the member that throws it (itemOn).
+    s32 m_MemberNo;  // 0xc
     const char* m_ItemNo;
-    u8 pad_18[0xe0 - 0x18];
+    u8 pad_18[0x20 - 0x18];
+    // The positions of the throw (the constructor zeroes them; meaning not traced).
+    math::Vec3 m_Position;  // 0x20
+    void* m_Work;  // 0x30
+    u8 pad_38[0x40 - 0x38];
+    math::Vec3 m_Velocity;  // 0x40
+    math::Vec3 m_Target;  // 0x50
+    // The unit the item lands on (-1 for none).
+    s32 m_TargetUnit;  // 0x60
+    s32 m_TargetPart;  // 0x64
+    // FIXME: the three handles' types are not traced (type 5 like AudienceMember::m_Model); the
+    // constructor's listing shows no vtable stores for them.
+    gfx::Handle<base::Model> m_Model;   // 0x68
+    gfx::Handle<base::Model> m_Shadow;  // 0x88
+    gfx::Handle<base::Model> m_Effect;  // 0xa8
+    // itemOn's `force` argument.
+    bool m_Force;  // 0xc8
+    u8 pad_c9[0xd0 - 0xc9];
+    // The sound the item makes in flight.
+    snd::Handle m_Sound;  // 0xd0
 };
 
 // AudienceWork::m_BaseFlags: the audience is not drawn (btl::sac::aud_set_draw).
 const u32 AUDIENCE_BASE_FLAG_NO_DRAW = 1u << 17;
+// AudienceWork::m_BaseFlags: BATTLEFLAG_COMMAND as it was on the last frame (AudienceWork::main).
+const u32 AUDIENCE_BASE_FLAG_COMMAND = 1u << 16;
+// AudienceWork::m_BaseFlags: the reactions of the act (cleared when an act starts), the Punies'
+// escape to show at the end of the phase, and a Double or Triple Dip under way.
+const u32 AUDIENCE_BASE_FLAG_ACT_MASK = 0x1ff0;
+const u32 AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE = 0x8000;
+// The reactions of an act in AUDIENCE_BASE_FLAG_ACT_MASK (GameCube TTYD's AUDIENCE_FLAG_*; set
+// by the declare natives, read by perAct): the action command, the guard and the stylish moves
+// good or bad, the enemy damaged or not, an enemy defeated.
+const u32 AUDIENCE_BASE_FLAG_AC_GOOD = 0x10;
+const u32 AUDIENCE_BASE_FLAG_AC_BAD = 0x20;
+const u32 AUDIENCE_BASE_FLAG_GUARD_GOOD = 0x40;
+const u32 AUDIENCE_BASE_FLAG_GUARD_BAD = 0x80;
+const u32 AUDIENCE_BASE_FLAG_ACROBAT_GOOD = 0x100;
+const u32 AUDIENCE_BASE_FLAG_ACROBAT_BAD = 0x200;
+const u32 AUDIENCE_BASE_FLAG_ENEMY_DAMAGE = 0x400;
+const u32 AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE = 0x800;
+const u32 AUDIENCE_BASE_FLAG_KILL_ENEMY = 0x1000;
+// Star power was gained this act (perAct).
+const u32 AUDIENCE_BASE_FLAG_SP_GAINED = 0x2;
+const u32 AUDIENCE_BASE_FLAG_MULTI_ITEM = 0x800000;
+
+// The AP report of the audience (0x24 bytes; GameCube TTYD's StarPowerInfo): what an act earns
+// in star power (AudienceWork::inviteApInfoReport reads the rates and the bingo chance).
+struct AudienceApInfoReport {
+    // The weapon of the last successful action command (BattleActionCommandDeclareACResult).
+    data::WEAPON* m_Weapon;  // 0x0
+    f32 m_AcSuccessRate;  // 0x8: the action command's
+    f32 m_AcrobatRate;    // 0xc: the stylish moves'
+    f32 m_AcSuccessBonus;  // 0x10 (WEAPON::m_AcSuccessBonus by the result)
+    // The stylish move's second value (WEAPON::m_AcrobatBonus; provisional).
+    f32 m_AcrobatBonus;  // 0x14
+    s32 m_AcSuccessWork;  // 0x18 (WEAPON::m_AcSuccessWork)
+    // The chance in a hundred that the break slot turns.
+    s32 m_BingoRate;  // 0x1c
+    s32 m_Count;      // 0x20
+};
 
 class AudienceWork {
 public:
+    // Clears the audience; BattleInit constructs it again in place (0x71004495d4).
+    AudienceWork();
+
     // The audience's sound effects (0x71006d76cc and on); the natives' frame arguments are not
     // passed on.
     // Moves the audience count towards `num` more members, `exNum` of them extra (0x71006d03cc).
     void addTargetNum(f32 num, f32 exNum);
+    // The audience's frame (0x71006cfadc): shows the audience window (and the Glitz Pit's UI)
+    // when the command menu opens, then runs the events, the members and the sound.
+    void main();
+    // The three parts of main (0x71006e36a0, 0x71006e4960, 0x71006d6830).
+    void mainEvent();
+    void mainMember();
+    void mainSound();
+    // The two parts DispMain runs unless AUDIENCE_BASE_FLAG_STOP is set (0x71006e6f08,
+    // 0x71006e785c; GameCube TTYD's BattleAudienceDispAudience and DispItem): the members'
+    // models and the thrown items' models.
+    void dispAudience();
+    void dispItem();
+    // Hides member `no` once it leaves the screen and shows it again inside it, while its
+    // out-of-screen control is on (0x7100454a0c).
+    void checkMemberOutOfScreen(s32 no);
+    // Runs the script function `func` (`void func(int no, int front)`) of the audience's script
+    // as member `no`'s event "aud_<no>_<name>", turned to the back when `back` (0x71006d413c).
+    as::ContextHandle runMemberEvent(s32 no, bool back, const char* name, const char* func);
+    // At a turn's end: the events' chances grow (TURN_EVENT_ADD_RATE*), the audience starts to
+    // leave once the turn passes the enemies' levels over Mario's, and members come or go
+    // towards the target count (0x71006d48f8).
+    void requestTurnEvents();
+    // The audience's reaction to `unit`'s appeal: star power by the members taking part or by
+    // their kinds' weight, and a few more members (0x71006d584c).
+    void caseAppeal(unit::BTLUNIT* unit);
+    // Creates m_Sound once and clears it (0x71006d64d0).
+    void initSound();
+    // Starts the noise loop and the members' noise for the members awake (0x71006df780).
+    void soundNoize();
+    // The members taking part in the left (`offset` 0) or right (10) ten columns (0x71006e1264).
+    s32 getPPAudienceNumHalf(s32 offset);
+    // Works out the audience's counts and seats its members when the battle starts
+    // (0x71006e1510).
+    void settingAudience();
+    // Runs the event of member `no`'s status ("audience_wait", "audience_joy", ...), facing the
+    // camera's side (0x7100454c80; mainEvent calls it for each member).
+    void mainMemberStatus(s32 no);
     // Makes the audience cheer (0x71006e0fcc; the arguments are not mapped yet): Joy passes
     // (100, 0, 0, 0), JoySacLecture (70, 30, 0, 2).
     void joy(s32 rate, s32 subRate, s32 param, s32 kind);
@@ -210,8 +451,9 @@ public:
     void soundBingoIn(f32 num);
     // The bingo slot sound for `num` (0x71006dca44).
     void soundBingoOut(f32 num, bool onlyPuni);
-    // Adds `num` to the audience count (0x71006d3d84).
-    void addNum(s32 num);
+    // Seats `num` newcomers of kinds weighed by m_EntryKindRates, or sends -`num` members away
+    // (0x71006d3d84); how many came (negative: left).
+    s32 addNum(s32 num);
     // Plays the voice of `member`'s kind for sound type `type` (AUDIENCE_SOUND_TYPE_*) after
     // `wait` (0x71006d722c), or the voice `name`, both with the stage set's suffix (0x71006d73b8).
     snd::VoiceHandle playVoice(AudienceMember* member, s32 type, f32 wait);
@@ -248,6 +490,9 @@ public:
     // Moves the target count by `num`, one member at a time: the further the target is over
     // the base count, the less each one adds; under it, the less each one takes (0x71006e6868).
     void stepTargetNum(f32 num);
+    // Seats up to `num` Punies coming in from the side, each adding to the extra count, once a
+    // crystal star is held and outside a battle on the audience's area (0x71006e694c).
+    void entryPuni(s32 num);
     // Adds event `kind` with `param`; if it is already there, only a negative `param` replaces
     // its value (0x71006e11e0).
     void requestEvent(s32 kind, s32 param);
@@ -296,29 +541,94 @@ public:
     // Restarts the fever loop, or else the noise loop, for the number of members awake when that
     // changed the loop's name (0x71006e0488).
     void refreshVoiceLoops();
+    // Hands the AP report `report` on (0x71006d3890; GameCube TTYD's
+    // BattleAudience_ApRecoveryBuild): keeps a copy, adds the star power the act earns and may
+    // turn the break slot.
+    void inviteApInfoReport(AudienceApInfoReport* report);
+    // Sets the audience up when the battle starts and ends it (0x71006cf60c, 0x71006d294c).
+    void init();
+    void end();
+    // The audience's reaction after an act (0x71006cfba8) and after a phase (0x71006d07ac; true
+    // while it runs).
+    void perAct();
+    bool checkReactionPerPhase();
+    // Puts item `item` on member `no`, up to `max` items (0x71006d2588; the ItemOn native).
+    bool itemOn(s32 no, const char* item, s32 max, bool force);
+    // A player unit or an enemy for member `no`'s attack (0x71006cec4c, 0x71006ceee4; the
+    // DetectTarget*Ex natives).
+    unit::BTLUNIT* findTargetPlayerEx(s32 no);
+    unit::BTLUNIT* findTargetEnemyEx(s32 no);
+    // An empty seat in the middle of the rows the stage set has, or -1 (0x71006d3288).
+    s32 pickEmptyCenterSeat();
 
     u32 m_BaseFlags;
-    u8 pad_4[0x450 - 0x4];
+    u8 pad_4[0x8 - 0x4];
+    // The audience's event that the sequence waits for (the Punies' escape, the reaction after
+    // an act).
+    as::ContextHandle m_Event;  // 0x8
+    u8 pad_20[0x450 - 0x20];
     AudienceMember m_Members[AUDIENCE_MAX];
-    u8 pad_28e50[0x29b50 - 0x28e50];
+    AudienceMember m_GuestMembers[AUDIENCE_GUEST_MAX];  // 0x28e50
     AudienceItem m_Items[AUDIENCE_ITEM_MAX];
     // The audience's voices.
     AudienceSound* m_Sound;
-    u8 pad_2f2d8[0x2f300 - 0x2f2d8];
-    f32 m_BaseNum;
+    // The AP report btl::InviteApInfoReport hands on and clears.
+    AudienceApInfoReport m_ApInfoReport;  // 0x2f2d8 (0x28 bytes)
+    f32 m_BaseNum;  // 0x2f300
     f32 m_TargetNum;
     f32 m_TargetExtraNum;
     s32 m_Num;
-    u8 pad_2f310[0x2f318 - 0x2f310];
+    // The members in the audience in the right (columns 10-19) and left halves; m_Num is their
+    // sum (mainEvent).
+    s32 m_RightNum;  // 0x2f310
+    s32 m_LeftNum;
     s32 m_Max;
-    u8 pad_2f31c[0x2f354 - 0x2f31c];
+    union {
+        // The weight of each kind among the newcomers addNum seats (AUDIENCE_ENTRY_KIND_NUM).
+        s32 m_EntryKindRates[14];  // 0x2f31c
+        struct {
+            u8 pad_2f31c[0x2f340 - 0x2f31c];
+            // How many Punies may still come in from the side (entryPuni needs at least one).
+            // FIXME: also the tenth entry of m_EntryKindRates.
+            s32 m_PuniNum;
+            u8 pad_2f344[0x2f354 - 0x2f344];
+        };
+    };
     s32 m_UpDownPP;
-    u8 pad_2f358[0x2f398 - 0x2f358];
+    // The star power the last act's cheer gave (ActCheer: m_UpDownPP, at most 800).
+    s32 m_CheerPP;  // 0x2f358
+    u8 pad_2f35c[0x2f360 - 0x2f35c];
+    // The last AP report inviteApInfoReport took.
+    AudienceApInfoReport m_LastApInfoReport;  // 0x2f360 (0x28 bytes)
+    // The good acts in a row (up to 2) and the bad ones (up to 5) perAct counts (GameCube
+    // TTYD's crowdPleasedStreak and crowdDispleasedStreak).
+    s32 m_PleasedStreak;     // 0x2f388
+    s32 m_DispleasedStreak;  // 0x2f38c
+    // Cleared when a unit's act starts (CommandWork::seqAct).
+    s32 m_ActReactionNum;  // 0x2f390
+    u8 pad_2f394[0x2f398 - 0x2f394];
     // Cleared when the enemies' phase starts (changePhase).
-    s32 m_MonsterPhaseCount;
-    u8 pad_2f39c[0x2f3ac - 0x2f39c];
+    // FIXME: the step of checkReactionPerPhase (GameCube TTYD's checkPhaseReactionState).
+    union {
+        s32 m_MonsterPhaseCount;
+        s32 m_PhaseReactionState;
+    };
+    u8 pad_2f39c[0x2f3a0 - 0x2f39c];
+    // The item thrown to m_PresentTargetId, "ITEM_NULL" once taken (_get_present_item,
+    // _delete_present_item).
+    const char* m_PresentItem;  // 0x2f3a0
+    // 1 when the present hurts its target (CommandWork::setAttackEvent runs
+    // btlataudevtPresentItem_Damage, else _Get).
+    s32 m_PresentResult;  // 0x2f3a8
     s32 m_PresentTargetId;
-    u8 pad_2f3b0[0x2f648 - 0x2f3b0];
+    // The items thrown this battle, how many may be (decideThrowItem) and how many hit.
+    s32 m_ItemThrowCount;  // 0x2f3b0
+    s32 m_ItemThrowMax;
+    s32 m_PresentHitCount;
+    u8 pad_2f3bc[0x2f3c0 - 0x2f3bc];
+    // The weapon the thrown present hits its target with (_damage passes it to
+    // BattleCheckDamage).
+    data::WEAPON m_PresentWeapon;  // 0x2f3c0
     // The audience member attacking, and where.
     s32 m_AttackAudienceNo;
     f32 m_AttackAudienceX;
@@ -329,12 +639,26 @@ public:
     s32 m_EventKinds[AUDIENCE_EVENT_MAX];
     s32 m_EventParams[AUDIENCE_EVENT_MAX];
     s32 m_EventNum;
-    u8 pad_2f6dc[0x2f71c - 0x2f6dc];
+    // The chance of each event, grown every turn up to 100 (requestTurnEvents).
+    s32 m_TurnEventRates[AUDIENCE_TURN_EVENT_NUM];  // 0x2f6dc
     // How many times the ending cheer ran, up to 4 (joyEnding).
     s32 m_JoyEndingCount;
     bool m_LevelUpFever;
-    u8 pad_2f721[0x2f728 - 0x2f721];
+    u8 pad_2f721[0x2f724 - 0x2f721];
+    // PROVISIONAL: a count mainEvent takes and clears each frame, and a position it clears
+    // (the members hit by an attack and where, not traced).
+    s32 m_AttackedNum;  // 0x2f724
+    u8 pad_2f728[0x2f730 - 0x2f728];
+    math::Vec3 m_AttackedPosition;  // 0x2f730
+    // A sound of the audience end stops at once (meaning not traced).
+    snd::Handle m_LoopSound;  // 0x2f740
+    // A frame count: the members' events run on every other frame by their seats' parity
+    // (checkMemberOutOfScreen, mainMemberStatus).
+    u32 m_FrameCount;  // 0x2f750
 };
+// The members' array, as the audience natives index it (0x710076ecd0).
+static_assert(offsetof(AudienceWork, m_Members) == 0x450, "AudienceWork layout");
+static_assert(offsetof(AudienceMember, m_Position) == 0x70, "AudienceMember layout");
 
 }  // namespace btl
 }  // namespace wld

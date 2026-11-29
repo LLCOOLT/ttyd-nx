@@ -3,23 +3,24 @@
 // The model of a battle unit's part (RTTI wld::btl::unit::Model, a wld::chr::Chr), and the handle
 // a part keeps to it (RTTI wld::btl::unit::ModelHandle). Their members are not mapped yet.
 
+#include "collision/fast_alloc.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/manager.h"
+#include "wld/fld/data.h"
 #include "wld/handle.h"
 
 namespace wld {
 namespace btl {
 namespace unit {
 
-class Model : public chr::Chr {
-public:
-    virtual ~Model();
+class Model;
 
-    // Textures of the material `material` (btl::unit::Set*TextureForBattle; 0x71007a1bbc onward).
-    void setBakeFadeSrcTexture(const char* material, const char* texture);  // 0x71007a1bbc
-    void setBakeFadeDstTexture(const char* material, const char* texture);  // 0x71007a1dac
-    void setDetailTexture(const char* material, const char* texture);       // 0x71007a1f9c
+// The placement of a unit's model (only what the status effects read is mapped).
+struct ModelPlacement {
+    u8 pad_0[0xd0];
+    math::Vec3 m_Position;  // 0xd0
 };
 
 // The ids the ModelStateManager constructor stores each state at.
@@ -39,8 +40,131 @@ public:
     Model* m_Model;  // 0x40: the owner again
 };
 
+class ModelManager;
+
+class Model : public chr::Chr {
+public:
+    // Made in a slot of the manager's pool (inlined into ModelManager::entry).
+    explicit Model(ModelManager* manager);
+    ~Model() override;  // 0x71007a06a0
+
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Model, chr::Chr>(); }
+
+    // The base updates and the state machine, then the bones' world positions (slot 3;
+    // 0x71007a08d8).
+    void updateVisibility() override;
+    // Plays the footstep the model's sound signal asked for, then the base updateBefore (slot 4;
+    // 0x71007a0a6c).
+    void updateBefore() override;
+    void* getDefaultParam() override;  // 0x71007a218c: the type node (GetStaticType)
+
+    // Names the model `name` and loads the battle model `modelId` (0x71007a0c1c).
+    void init(const char* name, const char* modelId);
+    // Textures of the material `material` (btl::unit::Set*TextureForBattle; 0x71007a1bbc onward).
+    void setBakeFadeSrcTexture(const char* material, const char* texture);  // 0x71007a1bbc
+    void setBakeFadeDstTexture(const char* material, const char* texture);  // 0x71007a1dac
+    void setDetailTexture(const char* material, const char* texture);       // 0x71007a1f9c
+
+    // Sets the model up once its models are loaded (the Init state's update).
+    void setup();  // 0x71007a0f78
+    // The model's shadow off and on (btl::unit::DisableShadow; 0x71007a165c, 0x71007a179c);
+    // enableShadow does nothing while m_ShadowDisabled.
+    void disableShadow();
+    void enableShadow();
+    // As the map objects' (0x71007a18f0).
+    void setModelFadeModeToOriginalOpacity();
+
+    void* m_Group;            // 0xf20: the manager's (ModelManager::m_Group)
+    ModelManager* m_Manager;  // 0xf28
+    ModelStateManager m_StateManager;  // 0xf30
+    s32 m_NextState;  // 0xf78: the state the Init state changes to once the setup is done
+    u8 pad_f7c[0xf80 - 0xf7c];
+    // The record of the model (wld::fld::data::s_modelBattle; FindModelBattle).
+    const fld::data::ModelData* m_ModelData;  // 0xf80
+    // What the model is drawn at once it is set up (null before): the status effects follow
+    // its position (display units, see ui::g_DispScale). It is the locator "Lct_Float" of the
+    // model, when it has one.
+    ModelPlacement* m_Placement;  // 0xf88
+    // The model's footsteps are played (updateBefore).
+    bool m_FootstepEnabled;  // 0xf90
+    bool m_ShadowDisabled;  // 0xf91: set for the blur copies of a part's model (DispEntAnime)
+    bool m_ShadowOn;        // 0xf92
+    u8 pad_f93[0xf98 - 0xf93];
+    // The world positions of the skeleton's bones, by bone index (through one more pointer),
+    // and their number. The Smorg's swarm sits on them and hides a part's model by moving them
+    // all to y -1000.
+    math::Vec3** m_BoneWorldPos;  // 0xf98
+    s32 m_BoneNum;                // 0xfa0
+    u8 pad_fa4[0xfb0 - 0xfa4];
+    // FIXME: two readings of 0xfb0-0xfd0. The btl::model move natives keep the move's start and
+    // position there (as item::Item does 0x20 bytes later); sac::CreateStarModel and the
+    // constructor write an effect handle's serial, index, table and object over it (Item keeps
+    // its effect handle at 0xfb0, so that code may be the item's).
+    union {
+        struct {
+            u8 pad_fb0[0xfb8 - 0xfb0];
+            // The sparkles of a crystal star model, as a handle's serial, index, table and
+            // object (sac::CreateStarModel; the handle class is wld::btl::effect::EffectHandle).
+            u64 m_StarEffectSerial;  // 0xfb8
+            u32 m_StarEffectIndex;   // 0xfc0
+            u32 m_StarEffectTable;   // 0xfc4
+            void* m_StarEffect;      // 0xfc8
+        };
+        struct {
+            // A move in progress (btl::model::JumpPosition, JumpContinue, FallPosition,
+            // MovePosition and DivePosition): where it started and the position it has reached.
+            math::Vec3 m_MoveStartPosition;  // 0xfb0
+            math::Vec3 m_MovePosition;       // 0xfc0
+        };
+    };
+    math::Vec3 m_MoveTargetPosition;  // 0xfd0
+    f32 m_MoveFrame;      // 0xfe0
+    f32 m_MoveSpeed;      // 0xfe4 (btl::model::SetMoveSpeed)
+    f32 m_FallAccel;      // 0xfe8 (btl::model::SetFallAccel)
+    f32 m_JumpSpeed;      // 0xfec (btl::model::SetJumpSpeed)
+    // The move's direction on the XZ plane (degrees) and its length.
+    f32 m_MoveAngle;      // 0xff0
+    f32 m_MoveDistance;   // 0xff4
+    // The frames DivePosition has run.
+    f32 m_MoveElapsed;    // 0xff8
+    s32 m_MoveDirection;  // 0xffc: 1 toward +X, -1 toward -X
+    u8 pad_1000[0x1030 - 0x1000];
+    // 1 once a move native has started.
+    s32 m_MoveMode;  // 0x1030
+};
+
+// The battle's unit models (BattleWork::m_UnitModelManager).
+class ModelManager : public chr::Manager {
+public:
+    ~ModelManager() override;  // 0x71007a244c
+
+    // As the item manager's (slots 2 to 4; 0x71007a266c, 0x71007a26f0, 0x71007a2790).
+    void update() override;
+    void updateBefore() override;
+    void remove(chr::Chr* chr) override;
+
+    // The set-up model called `name` that is not being removed, or null (0x71007a2c00).
+    Model* find(const char* name);
+    // Creates the model `name` ("unitmodel<n>" for null) of the battle model `file`
+    // (0x71007a2908).
+    class ModelHandle entry(const char* name, const char* file);
+
+    u8 pad_20[0x28 - 0x20];
+    // What the models are made with (copied to Model::m_Group; the class is not mapped).
+    void* m_Group;  // 0x28
+    // The models' slots (sizeof(Model) bytes each; BattleWork::init sizes it).
+    util::FastAllocLite<Model, 0> m_ModelAlloc;  // 0x30 (0x28 bytes)
+    // Counts the unnamed models, for their "unitmodel%d" names.
+    s32 m_EntryCount;  // 0x58
+};
+
+// The record of the battle model `id` in "wld::fld::data::s_modelBattle" (0x71007a3660).
+const fld::data::ModelData* FindModelBattle(const char* id);
+
 class ModelHandle : public Handle<Model> {
 public:
+    ModelHandle() {}
+    explicit ModelHandle(Model* model) : Handle<Model>(model) {}
     // The script's ModelHandle::opAssign (0x710065a2dc, member-wise).
     // FAKE: only declared, with hidden visibility, until it is written (the registration takes
     // its address with adrp/add).

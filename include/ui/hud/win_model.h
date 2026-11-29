@@ -10,6 +10,15 @@
 #include "ui/layer.h"
 #include "wld/res/res.h"
 
+namespace wld {
+namespace fld {
+namespace data {
+struct UIMailData;
+struct UIGallerySoundData;
+}
+}  // namespace fld
+}  // namespace wld
+
 namespace ui {
 namespace hud {
 
@@ -111,6 +120,7 @@ void winModelInit();
 void winOpen();
 
 struct WinWork;
+struct WinSoundTrack;
 
 // Releases the character and crystal-star models winOpen loaded and kills the stars' effects
 // (0x710047e630).
@@ -180,6 +190,82 @@ void winMenuIn(WinWork* wp);
 void winMenuOut(WinWork* wp);
 // Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths (0x7100489d3c).
 void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp);
+// Puts the BP gauge of the badge page at `bp` of `maxBp` (0x7100489874; name invented in the
+// drafting of ui/hud_3, not decompiled yet).
+void winBadgeBpAnim(WinWork* wp, s32 bp, s32 maxBp);
+// Scroll the memo's star piece and shine sprite lists a quarter of the way towards row `row`
+// (0x7100488154, 0x71004888d4), and the art and sound galleries' lists (0x7100ab11b0,
+// 0x7100ab5360). Names invented in the drafting of ui/hud_3; not decompiled yet.
+void winMemoStarPieceScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+void winMemoShineScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+void winArtGalleryScroll(WinWork* wp);
+void winSoundGalleryScroll(WinWork* wp);
+
+// The log's art gallery: its page opened (0x7100ab0b10), a picture shown (0x7100aaf780) and its
+// zoom moving (0x7100ab0750). The mains return 0 while the page stays open.
+void winLogArtOpen(WinWork* wp);
+s32 winArtViewMain(WinWork* wp);
+s32 winArtViewZoomMain(WinWork* wp);
+// The log's sound gallery: its page opened (0x7100ab4cb0), the chapter choice (0x7100ab2f40),
+// the chapter's list opened (0x7100ab2500) and run (0x7100ab3920); the mains return 0 while the
+// page stays open.
+void winLogSoundOpen(WinWork* wp);
+s32 winSoundChapterMain(WinWork* wp);
+void winSoundListOpen(WinWork* wp);
+s32 winSoundListMain(WinWork* wp);
+// The log's memo (src/wld/fld/maplink/ctrl/link_bero_door.cpp; names invented): whether page
+// `page` scrolls (0x7100aa6d90), its pages slid in and out (0x7100aa6e10, 0x7100aa7700), page
+// `page` shown (0x7100aa7e70), the mains of the pages, of the lists and of a piece's window
+// (0x7100aa8260, 0x7100aa92d0, 0x7100aaa690; -2 closes the log's page), a scroll bar put back
+// (0x7100aac970) and the page opened (0x7100aacc30).
+bool winMemoCanScroll(WinWork* wp, s32 page);
+void winMemoPagesIn(WinWork* wp, s32 page);
+void winMemoPagesOut(WinWork* wp, s32 page);
+void winMemoPageSet(WinWork* wp, s32 page);
+s32 winMemoMain(WinWork* wp);
+s32 winMemoListMain(WinWork* wp);
+s32 winMemoDetailMain(WinWork* wp);
+// The memo page set up: its texts, lists and scroll bars (0x7100aaafc0).
+void winMemoSetup(WinWork* wp);
+void winMemoScrollBarReset(Layer*& layer, const std::string& part, const std::string& anim, bool on);
+void winMemoOpen(WinWork* wp);
+// The log's art gallery (the same file; names invented): the units of a row shown
+// (0x7100aad3f0), a chapter's list opened (0x7100aad690), the chapter cursor moved
+// (0x7100aadc00), the chapter choice (0x7100aade10), the page opened (0x7100aae8f0), the
+// picture under the cursor marked seen (0x7100aaea10) and the list's main (0x7100aaeb90).
+void winArtUnitsSet(WinWork* wp, s32 row);
+void winArtListOpen(WinWork* wp);
+s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool all);
+s32 winArtChapterMain(WinWork* wp);
+s32 winArtGalleryOpen(WinWork* wp);
+void winArtSeenSet(WinWork* wp);
+s32 winArtListMain(WinWork* wp);
+// The chapter the chapter buttons' cursor moves to by (`dx`, `dy`), two buttons to a row, from
+// soundChapter; with `wrap` it wraps round (0x7100ab2d30).
+s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap);
+// Whether tune `sound` cannot be played: an arranged list's tune held by both lists, or one whose
+// flag is not set yet (0x7100ab1600).
+bool winSoundIsLocked(WinWork* wp, const wld::fld::data::UIGallerySoundData* sound);
+// The player's next play mode, with its tunes sorted or shuffled for it (0x7100ab1650).
+void winSoundPlayModeChange(WinWork* wp);
+// Plays `track` on the music box (0x7100ab1890).
+void winSoundTrackPlay(const WinSoundTrack* track);
+// Moves the player `step` tunes on from the one playing (0x7100ab18c0).
+void winSoundTrackChange(WinWork* wp, s32 step);
+// Moves the selected tune button to `button` (0x7100ab1e70).
+void winSoundButtonSelect(WinWork* wp, s32 button);
+// Shows the tune buttons for the rows from `top` (0x7100ab2070).
+void winSoundButtonsUpdate(WinWork* wp, s32 top);
+// Clears the new mark of the tune under the cursor (0x7100ab3800).
+void winSoundNewClear(WinWork* wp);
+// Puts the tattle log's enemy model back to its idle animation (0x710099b540) and the art
+// gallery's picture viewer away (0x7100aad240), as the log closes. Names invented in the drafting
+// of ui/hud_3; not decompiled yet.
+void winLogMonosiriExit(WinWork* wp);
+void winArtViewExit();
+// Whether the log's recipe page can be opened (0x710099fc10; name invented in the drafting of
+// ui/hud_3, not decompiled yet).
+bool winLogFoodEnabled(WinWork* wp);
 // Opens the item window at `pos` with nothing in it (0x710048bd6c), and hides what it showed
 // once its animation has ended, or at once (0x710048bef4).
 void winItemWindowOpen(WinWork* wp, const math::Vec3& pos);
@@ -189,6 +275,94 @@ void winItemWindowClose(WinWork* wp, bool now);
 void winLogVoicesStop(WinWork* wp);
 // Closes the log's window, fades the menu's effects and stops the log's sounds (0x71004836bc).
 void winLogWindowOut();
+
+// Clears the menu's work for a new map (0x710047751c).
+void winReInit(WinWork* wp);
+// Fades out the thin black fade (0x7100477e60).
+void winFadeThinOut();
+// Runs the menu's layouts for a frame (0x710047bf70).
+void winModelUpdate();
+// Whether the menu may open now (0x710047eb60).
+bool winCanOpen();
+// The menu's frame, called by the field manager (0x710047ec50).
+void winMain();
+// Where locator `lct` of part `part` of menu `menu`'s layout is (0x710047f2d0).
+nn::util::Vector3f winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct);
+// The width message `msgLabel` prints on node `node` of `part` of `layer`, with a text
+// (0x7100480b18) or two values (0x7100480db4).
+s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                     const char* text);
+s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
+                     s32 value0, s32 value1);
+// The crystal stars' names (0x7100ecf9d0), and the star page's name of star `stone` from its
+// first or second message (0x71004838b8).
+extern const char* const g_WinStoneNames[WIN_STONE_COUNT];
+void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first);
+// Turns the star page's crystal stars to `angle` (0x7100484038).
+void winLogStarStonePlace(f32 angle);
+// Prints a message on node `node` ("part/node") of `layer`: alone (0x71004848c0), with a value
+// (0x7100484b60) or with a text (0x7100483aa0).
+void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel);
+void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value);
+void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, const std::string& text);
+// The tattle log's thumbnail of enemy `enemy`, -1 for unknown (0x7100484f50).
+void winLogEnemyThumbSet(WinWork* wp, s32 enemy);
+// The preview of row `row` of the badge (`list` 0) or recipe (1) log list (0x71004850f4).
+void winLogListPreviewSet(WinWork* wp, s32 list, s32 row);
+// Scrolls the badge or recipe log list towards `row` (0x7100485c48).
+void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
+                      s32 visible);
+
+
+// ---- 0x710048612c to 0x7100490000 (src/ui/hud.cpp).
+
+// Shows the units of the badge (`list` 0) or recipe (1) log list from row `top` of `columns`
+// (0x710048612c), and the preview of item `id` (0x710048693c).
+void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns);
+void winLogListPreviewShow(WinWork* wp, s32 id);
+// Opens the log's memo page with its lists' first titles (0x7100486e24).
+void winLogMemoOpen();
+// The memo's texts: printed (squeezed to the memo with `fit`; 0x71004873e4), set as a text box
+// (0x71004876cc), and the height of a text (0x7100487808).
+void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, const nn::util::Float2& pos,
+                      s32 width, s32 height, const char* label2, bool fit);
+void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, const math::Vec2& origin,
+                    s32 option0, s32 option1, const std::string& style);
+f32 winMemoTextHeight(WinWork* wp, const std::string& node, const std::string& label);
+// The memo's star piece and shine sprite lists: their buttons from row `top` (0x7100487ad4,
+// 0x7100487e14) and their scrolling (0x7100488154, 0x71004888d4).
+void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top);
+void winMemoShineButtonsUpdate(WinWork* wp, s32 top);
+void winMemoStarPieceListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+// Whether every star piece or shine sprite of chapter `chapter` is found, once the chapter is
+// over (0x710048960c, 0x710048966c).
+bool winMemoStarPieceChapterComplete(WinWork* wp, s32 chapter);
+bool winMemoShineChapterComplete(WinWork* wp, s32 chapter);
+// Whether chapter `chapter` of the sound gallery has a tune not heard yet (0x71004896cc).
+bool winSoundGalleryHasNew(WinWork* wp, s32 chapter);
+// The badge menu's BP gauge, `on` BP worn of `off` (0x7100489874).
+void winBadgeBpGauge(WinWork* wp, s32 on, s32 off);
+// Shows item `id` on unit `unit` at `pos` with its name printed on `node` from `label`, grey
+// when not `enabled` (0x7100489ea8).
+void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit, const char* node,
+                    const char* label, bool enabled);
+// Shows or hides the badge units of the badge menu and the badge window (0x710048a3e0).
+void winBadgeUnitsShow(WinWork* wp, bool show);
+// Shows badge `id` on badge unit `index` (0x710048b5d8).
+void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window, s32 bp, bool equipped,
+                     bool disabled, bool selected, bool isNew);
+// The mail list: its units set up (0x710048c398), their opened and new marks from mail `top`
+// (0x710048ca6c) and the item menu's count of unread letters (0x710048cbe4).
+void winMailUnitsSet();
+void winMailStatesUpdate(WinWork* wp, s32 top);
+void winMailUnreadUpdate();
+// The open letter: opened (0x710048e824), closed (0x710048f758), scrolled (0x710048f7e8), and
+// how far it scrolls (0x710048ff64).
+void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s32 row, s32 cursor);
+void winMailClose(WinWork* wp);
+void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scroll);
+f32 winMailScrollMax(WinWork* wp, const wld::fld::data::UIMailData* mail);
 
 }  // namespace hud
 }  // namespace ui

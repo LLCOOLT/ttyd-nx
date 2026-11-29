@@ -1,0 +1,853 @@
+// The script namespace `btl::mobj`: the battle's map objects (entry, placement, animations, bake
+// fades and scripted moves).
+
+#include <cmath>
+#include <cstring>
+#include <string>
+
+#include "as/context.h"
+#include "as/register.h"
+#include "as/string.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "math/angle.h"
+#include "math/vector.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/base/model.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/handle.h"
+#include "wld/btl/mobj/manager.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/stage.h"
+#include "wld/fld/data.h"
+#include "wld/res/res.h"
+
+using wld::btl::mobj::Mobj;
+using wld::btl::mobj::MobjHandle;
+
+#define HIDDEN __attribute__((visibility("hidden")))
+
+// One step of a bake fade of the battle data's "wld::btl::data::s_blendMMData" (0x28 bytes): at
+// the model's animation frames `start` to `end` the material `material` fades from texture
+// `src` to `dst`. `anime` names the animation the step waits for.
+struct BlendMMStep {
+    const char* anime;
+    const char* material;
+    const char* src;
+    const char* dst;
+    f32 start;
+    f32 end;
+};
+
+// An entry of "wld::btl::data::s_blendMMData" (ended by a null id).
+struct BlendMMData {
+    const char* id;
+    const BlendMMStep* steps;
+    s32 count;
+};
+
+// FAKE: the battle data module the blend tables are read from (0x7102573b08; loaded with the
+// other battle data, not decompiled yet).
+extern HIDDEN wld::res::ResHandle g_BlendMMDataRes;
+
+// The steps of a bake fade a BlendMM native is at (the native's work variables between calls).
+enum BlendMMState {
+    BLEND_MM_STATE_WAIT_ANIME = 0,  // waits for the step's animation (ten frames at most)
+    BLEND_MM_STATE_FADE = 1,        // fades between the step's frames
+    BLEND_MM_STATE_NEXT = 2,        // the step is done once its end frame has passed
+};
+
+// The frame of the animation on channel 0 of `mobj`'s model (0 without one).
+static inline f32 GetMobjAnimeFrame(Mobj* mobj) {
+    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        return anim->m_FrameCtrl->m_Frame;
+    }
+    return 0.0f;
+}
+
+// The model object of `mobj`, or null while it has none.
+static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
+    return mobj->m_ModelLoads.m_Model->getCurrentObj();
+}
+
+// Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1).
+static inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
+    mobj->setBakeFadeSrcTexture(step.material, step.src);
+    mobj->setBakeFadeDstTexture(step.material, step.dst);
+    if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
+        obj->setBakeFade(step.material, rate);
+    }
+}
+
+// The rate of `step` at `frame`.
+static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
+    return IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - step.start), static_cast<s32>(step.end - step.start),
+                      false);
+}
+
+// The bake fade `id_name` of "wld::btl::data::s_blendMMData" on `handle`, step by step as its
+// animation plays; the native waits until the last step is done. The work variables: the step's
+// state, the entry, the step, whether it waits for no animation, the frame and the frames waited.
+// The texture-from-resource variant (MineResBlendMM) is the same with the *FromRes setters.
+static void RunBlendMM(const MobjHandle& handle, const as::string& id_name, bool fromRes) {
+    // TODO: every call gives the six work variables their types again (int, pointer, int,
+    // bool, float, float), keeping their values; Variable has no such setter yet.
+    as::Context* context = as::Context::current();
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        // Finds the entry (the last one when none is called `id_name`).
+        const BlendMMData* data = static_cast<const BlendMMData*>(
+            g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
+        const BlendMMData* found = data;
+        for (const BlendMMData* entry = data; entry->id != nullptr; entry++) {
+            found = entry;
+            if (std::strcmp(entry->id, id_name.c_str()) == 0) {
+                break;
+            }
+        }
+        context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+        context->m_NativeWork2.setPointer(const_cast<BlendMMData*>(found));
+        context->m_NativeWorks[0].setInt(0);
+        context->m_NativeWorks[1].setBool(false);
+        context->m_NativeWorks[2].setFloat(0.0f);
+        context->m_NativeWorks[3].setFloat(0.0f);
+        if (found->count == 0) {
+            as::Context::current()->done();
+            return;
+        }
+        if (found->steps[0].anime == nullptr) {
+            context->m_NativeWorks[1].setBool(true);
+        }
+    }
+    const BlendMMData* data = static_cast<const BlendMMData*>(context->m_NativeWork2.getPointer());
+    // TODO: the *FromRes texture setters for MineResBlendMM (0x710079f8c0, 0x710079fb44).
+    (void)fromRes;
+    while (true) {
+        s32 index = context->m_NativeWorks[0].getInt();
+        const BlendMMStep& step = data->steps[index];
+        s32 state = context->m_NativeWork.getInt();
+        if (context->m_NativeWorks[1].getBool()) {
+            // No animation: the steps run on the native's own clock.
+            f32 frame = context->m_NativeWorks[2].getFloat();
+            if (state == BLEND_MM_STATE_WAIT_ANIME) {
+                if (step.start == 0.0f && step.end == 0.0f) {
+                    ApplyBlendMMStep(mobj, step, 1.0f);
+                    state = BLEND_MM_STATE_NEXT;
+                } else {
+                    state = BLEND_MM_STATE_FADE;
+                }
+            }
+            if (state == BLEND_MM_STATE_FADE) {
+                if (step.start <= frame) {
+                    ApplyBlendMMStep(mobj, step, GetBlendMMRate(step, frame));
+                }
+                state = BLEND_MM_STATE_NEXT;
+            }
+            if (step.end <= frame) {
+                context->m_NativeWorks[0].setInt(index + 1);
+                if (index + 1 >= data->count) {
+                    break;
+                }
+                context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+                continue;
+            }
+            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+            context->m_NativeWorks[2].setFloat(frame + pouch::g_PouchData->fieldTimeStep);
+            as::Context::current()->wait();
+            return;
+        }
+        if (state == BLEND_MM_STATE_WAIT_ANIME) {
+            // Waits (ten frames at most) for the model to play the step's animation.
+            if (mobj->m_ModelLoads.m_AnimeNames[0] != step.anime) {
+                f32 waited = context->m_NativeWorks[3].getFloat() + pouch::g_PouchData->fieldTimeStep;
+                context->m_NativeWorks[3].setFloat(waited);
+                if (waited <= 10.0f) {
+                    as::Context::current()->wait();
+                    return;
+                }
+                break;
+            }
+            if (step.start == 0.0f && step.end == 0.0f) {
+                mobj->setBakeFadeSrcTexture(step.material, step.src);
+                mobj->setBakeFadeDstTexture(step.material, step.dst);
+                mobj->setBakeFade(step.material, 1.0f);
+                break;
+            }
+            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+        } else if (state != BLEND_MM_STATE_FADE) {
+            as::Context::current()->wait();
+            return;
+        }
+        f32 frame = GetMobjAnimeFrame(mobj);
+        context->m_NativeWorks[2].setFloat(frame);
+        if (step.start <= frame) {
+            ApplyBlendMMStep(mobj, step, GetBlendMMRate(step, frame));
+        }
+        if (frame < step.end) {
+            as::Context::current()->wait();
+            return;
+        }
+        context->m_NativeWorks[0].setInt(index + 1);
+        if (index + 1 >= data->count) {
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100820210
+static void BlendMM(const MobjHandle& handle, const as::string& id_name) {
+    RunBlendMM(handle, id_name, false);
+}
+
+// 0x7100820b90
+static void MineResBlendMM(const MobjHandle& handle, const as::string& id_name) {
+    RunBlendMM(handle, id_name, true);
+}
+
+// 0x7100821510
+static MobjHandle Entry(const as::string& name, const as::string& id) {
+    wld::btl::mobj::Manager* manager = static_cast<wld::btl::mobj::Manager*>(wld::btl::g_BattleWork->m_MobjManager);
+    MobjHandle handle = manager->entry(name.c_str(), id.c_str());
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100821610
+static void WaitEntry(const MobjHandle& handle) {
+    Mobj* mobj = handle.get();
+    if (mobj != nullptr && !mobj->m_StateReady) {
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821760
+static void Delete(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        // Slot 2: hands the object back to its manager.
+        mobj->attach();
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821860
+static bool IsAlive(const MobjHandle& handle) {
+    Mobj* mobj = handle.get();
+    as::Context::current()->done();
+    return mobj != nullptr;
+}
+
+// 0x7100821960
+static as::string GetModelID(const MobjHandle& handle) {
+    Mobj* mobj = handle.get();
+    as::Context::current()->done();
+    const char* id = "";
+    if (mobj != nullptr && mobj->m_ModelData != nullptr) {
+        id = mobj->m_ModelData->id;
+    }
+    return as::string(id);
+}
+
+// 0x7100821a90
+static void SetPosition(const MobjHandle& handle, f32 x, f32 y, f32 z) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Position = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821b90
+static void GetPosition(const MobjHandle& handle, f32& x, f32& y, f32& z) {
+    if (Mobj* mobj = handle.get()) {
+        x = mobj->m_Position.get_x();
+        y = mobj->m_Position.get_y();
+        z = mobj->m_Position.get_z();
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821ca0
+static void SetScale(const MobjHandle& handle, f32 x, f32 y, f32 z) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Scale = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821da0
+static void GetScale(const MobjHandle& handle, f32& x, f32& y, f32& z) {
+    if (Mobj* mobj = handle.get()) {
+        x = mobj->m_Scale.get_x();
+        y = mobj->m_Scale.get_y();
+        z = mobj->m_Scale.get_z();
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821eb0
+static void SetRotate(const MobjHandle& handle, f32 x, f32 y, f32 z) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_Rot = math::Vec3(x, y, z);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100821fb0
+static void GetRotate(const MobjHandle& handle, f32& x, f32& y, f32& z) {
+    if (Mobj* mobj = handle.get()) {
+        x = mobj->m_Rot.get_x();
+        y = mobj->m_Rot.get_y();
+        z = mobj->m_Rot.get_z();
+    }
+    as::Context::current()->done();
+}
+
+// 0x71008220c0
+static void Show(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->show();
+    }
+    as::Context::current()->done();
+}
+
+// 0x71008221c0
+static void Hide(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->hide();
+    }
+    as::Context::current()->done();
+}
+
+// 0x71008222c0
+static void SetCastSunShadowEnable(const MobjHandle& handle, bool v) {
+    if (Mobj* mobj = handle.get()) {
+        if (wld::base::Model* model = mobj->m_ModelLoads.m_Model.get()) {
+            model->getObj()->m_CastShadow = v;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822400
+static bool HasAnime(const MobjHandle& handle, const as::string& anime) {
+    bool has = false;
+    if (Mobj* mobj = handle.get()) {
+        has = mobj->m_ModelLoads.hasAnime(anime.c_str(), mobj->m_ModelLoads.m_ModelStyle, true);
+    }
+    as::Context::current()->done();
+    return has;
+}
+
+// 0x7100822510
+static void ChangeAnime(const MobjHandle& handle, const as::string& anime) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->changeAnime(anime.c_str(), 0.0f, 0, false, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822620
+static void ChangeAnime(const MobjHandle& handle, const as::string& anime, s32 ch) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->changeAnime(anime.c_str(), 0.0f, ch, false, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822740
+static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->changeAnime(anime.c_str(), 0.0f, 0, true, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822850
+static void WaitAnime(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x71008229f0
+static void SetSpeedAnime(const MobjHandle& handle, f32 speed, s32 ch) {
+    if (Mobj* mobj = handle.get()) {
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch];
+        if (anim != nullptr) {
+            anim->m_Speed = speed;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822b20
+static void SetFrameAnime(const MobjHandle& handle, f32 frame, s32 ch) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_ModelLoads.m_Model->setAnimeFrame(frame, ch);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822c30
+static void ChangeLightAnime(const MobjHandle& handle, const as::string& anime) {
+    if (Mobj* mobj = handle.get()) {
+        const char* name = anime.c_str();
+        mobj->m_ModelLoads.m_LightAnimeNames[0].assign(name);
+        mobj->m_ModelLoads.m_Model->changeLightAnime(name, 0);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822d70
+static void WaitLightAnime(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        gfx::LightAnimSet* light = mobj->m_ModelLoads.m_Model->getObj()->m_LightAnim;
+        if (light != nullptr && light->m_Anims[0].m_IsPlaying && !light->m_Anims[0].m_IsLooped) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100822f00
+static void ChangeDrawTranslucent(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
+            s32 count = obj->m_G3dModel.GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                gfx::models::ModelMaterial* material = obj->m_Materials[i];
+                if (material->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER ||
+                    (obj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER &&
+                     obj->m_RenderPass == gfx::models::DefaultObj::RENDER_PASS_LAYER)) {
+                    material->m_DrawType = gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823080
+static void SetModelFadeModeToOriginalOpacity(const MobjHandle& handle) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->setModelFadeModeToOriginalOpacity();
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823180
+static f32 GetFrameAnime(const MobjHandle& handle) {
+    f32 frame = 0.0f;
+    if (Mobj* mobj = handle.get()) {
+        frame = GetMobjAnimeFrame(mobj);
+    }
+    as::Context::current()->done();
+    return frame;
+}
+
+// 0x71008232c0
+static f32 GetEndFrameAnime(const MobjHandle& handle) {
+    f32 end = 0.0f;
+    if (Mobj* mobj = handle.get()) {
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+            end = anim->m_FrameCtrl->m_EndFrame;
+        }
+    }
+    as::Context::current()->done();
+    return end;
+}
+
+// 0x7100823400
+static f32 GetSpeedAnime(const MobjHandle& handle) {
+    f32 speed = 0.0f;
+    if (Mobj* mobj = handle.get()) {
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        speed = anim != nullptr ? anim->m_Speed : 1.0f;
+    }
+    as::Context::current()->done();
+    return speed;
+}
+
+// 0x7100823540
+static void CreateLocator(const MobjHandle& handle, const as::string& node) {
+    if (Mobj* mobj = handle.get()) {
+        const char* name = node.c_str();
+        if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
+            obj->m_Locators->find(name);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823680
+static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string& node) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    math::Vec3 pos = mobj->getLocatorWorldPos(node.c_str());
+    as::Context::current()->done();
+    return pos;
+}
+
+// 0x71008237b0
+static snd::VoiceHandle PlaySE(const MobjHandle& handle, const as::string& se) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return snd::VoiceHandle();
+    }
+    snd::Handle actor = mobj->m_SoundActor;
+    snd::VoiceHandle voice = snd::se::Play("", se.c_str(), actor, snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+    return voice;
+}
+
+// 0x7100823930
+static void SetBakeFade(const MobjHandle& handle, const as::string& name, f32 rate) {
+    if (Mobj* mobj = handle.get()) {
+        const char* material = name.c_str();
+        if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
+            obj->setBakeFade(material, rate);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823a80
+static void SetMoveSpeed(const MobjHandle& handle, f32 spd) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_MoveSpeed = spd;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823b70
+static void SetJumpSpeed(const MobjHandle& handle, f32 spd) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_JumpSpeed = spd;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100823c60
+static void SetFallAccel(const MobjHandle& handle, f32 spd) {
+    if (Mobj* mobj = handle.get()) {
+        mobj->m_FallAccel = spd;
+    }
+    as::Context::current()->done();
+}
+
+// Starts a move of `mobj` from where it is to (ex, ey, ez): the direction and the distance
+// along the floor, and the side of x it goes to.
+static inline f32 StartMobjMove(Mobj* mobj, f32 ex, f32 ey, f32 ez) {
+    mobj->m_Moving = 1;
+    mobj->m_MoveStart = mobj->m_Position;
+    mobj->m_MovePos = mobj->m_Position;
+    mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
+    f32 dx = ex - mobj->m_Position.get_x();
+    f32 dz = ez - mobj->m_Position.get_z();
+    mobj->m_MoveDir = math::AngleABf(mobj->m_Position.get_x(), mobj->m_Position.get_z(), ex, ez);
+    f32 distance = std::sqrt(dx * dx + dz * dz);
+    if (dx >= 0.0f) {
+        mobj->m_MoveSide = 1;
+    } else if (dx < 0.0f) {
+        mobj->m_MoveSide = -1;
+    }
+    return distance;
+}
+
+// Moves `mobj` along its move for this frame's time, a frame at most per step, with gravity
+// when `fall`; whether frames are left.
+static inline bool StepMobjMove(Mobj* mobj, bool fall) {
+    f32 time = pouch::g_PouchData->fieldTimeStep;
+    f32 x = mobj->m_MovePos.get_x();
+    f32 z = mobj->m_MovePos.get_z();
+    while (time > 0.0f) {
+        f32 step = std::fmin(time, 1.0f);
+        if (fall) {
+            f32 y = mobj->m_MovePos.get_y() + mobj->m_JumpSpeed * step;
+            mobj->m_JumpSpeed -= step * mobj->m_FallAccel;
+            if (mobj->m_JumpSpeed < 0.0f && y < mobj->m_MoveTarget.get_y()) {
+                y = mobj->m_MoveTarget.get_y();
+            }
+            mobj->m_MovePos.set_y(y);
+        }
+        wld::btl::MovePos(step * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
+        mobj->m_MovePos.set_x(x);
+        mobj->m_MovePos.set_z(z);
+        mobj->m_MoveCount -= step;
+        if (mobj->m_MoveCount <= 0.0f) {
+            break;
+        }
+        time -= step;
+    }
+    mobj->m_Position = mobj->m_MovePos;
+    return mobj->m_MoveCount > 0.0f;
+}
+
+// 0x7100823d50
+static void JumpPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        if (count != 0.0f) {
+            mobj->m_MoveCount = count;
+        }
+        f32 distance = StartMobjMove(mobj, ex, ey, ez);
+        // The speed from the frames, or the frames from the speed; the rest of the distance
+        // is spread over the frames.
+        f32 frames = mobj->m_MoveCount;
+        f32 covered;
+        if (frames == 0.0f) {
+            frames = distance / mobj->m_MoveSpeed;
+            mobj->m_MoveCount = frames;
+            covered = mobj->m_MoveSpeed * frames;
+        } else {
+            f32 speed = distance / frames;
+            covered = frames * speed;
+            mobj->m_MoveSpeed = speed;
+        }
+        mobj->m_MoveDistance = distance - covered;
+        if (frames == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        mobj->m_MoveSpeed += (distance - covered) / frames;
+        mobj->m_JumpSpeed = (ey - mobj->m_MoveStart.get_y()) / frames + frames * mobj->m_FallAccel * 0.5f;
+    }
+    if (StepMobjMove(mobj, true)) {
+        as::Context::current()->wait();
+        return;
+    }
+    mobj->m_Position = mobj->m_MoveTarget;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x71008242d0
+static void JumpContinue(const MobjHandle& handle) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        mobj->m_Moving = 1;
+        mobj->m_MovePos = mobj->m_Position;
+    }
+    // Falls on along the jump until it is below the floor (the audience's floor past the
+    // stage's depth).
+    f32 time = pouch::g_PouchData->fieldTimeStep;
+    f32 x = mobj->m_MovePos.get_x();
+    f32 z = mobj->m_MovePos.get_z();
+    while (time > 0.0f) {
+        f32 step = std::fmin(time, 1.0f);
+        f32 y = mobj->m_MovePos.get_y() + mobj->m_JumpSpeed * step;
+        mobj->m_JumpSpeed -= step * mobj->m_FallAccel;
+        wld::btl::MovePos(step * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
+        mobj->m_MovePos = math::Vec3(x, y, z);
+        wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
+        f32 floor = 0.0f;
+        if (stage->m_Depth < z) {
+            floor = stage->m_AudienceAreaHeight;
+        }
+        if (y < floor) {
+            mobj->m_MovePos = math::Vec3(x, floor, z);
+            mobj->m_Position = mobj->m_MovePos;
+            as::Context::current()->end(as::NATIVE_SUSPEND);
+            return;
+        }
+        time -= step;
+    }
+    mobj->m_Position = mobj->m_MovePos;
+    as::Context::current()->wait();
+}
+
+// 0x7100824600
+static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        mobj->m_MoveCount = count;
+        f32 startY = mobj->m_Position.get_y();
+        f32 distance = StartMobjMove(mobj, ex, ey, ez);
+        mobj->m_MoveDistance = distance;
+        f32 frames = mobj->m_MoveCount;
+        if (frames == 0.0f) {
+            if (mobj->m_MoveSpeed == 0.0f) {
+                mobj->m_MoveSpeed = 1.0f;
+            }
+            frames = distance / mobj->m_MoveSpeed;
+            mobj->m_MoveCount = frames;
+            if (frames == 0.0f) {
+                frames = 1.0f;
+                mobj->m_MoveCount = 1.0f;
+            }
+        } else {
+            mobj->m_MoveSpeed = distance / frames;
+        }
+        // Starts still and falls to the target in the frames.
+        mobj->m_JumpSpeed = 0.0f;
+        mobj->m_FallAccel = ((ey - startY) / frames) / (frames * -0.5f);
+    }
+    if (StepMobjMove(mobj, true)) {
+        as::Context::current()->wait();
+        return;
+    }
+    mobj->m_Position = mobj->m_MoveTarget;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x7100824b10
+static void MovePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        mobj->m_MoveCount = count;
+        f32 distance = StartMobjMove(mobj, ex, ey, ez);
+        mobj->m_MoveDistance = distance;
+        f32 speed;
+        if (mobj->m_MoveCount == 0.0f) {
+            f32 base = mobj->m_MoveSpeed;
+            f32 frames = distance / base;
+            if (frames == 0.0f) {
+                frames = 1.0f;
+            }
+            mobj->m_MoveCount = frames;
+            speed = base + (distance - base * frames) / frames;
+        } else {
+            speed = distance / mobj->m_MoveCount;
+        }
+        mobj->m_MoveSpeed = speed;
+    }
+    if (StepMobjMove(mobj, false)) {
+        as::Context::current()->wait();
+        return;
+    }
+    mobj->m_Position = mobj->m_MoveTarget;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x7100824fa0
+static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
+                         s32 linetype) {
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    // A type of 100 and up keeps the target where the move ends (type - 100 is the curve).
+    s32 curve = type < 100 ? type : type - 100;
+    if (as::Context::current()->isFirstCall()) {
+        mobj->m_MoveCount = count;
+        mobj->m_Moving = 1;
+        mobj->m_MoveStart = mobj->m_Position;
+        mobj->m_MovePos = mobj->m_Position;
+        mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
+        f32 dx = ex - mobj->m_Position.get_x();
+        f32 dz = ez - mobj->m_Position.get_z();
+        f32 distance = std::sqrt(dx * dx + dz * dz);
+        mobj->m_MoveDistance = distance;
+        if (mobj->m_MoveCount == 0.0f) {
+            mobj->m_MoveCount = distance / mobj->m_MoveSpeed;
+        } else {
+            mobj->m_MoveSpeed = distance / mobj->m_MoveCount;
+        }
+        mobj->m_MoveFrame = 0.0f;
+        mobj->m_MoveDir = 0.0f;
+        mobj->m_MoveSide = dx >= 0.0f ? 1 : -1;
+    }
+    // Each axis follows the curve from the start to the target over the frames.
+    s32 frame = static_cast<s32>(mobj->m_MoveFrame);
+    s32 frames = static_cast<s32>(mobj->m_MoveCount);
+    f32 x = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_x(), mobj->m_MoveTarget.get_x(), frame, frames);
+    f32 y = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_y(), mobj->m_MoveTarget.get_y(), frame, frames);
+    f32 z = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_z(), mobj->m_MoveTarget.get_z(), frame, frames);
+    mobj->m_MovePos = math::Vec3(x, y, z);
+    // TODO: about 1.5 KB not drafted: the arc of `mode` (its height, by the sign of mode, over
+    // the remaining distance), the line types of `linetype` (the dive's slope toward the target,
+    // with wld::Atan2), and the target kept with types of 100 and up.
+    (void)mode;
+    (void)linetype;
+    mobj->m_MoveFrame += pouch::g_PouchData->fieldTimeStep;
+    if (mobj->m_MoveFrame <= mobj->m_MoveCount) {
+        mobj->m_Position = mobj->m_MovePos;
+        as::Context::current()->wait();
+        return;
+    }
+    mobj->m_Position = mobj->m_MoveTarget;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x7100825940: the registrations (the unit's static initialiser).
+static as::RegisterNamespace s_Namespace("btl::mobj");
+static as::RegisterGlobalFunction s_MineResBlendMM("btl::mobj", asFUNCTION(MineResBlendMM), "void MineResBlendMM(const MobjHandle& handle, const string& id_name)");
+static as::RegisterGlobalFunction s_BlendMM("btl::mobj", asFUNCTION(BlendMM), "void BlendMM(const MobjHandle& handle, const string& id_name)");
+static as::RegisterGlobalFunction s_Entry("btl::mobj", asFUNCTION(Entry), "MobjHandle Entry(const string& name, const string& id)");
+static as::RegisterGlobalFunction s_WaitEntry("btl::mobj", asFUNCTION(WaitEntry), "void WaitEntry(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_Delete("btl::mobj", asFUNCTION(Delete), "void Delete(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_IsAlive("btl::mobj", asFUNCTION(IsAlive), "bool IsAlive(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_GetModelID("btl::mobj", asFUNCTION(GetModelID), "string GetModelID(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_SetPosition("btl::mobj", asFUNCTION(SetPosition), "void SetPosition(const MobjHandle& handle, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetPosition("btl::mobj", asFUNCTION(GetPosition), "void GetPosition(const MobjHandle& handle, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetScale("btl::mobj", asFUNCTION(SetScale), "void SetScale(const MobjHandle& handle, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetScale("btl::mobj", asFUNCTION(GetScale), "void GetScale(const MobjHandle& handle, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_SetRotate("btl::mobj", asFUNCTION(SetRotate), "void SetRotate(const MobjHandle& handle, as_f32 x, as_f32 y, as_f32 z)");
+static as::RegisterGlobalFunction s_GetRotate("btl::mobj", asFUNCTION(GetRotate), "void GetRotate(const MobjHandle& handle, as_f32& x, as_f32& y, as_f32& z)");
+static as::RegisterGlobalFunction s_Show("btl::mobj", asFUNCTION(Show), "void Show(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_Hide("btl::mobj", asFUNCTION(Hide), "void Hide(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_SetCastSunShadowEnable("btl::mobj", asFUNCTION(SetCastSunShadowEnable), "void SetCastSunShadowEnable(const MobjHandle& handle, bool v)");
+static as::RegisterGlobalFunction s_HasAnime("btl::mobj", asFUNCTION(HasAnime), "bool HasAnime(const MobjHandle& handle, const string& anime)");
+static as::RegisterGlobalFunction s_ChangeAnime("btl::mobj", asFUNCTIONPR(ChangeAnime, (const MobjHandle&, const as::string&), void), "void ChangeAnime(const MobjHandle& handle, const string& anime)");
+static as::RegisterGlobalFunction s_ChangeAnimeCh("btl::mobj", asFUNCTIONPR(ChangeAnime, (const MobjHandle&, const as::string&, s32), void), "void ChangeAnime(const MobjHandle& handle, const string& anime, as_s32 ch)");
+static as::RegisterGlobalFunction s_ChangeAnimeForce("btl::mobj", asFUNCTION(ChangeAnimeForce), "void ChangeAnimeForce(const MobjHandle& handle, const string& anime)");
+static as::RegisterGlobalFunction s_WaitAnime("btl::mobj", asFUNCTION(WaitAnime), "void WaitAnime(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_SetSpeedAnime("btl::mobj", asFUNCTION(SetSpeedAnime), "void SetSpeedAnime(const MobjHandle& handle, as_f32 speed, as_s32 ch)");
+static as::RegisterGlobalFunction s_SetFrameAnime("btl::mobj", asFUNCTION(SetFrameAnime), "void SetFrameAnime(const MobjHandle& handle, as_f32 frame, as_s32 ch)");
+static as::RegisterGlobalFunction s_ChangeLightAnime("btl::mobj", asFUNCTION(ChangeLightAnime), "void ChangeLightAnime(const MobjHandle& handle, const string& anime)");
+static as::RegisterGlobalFunction s_WaitLightAnime("btl::mobj", asFUNCTION(WaitLightAnime), "void WaitLightAnime(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_ChangeDrawTranslucent("btl::mobj", asFUNCTION(ChangeDrawTranslucent), "void ChangeDrawTranslucent(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_SetModelFadeModeToOriginalOpacity("btl::mobj", asFUNCTION(SetModelFadeModeToOriginalOpacity), "void SetModelFadeModeToOriginalOpacity(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_GetFrameAnime("btl::mobj", asFUNCTION(GetFrameAnime), "as_f32 GetFrameAnime(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_GetEndFrameAnime("btl::mobj", asFUNCTION(GetEndFrameAnime), "as_f32 GetEndFrameAnime(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_GetSpeedAnime("btl::mobj", asFUNCTION(GetSpeedAnime), "as_f32 GetSpeedAnime(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_CreateLocator("btl::mobj", asFUNCTION(CreateLocator), "void CreateLocator(const MobjHandle& handle, const string& node)");
+static as::RegisterGlobalFunction s_GetLocatorWorldPos("btl::mobj", asFUNCTION(GetLocatorWorldPos), "math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const string& node)");
+static as::RegisterGlobalFunction s_PlaySE("btl::mobj", asFUNCTION(PlaySE), "snd::VoiceHandle PlaySE(const MobjHandle& handle, const string& se)");
+static as::RegisterGlobalFunction s_SetBakeFade("btl::mobj", asFUNCTION(SetBakeFade), "void SetBakeFade(const MobjHandle& handle, const string& name, as_f32 rate)");
+static as::RegisterGlobalFunction s_SetMoveSpeed("btl::mobj", asFUNCTION(SetMoveSpeed), "void SetMoveSpeed(const MobjHandle& handle, as_f32 spd)");
+static as::RegisterGlobalFunction s_SetJumpSpeed("btl::mobj", asFUNCTION(SetJumpSpeed), "void SetJumpSpeed(const MobjHandle& handle, as_f32 spd)");
+static as::RegisterGlobalFunction s_SetFallAccel("btl::mobj", asFUNCTION(SetFallAccel), "void SetFallAccel(const MobjHandle& handle, as_f32 spd)");
+static as::RegisterGlobalFunction s_JumpPosition("btl::mobj", asFUNCTION(JumpPosition), "void JumpPosition(const MobjHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_JumpContinue("btl::mobj", asFUNCTION(JumpContinue), "void JumpContinue(const MobjHandle& handle)");
+static as::RegisterGlobalFunction s_FallPosition("btl::mobj", asFUNCTION(FallPosition), "void FallPosition(const MobjHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_MovePosition("btl::mobj", asFUNCTION(MovePosition), "void MovePosition(const MobjHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
+static as::RegisterGlobalFunction s_DivePosition("btl::mobj", asFUNCTION(DivePosition), "void DivePosition(const MobjHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count, as_s32 mode, as_s32 type, as_s32 linetype)");

@@ -91,6 +91,49 @@ void UIPendulumCraneTiming::hide() {
     m_Check->hide();
 }
 
+// 0x7100818be4
+void UIPendulumCraneTiming::start() {
+    if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        m_Gauge->changeAnime("AC_NOKT3_Bar_Move", 1, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 1);
+        m_Gauge->setAnimeSpeed(0.0f, 1);
+        m_Gauge->changeAnime("AC_NOKT3_Meter1", 2, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 2);
+        m_Gauge->setAnimeSpeed(0.0f, 2);
+        m_Gauge->changeAnime("AC_NOKT3_Meter2", 3, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 3);
+        m_Gauge->setAnimeSpeed(0.0f, 3);
+        m_Gauge->changeAnime("AC_NOKT3_Meter3", 4, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 4);
+        m_Gauge->setAnimeSpeed(0.0f, 4);
+        m_Gauge->show();
+        m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+        m_Button->setAnimeFrame(0.0f, 0);
+        m_Button->setAnimeSpeed(0.0f, 0);
+        m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 5, 0, 0.0f);
+        m_Button->show();
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        // The gauge goes behind when the partner stands behind Mario.
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        bool back = false;
+        if (party != nullptr && mario != nullptr &&
+            g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]->m_KindId != unit::KIND_ID_MARIO) {
+            back = party->m_Position.get_z() < mario->m_Position.get_z();
+        }
+        m_Base->setFollow(back ? "Lct_NOKT3_Back" : "Lct_NOKT3_Front", m_Gauge, false);
+        m_Gauge->setFollow("Lct_Key", m_Button, false);
+        m_Button->setFollow("Lct_Check", m_Check, false);
+    }
+    m_State = PENDULUM_CRANE_TIMING_STATE_SHOWN;
+}
+
 void UIPendulumCraneTiming::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Button->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_NOKT3_Front");

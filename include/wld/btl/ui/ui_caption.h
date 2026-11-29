@@ -23,6 +23,10 @@ public:
     // Slot 14: once the layout is loaded, hides it and shows the caption.
     virtual void setup();
 
+    // Brings in the caption of an enemy's first strike, "Battle_Trans_02" (0x7100801230;
+    // fld::StateBattle::update calls it for the enemy's first attack).
+    void startReceived();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;

@@ -1,0 +1,396 @@
+#include "snd/evt/trigger.h"
+
+#include <string.h>
+
+#include "snd/manager.h"
+#include "snd/proxy.h"
+
+namespace snd {
+namespace evt {
+
+namespace {
+
+// The milliseconds of one frame that trigger times are given in.
+const f32 FRAME_MSEC = 16.666666f;
+
+}  // namespace
+
+// 0x7100093638
+Trigger::Trigger(TriggerManager* manager, const char* name)
+    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_TriggerSet(), m_Released(false),
+      m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f),
+      m_Pos(), m_MinY(0.0f), m_MaxY(0.0f), m_Range(0.0f), m_Inside(false), m_EnterFired(false),
+      m_LeaveFired(true), m_Volume(1.0f), m_StringFired(false), m_FlagValue(0), m_LastFlagValue(0),
+      m_FlagFired(false), m_VibVoice(), m_SeqVoice(), m_Actor() {
+    memset(m_String, 0, sizeof(m_String));
+    nn::os::InitializeMutex(&m_Mutex, true, 0);
+}
+
+// 0x710009375c
+Trigger::~Trigger() {
+    FireOnRelease();
+    ActionNode* node = m_Actions;
+    while (node != nullptr) {
+        ActionNode* next = node->m_Next;
+        snd::Free(node);
+        node = next;
+    }
+    m_Actions = nullptr;
+    nn::os::FinalizeMutex(&m_Mutex);
+}
+
+// 0x7100093858
+void Trigger::FireOnRelease() {
+    if (m_Data->fireOnRelease == 0 || m_ReleaseFired) {
+        return;
+    }
+    m_ReleaseFired = true;
+    m_Fired = true;
+    for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
+        Action* action = node->m_Action.Get<Action>();
+        if (action != nullptr && action->m_Tag == m_Id) {
+            action->Execute(m_Volume);
+        }
+    }
+}
+
+// 0x7100093930
+void Trigger::CleanActions() {
+    if (m_Released) {
+        return;
+    }
+    nn::os::LockMutex(&m_Mutex);
+    ActionNode* prev = nullptr;
+    ActionNode* node = m_Actions;
+    while (node != nullptr) {
+        ActionNode* next = node->m_Next;
+        if (!node->m_Action.isValid()) {
+            if (prev != nullptr) {
+                prev->m_Next = next;
+            } else {
+                m_Actions = next;
+            }
+            snd::Free(node);
+            // The walk starts over from the head.
+            prev = nullptr;
+            node = m_Actions;
+            continue;
+        }
+        prev = node;
+        node = next;
+    }
+    nn::os::UnlockMutex(&m_Mutex);
+}
+
+// 0x71000939f8
+void Trigger::Update(f32 frames) {
+    if (m_Released || m_Data == nullptr || m_Actions == nullptr) {
+        return;
+    }
+    m_Fired = false;
+
+    if (m_Data->useTimer != 0) {
+        FireCondition(m_TimerFired);
+        if (m_Timer > 0.0f) {
+            m_Timer -= frames / FRAME_MSEC;
+            if (m_Timer <= 0.0f) {
+                m_Timer = 0.0f;
+                if (m_TriggerSet.isValid()) {
+                    m_TriggerSet.Get<TriggerSet>()->FireOnRelease();
+                }
+            }
+        }
+    }
+
+    if (m_Data->useEnter != 0) {
+        const data::TriggerData* data = m_Data;
+        f32 range;
+        f32 distance;
+        if (data->enterUseBox == 0) {
+            bool use_height = false;
+            if (data->enterUseHeight != 0) {
+                if (data->enterHeight <= 0.0f) {
+                    use_height = true;
+                } else {
+                    m_MinY = m_Pos.y;
+                    m_MaxY = m_Pos.y + data->enterHeight;
+                    use_height = true;
+                }
+            }
+            range = m_Range > 0.0f ? m_Range : data->enterRange;
+            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, use_height, data->mask, m_Pos);
+            if (m_Data->useVolume != 0) {
+                f32 inner = m_Data->enterInnerRange;
+                f32 volume = 1.0f;
+                if (inner < distance) {
+                    f32 span = range - inner;
+                    f32 over = distance - inner;
+                    if (over <= 0.0f) {
+                        over = 0.0f;
+                    }
+                    if (span <= 0.0f) {
+                        span = 1.0f;
+                    }
+                    volume = 1.0f - over / span;
+                    if (volume <= 0.0f) {
+                        volume = 0.0f;
+                    }
+                    if (volume > 1.0f) {
+                        volume = 1.0f;
+                    }
+                }
+                m_Volume = volume;
+                if (m_Data->invertVolume != 0) {
+                    m_Volume = 1.0f - volume;
+                }
+            }
+        } else {
+            f32 min_y = m_MinY;
+            f32 max_y = m_MaxY;
+            if (data->enterBoxHeight > 0.0f) {
+                min_y = m_Pos.y;
+                m_MinY = min_y;
+                max_y = min_y + data->enterBoxHeight;
+                m_MaxY = max_y;
+            }
+            f32 size = data->enterBoxWidth;
+            if (data->enterBoxHeight < size) {
+                size = data->enterBoxHeight;
+            }
+            range = m_Range > 0.0f ? m_Range : size;
+            distance = m_Manager->GetNearestDistanceInBox(data->enterBoxWidth, data->enterBoxDepth, min_y, max_y,
+                                                          data->mask, m_Pos);
+            if (m_Data->useVolume != 0) {
+                f32 volume = 1.0f;
+                if (distance > 0.0f) {
+                    f32 span = range > 0.0f ? range : 1.0f;
+                    volume = 1.0f - distance / span;
+                    if (volume > 1.0f) {
+                        volume = 1.0f;
+                    }
+                }
+                m_Volume = volume;
+                if (m_Data->invertVolume != 0) {
+                    m_Volume = 1.0f - volume;
+                }
+            }
+        }
+        if (distance < range) {
+            m_Inside = true;
+            FireCondition(m_EnterFired);
+        } else if (range + 1.0f <= distance) {
+            // TODO: as in the original, a trigger without fireOnce that fires always also fires
+            // here, outside the range.
+            if (m_Data->fireOnce != 0) {
+                m_Inside = false;
+                m_EnterFired = false;
+            } else if (m_Data->fireAlways != 0) {
+                Fire();
+            }
+        }
+    }
+
+    if (m_Data->useLeave != 0) {
+        const data::TriggerData* data = m_Data;
+        f32 range;
+        f32 distance;
+        if (data->leaveUseBox == 0) {
+            bool use_height = false;
+            if (data->leaveUseHeight != 0) {
+                if (data->leaveHeight <= 0.0f) {
+                    use_height = true;
+                } else {
+                    m_MinY = m_Pos.y;
+                    m_MaxY = m_Pos.y + data->leaveHeight;
+                    use_height = true;
+                }
+            }
+            range = m_Range > 0.0f ? m_Range : data->leaveRange;
+            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, use_height, data->mask, m_Pos);
+        } else {
+            f32 min_y = m_MinY;
+            f32 max_y = m_MaxY;
+            if (data->leaveBoxHeight > 0.0f) {
+                min_y = m_Pos.y;
+                m_MinY = min_y;
+                max_y = min_y + data->leaveBoxHeight;
+                m_MaxY = max_y;
+            }
+            // As in the original, the size comes from the enter box.
+            f32 size = data->enterBoxWidth;
+            if (data->enterBoxHeight < size) {
+                size = data->enterBoxHeight;
+            }
+            range = m_Range > 0.0f ? m_Range : size;
+            distance = m_Manager->GetNearestDistanceInBox(data->leaveBoxWidth, data->leaveBoxDepth, min_y, max_y,
+                                                          data->mask, m_Pos);
+        }
+        if (range <= distance) {
+            FireCondition(m_LeaveFired);
+        } else if (distance < range - 1.0f) {
+            m_LeaveFired = false;
+        }
+    }
+
+    if (m_Data->useString != 0 && m_String[0] != '\0') {
+        if (strcmp(m_String, m_Data->string) == 0) {
+            // As in the original, the once test reads the timer's flag.
+            if (m_Data->fireOnce != 0) {
+                if (!m_TimerFired) {
+                    m_StringFired = true;
+                    Fire();
+                }
+            } else if (m_Data->fireAlways != 0) {
+                Fire();
+            }
+        } else {
+            m_StringFired = false;
+        }
+    }
+
+    if (m_Data->useFlag == 0) {
+        return;
+    }
+    Handle handle = m_Manager->m_Owner->m_EvtManager->GetFlag(m_Data->flagName);
+    EventFlag* flag = handle.Get<EventFlag>();
+    if (flag == nullptr) {
+        return;
+    }
+    switch (m_Data->flagOp) {
+    case FLAG_OP_EQUAL:
+        if (flag->m_Value == m_Data->flagValue) {
+            FireCondition(m_FlagFired);
+        } else {
+            m_FlagFired = false;
+        }
+        break;
+    case FLAG_OP_CHANGE:
+        if (flag->m_Value != m_FlagValue) {
+            m_FlagValue = flag->m_Value;
+            FireCondition(m_FlagFired);
+        } else {
+            m_FlagFired = false;
+        }
+        break;
+    case FLAG_OP_INCREASE:
+        if (m_FlagValue < flag->m_Value) {
+            if (m_LastFlagValue != flag->m_Value) {
+                FireCondition(m_FlagFired);
+            }
+        } else {
+            m_FlagFired = false;
+        }
+        break;
+    case FLAG_OP_DECREASE:
+        if (flag->m_Value < m_FlagValue) {
+            if (m_LastFlagValue != flag->m_Value) {
+                FireCondition(m_FlagFired);
+            }
+        } else {
+            m_FlagFired = false;
+        }
+        break;
+    default:
+        break;
+    }
+    m_LastFlagValue = flag->m_Value;
+}
+
+// 0x7100093f40
+void Trigger::Fire() {
+    m_Fired = true;
+    for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
+        Action* action = node->m_Action.Get<Action>();
+        if (action != nullptr && action->m_Tag == m_Id) {
+            action->Execute(m_Volume);
+        }
+    }
+}
+
+// 0x7100093fb0
+void Trigger::Release() { m_Manager->ReleaseTrigger(this); }
+
+// 0x7100093fbc
+void Trigger::SetData(const data::TriggerData* data) {
+    m_Data = data;
+    m_Timer = data->interval / FRAME_MSEC;
+    if (data->useFlag != 0) {
+        Handle handle = m_Manager->m_Owner->m_EvtManager->GetFlag(data->flagName);
+        EventFlag* flag = handle.Get<EventFlag>();
+        if (flag != nullptr) {
+            m_FlagValue = flag->m_Value;
+        }
+    }
+}
+
+// 0x7100094030
+void Trigger::SetTriggerSet(const Handle& set) { m_TriggerSet = set; }
+
+// 0x7100094044
+void Trigger::SetId(s32 id) { m_Id = id; }
+
+// 0x710009404c
+void Trigger::SetVibVoice(const Handle& voice) { m_VibVoice = voice; }
+
+// 0x7100094060
+void Trigger::SetSeqVoice(const Handle& voice) { m_SeqVoice = voice; }
+
+// 0x7100094074
+void Trigger::AttachAction(Handle& handle) {
+    Action* action = handle.Get<Action>();
+    if (action == nullptr) {
+        return;
+    }
+    bool attached = false;
+    for (s32 i = 0; i < 4; i++) {
+        if (action->GetId() != m_Data->actions[i]) {
+            continue;
+        }
+        ActionNode* node = static_cast<ActionNode*>(snd::Alloc(sizeof(ActionNode), 0x20));
+        node->m_Action = handle;
+        node->m_Next = nullptr;
+        nn::os::LockMutex(&m_Mutex);
+        if (m_Actions != nullptr) {
+            node->m_Next = m_Actions;
+        }
+        m_Actions = node;
+        nn::os::UnlockMutex(&m_Mutex);
+        attached = true;
+    }
+    if (!attached || m_Data == nullptr) {
+        return;
+    }
+    // A new action fires the conditions that already hold again.
+    if (m_Data->useTimer != 0) {
+        m_TimerFired = false;
+    }
+    if (m_Data->useEnter != 0) {
+        m_Inside = false;
+        m_EnterFired = false;
+    }
+    if (m_Data->useLeave != 0) {
+        m_LeaveFired = false;
+    }
+}
+
+// 0x7100094348
+void Trigger::SetPos(const fnd::Vec3& pos) {
+    m_Pos.x = pos.x;
+    m_Pos.y = pos.y;
+    m_Pos.z = pos.z;
+}
+
+// 0x710009435c
+void Trigger::SetHeight(f32 min, f32 max) {
+    m_MinY = min;
+    m_MaxY = max;
+}
+
+// 0x7100094368
+void Trigger::SetRange(f32 range) { m_Range = range; }
+
+// 0x7100094370
+void Trigger::SetString(const char* str) { strcpy(m_String, str); }
+
+}  // namespace evt
+}  // namespace snd

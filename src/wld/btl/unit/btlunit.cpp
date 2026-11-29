@@ -2,11 +2,44 @@
 
 #include "wld/btl/unit/btlunit.h"
 
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 
+#include "as/register.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/actor.h"
+#include "snd/fade.h"
+#include "snd/manager.h"
+#include "snd/param.h"
+#include "snd/snd.h"
+#include "snd/sound_signal.h"
+#include "snd/voice.h"
+#include "wld/base/model.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/battle_set_data.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/stage.h"
+#include "wld/btl/status_effect.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/lecture/constants.h"
+#include "wld/btl/unit/model.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_script.h"
 
 namespace wld {
 namespace btl {
@@ -656,6 +689,7 @@ void ChangeStayPose(u32 id) {
     }
 }
 
+// 0x710071bef0
 s32 BTLUNIT::getFp() {
     BTLUNIT* unit = this;
     if (m_KindId == KIND_ID_PARTY) {
@@ -664,6 +698,7 @@ s32 BTLUNIT::getFp() {
     return unit->m_Fp;
 }
 
+// 0x710071bf50
 s32 BTLUNIT::getMaxFp() {
     BTLUNIT* unit = this;
     if (m_KindId == KIND_ID_PARTY) {
@@ -730,6 +765,7 @@ void UNITPARTS::setBakeFadeDstTexture(const char* material, const char* texture)
     }
 }
 
+// 0x710071ecc4
 BTLUNIT::~BTLUNIT() {}
 
 void BTLUNIT::phaseEventStartDeclare() {
@@ -1441,6 +1477,7 @@ static void UnequipItem(BTLUNIT* unit, u32 flags, std::string item) {
     }
 }
 
+// 0x710071dd10
 void BTLUNIT::unequipItem(u32 flags, const char* item) {
     if (m_Kind == "UNITKIND_NPC_SYSTEM") {
         return;
@@ -1528,6 +1565,1138 @@ const char* BTLUNIT::getDeadSound() const {
     return m_UnitData->m_DeadSound != nullptr ? m_UnitData->m_DeadSound : "";
 }
 
+// The run controls and flags every unit event starts with.
+static const s32 EVENT_RUN_CTRL = 0x80;
+static const u32 EVENT_CREATE_FLAGS = 2;
+
+// The script module of `handle` as a script handle, empty when it names none.
+static inline as::ScriptHandle GetScriptOf(const res::ResHandle& handle) {
+    if (handle.get() == nullptr) {
+        return as::ScriptHandle();
+    }
+    return handle.getAs<res::ResScript>()->getScript();
+}
+
+// The ground suffixes of a landing sound by the battle stage's ground (PouchStatus::batStageSet):
+// a unit's under and over y -25 (0x7100edf9b8, 0x7100edf9d8) and a part's (0x7100edfa88).
+// TODO: the names of each table.
+extern const char* const s_UnitLandSuffixLow[];
+extern const char* const s_UnitLandSuffixHigh[];
+extern const char* const s_PartsLandSuffix[];
+
+// "<sound><suffix>" in `buffer`, or "<sound>_Plain" when the sound data has no such sound; ""
+// for no sound.
+static inline const char* MakeLandSound(char* buffer, const char* sound, const char* const* suffixes) {
+    if (sound == nullptr || sound[0] == '\0') {
+        return "";
+    }
+    const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
+    strcat(strcpy(buffer, sound), suffix);
+    if (snd::g_Manager->FindData(buffer) == -1) {
+        strcat(strcpy(buffer, sound), "_Plain");
+    }
+    return buffer;
+}
+
+// 0x710071c660
+const char* BTLUNIT::getLandSound() {
+    static char s_Name[0x100];
+    const char* const* suffixes = m_Position.get_y() < -25.0f ? s_UnitLandSuffixLow : s_UnitLandSuffixHigh;
+    return MakeLandSound(s_Name, m_LandSound, suffixes);
+}
+
+// 0x7100721c04
+const char* UNITPARTS::getLandSound() {
+    static char s_Name[0x100];
+    return MakeLandSound(s_Name, m_LandSound, s_PartsLandSuffix);
+}
+
+// 0x710072222c
+void UNITPARTS::stopSoundSignal(f32 fade) {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base->m_SoundSignal.isValid()) {
+        snd::SoundSignal::Stop(base->m_SoundSignal.Get<snd::SoundSignal>(), fade);
+    }
+}
+
+// 0x7100722300
+void UNITPARTS::setSoundSignalAddName(const char* name) {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base->m_SoundSignal.isValid()) {
+        snd::SoundSignal::SetAddName(base->m_SoundSignal.Get<snd::SoundSignal>(), name);
+    }
+}
+
+// 0x71007223c8
+void UNITPARTS::clearSoundSignalAddName() {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base->m_SoundSignal.isValid()) {
+        snd::SoundSignal::SetAddName(base->m_SoundSignal.Get<snd::SoundSignal>(), nullptr);
+    }
+}
+
+// 0x710071ef48
+UNITPARTS::~UNITPARTS() {}
+
+// 0x71007217a0
+void UNITPARTS::setBakeFade(const char* name, f32 fade) {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
+    if (obj != nullptr) {
+        obj->setBakeFade(name, fade);
+    }
+}
+
+// 0x7100720b5c
+void UNITPARTS::setPoseSpeedRate(f32 rate) {
+    m_PoseSpeedRate = rate;
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base == nullptr) {
+        return;
+    }
+    gfx::ModelAnim* anim = base->getCurrentObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr) {
+        anim->m_Speed = m_PoseFrameRate * rate * m_MotionSpeed;
+    }
+}
+
+// Changes the pitch of the sound `voice` just started, unless `pitch` is 0.
+static inline void SetSePitch(snd::VoiceHandle& voice, f32 pitch) {
+    if (voice.isValid() && pitch != 0.0f) {
+        static_cast<snd::Param*>(voice.Get<snd::Voice>())->SetPitch(pitch, snd::Fade(0.0f));
+    }
+}
+
+// 0x7100721cc4
+snd::VoiceHandle UNITPARTS::playSe(const char* name, f32 delay, f32 volume, f32 pitch) {
+    snd::VoiceHandle voice;
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return voice;
+    }
+    std::string flag = GetSoundSignalName(m_Unit, name);
+    snd::Handle actor = model->m_SoundActor;
+    voice = snd::se::Play(name, flag.c_str(), actor, snd::Fade(0.0f), delay, volume);
+    SetSePitch(voice, pitch);
+    return voice;
+}
+
+// 0x7100721e6c
+snd::VoiceHandle UNITPARTS::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
+    snd::VoiceHandle voice;
+    f32 x, y, z;
+    getPosition(&x, &y, &z);
+    f32 scale = ui::g_DispScale;
+    std::string flag = GetSoundSignalName(m_Unit, name);
+    voice = snd::se::PlayPos(name, flag.c_str(), x * scale, y * scale, z * scale, snd::Fade(0.0f), delay, volume);
+    SetSePitch(voice, pitch);
+    return voice;
+}
+
+// 0x7100722040
+snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume, f32 pitch) {
+    snd::VoiceHandle voice;
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return voice;
+    }
+    snd::Handle actor = model->m_SoundActor;
+    // The model's sound position, its depth kept within 20 of the stage's middle.
+    snd::fnd::Vec3 pos = actor.Get<snd::Actor>()->GetPos();
+    if (pos.z < -20.0f) {
+        pos.z = -20.0f;
+    } else if (pos.z > 20.0f) {
+        pos.z = 20.0f;
+    }
+    std::string flag = GetSoundSignalName(m_Unit, name);
+    voice = snd::se::PlayPos(name, flag.c_str(), pos, snd::Fade(0.0f), delay, volume);
+    SetSePitch(voice, pitch);
+    return voice;
+}
+
+// The attribute of the part a unit's positioned sounds play from when its body has no model.
+// TODO: the name of PARTSATTR bit 3 (missing from the constants).
+static const u32 PARTSATTR_SOUND_SOURCE = 8;
+
+// 0x710071c8a4
+snd::VoiceHandle BTLUNIT::playSe(const char* name, f32 delay, f32 volume, f32 pitch) {
+    return getBodyParts()->playSe(name, delay, volume, pitch);
+}
+
+// 0x710071c910
+snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
+    UNITPARTS* body = findBodyParts();
+    if (body == nullptr || body->m_Model.get() == nullptr) {
+        // The first part with the sound attribute, or the first part.
+        s32 id = -1;
+        for (UNITPARTS* parts = m_Parts; parts != nullptr; parts = parts->m_Next) {
+            if (parts->m_Attribute & PARTSATTR_SOUND_SOURCE) {
+                id = parts->getId();
+                break;
+            }
+        }
+        body = getParts(id);
+    }
+    return body->playSeVecPos(name, delay, volume, pitch);
+}
+
+// 0x710071a430
+math::Vec3 BTLUNIT::getHitPos(UNITPARTS* parts) {
+    f32 x, y, z;
+    parts->getPosition(&x, &y, &z);
+    f32 scale = m_StatusMg;
+    f32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
+    math::Vec3 pos;
+    pos.set_x(x + parts->m_HitBaseOffset.get_x() * scale * dir + scale * parts->m_HitOffset.get_x() * dir);
+    pos.set_y(y + parts->m_HitBaseOffset.get_y() * scale + scale * parts->m_HitOffset.get_y());
+    pos.set_z(z + parts->m_HitBaseOffset.get_z() * scale + scale * parts->m_HitOffset.get_z());
+    return pos;
+}
+
+// 0x7100724280
+bool HasEventFunction(res::ResHandle& script, const char* func) {
+    as::ScriptHandle module = GetScriptOf(script);
+    char buf[0x100];
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->findFunction(module.get(), decl.c_str(), nullptr, false) != nullptr;
+}
+
+// 0x7100724470
+as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, const char* func, s32 arg) {
+    as::ContextHandle context;
+    as::ScriptHandle module = script->getScript();
+    char buf[0x100];
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    if (as::g_Manager->findFunction(module.get(), decl.c_str(), nullptr, false) == nullptr) {
+        return context;
+    }
+    sprintf(buf, "%s_%d_%s", name, id, "none");
+    std::string context_name(buf);
+    as::ScriptHandle run = script->getScript();
+    sprintf(buf, "void %s(void)", func);
+    std::string run_decl(buf);
+    context = as::g_Manager->createNamedContext(context_name.c_str(), run, run_decl.c_str(), arg, EVENT_RUN_CTRL,
+                                                EVENT_CREATE_FLAGS);
+    return context;
+}
+
+// 0x7100719be0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void BTLUNIT::clearAllStatus() {
+    memset(&m_Status, 0, sizeof(m_Status));
+    for (s32 i = 0; i < UNIT_PARTS_MAX; i++) {
+        UNITPARTS* parts = m_PartsTable[i];
+        if (parts == nullptr || parts->m_Model.get() == nullptr) {
+            continue;
+        }
+        // TODO: turns off the status material of the part's model: the entry of key 0x3b of
+        // the std::map<u16, ...> at 0x5c0 of its current render object (its flag at 0x28 is
+        // cleared, and the pointer at 0x900 of the object at 0x8 of the entry).
+    }
+    for (s32 i = 0; i < 6; i++) {
+        StatusChangeInfo& info = m_StatusChangeInfo[i];
+        info.m_Status = -1;
+        info.m_Strength = 0;
+        info.m_Stagger = 0;
+        info.m_StackOffset = 0;
+        // TODO: the eight bytes of StatusChangeInfo at 0x10 are cleared too.
+    }
+    m_StatusChangeSerial = 0;
+    g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>()->resetIcons(this);
+}
+
+// 0x7100719dcc
+void BTLUNIT::setParamFromPouch() {
+    if (m_KindId == KIND_ID_PARTY) {
+        s32 id = g_BattleWork->getPartyId(m_Kind);
+        m_Hp = pouch::g_PouchData->party[id].hp;
+        reviseHpFp(false);
+        const BattlePartyKeep& keep = g_BattleWork->m_PartyKeep[TransPartyId(m_Kind)];
+        m_BaseStatusMg = keep.m_StatusMg;
+        m_StatusMg = keep.m_StatusMg;
+        m_StatusFlags = keep.m_StatusFlags;
+        memcpy(&m_Status, &keep.m_Status, sizeof(m_Status));
+        m_SkillDisableTurn = keep.m_SkillDisableTurn;
+        m_ItemDisableTurn = keep.m_ItemDisableTurn;
+        if (m_Hp < 1) {
+            m_Status.m_KoTurn = 1;
+        }
+    } else if (m_KindId == KIND_ID_MARIO) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        m_Hp = pouch->hp;
+        // Which way Mario faces in the field, for a game over in the battle.
+        if (!pouch->gameoverNoCheck && fld::player::g_Manager != nullptr &&
+            fld::player::g_Manager->find("mario") != nullptr) {
+            pouch->gameoverIsLeft = fld::player::g_Manager->find("mario")->m_Direction.isLeft();
+        } else {
+            pouch->gameoverIsLeft = false;
+        }
+        m_Fp = pouch->fp;
+        reviseHpFp(false);
+    }
+}
+
+// 0x710071bb1c
+void BTLUNIT::setParamToPouch() {
+    if (m_KindId == KIND_ID_PARTY) {
+        s32 id = g_BattleWork->getPartyId(m_Kind);
+        pouch::g_PouchData->party[id].hp = m_Hp;
+        BattlePartyKeep& keep = g_BattleWork->m_PartyKeep[TransPartyId(m_Kind)];
+        keep.m_StatusMg = m_StatusMg;
+        keep.m_StatusFlags = m_StatusFlags;
+        memcpy(&keep.m_Status, &m_Status, sizeof(m_Status));
+        keep.m_SkillDisableTurn = m_SkillDisableTurn;
+        keep.m_ItemDisableTurn = m_ItemDisableTurn;
+    } else if (m_KindId == KIND_ID_MARIO) {
+        pouch::g_PouchData->hp = m_Hp;
+        pouch::g_PouchData->fp = m_Fp;
+    }
+}
+
+// FIXME: the pools of the units (0x7102557bf0, 0x1a10 bytes a unit) and the parts
+// (0x7102557c18, 0xa00 bytes a part) are not in the headers yet; BattleUnitEntry takes from
+// them and BattleUnitDelete gives back to them (a free list of u16 indices and its count).
+void FreeBattleUnit(BTLUNIT* unit);
+void FreeBattleUnitParts(UNITPARTS* parts);
+
+// 0x7100719f90
+bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
+    s32 slot = 0;
+    for (; slot < UNIT_MAX; slot++) {
+        if (g_BattleWork->m_Units[slot] == unit) {
+            break;
+        }
+    }
+    if (slot == UNIT_MAX) {
+        return false;
+    }
+    unit->stopAllEvents();
+    if (stopScript) {
+        as::g_Manager->stopScript(GetScriptOf(unit->m_ScriptRes), true);
+    }
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        if (g_BattleWork->m_UnitOrder[i] == unit->m_Id) {
+            g_BattleWork->m_UnitOrder[i] = -1;
+        }
+    }
+    // A party member that had its item stolen keeps it lost in the battle setup.
+    if ((unit->m_UnitFlags & UNITFLAG_ItemStolen) && unit->m_PartyNumber >= 0) {
+        BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
+        set->m_StolenItem[unit->m_PartyNumber] = unit->m_StolenItem;
+        set->m_StolenWork[unit->m_PartyNumber] = unit->m_StolenCoin;
+    }
+    BattleStatusEffectDelete(unit);
+    g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>();
+    g_BattleAllocator.Free(unit->m_DeleteWork);
+    unit->m_DeleteWork = nullptr;
+    if (unit->m_KindWork != nullptr) {
+        if (unit->m_KindWorkFree != nullptr) {
+            unit->m_KindWorkFree(unit);
+        } else {
+            g_BattleAllocator.Free(unit->m_KindWork);
+        }
+    }
+    for (UNITPARTS* parts = unit->m_Parts; parts != nullptr;) {
+        UNITPARTS* next = parts->m_Next;
+        if (parts->m_EntryIndex != -1) {
+            parts->m_EntryIndex = -1;
+        }
+        // The models go back to the model manager (slot 2 of the model).
+        if (Model* model = parts->m_Model.get()) {
+            model->attach();
+        }
+        for (s32 i = 0; i < 5; i++) {
+            if (Model* model = parts->m_BlurModels[i].get()) {
+                model->attach();
+            }
+        }
+        parts->~UNITPARTS();
+        FreeBattleUnitParts(parts);
+        parts = next;
+    }
+    g_BattleWork->m_Units[slot] = nullptr;
+    unit->~BTLUNIT();
+    FreeBattleUnit(unit);
+    return true;
+}
+
+// Moves the audience count by `rate` of its base count, the cheer of a unit falling into danger.
+static inline void CheerPinch(f32 rate) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->addTargetNum(audience->m_BaseNum * rate, 0.0f);
+}
+
+// 0x710071bc4c
+void BTLUNIT::checkPinchStatus(bool first) {
+    if (m_Hp > m_UnitData->m_PinchHp || m_Hp >= m_MaxHp) {
+        m_StatusFlags &= ~STATUSFLAG_DANGER;
+    } else if (!(m_StatusFlags & STATUSFLAG_DANGER)) {
+        m_StatusFlags |= STATUSFLAG_DANGER;
+        if (!first && m_KindId == KIND_ID_MARIO) {
+            CheerPinch(0.15f);
+        }
+    }
+    if (m_Hp > m_UnitData->m_DangerHp || m_Hp >= m_MaxHp) {
+        m_StatusFlags &= ~STATUSFLAG_PINCH;
+        return;
+    }
+    if (m_StatusFlags & STATUSFLAG_PINCH) {
+        return;
+    }
+    m_StatusFlags |= STATUSFLAG_PINCH;
+    if (!(m_StatusFlags & STATUSFLAG_DANGER) && !first && m_KindId == KIND_ID_MARIO) {
+        CheerPinch(0.05f);
+    }
+}
+
+// 0x710071bfb0
+s32 BTLUNIT::getWeaponCost(data::WEAPON* weapon) {
+    s32 cost = weapon->m_ItemValue;
+    const char* item = weapon->m_ItemId;
+    if (item != nullptr && strcmp(item, "ITEM_NULL") != 0) {
+        // How many of the weapon's badge Mario wears (one while the badges are switched).
+        s32 count = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->equipBadges[i] == item) {
+                count++;
+            }
+        }
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+            count = 1;
+        }
+        // The attack badges double their cost with each copy, the status ones add theirs.
+        if (strcmp(item, "ITEM_BADGE_GATSUN_JUMP") == 0 || strcmp(item, "ITEM_BADGE_DOKAN_JUMP") == 0 ||
+            strcmp(item, "ITEM_BADGE_TUGITUGI_JUMP") == 0 || strcmp(item, "ITEM_BADGE_RENZOKU_JUMP") == 0 ||
+            strcmp(item, "ITEM_BADGE_TATSUMAKI_JUMP") == 0 || strcmp(item, "ITEM_BADGE_GATSUN_NAGURI") == 0 ||
+            strcmp(item, "ITEM_BADGE_DOKAN_NAGURI") == 0 || strcmp(item, "ITEM_BADGE_JISHIN_HAMMER") == 0 ||
+            strcmp(item, "ITEM_BADGE_ULTRA_JISHIN_HAMMER") == 0 || strcmp(item, "ITEM_BADGE_HAMMER_NAGERU") == 0 ||
+            strcmp(item, "ITEM_BADGE_FIRE_NAGURI") == 0 || strcmp(item, "ITEM_BADGE_CHARGE") == 0 ||
+            strcmp(item, "ITEM_BADGE_CHARGE_P") == 0 || strcmp(item, "ITEM_BADGE_SUPER_CHARGE") == 0 ||
+            strcmp(item, "ITEM_BADGE_SUPER_CHARGE_P") == 0) {
+            cost = static_cast<s32>(ldexp(1.0, count - 1) * cost);
+        } else if (strcmp(item, "ITEM_BADGE_MINIMINI_FUMI") == 0 || strcmp(item, "ITEM_BADGE_NEMURASE_FUMI") == 0 ||
+                   strcmp(item, "ITEM_BADGE_FUNYAFUNYA_JUMP") == 0 ||
+                   strcmp(item, "ITEM_BADGE_CONFUSE_HAMMER") == 0 || strcmp(item, "ITEM_BADGE_ICE_NAGURI") == 0) {
+            cost = count * cost;
+        }
+    }
+    // Flower Savers take one each, down to 1; a free weapon stays free.
+    s32 saved = cost - m_BadgeFlowerSetuyaku;
+    if (saved < 2) {
+        saved = 1;
+    }
+    u32 result = cost != 0 ? saved : 0;
+    if (result > 998) {
+        result = 999;
+    }
+    return result;
+}
+
+// Mario's unit (side 0), who pays the partner's FP.
+static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
+    if (unit->m_KindId != KIND_ID_PARTY) {
+        return unit;
+    }
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* mario = g_BattleWork->m_Units[i];
+        if (mario != nullptr && mario->m_KindId == KIND_ID_MARIO && mario->m_Belong == BTL_BELONG_PLAYER) {
+            return mario;
+        }
+    }
+    return nullptr;
+}
+
+// Adds `fp` to an action record's FP spent and counts the move, each up to 100.
+static inline void RecordFpMove(u32& spent, u32& moves, s32 fp) {
+    u32 total = spent + static_cast<u8>(fp);
+    spent = total > 99 ? 100 : total;
+    if (moves < 100) {
+        moves++;
+    }
+}
+
+// 0x710071c278
+void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
+    s32 fp = GetFpPayer(this)->m_Fp;
+    s32 cost = getWeaponCost(weapon);
+    BattleWork* battle = g_BattleWork;
+    if (!(battle->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
+        GetFpPayer(this)->m_Fp = static_cast<s16>(fp - cost);
+    }
+    if (m_KindId == KIND_ID_PARTY) {
+        RecordFpMove(battle->m_PartyFpSpent, battle->m_PartyFpMoves, cost);
+    } else if (m_KindId == KIND_ID_MARIO) {
+        RecordFpMove(battle->m_MarioFpSpent, battle->m_MarioFpMoves, cost);
+    }
+    if (!(battle->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
+        // The star power, in hundredths in the pouch.
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        s16 ap = pouch->ap - weapon->m_SpCost * 100;
+        if (ap < 0) {
+            ap = 0;
+        }
+        pouch->ap = ap > pouch->maxAp ? pouch->maxAp : ap;
+    }
+}
+
+// 0x710071c410
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
+    // TODO: main compares the shell's unit work 0 with the unit's id by the work's type (a
+    // pointer or string by its 64-bit value, a float truncated); -250000000 is matched as a
+    // value of its own.
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* koura = g_BattleWork->m_Units[i];
+        if (koura != nullptr && koura->m_Kind == "UNITKIND_MARIO_KOURA" && koura->m_UnitWork[0].getInt() == m_Id) {
+            return koura;
+        }
+    }
+    return nullptr;
+}
+
+// 0x710071ca28
+void BTLUNIT::hpGaugeMain() {
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    if (m_HpGaugeTimer > 0.0f) {
+        f32 timer = m_HpGaugeTimer - step;
+        m_HpGaugeTimer = timer;
+        f32 rate = static_cast<f32>(m_Hp) / m_MaxHp;
+        if (timer <= 0.0f) {
+            m_HpGaugeFrom = m_HpGaugeTo;
+            m_HpGaugeRateFrom = rate;
+            m_HpGaugeRateTo = rate;
+        } else if (m_HpGaugeMode == 1) {
+            m_HpGaugeRateTo = rate;
+            f32 t = IntplValue(0.0f, 1.0f, 2, static_cast<s32>(timer), m_HpGaugeTime, false);
+            m_HpGaugeRateFrom = rate + t * (m_HpGaugeFrom - m_HpGaugeTo) / m_MaxHp;
+        } else {
+            m_HpGaugeRateFrom = 0.0f;
+            f32 t = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(timer), m_HpGaugeTime, false);
+            m_HpGaugeRateTo = rate + t * (m_HpGaugeFrom - m_HpGaugeTo) / m_MaxHp;
+        }
+    }
+    f32 delay = m_HpGaugeDelayTimer;
+    if (delay > 0.0f) {
+        delay -= pouch::g_PouchData->fieldTimeStep;
+        m_HpGaugeDelayTimer = delay;
+    }
+    if ((m_UnitFlags & UNITFLAG_HPDamageGaugeDisp) && delay <= 0.0f && (m_HpGaugeFlags & HPGAUGEFLAG_LAST_ATTACK)) {
+        m_UnitFlags &= ~UNITFLAG_HPDamageGaugeDisp;
+        m_HpGaugeFlags &= ~HPGAUGEFLAG_LAST_ATTACK;
+    }
+}
+
+// The items an enemy can use from its hold (GetUsableItem).
+static const char* const s_EnemyUsableItems[] = {
+    "ITEM_USE_KAMINARI_GOROGORO", "ITEM_USE_FIRE_FLOWER",     "ITEM_USE_POW_BLOCK",
+    "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
+    "ITEM_USE_YURAYURA_JISHIN",   "ITEM_USE_SUITOORU",        "ITEM_USE_NEMURE_YOIKOYO",
+    "ITEM_USE_STOP_WATCH",        "ITEM_USE_GURUGURU_MEMAWASHI", "ITEM_USE_MINIMINI_KUN",
+    "ITEM_USE_FUNYAFUNYA_KUN",    "ITEM_USE_MADOWASENO_KONA", "ITEM_USE_DEKADEKA_DRINK",
+    "ITEM_USE_KATIKATI_KOURA",    "ITEM_USE_TERESANO_FUKU",   "ITEM_USE_BIRIBIRI_KINOKO",
+    "ITEM_USE_TEKI_YOKEERU",      "ITEM_USE_KINOKO",          "ITEM_USE_SUPER_KINOKO",
+    "ITEM_USE_ULTRA_KINOKO",      "ITEM_USE_KINKYUU_KINOKO",  "ITEM_USE_SINABITA_KINOKO",
+    "ITEM_USE_JIWAJIWA_KINOKO",   "ITEM_USE_HOTDOG",          "ITEM_USE_CAKE",
+    "ITEM_USE_NANIGA_OKORUKANA",  "ITEM_USE_SHIKAESHINO_KONA",
+};
+
+// 0x710071cbb8
+const char* GetUsableItem(const char* item) {
+    // FIXME: main inlines the item index's search for the first seven names (StringFind over
+    // 0x7102554c68) and calls GetItemData for the others.
+    const fld::item::ItemData* data = fld::data::GetItemData(item);
+    if (data->kind >= fld::item::ITEM_KIND_BADGE_JUMP && data->kind <= fld::item::ITEM_KIND_BADGE_OTHER) {
+        return item;
+    }
+    for (const char* usable : s_EnemyUsableItems) {
+        if (data == fld::data::GetItemData(usable)) {
+            return item;
+        }
+    }
+    return "ITEM_NULL";
+}
+
+// 0x710071f4d0
+as::ContextHandle BTLUNIT::runDamageEvent(s32 code, const UnitWork& func) {
+    StopEvent(m_DamageEventContext);
+    StopEvent(m_WaitEventContext);
+    StopEvent(m_PhaseEventContext);
+    StopEvent(m_AttackEventContext);
+    as::ContextHandle handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "damage",
+                                            reinterpret_cast<const char*>(func.getEventFunc()), 0);
+    handle->m_BattleUnitId = m_Id;
+    m_DamageEventContext = handle;
+    m_DamageCode = code;
+    as::ContextHandle result;
+    result = handle;
+    return result;
+}
+
+// 0x710071f890
+as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
+    UnitWork func = m_DamageEvent.m_Func;
+    if (func.getInt() == 0) {
+        return as::ContextHandle();
+    }
+    return runDamageEvent(code, func);
+}
+
+// 0x710071f9a0
+as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
+    const UnitEvent& event = unison ? m_UnisonPhaseEvent : m_PhaseEvent;
+    as::ContextHandle handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
+                                            reinterpret_cast<const char*>(event.m_Func.getEventFunc()), 0);
+    handle->m_BattleUnitId = m_Id;
+    m_PhaseEventContext = handle;
+    as::ContextHandle result;
+    result = handle;
+    return result;
+}
+
+// Turns on the locator `name` of the model's current render object, if its skeleton has the
+// bone, without hiding it by scale.
+static inline void EnableDecalLocator(Model* model, const char* name) {
+    gfx::lct::Manager* locators = model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_Locators;
+    if (locators->findBoneIndex(name) < 0) {
+        return;
+    }
+    gfx::lct::Locator* locator = model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_Locators->find(name);
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_HidesByScale = false;
+}
+
+// 0x7100720c08
+bool UNITPARTS::isSetupReady() {
+    if (m_SetupReady) {
+        return true;
+    }
+    Model* model = m_Model.get();
+    if (model != nullptr) {
+        if (!model->m_StateReady) {
+            return false;
+        }
+        for (s32 i = 0; i < 5; i++) {
+            Model* blur = m_BlurModels[i].get();
+            if (blur != nullptr && !blur->m_StateReady) {
+                return false;
+            }
+        }
+        // The blur copies show the decals of the model.
+        for (s32 i = 0; i < 5; i++) {
+            if (Model* blur = m_BlurModels[i].get()) {
+                EnableDecalLocator(blur, "Decal");
+                EnableDecalLocator(blur, "Decal1");
+            }
+        }
+    }
+    m_SetupReady = true;
+    return true;
+}
+
+// 0x71007214d4
+void UNITPARTS::createLocator() {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
+    model->m_BoneNum = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetSkeleton()->GetBoneCount();
+    if (model->m_BoneNum <= 0) {
+        return;
+    }
+    // TODO: m_BoneWorldPos is a free slot of the battle's pool at 0x710254cc30 (0x800 entries of
+    // 0x20 bytes, the slot's state set to 2) holding m_BoneNum * 0x10 bytes from the heap,
+    // aligned to 0x20; the pool is not in the headers yet.
+    model->m_BoneWorldPos = nullptr;
+    // A locator on each bone, its reference count raised when it is there already.
+    for (s32 i = 0; i < model->m_BoneNum; i++) {
+        model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_Locators->add(i);
+    }
+}
+
+// The ground suffixes of a footstep of a part's model by the battle stage's ground, for a unit
+// under y -25 (0x7100edfa68); over it, s_PartsLandSuffix's.
+// TODO: the names of the table.
+extern const char* const s_PartsFootstepSuffixLow[];
+
+// 0x71007218b0
+void UNITPARTS::soundSignalMain() {
+    Model* model = m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base == nullptr) {
+        return;
+    }
+    snd::Handle handle = base->m_SoundSignal;
+    snd::SoundSignal* signal = handle.Get<snd::SoundSignal>();
+    if (signal == nullptr) {
+        return;
+    }
+    // The unit's size and its own addition to the signal's sound names.
+    std::string add;
+    s32 turn = 0;
+    s32 power;
+    m_Unit->getStatus(STATUS_BIG, &turn, &power);
+    if (turn != 0) {
+        add.append("_Big");
+    } else {
+        m_Unit->getStatus(STATUS_SMALL, &turn, &power);
+        if (turn != 0) {
+            add.append("_Small");
+        }
+    }
+    if (m_Unit->m_SoundSignalAddName != "") {
+        add.append(m_Unit->m_SoundSignalAddName.c_str());
+    }
+    snd::SoundSignal::SetAddName(signal, add.c_str());
+    // A footstep the signal asked for: "<label><ground suffix>", else the signal's name, else
+    // "<name>_Plain", from the body.
+    if (signal->m_LastFrame == 1) {
+        const char* const* suffixes =
+            m_Unit->m_Position.get_y() < -25.0f ? s_PartsFootstepSuffixLow : s_PartsLandSuffix;
+        const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
+        char name[0x100];
+        strcpy(name, signal->m_LastLabel);
+        strcat(name, suffix);
+        if (snd::g_Manager->FindData(name) == -1) {
+            strcpy(name, signal->m_LastName);
+            if (snd::g_Manager->FindData(name) == -1) {
+                strcpy(name, signal->m_LastName);
+                strcat(name, "_Plain");
+            }
+        }
+        m_Unit->getBodyParts()->playSe(name, 0.0f, 1.0f, 0.0f);
+        signal->m_LastFrame = 0;
+        signal->m_LastLabel[0] = '\0';
+        signal->m_LastName[0] = '\0';
+    }
+}
+
+// The event runs from the item script when it has the function, else from the sub script when
+// that has it, else from the unit's own script (or from no module when it has none).
+// 0x7100724990
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
+                               const char* func, s32 arg) {
+    char buf[0x100];
+    if (g_ItemScript.get() != nullptr) {
+        as::ScriptHandle borrowed = GetScriptOf(g_ItemScript);
+        sprintf(buf, "void %s(void)", func);
+        std::string decl(buf);
+        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
+            sprintf(buf, "%s_%d_%s", kind, id, event);
+            std::string name(buf);
+            as::ScriptHandle module = GetScriptOf(g_ItemScript);
+            sprintf(buf, "void %s(void)", func);
+            std::string run(buf);
+            return as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
+                                                     EVENT_CREATE_FLAGS);
+        }
+    }
+    if (g_SubScript.get() != nullptr) {
+        as::ScriptHandle borrowed = GetScriptOf(g_SubScript);
+        sprintf(buf, "void %s(void)", func);
+        std::string decl(buf);
+        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
+            sprintf(buf, "%s_%d_%s", kind, id, event);
+            std::string name(buf);
+            as::ScriptHandle module = GetScriptOf(g_SubScript);
+            sprintf(buf, "void %s(void)", func);
+            std::string run(buf);
+            return as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
+                                                     EVENT_CREATE_FLAGS);
+        }
+    }
+    sprintf(buf, "%s_%d_%s", kind, id, event);
+    std::string name(buf);
+    as::ScriptHandle module;
+    if (script.get() != nullptr) {
+        module = GetScriptOf(script);
+    }
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
+                                             EVENT_CREATE_FLAGS);
+}
+
+// 0x71007256c0
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
+                               const char* event, const char* func, s32 arg) {
+    char buf[0x100];
+    as::ScriptHandle module;
+    // A kind's event borrowed through the sub script runs from there when the function is in it.
+    if (g_SubScript.get() != nullptr) {
+        as::ScriptHandle borrowed = GetScriptOf(g_SubScript);
+        sprintf(buf, "void %s(void)", func);
+        std::string decl(buf);
+        if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
+            module = borrowed;
+        }
+    }
+    if (module.get() == nullptr) {
+        module = GetScriptOf(script);
+    }
+    sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
+    std::string name(buf);
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
+                                             EVENT_CREATE_FLAGS);
+}
+
+// 0x7100725f40
+as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
+    char buf[0x100];
+    sprintf(buf, "%s_%d_%s", name, 0, "none");
+    std::string context_name(buf);
+    as::ScriptHandle module;
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+}
+
+// 0x71007261e0
+as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) {
+    char buf[0x100];
+    sprintf(buf, "%s_%d_%s", name, id, "none");
+    std::string context_name(buf);
+    as::ScriptHandle module;
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+}
+
+// 0x7100726480
+as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg) {
+    char buf[0x100];
+    sprintf(buf, "%s_%d_%s", kind, id, event);
+    std::string context_name(buf);
+    as::ScriptHandle module;
+    sprintf(buf, "void %s(void)", func);
+    std::string decl(buf);
+    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+}
+
+// 0x7100726720
+void KillEvent(const as::ContextHandle& handle) {
+    as::ContextHandle context(handle.get());
+    as::g_Manager->stopContext(context, true);
+}
+
+// The category the borrowed scripts are loaded into.
+static const u32 SUB_SCRIPT_CATEGORY = 1;
+
+// Loads the kind script `dir`/`name` into `handle`, releasing what it held.
+static inline void LoadKindScript(res::ResHandle& handle, const char* dir, const char* name) {
+    if (handle.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(handle.get()));
+    }
+    res::PushCategory(SUB_SCRIPT_CATEGORY);
+    char path[0x100];
+    sprintf(path, "contents:/script/wld/btl/unit/%s/%s.bin", dir, name);
+    res::ResHandle loaded = res::g_ResManager->load<res::ResScript>(path);
+    res::g_ResManager->popCategory();
+    handle = loaded;
+}
+
+// 0x7100726850
+void LoadSubScript(const char* dir, const char* name) { LoadKindScript(g_SubScript, dir, name); }
+
+// 0x7100726a40
+void ReleaseSubScript() {
+    if (g_SubScript.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(g_SubScript.get()));
+    }
+}
+
+// 0x7100726b20
+void LoadItemScript(const char* dir, const char* name) { LoadKindScript(g_ItemScript, dir, name); }
+
+// 0x7100726d10
+void StopSubScript() {
+    if (g_SubScript.get() != nullptr) {
+        as::g_Manager->stopScript(GetScriptOf(g_SubScript), true);
+    }
+}
+
+// 0x7100726e30
+void StopItemScript() {
+    if (g_ItemScript.get() != nullptr) {
+        as::g_Manager->stopScript(GetScriptOf(g_ItemScript), true);
+    }
+}
+
+// FIXME: g_SubScript and g_ItemScript (0x7100edfaa8, 0x7100edfac8) are declared in the header; the
+// unit that defines them (and registers their destructors) is not known yet.
+
+// 0x7100726f60
+// btl::pm2's RunFuncInit: it checks the unit id and does nothing else in this build.
+static void RunFuncInit(s32 id, const as::string& func) {
+    BattleTransID(as::Context::current(), id);
+    as::Context::current()->done();
+}
+
+static as::RegisterNamespace s_Pm2Namespace("btl::pm2");
+static as::RegisterGlobalFunction s_RunFuncInit("btl::pm2", asFUNCTION(RunFuncInit),
+                                                "void RunFuncInit(as_s32 id, const string& func)");
+
 }  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
+namespace wld {
+namespace btl {
+
+// The guard windows of `unit`: Mario's, else the partner's.
+static inline ACGuardWindow* GetGuardWindow(ACWork* ac, unit::BTLUNIT* unit) {
+    return unit->m_KindId == unit::KIND_ID_MARIO ? &ac->m_MarioGuard : &ac->m_PartyGuard;
+}
+
+// 0x7100722490
+void BattleAcHelpMain() {
+    BattleWork* battle = g_BattleWork;
+    if (g_ACHelpDisp.m_State >= 2 && !(battle->m_BattleFlags & BATTLEFLAG_FIRST_ATTACK) && g_ACHelpMessage != nullptr) {
+        if (!g_ACHelpOpen) {
+            g_ACHelpOpen = true;
+            battle->m_UIManager->getUI<ui::UIHelpAC>()->start();
+        }
+    } else if (g_ACHelpOpen) {
+        // The window stays a little before it closes.
+        g_ACHelpOpen = false;
+        ui::UIHelpAC* help = battle->m_UIManager->getUI<ui::UIHelpAC>();
+        help->m_Timer = 10.0f;
+        help->m_State = ui::HELP_AC_STATE_TIMED;
+    }
+    bool closing = g_ACHelpDisp.m_Closing;
+    if (g_ACHelpDisp.m_Speed > 0.0f) {
+        g_ACHelpDisp.m_Speed -= pouch::g_PouchData->fieldTimeStep;
+    } else if (closing != g_ACHelpDisp.m_ClosingApplied) {
+        g_ACHelpDisp.m_ClosingApplied = closing;
+        g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = closing;
+        if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
+            g_BattleWork->m_UIManager->getUI<ui::UIArena>()->m_Visible = g_ACHelpDisp.m_ClosingApplied;
+        }
+    }
+}
+
+// Counts down `time` by this frame's step while it runs.
+static inline void StepGuardTime(f32& time) {
+    if (time > 0.0f) {
+        time -= pouch::g_PouchData->fieldTimeStep;
+    }
+}
+
+// 0x71007225c4
+void BattleActionCommandGuardMain(ACWork* ac) {
+    // TODO (5380 bytes): only the frame steps of the mash times are written. For Mario (side
+    // 0; the shell UNITKIND_MARIO_KOURA guarding him counts too) and then the partner, main
+    // reads the guard and counter window lengths from the "MARIO_WEAPON_DEFENCE" and
+    // "MARIO_WEAPON_COUNTER" WeaponAC rows by the difficulty (m_BadgeAcDifficult -
+    // m_BadgeAcEasy + 3, 0 to 6), steps the window times and their mash times, and on a press
+    // of A (guard) or B (counter) while the unit's damage event runs (or a guard or counter
+    // lecture asks for it) opens the window (half as long for a bad press), stops the unit's
+    // events (KillEvent), plays its guard pose (UNITPARTS::changePoseTypeForceHold 0x36) and
+    // sets the mash time of a press too early. With the lecture's guard or counter button
+    // mode it also closes the lecture's button display (ui getUI 0x71006a8ca8).
+    data::WeaponAC* defence = data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
+    data::WeaponAC* counter = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
+    (void)defence;
+    (void)counter;
+    StepGuardTime(ac->m_MarioGuard.m_CounterMashTime);
+    StepGuardTime(ac->m_MarioGuard.m_GuardMashTime);
+    StepGuardTime(ac->m_PartyGuard.m_CounterMashTime);
+    StepGuardTime(ac->m_PartyGuard.m_GuardMashTime);
+}
+
+// 0x7100723ac8
+void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 result) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    if (result == -1) {
+        audience->declareACBad(weapon);
+        return;
+    }
+    // The bonus of the action command, by its result.
+    AudienceApInfoReport& report = audience->m_ApInfoReport;
+    report.m_Weapon = weapon;
+    f32 rate = result * 0.25f + 0.5f;
+    report.m_AcSuccessRate = rate * weapon->m_AcSuccessRate;
+    report.m_AcSuccessBonus = rate * weapon->m_AcSuccessBonus;
+    report.m_AcSuccessWork = weapon->m_AcSuccessWork;
+    report.m_BingoRate = weapon->m_BingoRate;
+    s32 num = 0;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        const AudienceMember* member = &audience->m_Members[i];
+        if ((member->m_Flags & AUDIENCE_FLAG_FREE_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex == -1 &&
+            static_cast<u32>(member->m_Status) <= audience::AUDIENCE_STATUS_WAIT_JUMP) {
+            num++;
+        }
+    }
+    if (num != 0) {
+        audience->joy(100, 0, 0, 0);
+        audience->soundCheer();
+    }
+    audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD;
+}
+
+// How many of `keys` the last `frames` frames of the guard's key history hold.
+static inline s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
+    s32 count = 0;
+    for (s32 i = 0; i < frames; i++) {
+        u32 pressed = ac->m_GuardInput.m_KeyHistory[i];
+        if (keys & BTLPAD_A) {
+            count += (pressed & BTLPAD_A) != 0;
+        }
+        if (keys & BTLPAD_B) {
+            count += (pressed & BTLPAD_B) != 0;
+        }
+    }
+    return count;
+}
+
+// 0x7100723bd8
+s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon) {
+    data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
+    data::WeaponAC* counterAC = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
+    // The counter window's frames by difficulty.
+    s32 counterFrames[7];
+    for (s32 i = 0; i < 7; i++) {
+        counterFrames[i] = counterAC->m_Params[i][0];
+    }
+    ac->m_ResultACDefence = 0;
+    ACGuardWindow* window = GetGuardWindow(ac, unit);
+    s32 level = unit->m_BadgeAcDifficult - unit->m_BadgeAcEasy + 3;
+    if (level < 0) {
+        level = 0;
+    }
+    if (level > 5) {
+        level = 6;
+    }
+    s32 result = 0;
+    if (!ac->m_GuardLectureMode && weapon->m_CounterAllowed != 0) {
+        if (ac->m_AutoSuccessCount > 0) {
+            ac->m_AutoSuccessCount--;
+            result = AC_DEFENCE_COUNTER;
+            goto done;
+        }
+        if (window->m_CounterTime > 0.0f) {
+            result = AC_DEFENCE_COUNTER;
+            goto done;
+        }
+        // A press in the counter window's frames that missed it is a mash.
+        s32 frames = counterFrames[level];
+        result = frames > 0 && CountGuardKeys(ac, frames, BTLPAD_A | BTLPAD_B) > 0 ? AC_DEFENCE_MASHED
+                                                                                  : AC_DEFENCE_NO_PRESS;
+        ac->m_ResultACDefence = result;
+    }
+    if (ac->m_CounterLectureMode) {
+        goto clear;
+    }
+    if (ac->m_AutoSuccessCount > 0) {
+        ac->m_AutoSuccessCount--;
+        result = AC_DEFENCE_GUARD;
+    } else if (window->m_GuardTime > 0.0f) {
+        result = AC_DEFENCE_GUARD;
+    } else {
+        // FIXME: BATTLEFLAG_BADGE_SWITCH is the flag main tests; with it the guard and counter
+        // lectures count only their own button.
+        u32 keys = BTLPAD_A | BTLPAD_B;
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+            if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+                keys = BTLPAD_B;
+            } else if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+                keys = BTLPAD_A;
+            }
+        }
+        result = CountGuardKeys(ac, AC_GUARD_KEY_HISTORY_MAX, keys) != 0 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
+    }
+done:
+    ac->m_ResultACDefence = result;
+clear:
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    return result;
+}
+
+// 0x71007240b8
+void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
+    ACGuardWindow* window;
+    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        window = &ac->m_PartyGuard;
+    } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        window = &ac->m_MarioGuard;
+    } else {
+        return;
+    }
+    if (window->m_GuardTime > 0.0f) {
+        window->m_GuardTime = window->m_GuardFrames;
+    }
+    if (window->m_CounterTime > 0.0f) {
+        window->m_CounterTime = window->m_CounterFrames;
+    }
+}
+
+// The guard result of a unit whose press came too early: AC_DEFENCE_MASHED (the mash time
+// starting again) while one of its windows is kept shut, else AC_DEFENCE_NO_PRESS.
+static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
+    ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
+    ACGuardWindow* window;
+    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        window = &ac->m_PartyGuard;
+    } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        window = &ac->m_MarioGuard;
+    } else {
+        return;
+    }
+    if (window->m_GuardMashTime > 0.0f) {
+        ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+        window->m_GuardMashTime = 1.0f;
+    }
+    if (window->m_CounterMashTime > 0.0f) {
+        ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+        window->m_CounterMashTime = 1.0f;
+    }
+}
+
+// 0x710072412c
+void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit) {
+    if (ac->m_ResultACDefence == AC_DEFENCE_GUARD || ac->m_ResultACDefence == AC_DEFENCE_COUNTER) {
+        return;
+    }
+    ResetGuardResult(ac, unit);
+}
+
+// 0x71007241d8
+void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) { ResetGuardResult(ac, unit); }
+
 }  // namespace btl
 }  // namespace wld

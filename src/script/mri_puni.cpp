@@ -1,18 +1,25 @@
 // The script namespace `mri_puni`: the puni system of the Great Tree (the punis, the jabbis and the
 // other characters it moves, the maze, the pipes and the save of the stray punis).
 
+#include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <list>
 #include <string>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
 #include "math/vector.h"
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "snd/snd.h"
+#include "wld/chr/chr.h"
+#include "wld/fld/gmap/gmap.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 
 using mri::Puni;
@@ -37,15 +44,6 @@ using namespace mri_puni;
 
 namespace mri {
 
-// The local word data of a puni saved by area (the LSW_MRI_GUIDE_HAGURE words): the area it was
-// left in and its position in tenths of a unit.
-struct __attribute__((packed)) LswData {
-    u8 m_Area;
-    s16 m_X;
-    s16 m_Y;
-    s16 m_Z;
-};
-
 // The puni system's memory (0x7100842850), its update (0x7100a8fcc0), its start (0x71008042d0)
 // and the creation of `count` characters of the group `name` (0x7100a8eb40).
 void InitPuniMemory();
@@ -65,7 +63,412 @@ void MakePuniTexBuf();
 // The name of the puni group the system creates (0x71025e1f40). Hidden: main reaches it directly.
 extern __attribute__((visibility("hidden"))) const char* g_PuniGroupName;
 
+// The mazes SetMaze gives the maps (0x7100f07244, 0x7100f072c6, 0x7100f0731a, 0x7100f0736e,
+// 0x7100f07434): mri_06's, mri_09's with and without its wall, mri_16's and mri_17's. Hidden:
+// main reaches them directly.
+extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze06[];
+extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze09Wall[];
+extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze09[];
+extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze16[];
+extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze17[];
+
 }  // namespace mri
+
+// Gives the system the punis' paths, starts it and creates the characters of the puni group.
+// The first call only resets the script work and waits a frame.
+// 0x7100a91a50
+void mri_puni::Init() {
+    if (as::Context::running()->isFirstCall()) {
+        mri::PuniScriptWork& work = mri::g_PuniScriptWork;
+        work.m_InitState = 0;
+        work.m_KururinFloor = nullptr;
+        work.m_FadeDisabled = 1;
+        as::Context::running()->wait();
+        return;
+    }
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    for (s32 i = 0; i < mri::PuniSystem::PATH_TABLE_COUNT; i++) {
+        const u32* path = mri::g_PuniPathsA[i];
+        system->m_PathsA[i] = path;
+        s32 length = 0;
+        while (path[length] < 0xfffffffe) {
+            length++;
+        }
+        system->m_PathLengthsA[i] = length;
+        system->m_PathEndsA[i] = path[length];
+        path = mri::g_PuniPathsB[i];
+        system->m_PathsB[i] = path;
+        length = 0;
+        while (path[length] < 0xfffffffe) {
+            length++;
+        }
+        system->m_PathEndsB[i] = path[length];
+        system->m_PathLengthsB[i] = length;
+    }
+    mri::InitPuniSystem();
+    mri::CreatePunis(0xd2, mri::g_PuniGroupName, mri::InitPuniCallback, mri::UpdatePuniCallback,
+                     mri::DrawPuniCallback);
+    as::Context::current()->done();
+}
+
+namespace {
+
+// Gives the maze its heights, size and map, and a copy of the map to search.
+void SetPuniMaze(mri::PuniMaze* maze, f32 maxY, f32 minY, s32 width, s32 height, s32 size, const u16* source) {
+    maze->m_MaxY = maxY;
+    maze->m_MinY = minY;
+    maze->m_Active = 0;
+    maze->m_Width = width;
+    maze->m_Height = height;
+    maze->m_Size = size;
+    maze->m_Enabled = 1;
+    maze->m_Source = const_cast<u16*>(source);
+    maze->m_Cells = static_cast<u16*>(g_ScriptAllocator.Allocate(static_cast<size_t>(size), 0x20));
+    // NOTE: the draft reads the copy's destination from m_Source's slot; the copy into m_Cells is
+    // assumed.
+    std::memcpy(maze->m_Cells, maze->m_Source, static_cast<u32>(maze->m_Size));
+}
+
+}  // namespace
+
+// Gives the map of the system's maze mode its maze (mri_16's only once its water is down).
+// 0x7100a91e60
+void mri_puni::SetMaze() {
+    mri::PuniMaze* maze = mri::g_PuniMaze;
+    switch (mri::g_PuniSystem->m_MazeMode) {
+    case mri::PUNI_MAZEMODE_MRI_06:
+        if (maze != nullptr) {
+            f32 y = mri::s_Position4.get_y();
+            SetPuniMaze(maze, y + 5.0f, y + -0.1f, 13, 5, 0x208, mri::g_PuniMaze06);
+        }
+        break;
+    case mri::PUNI_MAZEMODE_MRI_09: {
+        bool wall = pouch::g_Switch->getGswf("GSWF_MRI_09_WALL");
+        maze = mri::g_PuniMaze;
+        f32 y = mri::s_Position5.get_y();
+        if (maze != nullptr) {
+            SetPuniMaze(maze, y + 15.0f, y + -0.1f, 7, 6, 0x150, wall ? mri::g_PuniMaze09Wall : mri::g_PuniMaze09);
+        }
+        break;
+    }
+    case mri::PUNI_MAZEMODE_MRI_16:
+        if (pouch::g_Switch->getGswf("GSWF_MRI_16_WATER")) {
+            maze = mri::g_PuniMaze;
+            if (maze != nullptr) {
+                f32 y = mri::s_Position8.get_y();
+                SetPuniMaze(maze, y + -26.9f, y + -32.0f, 11, 9, 0x318, mri::g_PuniMaze16);
+            }
+        }
+        break;
+    case mri::PUNI_MAZEMODE_MRI_17:
+        if (maze != nullptr) {
+            f32 y = mri::s_Position9.get_y();
+            SetPuniMaze(maze, y + 15.0f, y + -0.1f, 5, 5, 200, mri::g_PuniMaze17);
+        }
+        break;
+    }
+    as::Context::current()->done();
+}
+
+// Moves puni `num` to `pos` (its height kept) at `speed` units a second.
+// 0x7100a931c0
+void mri_puni::MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
+    Puni* punis = mri::g_Punis;
+    if (as::Context::running()->isFirstCall()) {
+        Puni& puni = punis[num];
+        puni.m_StartTime = pouch::g_PouchData->fieldTime;
+        puni.m_MoveStart = puni.m_Pos;
+        puni.m_MoveEnd = math::Vec3(pos.get_x(), puni.m_Pos.get_y(), pos.get_z());
+    }
+    Puni& puni = punis[num];
+    f32 dx = puni.m_MoveStart.get_x() - puni.m_MoveEnd.get_x();
+    f32 dy = puni.m_MoveStart.get_y() - puni.m_MoveEnd.get_y();
+    f32 dz = puni.m_MoveStart.get_z() - puni.m_MoveEnd.get_z();
+    f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (std::isnan(distance)) {
+        distance = 0.0f;
+    }
+    f32 frames = static_cast<f32>(mri::FieldMsecSince(puni.m_StartTime)) * 60.0f / 1000.0f;
+    f32 step = speed / 60.0f;
+    if (frames < distance / step) {
+        // Along the unit direction from the start to the end.
+        f32 travelled = step * frames;
+        f32 x = puni.m_MoveEnd.get_x() - puni.m_MoveStart.get_x();
+        f32 y = puni.m_MoveEnd.get_y() - puni.m_MoveStart.get_y();
+        f32 z = puni.m_MoveEnd.get_z() - puni.m_MoveStart.get_z();
+        f32 length = x * x + y * y + z * z;
+        f32 scale = length == 0.0f ? 0.0f : 1.0f / std::sqrt(length);
+        puni.m_Pos = math::Vec3(puni.m_MoveStart.get_x() + x * scale * travelled,
+                                puni.m_MoveStart.get_y() + y * scale * travelled,
+                                puni.m_MoveStart.get_z() + z * scale * travelled);
+        as::Context::running()->wait();
+        return;
+    }
+    puni.m_Pos = puni.m_MoveEnd;
+    puni.m_PrevPos = puni.m_MoveEnd;
+    as::Context::current()->done();
+}
+
+// Updates the HUD's puni counter: the punis following the player against those the player has
+// (the special characters and GSW_MRI_PUNI_MAX). The counter blinks while punis are missing, but
+// in mri_08 before its fight is won and in mri_11 until its fight is won.
+// 0x7100a98aa0
+void mri_puni::DispInfoSub() {
+    Puni* punis = mri::g_Punis;
+    u32 count = 0;
+    for (s32 num = 1; num <= 0x66; num++) {
+        const Puni& puni = punis[num];
+        const u32 mask = mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Dead | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_ChibiToge;
+        if ((puni.m_Flags & mask) == mri::PUNI_FLAG_Active) {
+            bool stray = (puni.m_Mode & ~1) == mri::PUNI_MODE_PREHAGURE || (puni.m_Flags & mri::PUNI_FLAG_Hagure) != 0;
+            count += stray ? 0 : 1;
+        }
+    }
+    bool guide = pouch::g_Switch->getGswf("GSWF_MRI_GUIDE");
+    bool guideSis = pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS");
+    bool rival = pouch::g_Switch->getGswf("GSWF_MRI_RIVAL");
+    u32 max = static_cast<u32>(guideSis) + static_cast<u32>(guide) + static_cast<u32>(rival) +
+              pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX");
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    bool blink;
+    if (system->m_AreaCode == 12) {
+        blink = pouch::g_Switch->getGswf("GSWF_MRI_11_WIN") && count != max;
+    } else if (system->m_AreaCode == 9) {
+        blink = pouch::g_Switch->getGswf("GSWF_MRI_08_WIN") && count != max;
+    } else {
+        blink = count != max;
+    }
+    system = mri::g_PuniSystem;
+    system->m_PuniNumMode[0] = blink;
+    system->m_PuniNumMode[1] = 0;
+    system->m_PuniNumMode[2] = 0;
+    system->m_PuniNumMode[3] = 0;
+    if (((system->m_SystemMode >> 1) & 1) == 0 || mri::g_PuniDispInfoFreeze) {
+        // The counter shows the saved numbers.
+        count = pouch::g_Switch->getGsw("GSW_MRI_PUNI_NUM_NOW");
+        max = pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX_NOW");
+        system = mri::g_PuniSystem;
+        system->m_PuniNumMode[0] = 0;
+        system->m_PuniNumMode[1] = 0;
+        system->m_PuniNumMode[2] = 0;
+        system->m_PuniNumMode[3] = 0;
+    } else {
+        pouch::g_Switch->setGsw("GSW_MRI_PUNI_NUM_NOW", count & 0xff);
+        pouch::g_Switch->setGsw("GSW_MRI_PUNI_MAX_NOW", max & 0xff);
+    }
+    if (mri::g_PuniSystem->m_PuniNumDisp != 0 && static_cast<s32>(max) > 4) {
+        mri::DispPuniNum(8, max | count << 16);
+    }
+    as::Context::current()->done();
+}
+
+// Makes the pider enemies on the map targets the punis run from: targets PUNI_TAR_HATE_STA on are
+// cleared, then each living pider standing on one of the floors gets the next one, at its place
+// on that floor.
+// 0x7100a98e10
+void mri_puni::PidersCheck() {
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    for (s32 i = mri::PUNI_TAR_HATE_STA; i < mri::PUNI_TAR_NUM; i++) {
+        system->m_Targets[i].m_Flags &= ~(mri::PUNI_TARFLAG_Active | mri::PUNI_TARFLAG_Hate);
+    }
+    std::list<wld::fld::npc::Npc*> npcs = wld::fld::g_Manager->m_NpcManager->getNpcList();
+    s32 target = mri::PUNI_TAR_HATE_STA;
+    for (wld::fld::npc::Npc* npc : npcs) {
+        if (npc == nullptr || npc->m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc->m_StateReady ||
+            !npc->m_IsEnemy || npc->m_StateManager.isDefeated()) {
+            continue;
+        }
+        if (std::strcmp(npc->getId(), "パイダース") != 0 && std::strcmp(npc->getId(), "パイダースOBB") != 0) {
+            continue;
+        }
+        system = mri::g_PuniSystem;
+        math::Vec3 pos = npc->m_Position;
+        // The floor within 5 of its height, the later floors first.
+        bool onFloor = false;
+        for (s32 floor = 0; floor < 4; floor++) {
+            if (std::fabs(pos.get_y() - system->m_FloorY[floor]) <= 5.0f) {
+                pos.set_y(system->m_FloorY[floor]);
+                onFloor = true;
+            }
+        }
+        if (onFloor) {
+            system->m_Targets[target].m_Pos = pos;
+            system->m_Targets[target].m_Flags |= mri::PUNI_TARFLAG_Active | mri::PUNI_TARFLAG_Hate;
+        }
+        target++;
+    }
+    as::Context::current()->done();
+}
+
+// The punis leave the map by the link the player left by: the system learns the kind of the link
+// (a pipe up, down or to a side, and whether it leads back into this map) and where the punis
+// walk to; the punis following the player take the exit mode, and the stray punis keep their
+// place in their LSW_MRI_GUIDE_HAGURE words (or stay, when the link leads back into the map).
+// Leaving for mri_00 forgets every stray puni. `kind`, `kind2` and `dir` are not read.
+// 0x7100a98160
+void mri_puni::Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& areaname) {
+    (void)kind;
+    (void)kind2;
+    (void)dir;
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    system->m_Attack = 5;
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    // The map the player goes to.
+    const char* nextMap = nullptr;
+    switch (links->m_ArriveSide) {
+    case 1:
+    case 4:
+    case 5:
+        nextMap = links->m_EnterName.c_str_or_null();
+        if (nextMap != nullptr) {
+            break;
+        }
+        // fallthrough
+    case 2:
+    case 3:
+        nextMap = links->m_ExitLink.m_NextMap.empty() ? nullptr : links->m_ExitLink.m_NextMap.c_str();
+        break;
+    }
+    bool sameMap = std::strcmp(wld::fld::g_Manager->m_MapData->m_MapId, nextMap) == 0;
+    system->m_MapFlags &= ~0xfu;
+    wld::fld::maplink::LinkNode* link = links->get(links->findIndex(links->m_LastExitNode.c_str()));
+    if (link != nullptr) {
+        if (link->m_Kind == "土管：上") {
+            system->m_MapFlags |= 4;
+        }
+        if (link->m_Kind == "土管：下") {
+            system->m_MapFlags |= 8;
+        }
+        if (link->m_Kind == "土管：横") {
+            if (link->m_Dir == "右") {
+                system->m_MapFlags |= 2;
+            } else if (link->m_Dir == "左") {
+                system->m_MapFlags |= 1;
+            }
+        }
+    }
+    system->m_MapFlags = (system->m_MapFlags & ~0x1fu) | (system->m_MapFlags & 0xf) | (sameMap ? 0x10 : 0);
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    links->getPos(links->findIndex(links->m_LastExitNode.c_str()), x, y, z, true);
+    system = mri::g_PuniSystem;
+    y = system->nearestFloor(y);
+    f32 startX = x;
+    f32 startZ = z;
+    f32 startSpeed = 100.0f;
+    if ((system->m_MapFlags & 0xf) != 0) {
+        // Through a pipe the punis start a little in front of it.
+        f32 angle = link->getDirection();
+        if (link->m_Kind == "土管：横") {
+            angle += 180.0f;
+        }
+        math::MoveDir(startX, startZ, 3.0f, angle);
+        system = mri::g_PuniSystem;
+        if ((system->m_MapFlags & 0xf) != 0) {
+            startSpeed = 0.1f;
+        }
+    }
+    system->m_WinState = 2;
+    system->m_WinStartSpeed = startSpeed;
+    system->m_WinEndSpeed = 0.1f;
+    system->m_WinStart = math::Vec3(startX, y, startZ);
+    system->m_WinEnd = math::Vec3(x, y, z);
+
+    Puni* punis = mri::g_Punis;
+    for (s32 num = 1; num <= 0x66; num++) {
+        Puni& puni = punis[num];
+        if ((puni.m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) != mri::PUNI_FLAG_Active) {
+            continue;
+        }
+        if ((puni.m_Flags & mri::PUNI_FLAG_Hagure) == 0) {
+            mri::LswData data = {};
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
+            mri::ResetPuni(&puni);
+            bool toEntrance = std::strcmp(areaname.c_str(), "mri_00") == 0;
+            puni.m_SubMode = 0;
+            puni.m_Mode = toEntrance ? mri::PUNI_MODE_STOP : mri::PUNI_MODE_EXIT;
+            puni.m_Anim = toEntrance ? 0 : 4;
+        } else if (sameMap) {
+            puni.m_Flags |= mri::PUNI_FLAG_NoExit;
+        } else {
+            mri::LswData data;
+            data.m_Area = static_cast<u8>(mri::g_PuniSystem->m_AreaCode);
+            data.m_X = static_cast<s16>(static_cast<s32>(puni.m_Pos.get_x() / 0.1f));
+            data.m_Y = static_cast<s16>(static_cast<s32>(puni.m_Pos.get_y() / 0.1f));
+            data.m_Z = static_cast<s16>(static_cast<s32>(puni.m_Pos.get_z() / 0.1f));
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
+        }
+    }
+    if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
+        for (s32 i = 0; i < 0x66; i++) {
+            mri::LswData data = {};
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, &data);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Incomplete: places the punis as the player enters the map (`kind`, `kind2` and `dir` pick
+// how). Only the end is written.
+// 0x7100a96b50
+void mri_puni::Setup(s32 kind, s32 kind2, s32 dir) {
+    (void)kind;
+    (void)kind2;
+    (void)dir;
+    // TODO: about 4.7 KB. From the link the player enters by (maplink::Manager::getPos of
+    // m_EnterName, or "__save"; LinkNode::getDirection and math::MoveDir for the line behind the
+    // player "mario"), places the special characters whose GSWF_MRI_GUIDE, _GUIDESIS, _RIVAL and
+    // _CHIBITOGE are set and GSW_MRI_PUNI_MAX punis (InitPuniSub's parameters, mri::ResetPuni),
+    // brings back the stray punis whose LSW_MRI_GUIDE_HAGURE words hold this area
+    // (GSW_MRI_AREA_CODE; mri::GetLswData), and sets the traps of GSW_MRI_TRAP_%d.
+    as::Context::current()->done();
+}
+
+// Places the jabbis (characters 110 up to 210 for `flag` 1, up to 120 for 2) around
+// (sx, sy, sz) with the jabbis' parameters.
+// 0x7100a97e40
+void mri_puni::TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
+    s32 end;
+    if (flag == 1) {
+        end = 0xd2;
+    } else if (flag == 2) {
+        end = 0x78;
+    } else {
+        end = 0;
+    }
+    for (s32 num = 0x6e; num < end; num++) {
+        f32 x = mri::RandRange(sx + -5.0f, sx + 5.0f);
+        f32 z = mri::RandRange(sz + -12.0f, sz + 12.0f);
+        Puni& puni = mri::g_Punis[num];
+        puni.m_Mode = 0;
+        puni.m_Random = num;
+        puni.m_Anim = 0;
+        puni.m_AnimTime = 1000;
+        puni.m_SubMode = 0;
+        puni.m_Pos = math::Vec3(x, sy, z);
+        puni.m_PrevPos = math::Vec3(x, sy, z);
+        puni.m_HitCount = 0;
+        puni.m_Flags |= mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
+                        mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
+        puni.m_Radius = 0.6f;
+        puni.m_Height = 0.2f;
+        puni.m_Weight = 0.3f;
+        puni.m_Hp = mri::TOGE_PARA_HP;
+        puni.m_MaxHp = mri::TOGE_PARA_HP;
+        puni.m_HpAdd = mri::TOGE_PARA_HPADD;
+        puni.m_HpTimer = 60.0f;
+        puni.m_HpCount = mri::TOGE_PARA_HPCNT;
+        puni.m_Str = mri::TOGE_PARA_STR;
+        puni.m_Def = mri::TOGE_PARA_DEF;
+        puni.m_Agi = mri::TOGE_PARA_AGI;
+        puni.m_Damage = 0;
+        puni.m_DamageCount = 0;
+        puni.m_Hit = mri::TOGE_PARA_HIT;
+        puni.m_EscapeHit = mri::TOGE_PARA_ESCAPEHIT;
+    }
+    as::Context::current()->done();
+}
 
 
 static void MemInit() {
@@ -101,6 +504,7 @@ static void SetHamari(f32 x, f32 y, f32 z, f32 layer00up, f32 layer00down, f32 l
     as::Context::current()->done();
 }
 
+// 0x7100a926e0
 static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     Puni& puni = mri::g_Punis[num];
     puni.m_Mode = static_cast<u16>(mode);
@@ -133,6 +537,7 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
 // Places character `num` of the punis (a puni, or one of the special characters, whose NPC is
 // shown) at (x, y, z) in mode `mode`. With `check`, a special character is placed only once its
 // GSWF is set, and a puni only if it is within GSW_MRI_PUNI_MAX.
+// 0x7100a92140
 static void InitPuniSub(s32 num, u16 mode, s32 check, f32 x, f32 y, f32 z) {
     Puni* punis = mri::g_Punis;
     Puni* puni = &punis[num];
@@ -259,6 +664,7 @@ static void SetAnim(s32 num, u16 pose) {
 
 // Rolls puni `num` by `setturn` a frame while it shows the rolling pose; otherwise sets its roll
 // to `setend`.
+// 0x7100a92d30
 static void Korokoro(s32 num, f32 setturn, f32 setend) {
     Puni* punis = mri::g_Punis;
     if (punis[num].m_Anim == mri::POSE_ROL_NUM) {
@@ -281,6 +687,7 @@ static void Korokoro(s32 num, f32 setturn, f32 setend) {
 }
 
 // Moves puni `num` to `pos` in `msec` milliseconds.
+// 0x7100a92f50
 static void MovePosition(s32 num, math::Vec3 pos, s32 msec) {
     Puni* punis = mri::g_Punis;
     if (as::Context::running()->isFirstCall()) {
@@ -308,6 +715,7 @@ static void MovePosition(s32 num, math::Vec3 pos, s32 msec) {
 }
 
 // Jumps puni `num` to `pos` with a jump `height` high, in `msec` milliseconds.
+// 0x7100a934c0
 static void JumpPosition(s32 num, math::Vec3 pos, f32 height, s32 msec) {
     Puni* punis = mri::g_Punis;
     Puni& jumper = punis[num];
@@ -433,6 +841,7 @@ static void SetDokanOff(const as::string& name) {
 }
 
 // A place for a puni near `pos`, on the nearest floor.
+// 0x7100a94260
 static math::Vec3 PuniRandPos(math::Vec3 pos) {
     f32 x = mri::RandRange(pos.get_x() - 1.0f, pos.get_x() + 1.0f);
     f32 y = mri::g_PuniSystem->nearestFloor(pos.get_y());
@@ -442,6 +851,7 @@ static math::Vec3 PuniRandPos(math::Vec3 pos) {
 }
 
 // A place for a jabbi near `pos`, on the nearest floor.
+// 0x7100a94450
 static math::Vec3 TogeRandPos(math::Vec3 pos) {
     f32 x = mri::RandRange(pos.get_x() - 5.0f, pos.get_x() + 5.0f);
     f32 y = mri::g_PuniSystem->nearestFloor(pos.get_y());
@@ -471,6 +881,7 @@ static void WaitSystemMode(s32 mode) {
     }
 }
 
+// 0x7100a948b0
 static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3& pos) {
     std::string group(base.c_str());
     mri::LswData data;
@@ -480,6 +891,7 @@ static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3
     as::Context::current()->done();
 }
 
+// 0x7100a94ae0
 static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 pos) {
     std::string group(base.c_str());
     mri::LswData data;
@@ -524,6 +936,7 @@ static void SetYMode(s32 ypostype) {
 }
 
 // Every puni out that has no floor under it starts to fall.
+// 0x7100a94fd0
 static void AllFallCheck() {
     for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];
@@ -628,6 +1041,7 @@ static void AllDamagePose() {
 }
 
 // The punis within `size` of `center`, whatever they do.
+// 0x7100a956a0
 static s32 CountAreaRaw(math::Vec3 center, f32 size) {
     Puni* punis = mri::g_Punis;
     s32 count = 0;
@@ -782,6 +1196,7 @@ static void ForceSeOff() {
 }
 
 // Saves where each puni out is: the area and position of a stray one, nothing for the others.
+// 0x7100a966a0
 static void AllSave() {
     for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
         Puni& puni = mri::g_Punis[i];

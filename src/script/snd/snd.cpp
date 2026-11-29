@@ -14,6 +14,7 @@
 #include "snd/handle_ptr.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
+#include "util/handle.h"
 
 // The script behaviours of the handle types.
 template <class T>
@@ -36,8 +37,41 @@ static void ConstructVoiceHandle(const as::string& name, snd::VoiceHandle* self)
     new (self) snd::VoiceHandle(snd::GetVoiceHandle(name.c_str()));
 }
 
+// 0x71004f0c00
 static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
     new (self) snd::SlotHandle(snd::GetSlotHandle(name.c_str()));
+}
+
+// The script opEquals of the handle types: whether both name the same object. The code reads
+// each handle as a util::HandleBase (serial at 0x8, index at 0x10, table at 0x14), the same body as
+// the field handles' opEquals.
+// FAKE: snd::Handle is laid out differently in include/snd/handle_ptr.h; the casts keep the
+// original's loads until the script handle types are mapped.
+namespace {
+inline bool SameObject(const void* a, const void* b) {
+    return static_cast<const util::HandleBase*>(a)->get() ==
+           static_cast<const util::HandleBase*>(b)->get();
+}
+}  // namespace
+
+// 0x71004f0b08
+bool snd::VoiceHandle::operator==(const VoiceHandle& handle) const {
+    return SameObject(this, &handle);
+}
+
+// 0x71004f0c48
+bool snd::SlotHandle::operator==(const SlotHandle& handle) const {
+    return SameObject(this, &handle);
+}
+
+// 0x71004f0d28
+bool snd::ActorHandle::operator==(const ActorHandle& handle) const {
+    return SameObject(this, &handle);
+}
+
+// 0x71004f0e08
+bool snd::EventHandle::operator==(const EventHandle& handle) const {
+    return SameObject(this, &handle);
 }
 
 static bool IsExistLabel(const as::string& label) {

@@ -1,8 +1,13 @@
 // The script namespace `hei_10`.
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
+#include "math/matrix.h"
+#include "math/random.h"
 #include "math/vector.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
@@ -14,18 +19,24 @@
 
 namespace hei_10 {
 
-// The chorobons' hooks of the crowd (not decompiled yet; hidden: they are in this file in main).
-HIDDEN void prepareChorobons();  // 0x7100a4fac0
-HIDDEN void updateChorobons();   // 0x7100a4ff10
+// The chorobons' hooks of the crowd.
+void prepareChorobons();  // 0x7100a4fac0
+void updateChorobons();   // 0x7100a4ff10
 
 // One chorobon of the crowd (0x40 bytes). Only what the natives use is mapped.
 struct Chorobon {
     u8 pad_0[0x2];
-    u16 m_State;  // 1: run away (evt_chorobon_escape); 99: gone (evt_chorobon_wait)
-    u8 pad_4[0x30 - 0x4];
-    u16 m_Escaping;  // set with the state by evt_chorobon_escape
+    u16 m_State;  // 1: run away (evt_chorobon_escape); 99: gone (evt_chorobon_wait); 100: jumping
+    u16 m_Timer;  // 0x4
+    u8 pad_6[0x10 - 0x6];
+    math::Vec3 m_Target;  // 0x10: where a jump goes
+    f32 m_SpeedY;   // 0x20
+    u8 pad_24[0x2c - 0x24];
+    f32 m_Gravity;  // 0x2c
+    u16 m_Escaping;  // 0x30: set with the state by evt_chorobon_escape
     u8 pad_32[0x40 - 0x32];
 };
+static_assert(sizeof(Chorobon) == 0x40, "Chorobon layout");
 
 // The chorobons (0x710260d000; the hooks allocate it).
 struct ChorobonWork {
@@ -92,9 +103,49 @@ static void evt_chorobon_wait() {
 }
 
 
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
-__attribute__((used)) static math::Vec3 s_BasePos(0.0f, 1.5f, 0.0f);
+// A position the natives place things from (the map's base point; 0x710260cf30).
+static math::Vec3 s_BasePos(0.0f, 1.5f, 0.0f);
+
+// The chorobons are scattered over the field, 23 by 10 round the centre.
+// 0x7100a4fac0
+void hei_10::prepareChorobons() {
+    ChorobonWork* work = static_cast<ChorobonWork*>(g_ScriptAllocator.Allocate(sizeof(ChorobonWork), 0x20));
+    g_ChorobonWork = work;
+    std::memset(work, 0, sizeof(ChorobonWork));
+    work->m_Count = wld::fld::nannpc::GetMassWork().num;
+    work->m_Chorobons = static_cast<Chorobon*>(g_ScriptAllocator.Allocate(work->m_Count * sizeof(Chorobon), 0x20));
+    std::memset(work->m_Chorobons, 0, work->m_Count * sizeof(Chorobon));
+    for (s32 i = 0; i < work->m_Count; i++) {
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        Chorobon& chorobon = work->m_Chorobons[i];
+        npc.flags |= 7;
+        npc.mtx = math::Mtx44::Identity();
+        npc.pos.set_x(math::Randf(-230.0f, 230.0f) * 0.1f);
+        npc.pos.set_y(s_BasePos.get_y() - 1.5f);
+        npc.pos.set_z(math::Randf(-100.0f, 100.0f) * 0.1f);
+        chorobon.m_State = 0;
+        chorobon.m_Timer = 0;
+    }
+}
+
+// TODO: the chorobons' frame (0xc1c bytes): towards Mario ("mario"), each jumping chorobon
+// (state 100) rises by m_SpeedY, which m_Gravity slows, and turns to m_Target (math::AngleABf);
+// the others wait, hop round and, in state 1, run away until they are gone (99).
+// 0x7100a4ff10
+void hei_10::updateChorobons() {
+    ChorobonWork* work = g_ChorobonWork;
+    for (s32 i = 0; i < work->m_Count; i++) {
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        Chorobon& chorobon = work->m_Chorobons[i];
+        if (chorobon.m_State == 100) {
+            npc.pos.set_y(npc.pos.get_y() + chorobon.m_SpeedY);
+            chorobon.m_SpeedY = chorobon.m_SpeedY - chorobon.m_Gravity;
+            npc.dir = math::AngleABf(npc.pos.get_x(), npc.pos.get_z(), chorobon.m_Target.get_x(),
+                                     chorobon.m_Target.get_z());
+            // TODO: the landing and the other states.
+        }
+    }
+}
 
 // The script API of namespace `hei_10`.
 static as::RegisterGlobalFunction s_evt_ext_entry("hei_10", asFUNCTION(evt_ext_entry), "void evt_ext_entry(int pose_num)");

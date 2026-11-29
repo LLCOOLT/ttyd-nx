@@ -17,6 +17,8 @@
 
 namespace gfx {
 
+class MemoryPoolSet;
+
 class UniformBuffer {
 public:
     static const s32 BUFFER_COUNT = 2;
@@ -24,9 +26,17 @@ public:
     // Finalizes the buffers that were initialized.
     void finalize();
 
-    // Gives both buffers `size` bytes of `memory`, as constant buffers (src/gfx/uniform_buffer.cpp;
-    // only inlined copies exist in main).
+    // Gives both buffers `size` bytes of `memory`, as constant buffers (only inlined copies exist
+    // in main: the render objects' buffers from the manager's memory).
     void initialize(GpuMemory* memory, size_t size);
+    // The same with the buffers' GPU access flags (only inlined copies exist in main).
+    void initialize(GpuMemory* memory, size_t size, s32 gpuAccessFlags);
+    // Gives both buffers `size` bytes of the pools of `pools`, as constant buffers (0x710024fbec;
+    // the models' components take theirs from the model's pools).
+    void initialize(MemoryPoolSet* pools, size_t size);
+    // The same with the buffers' GPU access flags (0x710024fb1c; the shapes' sample-count buffers
+    // use 0x802).
+    void initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessFlags);
 
     // Fills both buffers with a default T.
     template <class T>
@@ -74,6 +84,11 @@ public:
     // The GPU address of the buffer written last.
     void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].GetGpuAddress(address); }
 
+    // Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages,
+    // `size` bytes (src/gfx/uniform_buffer.cpp; only inlined copies exist in main). Defined in
+    // another file so that its address local does not stop the caller's closing tail call.
+    void bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const;
+
     // The same, returned (src/gfx/uniform_buffer.cpp; only inlined copies exist in main).
     nn::gfx::GpuAddress gpuAddress() const;
 
@@ -103,6 +118,9 @@ public:
     // Recreates the texture at a new size (the filters' screen size events; src/gfx/uniform_buffer.cpp,
     // only inlined copies exist in main).
     void resize(s32 width, s32 height);
+    // Makes the texture the only render target, and with `setsViewport` the viewport and scissor
+    // its size (0x7100251c8c; name invented).
+    void setRenderTarget(CommandBuffer& buffer, bool setsViewport);
 
     std::unique_ptr<ColorBuffer> m_Texture;        // 0x00
     nn::gfx::Sampler m_Sampler;                    // 0x08

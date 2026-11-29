@@ -1,11 +1,515 @@
-// The battle unit data file boss/black_peach: fixed data for the battle data module.
+// The battle unit data file boss/black_peach: fixed data for the battle data module, and the
+// Shadow Queen's swarm of small hands (the GameCube release's hand_wp and its natives): one pose
+// of the large crowd (wld::fld::nannpc) per hand, moved by the steps below.
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "math/matrix.h"
+#include "math/random.h"
+#include "nn/util/util_MathEst.h"
+#include "nn/util/util_MathTypes.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "wld/btl/audience.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/boss/boss.h"
+#include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/fld/nannpc.h"
 
 namespace wld {
 namespace btl {
 namespace unit {
 namespace boss {
+
+// One animation of the swarm: a run of the crowd's entries with the same character and
+// animation (0x4c bytes).
+struct QueenHandAnim {
+    char chr[0x20];    // 0x00
+    char anime[0x20];  // 0x20
+    f32 frame;         // 0x40
+    s32 start;         // 0x44: the first entry
+    s32 count;         // 0x48: how many entries it has
+};
+
+// One hand of the swarm (0x38 bytes).
+struct QueenHand {
+    u16 flip;  // 0x00: mirrors the hand
+    u8 pad_2[0x4 - 0x2];
+    s32 animIdx;      // 0x04: the animation shown (QueenHandWork::anims)
+    s32 lastAnimIdx;  // 0x08: the animation the pose was given last
+    u8 pad_c[0x10 - 0xc];
+    s64 time;  // 0x10: pouch::PouchData::fieldTime when the animation started
+    s16 ofs;   // 0x18: how far below the swarm's height it sits
+    u8 pad_1a[0x1c - 0x1a];
+    f32 phase;             // 0x1c: the sway of the thousand-hands sweep
+    f32 speed;             // 0x20: how fast it follows the swarm's height
+    nn::util::Float3 pos;  // 0x24
+    f32 jumpSpeed;         // 0x30: the hop of QueenHandSmallRecoveryEvt
+    f32 jumpY;             // 0x34
+};
+
+// The swarm's work (0x9b8 bytes, allocated by QueenHandInit).
+struct QueenHandWork {
+    QueenHand* hands;         // 0x000
+    s32 num;                  // 0x008
+    QueenHandAnim anims[32];  // 0x00c
+    u8 pad_98c[0x9a0 - 0x98c];
+    f32 y;  // 0x9a0: the swarm's height
+    u8 pad_9a4[0x9a8 - 0x9a4];
+    s32 animNum;  // 0x9a8
+    f32 timer;    // 0x9ac
+    s32 state;    // 0x9b0: the step's state; 99 ends it at once
+    u8 pad_9b4[0x9b8 - 0x9b4];
+};
+
+// The swarm (0x71025b4840).
+static QueenHandWork* s_QueenHand;
+
+// The crowd entries the swarm is set up from (0x71025b4380), filled by shadow_queen_1000.
+fld::nannpc::Entry g_QueenHandEntries[15];
+
+// The poses of the hands.
+static inline fld::nannpc::MassNpc* GetHandPoses() { return fld::nannpc::GetMassWork().table; }
+
+// The time of one frame.
+static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
+
+// Shows the hands at random places of a grid of ten columns at the swarm's height (`x0` +
+// `dx` * column, `z0` + `dz` * row), each a little lower, faster, turned and smaller than the
+// others.
+__attribute__((always_inline)) static inline void ScatterHands(f32 dx, f32 x0, f32 dz, f32 z0) {
+    fld::nannpc::MassNpc* poses = GetHandPoses();
+    for (s32 i = 0; i < s_QueenHand->num; i++) {
+        QueenHand& hand = s_QueenHand->hands[i];
+        fld::nannpc::MassNpc& pose = poses[i];
+        pose.flags = (pose.flags & ~3u) | 1;
+        pose.mtx = math::Mtx44::Identity();
+        hand.ofs = math::Randi(19);
+        hand.speed = math::Randi(199) / 100.0f + 1.0f;
+        hand.pos.x = (i % 10) * dx + x0 + math::Randi(14);
+        hand.pos.y = s_QueenHand->y - hand.ofs;
+        hand.pos.z = (i / 10) * dz + z0 + math::Randi(14);
+        pose.dir = math::Randi(19) - 10.0f;
+        pose.scale.set_x(50.0f / (math::Randi(49) + 50.0f));
+        pose.scale.set_y(50.0f / (math::Randi(49) + 50.0f));
+        if (hand.flip) {
+            pose.scale.set_x(-pose.scale.get_x());
+        }
+    }
+}
+
+// Puts every hand at the swarm's height.
+static inline void FollowHeight(QueenHandWork* work) {
+    for (s32 i = 0; i < work->num; i++) {
+        QueenHand& hand = work->hands[i];
+        hand.pos.y = work->y * hand.speed - hand.ofs;
+    }
+}
+
+// Hides every hand.
+static inline void HideHands(QueenHandWork* work) {
+    fld::nannpc::MassNpc* poses = GetHandPoses();
+    for (s32 i = 0; i < work->num; i++) {
+        poses[i].flags &= ~1u;
+    }
+}
+
+// A step that raises the swarm out of the floor from `from` to `to`, scattered as ScatterHands
+// says; 1 once it is up.
+__attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 from, f32 to, f32 dx, f32 x0,
+                                                          f32 dz, f32 z0) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0:
+        work->y = from;
+        ScatterHands(dx, x0, dz, z0);
+        work = s_QueenHand;
+        work->state++;
+    case 1:
+        if (work->y >= to) {
+            work->state++;
+            break;
+        }
+        work->y = std::min(work->y + GetTimeStep(), to);
+        FollowHeight(work);
+        break;
+    case 2:
+    case 99:
+        return 1;
+    }
+    return 0;
+}
+
+// A step that sinks the swarm from `from` to `to` and then hides it; 1 once it is down.
+__attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 from, f32 to) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0:
+        work->y = from;
+        work->state++;
+    case 1:
+        if (work->y <= to) {
+            work->state++;
+            break;
+        }
+        work->y = std::max(work->y - GetTimeStep(), to);
+        FollowHeight(work);
+        break;
+    case 2:
+    case 99:
+        HideHands(work);
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f4720
+void QueenHandInit() {
+    s_QueenHand = static_cast<QueenHandWork*>(g_BattleAllocator.Allocate(sizeof(QueenHandWork), 0x20));
+    memset(s_QueenHand, 0, sizeof(QueenHandWork));
+    s_QueenHand->num = fld::nannpc::GetMassWork().num;
+    s_QueenHand->hands =
+        static_cast<QueenHand*>(g_BattleAllocator.Allocate(s_QueenHand->num * sizeof(QueenHand), 0x20));
+    QueenHandWork* work = s_QueenHand;
+    memset(work->hands, 0, work->num * sizeof(QueenHand));
+
+    // The animations: one per run of entries with the same character and animation.
+    char chr[0x20];
+    char anime[0x20];
+    chr[0] = '\0';
+    anime[0] = '\0';
+    s32 start = 0;
+    work->animNum = -1;
+    s32 i = 1;
+    const fld::nannpc::Entry* entry = g_QueenHandEntries;
+    do {
+        if (strcmp(entry->chr, chr) != 0) {
+            strcpy(chr, entry->chr);
+            anime[0] = '\0';
+        }
+        if (strcmp(entry->anime, anime) != 0) {
+            start = i - 1;
+            strcpy(anime, entry->anime);
+            work->animNum++;
+        }
+        strcpy(work->anims[work->animNum].chr, chr);
+        strcpy(work->anims[work->animNum].anime, anime);
+        QueenHandAnim& anim = work->anims[work->animNum];
+        anim.start = start;
+        anim.count = i - start;
+        anim.frame = entry->frame;
+        i++;
+        entry++;
+    } while (entry->chr != nullptr);
+    work->animNum++;
+
+    fld::nannpc::MassNpc* poses = GetHandPoses();
+    for (s32 j = 0; j < s_QueenHand->num; j++) {
+        QueenHand& hand = s_QueenHand->hands[j];
+        poses[j].flags |= 6;
+        poses[j].mtx = math::Mtx44::Identity();
+        hand.animIdx = 0;
+        hand.lastAnimIdx = -1;
+        hand.time = pouch::g_PouchData->fieldTime;
+        hand.flip = math::Randi(0);
+    }
+}
+
+// 0x71006f49e0
+void QueenHandMain() {
+    fld::nannpc::MassNpc* poses = GetHandPoses();
+    for (s32 i = 0; i < s_QueenHand->num; i++) {
+        QueenHand& hand = s_QueenHand->hands[i];
+        fld::nannpc::MassNpc& pose = poses[i];
+        if (hand.animIdx != hand.lastAnimIdx) {
+            hand.lastAnimIdx = hand.animIdx;
+            pose.texId = s_QueenHand->anims[hand.animIdx].start;
+        }
+        // GW10: the unit the swarm moves with, or -1.
+        s32 id = pouch::g_Switch->getGsw("GW10");
+        math::Vec3 pos(hand.pos.x, hand.pos.y, hand.pos.z);
+        if (id == -1) {
+            pose.pos = pos * ui::g_DispScale;
+        } else {
+            BTLUNIT* unit = g_BattleWork->m_Units[id];
+            pose.pos = (unit->m_Position + pos - unit->m_HomePosition) * ui::g_DispScale;
+        }
+        // The hands stand still while that unit is stunned.
+        id = pouch::g_Switch->getGsw("GW10");
+        if (id != -1) {
+            s32 turn;
+            s32 power;
+            g_BattleWork->m_Units[id]->getStatus(STATUS_STAN, &turn, &power);
+            hand.animIdx = turn != 0;
+        }
+    }
+}
+
+// 0x71006f4bf0
+s32 PeachHand1000DarkDrag1Evt(bool isFirstCall) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0:
+        work->y = -80.0f;
+        ScatterHands(20.0f, -200.0f, -15.0f, 30.0f);
+        work = s_QueenHand;
+        work->state++;
+    case 1:
+        if (work->y >= 0.0f) {
+            work->state++;
+            break;
+        }
+        work->y = std::min(work->y + GetTimeStep(), 0.0f);
+        FollowHeight(work);
+        break;
+    case 2:
+        work->timer = 30.0f;
+        work->state = 3;
+        break;
+    case 3:
+        if (work->timer > 0.0f) {
+            work->timer -= GetTimeStep();
+            if (work->timer < 0.0f) {
+                work->timer = 0.0f;
+            }
+            break;
+        }
+        if (work->y <= -80.0f) {
+            work->state = 4;
+            break;
+        }
+        work->y = std::max(work->y - GetTimeStep(), -80.0f);
+        FollowHeight(work);
+        break;
+    case 4:
+    case 99:
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f50f0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void QueenKankyakuDeleteEvt() {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        if (audience->getFreeMember(i) != -1) {
+            audience->removeMember(i);
+            g_BattleWork->m_Audience->addTargetNum(0.0f, -1.0f);
+        }
+    }
+}
+
+// 0x71006f5200
+s32 QueenHpDrain1Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+
+// 0x71006f5370
+s32 QueenHpDrain2Evt(bool isFirstCall, s32* count) {
+    if (isFirstCall) {
+        s_QueenHand->state = 0;
+        *count = 0;
+    }
+    QueenHandWork* work = s_QueenHand;
+    switch (work->state) {
+    case 0:
+        (*count)++;
+        work->y = -110.0f;
+        ScatterHands(40.0f, -200.0f, -15.0f, 270.0f);
+        work = s_QueenHand;
+        work->state++;
+    case 1:
+        if (work->y >= -30.0f) {
+            work->state++;
+            break;
+        }
+        work->y = std::min(work->y + GetTimeStep(), -30.0f);
+        FollowHeight(work);
+        break;
+    case 2:
+    case 99:
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f5780
+s32 QueenHpDrain3Evt(bool isFirstCall) { return SinkStep(isFirstCall, -30.0f, -110.0f); }
+
+// 0x71006f5900
+s32 QueenHpDrain5Evt(bool isFirstCall) { return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f); }
+
+// 0x71006f5d00
+s32 QueenHandSmallEntryEvt(bool isFirstCall) {
+    return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
+}
+
+// 0x71006f6100
+s32 QueenHandSmallDeadEvt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+
+// 0x71006f6270
+s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0: {
+        // Every hand hops, standing still.
+        fld::nannpc::MassNpc* poses = GetHandPoses();
+        for (s32 i = 0; i < work->num; i++) {
+            QueenHand& hand = work->hands[i];
+            poses[i].flags = (poses[i].flags & ~3u) | 1;
+            hand.jumpSpeed = 2.0f;
+            hand.jumpY = 0.0f;
+            hand.animIdx = 1;
+        }
+        work->state++;
+        work = s_QueenHand;
+    }
+    case 1: {
+        // The hop, at most a frame at a time, until every hand is down again.
+        f32 rest = GetTimeStep();
+        if (rest > 0.0f) {
+            bool landed = true;
+            do {
+                f32 step = std::fmin(rest, 1.0f);
+                for (s32 i = 0; i < work->num; i++) {
+                    QueenHand& hand = work->hands[i];
+                    hand.jumpSpeed -= step * 0.25f;
+                    f32 jumpY = hand.jumpY + step * hand.jumpSpeed;
+                    landed = jumpY <= 0.0f && landed;
+                    hand.jumpY = jumpY <= 0.0f ? 0.0f : jumpY;
+                    hand.pos.y = hand.jumpY + (work->y * hand.speed - hand.ofs);
+                }
+                rest -= step;
+            } while (rest > 0.0f);
+            if (!landed) {
+                return 0;
+            }
+        }
+        work->state++;
+        return 0;
+    }
+    case 2:
+        for (s32 i = 0; i < work->num; i++) {
+            work->hands[i].animIdx = 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f6440
+s32 QueenHandSmallDrag3Evt(bool isFirstCall) {
+    return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
+}
+
+// 0x71006f6840
+s32 QueenHandSmallDrag2Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+
+// 0x71006f69b0
+s32 QueenHandSmallDrag1Evt(bool isFirstCall) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0:
+        work->y = -80.0f;
+        ScatterHands(20.0f, -200.0f, -13.0f, 30.0f);
+        work = s_QueenHand;
+        work->state++;
+    case 1:
+        if (work->y >= 0.0f) {
+            work->state++;
+            break;
+        }
+        work->y = std::min(work->y + GetTimeStep(), 0.0f);
+        FollowHeight(work);
+        break;
+    case 2:
+        work->timer = 60.0f;
+        work->state = 3;
+        break;
+    case 3:
+        if (work->timer > 0.0f) {
+            work->timer = std::max(work->timer - GetTimeStep(), 0.0f);
+            break;
+        }
+        if (work->y <= -80.0f) {
+            work->state = 4;
+            break;
+        }
+        work->y = std::max(work->y - GetTimeStep(), -80.0f);
+        FollowHeight(work);
+        break;
+    case 4:
+    case 99:
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f6eb0
+s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
+    QueenHandWork* work = s_QueenHand;
+    if (isFirstCall) {
+        work->state = 0;
+    }
+    switch (work->state) {
+    case 0:
+        work->y = 0.0f;
+        work->timer = 0.0f;
+        for (s32 i = 0; i < work->num; i++) {
+            work->hands[i].phase = 0.0f;
+        }
+        work->state++;
+    case 1:
+        // For 200 frames the hands sweep left, swaying, the columns one after another.
+        if (work->timer > 200.0f) {
+            work->state++;
+            break;
+        }
+        work->timer += GetTimeStep();
+        for (s32 i = 0; i < work->num; i++) {
+            QueenHand& hand = work->hands[i];
+            if (i % 10 <= work->timer / 3.0f) {
+                hand.pos.x += GetTimeStep() * -3.0f;
+                hand.pos.y += nn::util::CosEst(hand.phase / 6.0f) * -0.3f;
+                hand.phase += GetTimeStep();
+                if (hand.phase >= 2160.0f) {
+                    hand.phase -= 2160.0f;
+                }
+            }
+        }
+        break;
+    case 2:
+    case 99:
+        return 1;
+    }
+    return 0;
+}
+
+// 0x71006f7140
+s32 QueenHandSmall1000hand2Evt(bool isFirstCall) {
+    return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
+}
 
 data::ENTRYUNIT entry_shadow_queen = {"影の女王", 1, 0x4000004, math::Vec3(75.0f, 0.0f, 0.0f)};
 

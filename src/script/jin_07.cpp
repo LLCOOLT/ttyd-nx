@@ -5,6 +5,12 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include <cmath>
+#include <random>
+
+#include "math/matrix.h"
+#include "math/random.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
 
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
@@ -18,9 +24,30 @@ namespace jin_07 {
 extern __attribute__((visibility("hidden"))) s32 g_OutBoxNum;   // 0x7102610378
 extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;  // 0x710261037c
 
-// The crowd's set-up and update (0x7100a5eac0, 0x7100a5ef50; not decompiled yet).
+// The crowd's set-up and update (0x7100a5eac0, 0x7100a5ef50).
 HIDDEN void initTeresa();
 HIDDEN void updateTeresa();
+
+// A Boo of the crowd (0x40 bytes): it waits `m_Delay`, comes out of the box, then flies along a
+// Hermite curve from `m_Start` to `m_Goal`.
+struct Teresa {
+    math::Vec3 m_Start;  // 0x00
+    math::Vec3 m_Goal;   // 0x10
+    f32 m_Step;          // 0x20: 0 to 1 along the curve
+    f32 m_Unused24;      // 0x24: cleared by initTeresa, never read
+    f32 m_Spin;          // 0x28: from -0.1 to 0.1 (not read by updateTeresa)
+    f32 m_TangentX;      // 0x2c: the start tangent's x, from -15 to -2
+    f32 m_Delay;         // 0x30: the time before it comes out
+    u8 m_State;          // 0x34: TERESA_STATE_*
+    u8 pad_35[0x40 - 0x35];
+};
+
+const u8 TERESA_STATE_WAIT = 0;  // waiting in the box
+const u8 TERESA_STATE_FLY = 1;   // flying along the curve
+const u8 TERESA_STATE_END = 99;  // arrived
+
+// The Boos, one per crowd NPC (0x7102610370). Hidden: it is in this file in main.
+extern __attribute__((visibility("hidden"))) Teresa* g_Teresas;
 
 }  // namespace jin_07
 
@@ -92,6 +119,89 @@ static void OkureMove(f32 step) {
         npc->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     }
     as::Context::current()->done();
+}
+
+// A random number from `min` to `max`.
+static inline f32 RandRange(f32 min, f32 max) {
+    std::uniform_int_distribution<s32> dist(0, 0x7fff);
+    return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
+}
+
+// Sets up the Boos: each starts in the box at (-24, 0, 2.5), hidden, and is given a goal past the
+// late Boo's centre, a start tangent and the time it waits before it comes out.
+// 0x7100a5eac0
+void jin_07::initTeresa() {
+    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
+    s32 num = work.num;
+    g_Teresas = static_cast<Teresa*>(g_ScriptAllocator.Allocate(200 * sizeof(Teresa), 0x20));
+    wld::fld::nannpc::MassNpc* npc = work.table;
+    for (s32 i = 0; i < num; i++, npc++) {
+        Teresa* teresa = &g_Teresas[i];
+        npc->flags = 2;
+        npc->dir = 270.0f;
+        npc->mtx = math::Mtx44::Identity();
+        teresa->m_Start = math::Vec3(-24.0f, 0.0f, 2.5f);
+        npc->pos = teresa->m_Start;
+        npc->scale = math::Vec3(0.0f, 0.0f, 0.0f);
+        f32 angle = RandRange(0.0f, 360.0f);
+        f32 spread = RandRange(10.0f, 30.0f);
+        f32 startY = teresa->m_Start.get_y();
+        teresa->m_Goal.set_x(s_OkureCenter.get_x() + 25.0f);
+        f32 height = RandRange(2.7f, 17.0f);
+        teresa->m_Unused24 = 0.0f;
+        teresa->m_Goal.set_z(teresa->m_Start.get_z() + spread * 0.1f * nn::util::SinEst(angle));
+        teresa->m_Goal.set_y(startY + height);
+        teresa->m_Step = 0.0f;
+        teresa->m_State = TERESA_STATE_WAIT;
+        teresa->m_Spin = RandRange(-0.1f, 0.1f);
+        teresa->m_Delay = (i + 1) * 1.7f;
+        teresa->m_TangentX = RandRange(-15.0f, -2.0f);
+    }
+    g_OutBoxNum = 0;
+    g_EndProcNum = 0;
+}
+
+// Moves the Boos: each comes out of the box once its time has passed, then flies its curve,
+// growing as it rises; the crowd is released once all of them have arrived.
+// 0x7100a5ef50
+void jin_07::updateTeresa() {
+    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
+    s32 num = work.num;
+    wld::fld::nannpc::MassNpc* npc = work.table;
+    for (s32 i = 0; i < num; i++, npc++) {
+        Teresa* teresa = &g_Teresas[i];
+        if (teresa->m_State == TERESA_STATE_FLY) {
+            npc->texId = static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 3 + 1;
+            f32 rise = teresa->m_Goal.get_y() * 3.4f;
+            if (rise <= 20.0f) {
+                rise = 20.0f;
+            }
+            math::Vec3 pos = Hermite(teresa->m_Start, math::Vec3(teresa->m_TangentX, rise, 0.0f), teresa->m_Goal,
+                                     math::Vec3(1.0f, 0.0f, 0.0f), teresa->m_Step);
+            f32 scale = std::fmin(std::fmax(pos.get_y() * pos.get_y() * 0.25f, 0.5f), 1.0f);
+            npc->pos = pos;
+            npc->scale = math::Vec3(scale, scale, scale);
+            teresa->m_Step += pouch::g_PouchData->fieldTimeStep * 0.015f;
+            if (teresa->m_Step >= 1.0f) {
+                teresa->m_Start = npc->pos;
+                teresa->m_Goal = math::Vec3(s_OkureCenter.get_x() + 20.0f, npc->pos.get_y(), s_OkureCenter.get_z() + 5.0f);
+                teresa->m_Step = 0.01f;
+                teresa->m_State = TERESA_STATE_END;
+                g_EndProcNum++;
+            }
+        } else if (teresa->m_State == TERESA_STATE_WAIT) {
+            npc->texId = 0;
+            teresa->m_Delay -= pouch::g_PouchData->fieldTimeStep;
+            if (teresa->m_Delay <= 0.0f) {
+                npc->flags |= 1;
+                g_OutBoxNum++;
+                teresa->m_State++;
+            }
+        }
+    }
+    if (g_EndProcNum == 200) {
+        wld::fld::nannpc::ReleaseWithCount();
+    }
 }
 
 const s32 NUM_TERESA = 200;  // 0x7100d5058c

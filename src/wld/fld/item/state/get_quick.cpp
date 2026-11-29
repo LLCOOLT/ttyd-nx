@@ -1,6 +1,8 @@
 // A field item's GetQuick state (wld::fld::item::state::GetQuick).
 
+#include "gfx/anim/anim_set.h"
 #include "wld/fld/item/state.h"
+#include "wld/fld/item/state_inline.h"
 
 namespace wld {
 namespace fld {
@@ -12,6 +14,31 @@ GetQuick::GetQuick(const char* name, s32 id) : State(name, id) {}
 void GetQuick::postCollision(Item* item) {}
 
 void GetQuick::exit(Item* item) {}
+
+// 0x7100556b30
+void GetQuick::enter(Item* item) {
+    // Without a get animation the item just disappears.
+    if (!item->m_ModelLoads.hasAnime("取得", item->m_ModelLoads.m_ModelStyle, true)) {
+        item->hide();
+        return;
+    }
+    as::Context* event = item->m_GetEvent.get();
+    if (event == nullptr || event->m_State != as::Context::STATE_RUNNING) {
+        item->changeAnime("取得", 0.0f, 0, false, false);
+    }
+    item->show();
+    item->m_HitShape->enabled = false;
+    item->setCheckToHitMap(false);
+}
+
+// 0x7100556c08
+void GetQuick::update(Item* item) {
+    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && !anim->isEnd() && item->isVisible()) {
+        return;
+    }
+    item->m_StateManager->change(ITEM_STATE_ZOMBIE);
+}
 
 }  // namespace state
 }  // namespace item

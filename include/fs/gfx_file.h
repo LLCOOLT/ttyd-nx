@@ -10,6 +10,11 @@
 #include <vector>
 
 #include "fs/file.h"
+#include "gfx/light_base.h"
+
+namespace gfx {
+class ResFileBindings;
+}  // namespace gfx
 
 namespace fs {
 
@@ -27,6 +32,8 @@ class BntxFile : public GfxFile {
 public:
     BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory) : GfxFile(manager, name, memory) {}
     ~BntxFile() override;  // 0x7100233e94
+    // Registers the textures with the graphics code (0x7100233fc0).
+    void _setupTask() override;
 };
 
 // A model archive (.bfres). Its setup (0x7100237a34) loads the ELF modules embedded in the
@@ -36,31 +43,51 @@ public:
     ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
         : GfxFile(manager, name, memory), m_Blocks(nullptr), m_Bindings(nullptr) {}
     ~ResFile() override;  // 0x710023779c
+    void _setupTask() override;  // 0x7100237a34
+
+    struct BlockTable;
 
     // A count at 0x8 and an array of blocks at 0x10, all freed with it.
-    void* m_Blocks;  // 0x3d8
-    void* m_Bindings;  // 0x3e0
-    // A node's value is freed at 0x38.
+    BlockTable* m_Blocks;  // 0x3d8
+    gfx::ResFileBindings* m_Bindings;  // 0x3e0
+    // The ELF modules among the external files (fs::Elf, by name); a node's value is freed at 0x38.
     std::map<std::string, void*> m_EmbeddedFiles;  // 0x3e8
 };
 
-// A light setting archive (.bfres of lights): its lights, found by the hash of their names, and
-// per-group index tables built by its setup (0x7100394aa4). Only the constructor is seen here.
+// One slot per model of the archive, filled when the models are created (gfx::GobjFile's
+// constructor reads the archive from it).
+struct ResFile::BlockTable {
+    ResFile* m_File;  // 0x00
+    s32 m_Count;      // 0x08
+    void** m_Blocks;  // 0x10
+};
+
+// A light setting archive (.bfres of scene animations): the default lights, read from the
+// "LightParams" user data of its first scene animation's light animations, the scene animations
+// found by the CRC-32 of their names, and each scene animation's "Enable" flags, all built by its
+// setup (0x7100394aa4).
 class LightResFile : public GfxFile {
 public:
-    // One light. Not mapped yet.
+    // One light: the CRC-32 of its name and its settings.
     struct Light {
-        u8 pad_0[0x130];
+        u32 m_NameHash;  // 0x00
+        u8 pad_04[0x10 - 0x04];
+        gfx::LightInfo m_Info;  // 0x10
     };
 
     LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
         : GfxFile(manager, name, memory), m_ExternalFile(nullptr), m_ExternalData(nullptr) {}
     ~LightResFile() override;  // 0x71003947b8
+    // Registers the archive, then builds the lights and the tables (0x7100394aa4).
+    void _setupTask() override;
+
+    // The index of the scene animation whose name has the CRC-32 `hash`, or -1 (0x7100394994).
+    s32 findAnimIndex(u32 hash) const;
 
     std::vector<Light> m_Lights;  // 0x3d8
-    // The index in m_Lights of each light's name hash (0x7100394994).
+    // The index of each scene animation, by the CRC-32 of its name.
     std::unordered_map<u32, s32> m_LightIndices;  // 0x3f0
-    // One table of u32 values for each of the archive's groups.
+    // The "Enable" user data of each light animation (1 without one), per scene animation.
     std::vector<std::vector<u32> > m_IndexTables;  // 0x418
     // The archive's first external file and its data (null when the file is empty).
     void* m_ExternalFile;  // 0x430

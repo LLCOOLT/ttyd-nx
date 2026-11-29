@@ -21,8 +21,17 @@ public:
     // ellipse, (none), hammer, (none).
     static const u32 SHAPE_KIND_MAX = 10;
 
-    ShapeObjManager();  // 0x71002266a0
+    // FAKE: noinline (main calls it from wld::Manager::initialize): otherwise ThinLTO imports it
+    // into that unit, the pool's Initialize is exported with it and no longer inlined here.
+    __attribute__((noinline)) ShapeObjManager();  // 0x71002266a0
     virtual ~ShapeObjManager();
+
+    // Takes an object from the pool; it joins m_Objects at the next cleanup (0x7100226d08).
+    object::ObjRoot* createObj();
+    // Takes `obj` out of the lists; cleanup gives it back to the pool (0x7100226f48).
+    void removeObj(object::ObjRoot* obj);
+    // Destroys the removed objects and moves the new ones to m_Objects (0x7100227110).
+    void cleanup();
 
     util::FastAllocLite<object::ObjRoot, 0> m_ObjAlloc;
     ShapeObjCtrl* m_Ctrls[SHAPE_KIND_MAX];

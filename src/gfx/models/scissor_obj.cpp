@@ -1,0 +1,72 @@
+// gfx::models::ScissorObj.
+
+#include "gfx/models/scissor_obj.h"
+
+#include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/scene_obj.h"
+
+namespace gfx {
+namespace models {
+
+static_assert(offsetof(ScissorObj, m_State) == 0x5e0, "");
+static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "");
+
+// 0x71009609cc
+ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg) : ModelObj(manager, scene, arg.m_Name) {
+    m_Scissor[0] = arg.m_Scissor[0];
+    m_Scissor[1] = arg.m_Scissor[1];
+    m_Scissor[2] = arg.m_Scissor[2];
+    m_Scissor[3] = arg.m_Scissor[3];
+    // TODO: main constructs and destroys a second, unused state on the stack here.
+    nn::gfx::ViewportScissorState unused;
+    f32 scaleX = m_Scene->getWidth() / 1920.0f;
+    f32 scaleY = m_Scene->getHeight() / 1080.0f;
+    nn::gfx::ViewportStateInfo viewport = {};
+    viewport.SetDefault();
+    viewport.SetOriginX(0.0f);
+    viewport.SetOriginY(0.0f);
+    viewport.SetWidth(scaleX * 1920.0f);
+    viewport.SetHeight(scaleY * 1080.0f);
+    nn::gfx::ScissorStateInfo scissor = {};
+    scissor.SetDefault();
+    scissor.SetOriginX(static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[0])));
+    scissor.SetOriginY(static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[1])));
+    scissor.SetWidth(static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[2])));
+    scissor.SetHeight(static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[3])));
+    nn::gfx::ViewportScissorStateInfo info = {};
+    info.SetDefault();
+    info.SetViewportStateInfoArray(&viewport, 1);
+    info.SetScissorStateInfoArray(&scissor, 1);
+    info.SetScissorEnabled(arg.m_Enable);
+    size_t size = nn::gfx::ViewportScissorState::GetRequiredMemorySize(info);
+    m_State.SetMemory(m_StateMemory, size);
+    m_State.Initialize(&m_Manager->m_Device, info);
+}
+
+// 0x7100960d28
+ScissorObj::~ScissorObj() {
+    m_State.Finalize(&m_Manager->m_Device);
+}
+
+// 0x7100960ea8
+void ScissorObj::calc() {}
+
+// 0x7100960eb0
+void ScissorObj::draw(CommandBuffer& buffer) {
+    f32 scaleX = m_Scene->getWidth() / 1920.0f;
+    f32 scaleY = m_Scene->getHeight() / 1080.0f;
+    nn::gfx::ViewportScissorState::Data* data = m_State.ToData();
+    data->viewport[0] = 0.0f;
+    data->viewport[1] = 0.0f;
+    data->viewport[2] = scaleX * 1920.0f;
+    data->viewport[3] = scaleY * 1080.0f;
+    data->scissor[0] = static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[0]));
+    data->scissor[1] = static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[1]));
+    data->scissor[2] = static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[2]));
+    data->scissor[3] = static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[3]));
+    buffer.current().SetViewportScissorState(&m_State);
+}
+
+}  // namespace models
+}  // namespace gfx

@@ -1,0 +1,71 @@
+#pragma once
+
+// What the script namespace msg::pm2 (the message natives, src/script/msg/pm2.cpp) shares with
+// the cores that open and fill the HUD's message windows (src/ui/hud/selector.cpp and the cores
+// at 0x710096de30-0x71009702a0).
+
+#include <stddef.h>
+#include <string>
+
+#include "math/vector.h"
+#include "msg/message.h"
+#include "types.h"
+#include "wld/chr/handle.h"
+
+namespace msg {
+namespace pm2 {
+
+// InsertValues and ExpandText (0x710029f12c) are declared in msg/message.h only (this header
+// once defined them a second time); ExpandText returns the number of UTF-16 units
+// written (the HUD layers print that many).
+
+// The values and whether the native set them.
+struct PrintValues {
+    InsertValues values;
+    bool set;
+};
+
+// What a message calls when it closes (the Print*Callback natives), with the MSGCB_TYPE_* of the
+// moment.
+using PrintCallbackFunc = void (*)(s32 type);
+
+// What the message is for: the field natives pass PRINT_FIELD, the battle ones PRINT_BATTLE.
+const s32 PRINT_FIELD = 0;
+const s32 PRINT_BATTLE = 2;
+
+// Opens the message `label` the first time, then tells whether it has closed (0x710096de30).
+// `result`, `state` and `toge` are the native's work variables, `pos` where the tail points.
+// FIXME: a battle message (PRINT_BATTLE) passes the speaking unit's index in `speaker`.
+bool PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, s32 kind,
+               const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
+               PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
+
+// What the Add and Select natives pass to a message window (0x1c8 bytes). The constructor's 0 and
+// -1 at 0x8 are not traced.
+struct WindowParam {
+    const char* label = nullptr;  // 0x000
+    s32 reserved0 = 0;            // 0x008
+    s32 reserved1 = -1;           // 0x00c
+    InsertValues values;          // 0x010
+    u8 pad_150[0x158 - 0x150];
+    bool selectable[8] = {true, true, true, true, true, true, true, true};  // 0x158: the choices offered
+    s32 coins[8] = {};            // 0x160: the coins shown by each choice (SettingSelectCoin)
+    s32 monte[8] = {};            // 0x180: the star points (SettingSelectMonte)
+    s32 cursorDefault = 0;        // 0x1a0
+    s32 cursorDisable = -1;       // 0x1a4
+    bool cancelPlusMinus = false; // 0x1a8
+    std::string closeSE;          // 0x1b0
+};
+
+// Adds the text `label` to the message open in `*window` the first time, then tells whether it is
+// done (0x710096fb90), and the same with insert values (0x71009700a0).
+// FIXME: the third argument is always null; its type is not traced.
+bool AddCore(bool first, s32* window, const void* reserved, const char* label);
+bool AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param);
+// Opens the selection `label` in a message window the first time, then tells whether a choice
+// was made (`*result`; 0x71009702a0).
+bool SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,
+                const WindowParam* param, const math::Vec3* pos);
+
+}  // namespace pm2
+}  // namespace msg

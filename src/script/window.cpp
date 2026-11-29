@@ -172,7 +172,46 @@ static as::string ItemSelect(CScriptArray* array) {
     return "";
 }
 
-HIDDEN void ItemSelect_Create(CScriptArray& array);
+// The index of the item called `name` in the item table, or -1 when it is not found.
+static s32 FindItemIndex(const char* name) {
+    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
+    const Table& table = wld::btl::data::g_ItemDataTable;
+    if (table.m_Sorted == nullptr) {
+        return -1;
+    }
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    if (found == nullptr) {
+        return -1;
+    }
+    const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
+    return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
+}
+
+// 0x71006954c0
+// Opens the item select window over the items of `array`; ItemSelect_Select runs it.
+static void ItemSelect_Create(CScriptArray& array) {
+    if (as::Context::running()->isFirstCall()) {
+        if (array.GetSize() > 62) {
+            as::Context::current()->done();
+            return;
+        }
+        for (s32 i = 0; i < 64; i++) {
+            s_ItemSelectItems[i] = -1;
+        }
+        for (u32 i = 0; i < array.GetSize(); i++) {
+            as::string name = *static_cast<as::string*>(array.At(i));
+            s_ItemSelectItems[i] = FindItemIndex(name.c_str());
+        }
+        ChangeKind(ui::g_Manager->m_SelectWindow, 0);
+    }
+    if (!ui::g_Manager->m_SelectWindow->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    ui::hud::OpenItemSelectWindow(s_ItemSelectItems, std::string());
+    as::Context::current()->done();
+}
 
 static void SelectWindowSetArg(s32 arg) {
     ui::g_Manager->m_SelectWindow->m_Arg = arg;
@@ -185,6 +224,7 @@ static void SelectWindowSetArgTitle(const as::string& title) {
     as::Context::current()->done();
 }
 
+// 0x7100695a30
 static void SelectWindowChangeType(s32 type) {
     if (as::Context::running()->isFirstCall()) {
         ChangeKind(ui::g_Manager->m_SelectWindow, type);
@@ -203,10 +243,39 @@ static s32 SelectWindowGetCursor() {
     return ui::g_Manager->m_SelectWindow->m_Work->cursor;
 }
 
-HIDDEN void ItemSelectIndex_Create(u64& work, s32 type);
+// 0x7100695c90
+// Opens the item select window of kind `type`; the script keeps its work.
+static void ItemSelectIndex_Create(u64& work, s32 type) {
+    if (as::Context::running()->isFirstCall()) {
+        ChangeKind(ui::g_Manager->m_SelectWindow, type);
+    }
+    if (!ui::g_Manager->m_SelectWindow->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    void* opened;
+    ui::hud::OpenItemSelectIndexWindow(&opened, type, std::string());
+    work = reinterpret_cast<u64>(opened);
+    as::Context::current()->done();
+}
 
-HIDDEN void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string& addItem);
+// 0x7100695eb0
+// The same, listing `addItem` first (the item to take in place of one thrown away).
+static void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string& addItem) {
+    if (as::Context::running()->isFirstCall()) {
+        ChangeKind(ui::g_Manager->m_SelectWindow, type);
+    }
+    if (!ui::g_Manager->m_SelectWindow->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    void* opened;
+    ui::hud::OpenItemSelectIndexWindow(&opened, type, std::string(addItem.c_str()));
+    work = reinterpret_cast<u64>(opened);
+    as::Context::current()->done();
+}
 
+// 0x7100696160
 static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
@@ -278,6 +347,7 @@ static bool ItemSelectIndex_IsCheck(u64& work, s32& index) {
     return (ui::g_Manager->m_SelectWindow->m_Work->items[index].flags & ui::hud::ITEM_CHECKED) != 0;
 }
 
+// 0x7100696760
 static void ItemSelectIndex_Erase(u64& work, s32 dex) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
@@ -342,10 +412,44 @@ static s32 ItemSelectIndex_GetPouchIndex(s32 index) {
     return ui::g_Manager->m_SelectWindow->m_Work->items[index].pouchIndex;
 }
 
-HIDDEN as::string OtherSelectIndex(s32 type, bool restoreCursor);
+// 0x7100696e90
+// Runs the select window of kind `type` and gives the label of the row chosen, "" on cancel.
+static as::string OtherSelectIndex(s32 type, bool restoreCursor) {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    s32 index;
+    std::string label;
+    bool decided =
+        ui::hud::RunSelectWindow(as::Context::running()->isFirstCall(), &work, type, &index, &label, restoreCursor);
+    as::Context* context = as::Context::current();
+    if (!decided) {
+        context->wait();
+        return "";
+    }
+    context->done();
+    if (index >= 0) {
+        return label.c_str();
+    }
+    return "";
+}
 
-HIDDEN s32 SelectIndex(s32 type, bool restoreCursor);
+// 0x71006970f0
+// Runs the select window of kind `type` and gives the row chosen (0 until then).
+static s32 SelectIndex(s32 type, bool restoreCursor) {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    s32 index;
+    std::string label;
+    bool decided =
+        ui::hud::RunSelectWindow(as::Context::running()->isFirstCall(), &work, type, &index, &label, restoreCursor);
+    as::Context* context = as::Context::current();
+    if (!decided) {
+        context->wait();
+        return 0;
+    }
+    context->done();
+    return index;
+}
 
+// 0x7100697320
 static void SelectIndex_Create(s32 type, bool restoreCursor) {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     ui::hud::SelectValue kind = KindValue(type);
@@ -353,9 +457,40 @@ static void SelectIndex_Create(s32 type, bool restoreCursor) {
     as::Context::current()->done();
 }
 
-HIDDEN s32 SelectIndex_Select();
+// 0x7100697500
+// Runs the window SelectIndex_Create opened and gives the row chosen (0 until then).
+static s32 SelectIndex_Select() {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    s32 index;
+    std::string label;
+    bool decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
+    as::Context* context = as::Context::current();
+    if (!decided) {
+        context->wait();
+        return 0;
+    }
+    context->done();
+    return index;
+}
 
-HIDDEN as::string SelectIndex_SelectLabel();
+// 0x7100697720
+// The same, giving the label of the row chosen ("" on cancel).
+static as::string SelectIndex_SelectLabel() {
+    void*& work = as::Context::current()->m_NativeWork.refPointer();
+    s32 index;
+    std::string label;
+    bool decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
+    as::Context* context = as::Context::current();
+    if (!decided) {
+        context->wait();
+        return "";
+    }
+    context->done();
+    if (index >= 0) {
+        return label.c_str();
+    }
+    return "";
+}
 
 static void SelectIndex_Close() {
     as::Context::current()->m_NativeWork.refPointer();
@@ -378,6 +513,7 @@ static void TeresaBadgeItemListInit() {
 
 static as::Variable CoinOn() { return CounterOn(ui::hud::COUNTER_COIN); }
 
+// 0x7100697cf0
 // Closes the counter once it shows the pouch's value.
 static void CoinOff(as::Variable& work) {
     ui::hud::CounterWork* counter = static_cast<ui::hud::CounterWork*>(work.getPointer());

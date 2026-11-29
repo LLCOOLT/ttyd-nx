@@ -1,5 +1,6 @@
 // The pouch script natives and pouch::GswEvent (script type sw::GswEvent).
 
+#include <stdio.h>
 #include <string.h>
 
 #include <algorithm>
@@ -8,6 +9,8 @@
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "snd/fnd/string_find.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 namespace pouch {
 
@@ -20,9 +23,11 @@ const s32 GSW_EVENT_COUNT = 406;
 // The name of every story event, by number (0x71025a2cf0). Filled from the field data at start.
 static std::string s_GswEventNames[GSW_EVENT_COUNT];
 
-// The numbers of the story events by name (0x71025a2cd0); filled with the names. Not defined
-// yet: this unit's start-up code builds it.
-extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
+// The numbers of the story events by name (0x71025a2cd0); filled with the names.
+__attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable(GSW_EVENT_COUNT);
+
+// The number of each name of s_GswEventNames (0x71025a5300), which s_GswEventTable points at.
+static s32 s_GswEventNumbers[GSW_EVENT_COUNT];
 
 namespace {
 
@@ -41,6 +46,22 @@ inline s32 GetCurrentEventNo() {
 
 }  // namespace
 
+// 0x71006591c4
+// Moves the story progress to the event called `name`. The progress never goes back: an earlier
+// event only builds a warning (whose print is compiled out).
+static void SetGswEvent(const char* name) {
+    if (GetEventNo(g_PouchData->gswEvent) > GetEventNo(name)) {
+        char message[0x80];
+        sprintf(message, "#警告...進行フラグは戻せません！(%s->%s)", g_PouchData->gswEvent, name);
+        std::string warning(message);
+        return;
+    }
+    strcpy(g_PouchData->gswEvent, name);
+}
+
+// 0x71006598c4
+s32 GetGswEventNo(const char* name, s32 offset) { return GetEventNo(name) + offset; }
+
 as::string GswEvent::get_v() { return as::string(g_PouchData->gswEvent); }
 
 s32 GswEvent::get_no() const { return GetCurrentEventNo(); }
@@ -53,6 +74,12 @@ s32 GswEvent::CompareNo(const char* v) const {
     }
     return current >= no ? 1 : -1;
 }
+
+// 0x7100659350
+void GswEvent::set_v(const as::string& v) { SetGswEvent(v.c_str()); }
+
+// 0x7100659368
+void GswEvent::set_no(s32 no) { SetGswEvent(s_GswEventNames[std::max(no, 0)].c_str()); }
 
 void GswEvent::set_v_direct(const as::string& v) {
     const char* name = v.c_str();
@@ -71,10 +98,53 @@ bool GswEvent::CompareLE(const as::string& v) const {
     return order == 0 || order == 1;
 }
 
+// 0x71006594dc
+bool GswEvent::CompareBW(const as::string& s, const as::string& e) const {
+    as::string start(s.c_str());
+    s32 fromStart = CompareNo(start.c_str());
+    as::string end(e.c_str());
+    s32 fromEnd = CompareNo(end.c_str());
+    return (fromStart == 0 || fromStart == 1) && (fromEnd == -1 || fromEnd == 0);
+}
+
+// 0x71006595c0
+bool GswEvent::CompareSE(const as::string& v) const {
+    s32 order = CompareNo(v.c_str());
+    return order == -1 || order == 0;
+}
+
+// 0x71006595ec
+bool GswEvent::CompareE(const as::string& v) const { return CompareNo(v.c_str()) == 0; }
+
+// 0x7100659614
+bool GswEvent::CompareNE(const as::string& v) const { return CompareNo(v.c_str()) != 0; }
+
+// 0x710065963c
+bool GswEvent::CompareL(const as::string& v) const { return CompareNo(v.c_str()) == 1; }
+
+// 0x7100659664
+bool GswEvent::CompareS(const as::string& v) const { return CompareNo(v.c_str()) == -1; }
+
+// 0x710065968c
+bool GswEvent::CompareBW(const as::string& s, s32 e) const {
+    as::string start(s.c_str());
+    s32 fromStart = CompareNo(start.c_str());
+    return (fromStart == 0 || fromStart == 1) && get_no() <= e;
+}
+
+// 0x7100659730
+bool GswEvent::CompareBW(s32 s, const as::string& e) const {
+    bool afterStart = get_no() >= s;
+    as::string end(e.c_str());
+    s32 fromEnd = CompareNo(end.c_str());
+    return afterStart && (fromEnd == -1 || fromEnd == 0);
+}
+
 bool GswEvent::CompareSE(s32 v) const { return get_no() <= v; }
 
 bool GswEvent::CompareLE(s32 v) const { return get_no() >= v; }
 
+// 0x71006597e8
 bool GswEvent::CompareBW(s32 s, s32 e) const {
     bool afterStart = get_no() >= s;
     bool beforeEnd = get_no() <= e;
@@ -90,3 +160,45 @@ bool GswEvent::CompareL(s32 v) const { return get_no() > v; }
 bool GswEvent::CompareS(s32 v) const { return get_no() < v; }
 
 }  // namespace pouch
+
+// 0x7100659928
+// Builds the story event tables from the event list of EventFlg.elf ("wld::fld::data::s_data",
+// "wld::fld::data::kNum" names): the entries that follow one another under one name share its
+// number, and the index finds each name's number.
+void SetupDataCounts() {
+    using pouch::s_GswEventTable;
+    for (s32 i = 0; i < s_GswEventTable.m_Capacity; i++) {
+        snd::fnd::StringFind<s32>::SearchData& entry = s_GswEventTable.m_SearchData[i];
+        entry.m_Hash = 0;
+        entry.m_Name = nullptr;
+        entry.m_Data = nullptr;
+        entry.m_Info = nullptr;
+        s_GswEventTable.m_Sorted[i] = nullptr;
+    }
+    s_GswEventTable.m_Count = 0;
+    std::string last;
+    const s32* count = static_cast<const s32*>(
+        g_Wld->m_EventFlagData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::kNum"));
+    if (count != nullptr && *count > 0) {
+        s32 no = 0;
+        for (s32 i = 0; i < *count; i++) {
+            const char* const* names = static_cast<const char* const*>(
+                g_Wld->m_EventFlagData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+            const char* const* name = names != nullptr ? &names[i] : nullptr;
+            if (last.empty() && last == "") {
+                last = *name;
+                pouch::s_GswEventNumbers[no] = no;
+                pouch::s_GswEventNames[no] = *name;
+            } else if (last != *name) {
+                last = *name;
+                no++;
+                pouch::s_GswEventNumbers[no] = no;
+                pouch::s_GswEventNames[no] = *name;
+            }
+            s_GswEventTable.Push(*name, &pouch::s_GswEventNumbers[no], nullptr);
+        }
+    }
+    if (s_GswEventTable.m_Sorted != nullptr) {
+        s_GswEventTable.Sort();
+    }
+}

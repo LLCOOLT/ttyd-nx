@@ -4,6 +4,8 @@
 // owns a slot in the table of its handle type; a util::Handle<T> (from util::HandleBase) names the
 // slot by index and serial number, so it reads as null once the object is gone.
 
+#include <new>
+
 #include "types.h"
 
 namespace util {
@@ -142,5 +144,20 @@ inline void HandleBase::set(HandlePtr* object) {
         }
     }
 }
+
+// A handle member that its owner never destroys: main's destructors of the owners are only a
+// tail call to the base's, with no destruction of the handles, which have a virtual destructor
+// that clang cannot skip. The handle lives in raw storage, constructed with its owner.
+// FAKE: storage instead of the handle member.
+template <class H>
+class Unowned {
+public:
+    Unowned() { new (m_Storage) H(); }
+    H* operator->() { return reinterpret_cast<H*>(m_Storage); }
+    H& operator*() { return *reinterpret_cast<H*>(m_Storage); }
+
+private:
+    alignas(H) u8 m_Storage[sizeof(H)];
+};
 
 }  // namespace util

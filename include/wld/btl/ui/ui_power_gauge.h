@@ -28,6 +28,8 @@ public:
     void drawAC();
     // The part of update() that follows the action command.
     void updatePress();
+    // Opens the display when the command starts (0x7100816704).
+    void start();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

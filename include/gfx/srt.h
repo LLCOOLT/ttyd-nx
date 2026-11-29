@@ -17,6 +17,10 @@ namespace gfx {
 class ModelObj;
 class Srt;
 
+// Keeps every transform dirty after a set world matrix (0x7102504ec8; a debug switch, the name is
+// invented).
+extern bool g_SrtAlwaysDirty;
+
 // One step in rebuilding a transform's world matrix. An order either comes from the heap (and
 // the owning Srt deletes it) or is built in a buffer of its creator's; m_PlacementSize holds its
 // size then, and the Srt only destructs it.
@@ -140,14 +144,10 @@ typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<
 class Srt {
 public:
     // Inlined into the derived classes' constructors (eft::EffectEmitter's, 0x710092eb68).
-    Srt() : m_KeepMatrix(false) {
-        m_IsDirty = true;
-        m_IsMatrixSet = false;
-        m_Billboard = nullptr;
-        m_BillboardType = 0;
-        m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        m_IsIdentity = true;
-    }
+    // FAKE: out of line in src/gfx/srt.cpp (LTO inlines it): inline in the header, it gives
+    // wld::base::Srt's unit an available_externally copy of the vtable, which then loses dso_local
+    // and ~Srt reaches it through the GOT instead of directly.
+    Srt();
     virtual ~Srt();  // 0x710024d1b8
     // Rebuilds the world matrix if an order changed; true when it did.
     virtual bool update();  // 0x710024d6bc

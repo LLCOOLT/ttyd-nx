@@ -4,14 +4,37 @@
 // names). The parameter names come from the property set ("dof"); the other members are only
 // mapped where the decompiled code uses them, with invented names (NAME_PROVENANCE.md).
 
+#include <memory>
+#include <vector>
+
 #include "gfx/screen_space_obj.h"
+#include "gfx/shader.h"
+#include "gfx/texture.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
+#include "nn/gfx/gfx_State.h"
 
 namespace gfx {
 
 class Camera;
 namespace post {
+
+// The targets of the depth of field's blur, at the screen's size (RTTI name, from
+// std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
+// Member names are invented.
+struct DofBuffer {
+    // Made by wld::GfxObj::initialize (std::make_shared), which then creates m_Blur.
+    explicit DofBuffer(Manager* manager) : m_Manager(manager), m_Work(nullptr) {}
+    ~DofBuffer() {
+        m_Blur->finalize();
+        m_Blur.reset();
+    }
+
+    Manager* m_Manager;                   // 0x00
+    std::unique_ptr<ColorBuffer> m_Blur;  // 0x08: the first blur's target
+    ColorBuffer* m_Work;                  // 0x10: the second blur's target (provisional)
+};
 
 class Dof : public ScreenSpaceObj {
 public:
@@ -44,28 +67,55 @@ public:
         m_FarEnd = end;
     }
 
+    ~Dof() override;  // 0x71009138ec
+    // Event 0 (the screen size changed): resizes the blur buffer (0x71009135dc).
+    bool onEvent(s32 event, const void* arg) override;
+
+    // The shaders of the passes: the far-only stencil mask, the two blurs and the composite
+    // (provisional names).
+    static const s32 SHADER_COUNT = 4;
+    enum {
+        SHADER_MASK,
+        SHADER_BLUR_X,
+        SHADER_BLUR_Y,
+        SHADER_COMPOSITE,
+    };
+
     u8 pad_614[0x618 - 0x614];
     Camera* m_Camera;                            // 0x618: whose near and far planes calc passes on
-    u8 pad_620[0x660 - 0x620];
+    std::shared_ptr<Shader> m_Shaders[SHADER_COUNT];  // 0x620
     UniformBuffer m_ParamBuffer;                 // 0x660: Params
-    u8 pad_700[0x780 - 0x700];
+    util::Sampler m_Sampler;                     // 0x700
     nn::gfx::DepthStencilState m_StencilWrite;   // 0x780: back faces write 1 where the depth test passes
     nn::gfx::DepthStencilState m_NoDepth;        // 0x79c: no depth or stencil test
-    u8 pad_7b8[0x8b8 - 0x7b8];
+    nn::gfx::RasterizerState m_MaskRasterizer;   // 0x7b8: of the far-only mask's box
+    nn::gfx::Buffer m_VertexBuffer;              // 0x7e8: the far-only mask's box (0xc bytes a vertex)
+    nn::gfx::Buffer m_IndexBuffer;               // 0x830
+    s32 m_VertexCount;                           // 0x878
+    s32 m_IndexCount;                            // 0x87c
+    std::vector<u8> m_VertexData;                // 0x880 (provisional name and type)
+    nn::gfx::VertexState m_VertexState;          // 0x898
     f32 m_NearStart;              // 0x8b8
     f32 m_NearEnd;                // 0x8bc
     f32 m_FarStart;               // 0x8c0
     f32 m_FarEnd;                 // 0x8c4
     f32 m_BlurSize;               // 0x8c8
     bool m_OnlyFarOptimization;   // 0x8cc
-    u8 pad_8cd[0x8e0 - 0x8cd];
+    u8 pad_8cd[0x8d0 - 0x8cd];
+    std::shared_ptr<DofBuffer> m_Buffer;  // 0x8d0: the blur's targets, shared with wld::GfxObj
     bool m_IgnoresTranslucent;    // 0x8e0: set by the Dof_SetEnableIgnoreTranslucent native
 };
 
 class EventDof : public Dof {
 public:
+    // Inlined into wld::GfxObj::initialize ("EventDOF").
+    explicit EventDof(Manager& manager) : Dof(manager) { m_IgnoresTranslucent = false; }
     // Exchanges nothing (0x71009138d8).
     void exchangeParams(ParamArchive& archive) override;
+    // Event 1 hides the object as the scripts' Disable does (0x71009138b8).
+    bool onEvent(s32 event, const void* arg) override;
+    // Draws unless the translucent models are to be left sharp (0x71009138dc).
+    void draw(CommandBuffer& buffer) override;
 };
 
 }  // namespace post

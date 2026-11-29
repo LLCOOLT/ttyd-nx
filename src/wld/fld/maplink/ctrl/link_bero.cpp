@@ -17,6 +17,7 @@ namespace ctrl {
 // The places of a character's hit that the case of a bero answers to.
 static const u32 BERO_HIT_PLACES = 0x1200c03;
 
+// 0x71005798d0
 void LinkBero::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_Bero s_Check;

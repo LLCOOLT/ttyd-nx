@@ -65,6 +65,7 @@ void UIScissor::update() {
     }
 }
 
+// 0x710082e280
 void UIScissor::draw() {
     if (m_State == SCISSOR_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -99,6 +100,28 @@ void UIScissor::draw() {
         }
     }
     UIBase::draw();
+}
+
+// Each cursor's fade starts one frame later than the one before it, so the trail fades behind
+// the cursor.
+// 0x710082e608
+void UIScissor::open() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->hide();
+    m_Base->setFollow("Lct_Stick", m_Stick, false);
+    m_Stick->changeAnime("AC_Parts_Stick_Roll", 0, 0, 0.0f);
+    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+    m_Stick->hide();
+    for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
+        m_Cursors[i]->changeAnime("SpSkill5_Cursor_Transparency", 1, 0, 0.0f);
+        m_Cursors[i]->setAnimeSpeed(0.0f, 1);
+        m_Cursors[i]->setAnimeFrame(static_cast<f32>(i), 1);
+    }
+    for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
+        m_Cursors[i]->show();
+    }
+    m_State = SCISSOR_STATE_SHOWN;
 }
 
 void UIScissor::show() {}

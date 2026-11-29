@@ -19,8 +19,8 @@ public:
     LdrCorrectionComponent();            // 0x710095862c
     ~LdrCorrectionComponent() override;  // 0x7100958714
     void calc() override;                // 0x71009587fc (empty)
-    // Slot 3 (0x7100958800) loads m_Shader and binds the filter's constants and m_PreHud for
-    // shape m_ShapeIndex; not written yet.
+    // Loads m_Shader and binds the filter's constants and m_PreHud for shape m_ShapeIndex.
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x7100958800
 
     models::DefaultObj* m_Model = nullptr;  // 0x08: not read by the component's functions
     s32 m_ShapeIndex;                       // 0x10: the shape drawn with the filter

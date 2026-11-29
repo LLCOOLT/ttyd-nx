@@ -16,6 +16,9 @@ class Item;
 
 class ItemHandle : public Handle<Item> {
 public:
+    ItemHandle() {}
+    // Names `object` (defined inline where Item is complete).
+    explicit ItemHandle(Item* object);
     // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
     virtual ~ItemHandle();
     // The script's ItemHandle::opAssign (0x7100659d9c, member-wise).
@@ -30,6 +33,9 @@ class Mobj;
 
 class MobjHandle : public Handle<Mobj> {
 public:
+    MobjHandle() {}
+    // Names `object` (defined inline where Mobj is complete).
+    explicit MobjHandle(Mobj* object);
     // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
     virtual ~MobjHandle();
     // The script's MobjHandle::opAssign (0x7100659f5c, member-wise).
@@ -44,6 +50,9 @@ class Effect;
 
 class EffectHandle : public Handle<Effect> {
 public:
+    EffectHandle() {}
+    // Names `object` (defined inline where Effect is complete).
+    explicit EffectHandle(Effect* object);
     // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
     virtual ~EffectHandle();
     // The script's EffectHandle::opAssign (0x710065a17c, member-wise).
@@ -58,6 +67,9 @@ class UIBase;
 
 class UIHandle : public Handle<UIBase> {
 public:
+    UIHandle() {}
+    // Names `object` (defined inline where UIBase is complete).
+    explicit UIHandle(UIBase* object);
     // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
     virtual ~UIHandle();
     // The script's UIHandle::opAssign (0x710065a37c, member-wise).

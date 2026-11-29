@@ -1,0 +1,253 @@
+// gfx::GridLightProbe (declared in gfx/manager.h; the file name is not known): the light probes
+// of the map, a stack of levels loaded from "%s/%s.probe.header" and "%s/%s.probe.bntx" under
+// the search paths, and the sub probe sets. The unit also holds the fs::Manager::open<fs::File>
+// and openNow<fs::File> instances (0x71003b9c58, 0x71003ba864), which come from fs/manager.h.
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "fs/file.h"
+#include "fs/gfx_file.h"
+#include "fs/manager.h"
+#include "gfx/manager.h"
+#include "nn/gfx/gfx_ResTexture.h"
+#include "fs/memory.h"
+
+namespace gfx {
+
+namespace {
+
+// The slot of the texture `name` of `file` (a ResTextureFile), invalid when it has none.
+nn::gfx::DescriptorSlot FindTextureSlot(const void* file, const char* name) {
+    if (file == nullptr) {
+        return nn::gfx::DescriptorSlot();
+    }
+    const nn::gfx::ResTextureFile* textures = static_cast<const nn::gfx::ResTextureFile*>(file);
+    s32 index = textures->FindTextureIndex(name);
+    if (index < 0) {
+        return nn::gfx::DescriptorSlot();
+    }
+    return textures->GetResTexture(index)->GetUserDescriptorSlot();
+}
+
+// Releases `file` to its manager.
+void ReleaseFile(fs::File* file) {
+    file->m_Manager->release(file);
+}
+
+}  // namespace
+
+// 0x71003b9134
+GridLightProbe::~GridLightProbe() {
+    while (m_Depth > 0) {
+        pop();
+    }
+    reset(false);
+}
+
+// 0x71003b9504
+void GridLightProbe::pop() {
+    s32 depth = m_Depth;
+    for (fs::File* file : m_LevelFiles[depth]) {
+        ReleaseFile(file);
+    }
+    m_LevelFiles[m_Depth].clear();
+    m_LevelNames[m_Depth].clear();
+    m_LevelIds[m_Depth].clear();
+    m_Depth = m_Depth < 1 ? 0 : m_Depth - 1;
+}
+
+// 0x71003b9628
+// Draft: the file handling of the level is written from the strings; the order of
+// the pushes into m_LevelFiles and m_LevelNames is not checked.
+bool GridLightProbe::push(const char* name) {
+    char path[0x100];
+    for (const std::string& dir : m_SearchPaths) {
+        snprintf(path, sizeof(path), "%s/%s.probe.header", dir.c_str(), name);
+        if (!fs::g_Manager->exists(path)) {
+            continue;
+        }
+        m_Depth++;
+        m_LevelIds[m_Depth] = name;
+        m_LevelFiles[m_Depth].push_back(fs::g_Manager->open<fs::File>(path, &fs::g_Memory));
+        m_LevelNames[m_Depth].push_back(name);
+        snprintf(path, sizeof(path), "%s/%s.probe.bntx", dir.c_str(), name);
+        if (!fs::g_Manager->exists(path)) {
+            return true;
+        }
+        m_LevelFiles[m_Depth].push_back(fs::g_Manager->open<fs::BntxFile>(path, &fs::g_Memory));
+        return true;
+    }
+    return false;
+}
+
+// The ".probe.header" file read by load: 0x60 header bytes, then one 0x50-byte entry per probe
+// (every shipped file has exactly one, named "default"). Header: +0x00 version 100, +0x04 = 4
+// (the basis textures axis0..axis3), +0x08 entry count, +0x0c/+0x10/+0x14 grid cells along x, y, z,
+// +0x18 grid origin, +0x24 cell size, +0x30 baked sun colour, +0x40/+0x44 scale and divisor of the
+// dynamic light colours (1 and 160 when no probes are loaded), +0x50 1.0 (0.0: no baked sun).
+// Entry: name, +0x44 sun azimuth and +0x48 altitude in degrees, +0x4e "has a sun". The textures
+// of the ".probe.bntx" are axis0..axis3 (R11G11B10F volumes, x by z by y texels), totalLight and
+// shadowLight (R16F volumes) and yoffsets (R16F, x by z).
+// 0x71003b9e78
+// Loads the probes `name`: the header from the first search path that has it (else the id the
+// current level was pushed for), its probes, the sub probe sets `subProbes` (without
+// `keepLevels`), the textures, and, without `keepLevels`, pushes a level for `name`. False when no
+// header could be opened.
+bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<std::string>& subProbes) {
+    reset(keepLevels);
+    char path[0x100];
+    char base[0x100];
+    char subPath[0x100];
+    for (;;) {
+        bool found = false;
+        for (const std::string& dir : m_SearchPaths) {
+            snprintf(path, sizeof(path), "%s/%s.probe.header", dir.c_str(), name);
+            if (fs::g_Manager->exists(path)) {
+                found = true;
+                break;
+            }
+        }
+        if (found) {
+            break;
+        }
+        // Not found: fall back on the id of the current level, unless it is this name.
+        const std::string& id = m_LevelIds[m_Depth];
+        if (id.empty() || id == name) {
+            return false;
+        }
+        name = id.c_str();
+    }
+    m_Name = name;
+    m_HeaderFile = fs::g_Manager->openNow<fs::File>(path, &fs::g_Memory);
+    if (m_HeaderFile == nullptr) {
+        return false;
+    }
+    if (!m_HeaderFile->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    m_Header = reinterpret_cast<Header*>(m_HeaderFile->getData());
+    // The probes follow the header (0x60 bytes), 0x50 bytes each.
+    const Probe* probes = reinterpret_cast<const Probe*>(m_Header + 1);
+    for (u32 i = 0; i < static_cast<u32>(m_Header->m_ProbeCount); i++) {
+        ProbeRef ref = {&probes[i], probes[i].m_IsEnabled != 0};
+        m_Probes.push_back(ref);
+    }
+
+    // The sub probe sets: "<dir>/<name><sub>.probe.header", from the first search path that has it.
+    if (!keepLevels) {
+        for (const std::string& sub : subProbes) {
+            if (sub.empty()) {
+                continue;
+            }
+            for (const std::string& dir : m_SearchPaths) {
+                snprintf(base, sizeof(base), "%s/%s%s.probe", dir.c_str(), name, sub.c_str());
+                snprintf(subPath, sizeof(subPath), "%s.header", base);
+                if (!fs::g_Manager->exists(subPath)) {
+                    continue;
+                }
+                SubProbe probe = {};
+                probe.m_Name = sub;
+                probe.m_Path = base;
+                probe.m_HeaderFile = fs::g_Manager->openNow<fs::File>(subPath, &fs::g_Memory);
+                probe.m_Header = reinterpret_cast<Header*>(probe.m_HeaderFile->getData());
+                m_SubProbes.push_back(probe);
+                break;
+            }
+        }
+    }
+
+    // The textures: "<dir>/<name>.probe.bntx".
+    for (const std::string& dir : m_SearchPaths) {
+        snprintf(base, sizeof(base), "%s/%s.probe.bntx", dir.c_str(), name);
+        if (!fs::g_Manager->exists(base)) {
+            m_TextureFile = nullptr;
+            m_Textures = nullptr;
+            continue;
+        }
+        m_TextureFile = fs::g_Manager->openNow<fs::BntxFile>(base, &fs::g_Memory);
+        if (m_TextureFile != nullptr) {
+            m_Textures = nn::gfx::ResTextureFile::ResCast(m_TextureFile->getData());
+            break;
+        }
+    }
+    if (keepLevels) {
+        m_HasNoSunColor = m_Header->m_SunIntensity < 1.1920929e-07f;
+        return true;
+    }
+    // The sub probe sets' textures: "<dir>/<name><sub>.probe.bntx".
+    for (SubProbe& probe : m_SubProbes) {
+        snprintf(subPath, sizeof(subPath), "%s.bntx", probe.m_Path.c_str());
+        if (!fs::g_Manager->exists(subPath)) {
+            continue;
+        }
+        probe.m_TextureFile = fs::g_Manager->openNow<fs::BntxFile>(subPath, &fs::g_Memory);
+        if (probe.m_TextureFile != nullptr) {
+            probe.m_Textures = nn::gfx::ResTextureFile::ResCast(probe.m_TextureFile->getData());
+        }
+    }
+    m_HasNoSunColor = m_Header->m_SunIntensity < 1.1920929e-07f;
+    push(name);
+    return true;
+}
+
+// 0x71003ba638
+void GridLightProbe::reset(bool keepLevels) {
+    if (!keepLevels) {
+        for (fs::File* file : m_LevelFiles[m_Depth]) {
+            ReleaseFile(file);
+        }
+        m_LevelFiles[m_Depth].clear();
+        m_LevelNames[m_Depth].clear();
+    }
+    m_Header = nullptr;
+    m_Name.clear();
+    m_Probes.clear();
+    if (m_HeaderFile != nullptr) {
+        ReleaseFile(m_HeaderFile);
+        m_HeaderFile = nullptr;
+    }
+    m_Textures = nullptr;
+    if (m_TextureFile != nullptr) {
+        ReleaseFile(m_TextureFile);
+        m_TextureFile = nullptr;
+    }
+    if (!keepLevels) {
+        for (SubProbe& sub : m_SubProbes) {
+            sub.m_Name = "";
+            sub.m_Path = "";
+            if (sub.m_HeaderFile != nullptr) {
+                ReleaseFile(sub.m_HeaderFile);
+                sub.m_HeaderFile = nullptr;
+            }
+            sub.m_Header = nullptr;
+            if (sub.m_TextureFile != nullptr) {
+                ReleaseFile(sub.m_TextureFile);
+                sub.m_TextureFile = nullptr;
+            }
+            sub.m_Textures = nullptr;
+        }
+        m_SubProbes.clear();
+    }
+}
+
+// 0x71003baab0
+void GridLightProbe::addSearchPath(const char* path) {
+    m_SearchPaths.emplace_back(path);
+}
+
+// 0x71003bad74
+nn::gfx::DescriptorSlot GridLightProbe::findTexture(const char* name) const {
+    return FindTextureSlot(m_Textures, name);
+}
+
+// 0x71003bae90
+nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const {
+    size_t index = m_SubProbeIndex - 1;
+    const void* textures = index < m_SubProbes.size() ? m_SubProbes[index].m_Textures : m_Textures;
+    return FindTextureSlot(textures, name);
+}
+
+}  // namespace gfx

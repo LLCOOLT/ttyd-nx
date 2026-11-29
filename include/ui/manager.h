@@ -12,6 +12,10 @@
 #include "ui/hud/select_window.h"
 #include "ui/mail_notice.h"
 
+namespace as {
+class string;
+}  // namespace as
+
 namespace fs {
 class File;
 }
@@ -21,6 +25,8 @@ namespace ui {
 class Layer;
 
 namespace hud {
+
+class Balloon;
 
 // The class is ui::hud::Manager: the std::function lambdas of its addBind are named
 // ui::hud::Manager::addBind(char const*)::$_0.
@@ -42,6 +48,31 @@ public:
     void removeBind(const char* name);
     // Releases and deletes every layer (0x71006a445c).
     void clearBinds();
+    // Opens the pause menu on `page`, and on its item page at the item `item` (0x71006a345c,
+    // 0x71006a372c; names invented).
+    bool openMenu(s32 page);
+    bool openItemMenu(const as::string& item);
+    // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called
+    // `sampler` of every material of `model` (0x71006a2740; not decompiled yet, name invented).
+    void setIconTexture(void* model, const char* sampler, const char* texture);
+    // The same for the material `material` only (0x71006a251c).
+    void setIconTexture(void* model, const char* material, const char* sampler, const char* texture);
+    // Deletes the items and forgets the item pointers (0x71006a219c).
+    void reset();
+    // Releases the files of m_FileLists and m_Files (0x71006a2300).
+    void releaseFiles();
+    // Opens icon archive `index` (below 10) into m_FileLists (0x71006a2444).
+    void loadIconFile(u32 index);
+    // The texture called `name` of `file`, or null (0x71006a2968).
+    void* findTexture(void* file, const char* name);
+    // Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of
+    // `model` (0x71006a2a88).
+    void bindTexture(void* file, const char* material, const char* sampler, void* model);
+    // The name of the texture of icon `icon` in the icon archive, the large ring for the small
+    // one when `large` (0x71006a2c98).
+    const char* getIconTextureName(const char* icon, bool large);
+    // Opens the HUD's files: the icon archives and Info_Access.bfres (0x71006a2d08).
+    void loadFiles();
 
     // Cleared by the constructor; no code seen so far reads it.
     u64 pad_0 = 0;
@@ -49,12 +80,14 @@ public:
     std::vector<fs::File*> m_FileLists[2];  // 0x08
     fs::File* m_Files[3] = {};              // 0x38
     ItemList m_Items;                       // 0x50: the items main() runs
-    u64 pad_60[2] = {};
+    // The access balloon over Mario (player::EnableBalloonForceOff closes it).
+    Balloon* m_Balloon = nullptr;  // 0x60
+    u64 pad_68 = 0;
     hud::Caption* m_Caption = nullptr;  // 0x70
-    u64 pad_78 = 0;
+    hud::Telop* m_Telop = nullptr;  // 0x78
     hud::Explain* m_Explain = nullptr;  // 0x80
     hud::UseItem* m_UseItem = nullptr;
-    u64 pad_90 = 0;
+    hud::PuniCounter* m_PuniCounter = nullptr;  // 0x90 (mri::DispPuniNum)
     hud::Timer* m_Timer = nullptr;  // 0x98: the count-down's timer (sub::SetCountDownEvent)
     hud::KpaUI* m_KpaUI = nullptr;  // 0xa0
     hud::Status* m_Status = nullptr;

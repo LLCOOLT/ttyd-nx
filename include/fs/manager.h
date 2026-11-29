@@ -134,8 +134,10 @@ public:
     // Drops a file whose last reference is gone (0x7100303a00).
     void release(File* file);
     // Loads the files of the map `name` ahead of use: its object placements (`dispos`), its
-    // script (`script`), decompressed or not (`decomped`) (0x7100304a78, not decompiled yet).
+    // script (`script`), decompressed or not (`decomped`) (0x7100304a78).
     void preLoad(const char* name, bool dispos, bool script, bool decomped);
+    // Preloads the maps the loaded map links to, when m_AutoPreLoad is set (0x7100305448).
+    void autoPreLoad();
     // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
     // already open (0x71003060a8). preLoadFileDecomped makes a fs::DecompedCacheFile (0x7100305e44).
     void preLoadFile(const char* name, std::function<void(CacheFile*)> callback, nn::MemoryResource* memory);

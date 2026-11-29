@@ -23,6 +23,9 @@ public:
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
+    // Opens the display when the command starts (0x7100818be4).
+    void start();
+
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
         return &s_Type;

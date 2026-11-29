@@ -6,8 +6,95 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
-#include "wld/btl/battle.h"
+#include "snd/fnd/crc32.h"
+#include "wld/btl/ac.h"
 #include "wld/btl/ac/constants.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/ui/ui_air_gauge.h"
+#include "wld/btl/ui/ui_bakugame.h"
+#include "wld/btl/ui/ui_button_down.h"
+#include "wld/btl/ui/ui_deka.h"
+#include "wld/btl/ui/ui_gauge_timing.h"
+#include "wld/btl/ui/ui_gauge_timing2.h"
+#include "wld/btl/ui/ui_genki.h"
+#include "wld/btl/ui/ui_guard.h"
+#include "wld/btl/ui/ui_keep_left.h"
+#include "wld/btl/ui/ui_monosiri_target.h"
+#include "wld/btl/ui/ui_monosiri_view.h"
+#include "wld/btl/ui/ui_muki.h"
+#include "wld/btl/ui/ui_pendulum_crane_timing.h"
+#include "wld/btl/ui/ui_power_gauge.h"
+#include "wld/btl/ui/ui_power_gauge_lv2.h"
+#include "wld/btl/ui/ui_repeat_dly.h"
+#include "wld/btl/ui/ui_repeat_dly_lv.h"
+#include "wld/btl/ui/ui_scissor.h"
+#include "wld/btl/ui/ui_shot.h"
+#include "wld/btl/ui/ui_shot_target.h"
+#include "wld/btl/ui/ui_signal_timing.h"
+#include "wld/btl/ui/ui_suki.h"
+#include "wld/btl/ui/ui_timing_a.h"
+#include "wld/btl/ui/ui_timing_wide.h"
+#include "wld/btl/ui/ui_zubastar.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+// The displays of the action commands, defined with their commands.
+template <>
+UITimingA* Manager::getUI<UITimingA>();  // at 0x7100460ddc
+template <>
+UITimingWide* Manager::getUI<UITimingWide>();  // at 0x71004c0ad0
+template <>
+UIKeepLeft* Manager::getUI<UIKeepLeft>();  // at 0x710047108c
+template <>
+UIRepeatDly* Manager::getUI<UIRepeatDly>();  // at 0x710046e030
+template <>
+UIRepeatDlyLv* Manager::getUI<UIRepeatDlyLv>();  // at 0x7100471bec
+template <>
+UIGaugeTiming* Manager::getUI<UIGaugeTiming>();  // at 0x7100472710
+template <>
+UIGaugeTiming2* Manager::getUI<UIGaugeTiming2>();  // at 0x71004c0554
+template <>
+UIPendulumCraneTiming* Manager::getUI<UIPendulumCraneTiming>();  // at 0x7100473364
+template <>
+UIAirGauge* Manager::getUI<UIAirGauge>();  // at 0x71004739e4
+template <>
+UIButtonDown* Manager::getUI<UIButtonDown>();  // at 0x7100474384
+template <>
+UIPowerGauge* Manager::getUI<UIPowerGauge>();  // at 0x7100475064
+template <>
+UIPowerGaugeLv2* Manager::getUI<UIPowerGaugeLv2>();  // at 0x71004749f0
+template <>
+UISignalTiming* Manager::getUI<UISignalTiming>();  // at 0x7100475984
+template <>
+UIShot* Manager::getUI<UIShot>();  // at 0x7100476530
+template <>
+UIShotTarget* Manager::getUI<UIShotTarget>();  // at 0x71004bfee4
+template <>
+UIMonosiriTarget* Manager::getUI<UIMonosiriTarget>();  // at 0x71004c0fe0
+template <>
+UIBakugame* Manager::getUI<UIBakugame>();  // at 0x71004c5a2c
+template <>
+UIDeka* Manager::getUI<UIDeka>();  // at 0x71004caf9c
+template <>
+UIGenki* Manager::getUI<UIGenki>();  // at 0x71004d0160
+template <>
+UIMuki* Manager::getUI<UIMuki>();  // at 0x71004d35f8
+template <>
+UIScissor* Manager::getUI<UIScissor>();  // at 0x71004d43e0
+template <>
+UISuki* Manager::getUI<UISuki>();  // at 0x71004d8600
+template <>
+UIZubastar* Manager::getUI<UIZubastar>();  // at 0x71004da778
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld
 
 using namespace wld::btl;
 
@@ -282,6 +369,7 @@ static void OverrideDefenseCommand(s32 result, s32 key) {
 }
 
 // Not matched: the registers differ (the original shifts a bit table by the zero-extended type).
+// 0x710077c650
 static void ACHelpSetDispType(s32 type) {
     if (g_ACHelpDisp.m_State != type) {
         switch (type) {
@@ -327,29 +415,394 @@ static void Stop() {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void ExtentionGuard(s32);
-__attribute__((visibility("hidden"))) void SetDifficulty(s32, s32);
-__attribute__((visibility("hidden"))) void SuccessEffect(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void InputSuccessEffect(s32);
-__attribute__((visibility("hidden"))) s32 TimingGetSuccessFrame();
-__attribute__((visibility("hidden"))) s32 TimingGetDispFrameOffset();
-__attribute__((visibility("hidden"))) s32 TimingGetStampFrame();
-__attribute__((visibility("hidden"))) f32 GetGuardSuccessFrame();
-__attribute__((visibility("hidden"))) f32 GetCounterSuccessFrame();
-__attribute__((visibility("hidden"))) void HelpSet(const as::string&);
-__attribute__((visibility("hidden"))) void HelpClear();
-__attribute__((visibility("hidden"))) void Setup(s32, s32, s32, f32, const as::string&);
-__attribute__((visibility("hidden"))) void Result();
-__attribute__((visibility("hidden"))) void ResultDefence(s32, const as::string&);
-__attribute__((visibility("hidden"))) s32 GetResultPrizeLv(s32, s32);
-__attribute__((visibility("hidden"))) void ACHelpSetHelp(const as::string&);
-__attribute__((visibility("hidden"))) void SetupUI(s32);
-__attribute__((visibility("hidden"))) void UnsetUI(s32);
-__attribute__((visibility("hidden"))) void AutoUnsetUI(s32);
-__attribute__((visibility("hidden"))) void WaitReadyUI(s32);
+// Doubles the frames left of the open windows of the guard of unit `id` (Mario's or the
+// partner's).
+// 0x71007792b0
+static void ExtentionGuard(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (unit->m_KindId == unit::KIND_ID_PARTY) {
+            if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
+                ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames + ac->m_PartyGuard.m_GuardFrames;
+            }
+            if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
+                ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames + ac->m_PartyGuard.m_CounterFrames;
+            }
+        } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
+                ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames + ac->m_MarioGuard.m_GuardFrames;
+            }
+            if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
+                ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames + ac->m_MarioGuard.m_CounterFrames;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The highest action command difficulty (ACWork::m_Difficulty and the prize levels).
+static const s32 AC_DIFFICULTY_MAX = 6;
+
+static inline s32 ClampDifficulty(s32 lv) {
+    if (lv < 0) {
+        lv = 0;
+    }
+    if (lv > AC_DIFFICULTY_MAX - 1) {
+        lv = AC_DIFFICULTY_MAX;
+    }
+    return lv;
+}
+
+// Sets the difficulty of the command unit `id` performs: `lv`, made easier and harder by the
+// unit's Simplifier and Unsimplifier badges.
+// 0x7100779450
+static void SetDifficulty(s32 id, s32 lv) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        ACWork* ac = g_BattleWork->m_AC;
+        ac->m_DifficultyLv = lv;
+        ac->m_Difficulty = ClampDifficulty(lv - unit->m_BadgeAcEasy + unit->m_BadgeAcDifficult);
+    }
+    as::Context::current()->done();
+}
+
+// The success texts SuccessEffect shows (0 to 7, and 9).
+static const u32 SUCCESS_EFFECT_TEXT_MAX = 8;
+static const s32 SUCCESS_EFFECT_TEXT_EXTRA = 9;
+
+// Shows success text `type` at (x, y, z).
+// 0x7100779670
+static void SuccessEffect(s32 type, f32 x, f32 y, f32 z) {
+    if (static_cast<u32>(type) < SUCCESS_EFFECT_TEXT_MAX || type == SUCCESS_EFFECT_TEXT_EXTRA) {
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(type, x, y, z);
+    } else {
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
+
+// The input effects InputSuccessEffect plays.
+static const u32 INPUT_EFFECT_MAX = 7;
+
+// Plays input effect `type`.
+// 0x7100779810
+static void InputSuccessEffect(s32 type) {
+    if (static_cast<u32>(type) < INPUT_EFFECT_MAX) {
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIACEffect>()->playInput(type);
+    } else {
+        as::Context::current()->done();
+    }
+    as::Context::current()->done();
+}
+
+// The bounce count past which TimingA's window steps no longer apply.
+static const s32 TIMING_COUNT_MAX = 100000;
+
+// The entry of `table` for the bounces counted so far, or null past TIMING_COUNT_MAX (the first
+// entry unless the window varies with the count).
+static inline TimingAEntry* TimingEntry(ACWork* ac, TimingAEntry* table) {
+    if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
+        return table;
+    }
+    if (ac->m_ResultCountAC >= TIMING_COUNT_MAX) {
+        return nullptr;
+    }
+    while (table->count < ac->m_ResultCountAC) {
+        table++;
+    }
+    return table;
+}
+
+// The length of TimingA's window at the command's difficulty.
+// 0x7100779b20
+static s32 TimingGetSuccessFrame() {
+    ACWork* ac = g_BattleWork->m_AC;
+    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[ac->m_Difficulty]);
+    s32 frames = entry != nullptr ? entry->frames : 0;
+    as::Context::current()->done();
+    return frames;
+}
+
+// WeaponAC parameter 1 of TimingA's window (main reads the level-0 table at 0x7100ecf340
+// directly).
+// 0x7100779c30
+static s32 TimingGetDispFrameOffset() {
+    ACWork* ac = g_BattleWork->m_AC;
+    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[0]);
+    s32 offset = entry != nullptr ? entry->params[0] : 0;
+    as::Context::current()->done();
+    return offset;
+}
+
+// WeaponAC parameter 2 of TimingA's window (the level-0 table, as above).
+// 0x7100779d40
+static s32 TimingGetStampFrame() {
+    ACWork* ac = g_BattleWork->m_AC;
+    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[0]);
+    s32 frame = entry != nullptr ? entry->params[1] : 0;
+    as::Context::current()->done();
+    return frame;
+}
+
+// The levels of a WeaponAC row.
+static const s32 WEAPON_AC_LEVEL_MAX = 7;
+// The level of Mario's guard without badges.
+static const s32 GUARD_LEVEL_BASE = 3;
+
+// The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the
+// native is then left without done()).
+static inline f32 GetMarioGuardFrame(const char* name) {
+    data::WeaponAC* weaponAC = (*data::g_WeaponACTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
+    s32 frames[WEAPON_AC_LEVEL_MAX];
+    for (s32 i = 0; i < WEAPON_AC_LEVEL_MAX; i++) {
+        frames[i] = weaponAC->m_Params[i][0];
+    }
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    if (mario == nullptr) {
+        return 0.0f;
+    }
+    s32 frame = frames[ClampDifficulty(mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + GUARD_LEVEL_BASE)];
+    as::Context::current()->done();
+    return frame;
+}
+
+// 0x7100779ff0
+static f32 GetGuardSuccessFrame() {
+    return GetMarioGuardFrame("MARIO_WEAPON_DEFENCE");
+}
+
+// 0x710077a180
+static f32 GetCounterSuccessFrame() {
+    return GetMarioGuardFrame("MARIO_WEAPON_COUNTER");
+}
+
+// Shows the help display with the action command help of weapon `weapon`.
+// 0x710077a310
+static void HelpSet(const as::string& weapon) {
+    const char* name = weapon.c_str();
+    g_ACHelpMessage = (*data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data->m_MsgAc;
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_SHOWN;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Clears the help message and hides the display.
+// 0x710077a440
+static void HelpClear() {
+    g_ACHelpMessage = nullptr;
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+        g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+        g_ACHelpDisp.m_Closing = true;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Readies action command `type` for unit `id` with weapon `weapon`: the work is reset, the
+// command's functions are copied from the action command table and its setup is run.
+// 0x710077a6e0
+static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weapon) {
+    ACWork* work = g_BattleWork->m_AC;
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        data::WEAPON* weaponData = data::g_WeaponTable.Find(weapon.c_str());
+        ACWork* ac = g_BattleWork->m_AC;
+        ac->m_Unit = unit;
+        ac->m_Flags = flags;
+        ac->m_Timer = 0;
+        ac->m_ResultCountAC = 0;
+        ac->m_Result = ac::ACSTATUS_WAIT;
+        ac->m_DispFlags = 0;
+        ac->m_MainFunc = nullptr;
+        ac->m_ResultFunc = nullptr;
+        ac->m_Weapon = weaponData;
+        ac->m_Delay = static_cast<s32>(delay);
+        ac->m_DispFunc = nullptr;
+        ac->m_StopFunc = nullptr;
+        for (ACEntry* entry = g_ACTable; entry->m_Type != ac::ACTYPE_NULL; entry++) {
+            if (entry->m_Type == type) {
+                ac->m_SetupFunc = entry->m_Setup;
+                ac->m_MainFunc = entry->m_Main;
+                if (!(unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+                    ac->m_DispFunc = entry->m_Disp;
+                }
+                ac->m_ResultFunc = entry->m_Result;
+                ac->m_StopFunc = entry->m_Stop;
+                if (entry->m_Setup != nullptr) {
+                    entry->m_Setup();
+                }
+                break;
+            }
+        }
+    }
+    work->m_TargetPositionSet = false;
+    work->m_ShortEndWait = true;
+    as::Context::current()->done();
+}
+
+// Judges the command: its result function runs, and the native waits while the result is
+// still ACSTATUS_WAIT; then the help display closes.
+// 0x710077aec0
+static void Result() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (ac->m_ResultFunc != nullptr) {
+        ac->m_ResultFunc();
+    }
+    if (g_BattleWork->m_AC->m_Result & ac::ACSTATUS_WAIT) {
+        as::Context::running()->wait();
+        return;
+    }
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_STOPPED) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = ACHELP_STATE_STOPPED;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Judges unit `id`'s guard against weapon `weapon`.
+// 0x710077b020
+static void ResultDefence(s32 id, const as::string& weapon) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        data::WEAPON* weaponData = data::g_WeaponTable.Find(weapon.c_str());
+        BattleActionCommandCheckDefence(g_BattleWork->m_AC, unit, weaponData);
+    }
+    as::Context::current()->done();
+}
+
+// The damage code of a unit that takes no damage (no prize level).
+static const u8 DAMAGE_CODE_NO_DAMAGE = 0x20;
+
+// The prize level (BTL_PRIZELV_*) of a success at level `offset`: the level plus the command's
+// difficulty, less one; -1 when unit `id` takes no damage. The ids BTLID_INVALID and
+// BTLID_SYSTEM mean no unit.
+// 0x710077b680
+static s32 GetResultPrizeLv(s32 id, s32 offset) {
+    unit::BTLUNIT* unit = nullptr;
+    if (id != unit::BTLID_INVALID && id != unit::BTLID_SYSTEM) {
+        unit = GetUnit(id);
+    }
+    as::Context::current()->done();
+    if (unit != nullptr && static_cast<u8>(unit->m_DamageCode) == DAMAGE_CODE_NO_DAMAGE) {
+        return -1;
+    }
+    return ClampDifficulty(offset + g_BattleWork->m_AC->m_Difficulty - 1);
+}
+
+// Sets the help display's message.
+// 0x710077c590
+static void ACHelpSetHelp(const as::string& msg) {
+    g_ACHelpMessage = msg.c_str();
+    as::Context::current()->done();
+}
+
+// The display object of action command `type` (ACTYPE_*), or null.
+static inline wld::btl::ui::UIBase* GetACUI(s32 type) {
+    wld::btl::ui::Manager* manager = g_BattleWork->m_UIManager;
+    switch (type) {
+    case ac::ACTYPE_TIMING_A:
+        return manager->getUI<wld::btl::ui::UITimingA>();
+    case ac::ACTYPE_TIMING_WIDE:
+        return manager->getUI<wld::btl::ui::UITimingWide>();
+    case ac::ACTYPE_STICK_KEEP_LEFT:
+        return manager->getUI<wld::btl::ui::UIKeepLeft>();
+    case ac::ACTYPE_REPEATEDLY:
+        return manager->getUI<wld::btl::ui::UIRepeatDly>();
+    case ac::ACTYPE_REPEATEDLY_LV:
+        return manager->getUI<wld::btl::ui::UIRepeatDlyLv>();
+    case ac::ACTYPE_GAUGE_TIMING:
+        return manager->getUI<wld::btl::ui::UIGaugeTiming>();
+    case ac::ACTYPE_GAUGE_TIMING2:
+        return manager->getUI<wld::btl::ui::UIGaugeTiming2>();
+    case ac::ACTYPE_PENDULUM_CRANE_TIMING:
+        return manager->getUI<wld::btl::ui::UIPendulumCraneTiming>();
+    case ac::ACTYPE_AIR_GAUGE:
+        return manager->getUI<wld::btl::ui::UIAirGauge>();
+    case ac::ACTYPE_BUTTON_DOWN:
+        return manager->getUI<wld::btl::ui::UIButtonDown>();
+    case ac::ACTYPE_POWER_GAUGE:
+        return manager->getUI<wld::btl::ui::UIPowerGauge>();
+    case ac::ACTYPE_POWER_GAUGE_LV2:
+        return manager->getUI<wld::btl::ui::UIPowerGaugeLv2>();
+    case ac::ACTYPE_SIGNAL_TIMING:
+        return manager->getUI<wld::btl::ui::UISignalTiming>();
+    case ac::ACTYPE_SHOT:
+        return manager->getUI<wld::btl::ui::UIShot>();
+    case ac::ACTYPE_SHOT_TARGET:
+        return manager->getUI<wld::btl::ui::UIShotTarget>();
+    case ac::ACTYPE_MONOSIRI_TARGET:
+        return manager->getUI<wld::btl::ui::UIMonosiriTarget>();
+    case ac::ACTYPE_GUARD:
+        return manager->getUI<wld::btl::ui::UIGuard>();
+    case ac::ACTYPE_BAKUGAME:
+        return manager->getUI<wld::btl::ui::UIBakugame>();
+    case ac::ACTYPE_DEKA:
+        return manager->getUI<wld::btl::ui::UIDeka>();
+    case ac::ACTYPE_GENKI:
+        return manager->getUI<wld::btl::ui::UIGenki>();
+    case ac::ACTYPE_MUKI:
+        return manager->getUI<wld::btl::ui::UIMuki>();
+    case ac::ACTYPE_SCISSOR:
+        return manager->getUI<wld::btl::ui::UIScissor>();
+    case ac::ACTYPE_SUKI:
+        return manager->getUI<wld::btl::ui::UISuki>();
+    case ac::ACTYPE_ZUBASTAR:
+        return manager->getUI<wld::btl::ui::UIZubastar>();
+    case ac::ACTYPE_MONOSIRI_VIEW:
+        return manager->getUI<wld::btl::ui::UIMonosiriView>();
+    default:
+        return nullptr;
+    }
+}
+
+// Enters the display of action command `type`; the script is suspended after the call.
+// 0x710077cc60
+static void SetupUI(s32 type) {
+    wld::btl::ui::UIBase* ui = GetACUI(type);
+    if (ui != nullptr) {
+        ui->entry();
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// Releases the display of action command `type`.
+// 0x710077cfa0
+static void UnsetUI(s32 type) {
+    wld::btl::ui::UIBase* ui = GetACUI(type);
+    if (ui != nullptr) {
+        ui->release();
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// Asks the display of action command `type` to delete itself, except TimingA's and the held
+// stick's.
+// 0x710077d2e0
+static void AutoUnsetUI(s32 type) {
+    if (type != ac::ACTYPE_TIMING_A && type != ac::ACTYPE_STICK_KEEP_LEFT) {
+        wld::btl::ui::UIBase* ui = GetACUI(type);
+        if (ui != nullptr) {
+            ui->requestDelete();
+        }
+    }
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// Waits until the display of action command `type` is ready.
+// 0x710077d5e0
+static void WaitReadyUI(s32 type) {
+    wld::btl::ui::UIBase* ui = GetACUI(type);
+    if (ui != nullptr && !ui->isReady()) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterNamespace s_Namespace("btl::ac");
 static as::RegisterGlobalProperty s_ACCOMMONFLAG_AC_END_READY("btl::ac", "as_s32 ACCOMMONFLAG_AC_END_READY", &wld::btl::ac::ACCOMMONFLAG_AC_END_READY);

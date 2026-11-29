@@ -12,6 +12,7 @@ const f32 HALF_PI = 1.570796f;
 
 }  // namespace
 
+// 0x7100096460
 f32 Interpolate(u32 curve, f32 from, f32 to, f32 time, f32 duration) {
     if (duration == 0.0f || duration <= time) {
         return to;

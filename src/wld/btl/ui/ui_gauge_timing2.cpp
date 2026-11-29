@@ -178,6 +178,42 @@ void UIGaugeTiming2::hide() {
     }
 }
 
+// 0x710081c1ac
+void UIGaugeTiming2::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        m_Gauge->changeAnime("AC_YOSB3_Meter_Up", 1, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 1);
+        m_Gauge->setAnimeSpeed(0.0f, 1);
+        m_Gauge->show();
+        // Three keys or four (m_Params[2]).
+        m_Gauge->changeAnime(ac->m_Params[2] == 3 ? "AC_YOSB3_3key" : "AC_YOSB3_4key", 0, 0, 0.0f);
+        for (s32 i = 0; i < 4; i++) {
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Keys[i].m_Button->setAnimeFrame(0.0f, 0);
+            m_Keys[i].m_Button->setAnimeSpeed(0.0f, 0);
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            m_Keys[i].m_Button->hide();
+            m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+            m_Keys[i].m_Check->hide();
+        }
+        m_Base->setFollow("Lct_YOSB3", m_Gauge, false);
+        m_Gauge->setFollow("Lct_Key_1", m_Keys[0].m_Button, false);
+        m_Gauge->setFollow("Lct_Key_2", m_Keys[1].m_Button, false);
+        m_Gauge->setFollow("Lct_Key_3", m_Keys[2].m_Button, false);
+        m_Gauge->setFollow("Lct_Key_Rightmost", m_Keys[3].m_Button, false);
+        m_Keys[0].m_Button->setFollow("Lct_Check", m_Keys[0].m_Check, false);
+        m_Keys[1].m_Button->setFollow("Lct_Check", m_Keys[1].m_Check, false);
+        m_Keys[2].m_Button->setFollow("Lct_Check", m_Keys[2].m_Check, false);
+        m_Keys[3].m_Button->setFollow("Lct_Check", m_Keys[3].m_Check, false);
+    }
+    m_State = GAUGE_TIMING2_STATE_SHOWN;
+}
+
 void UIGaugeTiming2::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady()) {
         m_Base->createLocator("Lct_YOSB3");

@@ -18,6 +18,7 @@
 #include "nn/util/util_Vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/vfx/vfx_System.h"
+#include "sys/time/manager.h"
 #include "types.h"
 #include "wld/chr/handle.h"
 
@@ -29,6 +30,8 @@ class View;
 }  // namespace gfx
 
 namespace eft {
+
+class EffectSignal;
 
 typedef nn::util::IntrusiveList<Effect, nn::util::IntrusiveListBaseNodeTraits<Effect> > EffectList;
 typedef nn::util::IntrusiveList<Emitter, nn::util::IntrusiveListBaseNodeTraits<Emitter> >
@@ -46,9 +49,11 @@ struct Category {
     // Resumes a suspended category, destroying the emitters created since, or destroys
     // everything in an active one (0x71009380b8).
     void reset();
-    // Suspends the category, its effects and their emitters.
     // Kills the effects marked to be skipped (0x71009383c8; the script's eft::KillSkip).
     void killSkip();
+    // Destroys what uses vfx resource `index`, before it is released (0x7100938240).
+    void killResource(s32 index);
+    // Suspends the category, its effects and their emitters.
     void suspend() {
         m_IsSuspended = true;
         for (Effect& effect : m_Effects) {
@@ -109,24 +114,60 @@ public:
     void showOtherGroup(const std::string& groupId);
     void hideOtherGroup(const std::string& groupId);
 
-    u8 pad_000[0x68];
+    static const s32 EFFECT_COUNT = 0x200;
+
+    // Builds the pool of effects, all of them free (0x710022b688).
+    Manager();
+    // Creates the vfx system, the data table and the resource manager; effects run on the
+    // timers of `time` (0x710022b844).
+    void initialize(sys::time::Manager* time);
+    // Once a frame: kills the empty effects, steps the emitters and the vfx system
+    // (0x710022bdd8).
+    void main();
+
+    s32 m_EffectCount;  // 0x00: EFFECT_COUNT
+    u8 pad_004[0x8 - 0x4];
+    nn::vfx::Config m_Config;      // 0x08: what the vfx system is created with
+    nn::vfx::Heap* m_Heap;         // 0x60: an eft::VfxHeap
     nn::vfx::System* m_System;     // 0x68: the vfx system the effects run in
     ResourceManager* m_Resources;  // 0x70
     DataTable* m_DataTable;        // 0x78
-    u8 pad_080[0xf0 - 0x80];
+    u8 pad_080[0x98 - 0x80];       // three pointers, cleared by the constructor
+    sys::time::Manager* m_Time;    // 0x98: whose timers step the vfx system
+    // An identity matrix set by the constructor (nothing reads it outside the constructor).
+    nn::util::MatrixRowMajor4x4fType m_IdentityMatrix;  // 0xa0
+    // The user parameters handed to the custom shader and custom action callbacks while drawing
+    // (-1 until set).
+    s64 m_DrawUserParam0;  // 0xe0
+    s64 m_DrawUserParam1;  // 0xe8
     // Copied from the vfx system after each calculation; the effect draw objects' drawHidden runs
     // the system's stream-out pass once and clears it.
     bool m_HasStreamOut;  // 0xf0
     bool m_IsSkip;  // 0xf1: given to each new effect (script eft::SetSkip)
     u8 pad_0f2[0xf4 - 0xf2];
     s32 m_LastId;   // 0xf4: the id of the last effect entered
-    u8 pad_0f8[0x100 - 0xf8];
+    Effect* m_Effects;      // 0xf8: the pool, m_EffectCount long
     Effect* m_FreeEffects;  // 0x100
     std::vector<std::unique_ptr<Category> > m_Categories;  // 0x108
-    u8 pad_120[0x122 - 0x120];
+    // main() calls every active emitter's finalize after stepping them.
+    bool m_FinalizesEmitters;  // 0x120
+    // draw() draws nothing.
+    bool m_IsHidden;  // 0x121
     // While set, the hidden vfx emitters are not calculated (unless they have a custom shader).
     bool m_SkipsHiddenCalc;  // 0x122
+    // Set by the constructor (nothing reads it).
+    bool m_Flag123;  // 0x123
+    bool m_Flag124;  // 0x124: cleared by the constructor
+    u8 pad_125[0x128 - 0x125];
+    // The effect signal the sound system starts effects through (eft::EffectSignal, holding
+    // the manager).
+    EffectSignal* m_EffectSignal;  // 0x128
 };
+
+// Registers the callbacks the vfx system calls for the game's custom actions (the lights of
+// emitters and particles) and custom shaders (the draw paths and the custom field); defined with
+// them in emitter.cpp.
+void SetUpVfxCallbacks(nn::vfx::System* system);
 
 // Requests the resource files the effect `label` needs, unless they are all loaded already
 // (0x710022cb40).

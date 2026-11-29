@@ -411,6 +411,13 @@ int CScriptAny::GetTypeId() const
 	return value.typeId;
 }
 
+// TTYD: added by the game
+// 0x71000b7180
+void *CScriptAny::GetValueObject() const
+{
+	return value.valueObj;
+}
+
 void CScriptAny::FreeObject()
 {
 	// If it is a handle or a ref counted object, call release

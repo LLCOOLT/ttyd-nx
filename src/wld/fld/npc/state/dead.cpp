@@ -14,9 +14,9 @@ void Dead::postCollision(Npc* npc) {}
 void Dead::exit(Npc* npc) {}
 
 void Dead::enter(Npc* npc) {
-    if (!npc->m_AnimeNames[0].empty()) {
-        npc->m_AnimeNames[0] = "";
-        npc->m_Model->destroyAnime(0);
+    if (!npc->m_ModelLoads.m_AnimeNames[0].empty()) {
+        npc->m_ModelLoads.m_AnimeNames[0] = "";
+        npc->m_ModelLoads.m_Model->destroyAnime(0);
     }
 }
 

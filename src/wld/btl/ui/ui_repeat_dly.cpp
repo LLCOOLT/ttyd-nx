@@ -220,12 +220,77 @@ void UIRepeatDly::drawAC() {
     }
 }
 
+// 0x71007ec1e0
 void UIRepeatDly::draw() {
     drawAC();
     UIBase::draw();
 }
 
 void UIRepeatDly::show() {}
+
+// 0x71007ecc84
+void UIRepeatDly::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    // The two-button game shows even when the unit is confused.
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) || ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
+            m_Escape2->changeAnime("AC_KURS4_Meter_Up_NG", 0, 0, 0.0f);
+            m_Escape2->setAnimeFrame(0.0f, 0);
+            m_Escape2->setAnimeSpeed(0.0f, 0);
+            m_Escape2->changeAnime("AC_KURS4_Meter_Up_OK", 2, 0, 0.0f);
+            m_Escape2->setAnimeFrame(0.0f, 2);
+            m_Escape2->setAnimeSpeed(0.0f, 2);
+            m_Escape2->changeAnime("AC_KURS4_Point_OK", 1, 0, 0.0f);
+            m_Escape2->setAnimeFrame(0.0f, 1);
+            m_Escape2->setAnimeSpeed(0.0f, 1);
+            m_Escape2->changeAnime("AC_KURS4_Glow_oFf", 3, 0, 0.0f);
+            m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Key->setAnimeFrame(0.0f, 0);
+            m_Key->setAnimeSpeed(0.0f, 0);
+            m_Mash->changeAnime("AC_Parts_Mash_Type", 0, 0, 0.0f);
+            m_Mash->setAnimeFrame(0.0f, 0);
+            m_Mash->setAnimeSpeed(0.0f, 0);
+            m_Key2->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Key2->setAnimeFrame(1.0f, 0);
+            m_Key2->setAnimeSpeed(0.0f, 0);
+            m_Mash2->changeAnime("AC_Parts_Mash_Type", 0, 0, 0.0f);
+            m_Mash2->setAnimeFrame(0.0f, 0);
+            m_Mash2->setAnimeSpeed(0.0f, 0);
+            m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+            m_Check->hide();
+            m_Base->setFollow("Lct_KURS4", m_Escape2, false);
+            m_Escape2->setFollow("Lct_Key1", m_Key, false);
+            m_Escape2->setFollow("Lct_Mash1", m_Mash, false);
+            m_Escape2->setFollow("Lct_Key2", m_Key2, false);
+            m_Escape2->setFollow("Lct_Mash2", m_Mash2, false);
+            m_Escape2->setFollow("OK_Point", m_Check, false);
+        } else {
+            m_Escape->changeAnime("AC_Escape_Bar_Move", 2, 0, 0.0f);
+            m_Escape->setAnimeFrame(0.0f, 2);
+            m_Escape->setAnimeSpeed(0.0f, 2);
+            m_Escape->changeAnime("AC_Escape_Meter_Up", 1, 0, 0.0f);
+            m_Escape->setAnimeFrame(0.0f, 1);
+            m_Escape->setAnimeSpeed(0.0f, 1);
+            m_Escape->changeAnime("AC_Escape_Glow_Off", 3, 0, 0.0f);
+            m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Key->setAnimeFrame(0.0f, 0);
+            m_Key->setAnimeSpeed(0.0f, 0);
+            m_Key->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+            m_Mash->changeAnime("AC_Parts_Mash_Type", 0, 0, 0.0f);
+            m_Mash->setAnimeFrame(0.0f, 0);
+            m_Mash->setAnimeSpeed(0.0f, 0);
+            m_Base->setFollow("Lct_Gauge", m_Escape, false);
+            m_Escape->setFollow("Lct_Key", m_Key, false);
+            m_Escape->setFollow("Lct_Mash", m_Mash, false);
+        }
+    }
+    m_PressTimer = 0.0f;
+    m_State = REPEAT_DLY_STATE_SHOWN;
+}
 
 void UIRepeatDly::hide() {
     m_Base->hide();

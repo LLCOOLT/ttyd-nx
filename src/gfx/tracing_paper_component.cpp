@@ -6,7 +6,9 @@
 #include <cstring>
 #include <string>
 
+#include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/models/sampler_entry.h"
 #include "nn/g3d/g3d_ModelObj.h"
 
 namespace gfx {
@@ -36,6 +38,7 @@ static nn::g3d::Aabb GetShapeBounds(const nn::g3d::ShapeObj* shape) {
     return box;
 }
 
+// 0x71009d3540
 void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
     size_t count = m_LayerShapes.size();
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -92,6 +95,54 @@ void TracingPaperComponent::initialize(models::DefaultObj* model) {
             m_LayerShapes.push_back(i);
         }
     }
+}
+
+// 0x71009d3db4
+models::SamplerEntry::SamplerEntry(const char* label, size_t labelLength, Manager* manager,
+                                   const nn::gfx::Sampler* sampler, s32 index, const char* name, size_t nameLength)
+    : m_Label(label, labelLength), m_Index(index), m_DefaultIndex(index) {
+    for (s32 level = 0; level < LEVEL_COUNT; level++) {
+        if (level == 2) {
+            m_Slots[level] = -1;
+            continue;
+        }
+        const NVNsampler* source = sampler->ToData()->pNvnSampler;
+        NVNsampler* copy = new NVNsampler;
+        NVNsamplerBuilder builder;
+        nvnSamplerBuilderSetDefaults(&builder);
+        nvnSamplerBuilderSetDevice(&builder, manager->m_Device.ToNvnDevice());
+        NVNminFilter minFilter;
+        NVNmagFilter magFilter;
+        nvnSamplerGetMinMagFilter(source, &minFilter, &magFilter);
+        if (nameLength == 3 && std::memcmp(name, "_l0", 3) == 0) {
+            minFilter = NVN_MIN_FILTER_LINEAR;
+        }
+        nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
+        NVNwrapMode wrapS, wrapT, wrapR;
+        nvnSamplerGetWrapMode(source, &wrapS, &wrapT, &wrapR);
+        nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
+        float minLod, maxLod;
+        nvnSamplerGetLodClamp(source, &minLod, &maxLod);
+        nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+        nvnSamplerBuilderSetLodBias(&builder, nvnSamplerGetLodBias(source));
+        NVNcompareMode compareMode;
+        NVNcompareFunc compareFunc;
+        nvnSamplerGetCompare(source, &compareMode, &compareFunc);
+        nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
+        float borderColor[4] = {};
+        nvnSamplerGetBorderColor(source, borderColor);
+        nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+        // Main reads the source's anisotropy and drops it: each copy gets its own level.
+        nvnSamplerGetMaxAnisotropy(source);
+        nvnSamplerBuilderSetMaxAnisotropy(&builder, static_cast<float>(level + 1));
+        nvnSamplerBuilderSetReductionFilter(&builder, nvnSamplerGetReductionFilter(source));
+        nvnSamplerInitialize(copy, &builder);
+        m_Slots[level] = manager->registerNvnSampler(copy).ToData()->value;
+        delete copy;
+    }
+    m_Selected = 0;
+    m_Level = 1;
+    m_LevelMax = 3;
 }
 
 }  // namespace gfx

@@ -1,6 +1,10 @@
 // The battle unit data file party/vivian: fixed data for the battle data module.
 
+#include "as/context.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/command.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
@@ -8,9 +12,42 @@ namespace btl {
 namespace unit {
 namespace party {
 
+// Runs the partner's "hide_end" event when the partner is Vivian, the end of her Veil.
+// 0x7100715220
+void VivianHideEnd() {
+    BTLUNIT* party = g_BattleWork->getParty();
+    if (party != nullptr && party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+        as::ContextHandle handle = RunUnitEvent(party->m_ScriptRes, party->m_UnitData->m_ScriptName, party->m_Id,
+                                                "hide_end", "hide_end_evt", 0);
+        handle->m_BattleUnitId = party->m_Id;
+    }
+}
+
+// Runs the partner's "hide_start" event when the partner is Vivian, the start of her Veil.
+// 0x7100715320
+void VivianHideStart() {
+    BTLUNIT* party = g_BattleWork->getParty();
+    if (party != nullptr && party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+        as::ContextHandle handle = RunUnitEvent(party->m_ScriptRes, party->m_UnitData->m_ScriptName, party->m_Id,
+                                                "hide_start", "hide_start_evt", 0);
+        handle->m_BattleUnitId = party->m_Id;
+    }
+}
+
+// The partner's moves (0x7100edf978).
+const char* partyVivian_weapons[] = {
+    "PARTY_WEAPON_PTR_NORMAL",
+    "PARTY_WEAPON_PTR_LV1",
+    "PARTY_WEAPON_PTR_LV2",
+    "PARTY_WEAPON_PTR_LV3",
+};
+
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num` (0x7100715420).
-__attribute__((visibility("hidden"))) void partyVivianMakeWeaponTable(CommandWork* work, s32* num);
+// them in `*num`.
+// 0x7100715420
+__attribute__((visibility("hidden"))) void partyVivianMakeWeaponTable(CommandWork* work, s32* num) {
+    MakePartyWeaponTable(work, num, partyVivian_weapons[0], partyVivian_weapons[1], partyVivian_weapons[2], partyVivian_weapons[3]);
+}
 
 data::BATTLEDATA vivian_data_table[] = {
     {3, "vivian_hide_event"},

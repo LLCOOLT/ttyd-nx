@@ -2,6 +2,16 @@
 
 #include "wld/btl/ui/ui_signal_timing.h"
 
+#include <cstring>
+
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -96,6 +106,176 @@ void UISignalTiming::update() {
     }
 }
 
+// The display's kinds (ACWork::m_Params[4]): the bomb's keys, the stick, or one key.
+static const s32 SIGNAL_TIMING_TYPE_KEYS = 0;
+static const s32 SIGNAL_TIMING_TYPE_STICK = 1;
+
+// Whether `ac`'s time is in the window of signal `index` (m_Params[2] frames apart; m_Params[9]
+// holds the window's two edges, in ten-thousands and units).
+static inline bool IsInSignalWindow(const ACWork* ac, s32 index) {
+    s32 base = ac->m_Params[2] * index;
+    s32 window = ac->m_Params[9];
+    s32 now = static_cast<s32>(ac->m_SignalTime);
+    return base - window / 10000 <= now && now <= base - window % 10000;
+}
+
+// Lights small light `layer` once `count` signals have come, playing the ready sound as it
+// lights; hides it when the command has fewer than `need` signals.
+static inline void DrawSmallLight(UILayer* layer, const ACWork* ac, s32 need) {
+    if (ac->m_Params[6] < need) {
+        layer->hide();
+        return;
+    }
+    if (ac->m_SignalIndex < need) {
+        layer->changeAnime("AC_Parts_Smalllight_Off", 0, 0, 0.0f);
+    } else {
+        if (std::strcmp(layer->getAnimeName(0), "AC_Parts_Smalllight_On") != 0) {
+            snd::se::Play("small", "SE_BTL_SYS_Count_Ready", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        layer->changeAnime("AC_Parts_Smalllight_On", 0, 0, 0.0f);
+    }
+    layer->show();
+}
+
+// 0x7100813bcc
+void UISignalTiming::draw() {
+    if (m_State == SIGNAL_TIMING_STATE_SHOWN || m_State == SIGNAL_TIMING_STATE_END) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            s32 count = ac->m_Params[0];
+            s32 type = ac->m_Params[4];
+            if (type == SIGNAL_TIMING_TYPE_KEYS) {
+                m_Bomb->show();
+            } else if (type == SIGNAL_TIMING_TYPE_STICK) {
+                m_Clda->show();
+            } else {
+                m_Plate->show();
+            }
+            if (type == SIGNAL_TIMING_TYPE_KEYS) {
+                if (!(ac->m_Flag & 2)) {
+                    for (s32 i = 0; i < count; i++) {
+                        m_Keys[i].m_Button->show();
+                        s32 index = ac->m_Params[6] + i;
+                        if (index == ac->m_SignalIndex && IsInSignalWindow(ac, index)) {
+                            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                        }
+                        s32 at = ac->m_Params[2] * index;
+                        if (static_cast<s32>(m_PrevTime) < at && at <= static_cast<s32>(ac->m_SignalTime)) {
+                            snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                }
+            } else if (type == SIGNAL_TIMING_TYPE_STICK) {
+                if (!(ac->m_Flag & 2)) {
+                    for (s32 i = 0; i < count; i++) {
+                        UILayer* stick = m_Keys[i].m_Stick;
+                        switch (ac->m_SignalKeys[i]) {
+                        case BTLPAD_STICK_UP:
+                            stick->changeAnime("AC_Parts_Stick_Up", 1, 0, 0.0f);
+                            break;
+                        case BTLPAD_STICK_DOWN:
+                            stick->changeAnime("AC_Parts_Stick_Down", 1, 0, 0.0f);
+                            break;
+                        case BTLPAD_STICK_LEFT:
+                            stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                            break;
+                        case BTLPAD_STICK_RIGHT:
+                            stick->changeAnime("AC_Parts_Stick_Right", 1, 0, 0.0f);
+                            break;
+                        }
+                        stick->show();
+                        if (i + ac->m_Params[6] < ac->m_SignalIndex &&
+                            std::strcmp(stick->getAnimeName(0), "AC_Parts_Stick_Light") != 0) {
+                            stick->changeAnime("AC_Parts_Stick_Light", 0, 0, 0.0f);
+                            snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                }
+            } else if (ac->m_Flag & 2) {
+                for (s32 i = 0; i < count; i++) {
+                    s32 index = i + ac->m_Params[6];
+                    if (index == ac->m_SignalIndex && IsInSignalWindow(ac, index)) {
+                        m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                        // The face of the key to press.
+                        switch (ac->m_SignalKeys[i]) {
+                        case BTLPAD_A:
+                            m_Button->setAnimeFrame(0.0f, 0);
+                            break;
+                        case BTLPAD_B:
+                            m_Button->setAnimeFrame(1.0f, 0);
+                            break;
+                        case BTLPAD_X:
+                            m_Button->setAnimeFrame(2.0f, 0);
+                            break;
+                        case BTLPAD_Y:
+                            m_Button->setAnimeFrame(3.0f, 0);
+                            break;
+                        case BTLPAD_TRIGGERLEFT:
+                            m_Button->setAnimeFrame(4.0f, 0);
+                            break;
+                        case BTLPAD_TRIGGERRIGHT:
+                            m_Button->setAnimeFrame(5.0f, 0);
+                            break;
+                        }
+                    } else if (index < ac->m_SignalIndex &&
+                               std::strcmp(m_Button->getAnimeName(1), "AC_Parts_Key_Pressed") != 0) {
+                        m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                        snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                m_Button->show();
+            }
+            m_PrevTime = ac->m_SignalTime;
+            DrawSmallLight(m_Signals[0].m_Layer, ac, 1);
+            DrawSmallLight(m_Signals[1].m_Layer, ac, 2);
+            DrawSmallLight(m_Signals[2].m_Layer, ac, 3);
+            // Each signal's mark once it is answered.
+            if (type == SIGNAL_TIMING_TYPE_KEYS || type == SIGNAL_TIMING_TYPE_STICK) {
+                for (s32 i = 0; i < count; i++) {
+                    UISignalTimingKey& key = m_Keys[i];
+                    if (ac->m_SignalResults[i] == -1) {
+                        if (!key.m_Check->isShow()) {
+                            snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                        if (type == SIGNAL_TIMING_TYPE_KEYS) {
+                            key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                        } else {
+                            key.m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 3, 0, 0.0f);
+                        }
+                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                        key.m_Check->show();
+                    } else if (ac->m_SignalResults[i] == 1) {
+                        if (!key.m_Check->isShow()) {
+                            snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                        if (type == SIGNAL_TIMING_TYPE_KEYS) {
+                            key.m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                            key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                        } else {
+                            key.m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
+                        }
+                        key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                        key.m_Check->show();
+                    }
+                }
+            } else if (ac->m_Result == 0) {
+                if (!m_Check->isShow()) {
+                    snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                m_Check->show();
+            } else if (ac->m_Result == 2) {
+                m_Check->isShow();
+                m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                m_Check->show();
+            }
+        }
+    }
+    UIBase::draw();
+}
+
 void UISignalTiming::show() {}
 
 void UISignalTiming::hide() {
@@ -115,6 +295,88 @@ void UISignalTiming::hide() {
     m_Keys[1].m_Check->hide();
     m_Keys[2].m_Stick->hide();
     m_Keys[2].m_Check->hide();
+}
+
+// 0x7100814a7c
+void UISignalTiming::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        UILayer* last;
+        UILayer* lastCheck;
+        s32 type = ac->m_Params[4];
+        if (type == SIGNAL_TIMING_TYPE_KEYS) {
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->setAnimeFrame(0.0f, 0);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->setAnimeSpeed(0.0f, 0);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+            }
+            m_Base->setFollow("Lct_BOMB3", m_Bomb, false);
+            m_Bomb->setFollow("Lct_Key_1", m_Keys[0].m_Button, false);
+            m_Bomb->setFollow("Lct_Key_2", m_Keys[1].m_Button, false);
+            m_Bomb->setFollow("Lct_Key_3", m_Keys[2].m_Button, false);
+            m_Bomb->setFollow("Lct_Smalllight_1", m_Signals[0].m_Layer, false);
+            m_Bomb->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
+            m_Keys[0].m_Button->setFollow("Lct_Check", m_Keys[0].m_Check, false);
+            m_Keys[1].m_Button->setFollow("Lct_Check", m_Keys[1].m_Check, false);
+            last = m_Keys[2].m_Button;
+            lastCheck = m_Keys[2].m_Check;
+        } else if (type == SIGNAL_TIMING_TYPE_STICK) {
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Stick->changeAnime("AC_Parts_Stick_Dark", 0, 0, 0.0f);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+            }
+            for (s32 i = 0; i < 3; i++) {
+                m_Keys[i].m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 3, 0, 0.0f);
+            }
+            m_Base->setFollow("Lct_CLDA4", m_Clda, false);
+            m_Clda->setFollow("Lct_Stick_1", m_Keys[0].m_Stick, false);
+            m_Clda->setFollow("Lct_Stick_2", m_Keys[1].m_Stick, false);
+            m_Clda->setFollow("Lct_Stick_3", m_Keys[2].m_Stick, false);
+            m_Clda->setFollow("Lct_Smalllight_1", m_Signals[0].m_Layer, false);
+            m_Clda->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
+            m_Keys[0].m_Stick->setFollow("Lct_Check", m_Keys[0].m_Check, false);
+            m_Keys[1].m_Stick->setFollow("Lct_Check", m_Keys[1].m_Check, false);
+            last = m_Keys[2].m_Stick;
+            lastCheck = m_Keys[2].m_Check;
+        } else {
+            m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Button->setAnimeFrame(6.0f, 0);
+            m_Button->setAnimeSpeed(0.0f, 0);
+            m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+            m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+            m_Check->hide();
+            m_Base->setFollow("Lct_VVA1", m_Plate, false);
+            m_Plate->setFollow("Lct_Key", m_Button, false);
+            m_Plate->setFollow("Lct_Smalllight_1", m_Signals[0].m_Layer, false);
+            m_Plate->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
+            m_Plate->setFollow("Lct_Smalllight_3", m_Signals[2].m_Layer, false);
+            last = m_Button;
+            lastCheck = m_Check;
+        }
+        last->setFollow("Lct_Check", lastCheck, false);
+    }
+    m_PrevTime = 0.0f;
+    m_State = SIGNAL_TIMING_STATE_SHOWN;
 }
 
 void UISignalTiming::setup() {

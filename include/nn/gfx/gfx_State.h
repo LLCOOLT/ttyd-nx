@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/gfx/gfx_Variation.h"
@@ -20,6 +21,67 @@ template <class TTarget>
 class TDevice;
 template <class TTarget>
 class TMemoryPool;
+template <class TTarget>
+class TShader;
+class ViewportScissorStateInfo;
+
+// One vertex attribute of a vertex state (0x28 bytes; the offsets are those of the setters
+// inlined into gfx::util::VertexLayout::initialize, 0x710025185c).
+class VertexAttributeStateInfo {
+public:
+    void SetDefault();  // 0x71001fddc4
+    void SetShaderSlot(int slot) { m_ShaderSlot = static_cast<s16>(slot); }
+    void SetBufferIndex(int index) { m_BufferIndex = static_cast<u16>(index); }
+    void SetOffset(ptrdiff_t offset) { m_Offset = static_cast<u32>(offset); }
+    void SetFormat(AttributeFormat format) { m_Format = format; }
+    void SetNamePtr(const char* name) { m_pName = name; }
+
+private:
+    u8 m_SemanticIndex;   // 0x00
+    u8 m_Reserved01;
+    s16 m_ShaderSlot;     // 0x02
+    u16 m_BufferIndex;    // 0x04
+    u8 m_Reserved06[2];
+    u32 m_Offset;         // 0x08
+    u32 m_Format;         // 0x0c
+    const char* m_pName;  // 0x10
+    u8 m_Reserved18[0x28 - 0x18];
+};
+
+// One vertex buffer of a vertex state (0x10 bytes): its stride.
+class VertexBufferStateInfo {
+public:
+    void SetDefault();  // 0x71001fddd8
+    void SetStride(ptrdiff_t stride) { m_Stride = static_cast<s32>(stride); }
+    void SetDivisor(int divisor) { m_Divisor = static_cast<u32>(divisor); }
+
+private:
+    s32 m_Stride;   // 0x00
+    u32 m_Divisor;  // 0x04
+    u8 m_Reserved08[0x10 - 0x08];
+};
+
+// What a vertex state is made from (0x28 bytes): the attribute and buffer arrays.
+class VertexStateInfo {
+public:
+    void SetDefault();  // 0x71001fdde0
+    void SetVertexAttributeStateInfoArray(const VertexAttributeStateInfo* attributes, int count) {
+        m_AttributeCount = static_cast<u16>(count);
+        m_pAttributeArray = attributes;
+    }
+    void SetVertexBufferStateInfoArray(const VertexBufferStateInfo* buffers, int count) {
+        m_BufferCount = static_cast<u16>(count);
+        m_pBufferArray = buffers;
+    }
+
+private:
+    u16 m_AttributeCount;                         // 0x00
+    u16 m_BufferCount;                            // 0x02
+    u8 m_Reserved04[0x08 - 0x04];
+    const VertexAttributeStateInfo* m_pAttributeArray;  // 0x08
+    const VertexBufferStateInfo* m_pBufferArray;        // 0x10
+    u8 m_Reserved18[0x28 - 0x18];
+};
 
 enum FillMode {
     FillMode_Wireframe = 1,
@@ -54,6 +116,7 @@ enum BlendFactor {
     BlendFactor_OneMinusSourceAlpha = 7,
     BlendFactor_DestinationAlpha = 8,
     BlendFactor_OneMinusDestinationAlpha = 9,
+    BlendFactor_ConstantColor = 10,
 };
 
 enum BlendFunction {
@@ -137,10 +200,34 @@ public:
         m_pBlendTargetStateInfoArray = targets;
         m_BlendTargetCount = count;
     }
+    void SetIndependentBlendEnabled(bool value) {
+        m_Flag = value ? (m_Flag | Flag_IndependentBlendEnable) : (m_Flag & ~Flag_IndependentBlendEnable);
+    }
+    void SetLogicOperationEnabled(bool value) {
+        m_Flag = value ? (m_Flag | Flag_LogicOperationEnable) : (m_Flag & ~Flag_LogicOperationEnable);
+    }
+    void SetLogicOperation(int value) { m_LogicOperation = value; }
+    void SetBlendConstant(float r, float g, float b, float a) {
+        m_BlendConstant[0] = r;
+        m_BlendConstant[1] = g;
+        m_BlendConstant[2] = b;
+        m_BlendConstant[3] = a;
+    }
+
+    // m_Flag bits.
+    enum Flag : u16 {
+        Flag_IndependentBlendEnable = 1 << 2,
+        Flag_LogicOperationEnable = 1 << 3,
+    };
+    // The logic operation that sets every bit.
+    static const int LogicOperation_Set = 15;
 
 private:
     u8 m_BlendTargetCount;      // 0x00
-    u8 m_Reserved1[0x18 - 0x01];  // the logic operation, the flags and the blend constant
+    u8 m_LogicOperation;        // 0x01
+    u16 m_Flag;                 // 0x02
+    float m_BlendConstant[4];   // 0x04
+    u8 m_Reserved14[0x18 - 0x14];
     const BlendTargetStateInfo* m_pBlendTargetStateInfoArray;  // 0x18
     u8 m_Reserved20[0x28 - 0x20];
 };
@@ -177,6 +264,13 @@ public:
     // The NVN polygon state at the start of the state's data.
     ::NVNpolygonState* GetNvnPolygonState() { return reinterpret_cast<::NVNpolygonState*>(m_Storage); }
 
+    // The flag byte of the state's data. Bit 1 enables depth clipping; SetRasterizerState
+    // (0x71001fe69c) hands its inverse to NVN as the depth clamp.
+    static const s32 FLAGS_OFFSET = 0x2d;
+    static const s32 FLAG_DEPTH_CLIP_SHIFT = 1;
+    static const u8 FLAG_DEPTH_CLIP = 1 << FLAG_DEPTH_CLIP_SHIFT;
+    u8& GetFlags() { return m_Storage[FLAGS_OFFSET]; }
+
 private:
     u8 m_Storage[0x30];
 };
@@ -187,7 +281,26 @@ public:
     TVertexState();   // 0x710020614c
     ~TVertexState();  // 0x7100206158
 
+    // The work memory a state described by `info` needs (0x71002060d0).
+    static size_t GetRequiredMemorySize(const VertexStateInfo& info);
+    // Gives the state its work memory.
+    void SetMemory(void* memory, size_t size);
+    // Makes the state; `shader` may be null (0x7100206170).
+    void Initialize(TDevice<TTarget>* device, const VertexStateInfo& info, const TShader<TTarget>* shader);
     void Finalize(TDevice<TTarget>* device);  // 0x71002064c0
+
+    // The state's description, as the SDK's ToData() gives it (NVN build; SetMemory writes the
+    // size at 0xc and the memory at 0x10).
+    struct Data {
+        u8 state;
+        u8 reserved01[0x0c - 0x01];
+        u32 memorySize;    // 0x0c
+        void* pWorkMemory;  // 0x10
+        u8 reserved18[0x20 - 0x18];
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
+    void* GetMemory() const { return ToData()->pWorkMemory; }
 
 private:
     u8 m_Storage[0x20];
@@ -214,6 +327,11 @@ public:
     };
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
 
+    // The work memory a state described by `info` needs (0x71002064c8).
+    static size_t GetRequiredMemorySize(const ViewportScissorStateInfo& info);
+    void SetMemory(void* memory, size_t size);  // 0x71002064f8
+    void Initialize(TDevice<TTarget>* device, const ViewportScissorStateInfo& info);  // 0x7100206504
+
 private:
     u8 m_Storage[0x48];
 };
@@ -223,6 +341,9 @@ enum GpuAccess {
     GpuAccess_IndexBuffer = 1 << 3,
     GpuAccess_ConstantBuffer = 1 << 4,
     GpuAccess_Texture = 1 << 5,
+    GpuAccess_Write = 1 << 1,
+    GpuAccess_ColorBuffer = 1 << 7,
+    GpuAccess_QueryBuffer = 1 << 11,
 };
 
 class BufferInfo {
@@ -270,6 +391,69 @@ typedef TVertexState<DefaultApi> VertexState;
 typedef TViewportScissorState<DefaultApi> ViewportScissorState;
 typedef TBuffer<DefaultApi> Buffer;
 
+class ViewportStateInfo {
+public:
+    void SetDefault();  // 0x71001fddec
+
+    void SetOriginX(float value) { m_OriginX = value; }
+    void SetOriginY(float value) { m_OriginY = value; }
+    void SetWidth(float value) { m_Width = value; }
+    void SetHeight(float value) { m_Height = value; }
+
+private:
+    float m_OriginX;  // 0x00
+    float m_OriginY;  // 0x04
+    float m_Width;    // 0x08
+    float m_Height;   // 0x0c
+    u8 m_Reserved10[0x30 - 0x10];  // the depth range and reserved space, not mapped
+};
+
+class ScissorStateInfo {
+public:
+    void SetDefault();  // 0x71001fddfc
+
+    void SetOriginX(int value) { m_OriginX = value; }
+    void SetOriginY(int value) { m_OriginY = value; }
+    void SetWidth(int value) { m_Width = value; }
+    void SetHeight(int value) { m_Height = value; }
+
+private:
+    s32 m_OriginX;  // 0x00
+    s32 m_OriginY;  // 0x04
+    s32 m_Width;    // 0x08
+    s32 m_Height;   // 0x0c
+    u8 m_Reserved10[0x10];
+};
+
+class ViewportScissorStateInfo {
+public:
+    enum Flag {
+        Flag_ScissorEnable = 1 << 0,
+    };
+
+    void SetDefault();  // 0x71001fde04
+
+    void SetScissorEnabled(bool value) { m_Flag = value ? (m_Flag | Flag_ScissorEnable) : (m_Flag & ~Flag_ScissorEnable); }
+    void SetViewportStateInfoArray(const ViewportStateInfo* value, int count) {
+        m_ViewportArray = value;
+        m_ViewportCount = count;
+    }
+    void SetScissorStateInfoArray(const ScissorStateInfo* value, int count) {
+        m_ScissorArray = value;
+        m_ScissorCount = count;
+    }
+
+private:
+    u8 m_Flag;                                // 0x00
+    u8 m_Reserved1;
+    u16 m_ViewportCount;                      // 0x02
+    u16 m_ScissorCount;                       // 0x04
+    u8 m_Reserved6[2];
+    const ViewportStateInfo* m_ViewportArray;  // 0x08
+    const ScissorStateInfo* m_ScissorArray;    // 0x10
+    u8 m_Reserved18[8];
+};
+
 namespace util {
 
 // A viewport-scissor state with the storage for `N` viewports (nn::gfx::util, header-only).
@@ -277,6 +461,13 @@ template <int N>
 class ViewportScissorStateHolder {
 public:
     ViewportScissorState& Get() { return m_State; }
+
+    // Gives the state its work memory and builds it.
+    void Initialize(TDevice<DefaultApi>* device, const ViewportScissorStateInfo& info) {
+        size_t size = ViewportScissorState::GetRequiredMemorySize(info);
+        m_State.SetMemory(m_Header, size);
+        m_State.Initialize(device, info);
+    }
 
 private:
     u8 m_Header[8];

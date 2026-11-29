@@ -4,15 +4,24 @@
 // data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
 // adrp/add, as from this file.
 
+#include <new>
+#include <string>
+#include <vector>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/manager.h"
 #include "math/vector.h"
+#include "nn/diag/diag_Abort.h"
+#include "nn/fs/fs_File.h"
 #include "script/game.h"
 #include "sys/proc/proc.h"
 #include "ui/staffcredit/manager.h"
 #include "util/color.h"
+#include "util/split.h"
+#include "gfx/scene_obj.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -48,6 +57,321 @@ const s32 REGION_JAPAN = 1;
 const s32 REGION_AMERICA = 2;
 const s32 REGION_EUROPE = 4;
 const s32 REGION_ASIA = 8;
+
+// The region of each language of the console (nn::settings::Language order).
+static const s32 s_LanguageRegion[17] = {
+    REGION_JAPAN,  REGION_AMERICA, REGION_EUROPE,  REGION_EUROPE, REGION_EUROPE, REGION_EUROPE,
+    REGION_ASIA,   REGION_ASIA,    REGION_EUROPE,  REGION_EUROPE, REGION_EUROPE, REGION_ASIA,
+    REGION_EUROPE, REGION_AMERICA, REGION_AMERICA, REGION_ASIA,   REGION_ASIA,
+};
+
+// The column of a credits line that holds the value for `region` (the table at 0x7100d3d2d8;
+// Japan's is the default).
+static s32 RegionColumn(s32 region) {
+    switch (region) {
+    case REGION_AMERICA:
+        return 3;
+    case REGION_EUROPE:
+        return 4;
+    case REGION_ASIA:
+        return 5;
+    default:
+        return 2;
+    }
+}
+
+// The entry that ends the credits, at the end of the staff credit time.
+static inline void InsertEnd(Manager* manager) {
+    Credit end;
+    end.startTime = manager->m_Time * 60.0f;
+    end.type = Manager::CREDIT_END;
+    end.label = "";
+    end.location = LOCATION_CENTER;
+    end.speed = 1.0f;
+    end.start[0] = 0.0f;
+    end.start[1] = 0.0f;
+    end.end[0] = 0.0f;
+    end.end[1] = 0.0f;
+    end.lifeTime = 1.0f;
+    end.rotZ = 0.0f;
+    end.scale = 0.0f;
+    end.scaleRegion1 = 0.0f;
+    end.baseX = 0.0f;
+    end.align = ALIGN_CENTER;
+    end.moveType = 0;
+    end.animeChannel = 0;
+    manager->insert(end);
+}
+
+// 0x71008bad0c
+void StartProcess() {
+    sys::proc::Manager* procs = sys::proc::g_Manager;
+    if (procs->find(Manager::NAME) != nullptr) {
+        return;
+    }
+    sys::proc::Proc* parent = procs->m_Current;
+    procs->m_NextName = Manager::NAME;
+    procs->m_NextPriority = 0x1f;
+    Manager* manager = new (procs->Alloc(sizeof(Manager), sys::proc::Manager::LINK_CHILD)) Manager();
+    procs->m_Current = parent;
+    procs->m_Lists[1].push_back(*manager);
+}
+
+// 0x71008bae0c
+Manager::Manager()
+    : m_Loaded(false), m_Phase(0), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
+      m_LastPairCount(0), m_Region(REGION_JAPAN), m_Current(nullptr), m_Credits(), m_ScrollSpeed(0.0f),
+      m_OnePersonHeight(0.0f), m_CompanyHeight(0.0f), m_PartHeight(0.0f), m_CenterSpace(0.0f), m_Time(0.0f),
+      m_OnePersonInterval(0.0f), m_CompanyInterval(0.0f), m_PartInterval(0.0f), m_ScreenTime(0.0f),
+      m_TwoPersonsBaseX(), m_OnePersonBaseX(0.0f), m_CompanyBaseX(0.0f), m_PartBaseX(0.0f), m_Owned(),
+      m_DebugRegion(REGION_JAPAN), m_UseDebugRegion(false), m_CreditVisible(true) {
+    m_Credits.reserve(0x800);
+    if (m_UseDebugRegion) {
+        m_Region = m_DebugRegion;
+    } else if ((u32)sys::g_Language < 17) {
+        m_Region = s_LanguageRegion[sys::g_Language];
+    }
+    m_LoadTime = 0.0f;
+    load();
+    InsertEnd(this);
+}
+
+// 0x71008baf94
+Manager::~Manager() {
+    if (!m_CreditVisible) {
+        setCreditVisible(true);
+    }
+    m_Credits.clear();
+}
+
+// The layout scenes of the field's 2D and of the fade, which the credits hide.
+// 0x71008bb204
+void Manager::setCreditVisible(bool visible) {
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    gfx::SceneObj* fade = renderer->find<gfx::SceneObj>("fade_scene");
+    gfx::SceneObj* scene2d = renderer->find<gfx::SceneObj>("fldScene2d");
+    if (fade != nullptr) {
+        fade->setHiddenByScript(!visible);
+    }
+    if (scene2d != nullptr) {
+        scene2d->setHiddenByScript(!visible);
+    }
+    m_CreditVisible = visible;
+}
+
+// The first frame marks the credits loaded; Begin's phase 2 restarts them from the top.
+// 0x71008bb358
+bool Manager::exec() {
+    if (m_Phase == 2) {
+        m_CurrentId = 0;
+        m_Phase = 3;
+        m_PlayTime = 0.0f;
+    } else if (m_Phase == 0) {
+        m_PairCount = 0;
+        m_LastPairCount = 0;
+        m_Phase = 1;
+        m_Loaded = true;
+    }
+    return true;
+}
+
+// 0x71008bb394
+void Manager::reload() {
+    m_LoadTime = 0.0f;
+    load();
+    InsertEnd(this);
+}
+
+// 0x71008bb468
+void Manager::load() {
+    m_Credits.clear();
+    nn::fs::FileHandle file;
+    NN_ABORT_UNLESS_RESULT_SUCCESS(
+        nn::fs::OpenFile(&file, "contents:/data/staffcredit/data_staffcredit_Staff.tsv", nn::fs::OpenMode_Read));
+    nn::fs::GetFileSize(&m_FileSize, file);
+    char text[0x10000];
+    size_t size;
+    NN_ABORT_UNLESS_RESULT_SUCCESS(nn::fs::ReadFile(&size, file, 0, text, sizeof(text)));
+    text[size] = '\0';
+    nn::fs::CloseFile(file);
+    m_PairCount = 0;
+
+    std::vector<std::string> lines;
+    util::Split(lines, std::string(text), '\n');
+    for (std::vector<std::string>::iterator line = lines.begin(); line != lines.end(); ++line) {
+        std::vector<std::string> cols;
+        util::Split(cols, *line, '\t');
+        // Column 1: the regions the line is for.
+        if ((m_Region & std::stoi(cols[1], nullptr, 10)) == 0) {
+            continue;
+        }
+        if (cols[0].compare(0, 7, "SETTING") == 0) {
+            f32 speed = std::stof(cols[RegionColumn(m_Region)], nullptr);
+            f32 partHeight = std::stof(cols[6], nullptr);
+            f32 companyHeight = std::stof(cols[7], nullptr);
+            f32 onePersonHeight = std::stof(cols[8], nullptr);
+            f32 centerSpace = std::stof(cols[9], nullptr);
+            f32 time0 = std::stof(cols[10], nullptr);
+            f32 time1 = std::stof(cols[11], nullptr);
+            f32 time2 = std::stof(cols[12], nullptr);
+            f32 partBaseX = std::stof(cols[13], nullptr);
+            f32 companyBaseX = std::stof(cols[14], nullptr);
+            f32 onePersonBaseX = std::stof(cols[15], nullptr);
+            f32 leftBaseX = std::stof(cols[16], nullptr);
+            f32 rightBaseX = std::stof(cols[17], nullptr);
+            m_ScrollSpeed = speed;
+            m_OnePersonHeight = onePersonHeight;
+            m_CompanyBaseX = companyBaseX;
+            m_PartBaseX = partBaseX;
+            m_TwoPersonsBaseX[1] = rightBaseX;
+            m_OnePersonBaseX = onePersonBaseX;
+            m_TwoPersonsBaseX[0] = leftBaseX;
+            m_CompanyHeight = companyHeight;
+            m_PartHeight = partHeight;
+            m_CenterSpace = centerSpace;
+            m_Time = time0 + time1 + time2;
+            m_OnePersonInterval = onePersonHeight / speed;
+            m_CompanyInterval = companyHeight / speed;
+            m_PartInterval = partHeight / speed;
+            m_ScreenTime = 1200.0f / speed;
+        } else if (cols[0].compare(0, 4, "PART") == 0) {
+            // Columns 3-8: the label, the scales of both layouts, the anime (not used) and the
+            // anime channel.
+            const char* label = cols[3].c_str();
+            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
+            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            f32 baseX = m_PartBaseX;
+            std::string anime(cols[7].c_str());
+            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            addCredit(CREDIT_PART, label, channel, scale, scaleRegion1, baseX);
+        } else if (cols[0].compare(0, 7, "COMPANY") == 0) {
+            const char* label = cols[3].c_str();
+            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
+            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            f32 baseX = m_CompanyBaseX;
+            std::string anime(cols[7].c_str());
+            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            addCredit(CREDIT_COMPANY, label, channel, scale, scaleRegion1, baseX);
+        } else if (cols[0].compare(0, 9, "ONEPERSON") == 0) {
+            const char* label = cols[3].c_str();
+            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
+            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            f32 baseX = m_OnePersonBaseX;
+            std::string anime(cols[7].c_str());
+            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            addCredit(CREDIT_ONEPERSON, label, channel, scale, scaleRegion1, baseX);
+        } else if (cols[0].compare(0, 10, "TWOPERSONS") == 0) {
+            // The base X is column 6; addCredit replaces it with the pair's sides.
+            const char* label = cols[3].c_str();
+            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
+            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            f32 baseX = std::stof(std::string(cols[6].c_str()), nullptr);
+            std::string anime(cols[7].c_str());
+            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            addCredit(CREDIT_TWOPERSONS, label, channel, scale, scaleRegion1, baseX);
+        } else if (cols[0].compare(0, 15, "INTERVAL_HEIGHT") == 0) {
+            // A gap given in pixels.
+            f32 height = std::stof(cols[RegionColumn(m_Region)], nullptr);
+            if (m_ScrollSpeed != 0.0f) {
+                if (m_PairCount == 1) {
+                    m_PairCount = 0;
+                    advance(m_OnePersonInterval);
+                }
+                m_LoadTime += height / m_ScrollSpeed;
+            }
+        } else if (cols[0].compare(0, 12, "INTERVAL_SEC") == 0) {
+            // A gap given in seconds.
+            f32 seconds = std::stof(cols[RegionColumn(m_Region)], nullptr);
+            if (m_PairCount == 1) {
+                m_PairCount = 0;
+                advance(m_OnePersonInterval);
+            }
+            m_LoadTime = seconds * 60.0f + m_LoadTime;
+        } else if (cols[0].compare(0, 8, "INTERVAL") == 0) {
+            // A gap given in frames.
+            advance(std::stof(cols[RegionColumn(m_Region)], nullptr));
+        }
+    }
+}
+
+// The time an entry of `type` takes before the next, and where its name goes: a pair of names
+// (TWOPERSONS) shares one line, the left name first.
+// 0x71008bc7ac
+void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32 scaleRegion1, f32 baseX) {
+    if (m_PairCount == 1 && channel == 0) {
+        m_PairCount = 0;
+        advance(m_OnePersonInterval);
+    }
+    f32 interval = -1.0f;
+    s32 side = LOCATION_RIGHT;
+    switch (type) {
+    case CREDIT_PART:
+        interval = m_PartInterval;
+        break;
+    case CREDIT_COMPANY:
+        interval = m_CompanyInterval;
+        break;
+    case CREDIT_TWOPERSONS: {
+        s32 count = m_PairCount++;
+        if (count == 0) {
+            baseX = m_TwoPersonsBaseX[0];
+            side = LOCATION_RIGHT;
+        } else if (m_PairCount == 2) {
+            baseX = m_TwoPersonsBaseX[1];
+            m_PairCount = 0;
+            side = LOCATION_LEFT;
+            interval = m_OnePersonInterval;
+        }
+        break;
+    }
+    case CREDIT_ONEPERSON:
+        interval = m_OnePersonInterval;
+        break;
+    }
+    Credit credit;
+    credit.startTime = m_LoadTime;
+    credit.type = type;
+    credit.label = label;
+    credit.location = side;
+    credit.speed = 1.0f;
+    credit.start[0] = 0.0f;
+    credit.start[1] = 0.0f;
+    credit.end[0] = 0.0f;
+    credit.end[1] = 0.0f;
+    credit.lifeTime = 1.0f;
+    credit.rotZ = 0.0f;
+    credit.scale = scale;
+    credit.scaleRegion1 = scaleRegion1;
+    credit.baseX = baseX;
+    credit.align = side;
+    credit.moveType = 0;
+    credit.animeChannel = channel;
+    if (interval > 0.0f) {
+        advance(interval);
+    }
+    m_Credits.push_back(credit);
+    m_LastPairCount = m_PairCount;
+}
+
+// 0x71008bcc00
+void Manager::advance(f32 frames) {
+    if (m_PairCount == 1) {
+        m_PairCount = 0;
+        advance(m_OnePersonInterval);
+    }
+    m_LoadTime += frames;
+}
+
+// 0x71008bcc50
+void Manager::insert(const Credit& credit) {
+    for (std::vector<Credit>::iterator it = m_Credits.begin(); it != m_Credits.end(); ++it) {
+        if (credit.startTime <= it->startTime) {
+            m_Credits.insert(it, credit);
+            return;
+        }
+    }
+    m_Credits.push_back(credit);
+}
 
 }  // namespace staffcredit
 }  // namespace ui
@@ -244,6 +568,7 @@ static void CorrectCurrentCredit() {
     as::Context::current()->done();
 }
 
+// 0x71008bf380
 static bool Next() {
     Manager* manager = FindManager();
     if (manager == nullptr) {
@@ -376,13 +701,7 @@ static s32 GetRegion() {
     return manager->m_Region;
 }
 
-// The region of each language of the console (nn::settings::Language order).
-static const s32 s_LanguageRegion[17] = {
-    ui::staffcredit::REGION_JAPAN, ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE,
-    ui::staffcredit::REGION_ASIA,    ui::staffcredit::REGION_ASIA,    ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_EUROPE, ui::staffcredit::REGION_ASIA,
-    ui::staffcredit::REGION_EUROPE,  ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_AMERICA, ui::staffcredit::REGION_ASIA,   ui::staffcredit::REGION_ASIA,
-};
-
+// 0x71008c05f0
 static void SetUseDebugRegion(bool f) {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -392,7 +711,7 @@ static void SetUseDebugRegion(bool f) {
         } else {
             s64 language = (s32)sys::g_Language;
             if ((u32)language < 17) {
-                manager->m_Region = s_LanguageRegion[language];
+                manager->m_Region = ui::staffcredit::s_LanguageRegion[language];
             }
         }
         as::Context::current()->done();

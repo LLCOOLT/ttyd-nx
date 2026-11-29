@@ -1,0 +1,297 @@
+// Bowser's fire breath (wld::fld::player::state::KoopaBreath): on the ground in the 3D field, or
+// swimming in the water of his 2D stages.
+
+#include "eft/effect.h"
+#include "eft/emitter.h"
+#include "eft/manager.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "nn/os/os_Tick.h"
+#include "script/game.h"
+#include "snd/voice.h"
+#include "sys/time/manager.h"
+#include "wld/base/model.h"
+#include "wld/cam/manager.h"
+#include "wld/chr/chr.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+namespace {
+
+// The effect's scale by Bowser's level in the 2D stages.
+const f32 s_BreathScale[4] = {0.3f, 1.0f, 1.4f, 3.1f};
+
+// The first animation of the player's model is still playing.
+bool IsAnimePlaying(Player* player) {
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim == nullptr) {
+        return false;
+    }
+    gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+    return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
+}
+
+// Turns the breath's two hit shapes on or off.
+void EnableBreathHit(Player* player, bool enable) {
+    chr::HitShape::Part* part = player->m_HitShape->findPart("breath_hit");
+    if (part->reactionActive) {
+        part->enabled = enable;
+    }
+    part = player->m_HitShape->findPart("breath_hit_nemoto");
+    if (part->reactionActive) {
+        part->enabled = enable;
+    }
+}
+
+// Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
+// his feet.
+bool IsInWater(Player* player, f32 scale) {
+    PlayerStyle* style = player->m_Style;
+    math::Vec3 pos = player->m_Position +
+                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
+    return !col::g_Manager->findHitShape("BB_Water", pos, 0.0f).empty();
+}
+
+// The fade is passed by value: its temporary keeps a stack slot of its own.
+void StopVoice(snd::Voice* voice, snd::Fade fade) {
+    voice->Stop(fade, false);
+}
+
+// Ends the breath's sound and effect.
+void StopBreath(eft::Handle& effect, snd::Handle& se) {
+    if (effect.isValid()) {
+        eft::g_Manager->fadeEffect(effect.m_Effect);
+    }
+    effect = eft::Handle();
+    if (se.isValid()) {
+        StopVoice(se.Get<snd::Voice>(), snd::Fade(0));
+    }
+    se = snd::Handle();
+}
+
+}  // namespace
+
+// 0x71008efb6c
+void KoopaBreath::enter(Player* player) {
+    player->m_Direction.m_CorrectAngle = 0.0f;
+    player->m_MoveSpeed = 0.0f;
+    player->m_SystemCtrl->moveVec = math::Vec3::Zero();
+    m_Step = -1;
+}
+
+// The breath's steps: -1 and 0 the stance, 1 its start, 2 the fire while B is held, 3 its end;
+// then the stay (or the water's fall).
+// 0x71008efc04
+void KoopaBreath::update(Player* player) {
+    if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
+        player->m_StateManager->updateHeight();
+        if ((player->m_StatusFlags & (chr::STATUS_GROUND | chr::STATUS_JUMP)) == chr::STATUS_JUMP &&
+            player->m_SystemCtrl->riseSpeed <= 0.0f) {
+            player->m_StatusFlags =
+                (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
+            chr::HitObj* hit = player->m_HitObj;
+            hit->m_Rising = false;
+            hit->m_Airborne = true;
+            hit->isResolved = false;
+            for (math::Vec3& push : hit->pushes) {
+                push = math::Vec3();
+            }
+            hit->pushCount = 0;
+        }
+    }
+    bool ground = (player->m_StatusFlags & chr::STATUS_GROUND) != 0;
+    switch (m_Step) {
+    case -1:
+        player->changeAnime(ground ? "炎を吐く構え" : "泳ぎブレス1(構え)", 0.0f, 0, false, false);
+        m_Step = 0;
+        // fall through
+    case 0:
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
+            break;
+        }
+        if (IsAnimePlaying(player)) {
+            return;
+        }
+        m_Step = 1;
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く開始" : "泳ぎブレス1(発射)",
+                            0.0f, 0, false, false);
+        return;
+    case 1: {
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
+            break;
+        }
+        if (IsAnimePlaying(player)) {
+            return;
+        }
+        m_Time = 0.0f;
+        m_Step = 2;
+        EnableBreathHit(player, true);
+        math::Vec3 pos = math::Vec3::Zero();
+        gfx::models::DefaultObj* obj = player->m_ModelLoads.m_Model->getObj();
+        gfx::lct::Locator* locator = FindLocator(player, "Lct_Ef_Fire");
+        if (locator != nullptr) {
+            obj->calcLocators();
+            pos = math::Vec3(locator->m_LocalPos._v);
+        }
+        m_Effect = player->entryEffect("Eff_chKPA_FLD_Breath_Fire", pos);
+        f32 scale = 1.0f;
+        if (player->m_Koopa2D) {
+            u32 level = player->getKoopa2DLevel();
+            scale = level < 4 ? s_BreathScale[level] : 1.0f;
+        }
+        eft::Effect* effect = m_Effect.m_Effect;
+        effect->setScale(scale, scale, 1.0f);
+        effect = m_Effect.m_Effect;
+        effect->m_PauseFlags = 0;
+        for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
+            if (eft::Emitter* emitter = effect->m_Emitters[i]) {
+                emitter->m_PauseFlags = effect->m_PauseFlags;
+            }
+        }
+        const char* se = "SE_KPA_Fire_lp";
+        if (!player->m_Koopa2D) {
+            player->playSE("V_KPA_Fire", 1.0f, 0.0f);
+        } else {
+            switch (player->getKoopa2DLevel()) {
+            case 0:
+                player->playSE("V_KPA_Fire_Small", 1.0f, 0.0f);
+                se = "SE_KPA_Fire_Small_lp";
+                break;
+            case 1:
+                player->playSE("V_KPA_Fire", 1.0f, 0.0f);
+                break;
+            case 2:
+                player->playSE("V_KPA_Fire_Large1", 1.0f, 0.0f);
+                se = "SE_KPA_Fire_Large1_lp";
+                break;
+            case 3:
+                player->playSE("V_KPA_Fire_Large2", 1.0f, 0.0f);
+                se = "SE_KPA_Fire_Large2_lp";
+                break;
+            default:
+                return;
+            }
+        }
+        m_Se = player->playSE(se, 1.0f, 0.0f);
+        return;
+    }
+    case 2:
+        m_Time += (f32)(nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks)
+                            .m_NanoSeconds /
+                        1000000);
+        player->changeAnime(ground ? "炎を吐く静止" : "泳ぎブレス1(ループ)", 0.0f, 0, false, false);
+        if (hid::g_Manager->m_PadHold & hid::PAD_B) {
+            return;
+        }
+        m_Step = 3;
+        player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く終了" : "泳ぎブレス1(終了)",
+                            0.0f, 0, false, false);
+        EnableBreathHit(player, false);
+        StopBreath(m_Effect, m_Se);
+        return;
+    case 3:
+        if (IsAnimePlaying(player)) {
+            return;
+        }
+        break;
+    default:
+        return;
+    }
+    // In the air (swimming) the breath ends in the water's fall, else in the stay.
+    PlayerStateManager* manager = player->m_StateManager;
+    if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
+        manager->change(STATE_WATER_DOWN);
+    } else {
+        manager->change(STATE_STAY);
+    }
+}
+
+// The landing and the leaving of the ground meanwhile: on landing Bowser's landing sound by his
+// level (from level 2 the screen shakes); off an edge in the water, the swim's fall.
+// 0x71008f0488
+void KoopaBreath::postCollision(Player* player) {
+    if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
+        if (!(player->m_StatusFlags & chr::STATUS_GROUND) || player->isOnGround()) {
+            return;
+        }
+        player->m_Flags->action |= ACTION_MOVE;
+        player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_FALL;
+        if (!player->m_Koopa2D) {
+            return;
+        }
+        if (!IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+            if (!player->m_Koopa2D || !IsInWater(player, 0.7f)) {
+                return;
+            }
+        }
+        player->m_StateManager->setSwimJumpData(true);
+        const chr::JumpData* jump = player->m_JumpData;
+        // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
+        player->m_Culled = true;
+        player->m_JumpFrame = 0;
+        for (s32 i = 0; i < 4; i++) {
+            player->m_JumpParams[i] = jump->fallParams[i];
+        }
+        return;
+    }
+    if (!player->isOnGround()) {
+        return;
+    }
+    player->m_Flags->action &= ~ACTION_MOVE;
+    player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
+    player->updateDispModel(false);
+    switch (player->getKoopa2DLevel()) {
+    case 0:
+        player->playSE("SE_KPA_Landing_Small_Water", 1.0f, 0.0f);
+        break;
+    case 1:
+        player->playSE("SE_KPA_Landing_Water", 1.0f, 0.0f);
+        break;
+    case 2:
+    case 3: {
+        player->playSE(player->getKoopa2DLevel() == 2 ? "SE_KPA_Landing_Large1_Water" : "SE_KPA_Landing_Large2_Water",
+                       1.0f, 0.0f);
+        gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
+        shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
+        shake.m_Width = 0.1f;
+        shake.m_Height = 0.1f;
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+// Ends the breath: its hit shapes, effect and sound, then the stay's animation (the water's when
+// Bowser swims in a 2D stage).
+// 0x71008f071c
+void KoopaBreath::reset(Player* player) {
+    m_Step = -1;
+    EnableBreathHit(player, false);
+    StopBreath(m_Effect, m_Se);
+    const char* anime;
+    if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
+        IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+        anime = "水中下降";
+    } else if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
+               IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+        anime = "ジャンプ下り";
+    } else {
+        anime = "静止";
+    }
+    player->changeAnime(anime, 0.0f, 0, false, false);
+}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

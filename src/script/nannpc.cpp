@@ -9,9 +9,26 @@
 #include "math/vector.h"
 #include "wld/fld/map/mri.h"
 #include "wld/fld/nannpc.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/system.h"
+#include "gfx/camera.h"
+#include "gfx/cam/viewproj.h"
+#include "nn/os/os_Tick.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "sys/time/manager.h"
+#include <cmath>
 
 using wld::fld::nannpc::NanNpc;
 using wld::fld::nannpc::Paper;
+
+namespace mri {
+// Show and hide the punis' models of the Great Tree (0x7100a8f840 and 0x7100a8fa80; not
+// decompiled yet).
+void ExtDispOn();
+void ExtDispOff();
+}  // namespace mri
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -403,9 +420,77 @@ static void WorkFlagOff(s32 flag) {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void MovePosition2(bool&, s32, math::Vec3&, f32);
-HIDDEN void JumpPosition(bool&, s32, math::Vec3&, f32, f32);
+// The field clock the timed moves run on: the checked one, or the plain one while
+// gameoverNoCheck is set.
+static s64 MoveClock() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    return pouch->gameoverNoCheck ? pouch->fieldTime : pouch->fieldTimeChecked;
+}
+
+// The milliseconds of os ticks `ticks`.
+static s32 TicksToMsec(s64 ticks) {
+    nn::os::Tick tick = {static_cast<int64_t>(ticks)};
+    return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+}
+
+// Moves the crowd NPC `index` to `pos` at `secspeed` units a second; `trg` is set by the script
+// for the first call and cleared here.
+// 0x710066b9e0
+static void MovePosition2(bool& trg, s32 index, math::Vec3& pos, f32 secspeed) {
+    NanNpc* npc = Search(index);
+    math::Vec3 target = pos;
+    s64 now = MoveClock();
+    if (trg) {
+        npc->startTime = now;
+        npc->moveStart = npc->pos;
+        trg = false;
+    }
+    math::Vec3 delta = target - npc->moveStart;
+    f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
+    if (std::isnan(distance)) {
+        distance = 0.0f;
+    }
+    f32 msec = distance * 1000.0f / secspeed;
+    f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(now - npc->startTime)));
+    if (elapsed < msec) {
+        npc->pos = delta * (elapsed / msec) + npc->moveStart;
+        as::Context::running()->wait();
+        return;
+    }
+    npc->pos = target;
+    as::Context::current()->done();
+}
+
+// Jumps the crowd NPC `index` to `pos` in `msec` milliseconds, `height` high at the top.
+// 0x710066bd20
+static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 height) {
+    NanNpc* npc = Search(index);
+    math::Vec3 target = pos;
+    if (trg) {
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        s32 startY = static_cast<s32>(npc->pos.get_y() * 10000.0f);
+        npc->jumpStart[0] = static_cast<s32>(npc->pos.get_x() * 10000.0f);
+        npc->jumpStart[1] = startY;
+        npc->jumpStart[2] = static_cast<s32>(npc->pos.get_z() * 10000.0f);
+        npc->jumpA = height * -4.0f;
+        npc->jumpB = (target.get_y() - startY / 10000.0f) - height * -4.0f;
+        trg = false;
+    }
+    s32 elapsed = TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime);
+    if (static_cast<f32>(static_cast<u32>(elapsed)) < msec) {
+        f32 t = static_cast<u32>(elapsed) / msec;
+        f32 x = IntplValue(npc->jumpStart[0] / 10000.0f, target.get_x(), 0, elapsed, static_cast<s32>(msec), false);
+        npc->pos.set_x(x);
+        f32 z = IntplValue(npc->jumpStart[2] / 10000.0f, target.get_z(), 0, elapsed, static_cast<s32>(msec), false);
+        npc->pos.set_z(z);
+        npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->jumpStart[1] / 10000.0f);
+        as::Context::running()->wait();
+        return;
+    }
+    npc->pos = target;
+    as::Context::current()->done();
+}
+
 static void SetShadowPos(s32 index, f32 shadowY) {
     NanNpc* npc = Find(index);
     npc->paper->flags |= 0x10;
@@ -422,6 +507,7 @@ static void FixPeraDir(s32 index, bool is_fix) {
     as::Context::current()->done();
 }
 
+// 0x710066c320
 static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -436,11 +522,169 @@ static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     as::Context::current()->done();
 }
 
-HIDDEN void Look(s32, s32, bool);
-HIDDEN void ArrayLook(s32, s32, s32);
-HIDDEN void ArrayLookWait(s32, s32, f32, s32);
-HIDDEN void ext_disp_on();
-HIDDEN void ext_disp_off();
+// The directions of the script's codeLook values, as camera-relative angles.
+static const f32 s_LookDirs[4] = {-90.0f, 90.0f, -90.0f, 90.0f};  // 0x7100c35470
+
+// The view of the 3D camera in use.
+static const gfx::cam::View* CameraView() {
+    return ::g_Wld->m_GfxObj->getCamera3d()->m_View;
+}
+
+// The direction in degrees, 0 to 360, of code `codeLook` seen from a camera turned `camRy`.
+static f32 LookDir(s32 codeLook, f32 camRy) {
+    f32 dir = std::fmod(s_LookDirs[codeLook] - camRy, 360.0f);
+    return std::fmod(dir + 360.0f, 360.0f) + 0.0f;
+}
+
+// The direction the camera looks in on the XZ plane, in degrees from 0 to 360.
+static f32 CameraYaw() {
+    const gfx::cam::View* view = CameraView();
+    f32 yaw = wld::Atan2(-(view->m_At.GetX() - view->m_Eye.GetX()),
+                         -(view->m_At.GetZ() - view->m_Eye.GetZ())) * 57.29579f;
+    while (yaw >= 360.0f) {
+        yaw -= 360.0f;
+    }
+    if (yaw < 0.0f) {
+        yaw += 360.0f;
+    }
+    return yaw;
+}
+
+// Turns the crowd NPC `index` to `codeLook` (0 to 3); `direct` turns its paper at once.
+// 0x710066c4a0
+static void Look(s32 index, s32 codeLook, bool direct) {
+    f32 camRy = CameraView()->m_RotDeg.GetY();
+    if (static_cast<u32>(codeLook) > 3) {
+        return;
+    }
+    NanNpc* npc = Find(index);
+    f32 dir = LookDir(codeLook, camRy);
+    npc->dir = dir;
+    Paper* paper = npc->paper;
+    if (direct && (paper->flags & 2) != 0) {
+        paper->dir = -dir;
+        f32 yaw = CameraYaw();
+        f32 diff = yaw - paper->dir + 90.0f;
+        while (diff < -360.0f) {
+            diff += 360.0f;
+        }
+        while (diff >= 360.0f) {
+            diff -= 360.0f;
+        }
+        f32 ry;
+        if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
+            ry = yaw + 180.0f;
+        } else {
+            ry = CameraYaw();
+        }
+        paper->reqRy = ry;
+        paper->ry = ry;
+    }
+    as::Context::current()->done();
+}
+
+// Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3).
+// 0x710066c890
+static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
+    if (static_cast<u32>(codeLook) > 3) {
+        return;
+    }
+    const gfx::cam::View* view = CameraView();
+    if (num > 0) {
+        f32 camRy = view->m_RotDeg.GetY();
+        for (u32 i = 0; i != static_cast<u32>(num); i++) {
+            Find(start_index + i)->dir = LookDir(codeLook, camRy);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// A fixed pseudo-random rate, 0 to 0.99, of crowd NPC `index`: when it turns in ArrayLookWait.
+static f32 LookWaitRate(s32 index) {
+    u32 a = index < 0 ? -index : index;
+    u32 v;
+    switch (a & 3) {
+    case 0:
+        v = (a * 0x17b + 0x665) % 0x713;
+        break;
+    case 1:
+        v = (0x506b09 - (a % 0x4639) * 0x125) % 0xc2f;
+        break;
+    case 2:
+        v = (a * 0x20b + 0x59f) % 0x64d;
+        break;
+    default:
+        v = ((0x18f9a - a % 0x18f9b) * 0x5ab + 0x7ed) % 0x2b7b;
+        break;
+    }
+    return static_cast<u16>(v % 100) / 100.0f;
+}
+
+// The frames of game time per frame of the context's timer (its own, or the base timer).
+static f32 GetFrameRate(as::Context* context) {
+    return context->m_Timer != nullptr ? context->m_Timer->m_Rate
+                                       : sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
+}
+
+// Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3) one after another over
+// `delay_msec` milliseconds, each at its own LookWaitRate; the frames passed are kept in
+// m_NativeWork.
+// 0x710066ca80
+static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook) {
+    f32 total = static_cast<f32>(static_cast<s32>((delay_msec * 0.06f + 1.0f) * 0.5f));
+    total += total;
+    f32 camRy = CameraView()->m_RotDeg.GetY();
+    f32 frame = 0.0f;
+    if (!as::Context::running()->isFirstCall()) {
+        frame = as::Context::current()->m_NativeWork.getFloat();
+        if (frame > total) {
+            frame = total;
+        }
+    }
+    f32 rate = GetFrameRate(as::Context::running());
+    f32 prevRate = frame != 0.0f ? frame / total : -1.0f;
+    frame += rate;
+    as::Context::current()->m_NativeWork.setFloat(frame);
+    if (static_cast<u32>(codeLook) < 4) {
+        if (num > 0) {
+            f32 curRate = frame / total;
+            for (u32 i = 0; i != static_cast<u32>(num); i++) {
+                s32 index = start_index + i;
+                f32 npcRate = LookWaitRate(index);
+                if (prevRate < npcRate && npcRate <= curRate) {
+                    Find(index)->dir = LookDir(codeLook, camRy);
+                }
+            }
+        }
+        if (frame < total) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Shows the large crowd (the Great Tree's punis on the mri maps).
+// 0x710066d0a0
+static void ext_disp_on() {
+    if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
+        mri::ExtDispOn();
+    } else {
+        wld::fld::nannpc::GetMassWork().disp = true;
+    }
+    as::Context::current()->done();
+}
+
+// Hides the large crowd (the Great Tree's punis on the mri maps).
+// 0x710066d1b0
+static void ext_disp_off() {
+    if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
+        mri::ExtDispOff();
+    } else {
+        wld::fld::nannpc::GetMassWork().disp = false;
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterGlobalProperty s_NANNPC_WORK0("nannpc", "const as_s32 NANNPC_WORK0", &NANNPC_WORK0);
 static as::RegisterGlobalProperty s_NANNPC_WORK1("nannpc", "const as_s32 NANNPC_WORK1", &NANNPC_WORK1);

@@ -47,4 +47,7 @@ public:
     bool CompareS(s32 v) const;                            // 0x710065989c
 };
 
+// The number of the story event called `name` (which must exist) plus `offset` (0x71006598c4).
+s32 GetGswEventNo(const char* name, s32 offset);
+
 }  // namespace pouch

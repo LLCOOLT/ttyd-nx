@@ -48,6 +48,7 @@ void RoundedNonuniformSpline::addNode(const Vec3& pos) {
     m_Nodes->push_back(Node(pos));
 }
 
+// 0x7100277524
 void RoundedNonuniformSpline::build() {
     s32 count = m_Nodes->size();
     for (s32 i = 1; i < count - 1; i++) {
@@ -117,6 +118,26 @@ Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
     const Mtx44 hermite(0.0f, 0.0f, 0.0f, 0.0f, 6.0f, -6.0f, 3.0f, 3.0f, -6.0f, 6.0f, -4.0f, -2.0f, 0.0f, 0.0f, 1.0f,
                         0.0f);
     return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
+}
+
+// 0x7100277a90
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) f32 RoundedNonuniformSpline::getLength(s32 division) {
+    size_t count = m_Nodes->size();
+    size_t samples = count + (count - 1) * (division - 1);
+    f32 length = 0.0f;
+    if (samples < 2) {
+        return length;
+    }
+    Vec3 prev = getPosition(0.0f);
+    for (size_t i = 1; i < samples; i++) {
+        f32 time = static_cast<f32>(i) / static_cast<f32>(samples - 1);
+        Vec3 pos = getPosition(time > 1.0f ? 1.0f : time);
+        length += (pos - prev).Length();
+        prev = pos;
+    }
+    return length;
 }
 
 }  // namespace math

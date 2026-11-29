@@ -36,6 +36,34 @@ void InitializeAuxReverb(AuxReverbType* reverb, void* buffer, size_t size, int s
 void SetAuxReverbInputOutput(AuxReverbType* reverb, const int8_t* input, const int8_t* output, int count);
 void SetAuxReverbParameters(AuxReverbType* reverb, const ReverbParameterSet* parameters);
 
+struct AuxI3dl2ReverbType {
+    uint8_t storage[0x10];
+};
+
+// The I3DL2 reverb parameters (the SDK's names).
+struct I3dl2ReverbParameterSet {
+    float roomGain;
+    float roomHfGain;
+    float lateReverbDecayTime;
+    float lateReverbHfDecayRatio;
+    float reflectionsGain;
+    float reflectionsDelayTime;
+    float reverbGain;
+    float reverbDelayTime;
+    float diffusion;
+    float density;
+    float hfReference;
+    float dryGain;
+};
+
+void ProcessAuxI3dl2Reverb(AuxI3dl2ReverbType* reverb, int32_t* output, const int32_t* input, uint32_t sampleCount);
+size_t GetRequiredBufferSizeForAuxI3dl2Reverb(int sampleRate, int channelCountMax);
+void InitializeAuxI3dl2Reverb(AuxI3dl2ReverbType* reverb, void* buffer, size_t size, int sampleRate,
+                              int channelCountMax);
+void SetAuxI3dl2ReverbInputOutput(AuxI3dl2ReverbType* reverb, const int8_t* input, const int8_t* output, int count);
+void LoadI3dl2ReverbPreset(I3dl2ReverbParameterSet* parameters, int preset);
+void SetAuxI3dl2ReverbParameters(AuxI3dl2ReverbType* reverb, const I3dl2ReverbParameterSet* parameters);
+
 struct AuxDelayType {
     uint8_t storage[0x10];
 };

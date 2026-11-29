@@ -6,11 +6,15 @@
 
 #include "gfx/model_translucent_renderer.h"
 
+#include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
 #include "gfx/scene_obj.h"
+#include "gfx/texture.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 
@@ -19,29 +23,111 @@ static_assert(offsetof(ModelTranslucentRenderer, m_Blend) == 0x6e8, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Sampler) == 0x720, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Scene) == 0x7a8, "");
 
-// Incomplete: only the pickup of each translucent model's elements is written; the drawing
-// around it is not decompiled yet, so the function stays U.
 void ModelTranslucentRenderer::calc() {}
 
+// 0x7100a88468
+bool ModelTranslucentRenderer::destroy() {
+    m_Finalizer.finalize();
+    return ScreenSpaceObj::destroy();
+}
+
+// Draws each translucent model in three passes: its elements into the colour target (phase 0, over
+// a cleared depth), the depth again (phase 1 shader binding), then the result resolved onto the
+// model's own texture (phase 1), which ModelTranslucentComponent::drawTranslucent later blends in.
+// 0x7100a885c0
 void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    for (ModelObj* model : m_Scene->m_Models) {
-        const ModelTranslucentComponent* component = FindComponent<ModelTranslucentComponent>(model);
-        if (component == nullptr) {
+    SceneObj* scene = m_Scene;
+    ColorBuffer* colorTarget = *m_ColorTarget;
+    element::Manager* elements = scene->m_ElementManager.get();
+    scene->waitUpdateTask();
+    bool drawn = false;
+    for (ModelObj* model : scene->m_Models) {
+        if (model->isHidden()) {
             continue;
         }
-        elements->pickup(
+        ModelTranslucentComponent* component = FindComponent<ModelTranslucentComponent>(model);
+        if (component == nullptr || !component->isTranslucent()) {
+            continue;
+        }
+        // 0x7100a89138
+        s32 count = elements->pickup(
             [component](const element::Element* e) {
                 return e->m_Owner.get<ModelTranslucentComponent>() == component && e->m_CollectType == 1;
             },
             1);
+        if (count == 0) {
+            continue;
+        }
+
+        // The model's elements, drawn over the depth they write.
+        buffer.current().ClearDepthStencil(m_DepthTarget->m_Targets.get(), 1.0f, 0,
+                                           nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+        const nn::gfx::ColorTargetView* target = colorTarget->m_Targets.get();
+        buffer.current().SetRenderTargets(target != nullptr, &target, m_DepthTarget->m_Targets.get());
+        m_Manager->setScreenViewport(buffer);
+        m_Camera->setConstantBuffer(buffer, true, true, false, false);
+        m_Shaders[0]->load(buffer.current());
+        component->bindUniforms(buffer);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthWrite);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4);
+        m_Renderer->clearDrawCache();
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthTestWrite);
+        elements->drawPicked(buffer, 5, 0xc);
+
+        // Resolved into the model's own texture.
+        component->bindUniforms(buffer);
+        const nn::gfx::ColorTargetView* resolved = component->m_Ctrl->m_Target.m_Texture->m_Targets.get();
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        buffer.current().SetRenderTargets(resolved != nullptr, &resolved, nullptr);
+        nn::gfx::DescriptorSlot texture = colorTarget->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_Sampler.m_Slot);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_NoDepth);
+        component->setTargetViewport(buffer);
+        m_Shaders[1]->load(buffer.current());
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4);
+        drawn = true;
     }
+    if (!drawn) {
+        return;
+    }
+    // Back to the frame buffer.
+    {
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
+                                          FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
+    }
+    m_Renderer->clearDrawCache();
 }
 
-// Incomplete: the shaders and the rasterizer state set up before the states are not decompiled
-// yet (the function stays U).
+// Lambda numbers: draw's element filter is $_0, the constructor's sampler setup $_1 and its depth
+// states $_2-$_4.
+// 0x7100a87e40
 ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+      m_Renderer(m_Manager->m_Renderer) {
+    for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
+        m_Shaders[phase] = std::make_shared<Shader>("forward", "resolve_translucent");
+        m_Shaders[phase]->addOption("phase", phase);
+        m_Shaders[phase]->selectProgram();
+    }
+    m_DepthTarget = m_Manager->findDepthBuffer("full_d24s8");
+    {
+        nn::gfx::RasterizerStateInfo info = {};
+        info.SetDefault();
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetDepthClipEnabled(false);
+        info.SetScissorEnabled(true);
+        m_Rasterizer.Initialize(&g_Manager->m_Device, info);
+        m_Finalizer += &m_Rasterizer;
+    }
+    // 0x7100a88d50
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);

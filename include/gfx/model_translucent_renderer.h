@@ -21,23 +21,64 @@
 
 namespace gfx {
 
+class Camera;
+class ColorBuffer;
 class DepthBuffer;
+class Renderer;
 class SceneObj;
 
 // What a ModelTranslucentComponent shares with its copies (RTTI: the shared pointer's control
 // block). Only the members its owner's destructor finalizes are mapped.
 class ModelTranslucentCtrl {
 public:
+    ModelTranslucentCtrl();                       // 0x7100a891b8
+    void initialize(models::DefaultObj* model);  // 0x7100a89304
+    // Adds a function that may change the opacity (0x7100a89598).
+    void addAlphaModifier(const std::function<void(f32*)>& modifier);
+
+    // m_Alpha with every modifier applied (inlined into its users).
+    f32 calcAlpha() const {
+        f32 alpha = m_Alpha;
+        for (const std::function<void(f32*)>& modifier : m_AlphaModifiers) {
+            modifier(&alpha);
+        }
+        return alpha;
+    }
+
     Finalizer m_Finalizer;        // 0x000
-    u8 pad_18[0x20 - 0x18];
+    class ModelTranslucentRenderer* m_Renderer = nullptr;  // 0x018: "ModelTranslucentRenderer"
+    // 0: the model's screen rectangle and colours (0x60 bytes), 1: the opacity (0x10 bytes).
     UniformBuffer m_Uniforms[2];  // 0x020
-    u8 pad_160[0x170 - 0x160];
+    s32 m_UpdatedFrame = 0;       // 0x160: the frame counter of the last calc
+    // The model is drawn opaque: CalcModelAlpha takes 1 instead of m_Alpha.
+    bool m_IsOpaque = false;      // 0x164
+    // The opacity decides whether the model is drawn translucent.
+    bool m_UsesAlpha = true;      // 0x165
+    u8 pad_166[0x168 - 0x166];
+    // The translucency's opacity (DefaultObj::setTranslucentOpacity sets it as m_Opacity).
+    // FIXME: one member under two names.
+    union {
+        f32 m_Alpha = 1.0f;       // 0x168
+        f32 m_Opacity;
+    };
+    u8 pad_16c[0x170 - 0x16c];
     nn::util::Vector3f m_BlendColor;  // 0x170 (chr::SetTranslucentBlendColor)
     // The colour and its alpha the second chr::SetTranslucentBlendColor sets.
     nn::util::Vector3f m_AlphaBlendColor;  // 0x180
-    f32 m_BlendAlpha;                      // 0x190
-    u8 pad_194[0x248 - 0x194];
-    GpuMemory* m_Memory;          // 0x248: what the uniform buffers are in
+    f32 m_BlendAlpha = 0.0f;               // 0x190
+    s32 m_TargetWidth = 0;                 // 0x194: of m_Target
+    s32 m_TargetHeight = 0;                // 0x198
+    u8 pad_19c[0x1a0 - 0x19c];
+    util::TextureSet m_Target;             // 0x1a0: what the model is drawn into
+    // The part of the screen the model covers: scale and offset (calc).
+    f32 m_ScreenScale[2] = {1.0f, 1.0f};   // 0x238
+    f32 m_ScreenOffset[2] = {0.0f, 0.0f};  // 0x240
+    GpuMemory* m_Memory = nullptr;          // 0x248: what the texture is in
+    // Each draws the model translucent even when it is opaque.
+    bool m_ForceTranslucent[2] = {};       // 0x250
+    u8 pad_252[0x258 - 0x252];
+    // Each may change the opacity CalcModelAlpha computes.
+    std::vector<std::function<void(f32*)>> m_AlphaModifiers;  // 0x258
 };
 
 // The component of a model drawn by ModelTranslucentRenderer (RTTI name).
@@ -51,7 +92,32 @@ public:
     // "modelTranslucent").
     void drawTranslucent(CommandBuffer& buffer);
 
+    // Takes the renderer called "ModelTranslucentRenderer" (inlined into DefaultObj::getComponent).
+    // FAKE: out of line in src/gfx/model_translucent_component.cpp: a constructor inline where it
+    // is used gives that unit an available_externally copy of the vtable, which then loses
+    // dso_local and the destructors reach it through the GOT instead of directly.
+    ModelTranslucentComponent();
+    // Makes the shared settings for `model` (0x7100a891b8 builds them, 0x7100a89304 sets them up;
+    // inlined into DefaultObj::getComponent).
+    inline void attach(models::DefaultObj* model);
+    // The same, sharing `source`'s settings when there is one (0x7100a89b38).
+    void attach(models::DefaultObj* model, const ModelTranslucentComponent* source);
+
+    // Updates the model's screen rectangle and opacity buffers once a frame (slot 2,
+    // 0x7100a89d08).
+    void calc() override;
+    // Binds the opacity buffer for the shader variants 0xb and 0xc (slot 3, 0x7100a8a3cc).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    // Whether the model is drawn translucent this frame (0x7100a89c58).
+    bool isTranslucent() const;
+    // Binds the screen rectangle buffer to slot 0xb of the vertex and pixel stages (0x7100a8a4f0).
+    void bindUniforms(CommandBuffer& buffer);
+    // Makes the viewport the size of the texture the model is drawn into (0x7100a8a684).
+    void setTargetViewport(CommandBuffer& buffer);
+
     std::shared_ptr<ModelTranslucentCtrl> m_Ctrl;  // 0x08
+    models::DefaultObj* m_Model = nullptr;          // 0x18
+    class ModelTranslucentRenderer* m_Renderer;     // 0x20
 };
 
 class ModelTranslucentRenderer : public ScreenSpaceObj, private UtilMixin {
@@ -64,6 +130,8 @@ public:
     void calc() override;                       // 0x7100a885bc (empty)
     void draw(CommandBuffer& buffer) override;  // 0x7100a885c0
     bool onEvent(s32 event, const void* arg) override;  // 0x7100a88b4c (returns false)
+    // Finalizes the states and hands the object to the manager's delayed deletion (0x7100a88468).
+    bool destroy() override;
 
     std::shared_ptr<Shader> m_Shaders[PHASE_COUNT];  // 0x630: option "phase" 0, 1 and 2
     nn::gfx::RasterizerState m_Rasterizer;           // 0x660
@@ -72,11 +140,13 @@ public:
     nn::gfx::DepthStencilState m_NoDepth;            // 0x6c8
     u8 pad_6e4[0x6e8 - 0x6e4];
     nn::gfx::BlendState m_Blend;                     // 0x6e8
-    void* m_DepthTarget;                             // 0x710: the manager's "full_d24s8"
-    void* pad_718;                                   // 0x718
+    DepthBuffer* m_DepthTarget = nullptr;            // 0x710: the manager's "full_d24s8"
+    // The colour buffer the models are drawn into before they are resolved (set by the owner).
+    ColorBuffer** m_ColorTarget = nullptr;           // 0x718
     util::Sampler m_Sampler;                         // 0x720
-    void* pad_7a0;                                   // 0x7a0
-    SceneObj* m_Scene;                               // 0x7a8: whose models are resolved
+    Renderer* m_Renderer;                            // 0x7a0: the manager's
+    SceneObj* m_Scene = nullptr;                     // 0x7a8: whose models are resolved
+    Camera* m_Camera = nullptr;                      // 0x7b0
 };
 
 }  // namespace gfx

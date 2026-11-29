@@ -11,6 +11,8 @@ class CombineAlbedoScene;
 
 class ShadingCombineAlbedoScene : public RenderObj {
 public:
+    // Inlined into wld::GfxObj::initialize ("CombineAlbedo_Shading").
+    explicit ShadingCombineAlbedoScene(Manager& manager) : RenderObj(manager), m_Scene(nullptr) {}
     ~ShadingCombineAlbedoScene() override;  // 0x7100a8293c
     // Hands the object to the manager's delayed deletion (0x7100a829ec).
     bool destroy() override;

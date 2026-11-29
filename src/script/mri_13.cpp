@@ -19,6 +19,7 @@ static void evt_puni_force_pose(s32 num) {
 }
 
 // Puts every active puni on the floor below the first one.
+// 0x7100a54b00
 static void yuka_fall_check(f32 move_y) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     math::Vec3 pos = mri::g_Punis[1].m_Pos;

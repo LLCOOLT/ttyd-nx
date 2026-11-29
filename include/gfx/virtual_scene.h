@@ -1,17 +1,32 @@
 #pragma once
 
-// gfx::VirtualScene (RTTI: `gfx::VirtualScene : gfx::SceneObj, private gfx::UtilMixin`). Only the
-// parameters are decompiled so far; their names come from the property set ("virtual_scene"), the
-// rest of the members are not mapped yet.
+// gfx::VirtualScene (RTTI: `gfx::VirtualScene : gfx::SceneObj, private gfx::UtilMixin`): draws the
+// models with a gfx::VirtualRenderComponent into the monitor textures that the field's monitor
+// models show. Parameter names come from the property set ("virtual_scene"); the other member
+// names are invented (NAME_PROVENANCE.md).
+
+#include <memory>
+#include <vector>
 
 #include "gfx/scene_obj.h"
+#include "gfx/shader.h"
+#include "gfx/texture.h"
+#include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 
 namespace gfx {
 
+class GaussianFilter;
+
 class VirtualScene : public SceneObj, private UtilMixin {
 public:
+    // Empty (0x71009dc15c).
+    void prepareDraw() override;
+    // Event 1 makes the camera use the screen's aspect (0x71009dc70c).
+    bool onEvent(s32 event, const void* arg) override;
     // The "virtual_scene" parameters (0x71009dc728).
     void exchangeParams(ParamArchive& archive) override;
 
@@ -19,29 +34,99 @@ public:
     static const s32 CAMERA_PERSPECTIVE = 4;
     static const s32 CAMERA_ORTHO = 5;
 
-    u8 pad_700[0x8d0 - 0x700];
+    // The monitors drawn into (SetVirtualSceneMonitorCount; MonitorComponent::m_MonitorId picks one).
+    static const s32 MONITOR_COUNT = 2;
+    // The camera kinds calc handles besides those: 0 frames the models, 1 moves to the framed
+    // position, 3 leaves the camera as it is (provisional reading).
+    static const s32 CAMERA_FRAME = 0;
+    static const s32 CAMERA_FRAMED = 1;
+    static const s32 CAMERA_KEEP = 3;
+
+    // What m_Constants holds (0x4c bytes; slot 11 of the vertex and pixel stages).
+    struct Constants {
+        f32 m_ViewProj[4][4];  // 0x00: m_ViewProjMtx transposed
+        f32 m_Eye[3];          // 0x40
+    };
+
+    explicit VirtualScene(Manager& manager);  // 0x71009da8c0
+    ~VirtualScene() override;                 // 0x71009dc8dc
+    // Finalizes the monitors, the depth buffer and the constants, then the scene (0x71009db268).
+    bool destroy() override;
+    // Collects the models with a virtual render component, frames the camera and refills the
+    // constants (0x71009db3e0).
+    void calc() override;
+    // Draws each monitor's models into its texture, blurred when m_EnablesPostEffect is set
+    // (0x71009dc160).
+    void draw(CommandBuffer& buffer) override;
+
+    // Creates the monitor textures and the depth buffer (inlined into the constructor; the RTTI
+    // names a lambda of it).
+    void _initializeResource();
+
+    util::TextureSet m_Monitors[MONITOR_COUNT];   // 0x700: 1024 x 1024
+    util::TextureSet m_BlurTexture;               // 0x830: 256 x 256, the blur's other side
+    std::unique_ptr<DepthBuffer> m_MonitorDepth;  // 0x8c8: 1024 x 1024, shared by the monitors
     s32 m_ResolutionType;                         // 0x8d0
-    u8 pad_8d4[0x928 - 0x8d4];
+    u8 pad_8d4[0x8d8 - 0x8d4];
+    std::vector<void*> m_Spare;                   // 0x8d8: freed by the destructor, not traced
+    // The scenes whose models are drawn (set by wld::GfxObj; provisional names): the field's and,
+    // for the orthographic camera, the 2D layer's.
+    SceneObj* m_SourceScene;                      // 0x8f0
+    SceneObj* m_SourceOrthoScene;                 // 0x8f8
+    nn::util::Float3 m_Eye;                       // 0x900
+    nn::util::Float3 m_At;                        // 0x90c
+    nn::util::Float3 m_Up;                        // 0x918
+    f32 m_Fovy;                                   // 0x924: radians
     f32 m_CameraAspect;                           // 0x928
-    u8 pad_92c[0xa30 - 0x92c];
+    f32 m_Near;                                   // 0x92c
+    f32 m_Far;                                    // 0x930
+    f32 m_OrthoLeft;                              // 0x934
+    f32 m_OrthoTop;                               // 0x938
+    f32 m_OrthoBottom;                            // 0x93c
+    f32 m_OrthoRight;                             // 0x940
+    u8 pad_944[0x950 - 0x944];
+    nn::util::FloatRowMajor4x4 m_ViewProjMtx;     // 0x950
+    UniformBuffer m_Constants;                    // 0x990: Constants
     bool m_IsResolutionChanged;                   // 0xa30
-    u8 pad_a31[0xa70 - 0xa31];
+    u8 pad_a31[0xa40 - 0xa31];
+    // The box around the models, from the components' bounds (camera kind 0).
+    nn::util::Vector3fType m_BoundsMin;           // 0xa40
+    nn::util::Vector3fType m_BoundsMax;           // 0xa50
+    nn::util::Vector3fType m_BoundsDir;           // 0xa60: zeroed by calc
     s32 m_CameraType;                             // 0xa70
     u8 pad_a74[0xa80 - 0xa74];
     nn::util::Vector3fType m_CaptureRangeScale;   // 0xa80
     nn::util::Vector3fType m_CaptureRangeOffset;  // 0xa90
-    u8 pad_aa0[0xab0 - 0xaa0];
+    nn::util::Vector3fType m_FramedEye;           // 0xaa0: the eye camera kind 0 found
     nn::util::Vector3fType m_CameraPos;           // 0xab0
     bool m_IsBegun;                               // 0xac0: between Begin- and EndVirtualScene
     bool m_EnablesPostEffect;                     // 0xac1
     bool m_UsesScreenAspect;                      // 0xac2
-    u8 pad_ac3[0xad0 - 0xac3];
+    u8 pad_ac3[0xac8 - 0xac3];
+    std::unique_ptr<RenderObj> m_Spare2;          // 0xac8: cleared by the constructor, not traced
     s32 m_MonitorCount;                           // 0xad0
     s32 m_BlurSamplingCount;                      // 0xad4
     f32 m_BlurIntensity;                          // 0xad8
     f32 m_BlurBias;                               // 0xadc
-    u8 pad_ae0[0xc00 - 0xae0];
+    std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xae0
+    std::shared_ptr<Shader> m_CopyShader;         // 0xae8: "filter"/"copy"
+    std::shared_ptr<Shader> m_Spare3;             // 0xaf8: not traced
+    nn::gfx::DepthStencilState m_DepthStencil;    // 0xb08: no depth test or write
+    nn::gfx::RasterizerState m_Rasterizer;        // 0xb24
+    util::Sampler m_Sampler;                      // 0xb58: linear, what the blur reads with
+    nn::gfx::BlendState m_Blend;                  // 0xbd8
     bool m_ClearsAlphaZero;                       // 0xc00
 };
+
+static_assert(offsetof(VirtualScene, m_BlurTexture) == 0x830, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_MonitorDepth) == 0x8c8, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_ResolutionType) == 0x8d0, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_CameraAspect) == 0x928, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_IsResolutionChanged) == 0xa30, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_CameraType) == 0xa70, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_CameraPos) == 0xab0, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_IsBegun) == 0xac0, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_MonitorCount) == 0xad0, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_ClearsAlphaZero) == 0xc00, "VirtualScene layout");
 
 }  // namespace gfx

@@ -2,6 +2,9 @@
 
 #include "snd/data/data.h"
 #include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
+#include "snd/fnd/math.h"
+#include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/slot.h"
 #include "snd/snd.h"
@@ -36,11 +39,35 @@ VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly,
     return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
 }
 
+// 0x7100025da0
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode, u32 flags, s32 id) {
     PlayParam param(fade, dly, vol, mode, flags, id);
     param.m_Prepare = true;
     return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);
+}
+
+// 0x7100025b70
+VoiceHandle PlayPos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly, f32 vol,
+                    s32 mode, u32 flags, s32 id) {
+    PlayParam param(fade, dly, vol, mode, flags, id);
+    return Manager::s_Instance->PlayVoicePos(Handle(), name, flag_name, pos, nullptr, param);
+}
+
+// 0x7100025ed0
+VoiceHandle PreparePos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly,
+                       f32 vol, s32 mode, u32 flags, s32 id) {
+    PlayParam param(fade, dly, vol, mode, flags, id);
+    param.m_Prepare = true;
+    return Manager::s_Instance->PlayVoicePos(Handle(), name, flag_name, pos, nullptr, param);
+}
+
+// 0x7100026030
+void Stop(const char* name, Fade fade) {
+    VoiceHandle voice = Manager::s_Instance->GetVoiceHandle(name);
+    if (voice.isValid()) {
+        Manager::s_Instance->StopVoice(voice, fade, Handle(voice.Get<Voice>()->m_Actor.GetPtr()), false);
+    }
 }
 
 void Start(Handle& handle) {
@@ -99,6 +126,13 @@ f32 GetVolume(Handle& handle) {
         return static_cast<Param*>(handle.Get<Voice>())->GetVolume();
     }
     return 0.0f;
+}
+
+// 0x7100026470
+void SetVolumeEx(Handle& handle, f32 vol, f32 fade) {
+    if (handle.isValid()) {
+        handle.Get<Voice>()->SetVolumeEx(vol, fade);
+    }
 }
 
 void SetPitch(Handle& handle, f32 pitch, Fade fade) {
@@ -189,6 +223,49 @@ f32 GetPlayTime(Handle& handle) {
 
 }  // namespace se
 
+// 0x7100026b10
+void ResumeListener() { Manager::s_Instance->ResumeListener(-1); }
+
+// 0x7100026b30
+void HoldListener() { Manager::s_Instance->HoldListener(-1); }
+
+// 0x7100026b50
+void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x, y, z, -1); }
+
+// 0x7100026b70
+void SetListenerAngle(f32 angle) {
+    f32 x;
+    f32 z;
+    fnd::CalcDirection(1.0f, angle, &x, &z);
+    Manager::s_Instance->SetListenerFront(x, 0.0f, z, -1);
+}
+
+// 0x7100026bd0
+f32 GetListenerAngle() {
+    Listener* listener = Manager::s_Instance->GetListenerHandle(-1).Get<Listener>();
+    return fnd::CalcAngle(0.0f, 0.0f, listener->m_Front.x, listener->m_Front.z);
+}
+
+// 0x7100026c30
+fnd::Vec3 GetListenerPos(Handle& handle) {
+    return Manager::s_Instance->GetListenerHandle(-1).Get<Listener>()->GetListenerPos();
+}
+
+// 0x7100026c90
+void SetListener(f32 x, f32 y, f32 z, f32 angle) {
+    Manager::s_Instance->SetListenerPos(x, y, z, -1);
+    f32 frontX;
+    f32 frontZ;
+    fnd::CalcDirection(1.0f, angle, &frontX, &frontZ);
+    Manager::s_Instance->SetListenerFront(frontX, 0.0f, frontZ, -1);
+}
+
+// 0x7100026d00
+void SetPlayerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetPlayerPos(x, y, z); }
+
+// 0x7100026d10
+void SwitchListener() { Manager::s_Instance->m_ListenerIndex = Manager::s_Instance->m_ListenerIndex == 0; }
+
 VoiceHandle GetVoiceHandle(const char* name) {
     return Manager::s_Instance->GetVoiceHandle(name);
 }
@@ -199,6 +276,7 @@ SlotHandle GetSlotHandle(const char* name) {
 
 namespace slot {
 
+// 0x7100026d70
 void SetVolume(const char* name, f32 vol, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -315,7 +393,35 @@ void SetSendAuxA(const char* name, f32 send, f32 fade) {
     }
 }
 
+// 0x71000274c0
+void SetVolumeAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeAll(vol, fade); }
+
+// 0x71000274d0
+void SetVolumeExAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeExAll(vol, fade); }
+
+// 0x71000274e0
+void SetVolumeExExAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeExExAll(vol, fade); }
+
+// 0x71000274f0
+void SetLPFAll(f32 lpf, f32 fade) { Manager::s_Instance->SetLPFAll(lpf, fade); }
+
+// 0x7100027500
+void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSendAuxAAll(send, fade); }
+
 }  // namespace slot
+
+// 0x7100027510
+ActorHandle GetActorHandle(const char* name, s32 index) {
+    Handle handle = Manager::s_Instance->GetActorHandle(name, 0, index);
+    return static_cast<ActorHandle&>(handle);
+}
+
+// 0x7100027530
+void ReleaseActor(Handle& actor) {
+    if (actor.isValid()) {
+        Manager::s_Instance->ReleaseActor(actor, false);
+    }
+}
 
 namespace effect {
 
@@ -326,6 +432,9 @@ void Change(const char* id, s32 mode) {
 void SetParam(s32 bus, s32 param, f32 value, f32 fade) {
     Manager::s_Instance->m_Effect->SetParam(bus, param, value, fade);
 }
+
+// 0x71000275c0
+void SetUserParam(s32 param) { Manager::s_Instance->m_Effect->m_UserParam = param; }
 
 }  // namespace effect
 
@@ -353,6 +462,40 @@ s32 GetDefineInt(const char* name) {
     return 0;
 }
 
+// 0x7100027650
+void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle) {
+    fnd::Vec3 pos(x, y, z);
+    Manager::s_Instance->SetSurroundCenter(pos, angle, -1);
+}
+
+// 0x7100027690
+void SetSurround(const data::SurroundData* data) { Manager::s_Instance->SetSurround(data); }
+
+// 0x71000276b0
+Handle CreateSoundTrigger(const char* name) {
+    return Manager::s_Instance->m_TriggerManager->CreateTriggerSet(name, nullptr);
+}
+
+// 0x71000276d0
+void DestroySoundTrigger(Handle& handle) { Manager::s_Instance->m_TriggerManager->DestroyTriggerSet(handle); }
+
+// 0x71000276f0
+void SoundTriggerSetString(Handle& handle, const char* str) {
+    evt::TriggerSet* set = handle.Get<evt::TriggerSet>();
+    if (set != nullptr) {
+        evt::SetTriggerSetString(set, str);
+    }
+}
+
+// 0x7100027730
+Handle CreateSoundAction(const char* name) { return Manager::s_Instance->m_ActionManager->CreateActionSet(name, nullptr); }
+
+// 0x7100027750
+void DestroySoundAction(Handle& handle) { Manager::s_Instance->m_ActionManager->DestroyActionSet(handle); }
+
+// 0x7100027770
+void StopAllSoundAction(f32 fade) { Manager::s_Instance->m_ActionManager->ResetParams(fade); }
+
 namespace evt {
 
 void SetEventValue(const char* flag_name, s32 val) {
@@ -368,6 +511,9 @@ EventHandle Run(const char* event) {
 }
 
 }  // namespace evt
+
+// 0x71000277f0
+bool IsExistLabel(const char* label) { return Manager::s_Instance->GetLabelId(label) != -1; }
 
 void ResetSeqVoice(const char* label) {
     Manager::s_Instance->ResetSeqVoice(label);

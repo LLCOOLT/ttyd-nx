@@ -7,12 +7,16 @@
 // gfx::cam::Viewproj. Member names are invented from what the natives do with them
 // (NAME_PROVENANCE.md); only the members the natives use are spelled out.
 
+#include <list>
+
 #include "gfx/cam/viewproj.h"
 #include "math/bezier.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "gfx/camera.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "types.h"
+#include "wld/cam/road_camera.h"
 #include "wld/cam/target.h"
 #include "wld/chr/handle.h"
 #include "wld/gfx_obj.h"
@@ -27,6 +31,9 @@ class CameraState : public Viewproj {
 public:
     // Slot 2: the per-frame update, by `step` frames (the natives pass 0).
     virtual void update(f32 step) = 0;
+    // Slot 3: MainCamera and Manager each restart their state (gfx::cam::CameraController::setMode
+    // passes 0).
+    virtual void reset(s32 option) = 0;
 };
 
 }  // namespace cam
@@ -35,22 +42,59 @@ public:
 namespace wld {
 namespace cam {
 
+class RoadData;
+
 // A horizontal or vertical camera shift (RTTI wld::cam::Shift, 0x60 bytes; no virtual
 // destructor).
 class Shift {
 public:
-    // Slot 0: back to no shift.
+    // Slot 0: back to no shift (0x71003d723c).
     virtual void reset();
-    virtual void update();
-    // Slot 2: the current shift.
+    // Slot 1: moves the shift towards where `target` goes, seen through `viewMtx`, by at most
+    // `maxSpeed` times `rate` a frame over `step` frames; `reset` starts it over (0x71003d7264).
+    virtual f32 update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx);
+    // Slot 2: the current shift (0x71003d7828).
     virtual f32 getValue();
+    // Slot 3: nothing (0x71003d7824).
     virtual void calc();
 
-    u8 pad_8;
-    bool m_Use;
-    u8 pad_a[0x50 - 0xa];
-    bool m_AutoCentering;
-    u8 pad_51[0x60 - 0x51];
+    bool m_Inverted;   // 0x08: the target's two offsets are read the other way round
+    bool m_Use;        // 0x09
+    u8 pad_a[0xc - 0xa];
+    f32 m_Value;       // 0x0c: the current shift
+    f32 m_Speed;       // 0x10
+    f32 m_Rate;        // 0x14
+    f32 m_Count;       // 0x18
+    f32 m_Moving;      // 0x1c: 1 while the shift moves
+    f32 m_ReserveCount;  // 0x20
+    f32 m_Max;         // 0x24
+    f32 m_Accel;       // 0x28
+    f32 m_PrevPos[2];  // 0x2c: the target's last position on the ground (x, z)
+    u8 pad_34[0x40 - 0x34];
+    math::Vec3 m_Velocity;  // 0x40: the smoothed move of the target on the ground (x, z)
+    bool m_AutoCentering;  // 0x50
+    u8 pad_51[0x54 - 0x51];
+    // FIXME: PartyShift's members, in the tail padding of Shift (main lays PartyShift's first
+    // members out from 0x54): a factor that decays by m_DampRate a frame from m_DampStart.
+    f32 m_Damp;       // 0x54
+    f32 m_DampStart;  // 0x58
+    f32 m_DampRate;   // 0x5c
+};
+
+// The shift that follows the party (RTTI wld::cam::PartyShift).
+class PartyShift : public Shift {
+public:
+    // Slot 0: Shift's reset, and the party's own state (0x71008682a4).
+    void reset() override;
+    // Slot 1: follows the target as Shift does, damped; the last value while paused (0x71008682d8).
+    f32 update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) override;
+    // Slot 2: the shift, the other way round (0x7100868984).
+    f32 getValue() override;
+    // Slot 3: nothing (0x7100868980).
+    void calc() override;
+
+    f32 m_LastValue;  // 0x60: what update returned last
+    bool m_Paused;    // 0x64: cam::PausePartyShift
 };
 
 // The listener modes (Listener::m_Mode).
@@ -62,56 +106,43 @@ enum ListenerMode {
     LISTENER_MODE_HOMING_Y = 4,
 };
 
-// Where a state puts the sound listener (0x24 bytes).
+// An entry of Listener::m_History (16 bytes, copied whole): a position the view looked at.
+struct MainCameraHistoryEntry {
+    u64 m_Value[2];
+};
+
+// Where a state puts the sound listener (0x40 bytes).
 struct Listener {
     s32 m_Mode;
     f32 m_Param[3];
     // Where the listener was when the state was left.
     nn::util::Vector3f m_Pos;
     bool m_Disable;
-    u8 pad_21;
+    // The view's look-at stayed put over the recent frames (the default mode keeps it).
+    bool m_Settled;  // 0x21
     bool m_AlwaysHomingPlayer;
     bool m_SmoothMove;
-};
+    u8 pad_24[0x28 - 0x24];
+    // The recent points the view looked at, newest first (MainCamera + 0x618).
+    std::list<MainCameraHistoryEntry> m_History;  // 0x28
 
-// A curve of the road the camera follows, as the road player refers to it.
-struct RoadCurveRef {
-    bool m_Valid;
-    const char* m_Name;
-};
-
-// Where the camera is on its road (no RTTI).
-class RoadPlay {
-public:
-    u8 pad_0[0x18];
-    // The curves of a compensation (a blend between two curves) and the current curve.
-    RoadCurveRef m_CompEnd;
-    u8 pad_28[0x80 - 0x28];
-    RoadCurveRef m_Curve;
-    u8 pad_90[0xd0 - 0x90];
-    bool m_InComp;
-    u8 pad_d1;
-    bool m_IgnoreCompOnce;
-    u8 pad_d3;
-    f32 m_CompRate;
-    u8 pad_d8[0x148 - 0xd8];
-    RoadCurveRef m_CompStart;
-};
-
-// A state's road camera (no RTTI).
-class RoadCamera {
-public:
-    u8 pad_0[8];
-    RoadPlay* m_Play;
-    u8 pad_10[0x1316 - 0x10];
-    bool m_RecoverPlaySearch;
+    // Follows the view `view` as m_Mode says, keeping the recent positions (0x71003ca1f8).
+    void update(const gfx::cam::View* view);
 };
 
 class MainCamera : public gfx::cam::CameraState {
 public:
+    // Deletes the road camera (0x71003cab9c; deleting 0x71003cad54).
+    ~MainCamera() override;
     void update(f32 step) override;  // 0x71003cb4dc
     // Slot 3: back to the state's defaults; the natives pass -1 (0x71003cad98).
     virtual void reset(s32 option);
+    // Slots 4 and 5: nothing for a state (0x71003cca3c, 0x71003cca40).
+    virtual void beginAnim();
+    virtual void endAnim();
+
+    // The defaults of a state, following the camera of `controller` (0x71003ca6ec).
+    explicit MainCamera(gfx::CameraController* controller);
 
     // Takes every setting of `source` (0x71003caf08; called when a state is pushed).
     void copyState(const MainCamera& source);
@@ -122,10 +153,15 @@ public:
     u8 pad_29a[0x2a0 - 0x29a];
     // The point the road camera looks at when m_Target names nothing.
     StaticTarget m_StaticTarget;
-    u8 pad_2c0[0x2c4 - 0x2c0];
+    // The Y angle of the view (wld::base::Model::getCameraAngle returns it negated).
+    f32 m_ViewAngleY;  // 0x2c0
     // The shift of the view towards where the player moves.
     bool m_DisableShiftX;
-    u8 pad_2c5[0x2d4 - 0x2c5];
+    u8 pad_2c5[0x2c8 - 0x2c5];
+    // The rates MainCamera::update gives the X shifts (no natives read them).
+    f32 m_ShiftXRate;        // 0x2c8: m_ShiftTranslateX's
+    f32 m_ShiftXRateZScale;  // 0x2cc: 1 from the constructor
+    f32 m_ShiftXViewRate;    // 0x2d0: m_ShiftX's
     f32 m_ShiftXReserveCount;
     f32 m_ShiftXMaxSpeed;
     f32 m_ShiftXMaxAccel;
@@ -133,41 +169,166 @@ public:
     u8 pad_2e1[0x2e4 - 0x2e1];
     f32 m_ShiftYRate;
     f32 m_ShiftYRateZScale;
-    u8 pad_2ec[0x2f0 - 0x2ec];
+    f32 m_ShiftYViewRate;  // 0x2ec: m_ShiftY's
     f32 m_ShiftYReserveCount;
     f32 m_ShiftYMaxSpeed;
     f32 m_ShiftYMaxAccel;
     u8 pad_2fc[0x300 - 0x2fc];
     Shift m_ShiftTranslateX;
     Shift m_ShiftTranslateY;
-    u8 pad_3c0[0x480 - 0x3c0];
+    // The shifts of the view itself (MainCamera::update runs them after the translations).
+    Shift m_ShiftX;  // 0x3c0
+    Shift m_ShiftY;  // 0x420
     // The shift that follows the party (RTTI wld::cam::PartyShift).
     Shift m_PartyShift;
-    u8 pad_4e0[0x4e4 - 0x4e0];
-    bool m_PausePartyShift;
-    u8 pad_4e5[0x508 - 0x4e5];
+    // FIXME: PartyShift's own members (it is longer than Shift; reset clears 0x4d4 and 0x4e0).
+    u32 m_PartyShiftState;  // 0x4e0
+    bool m_PausePartyShift;  // 0x4e4
+    u8 pad_4e5[0x4f0 - 0x4e5];
+    // Where a camera animation is played from, in the animated model's frame: an offset and a
+    // turn (degrees) about the model's facing (cleared by the constructor).
+    nn::util::Vector3f m_AnimOffset;  // 0x4f0
+    f32 m_AnimRotateY;               // 0x500
+    u8 pad_504[0x508 - 0x504];
     // What the road camera looks at.
     TargetHandle m_Target;
-    u8 pad_528[0x5d0 - 0x528];
+    // What the camera animation follows, its frame and its name (Manager::playAnim).
+    util::HandleBase m_AnimTarget;  // 0x528
+    u32 m_AnimFrame;                // 0x548
+    char m_AnimName[0x80];          // 0x54c
+    // Asks update to reset the road camera (reset with bit 3).
+    bool m_ResetRoad;  // 0x5cc
+    u8 pad_5cd[0x5d0 - 0x5cd];
     // The near plane for the background while on a road; only the bottom state's is used.
     f32 m_RoadProjectionNear;
     u8 pad_5d4[0x5d8 - 0x5d4];
     RoadCamera* m_Road;
     // Set while the camera is changing to this state.
     bool m_Active;
-    u8 pad_5e1[0x5f0 - 0x5e1];
-    Listener m_Listener;
-    u8 pad_614[0x630 - 0x614];
+    u8 pad_5e1[0x5e8 - 0x5e1];
+    gfx::CameraController* m_Controller;  // 0x5e8
+    Listener m_Listener;  // 0x5f0
 };
+static_assert(offsetof(MainCamera, m_AnimOffset) == 0x4f0, "MainCamera layout");
+static_assert(offsetof(MainCamera, m_Target) == 0x508, "MainCamera layout");
+static_assert(offsetof(MainCamera, m_Controller) == 0x5e8, "MainCamera layout");
 
-// The character whose blend phase the camera follows (0x180 bytes, no RTTI; built by
-// 0x710056b4c8).
+// The screen zoom that follows a character (0x180 bytes, no RTTI; built by 0x710056b4c8).
+// Manager::update runs it on the bottom state and copies its zoom centre, scale and alpha
+// (0x20-0x2c) into that state's Projection zoom: the character's screen position is the centre,
+// and the scale and alpha ease in (a cubic over a time in milliseconds, a distance walked or the
+// farthest distance from the start, by its mode at 0xc8) and can fade out after a hold
+// (0xe4: after 10000 ms, over 3000 ms, double-sine). cam::SetCharacterBlendPhase names the
+// character.
+// A cubic Hermite curve between two (value, slope) pairs, with the last value it gave. The slopes
+// are per unit of `span`, the length of the curve in the units its t runs over.
+struct HermiteSpan {
+    nn::util::Float2 m_From;  // the value and slope at t = 0 (x and y)
+    nn::util::Float2 m_To;    // the value and slope at t = 1
+    nn::util::Float2 m_Out;   // the value and slope (per unit) at the last t
+    // Works m_Out out at `t` (0 to 1).
+    void eval(f32 t, f32 span) {
+        f32 t2 = t * t;
+        f32 t3 = t * t2;
+        f32 diff = m_To.x - m_From.x;
+        f32 slopeFrom = span * m_From.y;
+        f32 slopeTo = span * m_To.y;
+        m_Out.x = (t3 - t2) * slopeTo + (t + (t3 - (t2 + t2))) * slopeFrom + m_From.x + diff * (t2 * 3.0f - (t3 + t3));
+        m_Out.y = ((t2 * 3.0f - (t + t)) * slopeTo + diff * (t * 6.0f - t2 * 6.0f) +
+                   slopeFrom * (t2 * 3.0f + t * -4.0f + 1.0f)) /
+                  span;
+    }
+};
+static_assert(sizeof(HermiteSpan) == 0x18, "HermiteSpan layout");
+
 class CharacterBlend {
 public:
+    // Clears the phase and sets the follow parameters to their defaults (0x710056b4c8).
+    CharacterBlend();
+    // Moves the blend by `step` frames and follows the camera state `camera` (0x710056b988).
+    void update(f32 step, MainCamera* camera);
+
     chr::ChrHandle m_Chr;
-    u8 pad_20[0xbe - 0x20];
-    bool m_Changed;
+    // The zoom it works out for the bottom state's projection: the centre on the screen, the
+    // scale (1 for none) and the alpha (Manager::update hands them to Projection::setZoom).
+    f32 m_ZoomCenterX;  // 0x20: Mario's head on the screen
+    f32 m_ZoomCenterY;  // 0x24: the head's height on the screen, smoothed
+    f32 m_ZoomScale;    // 0x28: m_ScaleMax
+    f32 m_ZoomAlpha;    // 0x2c: the zoom of the height curve, times m_ScaleBlend
+    // Written (0, 0, 1, 0) every frame; nothing reads them in the camera code (names not known).
+    f32 m_ZoomSpare[4];  // 0x30
+    f32 m_ScaleMax;      // 0x40: 2.0
+    // How far above Mario's head the smoothed height aims, and the smoothed value; a move of the
+    // aimed height by less than half m_Dead is ignored.
+    f32 m_HeadOffsetY;   // 0x44: -0.1
+    f32 m_SmoothedY;     // 0x48: the output of m_Smooth
+    f32 m_Dead;          // 0x4c: 0.1
+    f32 m_SmoothTime;    // 0x50: frames since the aim moved
+    f32 m_SmoothMs;      // 0x54: how long m_Smooth takes, in milliseconds: 500
+    f32 m_ScaleBlend;    // 0x58: the phase (0 to 1) moves this from m_FollowValue to 1
+    u8 pad_5c[0x60 - 0x5c];
+    // Mario's position last frame and where he stood when the follow began (the y is cleared).
+    nn::util::Vector3fType m_LastPos;   // 0x60
+    nn::util::Vector3fType m_StartPos;  // 0x70
+    f32 m_PhaseBase;  // 0x80: cleared by the constructor, not read
+    // The blend phase: its value now and last frame, and its speed per frame (names
+    // provisional).
+    f32 m_Phase;      // 0x84
+    f32 m_PrevPhase;  // 0x88
+    f32 m_PhaseSpeed;  // 0x8c
+    f32 m_PhaseAccel;  // 0x90: cleared by the constructor, not read
+    // The phase moves by m_Step a frame towards m_Target and stops there.
+    f32 m_Current;  // 0x94
+    f32 m_Step;     // 0x98
+    f32 m_Target;   // 0x9c
+    // A step and target to move to next: a non-zero m_NextStep replaces the two above (the
+    // player's roll mode sets them; names provisional).
+    f32 m_NextStep;    // 0xa0
+    f32 m_NextTarget;  // 0xa4
+    f32 m_FollowBase;  // 0xa8: cleared by the constructor, not read
+    // The follow's value (1 falling to 0 over the follow), last frame's, and its speed.
+    f32 m_FollowValue;  // 0xac
+    f32 m_FollowPrev;   // 0xb0
+    f32 m_FollowSpeed;  // 0xb4
+    f32 m_FollowAccel;  // 0xb8: cleared by the constructor, not read
+    // The follow starts when both are set (a new character was named: m_Changed).
+    bool m_FollowEnabled;  // 0xbc
+    bool m_Enabled2;       // 0xbd: set by the constructor, not read
+    bool m_Changed;        // 0xbe
+    bool m_Enabled3;       // 0xbf: set by the constructor, not read
+    // The follow is running; its mode picks what the value moves with: 0 the time, 1 the
+    // distance Mario moved in the frame, 2 the farthest he has been from m_StartPos.
+    bool m_Following;       // 0xc0
+    u8 pad_c1[0xc4 - 0xc1];
+    f32 m_Rate;             // 0xc4: set to 1 every frame
+    s32 m_FollowMode;       // 0xc8: 2
+    f32 m_FollowTime;       // 0xcc: frames
+    f32 m_FollowMs;         // 0xd0: mode 0's length in milliseconds: 5000
+    f32 m_FollowWalked;     // 0xd4: mode 1's distance
+    f32 m_FollowDistance;   // 0xd8: mode 1's length: 100
+    f32 m_FollowFarthest;   // 0xdc: mode 2's distance
+    f32 m_FollowReach;      // 0xe0: mode 2's length: 40
+    // After the follow, the value fades out: it holds for m_FadeHoldMs, then eases to 0 over
+    // m_FadeMs.
+    bool m_FadeOut;         // 0xe4: true
+    u8 pad_e5[0xe8 - 0xe5];
+    f32 m_FadeTime;         // 0xe8
+    f32 m_FadeHoldMs;       // 0xec: 10000
+    f32 m_FadeMs;           // 0xf0: 3000
+    nn::util::Float2 m_Spare[3];  // 0xf4: not read
+    // The follow's value from 1 to 0 over its length, and the aimed height's move.
+    HermiteSpan m_Follow;   // 0x10c
+    HermiteSpan m_Smooth;   // 0x124
+    f32 m_HalfHeight;       // 0x13c: half Mario's height on the screen
+    f32 m_HeightZoom;       // 0x140: the zoom the height curve gives
+    u8 pad_144[0x150 - 0x144];
+    // The curve from the height on the screen to the zoom: (height, zoom, slope angle in
+    // degrees) at three points kept at least 0.01 apart in height.
+    nn::util::Vector4fType m_Points[3];  // 0x150
 };
+static_assert(offsetof(CharacterBlend, m_Follow) == 0x10c && offsetof(CharacterBlend, m_Points) == 0x150 &&
+                  sizeof(CharacterBlend) == 0x180,
+              "CharacterBlend layout");
 
 // How a change between two states moves (0x40 bytes, no RTTI): a move type and its power, an
 // easing curve, a script array of easing curves or a spline.
@@ -241,12 +402,21 @@ public:
 
 class Manager : public gfx::cam::CameraState {
 public:
+    // The field camera of the controller `controller` (0x71003ccc20; wld::Manager::startGame).
+    explicit Manager(gfx::CameraController* controller);
     // Deletes the states (0x71003ccd60).
     ~Manager() override;
     // Slot 2: moves the camera by the current state and the change in progress (0x71003ccff0).
     void update(f32 step) override;
     // Slot 3: resets the current state (0x71003cdee0).
     virtual void reset(s32 option);
+    // Slot 4: drops back to the bottom state, pushes one at once and starts a camera animation
+    // in it over `frames` frames, following `target` (0x71003d086c).
+    virtual void playAnim(f32 frames, util::HandlePtr* target, u32 frame, const char* name);
+    // Slot 5: drops back to the bottom state once the animation's target is gone (0x71003d0ab4).
+    virtual void checkAnim();
+    // Slot 6: nothing (0x71003d0868).
+    virtual void updateAnim();
 
     // The state the natives work on.
     MainCamera* current() const { return m_States[m_Level]; }
@@ -334,7 +504,8 @@ public:
     gfx::CameraController* m_Controller;
     gfx::Camera* m_Camera;
     CharacterBlend* m_CharacterBlend;
-    u8 pad_230[0x238 - 0x230];
+    // The road the camera follows (the gmap RoadCurve* natives).
+    RoadData* m_RoadData;  // 0x230
     MainCamera** m_States;
     s32 m_StateCapacity;
     // The length of the change between two states, in frames, and how far it is.

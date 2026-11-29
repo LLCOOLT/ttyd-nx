@@ -14,9 +14,20 @@ public:
 
     void Lock() { nn::os::LockMutex(&m_Mutex); }
     void Unlock() { nn::os::UnlockMutex(&m_Mutex); }
+    bool TryLock() { return nn::os::TryLockMutex(&m_Mutex); }
 
 private:
     nn::os::MutexType m_Mutex;
+};
+
+// Holds a Mutex for its scope.
+class ScopedLock {
+public:
+    explicit ScopedLock(Mutex& mutex) : m_Mutex(mutex) { m_Mutex.Lock(); }
+    ~ScopedLock() { m_Mutex.Unlock(); }
+
+private:
+    Mutex& m_Mutex;
 };
 
 }  // namespace fnd

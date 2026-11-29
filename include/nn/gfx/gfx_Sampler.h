@@ -6,6 +6,8 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNsampler;
+
 namespace nn {
 namespace gfx {
 
@@ -72,6 +74,19 @@ public:
 
     void Initialize(TDevice<TTarget>* device, const SamplerInfo& info);  // 0x7100204ae4
     void Finalize(TDevice<TTarget>* device);                             // 0x7100204b90
+
+    // The sampler's data, as the SDK's ToData() gives it (NVN build; Initialize points
+    // pNvnSampler at the NVN sampler that follows it).
+    struct Data {
+        u8 state;
+        u8 flag;
+        u8 reserved02[0x08 - 0x02];
+        NVNsampler* pNvnSampler;  // 0x08
+        u8 nvnSampler[0x60];      // 0x10
+        void* userPtr;            // 0x70
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
 
 private:
     u8 m_Storage[0x78];  // the state, the NVN sampler and its pointer, the user pointer

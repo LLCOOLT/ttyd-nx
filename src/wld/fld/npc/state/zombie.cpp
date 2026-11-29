@@ -14,6 +14,7 @@ void Zombie::postCollision(Npc* npc) {}
 
 void Zombie::exit(Npc* npc) {}
 
+// 0x7100548b0c
 void Zombie::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;

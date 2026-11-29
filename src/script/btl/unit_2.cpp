@@ -1,17 +1,33 @@
 // The second half of the script namespace `btl::unit`: natives that work on the parts of a
 // battle unit (wld::btl::unit::UNITPARTS).
 
+#include <cmath>
 #include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/charge_component.h"
 #include "gfx/lct/locator.h"
+#include "gfx/model_obj.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/pera_chara.h"
 #include "math/angle.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "wld/angle.h"
+#include "wld/base/model.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/btl/unit/model.h"
+#include "wld/chr/color.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/pera_model.h"
+#include "wld/res/res.h"
+#include "wld/system.h"
 
 using namespace wld::btl;
 using namespace wld::btl::unit;
@@ -550,6 +566,7 @@ static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
     z = vz;                                   \
     as::Context::current()->done();
 
+// 0x71007bb810
 static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     f32 px = 0.0f;
@@ -577,6 +594,7 @@ static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
 }
 
 
+// 0x71007bb9f0
 static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -606,6 +624,7 @@ static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
 }
 
 
+// 0x71007bbc30
 static void AddPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1100,10 +1119,183 @@ static T* GetObject(const util::Handle<T>& handle) {
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void BlendMM(s32, s32, const as::string&);
+// One step of a bake fade of the battle data's "wld::btl::data::s_blendMMData" (0x28 bytes), as
+// btl::mobj::BlendMM reads it: at the model's animation frames `start` to `end` the material
+// `material` fades from texture `src` to `dst`; `anime` names the animation the step waits for.
+namespace {
+struct BlendMMStep {
+    const char* anime;
+    const char* material;
+    const char* src;
+    const char* dst;
+    f32 start;
+    f32 end;
+};
+
+// An entry of "wld::btl::data::s_blendMMData" (ended by a null id).
+struct BlendMMData {
+    const char* id;
+    const BlendMMStep* steps;
+    s32 count;
+};
+
+// The steps of a bake fade a BlendMM native is at (the native's work variables between calls).
+enum BlendMMState {
+    BLEND_MM_STATE_WAIT_ANIME = 0,  // waits for the step's animation (ten frames at most)
+    BLEND_MM_STATE_FADE = 1,        // fades between the step's frames
+    BLEND_MM_STATE_NEXT = 2,        // the step is done once its end frame has passed
+};
+}  // namespace
+
+// FAKE: the battle data module the blend tables are read from (0x7102573b08; as in
+// script/btl/mobj, not decompiled yet).
+extern __attribute__((visibility("hidden"))) wld::res::ResHandle g_BlendMMDataRes;
+
+// The frame of the animation on channel 0 of the part's model (0 without one).
+static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
+    gfx::ModelAnim* anim = p->m_Model.get()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        return anim->m_FrameCtrl->m_Frame;
+    }
+    return 0.0f;
+}
+
+// Applies step `step` of a bake fade to the part's model at the fade's `rate` (0 to 1).
+static inline void ApplyBlendMMStep(UNITPARTS* p, const BlendMMStep& step, f32 rate) {
+    if (Model* model = p->m_Model.get()) {
+        model->setBakeFadeSrcTexture(step.material, step.src);
+        if ((model = p->m_Model.get()) != nullptr) {
+            model->setBakeFadeDstTexture(step.material, step.dst);
+            if ((model = p->m_Model.get()) != nullptr) {
+                if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
+                    obj->setBakeFade(step.material, rate);
+                }
+            }
+        }
+    }
+}
+
+// The rate of `step` at `frame`.
+static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
+    return IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - step.start), static_cast<s32>(step.end - step.start),
+                      false);
+}
+
+// The bake fade `id_name` of "wld::btl::data::s_blendMMData" on the part's model, step by step
+// as its animation plays (btl::mobj::BlendMM's for a part); the native waits until the last step
+// is done. The work variables: the step's state, the entry, the step, whether it waits for no
+// animation, the frame and the frames waited.
+// 0x71007b1430
+static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
+    // TODO: every call gives the six work variables their types again (int, pointer, int,
+    // bool, float, float), keeping their values; Variable has no such setter yet.
+    as::Context* context = as::Context::current();
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        // Finds the entry (the last one when none is called `id_name`).
+        const BlendMMData* data = static_cast<const BlendMMData*>(
+            g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
+        const BlendMMData* found = data;
+        for (const BlendMMData* entry = data; entry->id != nullptr; entry++) {
+            found = entry;
+            if (std::strcmp(entry->id, id_name.c_str()) == 0) {
+                break;
+            }
+        }
+        context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+        context->m_NativeWork2.setPointer(const_cast<BlendMMData*>(found));
+        context->m_NativeWorks[0].setInt(0);
+        context->m_NativeWorks[1].setBool(false);
+        context->m_NativeWorks[2].setFloat(0.0f);
+        context->m_NativeWorks[3].setFloat(0.0f);
+        if (found->count == 0) {
+            as::Context::current()->done();
+            return;
+        }
+        if (found->steps[0].anime == nullptr) {
+            context->m_NativeWorks[1].setBool(true);
+        }
+    }
+    const BlendMMData* data = static_cast<const BlendMMData*>(context->m_NativeWork2.getPointer());
+    while (true) {
+        s32 index = context->m_NativeWorks[0].getInt();
+        const BlendMMStep& step = data->steps[index];
+        s32 state = context->m_NativeWork.getInt();
+        if (context->m_NativeWorks[1].getBool()) {
+            // No animation: the steps run on the native's own clock.
+            f32 frame = context->m_NativeWorks[2].getFloat();
+            if (state == BLEND_MM_STATE_WAIT_ANIME) {
+                if (step.start == 0.0f && step.end == 0.0f) {
+                    ApplyBlendMMStep(p, step, 1.0f);
+                    state = BLEND_MM_STATE_NEXT;
+                } else {
+                    state = BLEND_MM_STATE_FADE;
+                }
+            }
+            if (state == BLEND_MM_STATE_FADE) {
+                if (step.start <= frame) {
+                    ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
+                }
+                state = BLEND_MM_STATE_NEXT;
+            }
+            if (step.end <= frame) {
+                context->m_NativeWorks[0].setInt(index + 1);
+                if (index + 1 >= data->count) {
+                    break;
+                }
+                context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+                continue;
+            }
+            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+            context->m_NativeWorks[2].setFloat(frame + pouch::g_PouchData->fieldTimeStep);
+            as::Context::current()->wait();
+            return;
+        }
+        if (state == BLEND_MM_STATE_WAIT_ANIME) {
+            // Waits (ten frames at most) for the model to play the step's animation.
+            Model* model = p->m_Model.get();
+            const char* anime = model != nullptr ? model->m_ModelLoads.m_AnimeNames[0].c_str() : "";
+            if (std::strcmp(anime, step.anime) != 0) {
+                f32 waited = context->m_NativeWorks[3].getFloat() + pouch::g_PouchData->fieldTimeStep;
+                context->m_NativeWorks[3].setFloat(waited);
+                if (waited <= 10.0f) {
+                    as::Context::current()->wait();
+                    return;
+                }
+                break;
+            }
+            if (step.start == 0.0f && step.end == 0.0f) {
+                p->setBakeFadeSrcTexture(step.material, step.src);
+                p->setBakeFadeDstTexture(step.material, step.dst);
+                p->setBakeFade(step.material, 1.0f);
+                break;
+            }
+            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+        } else if (state != BLEND_MM_STATE_FADE) {
+            as::Context::current()->wait();
+            return;
+        }
+        f32 frame = GetPartsAnimeFrame(p);
+        context->m_NativeWorks[2].setFloat(frame);
+        if (step.start <= frame) {
+            ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
+        }
+        if (frame < step.end) {
+            as::Context::current()->wait();
+            return;
+        }
+        context->m_NativeWorks[0].setInt(index + 1);
+        if (index + 1 >= data->count) {
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void WaitSetupReady(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr && !p->isSetupReady()) {
@@ -1113,9 +1305,87 @@ static void WaitSetupReady(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void CreateFloatLocator(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void OffDecalShadow(s32, s32);
-__attribute__((visibility("hidden"))) void OnDecalShadow(s32, s32);
+// Makes the locator `locator` of the part's model what the model is drawn at (Model::m_Placement,
+// "Lct_Float" by default), if the skeleton has such a bone; waits for the model's setup.
+// 0x71007b2140
+static void CreateFloatLocator(s32 id, s32 parts, const as::string& locator) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        Model* model = p->m_Model.get();
+        gfx::lct::Manager* locators = model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
+        if (locators->findBoneIndex(locator.c_str()) >= 0) {
+            model->m_Placement = reinterpret_cast<ModelPlacement*>(
+                model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->find(locator.c_str()));
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The locator `name` of the part's model, enabled, with m_HidesByScale set to `on`; nothing when
+// the skeleton has no such bone.
+static void SetDecalLocator(UNITPARTS* p, const char* name, bool on) {
+    Model* model = p->m_Model.get();
+    if (model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(name) < 0) {
+        return;
+    }
+    gfx::lct::Locator* locator = p->m_Model.get()->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->find(name);
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_HidesByScale = on;
+}
+
+// Turns the decal shadow (the bones "Decal" and "Decal1") of the part's model off; waits for the
+// model's setup.
+// 0x71007b23e0
+static void OffDecalShadow(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        SetDecalLocator(p, "Decal", false);
+        SetDecalLocator(p, "Decal1", false);
+    }
+    as::Context::current()->done();
+}
+
+// Turns the decal shadow of the part's model back on (only on the locators that have it off);
+// waits for the model's setup.
+// 0x71007b2750
+static void OnDecalShadow(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (p->m_Model.get() != nullptr) {
+            static const char* const NAMES[] = {"Decal", "Decal1"};
+            for (const char* name : NAMES) {
+                Model* model = p->m_Model.get();
+                if (model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(name) < 0) {
+                    continue;
+                }
+                gfx::lct::Locator* locator =
+                    p->m_Model.get()->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->find(name);
+                if (!locator->m_HidesByScale) {
+                    if (!locator->m_IsEnabled) {
+                        locator->m_IsEnabled = true;
+                    }
+                    locator->m_HidesByScale = true;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1124,7 +1394,7 @@ static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
             return;
         }
         if (Model* model = p->m_Model.get()) {
-            if (wld::base::Model* base = GetObject(model->m_Model)) {
+            if (wld::base::Model* base = GetObject(model->m_ModelLoads.m_Model)) {
                 base->getObj()->m_TranslucencyRenderOrder = order;
             }
         }
@@ -1132,6 +1402,7 @@ static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
     as::Context::current()->done();
 }
 
+// 0x71007b2d30
 static void AfterReflectionDisableTexture(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1140,7 +1411,7 @@ static void AfterReflectionDisableTexture(s32 id, s32 parts) {
             return;
         }
         if (Model* model = p->m_Model.get()) {
-            gfx::models::DefaultObj* obj = model->m_Model->getCurrentObj();
+            gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj();
             if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(obj)) {
                 reflection->m_Setting->m_DisableTexture = true;
             }
@@ -1205,6 +1476,7 @@ static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name
     as::Context::current()->done();
 }
 
+// 0x71007b4ff0
 static void ChangeDefenceAttr(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1243,8 +1515,54 @@ static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) as::Variable GetPartsWork(s32, s32, s32);
-__attribute__((visibility("hidden"))) as::Variable GetPartsWorkString(s32, s32, s32);
+// The part's work `no` as a script value of its type (0 for an unknown type).
+// 0x71007b6170
+static as::Variable GetPartsWork(s32 id, s32 parts, s32 no) {
+    UNITPARTS* p = GetParts(id, parts);
+    as::Variable value;
+    if (p != nullptr) {
+        const UnitWork& work = p->m_PartsWork[no];
+        switch (work.m_Type) {
+        case UNITWORK_POINTER:
+            value.setPointer(work.m_Value.pointer);
+            break;
+        case UNITWORK_STRING:
+            value.setString(as::string(work.m_Value.str));
+            break;
+        case UNITWORK_FLOAT:
+            value.setFloat(work.m_Value.f);
+            break;
+        case UNITWORK_INT:
+            value.setInt(static_cast<s32>(work.m_Value.i));
+            break;
+        default:
+            value.setInt(0);
+            break;
+        }
+    }
+    as::Context::current()->done();
+    return value;
+}
+
+// The part's work `no` as a string: its pointer for a pointer, number or string work, else null.
+// 0x71007b6e20
+static as::Variable GetPartsWorkString(s32 id, s32 parts, s32 no) {
+    UNITPARTS* p = GetParts(id, parts);
+    as::Variable value;
+    if (p != nullptr) {
+        const UnitWork& work = p->m_PartsWork[no];
+        const char* str;
+        if (work.m_Type == UNITWORK_POINTER || work.m_Type == UNITWORK_INT || work.m_Type == UNITWORK_STRING) {
+            str = work.m_Value.str;
+        } else {
+            str = nullptr;
+        }
+        value.setString(as::string(str));
+    }
+    as::Context::current()->done();
+    return value;
+}
+
 static snd::VoiceHandle GetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no) {
     UNITPARTS* p = GetParts(id, parts);
     snd::VoiceHandle handle;
@@ -1271,8 +1589,48 @@ static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose)
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void AnimeChangePoseDirect(s32, s32, const as::string&, f32);
+// Plays the animation `pose` on the part's model at once, bypassing the pose table and the blend;
+// the model is drawn see-through under STATUS_TRANS.
+static void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::string& pose, f32 blend, u32 clear) {
+    std::strcpy(p->m_PoseName, pose.c_str());
+    p->m_AnimeFlags &= ~clear;
+    if (Model* model = p->m_Model.get()) {
+        if (GetObject(model->m_ModelLoads.m_Model) != nullptr) {
+            model->changeAnime(pose.c_str(), blend, 0, true, false);
+        }
+    }
+    p->m_DispMode = 1;
+    s32 turn;
+    s32 power;
+    unit->getStatus(STATUS_TRANS, &turn, &power);
+    if (turn != 0) {
+        p->m_DispMode = 7;
+    }
+}
+
+// 0x71007b84b0
+static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (UNITPARTS* p = unit->getParts(parts)) {
+            ChangePoseDirect(unit, p, pose, 0.0f, 0x90);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// AnimeChangePoseDirect with the blend `blend`; it also clears bit 10 of the anime flags.
+// 0x71007b8700
+static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose, f32 blend) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        if (UNITPARTS* p = unit->getParts(parts)) {
+            ChangePoseDirect(unit, p, pose, blend, 0x490);
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void AnimeDeletePoseCh(s32 id, s32 parts, s32 ch) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1281,8 +1639,62 @@ static void AnimeDeletePoseCh(s32 id, s32 parts, s32 ch) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void AnimeWaitPlayComplete(s32, s32);
-__attribute__((visibility("hidden"))) void AnimeWaitPlayLoopTiming(s32, s32);
+// The animation on channel 0 of the part's model, or null without a model or one.
+static gfx::ModelAnim* GetPartsAnime(Model* model) {
+    wld::base::Model* base = GetObject(model->m_ModelLoads.m_Model);
+    if (base == nullptr) {
+        return nullptr;
+    }
+    return base->getObj()->m_AnimSet->m_Anims[0];
+}
+
+// Waits until the animation of the part's model has ended (always at least one frame, and while
+// the model is not ready for state changes).
+// 0x71007b8ad0
+static void AnimeWaitPlayComplete(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (as::Context::current()->isFirstCall()) {
+        as::Context::current()->wait();
+        return;
+    }
+    if (p != nullptr) {
+        Model* model = p->m_Model.get();
+        if (model == nullptr || !model->m_StateReady) {
+            as::Context::current()->wait();
+            return;
+        }
+        gfx::ModelAnim* anim = GetPartsAnime(model);
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Waits until the animation of the part's model has looped.
+// 0x71007b8d60
+static void AnimeWaitPlayLoopTiming(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (as::Context::current()->isFirstCall()) {
+        as::Context::current()->wait();
+        return;
+    }
+    if (p != nullptr) {
+        Model* model = p->m_Model.get();
+        if (model == nullptr || !model->m_StateReady) {
+            as::Context::current()->wait();
+            return;
+        }
+        gfx::ModelAnim* anim = GetPartsAnime(model);
+        if (anim != nullptr && !anim->m_IsLooped) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1291,6 +1703,7 @@ static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
     as::Context::current()->done();
 }
 
+// 0x71007b9670
 static void AnimeSetTalkPoseType(s32 id, s32 type) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1299,6 +1712,7 @@ static void AnimeSetTalkPoseType(s32 id, s32 type) {
     as::Context::current()->done();
 }
 
+// 0x71007b9880
 static void AnimeSetStayPoseType(s32 id, s32 type) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1307,7 +1721,19 @@ static void AnimeSetStayPoseType(s32 id, s32 type) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) bool AnimeCmpPoseType(s32, s32, s32, s32);
+// Whether the poses of types `type1` and `type2` of the part are different animations.
+// 0x71007b9a90
+static bool AnimeCmpPoseType(s32 id, s32 parts, s32 type1, s32 type2) {
+    UNITPARTS* p = GetParts(id, parts);
+    bool differ = false;
+    if (p != nullptr) {
+        const char* pose = FindPose(p, type1);
+        differ = std::strcmp(pose, FindPoseUnchecked(p, type2)) != 0;
+    }
+    as::Context::current()->done();
+    return differ;
+}
+
 static void AnimeSetPoseTable(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1341,6 +1767,7 @@ static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// 0x71007baa40
 static void AnimeGetNamePoseType(s32 id, s32 parts, s32 type, as::string& anime) {
     UNITPARTS* p = GetParts(id, parts);
     const char* name = "";
@@ -1361,7 +1788,18 @@ static void AnimeGetNameCurrent(s32 id, s32 parts, as::string& anime) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) bool AnimeCmpNameCurrent(s32, s32, as::string);
+// Whether the part's pose is `name`.
+// 0x71007bae30
+static bool AnimeCmpNameCurrent(s32 id, s32 parts, as::string name) {
+    UNITPARTS* p = GetParts(id, parts);
+    bool same = false;
+    if (p != nullptr) {
+        same = std::strcmp(p->m_PoseName, name.c_str()) == 0;
+    }
+    as::Context::current()->done();
+    return same;
+}
+
 // The part is looked up, but this version does nothing with the table.
 static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
     GetParts(id, parts);
@@ -1373,7 +1811,7 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
     s32 frame = 0;
     if (p != nullptr) {
         if (Model* model = GetObject(p->m_Model)) {
-            gfx::ModelAnim* anim = model->m_Model->getObj()->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 frame = anim->m_FrameCtrl->m_Frame;
             }
@@ -1383,8 +1821,54 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
     return frame;
 }
 
-__attribute__((visibility("hidden"))) void SetGfxCharge(s32, s32, bool);
-__attribute__((visibility("hidden"))) void AddPartsRotate(s32, s32, f32, f32, f32);
+// Turns the charge glow (gfx::ChargeComponent) of the part's model on or off; its model's default
+// shader becomes the charge's (0x23) while it is on.
+// 0x71007bb5c0
+static void SetGfxCharge(s32 id, s32 parts, bool enable) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
+                gfx::ChargeComponent* charge = gfx::FindComponent<gfx::ChargeComponent>(obj);
+                if (charge != nullptr && charge->m_Enable != enable) {
+                    charge->m_Enable = enable;
+                    if (charge->m_Model != nullptr) {
+                        charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(enable ? 0x23 : 0);
+                    }
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// `value` brought back into 0 to 360 degrees by one turn.
+static inline f32 WrapDegree(f32 value) {
+    if (value > 360.0f) {
+        value -= 360.0f;
+    } else if (value < 0.0f) {
+        value += 360.0f;
+    }
+    return value;
+}
+
+// Turns the part by (x, y, z) degrees.
+// 0x71007bc940
+static void AddPartsRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        f32 rx = WrapDegree(p->m_Rotate.get_x() + x);
+        f32 ry = WrapDegree(p->m_Rotate.get_y() + y);
+        f32 rz = WrapDegree(p->m_Rotate.get_z() + z);
+        p->m_Rotate = math::Vec3(rx, ry, rz);
+    }
+    as::Context::current()->done();
+}
+
 static void PartsMoveDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1461,12 +1945,26 @@ static void SetPartsBlur(s32 id, s32 parts, s32 r0, s32 g0, s32 b0, s32 a0, s32 
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void DisableShadow(s32, s32);
+// Takes the shadow of the part's model off for good (enableShadow does nothing after it).
+// 0x71007bfc50
+static void DisableShadow(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        p->m_Model.get()->m_ShadowDisabled = true;
+        p->m_Model.get()->disableShadow();
+    }
+    as::Context::current()->done();
+}
+
 // The locator called `name` on the current render object of the part's model, created if there
 // is none yet; null without a model, a render object or such a bone.
 static gfx::lct::Locator* FindPartsLocator(UNITPARTS* p, const char* name) {
     if (Model* model = p->m_Model.get()) {
-        if (wld::base::Model* base = GetObject(model->m_Model)) {
+        if (wld::base::Model* base = GetObject(model->m_ModelLoads.m_Model)) {
             if (gfx::models::DefaultObj* obj = base->getCurrentObj()) {
                 return obj->m_Locators->find(name);
             }
@@ -1567,7 +2065,19 @@ static void SetPeraTypeNothing(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void SetFollow(s32, s32, s32, s32, const as::string&, bool);
+// Makes the part follow the locator `locator` of part `targetParts` of unit `targetId`.
+// 0x71007c1260
+static void SetFollow(s32 id, s32 parts, s32 targetId, s32 targetParts, const as::string& locator, bool keepRelative) {
+    BTLUNIT* unit = GetUnit(id);
+    UNITPARTS* p = unit != nullptr ? unit->getParts(parts) : nullptr;
+    BTLUNIT* targetUnit = GetUnit(targetId);
+    UNITPARTS* target = targetUnit != nullptr ? targetUnit->getParts(targetParts) : nullptr;
+    if (unit != nullptr && p != nullptr && targetUnit != nullptr && target != nullptr) {
+        SetFollowTarget(p, target, locator.c_str(), keepRelative);
+    }
+    as::Context::current()->done();
+}
+
 static void ClearFollow(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1580,7 +2090,7 @@ static void MaskFromGfxFilter(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
         if (Model* model = GetObject(p->m_Model)) {
-            model->m_Model->getObj()->m_MaskFromGfxFilter = true;
+            model->m_ModelLoads.m_Model->getObj()->m_MaskFromGfxFilter = true;
         }
     }
     as::Context::current()->done();
@@ -1602,7 +2112,7 @@ static void SetDepthWriteTranslucentOpacity(s32 id, s32 parts, s32 opacity) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
         if (Model* model = GetObject(p->m_Model)) {
-            model->m_Model->getObj()->setDepthWriteTranslucentOpacity(opacity / 255.0f);
+            model->m_ModelLoads.m_Model->getObj()->setDepthWriteTranslucentOpacity(opacity / 255.0f);
         }
     }
     as::Context::current()->done();
@@ -1612,15 +2122,61 @@ static void UnmaskFromGfxFilter(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
         if (Model* model = GetObject(p->m_Model)) {
-            model->m_Model->getObj()->m_MaskFromGfxFilter = false;
+            model->m_ModelLoads.m_Model->getObj()->m_MaskFromGfxFilter = false;
         }
     }
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void SetBadgeColor(s32, s32, s32);
-__attribute__((visibility("hidden"))) void EnableGoldColor(s32, s32);
-__attribute__((visibility("hidden"))) void DisableGoldColor(s32, s32);
+// Draws the part's model in badge colour `color` (chr::SetBadgeColor's for a part); waits for the
+// model's setup.
+// 0x71007c1d70
+static void SetBadgeColor(s32 id, s32 parts, s32 color) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(model), color);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Turns the gold effect of the part's paper models on; waits for the model's setup.
+// 0x71007c1f80
+static void EnableGoldColor(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            wld::chr::pera_model::SetEffectEnable(&model->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, true);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Turns the gold effect of the part's paper models off; waits for the model's setup.
+// 0x71007c2170
+static void DisableGoldColor(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p != nullptr) {
+        if (!p->isSetupReady()) {
+            as::Context::running()->wait();
+            return;
+        }
+        if (Model* model = p->m_Model.get()) {
+            wld::chr::pera_model::SetEffectEnable(&model->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, false);
+        }
+    }
+    as::Context::current()->done();
+}
+
 static void GetBarrelBombHitArea(s32 id, s32 parts, f32& left, f32& right) {
     UNITPARTS* p = GetParts(id, parts);
     left = 50.0f;
@@ -1637,7 +2193,7 @@ static void SetBakeFade(s32 id, s32 parts, const as::string& name, f32 bake_fade
     if (p != nullptr) {
         const char* material = name.c_str();
         if (Model* model = p->m_Model.get()) {
-            if (gfx::models::DefaultObj* obj = model->m_Model->getCurrentObj()) {
+            if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
                 obj->setBakeFade(material, bake_fade);
             }
         }
@@ -1681,7 +2237,18 @@ static void SetDetailTextureForBattle(s32 id, s32 parts, const as::string& mater
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
+// Plays the sound `name` from the part.
+// 0x71007c3590
+static snd::VoiceHandle PlaySE(s32 id, s32 parts, const as::string& name) {
+    UNITPARTS* p = GetParts(id, parts);
+    snd::VoiceHandle handle;
+    if (p != nullptr) {
+        handle = p->playSe(name.c_str(), 0.0f, 1.0f, 0.0f);
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
 static void StopSoundSignal(s32 id, s32 parts, f32 fade) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1706,11 +2273,285 @@ static void ClearSoundSignalAddName(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void JumpPartsPosition(s32, s32, f32, f32, f32, f32, s32);
-__attribute__((visibility("hidden"))) void JumpPartsContinue(s32, s32);
-__attribute__((visibility("hidden"))) void FallPartsPosition(s32, s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void MovePartsPosition(s32, s32, f32, f32, f32, f32, s32, s32);
-__attribute__((visibility("hidden"))) void DivePartsPosition(s32, s32, f32, f32, f32, f32, s32, s32, s32, s32);
+// Starts a move of `p` from where it is toward (x, y, z) (KEEP_F keeps the old target's value):
+// the move's angle and length on the XZ plane and the direction it faces. Returns the length.
+static f32 StartPartsMove(UNITPARTS* p, f32 x, f32 y, f32 z) {
+    SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
+    SetKeep(p->m_MoveTargetPosition, x, y, z);
+    f32 dx = x - p->m_Position.get_x();
+    f32 dz = z - p->m_Position.get_z();
+    p->m_MoveAngle = wld::AngleABf(p->m_Position.get_x(), p->m_Position.get_z(), x, z);
+    f32 distance = std::sqrt(dx * dx + dz * dz);
+    if (dx > 0.0f) {
+        p->m_MoveDirection = 1;
+    } else if (dx < 0.0f) {
+        p->m_MoveDirection = -1;
+    }
+    return distance;
+}
+
+// Moves the part's move position `dist` along its move angle on the XZ plane.
+static inline void StepPartsMove(UNITPARTS* p, f32 dist) {
+    f32 x = p->m_MovePosition.get_x();
+    f32 z = p->m_MovePosition.get_z();
+    wld::MovePos(dist, p->m_MoveAngle, &x, &z);
+    p->m_MovePosition.set_x(x);
+    p->m_MovePosition.set_z(z);
+}
+
+// The part jumps to (x, y, z) in `frame` frames (0: at its move speed) under its fall
+// acceleration, landing no lower than the target. The last argument is not read.
+// 0x71007c42a0
+static void JumpPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        p->m_MoveMode = MOVEMODE_MOVE;
+        if (frame != 0.0f) {
+            p->m_JumpFrame = frame;
+        }
+        f32 startY = p->m_Position.get_y();
+        f32 distance = StartPartsMove(p, x, y, z);
+        f32 count = p->m_JumpFrame;
+        f32 speed;
+        f32 moved;
+        if (count == 0.0f) {
+            speed = p->m_MoveSpeed;
+            count = static_cast<f32>(static_cast<s32>(distance / speed));
+            p->m_JumpFrame = count;
+            moved = speed * count;
+        } else {
+            speed = distance / count;
+            moved = count * speed;
+            p->m_MoveSpeed = speed;
+        }
+        p->m_MoveDistance = distance - moved;
+        if (count == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        p->m_MoveSpeed = speed + (distance - moved) / count;
+        p->m_JumpSpeed = (y - startY) / count + count * p->m_FallAccel * 0.5f;
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    f32 left = p->m_JumpFrame;
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        f32 py = p->m_MovePosition.get_y() + p->m_JumpSpeed * t;
+        p->m_JumpSpeed -= t * p->m_FallAccel;
+        p->m_MovePosition.set_y(py);
+        if (p->m_JumpSpeed < 0.0f && py < p->m_MoveTargetPosition.get_y()) {
+            p->m_MovePosition.set_y(p->m_MoveTargetPosition.get_y());
+        }
+        StepPartsMove(p, t * p->m_MoveSpeed);
+        step -= t;
+        p->m_Position = p->m_MovePosition;
+        left = p->m_JumpFrame - t;
+        p->m_JumpFrame = left;
+        if (left <= 0.0f) {
+            break;
+        }
+    }
+    if (left > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    p->m_Position = p->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The part's jump goes on from where it is until it lands: on the audience's area beyond the
+// stage's depth, else on the floor.
+// 0x71007c4a70
+static void JumpPartsContinue(s32 id, s32 parts) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        p->m_MoveMode = MOVEMODE_MOVE;
+        SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        f32 speedY = p->m_JumpSpeed;
+        p->m_JumpSpeed = speedY - t * p->m_FallAccel;
+        // As in main, the rise is not scaled by the frame's time.
+        p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speedY);
+        StepPartsMove(p, t * p->m_MoveSpeed);
+        step -= t;
+        p->m_Position = p->m_MovePosition;
+    }
+    StageData* stage = g_BattleWork->m_StageData;
+    f32 floor = p->m_MovePosition.get_z() > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
+    if (floor <= p->m_MovePosition.get_y()) {
+        as::Context::current()->wait();
+        return;
+    }
+    p->m_MovePosition.set_y(floor);
+    p->m_Position = p->m_MovePosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The part falls to (x, y, z) in `frame` frames (0: at its move speed), the fall acceleration
+// worked out to land there.
+// 0x71007c4e10
+static void FallPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        p->m_JumpFrame = frame;
+        p->m_MoveMode = MOVEMODE_MOVE;
+        f32 startY = p->m_Position.get_y();
+        f32 distance = StartPartsMove(p, x, y, z);
+        p->m_MoveDistance = distance;
+        f32 count = p->m_JumpFrame;
+        if (count == 0.0f) {
+            f32 speed = p->m_MoveSpeed;
+            if (speed == 0.0f) {
+                speed = 1.0f;
+                p->m_MoveSpeed = 1.0f;
+            }
+            s32 frames = static_cast<s32>(distance / speed);
+            count = frames != 0 ? static_cast<f32>(frames) : 1.0f;
+            p->m_JumpFrame = count;
+        } else {
+            p->m_MoveSpeed = distance / count;
+        }
+        p->m_JumpSpeed = 0.0f;
+        p->m_FallAccel = ((y - startY) / count) / (count * -0.5f);
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    f32 left = p->m_JumpFrame;
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        f32 speedY = p->m_JumpSpeed;
+        p->m_JumpSpeed = speedY - t * p->m_FallAccel;
+        p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speedY);
+        StepPartsMove(p, t * p->m_MoveSpeed);
+        step -= t;
+        p->m_Position = p->m_MovePosition;
+        left = p->m_JumpFrame - t;
+        p->m_JumpFrame = left;
+        if (left <= 0.0f) {
+            break;
+        }
+    }
+    if (left > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    p->m_Position = p->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The part moves on the XZ plane toward (x, y, z) in `frame` frames (0: at its move speed); its
+// height is not moved until it arrives. The last two arguments are not read.
+// 0x71007c53f0
+static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32, s32) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        p->m_JumpFrame = frame;
+        p->m_MoveMode = MOVEMODE_MOVE;
+        f32 distance = StartPartsMove(p, x, y, z);
+        p->m_MoveDistance = distance;
+        if (p->m_JumpFrame == 0.0f) {
+            f32 speed = p->m_MoveSpeed;
+            s32 frames = static_cast<s32>(distance / speed);
+            f32 count = frames != 0 ? static_cast<f32>(frames) : 1.0f;
+            p->m_JumpFrame = count;
+            p->m_MoveSpeed = speed + (distance - speed * count) / count;
+        } else {
+            p->m_MoveSpeed = distance / p->m_JumpFrame;
+        }
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    f32 left = p->m_JumpFrame;
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        // As in main, the step is the whole move speed whatever the frame's time.
+        StepPartsMove(p, p->m_MoveSpeed);
+        step -= t;
+        p->m_Position = p->m_MovePosition;
+        left = p->m_JumpFrame - t;
+        p->m_JumpFrame = left;
+        if (left <= 0.0f) {
+            break;
+        }
+    }
+    if (left > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    p->m_Position = p->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The part dives to (x, y, z) in `frame` frames along the curve `type` of IntplValue, `depth`,
+// `mode` and `linetype` choosing the arch (btl::audience::DivePosition's for a part).
+// 0x71007c5960
+static void DivePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32 depth, s32 type, s32 mode,
+                              s32 linetype) {
+    UNITPARTS* p = GetParts(id, parts);
+    if (p == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
+        p->m_MoveMode = MOVEMODE_MOVE;
+        p->m_JumpFrame = frame;
+        p->m_MoveStartPosition = p->m_Position;
+        SetKeep(p->m_MoveTargetPosition, x, y, z);
+        p->m_MoveElapsed = 0.0f;
+        p->m_MoveAngle = 0.0f;
+        f32 dx = x - p->m_Position.get_x();
+        if (dx > 0.0f) {
+            p->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            p->m_MoveDirection = -1;
+        }
+        // TODO: (0x71007c5a40-0x71007c5cf8) the rest of the first call's setup.
+    }
+    // Each axis follows the curve from the start to the target over the move's frames.
+    s32 elapsed = static_cast<s32>(p->m_MoveElapsed);
+    s32 count = static_cast<s32>(p->m_JumpFrame);
+    p->m_MovePosition.set_x(IntplValue(p->m_MoveStartPosition.get_x(), p->m_MoveTargetPosition.get_x(), type,
+                                       elapsed, count, false));
+    p->m_MovePosition.set_y(IntplValue(p->m_MoveStartPosition.get_y(), p->m_MoveTargetPosition.get_y(), type,
+                                       elapsed, count, false));
+    p->m_MovePosition.set_z(IntplValue(p->m_MoveStartPosition.get_z(), p->m_MoveTargetPosition.get_z(), type,
+                                       elapsed, count, false));
+    // TODO: (0x71007c5d2c-0x71007c5dd4) with `type` 100 and over the dive ends early on the floor or
+    // the audience's area (StageData::m_Depth, m_AudienceAreaHeight), the target taking the
+    // position reached.
+    p->m_MoveElapsed += pouch::g_PouchData->fieldTimeStep;
+    if (static_cast<s32>(p->m_MoveElapsed) <= static_cast<s32>(p->m_JumpFrame)) {
+        // TODO: (0x71007c5e00-0x71007c6400) the arch added to the position: with `mode` the sine of
+        // the part of the way left (by m_MoveDistance) turned by the facing (wld::Atan2 of the
+        // move on the XZ plane) and scaled by `depth`; `linetype` picks the other shape.
+        (void)depth;
+        (void)mode;
+        (void)linetype;
+        p->m_Position = p->m_MovePosition;
+        as::Context::current()->wait();
+        return;
+    }
+    p->m_Position = p->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
 
 static as::RegisterNamespace s_Namespace("btl::unit");
 static as::RegisterGlobalFunction s_BlendMM("btl::unit", asFUNCTION(BlendMM), "void BlendMM(as_s32 id, as_s32 parts, const string& id_name)");

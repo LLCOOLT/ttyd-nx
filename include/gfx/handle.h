@@ -43,6 +43,10 @@ public:
     }
     virtual const RuntimeTypeInfo* getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
 
+    // The object, or null when the handle names none or its slot was reused (HandleBase::get as a
+    // T; the graphics objects keep their HandlePtr at the start, as operator-> assumes).
+    T* get() const { return reinterpret_cast<T*>(::util::HandleBase::get()); }
+
     // The object, without testing for an empty handle or slot (as wld::Handle::operator->).
     T* operator->() const {
         u32 index = this->m_Index;

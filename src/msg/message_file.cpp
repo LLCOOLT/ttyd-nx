@@ -6,14 +6,31 @@
 #include <vector>
 
 #include "msg/manager.h"
+
+#include <cstdio>
+#include <cwctype>
+
+#include "gfx/cam/viewproj.h"
+#include "script/game.h"
+#include "wld/chr/chr.h"
+#include "util/split.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
+#include "fs/memory.h"
 
 // The file's destructors reach the hooks directly: they belong to this unit.
 extern "C" {
 LMS_MallocFunc LMSi_MallocFunc;
 LMS_FreeFunc LMSi_FreeFunc;
 }
+
+// An entry of the field's parameter table and its lookup (src/script/field.cpp).
+struct FieldData {
+    const char* m_Id;
+    f32 m_Float;           // 0x8
+    const char* m_String;  // 0x10
+};
+const FieldData* GetParameter(const char* id, s32 offset);
 
 namespace msg {
 
@@ -157,12 +174,344 @@ static inline const UIStyleData* FindStyleData(s32 index) {
     return nullptr;
 }
 
+// 0x710028b104
 const UIStyleData* Manager::getStyleData(const char* label) {
     const UIStyleData* data = FindStyleData(getStyleIndex(label));
     if (data == nullptr) {
         data = FindStyleData(0);
     }
     return data;
+}
+
+// 0x71002899fc
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
+    for (const FileEntry& entry : m_Files) {
+        MessageFile* file = entry.first;
+        if (file->isFlag(fs::File::FLAG_READY)) {
+            s32 index = LMS_GetTextIndexByLabel(file->m_Binary, label);
+            if (index >= 0) {
+                return LMS_GetTextSize(file->m_Binary, index);
+            }
+        }
+    }
+    return sizeof(u" ");
+}
+
+// 0x7100289788
+void Manager::loadMapSlot(const char* fileName) {
+    releaseMapSlot();
+    std::vector<std::string> names;
+    util::Split(names, std::string(fileName), ',');
+    for (size_t i = 0; i < names.size(); i++) {
+        loadFile(names[i].c_str(), 1);
+    }
+}
+
+// 0x710028a464
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) size_t Manager::copyLabelText(u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
+                              bool unused) {
+    const u16* text = getText(label);
+    return copyText(out, outSize, text, getTextSize(label), pageBreaks, kana);
+}
+
+namespace {
+
+// The directory of each language under contents:/msg (0x7100ebd4d8; 16-byte entries, the first
+// used for languages out of range).
+struct LanguageDir {
+    const char* name;
+    const char* code;
+};
+extern const LanguageDir s_LanguageDirs[17];
+
+const char* GetLanguageDir() {
+    u32 index = static_cast<u32>(sys::g_Language) - 1 < 16 ? static_cast<u32>(sys::g_Language) : 0;
+    return s_LanguageDirs[index].name;
+}
+
+// The attributes of a text in the ATR1 block (the record size is the block's second word).
+struct TextAttr {
+    u32 sortIndex[3];  // 0x00: for most languages, for languages 11 and 16, for 6 and 15
+    u8 holder;         // 0x0c: an item of the "holder" list
+};
+
+// The attribute record of the text with this label in the first ready file that has it.
+const TextAttr* FindTextAttr(const std::vector<Manager::FileEntry>& files, const char* label) {
+    for (const Manager::FileEntry& entry : files) {
+        MessageFile* file = entry.first;
+        if (!file->isFlag(fs::File::FLAG_READY)) {
+            continue;
+        }
+        const LMS_MessageBinary* msg = file->m_Binary;
+        if (msg->lbl1 == -1) {
+            continue;
+        }
+        s32 index = LMS_GetTextIndexByLabel(msg, label);
+        if (index < 0) {
+            continue;
+        }
+        const u32* block = static_cast<const u32*>(msg->common.blocks[msg->atr1].data);
+        return reinterpret_cast<const TextAttr*>(reinterpret_cast<const u8*>(block) + 8 + block[1] * index);
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+// 0x71002886dc
+Manager::Manager() {
+    // TODO: the window parameters at 0x54 ... 0xe8 (the constructor's literal stores: 186, 52,
+    // 1, 0.157, 0.36, 0.3, 5, 0.2, 0.7, 0.5, 5, 5, 20, 1, 150, 1000, 350, 8000, 28, 13, 700,
+    // 300, 0.6, and 1, -1, 12, 0.25 at 0xe8) are not mapped in the header yet.
+    m_Project = nullptr;
+    LMS_SetMemFuncs(LmsMalloc, LmsFree);
+    char path[0x100];
+    snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
+    m_Project = fs::g_Manager->open<ProjectFile>(path, &fs::g_Memory);
+}
+
+// 0x7100288c90
+void Manager::loadFile(const char* name, s32 slot) {
+    char path[0x100];
+    snprintf(path, sizeof(path), "contents:/msg/%s/%s.msbt", GetLanguageDir(), name);
+    if (!fs::g_Manager->exists(path)) {
+        return;
+    }
+    MessageFile* file = fs::g_Manager->open<MessageFile>(path, &fs::g_Memory);
+    file->m_Name = name;
+    m_Files.push_back(FileEntry(file, slot));
+}
+
+// 0x7100289c6c
+s32 Manager::copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lower, bool upper) {
+    if (label == nullptr) {
+        return 0;
+    }
+    const u16* text = getText(label);
+    return copyCaseText(out, outSize, text, getTextSize(label), lower, upper);
+}
+
+namespace {
+
+// Changes the case of the first letter of `text` (`count` units), skipping tags. In Dutch an
+// "IJ" pair changes together.
+void ChangeFirstCase(u16* text, s32 count, bool toLower) {
+    bool dutch = sys::g_Language == 8;
+    for (s32 i = 0; i < count; i++) {
+        u16 c = text[i];
+        if (c == LMS_CHAR_TAG) {
+            i += 3 + text[i + 3];
+            continue;
+        }
+        if (c == LMS_CHAR_TAG_END) {
+            i += 2;
+            continue;
+        }
+        if (c == 0 || !iswalpha(c)) {
+            break;
+        }
+        u16 first = toLower ? u'A' : u'a';
+        if (static_cast<u16>(c - first) >= 26) {
+            break;
+        }
+        u16 letterI = toLower ? u'I' : u'i';
+        u16 letterJ = toLower ? u'J' : u'j';
+        if (dutch && i + 1 < count && c == letterI && text[i + 1] == letterJ) {
+            text[i] = toLower ? u'i' : u'I';
+            text[i + 1] = toLower ? u'j' : u'J';
+        } else {
+            text[i] = toLower ? c + 0x20 : c - 0x20;
+        }
+        break;
+    }
+}
+
+}  // namespace
+
+// 0x7100289e6c
+s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, bool lower, bool upper) {
+    s32 outUnits = outSize >> 1;
+    size_t count = 0;
+    if (outUnits - 1 != 0 && size > 1) {
+        u16* dst = out;
+        const u16* src = text;
+        for (;;) {
+            u16 c = *src;
+            if (c == LMS_CHAR_TAG) {
+                dst[0] = LMS_CHAR_TAG;
+                dst[1] = src[1];
+                dst[2] = src[2];
+                dst[3] = src[3];
+                u16 bytes = src[3];
+                dst += 4;
+                src += 3;
+                for (u16 k = 0; k < bytes / 2; k++) {
+                    *dst++ = *++src;
+                }
+            } else if (c == LMS_CHAR_TAG_END) {
+                dst[0] = LMS_CHAR_TAG_END;
+                dst[1] = src[1];
+                dst[2] = src[2];
+                dst += 3;
+                src += 2;
+            } else if (c == 0) {
+                break;
+            } else {
+                *dst++ = c;
+            }
+            count = dst - out;
+            src++;
+            if (count >= static_cast<size_t>(outUnits - 1) || static_cast<size_t>(src - text) >= size / 2) {
+                break;
+            }
+        }
+    }
+    if (lower && outSize > 1) {
+        ChangeFirstCase(out, outUnits, true);
+    }
+    if (upper && outSize > 1) {
+        ChangeFirstCase(out, outUnits, false);
+    }
+    return count;
+}
+
+// 0x710028a0f0
+size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana) {
+    size_t outUnits = outSize / 2 - 1;
+    size_t count = 0;
+    u16* dst = out;
+    if (outUnits != 0 && size > 1) {
+        const u16* src = text;
+        for (;;) {
+            u16 c = *src;
+            if (c == 0) {
+                break;
+            }
+            if (c == LMS_CHAR_TAG) {
+                // A page break (group 0, type 4) becomes two line feeds.
+                if (pageBreaks && src[1] == 0 && src[2] == 4) {
+                    *dst++ = u'\n';
+                    *dst++ = u'\n';
+                }
+                src += 3 + src[3] / 2;
+            } else if (c == LMS_CHAR_TAG_END) {
+                src += 2;
+            } else if (c == u'\n' && !pageBreaks) {
+                // dropped
+            } else if (kana) {
+                // TODO: the sort reading: hiragana become katakana (+0x60), the full-width
+                // letter ranges move by 0x120, small tsu becomes tsu, and the other characters
+                // are looked up in the reading tables (0x7100ebd7d8 for languages 5 and 14,
+                // 0x7100ebd9c8 otherwise: {characters, two-unit reading}).
+                if (static_cast<u16>(c - 0x3041) < 0x56) {
+                    c += 0x60;
+                }
+                *dst++ = c;
+            } else {
+                *dst++ = c;
+            }
+            count = dst - out;
+            src++;
+            if (count >= outUnits || static_cast<size_t>(src - text) >= size / 2) {
+                break;
+            }
+        }
+    }
+    *dst = 0;
+    return count;
+}
+
+// 0x710028a658
+s32 Manager::getCharNum(const char* label) {
+    const u16* text = getText(label);
+    s32 units = getTextSize(label);
+    s32 count = 0;
+    for (s32 i = 0; i < units; i++, text++) {
+        switch (*text) {
+        case 0:
+            return count;
+        case u'\n':
+            break;
+        case LMS_CHAR_TAG:
+            // A ruby tag (group 0, type 0) counts as its base text.
+            if (text[1] == 0 && text[2] == 0) {
+                count += text[5] / 2;
+            }
+            text += 3 + text[3] / 2;
+            break;
+        case LMS_CHAR_TAG_END:
+            text += 2;
+            break;
+        default:
+            count++;
+            break;
+        }
+    }
+    return count;
+}
+
+// 0x710028a88c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) const char* Manager::getVoice(const char* label) {
+    const char* holder = getHolder(label);
+    if (holder == nullptr) {
+        return nullptr;
+    }
+    // TODO: the holder names map through a 20-entry table (0x7100ebd5e8, 0x18 bytes each):
+    // "read", "Dossun", "MechaDossun", "Tec", "Majin_Slit", "Majin_Plane", "Majin_Roll",
+    // "Majin_Ship", "Mail_Peach", "Poster", "Christine", "Nokotaro", "Cloud", "Yoshi",
+    // "Vivian", "Barrel", "Chuchulina", "Koopa", "Peach", "System_Aji". For entries 10 to 16
+    // the voice is the party member's of the entry's name (0x7100568170, at +0x68) or the
+    // NPC's (0x71005680c0, at +0xa0); the others take the table's first word.
+    return nullptr;
+}
+
+// 0x710028acc8
+const char* Manager::getHolder(const char* label) {
+    const TextAttr* attr = FindTextAttr(m_Files, label);
+    if (attr == nullptr) {
+        return nullptr;
+    }
+    return LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
+}
+
+// 0x710028ae5c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
+    const TextAttr* attr = FindTextAttr(m_Files, label);
+    if (attr == nullptr) {
+        return 0;
+    }
+    switch (sys::g_Language) {
+    case 6:
+    case 15:
+        return attr->sortIndex[2];
+    case 11:
+    case 16:
+        return attr->sortIndex[1];
+    default:
+        return attr->sortIndex[0];
+    }
+}
+
+// 0x710028b014
+bool Manager::isTogeOverLimit(const wld::chr::ChrHandle& chr) {
+    f32 border = GetParameter("UI_PARAM_TOGE_CHECK_BORDER_Y", 0)->m_Float;
+    wld::chr::Chr* target = chr.get();
+    math::Vec3 top(target->m_Position.get_x(), target->m_Position.get_y() + target->m_HitHeight,
+                   target->m_Position.get_z());
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    // TODO: the view belongs to the object behind GOT 0x7100f0bf10 (its +8; the view at +0xb8
+    // while the flag at +0x480 is set, else at +0x18); not traced.
+    gfx::cam::Viewproj* view = nullptr;
+    bool visible = view->calcScreenPos(&screen, top);
+    return static_cast<f32>(static_cast<s32>(border)) < (visible ? screen.get_y() : 0.0f) * 1080.0f * 0.5f;
 }
 
 MessageFile::~MessageFile() { LMS_CloseMessage(m_Binary); }

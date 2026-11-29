@@ -131,6 +131,15 @@ public:
     void setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad);
     // m_TargetRotRad from m_TargetRotDeg, then calcTarget (0x710023c8f8).
     void calcTargetDeg();
+    // The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets
+    // are all zero and the distance scale is 1 (0x710023c944).
+    bool getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const;
+    // The eye in the world (through the inverse of the look-at matrix with the shake) and the
+    // direction it looks in (0x710023cdd0).
+    void getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const;
+    // Writes the matrices and the render view from the look-at the calc* members set up (their
+    // shared tail; main inlines it into each).
+    inline void updateMatrices();
     // The offsets applied on top of the view.
     void setExtPosOffset(const nn::util::Vector3f& offset) { m_ExtPosOffset._v = offset._v; }
     void setExtTargetRotDegOffset(const nn::util::Vector3f& offset) { m_ExtTargetRotDegOffset._v = offset._v; }
@@ -185,6 +194,9 @@ public:
 
     Shake();
 
+    // Steps the channels by `step` frames and works out m_Offset (0x710023c614).
+    void calc(f32 step);
+
     struct Channel {
         s32 m_Type;
         // Frames left; -1 when the channel is stopped.
@@ -216,8 +228,15 @@ public:
     bool calcScreenPos(math::Vec3* screen, const math::Vec3& world);
     bool calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world);
     // The screen position the message windows place themselves by (0x710024061c; only msg
-    // calls it). Not decompiled yet.
+    // calls it): a point behind the near plane is first moved onto it along the line to the
+    // view's target.
     bool calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world);
+    // The world position of screen point `screen` (x and y, -1 to 1) at depth `depth` (0 to 1)
+    // (0x71002408ec).
+    bool calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth);
+    // Blends the views and projections of `from` and `to` by `rate` (`zoomRate` for the zoom
+    // when `separateZoom`) into this one (0x7100240b30).
+    void lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoomRate, bool separateZoom);
     // Copies the view and projection of `source` into this one (0x710024026c).
     void copyTo(Viewproj* source);
 

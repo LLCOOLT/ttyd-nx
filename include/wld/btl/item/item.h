@@ -5,6 +5,7 @@
 
 #include "types.h"
 #include "wld/base/state.h"
+#include "wld/btl/handle.h"
 #include "wld/chr/chr.h"
 
 namespace wld {
@@ -33,10 +34,77 @@ public:
     Item* m_Item;  // 0x40: the owner again
 };
 
+// 0x1060 bytes (the manager's pool slots, 0x710079c440).
+class Manager;
+
 class Item : public chr::Chr {
 public:
-    virtual ~Item();
+    // Made in a slot of the manager's pool (inlined into the Manager::entry functions).
+    explicit Item(Manager* manager);
+
+    // The type node (slot 7).
+    static const chr::ChrType* GetStaticType();
+
+    // Names the item `name`, gives it the data of item `id` and loads its model; `time` (in
+    // milliseconds), `speed` and `height` drive its entry jump (0x710079b1b4; the meaning of the
+    // three floats is guessed from the callers).
+    void setup(f32 time, f32 speed, f32 height, const char* name, const char* id);
+    // Builds the model of the item's data: its "Mt_Item" icon texture, the star stone's and the
+    // coin's materials, no shadows, and the reflection off (0x710079b460; the Init state, once
+    // the model is loaded).
+    void setupModel();
+
+    ~Item() override;                  // 0x710079ad04 (deleting 0x710079af14)
+    void updateVisibility() override;  // 0x710079b040: and the state's postCollision
+    void updateBefore() override;      // 0x710079b090: and the model's reflection off
+    void* getDefaultParam() override;  // 0x710079bd38: the type node
+
+    void* m_Group;       // 0xf20: the manager's (Manager::m_Group)
+    Manager* m_Manager;  // 0xf28
+    ItemStateManager m_StateManager;  // 0xf30
+    s32 m_NextState;     // 0xf78: the state the Init state changes to once the setup is done
+    // Set by the entries that end in the item being got (Manager::entryBound, entryFallGet).
+    bool m_GetOnLand;    // 0xf7c
+    bool m_Landed;       // 0xf7d
+    u8 pad_f7e[0xf80 - 0xf7e];
+    f32 m_EntryFrame;    // 0xf80: setup's `time` in frames
+    f32 m_EntrySpeed;    // 0xf84
+    f32 m_EntryHeight;   // 0xf88
+    // The height the Fall state's bound ends at (chr::Bound::groundY).
+    f32 m_FallGroundY;   // 0xf8c
+    // Where the item first bounces (btl::item::SetFirstBoundPos).
+    math::Vec3 m_FirstBoundPos;  // 0xf90
+    // The bounces so far (btl::item::IsBound: more than zero).
+    s32 m_BoundCount;  // 0xfa0
+    // The coins the item is worth (1 from setup).
+    s32 m_Count;  // 0xfa4
+    const void* m_Data;  // 0xfa8: the item's data record (item::GetData of the field)
+    effect::EffectHandle m_Effect;  // 0xfb0
+    // A move in progress (btl::item::JumpPosition, JumpContinue, FallPosition, MovePosition and
+    // DivePosition): where it started, the position it has reached, where it ends, the frames
+    // left and the speeds, as the units' (BTLUNIT::m_MovePosition and the rest).
+    math::Vec3 m_MoveStartPosition;   // 0xfd0
+    math::Vec3 m_MovePosition;        // 0xfe0
+    math::Vec3 m_MoveTargetPosition;  // 0xff0
+    f32 m_MoveFrame;      // 0x1000
+    f32 m_MoveSpeed;      // 0x1004 (btl::item::SetMoveSpeed)
+    f32 m_FallAccel;      // 0x1008 (btl::item::SetFallAccel)
+    f32 m_JumpSpeed;      // 0x100c (btl::item::SetJumpSpeed)
+    // The move's direction on the XZ plane (degrees) and its length.
+    f32 m_MoveAngle;      // 0x1010
+    f32 m_MoveDistance;   // 0x1014
+    // The frames DivePosition has run.
+    f32 m_MoveElapsed;    // 0x1018
+    s32 m_MoveDirection;  // 0x101c: 1 toward +X, -1 toward -X
+    u8 pad_1020[0x1050 - 0x1020];
+    // 1 once a move native has started (BTLUNIT's MOVEMODE_MOVE).
+    s32 m_MoveMode;  // 0x1050
+    u8 pad_1054[0x1060 - 0x1054];
 };
+
+// Gives the current model of `chr` the fade that keeps its own opacity (fade type 4;
+// 0x710079ba38, sac::DekaMain).
+void SetOriginalOpacityFade(chr::Chr* chr);
 
 }  // namespace item
 }  // namespace btl

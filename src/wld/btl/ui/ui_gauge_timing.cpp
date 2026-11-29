@@ -194,6 +194,57 @@ void UIGaugeTiming::draw() {
 
 void UIGaugeTiming::show() {}
 
+// 0x71007e99dc
+void UIGaugeTiming::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+        m_Stick->show();
+        UILayer* check_parent;
+        const char* check_locator;
+        if (ac->m_Params[2] == 1) {
+            // The long push: the second gauge carries the stick and the check.
+            m_Gauge2->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
+            m_Gauge2->setAnimeFrame(0.0f, 0);
+            m_Gauge2->setAnimeSpeed(0.0f, 0);
+            m_Gauge2->changeAnime("AC_Gauge_Longpush_Stick", 1, 0, 0.0f);
+            m_Gauge2->show();
+            m_Star->hide();
+            m_Base->setFollow("Lct_Gauge", m_Gauge2, false);
+            m_Gauge2->setFollow("Lct_Input", m_Stick, false);
+            m_Gauge->clearFollow(m_Stick);
+            m_Star->clearFollow(m_Check);
+            check_parent = m_Gauge2;
+            check_locator = "Redstar";
+        } else {
+            m_Gauge->changeAnime("AC_NOKT1_Meter", 0, 0, 0.0f);
+            m_Gauge->setAnimeFrame(0.0f, 0);
+            m_Gauge->setAnimeSpeed(0.0f, 0);
+            m_Gauge->show();
+            m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
+            m_Star->show();
+            m_Base->setFollow("Lct_Gauge", m_Gauge, false);
+            m_Gauge->setFollow("Lct_Redstar", m_Star, false);
+            m_Gauge->setFollow("Lct_Stick", m_Stick, false);
+            m_Gauge2->clearFollow(m_Stick);
+            m_Gauge2->clearFollow(m_Check);
+            check_parent = m_Star;
+            check_locator = "Export";
+        }
+        check_parent->setFollow(check_locator, m_Check, false);
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        m_Stick->show();
+        m_Frame = 0;
+    }
+    m_State = GAUGE_TIMING_STATE_SHOWN;
+}
+
 void UIGaugeTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

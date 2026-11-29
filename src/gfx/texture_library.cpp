@@ -1,0 +1,191 @@
+// gfx::TextureLibrary: the texture archives of the start-up data, of the map and of the display
+// positions, and the lookup of their textures by group and name.
+
+#include "fs/manager.h"
+#include "gfx/manager.h"
+#include "fs/memory.h"
+
+namespace gfx {
+
+// The texture `name` of the archive of `entry`, or null.
+static nn::gfx::ResTexture* FindInEntry(const TextureLibrary::Entry& entry, const char* name) {
+    s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    return entry.m_Archive->GetResTexture(index);
+}
+
+// 0x710024a9f0
+void TextureLibrary::loadStartup() {
+    static const struct {
+        const char* m_Path;
+        s32 m_Group;
+    } s_Archives[] = {
+        {"contents:/graphics/textures/common/default.bntx", 0},
+        {"contents:/graphics/textures/ibl/Common.bntx", 1},
+        {"contents:/graphics/textures/gobj.bntx", 2},
+        {"contents:/graphics/textures/event.bntx", 3},
+        {"contents:/graphics/textures/default.bntx", 8},
+    };
+    for (const auto& archive : s_Archives) {
+        Entry entry;
+        entry.m_File = fs::g_Manager->open<fs::BntxFile>(archive.m_Path, &fs::g_Memory);
+        entry.m_Path = archive.m_Path;
+        entry.m_Group = archive.m_Group;
+        entry.m_IsLoaded = false;
+        m_Entries.push_back(entry);
+    }
+}
+
+// 0x710024b104
+void TextureLibrary::loadMap(s32 group, const char* path) {
+    if (!fs::g_Manager->exists(path)) {
+        return;
+    }
+    for (const Entry& entry : m_MapEntries) {
+        if (entry.m_Group == group && entry.m_Path == path) {
+            return;
+        }
+    }
+    Entry entry;
+    entry.m_File = fs::g_Manager->open<fs::BntxFile>(path, &fs::g_Memory);
+    entry.m_Path = path;
+    entry.m_Group = group;
+    entry.m_IsLoaded = false;
+    m_MapEntries.push_back(entry);
+}
+
+// 0x710024b4a8
+void TextureLibrary::loadDispos(s32 group, const char* path) {
+    if (!fs::g_Manager->exists(path)) {
+        return;
+    }
+    for (const Entry& entry : m_DisposEntries) {
+        if (entry.m_Group == group && entry.m_Path == path) {
+            return;
+        }
+    }
+    Entry entry;
+    entry.m_File = fs::g_Manager->open<fs::BntxFile>(path, &fs::g_Memory);
+    entry.m_Path = path;
+    entry.m_Group = group;
+    entry.m_IsLoaded = false;
+    m_DisposEntries.push_back(entry);
+}
+
+// 0x710024a8f4
+void TextureLibrary::update() {
+    std::vector<Entry>* lists[] = {&m_Entries, &m_MapEntries, &m_DisposEntries};
+    for (std::vector<Entry>* list : lists) {
+        for (Entry& entry : *list) {
+            if (entry.m_File->isFlag(fs::File::FLAG_READY) && !entry.m_IsLoaded) {
+                entry.m_Archive = nn::gfx::ResTextureFile::ResCast(entry.m_File->getData());
+                entry.m_IsLoaded = true;
+            }
+        }
+    }
+}
+
+// 0x710024bf2c
+nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name) {
+    if (isStartupLoaded()) {
+        for (const Entry& entry : m_Entries) {
+            if (entry.m_Group == group) {
+                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
+                    return texture->GetUserDescriptorSlot();
+                }
+            }
+        }
+        for (const Entry& entry : m_MapEntries) {
+            if (entry.m_IsLoaded && entry.m_Group == group) {
+                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
+                    return texture->GetUserDescriptorSlot();
+                }
+            }
+        }
+        for (const Entry& entry : m_DisposEntries) {
+            if (entry.m_IsLoaded && entry.m_Group == group) {
+                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
+                    return texture->GetUserDescriptorSlot();
+                }
+            }
+        }
+    }
+    return nn::gfx::DescriptorSlot();
+}
+
+// 0x710024b5f0
+TextureLibrary::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
+    TextureRef ref;
+    if (!isStartupLoaded()) {
+        return ref;
+    }
+    // The first texture of the default archive.
+    auto defaults = m_Entries.begin();
+    for (; defaults != m_Entries.end(); ++defaults) {
+        if (defaults->m_Group == 8) {
+            break;
+        }
+    }
+    nn::gfx::ResTexture* fallback = defaults->m_Archive->GetResTexture(0);
+
+    nn::gfx::ResTexture* texture = nullptr;
+    for (const Entry& entry : m_Entries) {
+        if (entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
+            goto found;
+        }
+    }
+    for (const Entry& entry : m_MapEntries) {
+        if (entry.m_IsLoaded && entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
+            goto found;
+        }
+    }
+    for (const Entry& entry : m_DisposEntries) {
+        if (entry.m_IsLoaded && entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
+            goto found;
+        }
+    }
+    texture = fallback;
+found:
+    ref.m_View = texture->GetTextureView();
+    ref.m_Slot = texture->GetUserDescriptorSlot();
+    return ref;
+}
+
+// 0x710024ba40
+nn::gfx::ResTexture* TextureLibrary::find(const FindArg& arg, const Entry* begin, const Entry* end) {
+    for (const Entry* entry = begin; entry != end; ++entry) {
+        if (!entry->m_IsLoaded || entry->m_Group != *arg.m_Group) {
+            continue;
+        }
+        std::string key = *arg.m_Prefix + *arg.m_Name;
+        if (nn::gfx::ResTexture* texture = FindInEntry(*entry, key.c_str())) {
+            return texture;
+        }
+    }
+    return nullptr;
+}
+
+// 0x710024b9a4
+TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::string& prefix, const std::string& name) {
+    TextureRef ref;
+    if (!isStartupLoaded()) {
+        return ref;
+    }
+    FindArg arg = {&group, &prefix, &name};
+    nn::gfx::ResTexture* texture = find(arg, m_Entries.data(), m_Entries.data() + m_Entries.size());
+    if (texture == nullptr) {
+        texture = find(arg, m_MapEntries.data(), m_MapEntries.data() + m_MapEntries.size());
+    }
+    if (texture == nullptr) {
+        texture = find(arg, m_DisposEntries.data(), m_DisposEntries.data() + m_DisposEntries.size());
+    }
+    if (texture != nullptr) {
+        ref.m_View = texture->GetTextureView();
+        ref.m_Slot = texture->GetUserDescriptorSlot();
+    }
+    return ref;
+}
+
+}  // namespace gfx

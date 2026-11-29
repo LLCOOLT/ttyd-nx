@@ -20,6 +20,7 @@
 
 namespace gfx {
 
+class Camera;
 class SceneObj;
 namespace models {
 class DefaultObj;
@@ -29,7 +30,8 @@ class HouseDoorFilter : public ScreenSpaceObj, private UtilMixin {
 public:
     // The constant buffer of the shader (not mapped yet).
     struct Params {
-        f32 m_Values[2];
+        f32 m_Unused;  // 0x00
+        f32 m_Alpha;   // 0x04: multiplied into the alpha of the captured picture
     };
 
     // A fade of the filter's alpha from m_BeginAlpha to m_EndAlpha (0x14 bytes; end() resets
@@ -42,6 +44,12 @@ public:
         bool m_IsActive = false;  // 0x10
     };
 
+    // What m_StencilMaskMode picks: the picture is drawn where the mask is, where it is not, or
+    // over the whole screen (the mask is not written then).
+    static const s32 STENCIL_MASK_INSIDE = 0;
+    static const s32 STENCIL_MASK_OUTSIDE = 1;
+    static const s32 STENCIL_MASK_NONE = 2;
+
     // The fades of m_FadeType.
     static const s32 FADE_NORMAL = 1;
     static const s32 FADE_BAKE = 2;
@@ -50,7 +58,19 @@ public:
     ~HouseDoorFilter() override;                 // 0x7100a79a48
 
     void draw(CommandBuffer& buffer) override;  // 0x7100a7a00c
+    // Advances the fades and writes the alpha to the constants (0x7100a79dc0).
+    void calc() override;
+    // EVENT_RESET ends the filter at once (without showing the map again) (0x7100a79cf4).
+    bool onEvent(s32 event, const void* arg) override;
 
+    // The render object event onEvent handles.
+    static const s32 EVENT_RESET = 1;
+
+    // Bake-fades the materials of `model` whose shader has "use_bake_blend" (0x7100a7a710).
+    void setBakeFadeModel(models::DefaultObj* model);
+    // Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for
+    // the root); nothing when either is null, and `this` is not read (0x7100a7ad9c).
+    void showBoneShapes(models::DefaultObj* model, const char* bone);
     // Shows the whole map again (0x7100a7ab24).
     void showMapAll();
     // Hides the map shapes outside the capture mask (0x7100a7ac88).
@@ -62,9 +82,9 @@ public:
     // Writes the stencil mask where the scene's elements of shader type 13 are (inlined into draw).
     void _writeStencilMask(CommandBuffer& buffer);
 
-    SceneObj* m_Scene;                    // 0x630: the scene whose elements make the mask
-    std::shared_ptr<Shader> m_Shader;     // 0x638
-    void* pad_648;                        // 0x648: zeroed, not read by the decompiled functions
+    SceneObj* m_Scene = nullptr;          // 0x630: the scene whose elements make the mask
+    Camera* m_Camera = nullptr;           // 0x638: the view the mask is drawn from
+    std::shared_ptr<Shader> m_Shader;     // 0x640: "housedoor"/"blend_capture"
     util::Sampler m_Sampler;              // 0x650: linear filters
     nn::gfx::BlendState m_Blend;          // 0x6d0
     UniformBuffer m_UniformBuffer;        // 0x6f8

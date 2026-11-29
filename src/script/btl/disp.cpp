@@ -1,25 +1,120 @@
-// The script namespace `btl::disp`: natives for battle display layers. None of them is decompiled yet; this
-// file holds the namespace's registration records.
+// The script namespace `btl::disp`: natives for battle display layers: conversions to and from
+// the UI's display positions, an item icon shown for a while, and display flags.
+
+#include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/disp/constants.h"
+#include "wld/btl/item/item.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/model.h"
+#include "pouch/pouch.h"
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void ConvertToDispPosition(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void ConvertToDispPosition(math::Vec3&);
-__attribute__((visibility("hidden"))) void ConvertFromDispPosition(f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void ConvertFromDispPosition(math::Vec3&);
-__attribute__((visibility("hidden"))) void DispItemIcon(f32, f32, f32, const as::string&, f32);
-__attribute__((visibility("hidden"))) void OnStatusEffect();
-__attribute__((visibility("hidden"))) void OffStatusEffect();
-__attribute__((visibility("hidden"))) void OnPinchDanger();
-__attribute__((visibility("hidden"))) void OffPinchDanger();
-__attribute__((visibility("hidden"))) bool IsDispFlagNoGfxSubParam();
+using namespace wld::btl;
+
+namespace wld {
+namespace btl {
+namespace unit {
+// Creates a unit model of `model` with the animation group `anime` under `manager`
+// (0x710079c440; not decompiled yet).
+ModelHandle CreateModel(f32 frame, ModelManager* manager, const char* model, const char* anime);
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
+// 0x710075c590
+static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
+    x = wld::btl::ui::g_DispScale * x;
+    y = wld::btl::ui::g_DispScale * y;
+    z = wld::btl::ui::g_DispScale * z;
+    as::Context::current()->done();
+}
+
+// 0x710075c680
+static void ConvertToDispPosition(math::Vec3& pos) {
+    pos *= wld::btl::ui::g_DispScale;
+    as::Context::current()->done();
+}
+
+// 0x710075c750
+static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
+    x = x / wld::btl::ui::g_DispScale;
+    y = y / wld::btl::ui::g_DispScale;
+    z = z / wld::btl::ui::g_DispScale;
+    as::Context::current()->done();
+}
+
+// 0x710075c840
+static void ConvertFromDispPosition(math::Vec3& pos) {
+    pos *= 1.0f / wld::btl::ui::g_DispScale;
+    as::Context::current()->done();
+}
+
+// Shows the icon of item `itemId` at the battle position (x, y, z) for `frame` frames (of the
+// field clock), then removes it.
+// 0x710075c920
+static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 frame) {
+    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    if (as::Context::current()->isFirstCall()) {
+        left = frame;
+        unit::ModelHandle handle =
+            unit::CreateModel(0.0f, g_BattleWork->m_ModelManager, "DispItemIcon", itemId.c_str());
+        unit::Model* icon = handle.get();
+        if (icon != nullptr) {
+            icon->m_Position = math::Vec3(wld::btl::ui::g_DispScale * x, wld::btl::ui::g_DispScale * y, wld::btl::ui::g_DispScale * z);
+        }
+    }
+    left -= pouch::g_PouchData->fieldTimeStep;
+    if (left > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    // Time is up: the icon goes.
+    for (wld::chr::Chr& chr : g_BattleWork->m_ItemManager->m_ChrList) {
+        item::Item* object = wld::chr::DynamicCast<item::Item>(&chr);
+        if (object->m_ExistState != wld::chr::EXIST_STATE_REMOVED && object->m_StateReady &&
+            std::strcmp(object->m_Name, "DispItemIcon") == 0) {
+            // Slot 2: the item's owner takes it off.
+            object->attach();
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x710075cc70
+static void OnStatusEffect() {
+    g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_STATUS_EFFECT;
+    as::Context::current()->done();
+}
+
+// 0x710075cd40
+static void OffStatusEffect() {
+    g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
+    as::Context::current()->done();
+}
+
+// 0x710075ce10
+static void OnPinchDanger() {
+    g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_NO_PINCH_DANGER;
+    as::Context::current()->done();
+}
+
+// 0x710075cee0
+static void OffPinchDanger() {
+    g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_NO_PINCH_DANGER;
+    as::Context::current()->done();
+}
+
+// 0x710075cfb0
+static bool IsDispFlagNoGfxSubParam() {
+    u32 flags = g_BattleWork->m_BattleFlags2;
+    as::Context::current()->done();
+    return (flags & BATTLE_FLAG2_NO_GFX_SUB_PARAM) != 0;
+}
 
 static as::RegisterNamespace s_Namespace("btl::disp");
 static as::RegisterGlobalProperty s_BTL_ANMFLG_CHANGE_TRG("btl::disp", "as_s32 BTL_ANMFLG_CHANGE_TRG", &wld::btl::disp::BTL_ANMFLG_CHANGE_TRG);

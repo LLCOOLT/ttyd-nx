@@ -2,10 +2,95 @@
 
 #include "wld/fld/cases/manager.h"
 
+#include <math.h>
+#include <new>
+
+#include "as/context.h"
+#include "script/game.h"
+#include "sys/system.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+
 namespace wld {
 namespace fld {
 namespace cases {
 
+// 0x710056c0cc
+void Manager::checkPlayer(player::Player* player) {
+    Obj* current = m_Current;
+    if (current != nullptr) {
+        as::Context* context = current->m_Running.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            u32 option = current->m_Flags & Obj::FLAG_OPTION_MASK;
+            if (option != 0 && m_KeepsSystemBusy) {
+                m_KeepsSystemBusy = false;
+                sys::g_SystemFlagsIgnored |= option >> 16;
+            }
+            m_Current = nullptr;
+        }
+        return;
+    }
+
+    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    u32 count = 0;
+    for (u32 i = 0; i < OBJ_NUM; i++) {
+        Obj* obj = m_Active[i];
+        if (obj != nullptr && obj->checkPlayer(player)) {
+            m_Hits[count++] = m_Active[i];
+        }
+    }
+    if (count == 0) {
+        if (m_Current == nullptr) {
+            return;
+        }
+    } else {
+        // The case with the lowest count runs; at a draw, the nearer to Mario when both want it.
+        s32 lowest = 3;
+        for (u32 i = 0; i < count; i++) {
+            Obj* obj = m_Hits[i];
+            if ((obj->m_Flags & Obj::FLAG_HAS_OPTION) == 0) {
+                continue;
+            }
+            if (obj->m_Count < lowest) {
+                lowest = obj->m_Count;
+                m_Current = obj;
+            } else if (mario != nullptr && obj->m_Count == lowest &&
+                       (m_Current->m_Flags & Obj::FLAG_NEAREST) != 0 &&
+                       (obj->m_Flags & Obj::FLAG_NEAREST) != 0) {
+                f32 cx = m_Current->m_HitPos.get_x() - mario->m_Position.get_x();
+                f32 cy = m_Current->m_HitPos.get_z() - mario->m_Position.get_z();
+                f32 ox = obj->m_HitPos.get_x() - mario->m_Position.get_x();
+                f32 oy = obj->m_HitPos.get_z() - mario->m_Position.get_z();
+                f32 currentDist = sqrtf(cy * cy + cx * cx + 0.0f);
+                if (isnan(currentDist)) {
+                    currentDist = 0.0f;
+                }
+                f32 objDist = sqrtf(oy * oy + ox * ox + 0.0f);
+                if (isnan(objDist)) {
+                    objDist = 0.0f;
+                }
+                if (objDist < currentDist) {
+                    m_Current = obj;
+                }
+            }
+        }
+        if (m_Current == nullptr) {
+            for (u32 i = 0; i < count; i++) {
+                m_Hits[i]->run();
+            }
+            return;
+        }
+    }
+    u32 option = m_Current->m_Flags & Obj::FLAG_OPTION_MASK;
+    if (option != 0 && !m_KeepsSystemBusy) {
+        m_KeepsSystemBusy = true;
+        sys::SetSystemFlag(option >> 16, true);
+    }
+    m_Current->run();
+}
+
+// 0x710056c504
 ObjHandle Manager::entry(EntryData& data) {
     Obj* obj = find(data.m_Name, data.m_Arg, data.m_Func);
     if (obj != nullptr) {
@@ -81,6 +166,39 @@ void Manager::uncancel(const char* name, const void* arg, const char* func) {
         }
     }
 }
+
+// 0x710056c96c
+void Manager::initialize(u32 num) {
+    for (u32 i = 0; i < OBJ_NUM; i++) {
+        Obj* obj = m_Objs[i];
+        if (obj != nullptr) {
+            obj->~Obj();
+            m_ObjAlloc.Free(obj);
+            m_Objs[i] = nullptr;
+        }
+    }
+    for (u32 i = 0; i < num; i++) {
+        m_Objs[i] = new (m_ObjAlloc.Alloc()) Obj();
+    }
+    memset(m_Active, 0, sizeof(m_Active));
+    m_FreeCount = 0;
+    for (u32 i = 0; i < OBJ_NUM; i++) {
+        if (m_Objs[i] != nullptr) {
+            m_Free[m_FreeCount] = m_Objs[i];
+            m_Free[m_FreeCount]->reset();
+            m_FreeCount++;
+        }
+    }
+    if (m_FreeCount < OBJ_NUM) {
+        memset(&m_Free[m_FreeCount], 0, (OBJ_NUM - m_FreeCount) * sizeof(Obj*));
+    }
+    m_Current = nullptr;
+    m_KeepsSystemBusy = false;
+}
+
+// The members' destructors only (the slots' pool).
+// 0x710056c38c
+Manager::~Manager() {}
 
 ObjHandle::~ObjHandle() {}
 

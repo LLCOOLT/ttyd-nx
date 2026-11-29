@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "types.h"
+#include "as/handle.h"
 
 class asIScriptFunction;
 
@@ -47,12 +48,6 @@ public:
         std::vector<Entry> entries;
     };
 
-    // A handle into the script manager's table of 0x2000 threads; `index` 0x2000 is no thread.
-    struct ThreadHandle {
-        u64 serial;
-        u32 index;
-    };
-
     Manager();
     virtual ~Manager();
 
@@ -86,8 +81,9 @@ public:
     bool NoticeAscending(s32 type, s32 begin_index, s32 num_index);
     bool NoticeDescending(s32 type, s32 begin_index, s32 num_index);
 
-    // Calls the callbacks of `type` level by level, each level in index order or reversed.
-    // Not decompiled yet (0x710087ecd8).
+    // Calls the callbacks of `type` level by level, each level in index order or reversed. A
+    // native that waits: each callback runs in its own context, and the next one starts once
+    // it has ended (0x710087ecd8).
     bool NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_index);
 
     // Number of notice types, script property `TypeMax`.
@@ -112,8 +108,8 @@ private:
     s32 m_NoticeIndex;
     s32 m_NoticeBegin;
     s32 m_NoticeNum;
-    ThreadHandle m_NoticeThread;
-    void* m_NoticeThreadObj;
+    // The context running the callback of the notice in progress.
+    as::ContextHandle m_NoticeContext;
     Type* m_NoticeType;
     std::vector<Type> m_Types;
 };

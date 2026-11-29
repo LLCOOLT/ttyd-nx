@@ -1,0 +1,73 @@
+#pragma once
+
+// The display of Sweet Treat (RTTI wld::btl::ui::UIGenki, vtable 0x7100ee3398;
+// src/wld/btl/ui/ui_genki.cpp).
+
+#include "wld/btl/ui/ui.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+class UIGenki : public UIBase {
+public:
+    ~UIGenki() override;
+
+    const UIType* getType() override;
+    void entry() override;
+    void release() override;
+    void update() override;
+    void draw() override;
+    void show() override;
+    void hide() override;
+    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    virtual void setup();
+    // Opens the display at the start of the game (0x71007f4334).
+    void open();
+
+    static const UIType* GetStaticType() {
+        static UIType s_Type(UIBase::GetStaticType());
+        return &s_Type;
+    }
+
+    // A target the shots are thrown at.
+    struct Target {
+        UILayer* m_Icon;  // AC_SpSkill1_6_TargetIcon
+        u8 pad_8[0x30 - 0x8];
+    };
+    static const s32 TARGET_MAX = 10;
+
+    UILayer* m_Base;   // 0x1f0: AC_SpSkill1_6_Layout
+    UILayer* m_Arrow;  // 0x1f8: AC_SpSkill1_6_Arrow
+    // The HP icons of Mario and the FP, then the partner's (shown when m_HasParty).
+    UILayer* m_HealIcons[3];  // 0x200
+    UILayer* m_Stick;  // 0x218: AC_Parts_Stick
+    // The frames the stick is drawn pushed, and the frames before the game's first push
+    // (30 at the start).
+    f32 m_StickTime;   // 0x220
+    f32 m_StartTime;   // 0x224
+    // The stick was pushed this frame.
+    bool m_StickPushed;  // 0x228
+    u8 pad_229[0x22a - 0x229];
+    // The texts of the numbers of Mario's HP, the partner's HP and the FP.
+    char16_t m_HpText[0x100];   // 0x22a
+    char16_t m_PhpText[0x100];  // 0x42a
+    char16_t m_FpText[0x100];   // 0x62a
+    u8 pad_82a[0x830 - 0x82a];
+    Target m_Targets[TARGET_MAX];  // 0x830
+    bool m_HasParty;  // 0xa10
+    u8 pad_a11[0xa14 - 0xa11];
+    // GENKI_STATE_*
+    s32 m_State;  // 0xa14
+};
+
+// UIGenki::m_State: off, shown, closing (GenkiEnd plays the icons' "AC_SpSkill1_6_HealIcon_Out"),
+// closed.
+const s32 GENKI_STATE_NONE = 0;
+const s32 GENKI_STATE_SHOWN = 1;
+const s32 GENKI_STATE_END = 2;
+const s32 GENKI_STATE_CLOSED = 3;
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

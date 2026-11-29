@@ -4,6 +4,7 @@
 
 #include "nn/util/util_MathEst.h"
 #include "wld/fld/party/state.h"
+#include "wld/fld/party/state_common.h"
 
 namespace wld {
 namespace fld {
@@ -14,6 +15,42 @@ JumpDir::JumpDir(const char* name, s32 id) : State(name, id) {}
 
 void JumpDir::exit(Party* party) {}
 
+// 0x7100574498
+void JumpDir::enter(Party* party) {
+    f32 dir = party->m_Dir;
+    party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+    party->m_Dir = dir;
+    // FIXME: main copies the collision object and resets the copy (as Fall::enter).
+    chr::HitObj hitObj(*party->m_HitObj);
+    const chr::JumpData* data = party->m_JumpData;
+    party->m_Culled = false;  // FIXME: chr::Jump::falling (0x9a0)
+    party->m_JumpStarted = false;
+    for (s32 i = 0; i < 4; i++) {
+        party->m_JumpParams[i] = data->params[i];
+    }
+    party->m_JumpFrame = 0;
+    party->m_AirTime = 0;
+    party->m_Following = true;
+    party->m_FollowJump = false;
+    if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
+        party->changeAnime("ジャンプ", 0.0f, 0, false, false);
+        party->m_SlitModel->setAnime("ジャンプ", true);
+    }
+    party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
+                           chr::STATUS_JUMP;
+}
+
+// 0x71005745b4
+void JumpDir::update(Party* party) {
+    if (!party->isDrawn() && party->m_Following &&
+        (party->m_FloatState == nullptr || !party->m_FloatState->floating) &&
+        party->m_Culled /* FIXME: chr::Jump::falling */) {
+        party->changeState(STATE_FALL_DIR);
+    }
+    ApplyMoonAnimeSpeed(party);
+}
+
+// 0x71005746f4
 void JumpDir::postCollision(Party* party) {
     // A step of 0.25 along z, turned by the partner's direction.
     f32 angle = party->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);

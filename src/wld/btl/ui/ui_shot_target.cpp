@@ -174,6 +174,26 @@ void UIShotTarget::hide() {
     }
 }
 
+// 0x710080d5d4
+void UIShotTarget::start() {
+    if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Target->changeAnime("AC_CLDA1_Aimicon_Default", 0, 0, 0.0f);
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        m_Aim->setFollow("Export", m_Check, false);
+        m_Base->m_Position = math::Vec3();
+        m_Base->show();
+        m_Base->setFollow("Lct_Stick", m_Stick, false);
+        m_Stick->changeAnime("AC_Parts_Stick_Roll", 1, 0, 0.0f);
+        m_Stick->setAnimeSpeed(0.5f, 1);
+        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+        m_Stick->show();
+    }
+    m_StickPushed = false;
+    m_State = SHOT_TARGET_STATE_SHOWN;
+}
+
 void UIShotTarget::setup() {
     if (m_Aim->isReady() && m_Target->isReady() && m_Check->isReady() && m_Base->isReady() && m_Stick->isReady()) {
         m_Aim->createLocator("Export");

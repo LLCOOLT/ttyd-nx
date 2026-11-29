@@ -5,6 +5,7 @@
 // Only inlined copies exist; the names are invented (NAME_PROVENANCE.md).
 
 #include <functional>
+#include <vector>
 
 #include "gfx/finalizer.h"
 #include "gfx/manager.h"
@@ -27,6 +28,24 @@ inline void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targe
     InitializeBlendState(state, mode, targetCount, channelMask, independentBlend, setup);
     *finalizer += state;
 }
+
+// A vertex layout: attributes in order, each after the last, and the vertex state built from them
+// (the name is invented).
+class VertexLayout {
+public:
+    struct Attribute {
+        s32 m_Location;                    // 0x00: the shader's attribute slot
+        nn::gfx::AttributeFormat m_Format;  // 0x04
+    };
+
+    // Adds an attribute after the others (0x7100251714).
+    void addAttribute(s32 location, nn::gfx::AttributeFormat format);
+    // Builds the vertex state from the attributes, one buffer of `stride` bytes (0x710025185c).
+    void initialize(s32 stride);
+
+    std::vector<Attribute> m_Attributes;  // 0x00
+    nn::gfx::VertexState m_State;         // 0x18
+};
 
 // Finalizes a blend state and frees the memory of its target descriptions (src/gfx/util/state.cpp;
 // ThinLTO inlines it everywhere).

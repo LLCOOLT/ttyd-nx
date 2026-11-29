@@ -1,8 +1,15 @@
-// The guard and counter button display (unit wld/btl/ui/ui_guard, 0x7100abd0f0).
+// The guard and counter button display (unit wld/btl/ui/ui_guard, 0x7100abd0f0), and the frame
+// of the command menu's tattle list, which main places after it.
 
 #include "wld/btl/ui/ui_guard.h"
 
+#include <cstring>
+
 #include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/command.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
@@ -184,5 +191,134 @@ const UIType* UIGuard::getType() {
 }
 
 }  // namespace ui
+
+namespace {
+
+// The battle pad's keys pressed and repeating this frame (pad 0).
+inline u32 PadTrigger() {
+    return g_BtlPads[0].m_Trigger[0];
+}
+inline u32 PadRepeat() {
+    return g_BtlPads[0].m_Repeat[0];
+}
+const u32 PAD_KEY_UP = BTLPAD_STICK_UP | BTLPAD_PAD_UP;
+const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
+
+// A sound of the menus.
+inline void PlayMenuSe(const char* name) {
+    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// The disabled button under the cursor of an open list plays its push.
+inline void PushDisabledButtons(ui::UICommandList* list) {
+    if (list->m_State <= 7 && ((1 << list->m_State) & 0xc1)) {
+        return;  // off, closing or closed
+    }
+    ui::UICommandListEntries* entries = list->m_Entries;
+    for (s64 i = 0; i < entries->m_Num; i++) {
+        ui::UILayer* layout = list->m_Buttons[i].m_Layout;
+        if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
+            layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
+        }
+        if (i > 5) {
+            break;
+        }
+    }
+}
+
+// Plays the key assignment window's closing if it is shown.
+inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
+    if (keyAssign->m_State == ui::KEY_ASSIGN_STATE_SHOWN) {
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_Off", 1, 0, 0.0f);
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_L", 0, 0, 0.0f);
+        keyAssign->m_State = ui::KEY_ASSIGN_STATE_END;
+    }
+}
+
+}  // namespace
+
+// The tattle list: the cursor moves (wrapping round at the ends), A picks the unit to tattle (an
+// entry not tattled yet gives its command error), B goes back to the ring.
+// 0x7100abdf58
+bool CommandWork::mainMonosiriList() {
+    if (m_EventStarted != 0) {
+        m_RestoreCursor = 0;
+        m_EventStarted = 0;
+    }
+    CommandWork* command = g_BattleWork->m_Command;
+    if (command->m_EventStarted == 0 && !command->m_RingTurning) {
+        return false;
+    }
+    CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
+    s32 index = cursor->m_Index;
+    if (PadTrigger() & BTLPAD_A) {
+        CommandMonosiri& entry = m_MonosiriList[index];
+        if (entry.m_Enable) {
+            PlayMenuSe("SE_BTL_SYS_Enemmy_Decide");
+            m_MonosiriId = entry.m_Id;
+            m_State = 0x24;
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
+            g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 1);
+            EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
+            m_EventStarted = 1;
+            m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;
+            return true;
+        }
+        PlayMenuSe("SE_SYS_NG");
+        m_EventStarted = 0;
+        s32 error = m_MonosiriList[cursor->m_Index].m_Disable;
+        if (error != 0) {
+            PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
+            m_State = 0x22;
+            m_CmdError = m_MonosiriList[cursor->m_Index].m_Disable;
+            return true;
+        }
+        return false;
+    }
+    s32 num = cursor->m_Num;
+    if (index < num - 1) {
+        if (PadRepeat() & PAD_KEY_DOWN) {
+            cursor->m_Index = index + 1;
+            if (num >= 2) {
+                PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+            }
+            return false;
+        }
+    } else if (PadTrigger() & PAD_KEY_DOWN) {
+        cursor->m_Index = 0;
+        if (num >= 2) {
+            PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+        }
+        return false;
+    }
+    if (index < 1) {
+        if (PadTrigger() & PAD_KEY_UP) {
+            cursor->m_Index = num - 1;
+            if (num >= 2) {
+                PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+            }
+            return false;
+        }
+    } else if (PadRepeat() & PAD_KEY_UP) {
+        cursor->m_Index = index - 1;
+        if (num >= 2) {
+            PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+        }
+        return false;
+    }
+    if (PadTrigger() & BTLPAD_B) {
+        PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
+        m_State = 1;
+        m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;
+        return true;
+    }
+    if (isCommandEventEnd()) {
+        m_EventStarted = 1;
+        closeSubListAndRing();
+    }
+    return false;
+}
+
 }  // namespace btl
 }  // namespace wld

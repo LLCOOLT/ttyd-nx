@@ -1,15 +1,318 @@
-// The field's crowd NPCs (wld::fld::nannpc): the functions the map natives call. Only what the
-// natives need is written; the rest of the crowd's code (0x710045bb50 onward) is not decompiled yet.
+// The field's crowd NPCs (wld::fld::nannpc): the table the map natives fill, drawn by the large
+// crowd (MassWork, the GameCube release's ext driver) that SetupWithCount sets up.
 
+#include <cstdio>
+#include <cstring>
 #include <random>
 
+#include "math/matrix.h"
 #include "math/random.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "sys/qqsort.h"
 #include "wld/fld/nannpc.h"
 
 namespace wld {
 namespace fld {
 namespace nannpc {
 
+Work g_Work;              // 0x710255aaf0
+char g_NameBuffer[0x10];  // 0x710255ab28
+// 0x710255ab40: the unit's initialiser (0x710045d5a0) constructs both and registers their
+// destructor (0x710045d3e0).
+MassWork g_MassWork[2];
+
+// The crowd NPC `id` names: the first slot whose name matches, or null.
+static inline NanNpc* FindNpc(const Id& id) {
+    NanNpc* table = g_Work.table;
+    for (s32 i = 0; i < g_Work.tableSize; i++) {
+        const char* name;
+        if (id.kind == ID_POINTER || id.kind == ID_NAME) {
+            name = id.name;
+        } else if (id.kind == ID_INDEX) {
+            sprintf(g_NameBuffer, "%06x", (s32)id.index);
+            name = g_NameBuffer;
+            table = g_Work.table;
+        } else {
+            name = nullptr;
+        }
+        if (strcmp(table[i].name, name) == 0) {
+            return &table[i];
+        }
+    }
+    return nullptr;
+}
+
+// The crowd NPC flags Separate reads.
+const u16 NFLAG_FIXED_PUSH = 2;  // pushes the others by a fixed 0.1 rather than by its speed
+const u16 NFLAG_SEPARATE = 4;    // takes part in the separation
+
+// `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector.
+static math::Vec3 GroundDir(const math::Vec3& v) {
+    math::Vec3 dir = v.XZ();
+    if (dir.Length() == 0.0f) {
+        dir = math::Vec3(1.0f, 0.0f, 0.0f);
+    }
+    dir.Normalize();
+    return dir;
+}
+
+// Whether `pos` is inside the box from `min` to `max` in the ground plane.
+static bool InArea(const math::Vec3& pos, const math::Vec3& min, const math::Vec3& max) {
+    return pos.get_x() > min.get_x() && max.get_x() > pos.get_x() && pos.get_z() > min.get_z() &&
+           max.get_z() > pos.get_z();
+}
+
+// 0x710045bb50
+void Separate() {
+    // The two boxes the NPCs are kept in: muj_00's deck, or the other map's.
+    bool muj00 = strcmp(pouch::g_PouchData->mapName.c_str(), "muj_00") == 0;
+    const math::Vec3 areaMin0 = muj00 ? math::Vec3(22.0f, 0.0f, -14.2f) : math::Vec3(-30.5f, 0.0f, -54.0f);
+    const math::Vec3 areaMax0 = muj00 ? math::Vec3(29.1f, 0.0f, -2.7f) : math::Vec3(-2.5f, 0.0f, -34.2f);
+    const math::Vec3 areaMin1 = muj00 ? math::Vec3(22.5f, 0.0f, -11.2f) : math::Vec3(-27.5f, 0.0f, -54.0f);
+    const math::Vec3 areaMax1 = muj00 ? math::Vec3(43.5f, 0.0f, -2.7f) : math::Vec3(-2.5f, 0.0f, -30.0f);
+
+    // Each pair closer than the first's width pushes apart; one just in front steps back.
+    for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
+        if (!(npc->flags & NFLAG_SEPARATE)) {
+            continue;
+        }
+        f32 strength = (npc->flags & NFLAG_FIXED_PUSH) ? 0.1f : npc->velocity.Length() * 0.44f;
+        for (NanNpc* other = g_Work.table; other < g_Work.table + g_Work.tableSize; other++) {
+            if (!(other->flags & NFLAG_SEPARATE) || other == npc) {
+                continue;
+            }
+            math::Vec3 diff = npc->pos - other->pos;
+            f32 dist = diff.XZ().Length();
+            if (dist <= npc->width) {
+                math::Vec3 push = GroundDir(diff) * strength;
+                npc->velocity += push;
+                other->velocity -= push;
+            }
+            if (dist <= 3.0f) {
+                f32 dz = other->pos.get_z() - npc->pos.get_z();
+                if (dz >= 0.0f && dz < 0.1f) {
+                    npc->pos.set_z(npc->pos.get_z() - 0.01f);
+                }
+            }
+        }
+    }
+
+    // The NPCs that move by themselves are drawn back toward where they were, and stepped back
+    // (at most 50 times) until they stand in one of the boxes.
+    for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
+        if ((npc->flags & (NFLAG_FIXED_PUSH | NFLAG_SEPARATE)) != NFLAG_SEPARATE) {
+            continue;
+        }
+        math::Vec3 back = (npc->prevPos - npc->pos).XZ();
+        if (back.Length() > npc->width * 0.8f) {
+            npc->velocity += GroundDir(back) * 0.1f;
+        }
+        for (s32 i = 0; i < 50; i++) {
+            if (InArea(npc->pos, areaMin0, areaMax0) || InArea(npc->pos, areaMin1, areaMax1)) {
+                break;
+            }
+            npc->pos += GroundDir(npc->prevPos - npc->pos) * 0.075f;
+        }
+    }
+
+    // The push moves the NPC and dies down.
+    for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
+        if (!(npc->flags & NFLAG_SEPARATE)) {
+            continue;
+        }
+        math::Vec3 velocity = npc->velocity.XZ();
+        npc->pos += velocity;
+        f32 speed = velocity.Length();
+        velocity.Normalize();
+        npc->velocity = velocity * (speed * 0.6f);
+    }
+}
+
+// 0x710045c3c0
+void Update() {
+    s32 num = GetMassWork().num;
+    for (s32 i = num - 1; i >= 0; i--) {
+        NanNpc& npc = g_Work.table[i];
+        if (npc.name[0] != '\0' && npc.update != nullptr) {
+            npc.update(&npc);
+        }
+    }
+}
+
+// 0x710045c470
+void UpdateWithAnime() {
+    s32 num = GetMassWork().num;
+    for (s32 i = num - 1; i >= 0; i--) {
+        NanNpc& npc = g_Work.table[i];
+        if (npc.name[0] == '\0') {
+            continue;
+        }
+        if (npc.update != nullptr) {
+            npc.update(&npc);
+        }
+        s16 anime;
+        if (npc.animeTable == nullptr) {
+            anime = npc.anime;
+        } else {
+            // Each NPC steps through its table with its own phase (the square of its index).
+            u32 frame = pouch::g_PouchData->vCount + i * i;
+            anime = npc.animeTable[npc.animeNum != 0 ? frame % (u32)npc.animeNum : frame];
+            npc.anime = anime;
+        }
+        Paper* paper = npc.paper;
+        paper->texId = anime;
+        paper->dir = -npc.dir;
+        if (npc.flags & 2) {
+            // Hidden: out of sight below the map.
+            paper->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        } else {
+            paper->pos = npc.pos;
+        }
+    }
+}
+
+// 0x710045c600
+void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*main)(), s32 count) {
+    g_Work.subFunc = nullptr;
+    g_Work.table = nullptr;
+    g_Work.preFunc = nullptr;
+    g_Work.tableSize = count;
+    g_Work.flags = 0;
+    g_Work.sortTable = nullptr;
+    g_Work.animeIds = nullptr;
+    g_Work.table = static_cast<NanNpc*>(g_ScriptAllocator.Allocate(count * sizeof(NanNpc), 0x20));
+    memset(g_Work.table, 0, g_Work.tableSize * sizeof(NanNpc));
+    g_Work.sortTable = static_cast<SortEntry*>(g_ScriptAllocator.Allocate(g_Work.tableSize * sizeof(SortEntry), 0x20));
+    memset(g_Work.sortTable, 0, g_Work.tableSize * sizeof(SortEntry));
+    g_Work.animeIds = static_cast<u16*>(g_ScriptAllocator.Allocate(10 * sizeof(u16), 0x20));
+    for (s32 i = 0; i < 10; i++) {
+        g_Work.animeIds[i] = 0;
+    }
+    g_Work.preFunc = nullptr;
+    g_Work.mainFunc = Update;
+    g_Work.subFunc = nullptr;
+    SetupWithCount(g_Work.tableSize, entries, init != nullptr ? init : InitPoses, main != nullptr ? main : Main,
+                   Sort);
+    for (s32 i = 0; i < g_Work.tableSize; i++) {
+        NanNpc& npc = g_Work.table[i];
+        npc.name[0] = '\0';
+        npc.paper = nullptr;
+        npc.flags = 0;
+        npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
+        npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        npc.height = 32.0f;
+        npc.width = 32.0f;
+        npc.animeTable = nullptr;
+        npc.animeNum = 0;
+        npc.anime = 0;
+        npc.dir = 0.0f;
+        npc.update = nullptr;
+    }
+    // The motion pairs, up to the first 0xffff.
+    if (animeIds != nullptr) {
+        for (s32 i = 0; i < 10 && animeIds[i] != 0xffff; i += 2) {
+            g_Work.animeIds[i] = animeIds[i];
+            g_Work.animeIds[i + 1] = animeIds[i + 1];
+        }
+    }
+}
+
+// 0x710045c830
+void Sort() {
+    if (!(g_Work.flags & 1)) {
+        return;
+    }
+    s32 num = GetMassWork().num;
+    for (s32 i = num - 1; i >= 0; i--) {
+        g_Work.sortTable[i].index = i;
+        g_Work.sortTable[i].depth = g_Work.table[i].pos.get_z();
+    }
+    qqsort(g_Work.sortTable, g_Work.tableSize, sizeof(SortEntry), CompareSort);
+}
+
+// 0x710045ca00
+void InitPoses() {
+    MassWork& work = GetMassWork();
+    for (s32 i = 0; i < work.num; i++) {
+        MassNpc& pose = work.table[i];
+        pose.flags = 3;
+        pose.mtx = math::Mtx44::Identity();
+        pose.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+    }
+}
+
+// 0x710045cb60
+void Main() {
+    if (g_Work.preFunc != nullptr) {
+        g_Work.preFunc();
+    }
+    if (g_Work.mainFunc != nullptr) {
+        g_Work.mainFunc();
+    }
+    if (g_Work.subFunc != nullptr) {
+        g_Work.subFunc();
+    }
+}
+
+// 0x710045cbb0
+void AddNpc(__attribute__((noescape)) const Id& id) {
+    MassNpc* pose = GetMassWork().table;
+    for (s32 i = 0; i < g_Work.tableSize; i++, pose++) {
+        const char* name;
+        if (id.kind == ID_POINTER) {
+            name = id.name;
+        } else if (id.kind == ID_INDEX) {
+            sprintf(g_NameBuffer, "%06x", (s32)id.index);
+            name = g_NameBuffer;
+        } else {
+            name = id.kind == ID_NAME ? id.name : nullptr;
+        }
+        NanNpc& npc = g_Work.table[i];
+        if (npc.paper == nullptr) {
+            strcpy(npc.name, name);
+            npc.paper = reinterpret_cast<Paper*>(pose);
+            npc.flags = 0;
+            npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
+            npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            npc.height = 32.0f;
+            npc.width = 32.0f;
+            npc.animeTable = nullptr;
+            npc.animeNum = 0;
+            npc.anime = 0;
+            npc.dir = 0.0f;
+            pose->dir = -0.0f;
+            return;
+        }
+    }
+}
+
+// 0x710045cd20
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void SetSize(const Id& id, f32 height, f32 width) {
+    // The NPC is assumed to exist: the search has no end.
+    NanNpc* npc = g_Work.table;
+    if (id.kind == ID_INDEX) {
+        for (;; npc++) {
+            sprintf(g_NameBuffer, "%06x", (s32)id.index);
+            if (strcmp(npc->name, g_NameBuffer) == 0) {
+                break;
+            }
+        }
+    } else {
+        const char* name = (id.kind == ID_NAME || id.kind == ID_POINTER) ? id.name : nullptr;
+        while (strcmp(npc->name, name) != 0) {
+            npc++;
+        }
+    }
+    npc->height = height;
+    npc->width = width;
+}
+
+// 0x710045ce60
 void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
     s32 num = 0;
     while (table[num] != -1) {
@@ -31,6 +334,33 @@ void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
         rate = dist(math::g_RandomEngine);
     }
     npc->animeTable = &table[(s32)(rate * count)];
+}
+
+// 0x710045cfb0
+void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
+    SetAnimeTable(FindNpc(id), table, rate);
+}
+
+// 0x710045d250
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void SetNFlag(const Id& id, s32 clear, u32 flag) {
+    NanNpc* npc = FindNpc(id);
+    if (clear == 0) {
+        npc->flags |= flag;
+    } else {
+        npc->flags &= ~flag;
+    }
+}
+
+// 0x710045d3c0
+s32 CompareSort(const void* a, const void* b) {
+    f32 depthA = static_cast<const SortEntry*>(a)->depth;
+    f32 depthB = static_cast<const SortEntry*>(b)->depth;
+    if (depthA < depthB) {
+        return 1;
+    }
+    return depthB < depthA ? -1 : 0;
 }
 
 }  // namespace nannpc

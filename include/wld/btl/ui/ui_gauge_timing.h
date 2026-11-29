@@ -22,6 +22,8 @@ public:
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+    // Opens the display when the command starts (0x71007e99dc; ac::GaugeTimingMain).
+    void start();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -34,7 +36,8 @@ public:
     UILayer* m_Star;  // 0x208: AC_Parts_Redstar
     UILayer* m_Stick;  // 0x210: AC_Parts_Stick
     UILayer* m_Check;  // 0x218: AC_Parts_Check
-    u8 pad_220[0x224 - 0x220];
+    // Cleared by start().
+    s32 m_Frame;  // 0x220
     // Counts down from the start of the hold; the stick is drawn pushed once it has run out.
     f32 m_PressDelay;  // 0x224
     // GAUGE_TIMING_STATE_*

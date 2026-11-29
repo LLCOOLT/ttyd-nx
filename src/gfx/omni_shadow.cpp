@@ -1,17 +1,676 @@
-// gfx::OmniShadow.
+// gfx::OmniShadow and its shadow renderers (include/gfx/omni_shadow.h). The renderers' code is
+// drafted from the Ghidra output and not matched yet.
 
 #include "gfx/omni_shadow.h"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <vector>
+
+#include "gfx/camera.h"
+#include "gfx/element.h"
+#include "gfx/frame_buffer.h"
+#include "gfx/light_base.h"
 #include "gfx/manager.h"
+#include "gfx/model_obj.h"
 #include "gfx/param_archive.h"
+#include "gfx/scene_obj.h"
+#include "gfx/shader.h"
+#include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
+#include "nn/util/util_MathEst.h"
+#include "nn/util/util_MathTypes.h"
 
 namespace gfx {
 
+namespace {
+
+// The collect types the renderers gather the scene's models for.
+const CollectType COLLECT_POINT_SHADOW = static_cast<CollectType>(7);
+const CollectType COLLECT_SPOT_SHADOW = static_cast<CollectType>(8);
+// The model shader type and draw flags the depth is drawn with.
+const s32 SHADOW_SHADER_TYPE = 5;
+const u64 SHADOW_DRAW_FLAGS = 0x25;
+// The Manager::m_UpdateFlags bit the spot renderer clears while it picks its elements.
+const u64 UPDATE_FLAG_SPOT_PICKUP = 0x200;
+
+// The near end the renderers take for a range: just before it, at most 0.99.
+f32 NearOfRange(f32 range) { return range >= 1.0f ? 0.99f : range - 0.01f; }
+
+// Layer `layer` of the first colour buffer of `frameBuffer` and of its depth buffer.
+const nn::gfx::ColorTargetView* LayerColorTarget(const FrameBuffer& frameBuffer, s32 layer) {
+    return &frameBuffer.m_Colors[0]->m_Targets[layer + 1];
+}
+nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 layer) {
+    DepthBuffer* depth = frameBuffer.getDepthBuffer();
+    return depth != nullptr ? &depth->m_Targets[layer + 1] : nullptr;
+}
+
+// Writes `matrix`, the near end, the depth range and `layer` into a point face's constants.
+void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3fType& matrix, f32 nearZ,
+                      f32 farZ, s32 layer) {
+    PointLightShadowRenderer::ShadowBlock* block = uniform.map<PointLightShadowRenderer::ShadowBlock>();
+    if (block == nullptr) {
+        return;
+    }
+    nn::util::MatrixStore(&block->m_ViewMatrix, matrix);
+    block->m_Near = nearZ;
+    block->m_InverseDepthRange = 1.0f / (farZ - nearZ);
+    block->m_Layer = static_cast<f32>(layer);
+    uniform.unmap();
+}
+
+// Writes a blur step of (`stepX`, `stepY`) on `layer`.
+void WriteBlurBlock(UniformBuffer& uniform, f32 stepX, f32 stepY, s32 layer) {
+    PointLightShadowRenderer::BlurBlock* block = uniform.map<PointLightShadowRenderer::BlurBlock>();
+    if (block == nullptr) {
+        return;
+    }
+    block->m_Step[0] = stepX;
+    block->m_Step[1] = stepY;
+    block->m_Layer = static_cast<f32>(layer);
+    uniform.unmap();
+}
+
+// Binds `blur`'s constants to the pixel and geometry shaders and draws the full-screen triangle.
+void DrawBlurPass(CommandBuffer& buffer, const UniformBuffer& blur) {
+    nn::gfx::GpuAddress address;
+    blur.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, blur.m_Size);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Geometry, address, blur.m_Size);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+// 0x710038dfb4
+// Blurs layer `layer` of `source`: across into `work`, then down back into the layer.
+void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer, FrameBuffer& source,
+                   FrameBuffer& work, const util::Sampler& sampler) {
+    work.clearColors(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    buffer.current().SetRenderTargets(work.m_ColorCount, work.m_ColorTargets,
+                                      FrameBuffer::SelectDepthTarget(work.m_Depth.get(), work.m_SharedDepth));
+    nn::gfx::DescriptorSlot texture = source.m_Colors[0]->getSlot();
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler.m_Slot);
+    DrawBlurPass(buffer, blurs[0]);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+
+    const nn::gfx::ColorTargetView* target = LayerColorTarget(source, layer);
+    buffer.current().SetRenderTargets(1, &target, LayerDepthTarget(source, layer));
+    texture = work.m_Colors[0]->getSlot();
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, sampler.m_Slot);
+    DrawBlurPass(buffer, blurs[1]);
+}
+
+// Clears layer `layer` of `target`'s depth and makes the layer the render target.
+void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, s32 layer) {
+    nn::gfx::DepthStencilView* depth = LayerDepthTarget(target, layer);
+    if (depth != nullptr) {
+        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+    }
+    const nn::gfx::ColorTargetView* color = LayerColorTarget(target, layer);
+    buffer.current().SetRenderTargets(1, &color, LayerDepthTarget(target, layer));
+}
+
+}  // namespace
+
+// 0x710039248c
+OmniShadowRendererBase::~OmniShadowRendererBase() = default;
+
+// 0x7100392484
+void OmniShadowRendererBase::deactivate() { m_IsActive = false; }
+
+// 0x710038e350
+PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
+    m_IsActive = false;
+    m_Type = 0;
+    m_Near = 0.0f;
+    m_Layer = -1;
+    m_FaceLayers[0] = -1;
+    m_FaceLayers[1] = -1;
+    m_ClipDistance = 0.0f;
+    element::Manager::InitArg arg;
+    arg.m_Flag = false;
+    arg.m_FrontFace = 0;
+    arg.m_DisablesDepthClip = true;
+    arg.m_Capacity = 0x200;
+    arg.m_Name = "PointLightShadowRenderer";
+    m_Elements.reset(new element::Manager(arg));
+
+    GpuMemory* memory = manager.m_BufferMemory;
+    for (UniformBuffer& shadow : m_Shadows) {
+        shadow.initialize(memory, sizeof(ShadowBlock));
+        shadow.clear<ShadowBlock>();
+    }
+    for (UniformBuffer& blur : m_FrontBlurs) {
+        blur.initialize(memory, sizeof(BlurBlock));
+        blur.clear<BlurBlock>();
+    }
+    for (UniformBuffer& blur : m_BackBlurs) {
+        blur.initialize(memory, sizeof(BlurBlock));
+        blur.clear<BlurBlock>();
+    }
+}
+
+// 0x710038eb88
+PointLightShadowRenderer::~PointLightShadowRenderer() {
+    for (UniformBuffer& shadow : m_Shadows) {
+        shadow.finalize();
+    }
+    for (UniformBuffer& blur : m_FrontBlurs) {
+        blur.finalize();
+    }
+    for (UniformBuffer& blur : m_BackBlurs) {
+        blur.finalize();
+    }
+}
+
+// 0x710038edd8
+void PointLightShadowRenderer::calc(s32 width, s32 height) {
+    m_Elements->m_ViewMode = 1;
+    m_Elements->m_Eye._v = m_Position._v;
+    WriteShadowBlock(m_Shadows[0], m_ViewMatrix, m_Near, m_Far, m_FaceLayers[0]);
+    WriteShadowBlock(m_Shadows[1], m_BackViewMatrix, m_Near, m_Far, m_FaceLayers[1]);
+    WriteBlurBlock(m_FrontBlurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_FaceLayers[0]);
+    WriteBlurBlock(m_FrontBlurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_FaceLayers[0]);
+    WriteBlurBlock(m_BackBlurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_FaceLayers[1]);
+    WriteBlurBlock(m_BackBlurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_FaceLayers[1]);
+}
+
+// 0x710038f104
+void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
+    m_IsActive = true;
+    m_Type = info.m_Type;
+    m_Far = info.m_Range;
+    m_Near = NearOfRange(info.m_Range);
+    m_Position = info.m_Position;
+    m_FaceLayers[0] = info.m_Layers[0];
+    m_Layer = info.m_Layers[0];
+    m_FaceLayers[1] = info.m_Layers[1];
+    m_ClipDistance = info.m_ClipDistance;
+    // TODO: the two faces' view matrices: the rotation that turns the unit Z axis onto the
+    // info's direction (QuaternionMakeVectorRotation, MatrixFromQuaternion), its transpose with
+    // the position moved into it for the front face, and the same mirrored for the back face.
+    // The inline NEON is not written out yet; the identity stands in.
+    nn::util::MatrixIdentity(&m_ViewMatrix);
+    nn::util::MatrixIdentity(&m_BackViewMatrix);
+}
+
+// 0x710038f460
+s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
+                                   FrameBuffer* target) {
+    // What isVisible tests the elements against: a sphere around the light.
+    manager.m_Renderer->m_CullSphere.center._v = m_Position._v;
+    manager.m_Renderer->m_CullSphere.radius = m_Far;
+    scene->waitUpdateTask();
+    util::Collect(scene->m_Models, m_Elements.get(), COLLECT_POINT_SHADOW, true);
+    // 0x71003925b0: the elements at least the clip distance away.
+    m_Elements->pickup(
+        [this](const element::Element* element) { return m_ClipDistance * m_ClipDistance <= element->m_Depth; }, 0);
+
+    s32 drawn = 0;
+    for (s32 face = 0; face < 2; face++) {
+        renderer.clearDrawCache();
+        BeginLayer(buffer, *target, m_FaceLayers[face]);
+        if (face == 0) {
+            target->setViewport(buffer);
+        }
+        nn::gfx::GpuAddress address;
+        m_Shadows[face].getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(ShadowBlock));
+        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Geometry, address, sizeof(ShadowBlock));
+        drawn = m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
+    }
+    return drawn;
+}
+
+// 0x710038f890
+void PointLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
+                                    const util::Sampler& sampler) {
+    BlurShadowMap(buffer, m_FrontBlurs, m_FaceLayers[0], source, work, sampler);
+    BlurShadowMap(buffer, m_BackBlurs, m_FaceLayers[1], source, work, sampler);
+}
+
+// 0x710038f900
+SpotLightShadowRenderer::SpotLightShadowRenderer(Manager& manager) {
+    m_IsActive = false;
+    m_Type = 0;
+    m_Near = 0.0f;
+    m_Layer = -1;
+    m_Cones[0] = 90.0f;
+    m_Cones[1] = 90.0f;
+    element::Manager::InitArg arg;
+    arg.m_Flag = false;
+    arg.m_FrontFace = 0;
+    arg.m_DisablesDepthClip = true;
+    arg.m_Capacity = 0x200;
+    arg.m_Name = "SpotLightShadowRenderer";
+    m_Elements.reset(new element::Manager(arg));
+
+    GpuMemory* memory = manager.m_BufferMemory;
+    m_Shadow.initialize(memory, sizeof(ShadowBlock));
+    m_Shadow.clear<ShadowBlock>();
+    for (UniformBuffer& blur : m_Blurs) {
+        blur.initialize(memory, sizeof(PointLightShadowRenderer::BlurBlock));
+        blur.clear<PointLightShadowRenderer::BlurBlock>();
+    }
+}
+
+// 0x710038fdc8
+SpotLightShadowRenderer::~SpotLightShadowRenderer() {
+    m_Shadow.finalize();
+    for (UniformBuffer& blur : m_Blurs) {
+        blur.finalize();
+    }
+}
+
+// 0x710038ff58
+void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
+    m_IsActive = true;
+    m_Type = info.m_Type;
+    m_Far = info.m_Range;
+    m_Near = NearOfRange(info.m_Range);
+    m_Position = info.m_Position;
+    m_Layer = info.m_Layers[0];
+    m_Cones[0] = info.m_Direction[2];
+    m_Cones[1] = info.m_Direction[3];
+    m_Angles[1] = info.m_Direction[1];
+    m_Angles[0] = info.m_Direction[0];
+
+    // The view from the light along its direction, the unit Y axis up.
+    nn::util::Vector3fType direction = CalcLightDirection(m_Angles[0], m_Angles[1]);
+    // TODO: the look-at matrix of the eye m_Position, the target m_Position + direction and
+    // the up axis is written in inline NEON (cross products, normalised with frsqrte); only
+    // its shape is drafted here.
+    float32x4_t back = vnegq_f32(direction._v);
+    float lengthSq;
+    float32x4_t z = nn::util::neon::VectorNormalize(&lengthSq, back);
+    float32x4_t x = nn::util::neon::VectorNormalize(&lengthSq,
+                                                    nn::util::neon::VectorCross(nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f), z));
+    float32x4_t y = nn::util::neon::VectorCross(z, x);
+    float32x4_t eye = vnegq_f32(m_Position._v);
+    m_ViewMatrix._m.val[0] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 0), vgetq_lane_f32(y, 0), vgetq_lane_f32(z, 0), 0.0f);
+    m_ViewMatrix._m.val[1] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 1), vgetq_lane_f32(y, 1), vgetq_lane_f32(z, 1), 0.0f);
+    m_ViewMatrix._m.val[2] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 2), vgetq_lane_f32(y, 2), vgetq_lane_f32(z, 2), 0.0f);
+    m_ViewMatrix._m.val[3] = nn::util::neon::VectorSet(vget_lane_f32(nn::util::neon::VectorDot(x, eye), 0),
+                                                       vget_lane_f32(nn::util::neon::VectorDot(y, eye), 0),
+                                                       vget_lane_f32(nn::util::neon::VectorDot(z, eye), 0), 0.0f);
+
+    f32 depthRange = m_Far - m_Near;
+    if (depthRange <= 0.1f) {
+        depthRange = 0.1f;
+    }
+    const f32 degreesToRadians = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    m_Projection._v = nn::util::neon::VectorSet(
+        m_Near, 1.0f / depthRange, 1.0f / std::cos((90.0f - m_Cones[0] * 0.5f) * degreesToRadians),
+        1.0f / std::cos((90.0f - m_Cones[1] * 0.5f) * degreesToRadians));
+}
+
+// 0x71003902a4
+void SpotLightShadowRenderer::calc(s32 width, s32 height) {
+    ShadowBlock* block = m_Shadow.map<ShadowBlock>();
+    if (block != nullptr) {
+        nn::util::MatrixStore(&block->m_ViewMatrix, m_ViewMatrix);
+        nn::util::VectorStore(&block->m_Projection, m_Projection);
+        block->m_Layer = static_cast<f32>(m_Layer);
+        m_Shadow.unmap();
+    }
+    WriteBlurBlock(m_Blurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_Layer);
+    WriteBlurBlock(m_Blurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_Layer);
+}
+
+// 0x710039043c
+s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
+                                  FrameBuffer* target) {
+    scene->waitUpdateTask();
+    util::Collect(scene->m_Models, m_Elements.get(), COLLECT_SPOT_SHADOW, true);
+    u64 flags = manager.m_UpdateFlags;
+    manager.m_UpdateFlags = flags & ~UPDATE_FLAG_SPOT_PICKUP;
+    // 0x71003926ac: nearest first.
+    m_Elements->pickupAll(
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    renderer.clearDrawCache();
+    BeginLayer(buffer, *target, m_Layer);
+    target->setViewport(buffer);
+    nn::gfx::GpuAddress address;
+    m_Shadow.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, m_Shadow.m_Size);
+    s32 drawn = m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
+    manager.m_UpdateFlags = (manager.m_UpdateFlags & ~UPDATE_FLAG_SPOT_PICKUP) | (flags & UPDATE_FLAG_SPOT_PICKUP);
+    return drawn;
+}
+
+// 0x71003906b0
+void SpotLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
+                                   const util::Sampler& sampler) {
+    BlurShadowMap(buffer, m_Blurs, m_Layer, source, work, sampler);
+}
+
+// 0x7100391e74
+void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
+    auto push = [this, renderer](s32 kind, s32 index) {
+        Entry& entry = m_Entries[m_Count++];
+        entry.m_Renderer = renderer;
+        entry.m_ViewMatrix = renderer->m_ViewMatrix;
+        entry.m_Near = renderer->m_Near;
+        entry.m_Far = renderer->m_Far;
+        entry.m_Kind = kind;
+        entry.m_Index = index;
+    };
+    if (mode == 0) {
+        if (renderer->m_Type == LightInfo::TYPE_POINT) {
+            push(0, m_PointCount++);
+        }
+    } else if (mode == 1) {
+        if (renderer->m_Type == LightInfo::TYPE_POINT) {
+            push(0, m_PointCount++);
+        }
+        if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+            push(1, ++m_SpotCount);
+        }
+    } else if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+        push(1, m_SpotCount++);
+    }
+}
+
+// 0x71003906d0
+OmniShadow::OmniShadow(Manager& manager) : RenderObj(manager) {
+    m_Renderer = m_Manager->m_Renderer;
+    m_Scene = nullptr;
+    m_Camera = nullptr;
+    m_PointCount = 0;
+    m_SpotCount = 0;
+    m_Mode = 0;
+    m_Casters = nullptr;
+    for (Caster& caster : m_Picked) {
+        caster = {-1, -1, -1, 0};
+    }
+    m_SpotLightShadowDarkness = 100.0f;
+    m_OmniShadowBias = 0.25f;
+    m_ClipDistance = 0.5f;
+    m_HasShadow = false;
+    m_OffsetsOmniCameraDir = false;
+
+    m_Sampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        },
+        &m_Finalizer);
+    util::InitializeBlendState(&m_BlendState, 0, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_BlendState;
+    util::InitializeDepthStencilState(&m_DepthWriteState, nullptr, &m_Finalizer);
+
+    // The shadow map and the blur map.
+    FrameBuffer::Info info = {};
+    info.m_Width = 0x1c0;
+    info.m_Height = 0x1c0;
+    info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
+    info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
+    info.m_HasColor = true;
+    info.m_HasDepth = true;
+    info.m_ColorCount = 1;
+    info.m_ViewKind = 4;
+    info.m_MipCounts[0] = 1;
+    m_ShadowMap.reset(new FrameBuffer(m_Manager));
+    m_ShadowMap->initialize(info, nullptr);
+    std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
+    info.m_ViewKind = 1;
+    info.m_HasDepth = false;
+    m_BlurMap.reset(new FrameBuffer(m_Manager));
+    m_BlurMap->initialize(info, nullptr);
+    std::fill(m_BlurMap->m_ClearColor, m_BlurMap->m_ClearColor + 4, 1.0f);
+
+    m_BlurShader = std::make_shared<Shader>("filter", "blur_depth2_layer");
+    m_BlurShader->addOption("kernel_type", 0)->selectProgram();
+
+    util::InitializeDepthStencilState(
+        &m_NoDepthState,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+        },
+        &m_Finalizer);
+    util::InitializeRasterizerState(
+        &m_Rasterizer,
+        [](nn::gfx::RasterizerStateInfo& info) {
+            info.SetCullMode(nn::gfx::CullMode_Back);
+            info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+            info.SetDepthClipEnabled(true);
+        },
+        &m_Finalizer);
+
+    m_Casters = new OmniShadowCasters();
+    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+        entry.m_Renderer = nullptr;
+        entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        entry.m_Near = 0.99f;
+        entry.m_Far = 1.0f;
+        entry.m_Kind = -1;
+        entry.m_Index = -1;
+    }
+    m_Casters->m_Count = 0;
+    m_Casters->m_PointCount = 0;
+    m_Casters->m_SpotCount = 0;
+
+    for (std::unique_ptr<PointLightShadowRenderer>& renderer : m_PointRenderers) {
+        renderer.reset(new PointLightShadowRenderer(*m_Manager));
+    }
+    for (std::unique_ptr<SpotLightShadowRenderer>& renderer : m_SpotRenderers) {
+        renderer.reset(new SpotLightShadowRenderer(*m_Manager));
+    }
+}
+
+// 0x7100390e38
+OmniShadow::~OmniShadow() {
+    m_BlurMap->finalize();
+    m_ShadowMap->finalize();
+    m_Finalizer.finalize();
+    delete m_Casters;
+}
+
+// 0x7100392238
 bool OmniShadow::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+// 0x71003911f4
+void OmniShadow::calc() {
+    m_PointCount = 0;
+    m_SpotCount = 0;
+    for (Caster& caster : m_Picked) {
+        caster = {-1, -1, -1, 0};
+    }
+    std::vector<std::shared_ptr<LightGroup>>& groups = m_Renderer->m_LightGroups;
+
+    // Without dynamic shadows no light keeps a shadow slot.
+    if (!m_Renderer->m_DynamicShadowEnable) {
+        for (std::shared_ptr<LightGroup>& group : groups) {
+            if (group->m_IsEnabled) {
+                for (std::shared_ptr<LightInfo>& light : group->m_Lights) {
+                    light->m_BoneIndex = -1;  // FIXME: used here as the light's shadow slot
+                }
+            }
+        }
+        m_HasShadow = false;
+        return;
+    }
+
+    // The visible shadow-casting lights, nearest the camera first.
+    std::vector<Candidate> candidates;
+    for (s32 g = 0; g < static_cast<s32>(groups.size()); g++) {
+        LightGroup* group = groups[g].get();
+        if (!group->m_IsEnabled) {
+            continue;
+        }
+        for (s32 l = 0; l < static_cast<s32>(group->m_Lights.size()); l++) {
+            LightInfo* light = group->m_Lights[l].get();
+            light->m_BoneIndex = -1;  // FIXME: as above
+            if (!light->m_Visible || light->m_Intensity <= 0.0f || light->m_AnimIntensity <= 0.0f ||
+                light->m_IntensitySubMul <= 0.0f || !light->m_CastShadow) {
+                continue;
+            }
+            // TODO: with m_LightCastShadowMode 2 the distance is taken from the renderer's
+            // vector at 0x30 (not mapped) instead of the player's position.
+            float32x4_t offset = vsubq_f32(m_Renderer->m_PlayerPosition._v, light->m_Position._v);
+            candidates.push_back({g, l, nn::util::neon::VectorLengthSquared(offset)});
+        }
+    }
+    // 0x71003929e0 (std::__sort of $_4)
+    std::sort(candidates.begin(), candidates.end(),
+              [](const Candidate& a, const Candidate& b) { return a.m_DistanceSq < b.m_DistanceSq; });
+
+    // At most one point and one spot light, or two of a kind.
+    s32 slot = 0;
+    for (const Candidate& candidate : candidates) {
+        s32 type = groups[candidate.m_Group]->m_Lights[candidate.m_Light]->m_Type;
+        s32 points = m_PointCount + (type == LightInfo::TYPE_POINT ? 1 : 0);
+        s32 spots = m_SpotCount + (type == LightInfo::TYPE_SPOT ? 1 : 0);
+        s32 mode;
+        if (spots == 1 && points == 1) {
+            mode = 1;
+        } else if (spots > 0 || points > 0) {
+            mode = spots > 0 ? 2 : 0;
+        } else {
+            mode = 3;
+        }
+        // TODO: the draft keeps a candidate that would make the mix invalid out without
+        // picking it; this follows the main path only.
+        m_Mode = mode;
+        m_Picked[slot] = {candidate.m_Group, candidate.m_Light, slot, type};
+        slot++;
+        m_PointCount = points;
+        m_SpotCount = spots;
+        if ((mode == 2 && spots == 2) || (mode == 0 && points == 2) || (mode == 1) || slot == 2) {
+            break;
+        }
+    }
+    // 0x7100393a30 (std::__sort of $_5)
+    std::sort(std::begin(m_Picked), std::end(m_Picked),
+              [](const Caster& a, const Caster& b) { return a.m_Type < b.m_Type; });
+
+    s32 picked = 0;
+    for (const Caster& caster : m_Picked) {
+        if (caster.m_Group != -1) {
+            groups[caster.m_Group]->m_Lights[caster.m_Light]->m_BoneIndex = picked++;  // FIXME: as above
+        }
+    }
+    m_HasShadow = picked != 0;
+    if (picked == 0) {
+        return;
+    }
+
+    // The casters start empty.
+    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+        entry.m_Kind = -1;
+        entry.m_Index = -1;
+        entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        entry.m_Near = 0.99f;
+        entry.m_Far = 1.0f;
+        if (entry.m_Renderer != nullptr) {
+            entry.m_Renderer->deactivate();
+        }
+        entry.m_Renderer = nullptr;
+    }
+    m_Casters->m_Count = 0;
+    m_Casters->m_PointCount = 0;
+    m_Casters->m_SpotCount = 0;
+
+    // Each picked light sets up a renderer of its type.
+    for (s32 i = 0; i < 2; i++) {
+        const Caster& caster = m_Picked[i];
+        if (caster.m_Group == -1) {
+            continue;
+        }
+        const LightInfo* light = groups[caster.m_Group]->m_Lights[caster.m_Light].get();
+        ShadowLightInfo info = {};
+        info.m_Type = light->m_Type;
+        info.m_Position._v = light->m_Position._v;
+        f32 range = light->m_OuterRadius;
+        f32 maxRange = light->m_Type == LightInfo::TYPE_SPOT ? 1000.0f : 200.0f;
+        if (light->m_RadiusScale) {
+            range = std::min(std::max(range * light->m_RadiusScaleFactor, 0.02f), maxRange);
+        }
+        info.m_Range = range;
+        info.m_Near = NearOfRange(range);
+        OmniShadowRendererBase* renderer;
+        if (light->m_Type == LightInfo::TYPE_SPOT) {
+            info.m_Direction[0] = light->m_Azimuth;
+            info.m_Direction[1] = light->m_Altitude;
+            info.m_Direction[2] = light->m_OuterConeAngle;
+            info.m_Direction[3] = light->m_OuterConeAngle;
+            info.m_Layers[0] = m_Mode == 1 ? 1 : i;
+            SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
+            spot->setLight(info);
+            renderer = spot;
+        } else if (light->m_Type == LightInfo::TYPE_POINT) {
+            info.m_ClipDistance = m_ClipDistance;
+            info.m_Layers[0] = i * 2;
+            info.m_Layers[1] = i * 2 + 1;
+            // The first face looks along the camera's direction with m_OffsetsOmniCameraDir,
+            // else along Z.
+            info.m_Direction[0] = 0.0f;
+            info.m_Direction[1] = 0.0f;
+            info.m_Direction[2] = 1.0f;
+            info.m_Direction[3] = 0.0f;
+            if (m_OffsetsOmniCameraDir) {
+                // TODO: cam::View::getEyeAndDir of the camera's view, the direction flattened
+                // and normalised.
+            }
+            PointLightShadowRenderer* point = m_PointRenderers[i].get();
+            point->setLight(info);
+            renderer = point;
+        } else {
+            continue;
+        }
+        m_Casters->add(renderer, m_Mode);
+    }
+
+    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+        if (entry.m_Kind != -1) {
+            entry.m_Renderer->calc(m_ShadowMap->m_Width, m_ShadowMap->m_Height);
+        }
+    }
+    // TODO: the renderers' matrices, near ends and depth ranges go into the renderer's light
+    // constants (Renderer + 0x2278 to 0x2368, not mapped), and Renderer + 0x24dc takes
+    // 1 - m_SpotLightShadowDarkness / 100.
+}
+
+// 0x7100391fd8
+void OmniShadow::draw(CommandBuffer& buffer) {
+    if (!m_HasShadow) {
+        return;
+    }
+    m_ShadowMap->clearColors(buffer);
+    buffer.current().SetBlendState(&m_BlendState);
+    buffer.current().SetDepthStencilState(&m_DepthWriteState);
+    OmniShadowCasters* casters = m_Casters;
+    for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
+        if (entry.m_Kind != -1) {
+            entry.m_Renderer->draw(*m_Manager, *m_Renderer, buffer, m_Scene, m_ShadowMap.get());
+        }
+    }
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    buffer.current().SetDepthStencilState(&m_NoDepthState);
+    m_BlurShader->load(buffer.current());
+    for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
+        if (entry.m_Kind != -1) {
+            entry.m_Renderer->blur(buffer, *m_ShadowMap, *m_BlurMap, m_Sampler);
+        }
+    }
+    // The shadow map for the lit passes, at slot 23 of the pixel and compute stages.
+    nn::gfx::DescriptorSlot shadowMap = m_ShadowMap->m_Colors[0]->getSlot();
+    buffer.current().SetTextureAndSampler(0x17, nn::gfx::ShaderStage_Pixel, shadowMap, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(0x17, nn::gfx::ShaderStage_Compute, shadowMap, m_Sampler.m_Slot);
+}
+
+// 0x7100392230
+bool OmniShadow::onEvent(s32 event, const void* arg) { return false; }
+
+// 0x7100392300
 void OmniShadow::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("omni_shadow");
     archive.exchange("spotLightShdowDarkness", &m_SpotLightShadowDarkness, m_SpotLightShadowDarkness);

@@ -2,7 +2,11 @@
 
 #include "gfx/ldr_correction_component.h"
 
+#include <cstring>
+
+#include "gfx/ldr_correction_filter.h"
 #include "gfx/manager.h"
+#include "gfx/texture.h"
 
 namespace gfx {
 
@@ -15,5 +19,30 @@ LdrCorrectionComponent::LdrCorrectionComponent() {
 LdrCorrectionComponent::~LdrCorrectionComponent() {}
 
 void LdrCorrectionComponent::calc() {}
+
+// 0x7100958800
+// TODO: stays U: main keeps the command buffer in x19 and loads the shader before its index; ours
+// swaps the two registers (same instructions otherwise, one more saved pair).
+void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (m_ShapeIndex != shapeIndex) {
+        return;
+    }
+    m_Shader->load(buffer.current());
+    // The filter is looked up without an end check: it is always registered.
+    std::vector<Renderer::Entry>& entries = g_Manager->m_Renderer->m_Entries;
+    std::vector<Renderer::Entry>::iterator it = entries.begin();
+    if (it != entries.end()) {
+        while (strcmp(it->m_Name, "LdrCorrectionFilter") != 0) {
+            ++it;
+        }
+    }
+    LdrCorrectionFilter* filter = dynamic_cast<LdrCorrectionFilter*>(it->m_Obj.get());
+    {
+        s32 current = buffer.m_Current;
+        const nn::gfx::GpuAddress& address = filter->m_Constants.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_Constants.m_Size);
+    }
+    buffer.current().SetTexture(0, nn::gfx::ShaderStage_Pixel, m_PreHud->getSlot());
+}
 
 }  // namespace gfx

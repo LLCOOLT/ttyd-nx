@@ -194,6 +194,10 @@ public:
     bool IsEnvelopeRelease() const;
     bool IsEnvelopeStopped() const;
     bool IsEnvelopeDone() const;
+    // Whether the envelope is releasing, stopped or done (0x71000432a8).
+    bool IsEnvelopeEnd() const { return IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone(); }
+    // Whether the envelope has passed its sustain (0x71000432a8).
+    bool IsEnvelopeFinishing() const;
 
     f32 m_BaseVolume;
     f32 m_VolumeRate;

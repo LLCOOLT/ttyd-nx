@@ -6,6 +6,10 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "pouch/pouch.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/manager.h"
+#include <cmath>
 #include <string>
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
@@ -13,12 +17,46 @@
 // their addresses with adrp/add as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
-namespace yuu_02_native {
-HIDDEN void putFloor();
-}  // namespace yuu_02_native
-
-using namespace yuu_02_native;
 using pouch::g_PouchData;
+
+// 0x7100a2db90
+// Drops the item `handle` onto the floor below it: steps of 0.1 down (or to the floor hit) while
+// it stays above 0.
+static void putFloor(wld::fld::item::ItemHandle handle) {
+    math::Vec3 pos = handle.get()->m_Position;
+    wld::fld::g_Manager->m_GmapManager->getGmap();
+    f32 step = 0.1f;
+    bool hit;
+    f32 y = pos.get_y();
+    f32 lower;
+    do {
+        hit = false;
+        f32 length = (math::Vec3::Zero() - math::Vec3(0.0f, -1.0f, 0.0f)).Length();
+        if (std::isnan(length)) {
+            length = 0.0f;
+        }
+        f32 next = step;
+        if (length * length != 0.0f) {
+            // FIXME: the direction is the constant at 0x7100c370f0.
+            const math::Vec3 down(0.0f, -1.0f, 0.0f);
+            math::Vec3 start(pos.get_x(), y, pos.get_z());
+            CollisionSegment segment(start, start + down * step);
+            CollisionResult result;
+            hit = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
+            if (hit) {
+                next = result.m_Distance;
+            }
+        }
+        step = next;
+        lower = y - step;
+        if (lower < 0.0f) {
+            break;
+        }
+        y = lower;
+    } while (!hit);
+    handle.get()->m_Position = math::Vec3(pos.get_x(), lower, pos.get_z());
+    as::Context::current()->done();
+}
 
 static s32 getPlayCount() {
     as::Context::current()->done();

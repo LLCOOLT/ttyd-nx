@@ -84,5 +84,37 @@ inline void MatrixStore(FloatRowMajor4x4* pOutValue, const MatrixRowMajor4x4fTyp
     vst1q_f32(pOutValue->m[3], source._m.val[3]);
 }
 
+// A 4x4 matrix stored as four columns of four floats.
+struct FloatColumnMajor4x4 {
+    float m[4][4];
+};
+
+// Stores the transpose of a row-major 4x4 matrix (one `st4`).
+inline void MatrixStore(FloatColumnMajor4x4* pOutValue, const MatrixRowMajor4x4fType& source) {
+    vst4q_f32(pOutValue->m[0], source._m);
+}
+
+// The identity: rows x, y and z, and a zero translation.
+inline void MatrixIdentity(MatrixRowMajor4x3fType* pOutValue) {
+    const float32x4_t x = {1.0f, 0.0f, 0.0f, 0.0f};
+    const float32x4_t y = {0.0f, 1.0f, 0.0f, 0.0f};
+    const float32x4_t z = {0.0f, 0.0f, 1.0f, 0.0f};
+    pOutValue->_m.val[0] = x;
+    pOutValue->_m.val[1] = y;
+    pOutValue->_m.val[2] = z;
+    pOutValue->_m.val[3] = vdupq_n_f32(0.0f);
+}
+
+inline void MatrixIdentity(MatrixRowMajor4x4fType* pOutValue) {
+    const float32x4_t x = {1.0f, 0.0f, 0.0f, 0.0f};
+    const float32x4_t y = {0.0f, 1.0f, 0.0f, 0.0f};
+    const float32x4_t z = {0.0f, 0.0f, 1.0f, 0.0f};
+    const float32x4_t w = {0.0f, 0.0f, 0.0f, 1.0f};
+    pOutValue->_m.val[0] = x;
+    pOutValue->_m.val[1] = y;
+    pOutValue->_m.val[2] = z;
+    pOutValue->_m.val[3] = w;
+}
+
 }  // namespace util
 }  // namespace nn

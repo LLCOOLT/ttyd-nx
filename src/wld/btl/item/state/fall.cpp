@@ -1,6 +1,18 @@
-// The Fall state of a battle item (wld::btl::item::state::Fall).
+// The Fall state of a battle item (wld::btl::item::state::Fall): the coin falls to the floor,
+// bounces on it and is got once it has settled.
 
+#include <algorithm>
+
+#include "gfx/models/default_obj.h"
+#include "math/vector.h"
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/item/state.h"
+#include "wld/btl/ui/ui.h"
 
 namespace wld {
 namespace btl {
@@ -9,14 +21,73 @@ namespace state {
 
 Fall::Fall(const char* name, s32 id) : ItemState(name, id) {}
 
-// Incomplete: the start of the fall is not written yet.
-void Fall::enter(Item* item) {}
+// 0x710079a3f4
+void Fall::enter(Item* item) {
+    chr::Bound& bound = item->getBound();
+    bound.fallGravity = 0.07f;
+    bound.speedY = 0.0f;
+    bound.landCount = 0.0f;
+    bound.groundY = item->m_FallGroundY;
+    item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
+}
 
-// Incomplete: the fall is not written yet.
-void Fall::update(Item* item) {}
+// 0x710079a450
+void Fall::update(Item* item) {
+    chr::Bound& bound = item->getBound();
+    math::Vec3 start = item->m_Position;
+    math::Vec3 pos = start;
+    f32 frames = item->m_Owner->m_Clock->m_Frames;
+    f32 speedY = bound.speedY;
+    if (frames > 0.0f) {
+        do {
+            f32 step = std::min(frames, 1.0f);
+            frames -= step;
+            speedY -= bound.fallGravity * step;
+            pos.set_y(pos.get_y() + step * speedY);
+        } while (frames > 0.0f);
+        bound.speedY = speedY;
+    }
 
+    if (speedY < 0.0f && pos.get_y() < item->m_FirstBoundPos.get_y()) {
+        // It lands: on the audience's area in front of the stage, or on the floor.
+        snd::se::PlayPos("", "SE_BTL_CMN_Coin_Landing", start.get_x(), start.get_y(), start.get_z(), snd::Fade(0.0f),
+                         0.0f, 1.0f);
+        BattleWork* battle = g_BattleWork;
+        f32 floorY = (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? ui::g_DispScale * -50.0f : 0.0f;
+        math::Vec3 land = pos;
+        land.set_y(floorY);
+        item->m_BoundCount++;
+        item->m_FirstBoundPos = land;
+        bound.landCount += 1.0f;
+        pos.set_y(floorY);
+        speedY = bound.speedY * -0.5f;
+        bound.speedY = speedY;
+    }
+
+    if (item->m_BoundCount >= 1 && speedY < 0.1f) {
+        // It has settled: it is got.
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch", item->m_Position,
+                      math::Vec3::Zero());
+        const math::Vec3& at = item->m_Position;
+        snd::se::PlayPos("", "SE_BTL_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        if (item->m_GetOnLand) {
+            s16 coin = pouch::g_PouchData->coin;
+            if (coin == pouch::COIN_MAX && item->m_Count > 0) {
+                pouch::g_CoinOverflow = true;
+            }
+            s16 sum = coin + static_cast<s16>(item->m_Count);
+            pouch::g_PouchData->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
+        }
+        item->m_StateManager.change(ITEM_STATE_IDLE);
+        item->m_ExistState = 2;
+    }
+    item->m_Position = pos;
+}
+
+// 0x710079a79c
 void Fall::postCollision(Item* item) {}
 
+// 0x710079a7a0
 void Fall::exit(Item* item) {}
 
 }  // namespace state

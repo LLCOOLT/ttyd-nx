@@ -8,6 +8,7 @@
 #include "wld/btl/target.h"
 #include "wld/btl/command/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/fld/item/data.h"
 
 using namespace wld::btl;
 
@@ -158,12 +159,14 @@ static inline data::WEAPON* GetSelectWeapon() {
     return command->m_Weapons[cursor->m_Index].m_Weapon;
 }
 
+// 0x710075e030
 static s32 GetWeaponActionLv() {
     s32 level = GetSelectWeapon()->m_ActionLv;
     as::Context::current()->done();
     return level;
 }
 
+// 0x710075e760
 static bool CheckWeaponPluralTarget() {
     data::WEAPON* weapon = GetSelectWeapon();
     bool plural = weapon != nullptr && (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
@@ -171,6 +174,7 @@ static bool CheckWeaponPluralTarget() {
     return plural;
 }
 
+// 0x710075e900
 static bool CheckWeaponJumpAttack() {
     data::WEAPON* weapon = GetSelectWeapon();
     bool jump = weapon != nullptr && (weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
@@ -178,26 +182,215 @@ static bool CheckWeaponJumpAttack() {
     return jump;
 }
 
+// 0x710075eaa0
 static bool CheckWeaponHammerAttack() {
     u32 flags = GetSelectWeapon()->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void DisableRestoreCommandCursor();
-__attribute__((visibility("hidden"))) as::string GetWeaponAddress(s32);
-__attribute__((visibility("hidden"))) as::string GetWeaponItemId(s32);
-__attribute__((visibility("hidden"))) as::string GetWeaponItemId(const as::string&);
-__attribute__((visibility("hidden"))) as::string GetFlyItem(s32);
-__attribute__((visibility("hidden"))) as::string GetConsumeItem();
-__attribute__((visibility("hidden"))) void PayWeaponCost(s32);
-__attribute__((visibility("hidden"))) s32 GetMonosiriListId(s32);
-__attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, s32);
+namespace wld {
+namespace btl {
+namespace unit {
+// Pays the FP and star power `weapon` takes out of `unit` (out of Mario for his partner), and
+// counts them for the battle's results (0x710071c278; the GameCube release's
+// BtlUnit_PayWeaponCost; not decompiled yet).
+void BtlUnit_PayWeaponCost(BTLUNIT* unit, data::WEAPON* weapon);
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
+static inline bool IsCommandUnit(const unit::BTLUNIT* unit) {
+    return unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY;
+}
+
+// The weapon of the item an enemy holds (looked up without null checks).
+static inline data::WEAPON* GetPossessionItemWeapon(unit::BTLUNIT* unit) {
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(unit->m_PossessionItem.c_str());
+    return data::g_WeaponTable.Find(item->weapon);
+}
+
+// Part `partsId` of `target`: its first part for a negative id, else the part with that id (the
+// last part when none has it).
+static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* target, s32 partsId) {
+    unit::UNITPARTS* parts = target->m_Parts;
+    if (partsId >= 0) {
+        while (parts->m_Next != nullptr && parts->getId() != partsId) {
+            parts = parts->m_Next;
+        }
+    }
+    return parts;
+}
+
+// Ends a damage check: the script goes on while it runs, and is stopped when it does not (or
+// when `stop` is set).
+static inline void EndDamageCheck(as::Context* context, bool stop) {
+    if (!stop && context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return;
+    }
+    as::g_Manager->stopContext(as::ContextHandle(context), true);
+}
+
+// 0x710075d3c0
+static void DisableRestoreCommandCursor() {
+    BattleWork* wp = g_BattleWork;
+    // The cursor is kept through a multi-item use (its states 6 to 10).
+    unit::BTLUNIT* unit;
+    if (wp->m_Command->m_EventStarted != 1 || (unit = wp->getUnit(wp->m_AttackUnitId)) == nullptr ||
+        static_cast<u32>(unit->m_MultiItemState - 6) > 4) {
+        wp->m_Command->m_RestoreCursor = 0;
+        wp->m_Command->m_EventStarted = 0;
+    }
+    as::Context::current()->done();
+}
+
+// The name of the weapon unit `id` attacks with: the one under the menu's cursor for Mario and
+// his partner, the one of the item it holds for an enemy.
+// 0x710075d930
+static as::string GetWeaponAddress(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    as::string address("");
+    if (unit != nullptr) {
+        data::WEAPON* weapon;
+        if (IsCommandUnit(unit)) {
+            weapon = GetSelectWeapon();
+        } else {
+            const wld::fld::item::ItemData* item = wld::fld::item::GetData(unit->m_PossessionItem.c_str());
+            weapon = item->weapon != nullptr ? data::g_WeaponTable.Find(item->weapon) : nullptr;
+        }
+        if (weapon != nullptr) {
+            address = weapon->m_Name;
+        }
+    }
+    as::Context::current()->done();
+    return address;
+}
+
+// The item unit `id` uses: the one under the menu's cursor for Mario and his partner, the item
+// of the weapon of the item it holds for an enemy ("ITEM_NULL" for none).
+// 0x710075dc20
+static as::string GetWeaponItemId(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    as::string item("ITEM_NULL");
+    if (unit != nullptr) {
+        if (IsCommandUnit(unit)) {
+            CommandWork* command = g_BattleWork->m_Command;
+            item = command->m_Weapons[GetCursor(command, command->m_ActKind)->m_Index].m_ItemId;
+        } else {
+            data::WEAPON* weapon = GetPossessionItemWeapon(unit);
+            if (weapon->m_ItemId != nullptr) {
+                item = weapon->m_ItemId;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return item;
+}
+
+// 0x710075def0
+static as::string GetWeaponItemId(const as::string& name) {
+    data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
+    as::string item("ITEM_NULL");
+    if (weapon->m_ItemId != nullptr) {
+        item = weapon->m_ItemId;
+    }
+    as::Context::current()->done();
+    return item;
+}
+
+// The item unit `id` throws: the one under the item menu's cursor for Mario and his partner,
+// the one it holds for an enemy.
+// 0x710075e2f0
+static as::string GetFlyItem(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    as::string item("ITEM_NULL");
+    if (unit != nullptr) {
+        if (IsCommandUnit(unit)) {
+            CommandWork* command = g_BattleWork->m_Command;
+            item = command->m_Weapons[command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index].m_ItemId;
+        } else {
+            item = unit->m_PossessionItem.c_str();
+        }
+    }
+    as::Context::current()->done();
+    return item;
+}
+
+// The item under the item menu's cursor.
+// 0x710075e490
+static as::string GetConsumeItem() {
+    CommandWork* command = g_BattleWork->m_Command;
+    s32 index = command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index;
+    as::Context::current()->done();
+    return as::string(command->m_Weapons[index].m_ItemId);
+}
+
+// 0x710075e570
+static void PayWeaponCost(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit::BtlUnit_PayWeaponCost(unit, GetSelectWeapon());
+    }
+    as::Context::current()->done();
+}
+
+// Whether the selected weapon of unit `id` would hit part `partsId` of `targetId`
+// (BattlePreCheckDamage); the script is stopped when it would not.
+// 0x710075ec30
+static s32 PreCheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
+    as::Context* context = as::Context::current();
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    unit::UNITPARTS* parts = GetTargetParts(target, partsId);
+    s32 result = BattlePreCheckDamage(attacker, target, parts, GetSelectWeapon(), mode);
+    EndDamageCheck(context, result < 0);
+    return result;
+}
+
+// The counter part `partsId` of `targetId` gives the selected weapon of unit `id`
+// (BattleCheckCounter; `code` is not read).
+// 0x710075ef30
+static s32 PreCheckCounter(s32 id, s32 targetId, s32 partsId, s32 code) {
+    as::Context* context = as::Context::current();
+    CounterWork work = {};
+    work.m_AttackHits = true;
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    unit::UNITPARTS* parts = GetTargetParts(target, partsId);
+    u32 flags;
+    s32 result = BattleCheckCounter(&work, attacker, target, parts, GetSelectWeapon(), &flags);
+    (void)code;
+    EndDamageCheck(context, false);
+    return result;
+}
+
+// Deals the selected weapon of unit `id` to part `partsId` of `targetId` (BattleCheckDamage);
+// the script is stopped when it misses.
+// 0x710075f210
+static s32 CheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
+    as::Context* context = as::Context::current();
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    unit::UNITPARTS* parts = GetTargetParts(target, partsId);
+    s32 result = BattleCheckDamage(attacker, target, parts, GetSelectWeapon(), mode);
+    EndDamageCheck(context, result < 0);
+    return result;
+}
+
+// The tattle list entry under the special menu's cursor, for Mario and his partner (0 for any
+// other unit).
+// 0x710075f990
+static s32 GetMonosiriListId(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    s32 list = 0;
+    if (unit != nullptr && IsCommandUnit(unit)) {
+        CommandWork* command = g_BattleWork->m_Command;
+        list = command->m_MonosiriList[command->m_Cursors[COMMAND_CURSOR_SPECIAL].m_Index].m_Id;
+    }
+    as::Context::current()->done();
+    return list;
+}
 
 static as::RegisterNamespace s_Namespace("btl::command");
 static as::RegisterGlobalProperty s_ACTCLASS_JUMP("btl::command", "const as_s32 ACTCLASS_JUMP", &wld::btl::command::ACTCLASS_JUMP);

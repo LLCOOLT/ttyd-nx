@@ -14,6 +14,7 @@
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 namespace post {
@@ -84,10 +85,48 @@ void Bloom::_writeBloomMask(CommandBuffer& buffer) {
     }
 }
 
-// Incomplete: only the mask pass is written; the blur and bloom passes are not decompiled yet, so
-// the function stays U.
+// 0x71009101e4
+// Draft of the structure: the mask pass is written, the blur and bloom passes only in outline.
 void Bloom::draw(CommandBuffer& buffer) {
+    // Clears every blur target.
+    for (s32 i = 0; i < 4; i++) {
+        buffer.current().ClearColor(m_BlurTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        buffer.current().ClearColor(m_BlurWorkTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f,
+                                    nullptr);
+    }
+    // TODO: main clears a ninth target here (the LDR buffer's view).
+    buffer.current().SetBlendState(&m_CopyBlend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+
+    // The elements that mask the bloom write the stencil, drawn with the camera's constants.
+    // TODO: main binds the LDR buffer's target with the frame buffer's depth, the viewport of
+    // the target's size and the camera's constant buffer (slot 2, 0x1f0 bytes) around it, with
+    // m_MaskBlend and m_StencilWrite.
     _writeBloomMask(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    {
+        nn::gfx::GpuAddress address;
+        m_ParamBuffer.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+    }
+
+    // The bright pass into the first blur target of the quality (one smaller in the fast mode),
+    // from the HDR buffer: pass 0, or the mask shader with "isMaskBinarization", and the stencil
+    // tests of the mask.
+    s32 first = m_Quality + (m_Settings.m_EnablesFastMode ? 1 : 0);
+    // TODO: the bright pass's targets, textures and draws.
+
+    // The blur of each size down to the smallest, horizontal then vertical, each a draw of the
+    // pass's shader (m_BloomShaders) with that size's m_BlurBuffers; with the smooth filter the
+    // passes take the filtered shaders.
+    for (s32 level = first; level < 4; level++) {
+        // TODO: the two passes of the level (targets m_BlurWorkTargets[level] then
+        // m_BlurTargets[level], viewport of their size, the linear sampler).
+    }
+    // TODO: the sum of the sizes back up and the composite into the frame buffer
+    // (setFrameBufferView, m_BloomBlend) when m_EnablesBloom is set.
 }
 
 bool Bloom::onEvent(s32 event, const void* arg) {
@@ -139,6 +178,7 @@ void Bloom::calc() {
     }
 }
 
+// 0x710090e618
 Bloom::Bloom(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     for (s32 i = 0; i < 10; i++) {
@@ -259,6 +299,7 @@ Bloom::Bloom(Manager& manager)
     m_Quality = QUALITY_CHEAP;
 }
 
+// 0x710090f854
 Bloom::~Bloom() {
     m_PointSampler.finalize();
     util::FinalizeBlendState(&m_BloomBlend);

@@ -37,6 +37,36 @@ class StringFind {
 public:
     typedef StringFindSearchData<T, Info> SearchData;
 
+    // An empty index with room for `capacity` entries (the sound data's indexes).
+    explicit StringFind(s32 capacity) : m_SearchData(nullptr), m_Sorted(nullptr), m_Capacity(capacity) {
+        if (capacity > 0) {
+            m_SearchData = new SearchData[capacity];
+            m_Sorted = new SearchData*[capacity];
+            for (s32 i = 0; i < m_Capacity; i++) {
+                m_SearchData[i].m_Hash = 0;
+                m_SearchData[i].m_Name = nullptr;
+                m_SearchData[i].m_Data = nullptr;
+                m_SearchData[i].m_Info = nullptr;
+                m_Sorted[i] = nullptr;
+            }
+        }
+        m_Count = 0;
+    }
+
+    // Appends an entry without sorting; Sort orders the index once every entry is in.
+    void Push(const char* name, T* data, Info* info) {
+        SearchData& entry = m_SearchData[m_Count];
+        entry.m_Name = name;
+        entry.m_Hash = CalcCrc32(name, 0);
+        entry.m_Data = data;
+        entry.m_Info = info;
+        m_Sorted[m_Count] = &entry;
+        m_Count++;
+    }
+
+    // The entry of the sorted index called `name` with CRC-32 `hash`, or null.
+    SearchData** SearchHash(const char* name, u32 hash) const { return Search(m_Sorted, m_Count, hash, name, 0); }
+
     // Orders by hash, then by name.
     struct Less {
         bool operator()(const SearchData* lhs, const SearchData* rhs) const {
@@ -140,7 +170,7 @@ public:
     }
 
     // Adds `data` as `name` unless an entry already has the name.
-    void Add(const char* name, T* data) {
+    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: main inlines it into the Add* wrappers
         if (Get(name) != nullptr) {
             return;
         }
@@ -155,3 +185,9 @@ public:
 
 }  // namespace fnd
 }  // namespace snd
+
+// FAKE: the int table's vtable and destructors are defined in src/wld/btl/data/data.cpp (where main
+// has them, reached directly there); the other units reach them through the GOT.
+#ifndef SND_STRING_FIND_DEFINE_INT
+extern template class snd::fnd::StringFind<s32>;
+#endif

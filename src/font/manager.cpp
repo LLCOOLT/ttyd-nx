@@ -1,0 +1,190 @@
+#include "font/manager.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "font/font_file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "script/game.h"
+
+namespace font {
+
+// The style fonts 10 to 17 stand for (0x7100ce8380; its values are not read off yet).
+extern __attribute__((visibility("hidden"))) const u32 c_StyleFontAliases[8];
+
+namespace {
+
+// The path of the font file being opened (0x7102504d94).
+char s_Path[0x100];
+
+// The languages whose style fonts 2 to 6 (and their aliases) are the pair fonts of their own
+// script (bits of nn::settings::Language: 6, 7, 11, 15, 16).
+const u32 PAIR_FONT_LANGUAGES = 0x188c0;
+
+// The first and last characters a scalable font keeps for one range.
+inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { file->getGlyph(count, first, last); }
+
+// Pairs the scalable font `file` (limited to the CJK ideographs) with the bitmap font `base`.
+inline void PairWithIdeographs(nn::font::PairFont& pair, FontFile* file, FontFile* base) {
+    u32 first = 0x4e00;
+    u32 last = 0x9fef;
+    SetCodeRange(file, 1, &first, &last);
+    pair.SetFont(file->getFont(), base->getFont());
+}
+
+// Pairs `base` with the scalable font `file`, limited to the Hangul syllables and the CJK
+// ideographs.
+inline void PairWithHangul(nn::font::PairFont& pair, FontFile* base, FontFile* file) {
+    u32 first[2] = {0xac00, 0x4e00};
+    u32 last[2] = {0xd7af, 0x9fef};
+    SetCodeRange(file, 2, first, last);
+    pair.SetFont(base->getFont(), file->getFont());
+}
+
+}  // namespace
+
+// 0x7100232398
+Manager::Manager() {
+    memset(m_Files, 0, sizeof(m_Files));
+    m_IsReady = false;
+    m_IsExtraReady = false;
+    m_ExtraMode = -1;
+    m_ExtraFile = nullptr;
+}
+
+// 0x7100232438
+void Manager::load() {
+    for (s32 i = 0; i < FONT_FILE_COUNT; i++) {
+        u32 index = static_cast<u32>(sys::g_Language) - 1 < 16 ? static_cast<s32>(sys::g_Language) : 0;
+        const FontFileEntry& entry = g_LanguageFonts[index].files[i];
+        if (entry.name == nullptr) {
+            m_Files[i] = nullptr;
+            continue;
+        }
+        snprintf(s_Path, sizeof(s_Path), "contents:/font/%s", entry.name);
+        size_t length = strlen(s_Path);
+        if (strcmp(s_Path + length - 6, ".bffnt") == 0) {
+            s32 param = entry.param;
+            BitmapFontFile* file = fs::g_Manager->open<BitmapFontFile>(s_Path, &fs::g_Memory);
+            m_Files[i] = file;
+            file->setParameter(param);
+        } else {
+            m_Files[i] = fs::g_Manager->open<ScalableFontFile>(s_Path, &fs::g_Memory);
+        }
+    }
+    m_IsReady = false;
+}
+
+// 0x71002329fc
+void Manager::main() {
+    if (!m_IsReady) {
+        bool ready = true;
+        for (s32 i = 0; i < FONT_FILE_COUNT; i++) {
+            if (m_Files[i] != nullptr && !m_Files[i]->isFlag(fs::File::FLAG_READY)) {
+                ready = false;
+                break;
+            }
+        }
+        if (ready) {
+            // The message font: the scalable font of file 7 over the bitmap font of file 0,
+            // with a white square for the characters neither has.
+            pairFont(0).SetFont(m_Files[7]->getFont(), m_Files[0]->getFont());
+            pairFont(0).SetAlternateChar(0x25a1);
+            pairFont(2).SetFont(&pairFont(0), m_Files[1]->getFont());
+            switch (static_cast<s32>(sys::g_Language)) {
+            case 6:
+            case 15:
+                PairWithIdeographs(pairFont(3), m_Files[23], m_Files[2]);
+                pairFont(8).SetFont(m_Files[35]->getFont(), &pairFont(3));
+                pairFont(8).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(5), m_Files[25], m_Files[4]);
+                pairFont(10).SetFont(m_Files[37]->getFont(), &pairFont(5));
+                pairFont(10).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(6), m_Files[26], m_Files[5]);
+                pairFont(11).SetFont(m_Files[38]->getFont(), &pairFont(6));
+                pairFont(11).SetAlternateChar(0x25a1);
+                break;
+            case 7:
+                PairWithHangul(pairFont(3), m_Files[2], m_Files[28]);
+                pairFont(3).SetAlternateChar(0x25a1);
+                PairWithHangul(pairFont(5), m_Files[4], m_Files[30]);
+                pairFont(5).SetAlternateChar(0x25a1);
+                PairWithHangul(pairFont(6), m_Files[5], m_Files[31]);
+                pairFont(6).SetAlternateChar(0x25a1);
+                break;
+            case 11:
+            case 16:
+                PairWithIdeographs(pairFont(3), m_Files[18], m_Files[2]);
+                pairFont(3).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(5), m_Files[20], m_Files[4]);
+                pairFont(5).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(6), m_Files[21], m_Files[5]);
+                pairFont(6).SetAlternateChar(0x25a1);
+                break;
+            default:
+                break;
+            }
+            m_IsReady = true;
+        }
+    }
+    // The extra font file, once it has loaded.
+    if (m_ExtraFile != nullptr && !m_IsExtraReady && m_ExtraFile->isFlag(fs::File::FLAG_READY)) {
+        if (m_ExtraMode == 0) {
+            pairFont(1).SetFont(m_Files[7]->getFont(), m_ExtraFile->getFont());
+        }
+        m_IsExtraReady = true;
+    }
+}
+
+// 0x710023320c
+const nn::font::Font* Manager::getFont(u32 index) {
+    if (index - 10 < 8) {
+        index = c_StyleFontAliases[index - 10];
+    }
+    if (static_cast<u32>(sys::g_Language) <= 16 &&
+        ((1u << static_cast<u32>(sys::g_Language)) & PAIR_FONT_LANGUAGES) != 0) {
+        switch (index) {
+        case 2:
+        case 18:
+        case 23:
+        case 28:
+        case 35:
+            return &pairFont(3);
+        case 3:
+        case 19:
+        case 24:
+        case 29:
+        case 36:
+            return &pairFont(4);
+        case 4:
+        case 20:
+        case 25:
+        case 30:
+        case 37:
+            return &pairFont(5);
+        case 5:
+        case 21:
+        case 26:
+        case 31:
+        case 38:
+            return &pairFont(6);
+        case 6:
+        case 22:
+        case 27:
+        case 32:
+        case 39:
+            return &pairFont(7);
+        }
+    }
+    u32 file = index < FONT_FILE_COUNT ? index : 0;
+    if (file == 1) {
+        return &pairFont(2);
+    }
+    if (file == 0) {
+        return &pairFont(0);
+    }
+    return m_Files[file]->getFont();
+}
+
+}  // namespace font

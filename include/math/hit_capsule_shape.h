@@ -2,8 +2,7 @@
 
 // The script value type math::HitCapsuleShape (registered size 0x80): a capsule from `pos` to
 // `endPos` with radius `r`, and the closest points of the last hit test (`Ans*`).
-// The hit tests Hit (0x7100287188), Length (0x71002871c0) and Line_Pos_Length (0x71002876e8) are
-// not decompiled yet.
+// The hit tests: Hit (0x7100287188), Length (0x71002871c0) and Line_Pos_Length (0x71002876e8).
 
 #include "math/vector.h"
 #include "types.h"

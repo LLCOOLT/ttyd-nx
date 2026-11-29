@@ -1,0 +1,239 @@
+// The field's map object manager (wld::fld::mobj::Manager) and the dbg::mobj flag and switch
+// lookups of the map objects.
+
+#include "wld/fld/mobj/manager.h"
+
+#include <ctype.h>
+#include <string.h>
+
+#include <list>
+#include <string>
+
+#include "dbg/mobj_key.h"
+#include "pouch/switch.h"
+#include "wld/fld/mobj/mobj.h"
+
+namespace wld {
+namespace fld {
+namespace mobj {
+
+// 0x710056888c
+Manager::~Manager() {}
+
+// 0x710056ac40
+chr::ChrHandle MobjHandle::toChrHandle() const {
+    return chr::ChrHandle(get());
+}
+
+// 0x7100568aac
+void Manager::remove(chr::Chr* chr) {
+    m_ChrList.erase(m_ChrList.iterator_to(*chr));
+    Mobj* mobj = chr::DynamicCast<Mobj>(chr);
+    mobj->~Mobj();
+    m_MobjAlloc.Free(mobj);
+}
+
+// 0x7100568b44
+void Manager::runExit() {
+    std::list<Mobj*> list;
+    for (chr::Chr& chr : m_ChrList) {
+        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            list.push_back(chr::DynamicCast<Mobj>(&chr));
+        }
+    }
+    for (Mobj* mobj : list) {
+        mobj->runExit();
+    }
+}
+
+// 0x7100568c88
+void Manager::update() {
+    if (!m_Stopped) {
+        for (chr::Chr& chr : m_ChrList) {
+            chr.updateVisibility();
+        }
+        drawDebugName();
+        drawDebugState();
+    }
+    if (m_DrawDebugInfo) {
+        // TODO: the debug text writer (the object at 0x7100f0c3f0's +0x18) is reset first: its
+        // first word and its colour cleared, its scale 0.8.
+        std::list<Mobj*> list;
+        for (chr::Chr& chr : m_ChrList) {
+            list.push_back(chr::DynamicCast<Mobj>(&chr));
+        }
+        for (Mobj* mobj : list) {
+            mobj->drawDebugInfo();
+        }
+    }
+}
+
+// 0x7100568e40
+void Manager::drawDebugName() {
+    if (m_DrawDebugName <= 0) {
+        return;
+    }
+    // TODO: the debug text writer is reset as in update.
+    std::list<Mobj*> mobjs;
+    for (chr::Chr& chr : m_ChrList) {
+        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            mobjs.push_back(chr::DynamicCast<Mobj>(&chr));
+        }
+    }
+    // The map objects in range, grouped by place: one within a unit of a group's first joins
+    // it. Mode 3 takes only the map objects with the flag at +0x11c0 of the character, mode 2
+    // only those without.
+    std::list<std::list<Mobj*>> groups;
+    for (Mobj* mobj : mobjs) {
+        if (!isDebugDrawRange(mobj->m_Position) || !isDebugDrawTarget(mobj)) {
+            continue;
+        }
+        if (m_DrawDebugName == 3 ? !mobj->m_ItemCountGlobal : m_DrawDebugName == 2 && mobj->m_ItemCountGlobal) {
+            continue;
+        }
+        bool joined = false;
+        for (std::list<Mobj*>& group : groups) {
+            math::Vec3 d = group.front()->m_Position - mobj->m_Position;
+            if (d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z() <= 1.0f) {
+                group.push_back(mobj);
+                joined = true;
+                break;
+            }
+        }
+        if (!joined) {
+            std::list<Mobj*> group;
+            group.push_back(mobj);
+            groups.push_front(group);
+        }
+    }
+    for (std::list<Mobj*>& group : groups) {
+        // TODO: the rest of the 2.3 KB body: the group's names are drawn one line each over the
+        // first map object's screen position (gfx::cam::Viewproj), the line of each with its
+        // id and state.
+        (void)group;
+    }
+}
+
+}  // namespace mobj
+}  // namespace fld
+}  // namespace wld
+
+namespace dbg {
+namespace mobj {
+
+namespace {
+
+// `name` in upper case.
+inline std::string ToUpper(const std::string& name) {
+    std::string upper(name);
+    char* out = &upper[0];
+    for (char c : name) {
+        *out++ = static_cast<char>(toupper(c));
+    }
+    return upper;
+}
+
+// The flag or switch of a map object with no flag group: the map's name and the dispos name.
+inline bool HasGroupPrefix(const char* group, const char* prefix) {
+    return strncmp(group, prefix, strlen(prefix)) == 0;
+}
+
+}  // namespace
+
+// "GSWF_<MAP>_$$<name>": the global flag of the map object `name` of `map`.
+// 0x7100569780
+std::string MakeFlagName(const std::string& map, const std::string& name) {
+    return "GSWF_" + ToUpper(map) + "_$$" + name;
+}
+
+// "GSW_<MAP>_$$<name>": its global word.
+// 0x7100569920
+std::string MakeSwitchName(const std::string& map, const std::string& name) {
+    return "GSW_" + ToUpper(map) + "_$$" + name;
+}
+
+// 0x7100569ac0
+void SetFlag(const ObjectKey* key, bool value) {
+    // The map's name in upper case is made first and not used.
+    std::string map(key->mapId);
+    std::string unused = ToUpper(map);
+    (void)unused;
+    const char* group = key->flagGroupId;
+    if (group != nullptr) {
+        if (HasGroupPrefix(group, "GSWF_")) {
+            pouch::g_Switch->setGswf(group, value);
+        } else if (HasGroupPrefix(group, "LSWF_")) {
+            pouch::g_Switch->setLswf("COURCE", group, value);
+        }
+        return;
+    }
+    pouch::Switch* sw = pouch::g_Switch;
+    std::string name = MakeFlagName(std::string(key->mapId), std::string(key->disposId));
+    sw->setGswf(name.c_str(), value);
+}
+
+// 0x7100569f00
+bool GetFlag(const ObjectKey* key) {
+    const char* group = key->flagGroupId;
+    if (group != nullptr) {
+        if (HasGroupPrefix(group, "GSWF_")) {
+            return pouch::g_Switch->getGswf(group);
+        }
+        if (HasGroupPrefix(group, "LSWF_")) {
+            return pouch::g_Switch->getLswf("COURCE", group);
+        }
+        return false;
+    }
+    pouch::Switch* sw = pouch::g_Switch;
+    std::string name = MakeFlagName(std::string(key->mapId), std::string(key->disposId));
+    return sw->getGswf(name.c_str());
+}
+
+// A flag group also takes a switch: the flag is set when the value is not zero.
+// 0x710056a1b0
+void SetSwitch(const ObjectKey* key, s32 value) {
+    const char* group = key->flagGroupId;
+    if (group != nullptr) {
+        if (HasGroupPrefix(group, "GSW_")) {
+            pouch::g_Switch->setGsw(group, value);
+            return;
+        }
+        if (HasGroupPrefix(group, "LSW_")) {
+            pouch::g_Switch->setLsw("COURCE", group, value);
+            return;
+        }
+        if (HasGroupPrefix(group, "GSWF_")) {
+            pouch::g_Switch->setGswf(group, value != 0);
+            return;
+        }
+        if (HasGroupPrefix(group, "LSWF_")) {
+            pouch::g_Switch->setLswf("COURCE", group, value != 0);
+        }
+        return;
+    }
+    pouch::Switch* sw = pouch::g_Switch;
+    std::string name = MakeSwitchName(std::string(key->mapId), std::string(key->disposId));
+    sw->setGsw(name.c_str(), value);
+}
+
+// 0x710056a500
+s32 GetSwitch(const ObjectKey* key) {
+    const char* group = key->flagGroupId;
+    if (group != nullptr) {
+        if (strncmp(group, "GSW", 3) == 0) {
+            return pouch::g_Switch->getGsw(group);
+        }
+        if (strncmp(group, "LSW", 3) == 0) {
+            return pouch::g_Switch->getLsw("COURCE", group);
+        }
+        // TODO: the draft has one more test here before giving 0 (lines 40-70 of the Ghidra
+        // draft).
+        return 0;
+    }
+    pouch::Switch* sw = pouch::g_Switch;
+    std::string name = MakeSwitchName(std::string(key->mapId), std::string(key->disposId));
+    return sw->getGsw(name.c_str());
+}
+
+}  // namespace mobj
+}  // namespace dbg

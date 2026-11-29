@@ -6,6 +6,1969 @@
 
 #include <algorithm>
 
+// DRAFT: the field's map loading, 0x71003ebcc4-0x71003f2404. These are
+// wld::fld::Manager methods that main keeps between the field's loaders and this file's code;
+// the unit boundary is not proven. The std::regex, regex_token_iterator, deque<std::string> and
+// unordered_map<std::string, std::string> code after them (0x71003f2404-0x71003f7ccc) is libc++'s,
+// instantiated by these functions (listed in data/compiler_generated.txt).
+
+#include <stdio.h>
+
+#include <deque>
+#include <regex>
+#include <string>
+#include <vector>
+
+#include "angelscript.h"
+#include "as/manager.h"
+#include "dbg/debug_window.h"
+#include "eft/resource.h"
+#include "fade/fade.h"
+#include "font/manager.h"
+#include "mem/manager.h"
+#include "mov/manager.h"
+#include "msg/message.h"
+#include "snd/gogo_s.h"
+#include "sys/proc/proc.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "ui/manager.h"
+#include "ui/hud/item.h"
+#include "ui/hud/items.h"
+#include "ui/hud/message_window.h"
+#include "gfx/camera.h"
+#include "gfx/combine_albedo_scene.h"
+#include "gfx/scene_obj.h"
+#include "wld/cam/manager.h"
+#include "wld/cam/road_data.h"
+#include "wld/map/map_base.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/map/mri.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/nannpc.h"
+#include "eft/manager.h"
+#include "msg/manager.h"
+#include "fs/manager.h"
+#include "gfx/manager.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "ui/hud/hud.h"
+#include "ui/hud/win_model.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/chr/handle.h"
+#include "wld/fld/cases/manager.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/data.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/gmap/state.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/system_event.h"
+#include "fs/memory.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/mobj.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
+#include "gfx/grass/grass_model.h"
+#include "gfx/models/batch_obj.h"
+#include "math/matrix.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/system.h"
+#include "wld/res/res_file.h"
+#include "wld/res/res_light.h"
+#include "wld/res/res_model.h"
+#include "wld/res/res_script.h"
+#include "wld/res/res_texture.h"
+
+namespace wld {
+namespace fld {
+
+// The category the map's resources are loaded in (the map cache's is 10).
+static const u32 RES_CATEGORY_MAP = 5;
+static const u32 RES_CATEGORY_CACHE = 10;
+// The category of the field's scripts (loadScripts).
+static const u32 RES_CATEGORY_SCRIPT = 6;
+// Where setupMap puts the sound listener until the camera places it: far below the map.
+static const f32 LISTENER_AWAY_Y = -100000.0f;
+// The height disposMap places its two hidden NPCs at.
+static const f32 HIDDEN_NPC_Y = -1000.0f;
+static const f32 DEG_TO_RAD = 0.017453292f;
+
+// Makes a data module and loads `path` into it at once, when the file exists; replaces `module`.
+static void LoadModuleNow(std::unique_ptr<res::ResElf>& module, const char* path) {
+    if (fs::g_Manager->exists(path)) {
+        module.reset(new res::ResElf());
+        module->loadNow(path);
+    }
+}
+
+// The same for the modules the manager holds by plain pointer (it deletes the one replaced).
+static void LoadModuleNow(res::ResElf*& module, const char* path) {
+    if (fs::g_Manager->exists(path)) {
+        res::ResElf* old = module;
+        module = new res::ResElf();
+        delete old;
+        module->loadNow(path);
+    }
+}
+
+// The map's id in its module paths: `map` with `variant` appended when there is one.
+static std::string MapModuleId(const char* map, const char* variant) {
+    std::string id = map;
+    if (variant != nullptr) {
+        id.append(variant);
+    }
+    return id;
+}
+
+// Queues the data module `path` in the current category when the file exists (inline in
+// cacheLoadMapData).
+static inline void CacheModule(const char* path) {
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+    }
+}
+
+// Loads the data modules of the map `map` (contents:/data/map/<map>/): its NPCs, map objects,
+// animated objects, object resources, objects, effects, items, battle shapes and links, the
+// links every map shares (once), the map's parameters (MapParam.elf, which lists more modules
+// to load by name). The current map's data table entry can append a variant to the id in some
+// of the paths.
+// 0x71003e42e0
+void Manager::loadMapData(const char* map) {
+    char path[0x100];
+    const gmap::MapData* entry = nullptr;
+    const gmap::MapData* table =
+        static_cast<const gmap::MapData*>(g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    const char* current = pouch::g_PouchData->mapName.c_str();
+    for (const gmap::MapData* it = table; it != nullptr && it->m_Name != nullptr; it++) {
+        if (strcmp(it->m_Name, current) == 0) {
+            entry = it;
+            break;
+        }
+    }
+
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", MapModuleId(map, entry->m_Variant).c_str());
+    LoadModuleNow(m_NpcElf, path);
+
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", MapModuleId(map, entry->m_ObjVariant).c_str());
+    if (fs::g_Manager->exists(path)) {
+        res::ResElf* mobj = new res::ResElf();
+        mobj->loadNow(path);
+        m_MobjElfs.emplace_back(mobj);
+    }
+
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", MapModuleId(map, entry->m_ObjVariant).c_str());
+    LoadModuleNow(m_AobjElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf",
+             MapModuleId(map, entry->m_ObjVariant).c_str());
+    LoadModuleNow(m_GobjResElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Gobj.elf", map);
+    LoadModuleNow(m_GobjElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", map);
+    LoadModuleNow(m_EffectElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", MapModuleId(map, entry->m_ItemVariant).c_str());
+    LoadModuleNow(m_ItemElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Bshape.elf", map);
+    LoadModuleNow(m_BshapeElf, path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_MapLink.elf", map);
+    LoadModuleNow(m_MapElf, path);
+    if (m_CommonElf == nullptr) {
+        strcpy(path, "contents:/data/map/cmn/data_MapLink.elf");
+        LoadModuleNow(m_CommonElf, path);
+    }
+    snprintf(path, sizeof(path), "contents:/data/map/%s/MapParam.elf", map);
+    if (!fs::g_Manager->exists(path)) {
+        return;
+    }
+    res::ResElf* old = m_FieldDataElf;
+    m_FieldDataElf = new res::ResElf();
+    delete old;
+    m_FieldDataElf->loadNow(path);
+
+    // The modules the parameters list, kept by name.
+    const s32* count = static_cast<const s32*>(m_FieldDataElf->getSymbol("wld::fld::data::kNum"));
+    if (count == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < *count; i++) {
+        const data::DataFile* files =
+            static_cast<const data::DataFile*>(m_FieldDataElf->getSymbol("wld::fld::data::s_data"));
+        const data::DataFile* file = files != nullptr ? &files[i] : nullptr;
+        snprintf(path, sizeof(path), "contents:%s", file->m_Path);
+        if (!fs::g_Manager->exists(path)) {
+            continue;
+        }
+        res::ResElf* elf = new res::ResElf();
+        elf->loadNow(path);
+        m_ExtraElfs.emplace(std::string(file->m_Name), std::unique_ptr<res::ResElf>(elf));
+    }
+}
+
+// 0x71003e64a0
+void Manager::loadBattleSetup(const char*, const char* course) {
+    // The test map brings its own map objects' data and models.
+    if (m_MapData != nullptr && strcmp(m_MapData->m_Group, "test") == 0) {
+        if (m_TestMobjElf == nullptr) {
+            const char* path = "contents:/data/data_character_mobj_test.elf";
+            if (fs::g_Manager->exists(path)) {
+                m_TestMobjElf.reset(new res::ResElf());
+                // TODO: the module is made in place (0x130 bytes) and loaded with the pool's
+                // free slot search inlined (0x88-0x1f8).
+                m_TestMobjElf->loadNow(path);
+            }
+        }
+        if (m_TestModelElf == nullptr) {
+            const char* path = "contents:/data/data_model_mobj_test.elf";
+            if (fs::g_Manager->exists(path)) {
+                m_TestModelElf.reset(new res::ResElf());
+                m_TestModelElf->loadNow(path);
+            }
+        }
+    }
+    // TODO: 0x3a0: the test map's own placements (0x71004e2310 with "test").
+    char table[0x100];
+    sprintf(table, "btlsetup_%s_tbl", course);
+    btl::data::LoadDisposForSetupTable(table);
+    // TODO: 0x400-0x450: "wld::btl::data::btlsetup_tbl" of the battle module is searched for
+    // `table` and the setup it names is kept for the field's encounters.
+}
+
+// 0x71003e68f0
+void Manager::loadMapMessage() {
+    std::string slots(m_MapData->m_CourseId);
+    if (m_MapData->m_MessageSlot != nullptr) {
+        slots = slots + "," + m_MapData->m_MessageSlot;
+    }
+    msg::g_Manager->loadMapSlot(slots.c_str());
+}
+
+// 0x71003e6b78
+void Manager::exitMap() {
+    if (!m_InMap) {
+        return;
+    }
+    releaseMap();
+    // TODO: 0x28-0x8c: the map's per-frame objects are deleted.
+    releaseMapData();
+    res::g_ResManager->unloadCategory(RES_CATEGORY_MAP, false);
+    res::g_ResManager->unloadCategory(6, false);
+    as::g_Manager->endConfigGroup();
+    as::g_Manager->removeConfigGroup("field");
+    m_ScriptGroupOpen = false;
+    // TODO: 0xe4-0x5a4: the field's files are released (fs::Manager::release), the HUD's map
+    // (0x7100927a54) and 0x71006a219c are reset, the map links reset, the pouch's stage, course
+    // and map names emptied, the course sounds popped (snd::GroupCtrlPop("course")) and
+    // snd::GogoS reset, and the field's three procs killed and released.
+    m_MaplinkManager->reset();
+    snd::GroupCtrlPop("course");
+    m_InMap = false;
+}
+
+// Empties the event cases' active list and puts every case back on the free list (inline in
+// releaseMap, setupMap and setupViewerMap).
+static void ResetCases(cases::Manager* manager) {
+    memset(manager->m_Active, 0, sizeof(manager->m_Active));
+    manager->m_FreeCount = 0;
+    for (u32 i = 0; i < cases::Manager::OBJ_NUM; i++) {
+        cases::Obj* obj = manager->m_Objs[i];
+        if (obj != nullptr) {
+            manager->m_Free[manager->m_FreeCount] = obj;
+            manager->m_Free[manager->m_FreeCount]->reset();
+            manager->m_FreeCount++;
+        }
+    }
+    for (u32 i = manager->m_FreeCount; i < cases::Manager::OBJ_NUM; i++) {
+        manager->m_Free[i] = nullptr;
+    }
+    manager->m_Current = nullptr;
+    manager->m_KeepsSystemBusy = false;
+}
+
+// The font manager's extra file is released and pair font 1 goes back to the message font's two
+// files (inline in releaseMap).
+static inline void ReleaseExtraFont(font::Manager* font) {
+    if (font->m_ExtraFile == nullptr) {
+        return;
+    }
+    font->m_ExtraFile->m_Manager->release(font->m_ExtraFile);
+    font->m_ExtraFile = nullptr;
+    if (font->m_ExtraMode == 0) {
+        font->pairFont(1).SetFont(font->m_Files[7]->getFont(), font->m_Files[0]->getFont());
+    }
+    font->m_IsExtraReady = false;
+    font->m_ExtraMode = -1;
+}
+
+// The effect resources loaded for good are let go: unless some are still loading, what uses
+// each is killed and the resource marked releasable; every resident slot is freed (inline in
+// releaseMap).
+static inline void ReleaseResidentEffects(eft::ResourceManager* resources) {
+    for (s32 i = 0; i < eft::ResourceManager::RESIDENT_MAX; i++) {
+        s32 index = resources->m_ResidentIndices[i];
+        if (index < 0) {
+            continue;
+        }
+        if (resources->m_Pending.empty()) {
+            for (std::unique_ptr<eft::Category>& category : resources->m_Manager->m_Categories) {
+                category->killResource(index);
+            }
+            if (eft::Resource* resource = resources->find(index)) {
+                resource->m_IsReleasable = true;
+            }
+        }
+        resources->m_ResidentIndices[i] = -1;
+    }
+}
+
+// Removes every character of a sub-manager.
+static inline void RemoveAll(chr::Manager* manager) {
+    while (!manager->m_ChrList.empty()) {
+        manager->remove(&manager->m_ChrList.front());
+    }
+}
+
+// Leaves the loaded map, in this order: the renderer's event, a battle still running ends, the
+// map's exit action, the skip fade's process, the next cut scene, the shared "map_default_exit"
+// script and the scripts' stop, the map's names kept for the next one's links, the staff
+// credits' process, the font's extra file, the effects (category, resident resources), the
+// message windows, the HUD's items, the camera's listener and road, the collision and event
+// cases, every character of the sub-managers, the gobj and the placed objects' textures, the
+// data modules, the collision world, the HUD's windows, the puni, the map's resource
+// categories, the field's GPU memory, the system flags, the movies, the sound, the script group
+// and the field timers.
+// 0x71003e7120
+void Manager::releaseMap() {
+    if (!m_MapLoaded) {
+        return;
+    }
+    gfx::SceneDrawEvent event;
+    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_STARTUP, &event);
+
+    m_InBattle = false;
+    m_NpcManager->m_BattleEntries.clear();
+    g_BattleEntryPending = false;
+    if (m_InBattle || pouch::g_PouchData->gameoverNoCheck) {
+        EndBattle();
+        pouch::g_PouchData->battleEntryFlag = false;
+    } else {
+        btl::g_BattleWork->end();
+    }
+
+    // The map's exit action, unless leaving by a link has run it.
+    gmap::Gmap* gmap = gmap::g_Manager->getGmap();
+    if (!gmap->m_ExitActionRun) {
+        gmap->m_ActionScripts.run(gmap::GMAP_ACTION_EXIT, 0x10);
+        gmap->m_ActionScripts.releaseEnded(1);
+        gmap->m_ExitActionRun = true;
+    }
+    btl::OnExitField();
+    fade::g_Manager->clear(fade::CH_Skip);
+
+    // The next map's cut scene bars come in quickly, unless a script asked for none.
+    if (!m_DisableNoAutoCinema) {
+        m_CinemaIn = true;
+        m_CinemaQuick = true;
+    }
+    m_DisableNoAutoCinema = false;
+
+    // The shared field script's exit function.
+    if (m_MapDefaultScript.get() != nullptr) {
+        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->m_Script;
+        as::g_Manager->createNamedContext("map_default_exit", script, "void map_default_exit()", 0, 0x10, 2);
+    }
+    dbg::ClearEntries();
+    if (!m_SceneMap) {
+        as::g_Manager->stopScripts(false);
+    }
+    as::g_ScriptEngine->GarbageCollect(asGC_FULL_CYCLE, 1);
+    as::g_Manager->m_FullGarbageCollect = false;
+
+    // The map left, for the next map's links.
+    maplink::Manager* maplink = m_MaplinkManager;
+    maplink->m_LastStageId = m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "";
+    maplink->m_LastCourseId = m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "";
+    maplink->m_LastMapId = m_MapData->m_MapId != nullptr ? m_MapData->m_MapId : "";
+
+    g_Wld->m_GfxObj->m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    if (sys::proc::Proc* credits = sys::proc::g_Manager->find("StaffCreditsMgr")) {
+        sys::proc::g_Manager->release(credits);
+    }
+    ReleaseExtraFont(font::g_Manager);
+
+    // The field's effects.
+    eft::g_Manager->popCategory();
+    for (std::unique_ptr<eft::Category>& category : eft::g_Manager->m_Categories) {
+        category->clear();
+    }
+    ReleaseResidentEffects(eft::g_Manager->m_Resources);
+
+    // The message windows still open are deleted.
+    msg::MessageList& messages = msg::g_Manager->m_Messages;
+    while (!messages.empty()) {
+        msg::Message* message = &messages.back();
+        if (message->IsLinked()) {
+            messages.erase(*message);
+        }
+        delete message;
+    }
+
+    // The HUD's busy items close, the chapter banner hides, and so do the items that close with
+    // the map.
+    ui::Manager* hud = ui::g_Manager;
+    for (ui::hud::Item& item : hud->m_Items) {
+        if (item.isBusy() != 0) {
+            item.close();
+        }
+    }
+    if (hud->m_Telop != nullptr) {
+        hud->m_Telop->m_Layer.refresh();
+    }
+    for (ui::hud::Item& item : hud->m_Items) {
+        if (item.m_CloseOnMapChange) {
+            item.close();
+        }
+    }
+
+    // The bottom camera state's listener, and the field camera's road.
+    cam::Listener& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
+    listener.m_Disable = true;
+    listener.m_SmoothMove = false;
+    gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
+    if (scene != nullptr) {
+        cam::Manager* camera = static_cast<cam::Manager*>(scene->m_Camera->m_Controller->m_State);
+        if (camera != nullptr) {
+            camera->m_RoadData = nullptr;
+        }
+    }
+
+    m_ColManager->clear();
+    ResetCases(m_CasesManager);
+
+    // Every character of the sub-managers.
+    RemoveAll(m_GmapManager);
+    m_PartyManager->removeAll();
+    m_PartyManager->m_ScriptEntry = false;
+    RemoveAll(m_PlayerManager);
+    RemoveAll(m_NpcManager);
+    m_NpcManager->m_BattleEntries.clear();
+    m_MobjManager->runExit();
+    RemoveAll(m_MobjManager);
+    RemoveAll(m_ItemManager);
+    m_ItemManager->clearUseEvents();
+    maplink->m_Started = false;
+    maplink->m_Ready = false;
+
+    // The map's gobj and the textures of the placed objects.
+    gfx::g_Manager->m_GobjManager->releaseMap();
+    gfx::g_Manager->m_GobjManager->m_DrawsModel = true;
+    std::vector<gfx::TextureLibrary::Entry>& textures = gfx::g_Manager->m_TextureLibrary->m_DisposEntries;
+    for (gfx::TextureLibrary::Entry& entry : textures) {
+        entry.m_File->m_Manager->release(entry.m_File);
+    }
+    textures.clear();
+
+    releaseMapData();
+    g_CollisionScene->unload();
+    if (m_MapDefaultScript.get() != nullptr) {
+        m_MapDefaultScript.reset();
+    }
+    nannpc::ReleaseWithCount();
+
+    // The HUD's icon archives, windows, counters and status bar.
+    if (g_BattleIconFile != nullptr) {
+        g_BattleIconFile->m_Manager->release(g_BattleIconFile);
+        g_BattleIconFile = nullptr;
+    }
+    if (g_Icon3dFile != nullptr) {
+        g_Icon3dFile->m_Manager->release(g_Icon3dFile);
+        g_Icon3dFile = nullptr;
+    }
+    ui::hud::winModelFinalize();
+    ui::hud::winReInit(&ui::hud::g_WinWork);
+    memset(ui::hud::g_CounterEntries, 0,
+           sizeof(ui::hud::CounterEntry) * (ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0));
+    ui::hud::ReInitMessageWindows();
+    ui::hud::StatusMapChange();
+    mri::ReleasePuniSystem();
+
+    // The map scripts' allocator starts again empty over its buffer, and the work blocks the
+    // map's natives took are given back.
+    g_ScriptAllocator.Finalize();
+    g_ScriptAllocator.Initialize(g_ScriptHeap, NODE_HEAP_SIZE);
+    for (WorkBlock& block : g_WorkBlocks) {
+        if (block.ptr != nullptr && block.lifetime == WORK_BLOCK_MAP) {
+            mem::g_Manager->Free(block.ptr);
+            block.ptr = nullptr;
+            block.lifetime = WORK_BLOCK_FREE;
+        }
+    }
+
+    // The map's resources, and the category enterMap pushed.
+    res::g_ResManager->unloadCategory(RES_CATEGORY_MAP, false);
+    res::g_ResManager->unloadCategory(RES_CATEGORY_SCRIPT, false);
+    res::g_ResManager->popCategory();
+
+    // The field's GPU memory, which its scenes stop using.
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    gfxObj->m_MemoryPoolSets[GfxObj::CATEGORY_FLD].reset();
+    gfxObj->m_Scenes[0].m_SceneObj->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_Scene2dAfter->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_SceneObj2d->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_Scene2dEarly->m_MemoryPoolSet = nullptr;
+    gfxObj->m_CombineAlbedoScene->m_MemoryPoolSet = nullptr;
+
+    // Every system flag set now has no effect.
+    if ((sys::g_SystemFlags & ~sys::g_SystemFlagsIgnored) != 0) {
+        sys::g_SystemFlagsIgnored |= sys::g_SystemFlags;
+    }
+    if (!m_SceneMap) {
+        mov::g_Manager->stopForExit();
+    }
+    snd::g_GogoS->ReleaseMap();
+    as::g_Manager->endConfigGroup();
+    as::g_Manager->removeConfigGroup("field");
+    m_ScriptGroupOpen = false;
+    sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Scale = 1.0f;
+    sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Scale = 1.0f;
+    mem::g_Manager->Finalize();
+    m_MapLoaded = false;
+}
+
+// 0x71003e7e0c
+void Manager::releaseMapModels(bool all) {
+    m_MapModelElfs[1].reset();
+    m_MapModelElfs[0].reset();
+    if (all) {
+        m_TestMobjElf.reset();
+        m_TestModelElf.reset();
+    }
+}
+
+// 0x71003e7e98
+void Manager::releaseMapData() {
+    m_NpcElf.reset();
+    while (!m_MobjElfs.empty()) {
+        m_MobjElfs.back().reset();
+        m_MobjElfs.pop_back();
+    }
+    m_AobjElf.reset();
+    m_GobjResElf.reset();
+    m_GobjElf.reset();
+    m_EffectElf.reset();
+    m_ItemElf.reset();
+    m_BshapeElf.reset();
+    delete m_MapElf;
+    m_MapElf = nullptr;
+    delete m_FieldDataElf;
+    m_FieldDataElf = nullptr;
+    m_ExtraElfs.clear();
+}
+
+// Loads the field's scripts in the map's resource category (6): the common modules of the map,
+// the partners and the NPCs, the partners' hints (not for a scene's own map), each partner's
+// script, the map's own (fld_map_dummy.bin when it has none), the script of each NPC kind the
+// map places and of the NPC each such kind brings along (Kamek's magic, the Bill Blaster's
+// Bills, ...), then the scripts of the placed map objects and animated objects.
+// 0x71003e80d8
+void Manager::loadScripts() {
+    if (m_MapLoaded) {
+        return;
+    }
+    as::g_Manager->beginConfigGroup("field");
+    m_ScriptGroupOpen = true;
+    res::PushCategory(6);
+    m_MapDefaultScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/fld/map/fld_map_default.bin");
+    m_ScriptRes = res::g_ResManager->load<res::ResScript>("contents:/script/wld/fld/party/party_util.bin");
+    m_NpcDefaultScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/fld/npc/npc_default.bin");
+    if (!m_SceneMap) {
+        party::LoadHintScript();
+
+        char path[0x80];
+        const s32* party_num =
+            static_cast<const s32*>(g_Wld->m_PartyData.getAs<res::ResElf>()->getSymbol("wld::fld::data::party_num"));
+        if (party_num != nullptr) {
+            for (s32 i = 0; i < *party_num; i++) {
+                const data::PartyData* parties = static_cast<const data::PartyData*>(
+                    g_Wld->m_PartyData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_partyData"));
+                if (parties == nullptr || parties[i].script == nullptr) {
+                    continue;
+                }
+                sprintf(path, "contents:/script/wld/fld/party/%s.bin", parties[i].script);
+                res::g_ResManager->load<res::ResScript>(path);
+            }
+        }
+
+        if (m_MapData != nullptr) {
+            sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_MapData->m_ScriptName);
+            if (!fs::g_Manager->exists(path)) {
+                strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
+            }
+            res::g_ResManager->load<res::ResScript>(path);
+        }
+
+        if (m_NpcElf != nullptr) {
+            const s32* npc_num = static_cast<const s32*>(m_NpcElf->getSymbol("wld::fld::data::disposNpc_num"));
+            s32 count = npc_num != nullptr ? *npc_num : 0;
+            for (s32 i = 0; i < count; i++) {
+                const npc::DisposNpc* records =
+                    static_cast<const npc::DisposNpc*>(m_NpcElf->getSymbol("wld::fld::data::s_disposNpc"));
+                if (records == nullptr) {
+                    continue;
+                }
+                const npc::DisposNpc& record = records[i];
+                // A record that is not placed ends the list.
+                if (record.notPlaced) {
+                    break;
+                }
+                const npc::NpcData* kind = data::FindNpcData(record.npcId);
+                if (kind != nullptr && kind->script != nullptr) {
+                    sprintf(path, "contents:/script/wld/fld/npc/%s.bin", kind->script);
+                    res::g_ResManager->load<res::ResScript>(path);
+                }
+                // The NPC kinds that bring another NPC with them, and that NPC.
+                std::unordered_map<std::string, std::string> companions = {
+                    {"２Ｄ軍団ザコ研究員", "２Ｄ軍団ザコ研究員の瓶"},
+                    {"軍団ザコ敵研究員", "軍団ザコ敵研究員の瓶"},
+                    {"カメック（飛行）", "カメックの魔法"},
+                    {"カメック（地上）", "カメックの魔法"},
+                    {"カロン", "カロンのホネ"},
+                    {"ハンマーブロス", "ハンマーブロスのハンマー"},
+                    {"キラー大砲", "キラー"},
+                    {"スーパーキラー大砲", "スーパーキラー"},
+                    {"パックンフラワー", "パックンのかみつき攻撃"},
+                    {"パックンフラワー（灰）", "パックンのかみつき攻撃"},
+                    {"ポイズンパックン", "パックンのかみつき攻撃"},
+                    {"アイスパックン", "パックンのかみつき攻撃"},
+                };
+                auto companion = companions.find(std::string(record.npcId));
+                if (companion != companions.end()) {
+                    const npc::NpcData* other = data::FindNpcData(companion->second.c_str());
+                    if (other != nullptr && other->script != nullptr) {
+                        sprintf(path, "contents:/script/wld/fld/npc/%s.bin", other->script);
+                        res::g_ResManager->load<res::ResScript>(path);
+                    }
+                }
+            }
+        }
+
+        if (!m_MobjElfs.empty()) {
+            const s32* mobj_num =
+                static_cast<const s32*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::disposMobj_num"));
+            if (mobj_num != nullptr) {
+                for (s32 i = 0; i < *mobj_num; i++) {
+                    const data::DisposMobj* records = static_cast<const data::DisposMobj*>(
+                        m_MobjElfs.at(0)->getSymbol("wld::fld::data::s_disposMobj"));
+                    if (records == nullptr) {
+                        continue;
+                    }
+                    const data::ObjData* kind = data::FindMobjData(records[i].kind);
+                    if (kind == nullptr || kind->script == nullptr) {
+                        continue;
+                    }
+                    sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", kind->script);
+                    res::g_ResManager->load<res::ResScript>(path);
+                }
+            }
+        }
+
+        if (m_AobjElf != nullptr) {
+            const s32* aobj_num = static_cast<const s32*>(m_AobjElf->getSymbol("wld::fld::data::disposMobj_num"));
+            if (aobj_num != nullptr) {
+                for (s32 i = 0; i < *aobj_num; i++) {
+                    const data::DisposMobj* records =
+                        static_cast<const data::DisposMobj*>(m_AobjElf->getSymbol("wld::fld::data::s_disposMobj"));
+                    if (records == nullptr) {
+                        continue;
+                    }
+                    const data::ObjData* kind = data::FindAobjData(records[i].kind);
+                    if (kind == nullptr || kind->script == nullptr) {
+                        continue;
+                    }
+                    sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", kind->script);
+                    res::g_ResManager->load<res::ResScript>(path);
+                }
+            }
+        }
+    }
+    res::g_ResManager->popCategory();
+}
+
+// The first chapter's "muj" course up to story event STG0_02, where the map places no NPCs and
+// shows the ships, the cloud and the sun and moon as the NOK-T marker (inline in loadModels and
+// disposMap).
+static inline bool IsMujBeforeStg0_02() {
+    pouch::GswEvent progress;
+    if (static_cast<u32>(progress.CompareNo(as::string("STG0_02").c_str()) + 1) > 1) {
+        return false;
+    }
+    return strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0;
+}
+
+// The map object kinds shown as "Mobj_NOKTMarker" there.
+static inline bool IsNoktMarkerMobj(const char* kind) {
+    return strcmp(kind, "Mobj_ShipMRK") == 0 || strcmp(kind, "Mobj_ShipCRTZ") == 0 ||
+           strcmp(kind, "Mobj_CloudF") == 0 || strcmp(kind, "Mobj_SunAndMoon") == 0;
+}
+
+// Loads the files of a model record: each file's .bfres and, when it names one, its texture
+// variant (inline in loadModels).
+static inline void LoadModelFiles(const data::ModelData* model) {
+    if (model == nullptr) {
+        return;
+    }
+    for (u32 i = 0; i < model->m_FileCount; i++) {
+        const data::ModelFile& file = model->m_Files[i];
+        char path[0x100];
+        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+        res::g_ResManager->load<res::ResModel>(path);
+        if (file.m_Texture != nullptr) {
+            char texture[0x80];
+            sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+            res::g_ResManager->load<res::ResTexture>(texture);
+        }
+    }
+}
+
+// The model of the partner in pouch slot `id` (none when negative; an unknown one above the
+// eight partners), loaded as above (inline in loadModels).
+static inline void LoadPartyModel(s32 id) {
+    if (id < 0) {
+        return;
+    }
+    const data::PartyData* party =
+        data::FindPartyData(static_cast<u32>(id) > 7 ? "不明" : party::g_PartyNames[id]);
+    if (party == nullptr) {
+        return;
+    }
+    LoadModelFiles(data::FindModelNpc(party->model));
+}
+
+// The files of a map object's model: each file's .bfres, its collision mesh and light set when
+// they exist (inline in loadModels).
+static inline void LoadMobjModelFiles(const data::ModelData* model) {
+    if (model == nullptr) {
+        return;
+    }
+    char path[0x100];
+    for (u32 i = 0; i < model->m_FileCount; i++) {
+        const data::ModelFile& file = model->m_Files[i];
+        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+        res::g_ResManager->load<res::ResModel>(path);
+        sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResFile>(path);
+        }
+        sprintf(path, "contents:/%s/%s.light.bfres", file.m_Directory, file.m_Name);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResLight>(path);
+        }
+    }
+}
+
+// The files of an item's model: each file's .bfres and its collision mesh when it exists (inline
+// in loadModels).
+static inline void LoadItemModelFiles(const data::ModelData* model) {
+    if (model == nullptr) {
+        return;
+    }
+    char path[0x100];
+    for (u32 i = 0; i < model->m_FileCount; i++) {
+        const data::ModelFile& file = model->m_Files[i];
+        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+        res::g_ResManager->load<res::ResModel>(path);
+        sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResFile>(path);
+        }
+    }
+}
+
+// The models of the items of the item lots `lots` names (up to three, by name in the field's lot
+// table "wld::fld::data::s_data"; inline in loadModels).
+static inline void LoadItemLotModels(const data::ItemLotRef* lots) {
+    if (lots == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < data::OBJ_ITEM_LOT_NUM; i++) {
+        const char* name = lots[i].lot;
+        if (name == nullptr) {
+            continue;
+        }
+        const data::ItemLot* lot =
+            static_cast<const data::ItemLot*>(g_Wld->m_FldData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+        if (lot == nullptr) {
+            continue;
+        }
+        for (; lot->id != nullptr; lot++) {
+            if (strcmp(lot->id, name) == 0) {
+                break;
+            }
+        }
+        if (lot->id == nullptr) {
+            continue;
+        }
+        for (s32 j = 0; j < lot->count; j++) {
+            const char* item = lot->items[j].item;
+            if (item == nullptr) {
+                continue;
+            }
+            const item::ItemData* data = item::GetData(item);
+            if (data == nullptr || data->model == nullptr) {
+                continue;
+            }
+            LoadItemModelFiles(data::FindModelItem(data->model));
+        }
+    }
+}
+
+// The models of the room, queued in the map's resource category: Mario's, the two partners' in
+// the pouch's slots, the room's own files, then the models of what the room's data modules
+// place: the gobj resources (with their texture archives), the items, the NPCs (with the NPCs
+// some kinds bring along), the map objects (on the first chapter's "muj" map before STG0_02 the
+// ships, the cloud and the sun and moon are the NOK-T marker) and the animated objects, with the
+// items of their item lots.
+// 0x71003e9d80
+void Manager::loadModels() {
+    if (m_MapLoaded) {
+        return;
+    }
+    res::PushCategory(RES_CATEGORY_MAP);
+    g_Wld->m_GfxObj->resetScene(GfxObj::CATEGORY_FLD, 0);
+    g_Wld->m_GfxObj->createMemoryPoolSet(GfxObj::CATEGORY_FLD);
+
+    LoadModelFiles(data::FindModelPlayer("P_MAR"));
+    LoadPartyModel(pouch::g_PouchData->followingParty);
+    LoadPartyModel(pouch::g_PouchData->exParty);
+
+    char path[0x100];
+    // The room's own files: its model, collision mesh and tree, road camera and light set by the
+    // map entry's model directory and name, its light probes by the map id.
+    if (m_MapData != nullptr) {
+        const gmap::MapData* map = nullptr;
+        const gmap::MapData* table = static_cast<const gmap::MapData*>(
+            g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+        for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
+            if (strcmp(entry->m_Name, m_MapData->m_Name) == 0) {
+                map = entry;
+                break;
+            }
+        }
+        sprintf(path, "contents:/%s/%s.bfres", map->m_Directory, map->m_ModelName);
+        res::g_ResManager->load<res::ResModel>(path);
+        sprintf(path, "contents:/%s/%s.csb", map->m_Directory, map->m_ModelName);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResFile>(path);
+        }
+        sprintf(path, "contents:/%s/%s.ctb", map->m_Directory, map->m_ModelName);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResFile>(path);
+        }
+        sprintf(path, "contents:/%s/%s.cam", map->m_Directory, map->m_ModelName);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
+        sprintf(path, "contents:/%s/%s.probe.header", map->m_Directory, m_MapData->m_MapId);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResFile>(path);
+        }
+        sprintf(path, "contents:/%s/%s.probe.bntx", map->m_Directory, m_MapData->m_MapId);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResTexture>(path);
+        }
+        sprintf(path, "contents:/%s/%s.light.bfres", map->m_Directory, map->m_ModelName);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResLight>(path);
+        }
+    }
+
+    // The gobj resources: each file of the record's model, and its texture archive if any.
+    if (m_GobjResElf != nullptr) {
+        const s32* count = static_cast<const s32*>(m_GobjResElf->getSymbol("wld::fld::data::resourceGobj_num"));
+        if (count != nullptr) {
+            for (s32 i = 0; i < *count; i++) {
+                const data::ResourceGobj* records =
+                    static_cast<const data::ResourceGobj*>(m_GobjResElf->getSymbol("wld::fld::data::s_resourceGobj"));
+                if (records == nullptr) {
+                    continue;
+                }
+                const data::ModelData* model = data::FindModelGobj(records[i].model);
+                if (model == nullptr) {
+                    continue;
+                }
+                for (u32 j = 0; j < model->m_FileCount; j++) {
+                    const data::ModelFile& file = model->m_Files[j];
+                    sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+                    res::g_ResManager->load<res::ResModel>(path);
+                    sprintf(path, "contents:/%s/%s.bntx", file.m_Directory, file.m_Name);
+                    if (fs::g_Manager->exists(path)) {
+                        res::g_ResManager->load<res::ResTexture>(path);
+                    }
+                }
+            }
+        }
+    }
+
+    // The placed items.
+    if (m_ItemElf != nullptr) {
+        const s32* count = static_cast<const s32*>(m_ItemElf->getSymbol("wld::fld::data::disposItem_num"));
+        if (count != nullptr) {
+            for (s32 i = 0; i < *count; i++) {
+                const data::DisposItem* records =
+                    static_cast<const data::DisposItem*>(m_ItemElf->getSymbol("wld::fld::data::s_disposItem"));
+                if (records == nullptr) {
+                    continue;
+                }
+                const item::ItemData* item = item::GetData(records[i].item);
+                if (item == nullptr) {
+                    continue;
+                }
+                LoadItemModelFiles(data::FindModelItem(item->model));
+            }
+        }
+    }
+
+    // The placed NPCs (none on "muj" up to STG0_02), and the NPC each kind brings along.
+    if (m_NpcElf != nullptr) {
+        const s32* npc_num = static_cast<const s32*>(m_NpcElf->getSymbol("wld::fld::data::disposNpc_num"));
+        s32 count = npc_num != nullptr ? *npc_num : 0;
+        if (IsMujBeforeStg0_02()) {
+            count = 0;
+        }
+        for (s32 i = 0; i < count; i++) {
+            const npc::DisposNpc* records =
+                static_cast<const npc::DisposNpc*>(m_NpcElf->getSymbol("wld::fld::data::s_disposNpc"));
+            if (records == nullptr) {
+                continue;
+            }
+            const npc::DisposNpc& record = records[i];
+            // A record that is not placed ends the list.
+            if (record.notPlaced) {
+                break;
+            }
+            LoadNpcModel(data::FindNpcData(record.npcId));
+            std::unordered_map<std::string, std::string> companions = {
+                {"２Ｄ軍団ザコ研究員", "２Ｄ軍団ザコ研究員の瓶"},
+                {"軍団ザコ敵研究員", "軍団ザコ敵研究員の瓶"},
+                {"カメック（飛行）", "カメックの魔法"},
+                {"カメック（地上）", "カメックの魔法"},
+                {"カロン", "カロンのホネ"},
+                {"ハンマーブロス", "ハンマーブロスのハンマー"},
+                {"キラー大砲", "キラー"},
+                {"スーパーキラー大砲", "スーパーキラー"},
+                {"パックンフラワー", "パックンのかみつき攻撃"},
+                {"パックンフラワー（灰）", "パックンのかみつき攻撃"},
+                {"ポイズンパックン", "パックンのかみつき攻撃"},
+                {"アイスパックン", "パックンのかみつき攻撃"},
+            };
+            auto companion = companions.find(std::string(record.npcId));
+            if (companion != companions.end()) {
+                LoadNpcModel(data::FindNpcData(companion->second.c_str()));
+            }
+        }
+    }
+
+    // The map objects of the first data_Mobj module.
+    if (!m_MobjElfs.empty()) {
+        const s32* count =
+            static_cast<const s32*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::disposMobj_num"));
+        if (count != nullptr) {
+            for (s32 i = 0; i < *count; i++) {
+                const data::DisposMobj* records =
+                    static_cast<const data::DisposMobj*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::s_disposMobj"));
+                if (records == nullptr) {
+                    continue;
+                }
+                const data::DisposMobj& record = records[i];
+                const data::ObjData* kind = data::FindMobjData(record.kind);
+                if (IsMujBeforeStg0_02() && IsNoktMarkerMobj(record.kind)) {
+                    kind = data::FindMobjData("Mobj_NOKTMarker");
+                }
+                if (kind == nullptr) {
+                    continue;
+                }
+                // FIXME: main passes a second argument (0 here, 1 for the animated objects) that
+                // FindModelMobj's one-argument definition does not read.
+                LoadMobjModelFiles(data::FindModelMobj(kind->model));
+            }
+        }
+    }
+
+    // The animated objects, and the items of their item lots (the kind's, else the placement's).
+    if (m_AobjElf != nullptr) {
+        const s32* count = static_cast<const s32*>(m_AobjElf->getSymbol("wld::fld::data::disposMobj_num"));
+        if (count != nullptr) {
+            for (s32 i = 0; i < *count; i++) {
+                const data::DisposMobj* records =
+                    static_cast<const data::DisposMobj*>(m_AobjElf->getSymbol("wld::fld::data::s_disposMobj"));
+                if (records == nullptr) {
+                    continue;
+                }
+                const data::DisposMobj& record = records[i];
+                const data::ObjData* kind = data::FindAobjData(record.kind);
+                if (kind == nullptr) {
+                    continue;
+                }
+                LoadItemModelFiles(data::FindModelMobj(kind->model));
+                const data::ItemLotRef* lots = kind->lots[0].lot != nullptr     ? kind->lots
+                                               : record.lots[0].lot != nullptr ? record.lots
+                                                                                : nullptr;
+                LoadItemLotModels(lots);
+            }
+        }
+    }
+    res::g_ResManager->popCategory();
+}
+
+// 0x71003ecae8
+void LoadNpcModel(const npc::NpcData* npc) {
+    const data::ModelData* model = data::FindModelNpc(npc->model);
+    if (model == nullptr) {
+        return;
+    }
+    for (u32 i = 0; i < model->m_FileCount; i++) {
+        const data::ModelFile& file = model->m_Files[i];
+        char path[0x80];
+        sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+        res::g_ResManager->load<res::ResModel>(path);
+        if (file.m_Texture != nullptr) {
+            char texture[0x80];
+            sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+            res::g_ResManager->load<res::ResTexture>(texture);
+        }
+        if (npc->texture != nullptr && npc->texture[0] != '\0') {
+            char texture[0x80];
+            sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, npc->texture);
+            res::g_ResManager->load<res::ResTexture>(texture);
+        }
+    }
+}
+
+// Sets up the loaded map: the listener out of the way, the map's category, the shared field
+// script's "map_default_init", the 3D camera back to a perspective, the collision and event
+// cases cleared, the field camera back to its bottom state following Mario, the map character
+// (its "prepare" script starts outside the viewer), the map's road camera table for the field
+// camera, the render parameters, the image-based lighting cubes and the effects' scenes.
+// 0x71003ecc08
+void Manager::setupMap() {
+    if (m_MapLoaded) {
+        return;
+    }
+    snd::SetListenerPos(0.0f, LISTENER_AWAY_Y, 0.0f);
+    res::PushCategory(RES_CATEGORY_MAP);
+    if (!m_SceneMap && m_MapDefaultScript.get() != nullptr) {
+        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->m_Script;
+        as::ContextHandle context =
+            as::g_Manager->createNamedContext("map_default_init", script, "void map_default_init()", 0, 0x10, 2);
+        if (context->m_State == 1) {
+            as::g_Manager->executeContext(context.get(), false, std::function<void(as::Context*)>(), false);
+        }
+        as::g_Manager->executeInherited();
+    }
+
+    // The 3D camera's controller goes to mode 2, and its current state's projection back to a
+    // perspective.
+    g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(2);
+    gfx::cam::Projection* projection = cam::GetManager()->current()->m_Projection;
+    projection->m_FovyRad = projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    projection->setTypeToPerspective(false);
+
+    m_ColManager->clear();
+    if (!m_SceneMap) {
+        ResetCases(m_CasesManager);
+        m_NpcManager->m_BattleEntries.clear();
+    }
+
+    // The field camera goes back to its bottom state, which follows Mario again with its
+    // defaults: target distance 25 at a 10 degree pitch, no zoom, the listener on the view.
+    player::PlayerHandle handle = g_Manager->m_PlayerManager->entry();
+    player::Player* mario = handle.get();
+    cam::Manager* camera = g_Wld->m_CamManager;
+    if (camera->m_Level >= 1) {
+        camera->revertState(0, 0.0f, 1.0f, 0xb);
+    }
+    g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
+    cam::MainCamera* bottom = g_Wld->m_CamManager->m_States[0];
+    bottom->m_Target.reset();
+    bottom->m_Target.set(mario->m_CamTarget);
+    g_Wld->m_CamManager->m_States[0]->m_RoadProjectionNear = 1.0f;
+    g_Wld->m_CamManager->m_States[0]->m_View->m_TargetDistance = 25.0f;
+    g_Wld->m_CamManager->m_States[0]->m_View->m_TargetRotDeg._v = nn::util::neon::VectorSet(10.0f, 0.0f, 0.0f);
+    g_Wld->m_CamManager->m_States[0]->m_UseAnim = false;
+    g_Wld->m_CamManager->m_States[0]->m_Projection->clearZoom();
+    cam::Listener& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
+    listener.m_Mode = 0;
+    listener.m_Param[0] = 0.0f;
+    listener.m_Param[1] = 0.0f;
+    listener.m_Param[2] = 0.0f;
+    listener.m_AlwaysHomingPlayer = false;
+    listener.m_SmoothMove = false;
+    listener.m_Disable = true;
+    listener.m_SmoothMove = false;
+    listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, LISTENER_AWAY_Y, 0.0f);
+
+    // The map character: made from the map's entry and named after its map id; it loads the
+    // map's model, collision, road camera and script (Gmap::init).
+    gmap::Manager* gmaps = g_Manager->m_GmapManager;
+    gmap::Gmap* gmap = new gmap::Gmap(gmaps);
+    gmap->init(m_MapData->m_MapId, m_MapData);
+    gmaps->m_ChrList.push_back(*gmap);
+    // Outside the viewer the map's "prepare" script starts at once (the Prepare state).
+    gmap = g_Manager->m_GmapManager->getGmap();
+    if (!g_Manager->m_ViewerMode) {
+        gmap->m_StateManager->change(gmap::GMAP_STATE_PREPARE);
+    }
+
+    // The field scene's camera follows the road camera table the map copied; with a table and
+    // the bottom state current, the previous state is the bottom one too.
+    gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
+    if (scene != nullptr && scene->m_Camera->m_Controller->m_State != nullptr) {
+        // FIXME: map::RoadCameraData is the same 0x140-byte table as cam::RoadData.
+        cam::RoadData* road = reinterpret_cast<cam::RoadData*>(m_GmapManager->getGmap()->m_RoadCamera->m_Copy);
+        cam::Manager* sceneCamera = static_cast<cam::Manager*>(scene->m_Camera->m_Controller->m_State);
+        sceneCamera->m_RoadData = road;
+        if (road != nullptr && sceneCamera->m_Level == 0) {
+            sceneCamera->m_PrevLevel = 0;
+        }
+    }
+
+    // The room's render parameters: the set the map's entry names, else the one named after the
+    // map id ("fld_default" when the renderer has neither, in loadSettings). Then the room's
+    // character, item and effect parameters and offscreen settings, by map id.
+    const char* params = m_MapData->m_RenderParamsId != nullptr ? m_MapData->m_RenderParamsId : m_MapData->m_MapId;
+    g_Wld->m_GfxObj->loadSettings(0, params, m_MapData->m_Group, true);
+    g_Wld->m_GfxObj->setupMapGfx(GfxObj::CATEGORY_FLD, m_MapData->m_MapId, nullptr, nullptr);
+    g_Wld->m_GfxObj->m_MapOption = m_MapData->m_MapOption > 0;
+
+    // The image-based lighting cubes: the course's ("map" slot) and the room's ("dispos" slot).
+    char path[0x80];
+    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", m_MapData->m_CourseId);
+    gfx::g_Manager->m_TextureLibrary->loadMap(1, path);
+    snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", m_MapData->m_MapId);
+    gfx::g_Manager->m_TextureLibrary->loadDispos(1, path);
+
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    eft::g_Manager->pushCategory(gfxObj->m_Scenes[0].m_SceneObj, gfxObj->m_Scenes[0].m_SceneObj2d,
+                                  gfxObj->m_Scenes[0].m_Scene2dEarly);
+}
+
+// Whether the map, its model and the queued loads are done (0x71003ed384). The map in viewer
+// mode waits for the loads only.
+// 0x71003ed384
+bool Manager::isMapReady() {
+    // TODO: the map's model is loaded and drawn (Gmap's model handle and the model it draws,
+    // not mapped), and gfx::Manager's two load queues are idle (the loader is not mapped).
+    return true;
+}
+
+// tou_13 before story event STG3_30_02, where the map places neither hidden NPC (inline in
+// disposMap).
+static inline bool IsTou13BeforeStg3_30_02() {
+    pouch::GswEvent progress;
+    if (progress.CompareNo(as::string("STG3_30_02").c_str()) != -1) {
+        return false;
+    }
+    return strcmp(pouch::g_PouchData->mapName.c_str(), "tou_13") == 0;
+}
+
+// A hidden NPC every map places, out of sight below it: its record (named `name`, of the NPC
+// kind `name`, invisible at (0, -1000, 0)) and the entry made from it (inline in disposMap).
+static inline void MakeHiddenNpcEntry(npc::DisposNpc& record, npc::EntryData& data, gmap::Manager* gmap,
+                                      const char* name) {
+    memset(&record, 0, sizeof(record));
+    record.dataName = gmap->getGmap()->m_Data->m_MapId;
+    record.name = name;
+    record.npcId = name;
+    record.pos.x = 0.0f;
+    record.pos.y = HIDDEN_NPC_Y;
+    record.pos.z = 0.0f;
+    record.rot = 0.0f;
+    record.invisible = true;
+    record.enemy = false;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.forceInvisible = false;
+    data.fromDispos = false;
+    data.defeated = false;
+    data.dispos = &record;
+    data.script = gmap->getGmap();
+    data.name = record.name;
+}
+
+// The setup of a map object placed by `record` (inline in disposMap).
+static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::DisposMobj& record, bool isAobj) {
+    param = mobj::EntryParam();
+    param.index = -1;
+    param.name = record.name;
+    param.kind = record.kind;
+    param.pos[0] = record.pos[0];
+    param.pos[1] = record.pos[1];
+    param.pos[2] = record.pos[2];
+    param.rot[0] = record.rot[0];
+    param.rot[1] = record.rot[1];
+    param.rot[2] = record.rot[2];
+    param.extra = record.extra;
+    param.dispos = &record;
+    param.isAobj = isAobj;
+}
+
+// Makes the map object of `param` in `manager`'s pool (as mobj::Entry does) and puts it at the
+// record's place and turn (inline in disposMap).
+static inline void EntryDisposMobj(mobj::Manager* manager, const mobj::EntryParam& param,
+                                   const data::DisposMobj& record) {
+    mobj::Mobj* mobj = new (manager->m_MobjAlloc.Alloc()) mobj::Mobj(manager);
+    mobj->init(param);
+    manager->m_ChrList.push_back(*mobj);
+    mobj::MobjHandle handle(mobj);
+    handle->m_Position = math::Vec3(record.pos[0], record.pos[1], record.pos[2]);
+    handle->m_Rot = math::Vec3(record.rot[0], record.rot[1], record.rot[2]);
+}
+
+// The position the save keeps for the bounding shape `name` of the map `map`, or null (inline in
+// disposMap), and that position (zero when there is none).
+static inline const pouch::BoundingShapePositions::Entry* FindSavedShape(const pouch::BoundingShapePositions& saved,
+                                                                        const char* map, const char* name) {
+    for (const pouch::BoundingShapePositions::Entry& entry : saved.m_Entries) {
+        if (strcmp(entry.mapName, map) == 0 && strcmp(entry.shapeName, name) == 0) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+static inline math::Vec3 GetSavedShapePos(const pouch::BoundingShapePositions& saved, const char* map,
+                                          const char* name) {
+    const pouch::BoundingShapePositions::Entry* entry = FindSavedShape(saved, map, name);
+    if (entry == nullptr) {
+        return math::Vec3();
+    }
+    return math::Vec3(entry->pos[0], entry->pos[1], entry->pos[2]);
+}
+
+// The batched model of a gobj group entry.
+// FIXME: gfx::GobjManager::ModelEntry types it as a DefaultObj.
+static inline gfx::models::BatchObj* GetBatch(gfx::GobjManager::ModelEntry* entry) {
+    return reinterpret_cast<gfx::models::BatchObj*>(entry->m_Model);
+}
+
+// Gives `param` the first course group ("wld::fld::data::s_gobjItemGroup" of `elf`) that lists
+// the pouch's course, unless it has one already: whether it has one now (inline in disposMap).
+static inline bool FindGobjItemGroup(data::GobjItemParam* param, res::ResElf* elf) {
+    if (param->group != nullptr) {
+        return true;
+    }
+    const data::GobjItemGroup* const* groups =
+        static_cast<const data::GobjItemGroup* const*>(elf->getSymbol("wld::fld::data::s_gobjItemGroup"));
+    const char* course = pouch::g_PouchData->courseName.c_str();
+    for (const data::GobjItemGroup* const* group = groups; *group != nullptr; group++) {
+        for (s32 i = 0; i < data::GobjItemGroup::COURSE_NUM; i++) {
+            const char* name = (*group)->courses[i];
+            if (name != nullptr && strcmp(name, course) == 0) {
+                param->group = *group;
+                return true;
+            }
+        }
+        if (param->group != nullptr) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Places the map's characters and objects from its data modules after the loads, in this order:
+// Mario's move work; the renderer's event 8; the field's system events forgotten; the HUD's icon
+// archives opened again and the HUD set up (not for a scene's own map); two hidden NPCs; the
+// NPCs (data_Npc); the map objects (data_Mobj, data_Aobj); the items not got yet (data_Item);
+// the bounding shapes (data_Bshape); the batched objects' cull settings (data_Gobj), grass
+// models (data_GobjRes) and settings (data_param_gobj); the collision's height limit; the map
+// links and Mario's place; the partners; the battle's field entry; the gobj item settings; the
+// renderer's event 6; then the map counts as loaded (0x71003ed570, 7264 bytes).
+// 0x71003ed570
+void Manager::disposMap() {
+    player::InitMoveWork();
+    gfx::SceneDrawEvent event;
+    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_TO_TARGET, &event);
+    m_SystemEvent->m_Entries.clear();
+
+    // The HUD's icon archives, opened again.
+    g_BattleIconFile = nullptr;
+    g_Icon3dFile = nullptr;
+    g_BattleIconFile = fs::g_Manager->openNow<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
+    if (g_Icon3dFile == nullptr) {
+        g_Icon3dFile = fs::g_Manager->openNow<fs::BntxFile>("contents:/ui/icon/icon_3d.bntx", &fs::g_Memory);
+    }
+    if (!m_SceneMap) {
+        ui::hud::Initialize();
+        ui::hud::winModelInit();
+    }
+
+    bool mujBeforeStg0_02 = IsMujBeforeStg0_02();
+    bool tou13BeforeStg3_30_02 = IsTou13BeforeStg3_30_02();
+
+    // Two hidden NPCs every map has, out of sight below it: "ガジガジ" (which cannot be talked to
+    // and does not flip its paper model) and "カゲ隠れの影".
+    if (!m_SceneMap && !mujBeforeStg0_02 && !tou13BeforeStg3_30_02) {
+        npc::DisposNpc record;
+        npc::EntryData data;
+        MakeHiddenNpcEntry(record, data, m_GmapManager, "ガジガジ");
+        npc::NpcHandle gajigaji = m_NpcManager->entry(&data);
+        if (gajigaji.get() != nullptr) {
+            gajigaji.get()->m_HitCheckFlags &= ~chr::CHECK_FLG_PLAYER_ACCESS;
+            gajigaji.unchecked()->m_Direction.setPeraType(chr::PeraType_NoFlip);
+            gajigaji->m_ModelDir = 0.0f;
+            gajigaji->m_Dir = 0.0f;
+        }
+        MakeHiddenNpcEntry(record, data, m_GmapManager, "カゲ隠れの影");
+        m_NpcManager->entry(&data);
+    }
+
+    // The map's NPCs (none on "muj" up to STG0_02) but those whose record is not placed; each
+    // one learns whether it was defeated.
+    if (m_NpcElf != nullptr && !mujBeforeStg0_02) {
+        const s32* count = static_cast<const s32*>(m_NpcElf->getSymbol("wld::fld::data::disposNpc_num"));
+        s32 num = count != nullptr ? *count : 0;
+        for (s32 i = 0; i < num; i++) {
+            npc::DisposNpc* records = static_cast<npc::DisposNpc*>(m_NpcElf->getSymbol("wld::fld::data::s_disposNpc"));
+            if (records == nullptr || records[i].notPlaced) {
+                continue;
+            }
+            npc::DisposNpc& record = records[i];
+            npc::EntryData data;
+            data.forcePos = false;
+            data.forceDir = false;
+            data.forceInvisible = false;
+            data.fromDispos = false;
+            data.defeated = false;
+            data.dispos = &record;
+            data.script = g_Manager->m_GmapManager->getGmap();
+            data.name = record.name;
+            // FIXME: NpcEntry is the start of the dispos record (as in npc::EntryNoChild).
+            data.defeated = reinterpret_cast<npc::NpcEntry*>(&record)->isDefeated();
+            m_NpcManager->entry(&data);
+        }
+    }
+
+    // The map objects of the first data_Mobj module, at their places. On "muj" up to STG0_02 the
+    // ships, the cloud and the sun and moon are the NOK-T marker; main tests the placement's name
+    // here, where loadModels tests its kind.
+    if (!m_MobjElfs.empty()) {
+        res::ResElf* elf = m_MobjElfs.front().get();
+        const s32* count = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposMobj_num"));
+        s32 num = count != nullptr ? *count : 0;
+        for (s32 i = 0; i < num; i++) {
+            const data::DisposMobj* records =
+                static_cast<const data::DisposMobj*>(elf->getSymbol("wld::fld::data::s_disposMobj"));
+            if (records == nullptr) {
+                continue;
+            }
+            mobj::EntryParam param;
+            MakeMobjEntryParam(param, records[i], false);
+            if (IsMujBeforeStg0_02() && IsNoktMarkerMobj(param.name)) {
+                param.kind = "Mobj_NOKTMarker";
+            }
+            EntryDisposMobj(m_MobjManager, param, records[i]);
+        }
+    }
+    // The animated objects (data_Aobj), the same way.
+    if (m_AobjElf != nullptr) {
+        const s32* count = static_cast<const s32*>(m_AobjElf->getSymbol("wld::fld::data::disposMobj_num"));
+        s32 num = count != nullptr ? *count : 0;
+        for (s32 i = 0; i < num; i++) {
+            const data::DisposMobj* records =
+                static_cast<const data::DisposMobj*>(m_AobjElf->getSymbol("wld::fld::data::s_disposMobj"));
+            if (records == nullptr) {
+                continue;
+            }
+            mobj::EntryParam param;
+            MakeMobjEntryParam(param, records[i], true);
+            EntryDisposMobj(m_MobjManager, param, records[i]);
+        }
+    }
+
+    // The map's items that were not got yet.
+    if (m_ItemElf != nullptr) {
+        const s32* count = static_cast<const s32*>(m_ItemElf->getSymbol("wld::fld::data::disposItem_num"));
+        s32 num = count != nullptr ? *count : 0;
+        for (s32 i = 0; i < num; i++) {
+            const item::DisposData* records =
+                static_cast<const item::DisposData*>(m_ItemElf->getSymbol("wld::fld::data::s_disposItem"));
+            if (records == nullptr) {
+                continue;
+            }
+            const item::DisposData& record = records[i];
+            if (m_ItemManager->isDisposGot(&record)) {
+                continue;
+            }
+            item::SetupParam param = item::SetupParam();
+            param.pos = math::Vec3::Zero();
+            param.speed = 1.0f;
+            param.entryCount = 1;
+            param.name = record.name;
+            param.itemId = record.item;
+            param.dispos = const_cast<item::DisposData*>(&record);
+            param.pos = math::Vec3(record.pos[0], record.pos[1], record.pos[2]);
+            param.vanishState = 0;
+            param.dropKind = 0;
+            param.noTypeSetup = true;
+            param.dir = record.dir;
+            param.getFlag = record.entryFlag;
+            m_ItemManager->entry(&param);
+        }
+    }
+
+    // The map's bounding shapes. An "EXBB_" shape stands where the save last put it, if it did.
+    if (m_BshapeElf != nullptr) {
+        s32 num = data::GetDataNum(m_BshapeElf->m_File);
+        for (s32 i = 0; i < num; i++) {
+            const data::DisposBshape* records =
+                static_cast<const data::DisposBshape*>(m_BshapeElf->getSymbol("wld::fld::data::s_data"));
+            if (records == nullptr) {
+                continue;
+            }
+            const data::DisposBshape& shape = records[i];
+            math::Vec3 pos(shape.pos[0], shape.pos[1], shape.pos[2]);
+            pouch::BoundingShapePositions& saved = pouch::g_PouchData->boundingShapes;
+            if (strncmp(shape.name, "EXBB_", 4) == 0 && FindSavedShape(saved, shape.map, shape.name) != nullptr) {
+                pos = GetSavedShapePos(saved, shape.map, shape.name);
+            }
+            if (shape.type == data::BSHAPE_TYPE_SPHERE) {
+                g_Manager->m_ColManager->addBoundingSphere(std::string(shape.name), pos, shape.radius,
+                                                           std::string(shape.group != nullptr ? shape.group : ""),
+                                                           std::string(shape.attribute != nullptr ? shape.attribute : ""));
+            } else {
+                math::Mtx43 rotation = math::Mtx43::Identity();
+                rotation.SetRotate(
+                    math::Vec3(shape.rot[0] * DEG_TO_RAD, shape.rot[1] * DEG_TO_RAD, shape.rot[2] * DEG_TO_RAD));
+                g_Manager->m_ColManager->addBoundingBox(
+                    std::string(shape.name), pos,
+                    math::Vec3(shape.size[0] * 0.5f, shape.size[1] * 0.5f, shape.size[2] * 0.5f), rotation,
+                    std::string(shape.group != nullptr ? shape.group : ""),
+                    std::string(shape.attribute != nullptr ? shape.attribute : ""));
+            }
+        }
+    }
+
+    // The batched objects (grass and the like), when the map has gobj resources.
+    if (m_GobjResElf != nullptr) {
+        fs::ElfFile* resources = m_GobjResElf->m_File;
+        // Each group of data_Gobj sets its cull distance and flag on the bones of every batched
+        // model whose names start with its prefix.
+        if (m_GobjElf != nullptr && m_GobjElf->m_File != nullptr) {
+            fs::ElfFile* file = m_GobjElf->m_File;
+            const s32* count = static_cast<const s32*>(file->getSymbol("wld::fld::data::disposGobj_num"));
+            s32 num = count != nullptr ? *count : 0;
+            for (s32 i = 0; i < num; i++) {
+                const data::DisposGobj* records =
+                    static_cast<const data::DisposGobj*>(file->getSymbol("wld::fld::data::s_disposGobj"));
+                if (records == nullptr) {
+                    continue;
+                }
+                for (gfx::GobjManager::ModelEntry& entry : gfx::g_Manager->m_GobjManager->m_Models) {
+                    GetBatch(&entry)->setCullDistance(records[i].bonePrefix, records[i].cullDistance, true);
+                    GetBatch(&entry)->setGroupFlag(records[i].bonePrefix, records[i].groupFlag);
+                }
+            }
+        }
+
+        // Each gobj resource's grass model goes in the gobj group the record names, with its
+        // texture archive when there is one: "contents:/<dir>/<name>.bfres" and ".bntx" of the
+        // model record's first file.
+        const s32* resourceCount =
+            static_cast<const s32*>(resources->getSymbol("wld::fld::data::resourceGobj_num"));
+        s32 resourceNum = resourceCount != nullptr ? *resourceCount : 0;
+        gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene3d"));
+        for (s32 i = 0; i < resourceNum; i++) {
+            const data::ResourceGobj* records =
+                static_cast<const data::ResourceGobj*>(resources->getSymbol("wld::fld::data::s_resourceGobj"));
+            const data::ResourceGobj* record = records != nullptr ? &records[i] : nullptr;
+            const data::ModelData* model = data::FindModelGobj(record->model);
+            if (record == nullptr || model == nullptr) {
+                continue;
+            }
+            gfx::GobjManager::Group& group = gfx::g_Manager->m_GobjManager->m_Groups[record->group];
+            char path[0x80];
+            snprintf(path, sizeof(path), "contents:/%s/%s.bfres", model->m_Files->m_Directory, model->m_Files->m_Name);
+            if (!fs::g_Manager->exists(path)) {
+                continue;
+            }
+            fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+            gfx::models::DefaultObj::CreateArg arg;
+            arg.m_Name = strncpy(group.m_Name, record->model, sizeof(group.m_Name));
+            group.m_Name[sizeof(group.m_Name) - 1] = '\0';
+            group.m_ModelFile = file;
+            arg.m_File = file;
+            arg.m_Option = nullptr;
+            arg.m_Flags = 0;
+            arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
+            // FIXME: the group's data is this grass model (GobjGroup maps its members).
+            gfx::grass::GrassModel* grass = new gfx::grass::GrassModel(*gfx::g_Manager, nullptr, arg);
+            gfx::grass::GrassModel* old = reinterpret_cast<gfx::grass::GrassModel*>(group.m_Data);
+            group.m_Data = reinterpret_cast<gfx::GobjGroup*>(grass);
+            delete old;
+            snprintf(path, sizeof(path), "contents:/%s/%s.bntx", model->m_Files->m_Directory, model->m_Files->m_Name);
+            if (fs::g_Manager->exists(path)) {
+                fs::BntxFile* textures = fs::g_Manager->openNow<fs::BntxFile>(path, &fs::g_Memory);
+                group.m_DataFile = textures;
+                reinterpret_cast<gfx::grass::GrassModel*>(group.m_Data)
+                    ->setMaterialTextures(nn::gfx::ResTextureFile::ResCast(textures->getData()));
+            }
+        }
+
+        // The batched object settings: the defaults, then the map's own.
+        res::ResElf* params = g_Wld->m_GobjData.getAs<res::ResElf>();
+        const s32* paramCount = static_cast<const s32*>(params->getSymbol("wld::fld::data::s_data_num"));
+        const data::GobjParam* paramTable =
+            static_cast<const data::GobjParam*>(params->getSymbol("wld::fld::data::s_gobjParam"));
+        gfx::GobjManager* gobj = gfx::g_Manager->m_GobjManager;
+        gobj->m_InfluenceFill[0] = 0.9f;
+        gobj->m_InfluenceFill[1] = 0.7f;
+        for (s32 i = 0; i < 9; i++) {
+            gobj->m_MapParams[i] = 1.5f;
+        }
+        gobj->m_InfluenceReach = -1.25f;
+        for (s32 i = 0; i < *paramCount; i++) {
+            const data::GobjParam& param = paramTable[i];
+            if (strcmp(param.mapId, m_MapData->m_MapId) != 0) {
+                continue;
+            }
+            gobj->m_MapParams[0] = param.params[0];
+            for (s32 j = 1; j < 8; j++) {
+                gobj->m_MapParams[j + 1] = param.params[j];
+            }
+            gobj->m_InfluenceFill[0] = param.influenceFill[0];
+            gobj->m_InfluenceFill[1] = param.influenceFill[1];
+            gobj->m_InfluenceReach = param.influenceReach;
+            break;
+        }
+    }
+    // The collision's height limit.
+    g_CollisionScene->m_Scene->createYLimit();
+
+    // The map links start (the map's and the common ones) and Mario is put at the one he enters
+    // by, without a partner yet.
+    if (m_MapElf != nullptr) {
+        m_MaplinkManager->start(m_MapElf->m_File, m_CommonElf->m_File, "", false);
+    } else {
+        m_MaplinkManager->start(nullptr, nullptr, "", false);
+    }
+    m_MaplinkManager->placePlayer();
+    g_Manager->m_PlayerManager->find("mario")->m_Party = nullptr;
+    if (!m_SceneMap) {
+        // On Mario's side the partner to bring out is settled first when none follows: the one
+        // out last while it is joined and not away, else Goombella when she has joined. Then the
+        // pouch's partners come out and are placed at the link.
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        if (pouchData->side == 0) {
+            if (pouchData->followingParty <= 0) {
+                s32 party = pouchData->exParty;
+                bool found = party > 0 && pouchData->party[party].joined && !pouchData->party[party].away;
+                if (!found) {
+                    party = 1;
+                    found = pouchData->party[1].joined;
+                }
+                if (found && pouchData->followingParty == 0) {
+                    pouchData->followingParty = party;
+                    pouchData->exParty = party;
+                }
+            }
+            m_PartyManager->entryPouchParty();
+            m_MaplinkManager->disposPlayer();
+        }
+        btl::g_BattleWork->onEnterField();
+
+        if (!m_SceneMap) {
+            // The gobj item settings: the map's own, else "default"; their course group is
+            // looked up by the course once and kept in the record.
+            m_GobjItemParam = nullptr;
+            res::ResElf* elf = g_Wld->m_GobjItemData.getAs<res::ResElf>();
+            s32 num = *static_cast<const s32*>(elf->getSymbol("wld::fld::data::s_data_num"));
+            data::GobjItemParam* params =
+                static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
+            const char* map = pouch::g_PouchData->mapName.c_str();
+            for (s32 i = 0; i < num; i++) {
+                if (strcmp(map, params[i].map) == 0) {
+                    m_GobjItemParam = &params[i];
+                    break;
+                }
+            }
+            if (m_GobjItemParam == nullptr) {
+                params = static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
+                for (s32 i = 0; i < num; i++) {
+                    if (strcmp("default", params[i].map) == 0) {
+                        m_GobjItemParam = &params[i];
+                        break;
+                    }
+                }
+            }
+            if (m_GobjItemParam != nullptr && FindGobjItemGroup(m_GobjItemParam, elf)) {
+                // The group's courses joined by "," (main builds the text and drops it).
+                std::string courses;
+                for (s32 i = 0; i < data::GobjItemGroup::COURSE_NUM; i++) {
+                    if (m_GobjItemParam->group->courses[i] != nullptr) {
+                        courses.append(m_GobjItemParam->group->courses[i]);
+                        courses.append(",");
+                    }
+                }
+            }
+        }
+    }
+
+    gfx::SceneDrawEvent disposed;
+    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_MAP_READY, &disposed);
+    m_MapLoaded = true;
+}
+
+// 0x71003ef1d0
+void Manager::loadNextMap() {
+    maplink::Manager* maplink = m_MaplinkManager;
+    const char* map = nullptr;
+    switch (maplink->m_ArriveSide) {
+    case 1:
+    case 4:
+    case 5:
+        if (maplink->m_EnterName.c_str_or_null() != nullptr) {
+            map = maplink->m_EnterName.c_str_or_null();
+            break;
+        }
+        // fall through
+    case 2:
+    case 3:
+        map = maplink->m_ExitLink.nextMapOrNull();
+        break;
+    default:
+        break;
+    }
+    const char* link = m_MaplinkManager->m_ExitLink.nextNameOrNull();
+    m_MapData = gmap::FindMapData(map, g_Manager->m_MapData->m_Group);
+    pouch::g_PouchData->mapName.assign(map);
+    pouch::g_PouchData->beroName.assign(link);
+    loadMapMessage();
+    loadMapData(map);
+    loadBattleSetup(map, m_MapData->m_CourseId);
+    m_MaplinkManager->setEnterLink(map, link);
+}
+
+// 0x71003ef308
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Manager::cacheLoad(const char* name) {
+    const gmap::MapData* map = gmap::FindMapData(name, g_Manager->m_MapData->m_Group);
+    cacheLoadMapData(name);
+    res::PushCategory(RES_CATEGORY_CACHE);
+    LoadBattleDispos(map->m_CourseId);  // 0x71004e2480
+    res::g_ResManager->popCategory();
+}
+
+// Loads the data modules of the map `name` in the cache's category, as loadMapData does: the
+// NPC module with the entry's variant, the object modules with its object variant, the item
+// module with its item variant, the others by the map's name; the common link table while the
+// field has none; the map's parameters and the files the data table
+// "wld::fld::data::s_data" lists ("wld::fld::data::kNum" of them).
+// 0x71003ef408
+void Manager::cacheLoadMapData(const char* name) {
+    char path[0x100] = {};
+    res::PushCategory(RES_CATEGORY_CACHE);
+    const gmap::MapData* map = nullptr;
+    const gmap::MapData* table =
+        static_cast<const gmap::MapData*>(g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
+        if (strcmp(entry->m_Name, name) == 0) {
+            map = entry;
+            break;
+        }
+    }
+
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", MapModuleId(name, map->m_Variant).c_str());
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", MapModuleId(name, map->m_ObjVariant).c_str());
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", MapModuleId(name, map->m_ObjVariant).c_str());
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf",
+             MapModuleId(name, map->m_ObjVariant).c_str());
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Gobj.elf", name);
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", name);
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", MapModuleId(name, map->m_ItemVariant).c_str());
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Bshape.elf", name);
+    CacheModule(path);
+    snprintf(path, sizeof(path), "contents:/data/map/%s/data_MapLink.elf", name);
+    CacheModule(path);
+    if (m_CommonElf == nullptr) {
+        strcpy(path, "contents:/data/map/cmn/data_MapLink.elf");
+        CacheModule(path);
+    }
+    snprintf(path, sizeof(path), "contents:/data/map/%s/MapParam.elf", name);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+        const s32* count = static_cast<const s32*>(m_FieldDataElf->getSymbol("wld::fld::data::kNum"));
+        if (count != nullptr) {
+            for (s32 i = 0; i < *count; i++) {
+                const data::DataFile* files =
+                    static_cast<const data::DataFile*>(m_FieldDataElf->getSymbol("wld::fld::data::s_data"));
+                const data::DataFile* file = files != nullptr ? &files[i] : nullptr;
+                snprintf(path, sizeof(path), "contents:%s", file->m_Path);
+                CacheModule(path);
+            }
+        }
+    }
+    res::g_ResManager->popCategory();
+}
+
+// The field viewer's map set-up (StateEnterFieldViewer), where no map is loaded: the start of
+// setupMap's resets (the 3D camera follows the field's timer in its first mode, the collision,
+// the event cases and the NPCs' battle entries), the map's resource and effect categories that
+// releaseMap pops, the sound's field preparation, then the map counts as loaded (0x71003efc84).
+// 0x71003efc84
+void Manager::setupViewerMap() {
+    if (m_MapLoaded) {
+        return;
+    }
+    g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
+    g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(0);
+    m_ColManager->clear();
+    ResetCases(m_CasesManager);
+    // The NPC manager's battle entries are emptied.
+    m_NpcManager->m_BattleEntries.clear();
+    res::PushCategory(RES_CATEGORY_MAP);
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    eft::g_Manager->pushCategory(gfxObj->m_Scenes[0].m_SceneObj, gfxObj->m_Scenes[0].m_SceneObj2d,
+                                  gfxObj->m_Scenes[0].m_Scene2dEarly);
+    snd::g_GogoS->PrepareField();
+    m_MapLoaded = true;
+}
+
+// Clears the switches of the map left behind: the groups named, comma-separated, by the exit
+// link's sub-direction ("ALL" every local switch, "" the course's), or the course's group when
+// the next map is in another course.
+// 0x71003efe84
+void Manager::clearSwitchGroups() {
+    const gmap::MapData* next =
+        gmap::FindMapData(m_MaplinkManager->m_ExitLink.nextMapOrNull(), g_Manager->m_MapData->m_Group);
+    bool sameCourse = pouch::g_PouchData->courseName == next->m_CourseId;
+    const char* groups = m_MaplinkManager->m_ExitLink.m_DirSub.c_str();
+    if (groups == nullptr) {
+        if (!sameCourse) {
+            pouch::g_Switch->clearGroup("COURCE");
+        }
+        return;
+    }
+
+    std::string text = groups;
+    std::regex separator(std::string(","));
+    std::vector<std::string> names(std::sregex_token_iterator(text.begin(), text.end(), separator, -1),
+                                   std::sregex_token_iterator());
+    for (const std::string& group : names) {
+        if (group == "ALL") {
+            pouch::g_Switch->m_Lsw.clear();
+            pouch::g_Switch->m_Lswf.clear();
+        } else if (group.empty()) {
+            if (!sameCourse) {
+                pouch::g_Switch->clearGroup("COURCE");
+            }
+        } else if (sameCourse || group != "wind") {
+            // TODO: 0xc40-0xd80: the "wind" group is kept within a course.
+            pouch::g_Switch->clearGroup(group.c_str());
+        }
+    }
+}
+
+// The log of the three maps whose defeated NPCs stay defeated, the newest first: DeathInfo's
+// three strings. FIXME: the third is mapped as clearMapId.
+static std::string& DeathGroupLog(pouch::DeathInfo& info, s32 index) {
+    return index == 0 ? info.mapIdLog[0] : index == 1 ? info.mapIdLog[1] : info.clearMapId;
+}
+
+// 0x71003f0e14
+void Manager::clearNpcGroups() {
+    if (m_DisablePushDeathGroupLog) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    const char* nextMap = g_Manager->m_MaplinkManager->m_ExitLink.nextMapOrNull();
+    const gmap::MapData* next = gmap::FindMapData(nextMap, g_Manager->m_MapData->m_Group);
+    if (next == nullptr || g_Manager->m_MapData->m_NpcGroup == next->m_NpcGroup) {
+        // Within one NPC group: only the log of the map two changes ago goes, when it is not the
+        // next map and its map has no group of its own.
+        std::string& log = DeathGroupLog(pouch->deathInfo, 2);
+        if (!log.empty() && log.compare(nextMap) != 0) {
+            const gmap::MapData* old = gmap::FindMapData(log.c_str(), g_Manager->m_MapData->m_Group);
+            if (old != nullptr && old->m_GroupName != nullptr && strcmp(old->m_GroupName, "2マップ") == 0) {
+                ClearNpcGroup(log);
+            }
+        }
+        log.clear();
+        return;
+    }
+    std::string group = "NPC_MapGroup_";
+    group.append(std::to_string(g_Manager->m_MapData->m_NpcGroup).c_str());
+    pouch::g_Switch->clearGroup(group.c_str());
+    for (s32 i = 0; i < 3; i++) {
+        std::string& log = DeathGroupLog(pouch->deathInfo, i);
+        if (!log.empty()) {
+            pouch::g_Switch->clearGroup(("NPC_" + log).c_str());
+            log.clear();
+        }
+    }
+}
+
+// Clears the NPC switches of the map `name` ("NPC_<name>") and empties it.
+// 0x71003f1270
+void ClearNpcGroup(std::string& name) {
+    if (name.empty()) {
+        return;
+    }
+    std::string group = "NPC_" + name;
+    pouch::g_Switch->clearGroup(group.c_str());
+    name.clear();
+}
+
+// Logs the map being left as the latest of the three maps whose defeated NPCs stay defeated.
+// 0x71003f1354
+void Manager::pushDeathGroupLog() {
+    if (m_DisablePushDeathGroupLog) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    pouch::DeathInfo& info = pouch->deathInfo;
+    std::deque<std::string> maps;
+    if (DeathGroupLog(info, 0) != pouch->mapName && !DeathGroupLog(info, 0).empty()) {
+        maps.push_front(DeathGroupLog(info, 0));
+    }
+    if (DeathGroupLog(info, 1) != pouch->mapName && !DeathGroupLog(info, 1).empty()) {
+        maps.push_front(DeathGroupLog(info, 1));
+    }
+    maps.push_front(pouch->mapName);
+    // The newest three are kept, the newest first.
+    if (maps.size() >= 3) {
+        DeathGroupLog(info, 2) = maps[2];
+    } else {
+        DeathGroupLog(info, 2).clear();
+    }
+    DeathGroupLog(info, 0) = maps[0];
+    if (maps.size() >= 2) {
+        DeathGroupLog(info, 1) = maps[1];
+    } else {
+        DeathGroupLog(info, 1).clear();
+    }
+}
+
+// Notes the map being left as the last stage and course, clears its switch groups and keeps the
+// pouch's names of the next map.
+// 0x71003f19c0
+void Manager::recordMapChange() {
+    clearSwitchGroups();
+    gmap::FindMapData(g_Manager->m_MaplinkManager->m_ExitLink.nextMapOrNull(), g_Manager->m_MapData->m_Group);
+    m_MaplinkManager->m_LastStageId = m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "";
+    m_MaplinkManager->m_LastCourseId = m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "";
+    pouch::g_PouchData->stageName.assign(m_MapData->m_StageId);
+    pouch::g_PouchData->courseName.assign(m_MapData->m_CourseId);
+    // TODO: 0x150-0x2e4: when the course table (m_CourseTable, +0x218) has an entry for the map,
+    // its four names are compared with the pouch's course and the camera's road is kept on a
+    // match.
+}
+
+// The effects the map's data module places ("wld::fld::data::s_disposEffect",
+// "wld::fld::data::disposEffect_num" of them): at a position, on a character's bone or on the
+// map's model.
+// 0x71003f1d04
+void Manager::disposEffects(fs::ElfFile* elf) {
+    const s32* count = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposEffect_num"));
+    if (count == nullptr || *count < 1) {
+        return;
+    }
+    for (s32 i = 0; i < *count; i++) {
+        const data::DisposEffect* entries =
+            static_cast<const data::DisposEffect*>(elf->getSymbol("wld::fld::data::s_disposEffect"));
+        if (entries == nullptr) {
+            continue;
+        }
+        const data::DisposEffect& entry = entries[i];
+        eft::Handle handle;
+        if (entry.m_Chr == nullptr) {
+            if (entry.m_Joint == nullptr) {
+                handle = eft::g_Manager->entry(entry.m_Label, entry.m_Pos, entry.m_Rot, entry.m_Scale, false);
+            } else {
+                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
+                handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, entry.m_Pos, entry.m_Scale);
+            }
+        } else {
+            chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
+            handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, entry.m_Pos, entry.m_Scale);
+        }
+        if (!handle.isValid()) {
+            continue;
+        }
+        eft::Effect* effect = handle.m_Effect;
+        if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
+            size_t length = strlen(entry.m_Name);
+            if (length > sizeof(effect->m_Name) - 1) {
+                length = sizeof(effect->m_Name) - 1;
+            }
+            memcpy(effect->m_Name, entry.m_Name, length);
+            effect->m_Name[length] = '\0';
+        }
+        if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
+            effect->m_GroupId.assign(entry.m_Group);
+        }
+    }
+}
+
+}  // namespace fld
+
+namespace chr {
+
+// 0x71003f2050
+ChrHandle GetHandle(const char* name, ChrHandle owner) {
+    if (name == nullptr || name[0] == '\0') {
+        return ChrHandle();
+    }
+    if (strcmp(name, "me") == 0) {
+        return owner;
+    }
+    fld::Manager* field = fld::g_Manager;
+    Chr* chr = field->m_GmapManager->find(name);
+    if (chr == nullptr) {
+        chr = field->m_PlayerManager->find(name);
+    }
+    if (chr == nullptr) {
+        chr = field->m_NpcManager->find(name);
+    }
+    if (chr != nullptr) {
+        return ChrHandle(chr);
+    }
+    chr = field->m_PartyManager->find(name);
+    if (chr == nullptr) {
+        chr = fld::mobj::Find(name);
+    }
+    if (chr == nullptr) {
+        chr = fld::item::Find(name);
+    }
+    ChrHandle handle;
+    if (chr != nullptr) {
+        handle.set(chr);
+    }
+    return handle;
+}
+
+}  // namespace chr
+}  // namespace wld
+
 namespace wld {
 namespace res {
 
@@ -66,6 +2029,8 @@ void Manager::unloadCommon() {
         m_CommonLoaded = false;
     }
 }
+
+Manager::Manager() : m_Enabled(false), m_Category(0), m_CommonLoaded(false) {}
 
 }  // namespace res
 }  // namespace wld

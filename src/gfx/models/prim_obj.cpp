@@ -2,9 +2,18 @@
 
 #include "gfx/models/prim_obj.h"
 
+#include <cmath>
+
 #include "gfx/command_buffer.h"
 #include "gfx/element.h"
 #include "gfx/manager.h"
+#include "gfx/scene_obj.h"
+#include "mem/manager.h"
+#include "nn/gfx/gfx_Nvn.h"
+#include "nn/util/util_Color.h"
+#include "sys/system.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace gfx {
 namespace models {
@@ -14,6 +23,107 @@ static_assert(offsetof(PrimObj, m_Vertices) == 0x780, "");
 static_assert(offsetof(PrimObj, m_Mask) == 0x7c8, "");
 static_assert(offsetof(PrimMaskObj, m_Owner) == 0x700, "");
 
+// The vertex state of `vertexState` from `attributes`, one buffer of `stride` bytes (inlined into
+// both constructors).
+static void InitializeVertexState(nn::gfx::VertexState* vertexState, const nn::gfx::VertexAttributeStateInfo* attributes,
+                                  s32 attributeCount, s32 stride) {
+    nn::gfx::VertexStateInfo info;
+    info.SetDefault();
+    nn::gfx::VertexBufferStateInfo buffer;
+    buffer.SetDefault();
+    buffer.SetStride(stride);
+    info.SetVertexAttributeStateInfoArray(attributes, attributeCount);
+    info.SetVertexBufferStateInfoArray(&buffer, 1);
+    size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
+    vertexState->SetMemory(mem::g_Manager->Alloc(size, 8, Manager::HEAP), size);
+    vertexState->Initialize(&g_Manager->m_Device, info, nullptr);
+}
+
+// One vertex attribute of buffer 0.
+static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot, nn::gfx::AttributeFormat format,
+                         s32 offset) {
+    attribute->SetDefault();
+    attribute->SetShaderSlot(slot);
+    attribute->SetBufferIndex(0);
+    attribute->SetFormat(format);
+    attribute->SetOffset(offset);
+}
+
+// 0x710094d570
+PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
+    : ModelObj(&manager, scene, arg.m_Name != nullptr ? arg.m_Name : "<noname>") {
+    m_Mask = nullptr;
+    m_VertexCount = arg.m_VertexCount;
+    m_LineWidth = arg.m_LineWidth;
+    m_IsRainbow = arg.m_IsRainbow;
+    m_PrimitiveTopology = arg.m_PrimitiveTopology;
+    m_UsesTexture = arg.m_UsesTexture;
+    m_UseSrgb = arg.m_UseSrgb;
+
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_PrimObj";
+    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_Size = (m_VertexCount * 0x48 + 0xfff) & ~static_cast<size_t>(0xfff);
+    m_Memory = new GpuMemory(m_Manager, memoryArg);
+    m_Manager->addGpuMemory(m_Memory);
+    // Position, texture coordinate and colour (0x24 bytes a vertex).
+    m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
+    {
+        nn::gfx::VertexAttributeStateInfo attributes[3];
+        SetAttribute(&attributes[0], 0, nn::gfx::AttributeFormat_32_32_32_Float, 0x00);
+        SetAttribute(&attributes[1], 1, nn::gfx::AttributeFormat_32_32_Float, 0x0c);
+        SetAttribute(&attributes[2], 2, nn::gfx::AttributeFormat_32_32_32_32_Float, 0x14);
+        InitializeVertexState(&m_VertexState, attributes, 3, 0x24);
+    }
+
+    m_Shader = std::make_shared<Shader>("ui", "prim");
+    m_Shader->addOption("use_texture", m_UsesTexture);
+    m_Shader->addOption("use_srgb", m_UseSrgb);
+    m_Shader->selectProgram();
+    {
+        nn::gfx::SamplerInfo info;
+        info.SetDefault();
+        // TODO: main writes 0x303 to the first halfword (the filter mode) and 1 to byte 4 (the
+        // address mode U) of the info.
+        m_Sampler.Initialize(&m_Manager->m_Device, info);
+        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    }
+    m_Vertices.reserve(m_VertexCount);
+
+    if (arg.m_HasMask) {
+        SceneObj* uiScene = ::g_Wld->m_GfxObj->getSceneObj();
+        PrimMaskObj* mask = new PrimMaskObj(uiScene->m_Manager, uiScene, m_Name, m_VertexCount, this);
+        uiScene->addModel(mask);
+        m_Mask = mask;
+    }
+}
+
+// Inlined into PrimObj's constructor.
+PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner)
+    : ModelObj(manager, scene, name) {
+    m_Memory = nullptr;
+    m_VertexCount = vertexCount;
+    m_Owner = owner;
+
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_PrimMaskObj";
+    memoryArg.m_PoolProperty = 0x22;
+    // The triangles of a fan of the vertices: (vertexCount - 2) * 3 positions, twice.
+    memoryArg.m_Size = (m_VertexCount * 0x48 + 0xf6f) & ~static_cast<size_t>(0xfff);
+    m_Memory = new GpuMemory(m_Manager, memoryArg);
+    m_Manager->addGpuMemory(m_Memory);
+    m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24 - 0x48, nn::gfx::GpuAccess_VertexBuffer);
+    {
+        nn::gfx::VertexAttributeStateInfo attribute;
+        SetAttribute(&attribute, 0, nn::gfx::AttributeFormat_32_32_32_Float, 0);
+        InitializeVertexState(&m_VertexState, &attribute, 1, 0xc);
+    }
+    m_Shader = std::make_shared<Shader>("ui", "prim");
+    m_Shader->addOption("for_mask", 1);
+    m_Shader->selectProgram();
+}
+
+// 0x710094e120
 PrimObj::~PrimObj() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_VertexState.Finalize(&g_Manager->m_Device);
@@ -29,6 +139,7 @@ bool PrimObj::destroy() {
     return ModelObj::destroy();
 }
 
+// 0x710094e6e4
 // Not matching yet: the zeroing of the argument differs (main clears 0x14-0x38 in one run); the
 // function stays U.
 bool PrimObj::collect(element::Manager& manager, CollectType type) const {
@@ -45,12 +156,198 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
+// The colour of a vertex in rainbow mode: a hue that moves with the frame counter.
+// FIXME: main picks the channels of the six sectors through a byte table (0x7100d45719); the
+// order below is the plain HSV one.
+static nn::util::Vector4fType RainbowColor(u32 counter) {
+    f32 hue = static_cast<f32>((counter * 2) % 254) / 255.0f * 360.0f / 60.0f;
+    s32 sector = static_cast<s32>(std::floor(hue));
+    f32 frac = hue - static_cast<f32>(static_cast<s32>(std::floor(hue)));
+    f32 down = (sector & 1) == 0 ? 1.0f - frac : frac;
+    f32 up = 1.0f - down;
+    f32 r = 1.0f;
+    f32 g = 0.0f;
+    f32 b = up;
+    switch (sector - 1) {
+    case 0:
+        r = down;
+        g = 1.0f;
+        b = 0.0f;
+        break;
+    case 1:
+        r = 0.0f;
+        g = 1.0f;
+        b = up;
+        break;
+    case 2:
+        r = 0.0f;
+        g = down;
+        b = 1.0f;
+        break;
+    case 3:
+        r = up;
+        g = 0.0f;
+        b = 1.0f;
+        break;
+    case 4:
+        r = 1.0f;
+        g = 0.0f;
+        b = down;
+        break;
+    default:
+        break;
+    }
+    nn::util::Vector4fType color;
+    color._v = float32x4_t{r, g, b, 1.0f};
+    return color;
+}
+
+// The vertices drawn: at most m_VertexCount of m_Vertices.
+static s32 GetDrawnVertexCount(const PrimObj* obj) {
+    s32 size = static_cast<s32>(obj->m_Vertices.size());
+    return obj->m_VertexCount < size ? obj->m_VertexCount : size;
+}
+
+// One vertex as the vertex buffer holds it (0x24 bytes).
+struct PrimVertex {
+    f32 m_Position[3];  // 0x00
+    f32 m_TexCoord[2];  // 0x0c
+    f32 m_Color[4];     // 0x14
+};
+
+// 0x710094e374
+void PrimObj::calcWorld() {
+    s32 count = GetDrawnVertexCount(this);
+    PrimVertex* out = m_VertexBuffer.map<PrimVertex>();
+    if (out == nullptr) {
+        return;
+    }
+    u32 counter = sys::g_Counter;
+    for (s32 i = 0; i < count; i++, counter += 2) {
+        const Vertex& vertex = m_Vertices[i];
+        out->m_Position[0] = vertex.m_Position._v[0];
+        out->m_Position[1] = vertex.m_Position._v[1];
+        out->m_Position[2] = vertex.m_Position._v[2];
+        out->m_TexCoord[0] = vertex.m_TexCoord[0];
+        out->m_TexCoord[1] = vertex.m_TexCoord[1];
+        nn::util::Vector4fType color = m_IsRainbow ? RainbowColor(counter) : vertex.m_Color;
+        out->m_Color[0] = color._v[0];
+        out->m_Color[1] = color._v[1];
+        out->m_Color[2] = color._v[2];
+        out->m_Color[3] = color._v[3];
+        out++;
+    }
+    m_VertexBuffer.unmap();
+}
+
+// 0x710094e58c
+void PrimObj::draw(CommandBuffer& buffer) {
+    if (m_Vertices.empty()) {
+        return;
+    }
+    m_Shader->load(buffer.current());
+    s32 count = GetDrawnVertexCount(this);
+    nn::gfx::GpuAddress address;
+    m_VertexBuffer.getGpuAddress(&address);
+    buffer.current().SetVertexBuffer(0, address, sizeof(PrimVertex), count * sizeof(PrimVertex));
+    if (m_UsesTexture) {
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_TextureSlot, m_SamplerSlot);
+    }
+    buffer.current().SetVertexState(&m_VertexState);
+    buffer.current().SetLineWidth(m_LineWidth);
+    buffer.current().Draw(static_cast<nn::gfx::PrimitiveTopology>(m_PrimitiveTopology), count, 0);
+}
+
+// 0x710094e7a0
+void PrimObj::addVertex(nn::util::Vector3fType position) {
+    Vertex vertex;
+    vertex.m_Position = position;
+    vertex.m_TexCoord[0] = 0.0f;
+    vertex.m_TexCoord[1] = 0.0f;
+    vertex.m_Color = reinterpret_cast<const nn::util::Vector4fType&>(nn::util::Color4f::ConstantWhite);
+    m_Vertices.push_back(vertex);
+}
+
+// Whether `point` is inside the triangle `a`, `b`, `c`: the three cross products have one sign
+// (inlined into updateMask).
+static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, float32x4_t c) {
+    f32 ab = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+    f32 bc = (c[0] - b[0]) * (point[1] - b[1]) - (c[1] - b[1]) * (point[0] - b[0]);
+    f32 ca = (a[0] - c[0]) * (point[1] - c[1]) - (a[1] - c[1]) * (point[0] - c[0]);
+    return (ab > 0.0f && bc > 0.0f && ca > 0.0f) || (ab < 0.0f && bc < 0.0f && ca < 0.0f);
+}
+
+// 0x710094e940
+// Ear clipping: the vertices' positions without the first (the closing copy of the loop) are cut
+// into triangles, starting at the vertex farthest from the origin.
+// TODO: main's cross products use all three components (TBL shuffles) and its search for the
+// next ear differs; this is written on x and y.
+void PrimObj::updateMask() {
+    m_MaskTriangles.clear();
+    std::vector<nn::util::Vector3fType> points;
+    for (const Vertex& vertex : m_Vertices) {
+        points.push_back(vertex.m_Position);
+    }
+    if (points.empty()) {
+        return;
+    }
+    points.erase(points.begin());
+    s32 apex = -1;
+    while (points.size() > 3) {
+        s32 count = static_cast<s32>(points.size());
+        if (apex < 0) {
+            f32 best = 0.0f;
+            for (s32 i = 0; i < count; i++) {
+                float32x4_t v = points[i]._v;
+                f32 length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + v[3] * v[3];
+                if (length > best) {
+                    best = length;
+                    apex = i;
+                }
+            }
+        }
+        s32 prev = (apex > 0 ? apex : count) - 1;
+        s32 next = apex + 1 < count ? apex + 1 : 0;
+        float32x4_t a = points[prev]._v;
+        float32x4_t b = points[apex]._v;
+        float32x4_t c = points[next]._v;
+        bool isEar = true;
+        for (s32 i = 0; i < count; i++) {
+            if (i != prev && i != apex && i != next && IsInsideTriangle(points[i]._v, a, b, c)) {
+                isEar = false;
+                break;
+            }
+        }
+        if (!isEar) {
+            apex = next;
+            continue;
+        }
+        Triangle triangle;
+        triangle.m_Positions[0] = points[prev];
+        triangle.m_Positions[1] = points[apex];
+        triangle.m_Positions[2] = points[next];
+        m_MaskTriangles.push_back(triangle);
+        points.erase(points.begin() + apex);
+        apex = -1;
+    }
+    if (points.size() == 3) {
+        Triangle triangle;
+        triangle.m_Positions[0] = points[0];
+        triangle.m_Positions[1] = points[1];
+        triangle.m_Positions[2] = points[2];
+        m_MaskTriangles.push_back(triangle);
+    }
+}
+
+// 0x710094f068
 PrimMaskObj::~PrimMaskObj() {
     m_VertexBuffer.finalize();
     m_VertexState.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();
 }
 
+// 0x710094f1e0
 void PrimMaskObj::calcWorld() {
     if (m_Owner->m_MaskTriangles.empty()) {
         return;
@@ -68,6 +365,21 @@ void PrimMaskObj::calcWorld() {
     m_VertexBuffer.unmap();
 }
 
+// 0x710094f2c0
+void PrimMaskObj::draw(CommandBuffer& buffer) {
+    if (m_Owner->m_MaskTriangles.empty()) {
+        return;
+    }
+    m_Shader->load(buffer.current());
+    s32 count = static_cast<s32>(m_Owner->m_MaskTriangles.size()) * 3;
+    nn::gfx::GpuAddress address;
+    m_VertexBuffer.getGpuAddress(&address);
+    buffer.current().SetVertexBuffer(0, address, sizeof(nn::util::Float3), count * sizeof(nn::util::Float3));
+    buffer.current().SetVertexState(&m_VertexState);
+    buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, count, 0);
+}
+
+// 0x710094f3ac
 // Not matching yet, as PrimObj::collect.
 bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
     if (type == 9) {

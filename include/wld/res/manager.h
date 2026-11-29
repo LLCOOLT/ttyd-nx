@@ -28,7 +28,10 @@ public:
 
     typedef nn::util::IntrusiveList<Res, nn::util::IntrusiveListBaseNodeTraits<Res> > List;
 
-    Manager() : m_Enabled(false), m_Category(0), m_CommonLoaded(false) {}
+    // FAKE: out of line in src/wld/res/manager.cpp: nothing of main outside the destructors stores the
+    // pool's or the manager's vtable (wld::Manager's initialisation is not written), and a constructor
+    // inlined into it would make them external, reached through the GOT by the destructors.
+    Manager();
     virtual ~Manager();  // 0x71003f8850
 
     void start() {
@@ -69,6 +72,24 @@ public:
         m_Lists[m_Category].push_back(*res);
         return ResHandle(res);
     }
+    // load() with T::loadNow in place of T::load: the resource is read at once. Instance:
+    // ResTexture 0x71004ac838 (emitted in ui/hud_3; name invented in its drafting).
+    template <class T, class... Args>
+    ResHandle loadNow(const char* path, Args&&... args) {
+        List& list = m_Lists[m_Category];
+        List::iterator it =
+            std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
+        if (it != list.end()) {
+            it->m_RefCount++;
+            return ResHandle(&*it);
+        }
+        T* res = new (m_Alloc.Alloc()) T;
+        res->loadNow(path, static_cast<Args&&>(args)...);
+        res->m_RefCount++;
+        res->m_Category = m_Category;
+        m_Lists[m_Category].push_back(*res);
+        return ResHandle(res);
+    }
     // Loads the field's common resources once (0x71003f8f64).
     void loadCommon();
     // True when every resource has loaded (0x71003f8a60).
@@ -100,6 +121,13 @@ static_assert(sizeof(Manager) == 0x118, "wld::res::Manager layout");
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 // The resources as the scenes and the common loader reach them (0x71025250a0).
 extern Manager* g_ResManager;
+
+// Manager::pushCategory as the callers outside the manager have it: the stack and the current
+// category are each reached through g_ResManager again.
+inline void PushCategory(u32 category) {
+    g_ResManager->m_CategoryStack.push_front(g_ResManager->m_Category);
+    g_ResManager->m_Category = category;
+}
 
 }  // namespace res
 }  // namespace wld

@@ -125,6 +125,7 @@ static void SetPos(ChrHandle handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// 0x71005d43d0
 static void SetPosX(ChrHandle handle, f32 x) {
     Chr* chr = handle.operator->();
     chr->m_SetPosPrev.set_x(x);
@@ -139,6 +140,7 @@ static void SetPosX(ChrHandle handle, f32 x) {
     as::Context::current()->done();
 }
 
+// 0x71005d4500
 static void SetPosY(ChrHandle handle, f32 y) {
     Chr* chr = handle.operator->();
     chr->m_SetPosPrev.set_y(y);
@@ -235,10 +237,11 @@ static void SetScaleZ(ChrHandle handle, f32 z) {
     chr->m_Scale.set_z(z);
 }
 
+// 0x71005d5350
 static void SetMatrix(ChrHandle handle, const math::Mtx43& matrix) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    chr->m_Model->m_Srt.setWorldMatrix(matrix);
+    chr->m_ModelLoads.m_Model->m_Srt.setWorldMatrix(matrix);
 }
 
 static as::Variable& GetPrivWork(ChrHandle handle, s32 no) {
@@ -262,7 +265,7 @@ static f32 GetCameraFadeNear(ChrHandle handle) {
 }
 
 static void SetMaterialParam(ChrHandle handle, as::string name, const math::Vec3& v) {
-    nn::g3d::ModelObj* model = &handle->m_Model->getCurrentObj()->m_G3dModel;
+    nn::g3d::ModelObj* model = &handle->m_ModelLoads.m_Model->getCurrentObj()->m_G3dModel;
     const char* paramName = name.c_str();
     s32 count = model->GetMaterialCount();
     math::Vec3 value = v;
@@ -276,7 +279,7 @@ static void SetMaterialParam(ChrHandle handle, as::string name, const math::Vec3
 }
 
 static void SetMaterialParam(ChrHandle handle, as::string name, f32 v) {
-    nn::g3d::ModelObj* model = &handle->m_Model->getCurrentObj()->m_G3dModel;
+    nn::g3d::ModelObj* model = &handle->m_ModelLoads.m_Model->getCurrentObj()->m_G3dModel;
     const char* paramName = name.c_str();
     s32 count = model->GetMaterialCount();
     for (s32 i = 0; i < count; i++) {
@@ -333,6 +336,7 @@ static void ReactionFlgOff(ChrHandle handle, u32 flg) {
     handle->m_ReactionFlags &= ~flg;
 }
 
+// 0x71005d6480
 static void EnableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
@@ -345,6 +349,7 @@ static void EnableGetPlayerAction(ChrHandle handle) {
     chr->m_PlayerActionCounts[7] = 0;
 }
 
+// 0x71005d6580
 static void DisableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();

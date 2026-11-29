@@ -60,6 +60,7 @@ bool Color4u8::operator==(const Color4u8& other) const {
     return r == other.r && g == other.g && b == other.b && a == other.a;
 }
 
+// 0x71002e4d68
 void Color4u8::SetLerp(const Color4u8& a, const Color4u8& b, f32 t) {
     Set(LerpElement(a.r, b.r, t), LerpElement(a.g, b.g, t), LerpElement(a.b, b.b, t), LerpElement(a.a, b.a, t));
 }
@@ -74,6 +75,7 @@ Color4u8 Color4u8::ToLinear() const { return CorrectGamma(LinearDefault); }
 
 bool Color4u8::IsTransparent() const { return a == 0; }
 
+// 0x71002e5170
 Color4u8 Color4u8::Lerp(const Color4u8& a, const Color4u8& b, f32 t) {
     Color4u8 result;
     result.SetLerp(a, b, t);

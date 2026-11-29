@@ -1,0 +1,175 @@
+// gfx::ExtraMaterials.
+
+#include "gfx/extra_materials.h"
+
+#include <cmath>
+
+#include "gfx/manager.h"
+#include "nn/gfx/gfx_Nvn.h"
+
+namespace gfx {
+
+// 0x71003816dc
+ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager(&manager), m_Renderer(&renderer) {
+    // A storage buffer: 0x40 is the unordered access flag (the inline copy of the overload at
+    // 0x710024fb1c).
+    m_Buffer.initialize(m_Manager->m_BufferMemory, 0x8000, 0x40);
+    m_Buffer.zero();
+    for (s32 i = 0; i < FIXED_COUNT; i++) {
+        Entry& entry = m_Entries[i];
+        u8 variation = static_cast<u8>(i) % 3;
+        if (variation == 2) {
+            entry.m_Metalness = 1.0f;
+        } else if (variation == 1) {
+            entry.m_IsVariation = true;
+        }
+        entry.m_Type = static_cast<u8>(i) / 3;
+        if (i < 27) {
+            entry.m_Front[0] = static_cast<u8>(i) < 12 ? 0.0f : 1.0f;
+        } else {
+            entry.m_IsCustom = true;
+            entry.m_Type = 0;
+            entry.m_Front[0] = 0.0f;
+        }
+    }
+    m_Sampler.initialize([](nn::gfx::SamplerInfo&) {});
+    m_Count = 0;
+}
+
+// 0x7100381a38
+ExtraMaterials::~ExtraMaterials() {
+    m_Sampler.finalize();
+    m_Buffer.finalize();
+}
+
+// 0x7100381b68
+void ExtraMaterials::update() {
+    Manager* manager = m_Manager;
+    TextureLibrary* library = manager->m_TextureLibrary;
+    GpuEntry* out = m_Buffer.map<GpuEntry>();
+    for (s32 i = 0; i < m_Count + FIXED_COUNT; i++, out++) {
+        const Entry& entry = m_Entries[i];
+        out->m_Front[1] = entry.m_Front[0];
+        out->m_Front[0] = entry.m_Front[1];
+        out->m_FrontZ = entry.m_Front[2];
+        out->m_Alpha = entry.m_Alpha;
+        out->m_Scale = entry.m_Scale;
+        out->m_Metalness = entry.m_Metalness;
+        out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;
+        // FAKE: the sum is taken before the test, as main does (it would otherwise be done only when the direction is negative).
+        f32 frontSum = entry.m_Front[0] + entry.m_Front[1];
+        out->m_FacesFront = entry.m_Direction < 0.0f && frontSum > 0.0f ? 0.0f : 1.0f;
+        out->m_Intensity = entry.m_Intensity;
+        out->m_Threshold = entry.m_Threshold;
+        out->m_Specular = entry.m_Specular;
+        out->m_Direction = entry.m_Direction;
+        out->m_Mode = static_cast<f32>(entry.m_Mode % 2 | entry.m_UsesMask << 1);
+        out->m_Layer = static_cast<f32>(entry.m_Layer);
+        f32 value;
+        if (entry.m_HasColor) {
+            nn::util::VectorStore(&out->m_Color, entry.m_Color);
+            value = entry.m_Value;
+        } else {
+            u32 type = entry.m_Type % 4;
+            f32 color = 1.0f;
+            if (type < 4) {
+                color = m_Renderer->m_SpecularGroupIntensity[type];
+            }
+            // The fixed slots of type 0 keep white.
+            if (!entry.m_IsVariation && type == 0 && i < FIXED_COUNT) {
+                color = 1.0f;
+            }
+            out->m_Color.x = color;
+            out->m_Color.y = color;
+            out->m_Color.z = color;
+            value = 0.0f;
+            if (type < 4) {
+                value = m_Renderer->m_MaterialTypeValues[type];
+            }
+        }
+        out->m_Value = value;
+        out->m_Roughness = entry.m_Roughness;
+        out->m_Exposure = exp2f(entry.m_Exposure);
+        f32 lit = entry.m_NoLighting ? 0.0f : 1.0f;
+        out->m_IsLit = lit;
+        if (entry.m_IsCustom) {
+            lit = 0.0f;
+        }
+        out->m_IsLit = lit;
+        out->m_Softness = entry.m_Softness;
+        out->m_TextureHandle = 0;
+        out->m_MaskTextureHandle = 0;
+        nn::util::VectorStore(&out->m_Emission,
+                              entry.m_HasEmission ? entry.m_Emission
+                                                     : static_cast<const nn::util::Vector3fType&>(
+                                                           nn::util::Vector3f::ConstantZero));
+        if (!entry.m_Texture.empty()) {
+            nn::gfx::DescriptorSlot slot = library->findTexture(1, entry.m_Texture.c_str());
+            if (slot.IsValid()) {
+                out->m_TextureHandle = nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), slot.GetIndex(),
+                                                                 m_Sampler.m_Slot.GetIndex());
+            }
+        }
+        if (!entry.m_MaskTexture.empty()) {
+            nn::gfx::DescriptorSlot slot = library->findTexture(1, entry.m_MaskTexture.c_str());
+            if (slot.IsValid()) {
+                out->m_MaskTextureHandle = nvnDeviceGetTextureHandle(
+                    manager->m_Device.ToNvnDevice(), slot.GetIndex(), m_Sampler.m_Slot.GetIndex());
+            }
+        }
+    }
+    m_Buffer.unmap();
+}
+
+// 0x7100381e9c
+s32 ExtraMaterials::add(const Entry& entry) {
+    s32 slot = entry.m_Slot;
+    bool found = true;
+    if (slot < 0) {
+        if (entry.m_IsCustom) {
+            return entry.m_IsVariation ? 28 : 27;
+        }
+        if (!entry.m_IsChara) {
+            s32 variation = entry.m_IsVariation ? 1 : (entry.m_IsMetal ? 2 : 0);
+            slot = variation + entry.m_Type * 3;
+        } else if (entry.m_HasCharaSlot) {
+            slot = entry.m_CharaSlot * 2 + 21;
+        } else {
+            // A slot after the fixed ones: the one this key had, else the next one.
+            s32 i = 0;
+            for (; i < m_Count; i++) {
+                if (m_Entries[FIXED_COUNT + i].m_Key == entry.m_Key) {
+                    break;
+                }
+            }
+            if (i < m_Count) {
+                slot = FIXED_COUNT + i;
+            } else {
+                slot = m_Count + FIXED_COUNT;
+                found = false;
+                m_Count = (m_Count + 1) % (ENTRY_COUNT - FIXED_COUNT);
+            }
+        }
+    }
+    if (slot < FIXED_COUNT) {
+        return slot;
+    }
+    m_Entries[slot] = entry;
+    if (entry.m_HasBackSide) {
+        s32 backSlot = slot + 1;
+        if (!found) {
+            m_Count = (m_Count + 1) % (ENTRY_COUNT - FIXED_COUNT);
+        }
+        Entry& back = m_Entries[backSlot];
+        back = entry;
+        back.m_Name.append("_bs");
+        back.m_Front[0] = entry.m_Back[0];
+        back.m_Front[1] = entry.m_Back[1];
+        back.m_Front[2] = entry.m_Back[2];
+        back.m_Alpha = entry.m_Alpha;
+        back.m_Scale = entry.m_Scale;
+    }
+    return slot;
+}
+
+}  // namespace gfx

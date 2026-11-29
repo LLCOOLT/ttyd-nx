@@ -21,26 +21,37 @@ class Shader;
 
 namespace mov {
 
+class Movie;
+
 class MovieDrawObj : public gfx::ScreenSpaceObj {
 public:
     // A decoded frame waiting to be drawn.
     struct Frame {
         s32 m_Index;  // 0x00: of the decoder's buffer that holds it
-        u8 pad_04[0x10 - 0x04];
+        u8 pad_04[0x08 - 0x04];
+        s64 m_Time;   // 0x08: the presentation time
         s32 m_Status;  // 0x10: 4 for the last frame
     };
 
     static const s32 TEXTURE_COUNT = 6;
     static const s32 SHADER_COUNT = 5;
 
+    // The draw object of `movie`'s video of `width` x `height`: the shaders, the buffer a decoded
+    // frame is copied into and the two pairs of planes (luma, chroma) and colour textures
+    // (0x7100951954).
+    MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height);
     ~MovieDrawObj() override;  // 0x7100952264
     // Follows the manager's screen size (0x710095262c).
     void calc() override;
-    void draw(gfx::CommandBuffer& buffer) override;  // 0x7100952664
+    // Copies the next decoded frame into its planes and draws it to the screen, or into the
+    // colour texture the rendering targets' materials take (0x7100952664).
+    void draw(gfx::CommandBuffer& buffer) override;
 
-    u8 pad_618[0x620 - 0x618];
+    Movie* m_Movie;  // 0x618
     std::shared_ptr<gfx::Shader> m_Shaders[SHADER_COUNT];  // 0x620
-    u8 pad_670[0x678 - 0x670];
+    // The size of the video.
+    s32 m_VideoWidth;   // 0x670
+    s32 m_VideoHeight;  // 0x674
     // The memory of m_Buffer, the buffer the frames are copied into, and the memory of the
     // textures.
     gfx::GpuMemory* m_BufferMemory;   // 0x678
@@ -50,14 +61,20 @@ public:
     // The planes of the frames; the destructor finalizes them in the order 4, 5, 0, 2, 1, 3.
     gfx::util::TextureSet m_Textures[TEXTURE_COUNT];  // 0x6d8
     gfx::util::Sampler m_Sampler;                     // 0xa68
-    u8 pad_ae8[0xaec - 0xae8];
-    // 0xaec: negative until a frame can be shown (mov::CanStartRendering).
-    s32 m_ShownIndex;
-    u8 pad_af0[0xaf8 - 0xaf0];
+    // The pair of planes the next frame is copied into (0 or 1).
+    s32 m_WriteIndex = 0;  // 0xae8
+    // 0xaec: negative until a frame can be shown (mov::CanStartRendering); else the pair of
+    // planes shown.
+    s32 m_ShownIndex = -1;
+    // Frames drawn since the frame list ran empty; past 3 the movie is taken to be done.
+    s32 m_EmptyCount = 0;  // 0xaf0
+    // Set once a frame was drawn (a paused movie keeps showing it).
+    bool m_HasDrawn = false;  // 0xaf4
+    u8 pad_af5[0xaf8 - 0xaf5];
     nn::os::Mutex m_FramesMutex;  // 0xaf8
     std::list<Frame> m_Frames;    // 0xb18
     // Set once the last frame was drawn.
-    bool m_IsDone;  // 0xb30
+    bool m_IsDone = false;  // 0xb30
 };
 
 }  // namespace mov

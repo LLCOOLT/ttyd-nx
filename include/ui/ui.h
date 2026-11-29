@@ -9,9 +9,11 @@
 // (NAME_PROVENANCE.md).
 
 #include <cstring>
+#include <functional>
 
 #include "gfx/handle.h"
 #include "gfx/lct/locator.h"
+#include "sys/proc/proc.h"
 #include "types.h"
 
 namespace gfx {
@@ -25,15 +27,55 @@ class TextPane;
 
 namespace ui {
 
+struct SceneNode;
+// A record of the data table "wld::fld::data::s_uiModelData" (0x28 bytes): what a layout puts
+// on its locators. Layer::build finds the layout's record by name. Names invented.
+struct UIModelData {
+    // One locator of the layout (0x40 bytes).
+    struct Part {
+        const char* m_Locator;   // the bone; for a "Txt_" bone, the text locator's settings
+        const char* m_Model;     // 0x08: the layout put on the locator, or null
+        const char* m_FontName;  // 0x10: looked up when m_FontSize is negative
+        u8 pad_18[0x38 - 0x18];
+        s32 m_FontSize;          // 0x38: 0: the default (0x20)
+        u8 pad_3c[0x40 - 0x3c];
+    };
+
+    const char* m_Name;  // the layout
+    u8 pad_08[0x18 - 0x08];
+    Part* m_Parts;       // 0x18
+    s32 m_PartCount;     // 0x20
+    u8 pad_24[0x28 - 0x24];
+};
+
 class UI : public gfx::lct::Locator {
 public:
+    // A locator on bone `boneIndex` of `manager`'s model, kept by `node`; the node's list is in
+    // decreasing `priority` (0x71002e83b8).
+    UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority);
     ~UI() override;  // 0x71002e856c
 
-    u8 pad_180[0x220 - 0x180];
+    // Makes the text pane of a text locator, with characters of size `fontSize` (0x71002e8468).
+    void createTextPane(s32 fontSize);
+
+    // Two callbacks the destructor releases; nothing found so far sets them.
+    std::function<void()> m_Callbacks[2];  // 0x180
+    u8 pad_1e0[0x208 - 0x1e0];
+    u64 m_Unknown208[3];               // 0x208: zeroed by the constructor
     gfx::models::DefaultObj* m_Owner;  // 0x220: the model the locator is on
     // The text pane of a text locator ("Txt_" in a message window).
     gfx::Handle<gfx::shapes::TextPane> m_TextPane;  // 0x228
-    u8 pad_248[0x298 - 0x248];
+    u16 m_Unknown248;                  // 0x248: zeroed by the constructor
+    // Set with m_Cursor: a "Csr_" bone follows this text locator.
+    s32 m_HasCursor;                   // 0x24c
+    u8 pad_250[0x270 - 0x250];
+    gfx::lct::Locator* m_Cursor;       // 0x270: the "Csr_" locator after it, or null
+    const void* m_BoneEntry;           // 0x278: the bone's 0x40-byte entry (see the constructor)
+    u8 m_Priority;                     // 0x280
+    u8 pad_281[0x288 - 0x281];
+    SceneNode* m_Node;                 // 0x288
+    u32 m_Unknown290;                  // 0x290: zeroed by the constructor
+    u8 pad_294[0x298 - 0x294];
     UI* m_Next;  // 0x298: the next locator of the node
 };
 
@@ -55,21 +97,35 @@ struct SceneNode {
         }
     }
 
+    // Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size
+    // `fontSize`, or of the size `data` gives the bone's name) and links each "Csr_" bone's
+    // locator to the text locator before it (0x71002e772c, 0x71002e7a40, 0x71002e7d60).
+    void addUIs(gfx::models::DefaultObj* model);
+    void addUIs(gfx::models::DefaultObj* model, s32 fontSize);
+    void addUIs(gfx::models::DefaultObj* model, const UIModelData* data);
+
     char m_Name[0x80];
     SceneNode* m_Next;  // 0x80
     u8 m_Priority;      // 0x88: the list is kept in decreasing priority
     UI* m_UIs;          // 0x90
 };
 
-// RTTI ui::Manager (0x7102520578). Only the node list is mapped.
-struct SceneNodes {
+// RTTI ui::Manager (0x7102520578), a process. Only the node list is mapped.
+// FAKE: named SceneNodes while ui::Manager is the alias of ui::hud::Manager, so its members'
+// symbols are SceneNodes'; the rows in functions.csv carry ui::Manager.
+struct SceneNodes : public sys::proc::Proc {
+    // Deletes every node (0x71002e8214; the complete-object one is 0x71002e8104).
+    ~SceneNodes() override;
+    bool exec() override;  // 0x71002e8380
+    // The node called "root" (0x71002e833c).
+    SceneNode* findRoot();
+
     // Adds a node named `name` ahead of the nodes of the same or a lower priority, and takes
     // `node` off the list and destroys it. Their code exists only inlined (link-time optimisation
     // inlined them into the HUD items after the items' destructors were optimised).
     SceneNode* addNode(const char* name, u8 priority = 0);
     void removeNode(SceneNode* node);
 
-    u8 pad_0[0x58];
     SceneNode* m_First;  // 0x58
 };
 

@@ -24,6 +24,9 @@ public:
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+    // Shows the layouts with the stick on the base's Lct_Stick and starts the cursors' fades
+    // (0x710082e608). Called when the scissor game's star becomes the cursor.
+    void open();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

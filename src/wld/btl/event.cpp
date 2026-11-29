@@ -18,6 +18,7 @@ bool IsAudienceSeated(s32 no) {
 
 namespace unit {
 
+// 0x71007267e0
 bool IsRunningEvent(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&

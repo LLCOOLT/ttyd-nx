@@ -178,4 +178,8 @@ public:
     static RegisterGlobalProperty* s_Head;
 };
 
+// Registers the names the scripts use for the number types ("s32", "as_f32", "int32_t", ...);
+// the engine set-up calls it (0x71003012b0).
+void RegisterTypedefs(asIScriptEngine* engine);
+
 }  // namespace as

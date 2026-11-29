@@ -4,6 +4,7 @@
 #include <new>
 #include <stdio.h>
 #include <string.h>
+#include <typeinfo>
 
 #include "as/context.h"
 #include "as/register.h"
@@ -420,6 +421,7 @@ ObjHandle EntryMapReleaseCore(const as::string& name, const as::string& hit_name
     return CasesManager()->entry(data);
 }
 
+// 0x710057e970
 ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -933,6 +935,7 @@ static void UnsetAccessBalloonFixedPos(ObjHandle handle) {
 }
 
 // The label the access balloon of the case shows.
+// 0x7100581100
 static void SetAccessMonoshiriLabel(ObjHandle handle, const as::string& label) {
     if (Obj* obj = handle.get()) {
         const as::basic_string& text = label;
@@ -983,6 +986,7 @@ inline void MoveParam(any_unique& to, any_unique& from) {
 // Fills in a case of the check T with the parameters `param`. The function runs in the calling
 // script's map when the map's script has it (a method of the class of `class_obj` when one is
 // given), in the calling script otherwise.
+// 0x710057da60 (T = Check_NpcOtherTalk)
 template <class T>
 void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const as::string& name,
                const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg,
@@ -1026,6 +1030,7 @@ void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const 
 
 // A case the player starts by talking: the access balloon of type `balloon_type` shows when the
 // player stands in the hit place `hit_place`.
+// 0x710057cff0
 ObjHandle EntryAccessCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                           const as::string& func_name, CScriptAny* arg, s32 balloon_type, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -1058,6 +1063,7 @@ static ObjHandle EntryAccessArg(const as::string& name, const as::string& hit_na
 }
 
 // The NPC `talk_npc` talks to the character `target_chr` when the player talks to the NPC.
+// 0x710057d6e0
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                 CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -1094,6 +1100,7 @@ static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc
 }
 
 // The same with the character named by the hit object `target_name` and its hit place.
+// 0x710057e380
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                 s32 hit_place, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -1128,7 +1135,15 @@ static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc
 }
 
 // Natives not decompiled yet.
-HIDDEN void ResetVariableIsTrue(ObjHandle handle);
+// Lets a VariableIsTrue case run again once its value turns true.
+// 0x71005802d0
+HIDDEN void ResetVariableIsTrue(ObjHandle handle) {
+    Obj* obj = handle.get();
+    if (obj != nullptr && typeid(*obj->m_Check) == typeid(wld::fld::cases::Check_VariableIsTrue)) {
+        obj->m_Param.get<VariableIsTrueParam>()->m_Done = false;
+    }
+    as::Context::current()->done();
+}
 
 // Script constants (`const as_s32 cases::Priority_Hurry`, ...): the priorities of the cases, the
 // flags of EntryFlag and the indices of the work variables a case's function gets.

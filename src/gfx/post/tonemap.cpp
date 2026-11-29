@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "gfx/frame_buffer.h"
+#include "global/c_collision_scene.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -12,7 +13,52 @@
 namespace gfx {
 namespace post {
 
+// 0x7100913ddc
+Tonemap::Tonemap(Manager& manager)
+    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    m_Curve.m_MaxBrightness = 1.0f;
+    m_Curve.m_Contrast = 1.0f;
+    m_Curve.m_LinearSectionStart = 0.22f;
+    m_Curve.m_LinearSectionLength = 0.4f;
+    m_Curve.m_BlackTightness = 1.33f;
+    m_Curve.m_BlackPedestal = 0.0f;
+    m_Curve.m_Exponent = 1.0f;
+    // One shader per vignette variant, without and with the exponent curve.
+    for (s32 i = 0; i < VARIANT_COUNT; i++) {
+        m_LinearShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
+        m_LinearShaders[i]->addOption("apply_exp_curve", 0);
+        m_LinearShaders[i]->addOption("vignette_type", i);
+        m_LinearShaders[i]->selectProgram();
+        m_CurveShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
+        m_CurveShaders[i]->addOption("apply_exp_curve", 1);
+        m_CurveShaders[i]->addOption("vignette_type", i);
+        m_CurveShaders[i]->selectProgram();
+    }
+    m_ParamBuffer.initialize(m_Manager->m_BufferMemory, sizeof(Params));
+    m_ParamBuffer.clear<Params>();
+    {
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipPoint);
+        m_Sampler.Initialize(&m_Manager->m_Device, info);
+        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    }
+    m_Vignette.m_IsVisible = false;
+    m_Vignette.m_Type = 1;
+    m_Vignette.m_IsEllipse = true;
+    m_Vignette.m_Radius = 1.4f;
+    m_Vignette.m_Falloff = 0.35f;
+    m_Vignette.m_Softness = 0.8f;
+}
+
+// 0x7100914228
+Tonemap::~Tonemap() {
+    m_ParamBuffer.finalize();
+    m_Sampler.Finalize(&g_Manager->m_Device);
+}
+
 // Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main).
+// 0x710091447c
 void Tonemap::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_ParamBuffer.map<Params>();
@@ -45,6 +91,7 @@ void Tonemap::calc() {
 // Stays U: main copies the slot lookup into both paths of the shared pointer's null test (as if
 // getSlot were still a call when the branches were threaded), and selects the two shader arrays'
 // elements with the operands exchanged.
+// 0x71009145ac
 void Tonemap::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     buffer.current().SetBlendState(&m_Blend);
@@ -104,3 +151,51 @@ void Tonemap::exchangeParams(ParamArchive& archive) {
 
 }  // namespace post
 }  // namespace gfx
+
+// The cell lookups of CCollisionScene's face grid sit here in main, after Tonemap's methods.
+namespace {
+
+// Spreads the bits of `v` to the even bits of the result.
+inline u32 SpreadBits(u8 v) {
+    u32 x = (v | (v << 4)) & 0x0f0f;
+    x = (x | (x << 2)) & 0x3333;
+    return (x | (x << 1)) & 0x5555;
+}
+
+// The Morton code of the cell (`a`, `b`).
+inline u32 MortonCode(u8 a, u8 b) {
+    return SpreadBits(a) | (SpreadBits(b) << 1);
+}
+
+// The deepest level of a tree `depth` levels deep whose cells hold both corners, from the bits
+// their codes differ in.
+inline s32 CommonLevel(u32 diff, s32 depth) {
+    s32 bits = diff == 0 ? 0 : -(32 - __builtin_clz(diff));
+    return (bits + depth * 2) / 2;
+}
+
+}  // namespace
+
+// 0x7100914c9c
+s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
+    u32 low = MortonCode(code[0], code[2]);
+    u32 high = MortonCode(code[1], code[3]);
+    s32 sum = CommonLevel(low ^ high, m_Depth) * 2;
+    s32 level = sum / 2;
+    s32 shift = static_cast<s32>(m_Depth) - level;
+    u32 mask = ~(~0u << (sum & 0x1e));
+    u8 coordMask = mask & 0xff;
+    u32 index = MortonCode((code[1] >> shift) & coordMask, (code[3] >> shift) & coordMask);
+    // The cells of the shallower levels come first: (4^level - 1) / 3 of them.
+    return index + static_cast<s32>(mask) / 3;
+}
+
+// 0x7100914e04
+CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
+    u32 low = MortonCode(code[0], code[2]);
+    u32 high = MortonCode(code[1], code[3]);
+    Cell cell;
+    cell.m_Level = CommonLevel(low ^ high, m_Depth);
+    cell.m_Index = (high >> ((static_cast<s32>(m_Depth) - cell.m_Level) * 2)) & 0xffff;
+    return cell;
+}

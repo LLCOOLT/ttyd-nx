@@ -16,6 +16,19 @@ namespace models {
 
 class EffectModelObj : public DefaultObj {
 public:
+    // Inlined into eft::ModelEmitter's constructor.
+    EffectModelObj(Manager& manager, SceneObj* scene, const CreateArg& arg) : DefaultObj(manager, scene, arg) {}
+    // Runs the animations and attachments once, as the emitter's constructor does after adding the
+    // model to its scene.
+    void prepare() {
+        m_CollectCount = 0;
+        if (!m_SkipsAnim) {
+            calcAnim();
+        }
+        m_SkipsAnim = false;
+        calcAttachments();
+        m_IsWorldCalculated = false;
+    }
     // Slots 4, 18 and 19 are empty overrides (0x7100930ad0, 0x7100930ad4, 0x7100930ad8).
     void calcWorld() override {}
     void calc() override {}

@@ -1,7 +1,12 @@
 #include "eft/manager.h"
 
+#include "eft/data.h"
+#include "eft/effect.h"
+#include "eft/emitter.h"
+
 namespace eft {
 
+// 0x7100937ff4
 void Category::clear() {
     while (!m_Effects.empty()) {
         g_Manager->killEffect(&m_Effects.front());
@@ -14,5 +19,76 @@ void Category::clear() {
 }
 
 Category::~Category() { clear(); }
+
+// 0x71009380b8
+void Category::reset() {
+    if (!m_IsSuspended) {
+        clear();
+        return;
+    }
+    m_IsSuspended = false;
+    for (Effect& effect : m_Effects) {
+        effect.m_IsSuspended = false;
+        for (u32 i = 0; i < effect.m_EmitterCount; i++) {
+            Emitter* emitter = effect.m_Emitters[i];
+            if (emitter == nullptr) {
+                continue;
+            }
+            if (emitter->m_IsSuspended) {
+                emitter->m_IsSuspended = false;
+            } else {
+                // Created while the category was suspended.
+                g_Manager->m_Categories[emitter->m_Category]->m_Emitters.erase(*emitter);
+                delete emitter;
+            }
+        }
+    }
+}
+
+// Destroys the emitter sets made from vfx resource `index` and the emitters and effects whose
+// data needs that resource, before it is released.
+// 0x7100938240
+void Category::killResource(s32 index) {
+    for (EmitterList::iterator it = m_Emitters.begin(); it != m_Emitters.end();) {
+        Emitter& emitter = *it++;
+        EffectEmitter* effectEmitter = dynamic_cast<EffectEmitter*>(&emitter);
+        if (effectEmitter != nullptr) {
+            nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
+            if (set != nullptr && set->m_ResourceId == index) {
+                set->m_pUserData = nullptr;
+                set->Kill(true);
+            }
+        }
+        if (emitter.m_Effect != nullptr && emitter.m_Effect->m_Data != nullptr &&
+            emitter.m_Effect->m_Data->needsResource(index)) {
+            g_Manager->m_Categories[emitter.m_Category]->m_Emitters.erase(emitter);
+            delete &emitter;
+        }
+    }
+    for (EffectList::iterator it = m_Effects.begin(); it != m_Effects.end();) {
+        Effect& effect = *it++;
+        if (effect.m_Data != nullptr && effect.m_Data->needsResource(index)) {
+            g_Manager->killEffect(&effect);
+        }
+    }
+}
+
+// 0x71009383c8
+void Category::killSkip() {
+    for (EmitterList::iterator it = m_Emitters.begin(); it != m_Emitters.end();) {
+        Emitter& emitter = *it++;
+        EffectEmitter* effectEmitter = dynamic_cast<EffectEmitter*>(&emitter);
+        if (effectEmitter != nullptr && effectEmitter->m_IsSkip) {
+            g_Manager->m_Categories[effectEmitter->m_Category]->m_Emitters.erase(*effectEmitter);
+            delete effectEmitter;
+        }
+    }
+    for (EffectList::iterator it = m_Effects.begin(); it != m_Effects.end();) {
+        Effect& effect = *it++;
+        if (effect.m_IsSkip) {
+            g_Manager->killEffect(&effect);
+        }
+    }
+}
 
 }  // namespace eft

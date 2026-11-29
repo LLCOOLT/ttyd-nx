@@ -1,6 +1,21 @@
-// The Bound state of a battle item (wld::btl::item::state::Bound).
+// The Bound state of a battle item (wld::btl::item::state::Bound): the coin bounds away from
+// where it came out, bounces until it settles, and is then got.
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "gfx/models/default_obj.h"
+#include "math/angle.h"
+#include "math/vector.h"
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "ui/hud/hud.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/item/state.h"
+#include "wld/fld/item/data.h"
 
 namespace wld {
 namespace btl {
@@ -9,14 +24,115 @@ namespace state {
 
 Bound::Bound(const char* name, s32 id) : ItemState(name, id) {}
 
-// Incomplete: the start of the bounce is not written yet.
-void Bound::enter(Item* item) {}
+// 0x7100799f58
+void Bound::enter(Item* item) {
+    item->getBound().start(item->m_EntrySpeed, 0.0f, item->m_EntryHeight);
+    item->getBound().time = 60.0f;
+    item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
+    item->m_MoveMode = 0;
+}
 
-// Incomplete: the bounce is not written yet.
-void Bound::update(Item* item) {}
+// 0x7100799fd0
+void Bound::update(Item* item) {
+    // m_MoveMode counts the frames since the item was got; it hides after the fourth.
+    if (item->m_MoveMode == 0) {
+        chr::Bound& bound = item->getBound();
+        f32 frames = item->m_Owner->m_Clock->m_Frames;
+        f32 speed;
+        if (frames <= 0.0f) {
+            speed = bound.speed;
+        } else {
+            // The bound of chr::Bound::update, a frame at a time.
+            math::Vec3 pos = item->m_Position;
+            f32 speedY = bound.speedY;
+            do {
+                f32 step = std::min(frames, 1.0f);
+                if (speedY >= 0.0f) {
+                    speedY -= bound.gravity * step * 0.07f;
+                } else {
+                    speedY -= 0.07f / (bound.gravity * step);
+                }
+                bound.speedY = speedY;
+                f32 y = pos.get_y() + step * speedY;
+                item->m_Position = pos;
+                item->m_Position.set_y(y);
+                if (speedY >= 0.0f || y > 0.0f) {
+                    speed = bound.speed;
+                } else {
+                    // It hits the floor: it bounces back up with part of its speed.
+                    item->m_BoundCount++;
+                    snd::se::PlayPos("", static_cast<const fld::item::ItemData*>(item->m_Data)->boundSE,
+                                     pos.get_x(), y, pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                    speedY = std::fabs(bound.speedY) * ((bound.bounce * 0.5f) / item->m_Weight);
+                    bound.speedY = speedY;
+                    speed = bound.speed / (item->m_Weight * bound.damping * 1.75f);
+                    bound.speed = speed;
+                    if (speedY < step * 0.1f) {
+                        bound.speedY = 0.0f;
+                    }
+                }
+                math::Vec3 moved = item->m_Position;
+                math::MoveDir(moved, step * speed, bound.dir);
+                item->m_Position = moved;
+                pos = moved;
+                speed = bound.speed;
+                if (speed < step * 0.1f) {
+                    speed = 0.0f;
+                    bound.speed = 0.0f;
+                }
+                speedY = bound.speedY;
+                u32 flags = item->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL);
+                if (speedY > 0.0f) {
+                    flags |= chr::STATUS_JUMP;
+                } else if (speedY < 0.0f) {
+                    flags |= chr::STATUS_FALL;
+                }
+                item->m_StatusFlags = flags;
+                frames -= 1.0f;
+            } while (frames > 0.0f);
+            frames = item->m_Owner->m_Clock->m_Frames;
+        }
+        bound.time -= frames;
+        if ((speed > 0.0f || (bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL))) &&
+            bound.time > 0.0f) {
+            return;
+        }
 
+        // It has settled (or run out of time): it is got.
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch", item->m_Position,
+                      math::Vec3::Zero());
+        if (item->m_GetOnLand) {
+            const char* id = static_cast<const fld::item::ItemData*>(item->m_Data)->id;
+            if (std::strcmp(id, "ITEM_USE_COIN") == 0) {
+                snd::se::Play("", "SE_SYS_Coin_Get", snd::Fade(0.0f), 0.0f, 1.0f);
+                id = static_cast<const fld::item::ItemData*>(item->m_Data)->id;
+            }
+            pouch::g_PouchData->getItem(id);
+            if (item->m_Landed) {
+                item->m_MoveMode = 1;
+                item->hide();
+                return;
+            }
+        }
+        if (item->m_MoveMode != 0) {
+            item->hide();
+            return;
+        }
+    } else {
+        if (item->m_MoveMode < 4) {
+            item->m_MoveMode++;
+            return;
+        }
+        ::ui::hud::StatusFlashCoin();
+    }
+    item->m_StateManager.change(ITEM_STATE_IDLE);
+    item->m_ExistState = 2;
+}
+
+// 0x710079a3c0
 void Bound::postCollision(Item* item) {}
 
+// 0x710079a3c4
 void Bound::exit(Item* item) {}
 
 }  // namespace state

@@ -1,8 +1,16 @@
 // wld::GfxObj, the world's graphics (see include/wld/gfx_obj.h).
 
+#include "nn/util/util_MathEst.h"
 #include "wld/gfx_obj.h"
 
+#include "collision/hit/check_c_tree.h"
+#include "collision/mesh/mesh_data.h"
+#include "gfx/cast_box_shadow_obj.h"
+#include "global/c_collision_scene.h"
+#include "script/game.h"
+
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -10,9 +18,11 @@
 #include "gfx/camera.h"
 #include "gfx/combine_albedo_scene.h"
 #include "gfx/decal_renderer.h"
+#include "gfx/deferred_coating.h"
 #include "gfx/depth_shadow_obj.h"
 #include "gfx/effect_draw_obj.h"
 #include "gfx/element.h"
+#include "gfx/extra_materials.h"
 #include "gfx/gi_volumes.h"
 #include "gfx/grass_draw_obj.h"
 #include "gfx/pera_obj_shadow.h"
@@ -24,15 +34,72 @@
 #include "gfx/manager.h"
 #include "gfx/memory_pool_set.h"
 #include "gfx/post/dof.h"
+#include "gfx/pre_hud.h"
 #include "gfx/scene_obj.h"
 #include "gfx/texture.h"
 #include "gfx/transfer_obj.h"
+#include "mem/manager.h"
+#include "gfx/scene_obj_offscreen.h"
+#include "gfx/light_list.h"
+#include "gfx/aurora_film_renderer.h"
+#include "gfx/capture_floor.h"
+#include "gfx/chara_env_obj.h"
+#include "gfx/color_metal_effect_renderer.h"
+#include "gfx/darkness_filter.h"
+#include "gfx/decal_renderer_on_occlusion.h"
+#include "gfx/effect_distributor.h"
+#include "gfx/env_obj.h"
+#include "gfx/event_distortion_filter.h"
+#include "gfx/event_filters.h"
+#include "gfx/exponential_fog.h"
+#include "gfx/filters/silhouette_resolver.h"
+#include "gfx/final_obj.h"
+#include "gfx/house_door_filter.h"
+#include "gfx/ldr_correction_filter.h"
+#include "gfx/masked_model_renderer.h"
+#include "gfx/masked_offscreen_renderer.h"
+#include "gfx/mesh_fog_renderer.h"
+#include "gfx/model_fade_renderer.h"
+#include "gfx/model_translucent_renderer.h"
+#include "gfx/monitor_scene.h"
+#include "gfx/off_screen_shadow_obj.h"
+#include "gfx/omni_shadow.h"
+#include "gfx/post/bloom.h"
+#include "gfx/post/tonemap.h"
+#include "gfx/reflection_obj.h"
+#include "gfx/shading_combine_albedo_scene.h"
+#include "gfx/tracing_paper_obj.h"
+#include "gfx/two_pass_transparent.h"
+#include "gfx/virtual_scene.h"
+#include "gfx/house_door_filter.h"
+#include "nn/gfx/gfx_Nvn.h"
+#include "util/ptr_holder.h"
 
 namespace wld {
 
 // The names of the render objects initialize created, in order (0x71025250c8).
 static std::vector<std::string> s_RenderObjNames;
 
+// 0x71003648c8
+// Records the name of a render object initialize is about to create (name invented).
+static void AddRenderObjName(const char* name) {
+    s_RenderObjNames.emplace_back(name);
+}
+
+// Binds what the coating shaders of the after-PP passes read (inlined into initialize's $_35
+// and $_36).
+static inline void BindCoating(gfx::DeferredCoating* coating, gfx::CommandBuffer& cmd) {
+    nn::gfx::GpuAddress address;
+    coating->m_Constants.getGpuAddress(&address);
+    cmd.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, coating->m_Constants.m_Size);
+    gfx::ExtraMaterials* materials = coating->m_Manager->m_Renderer->m_ExtraMaterials;
+    materials->m_Buffer.getGpuAddress(&address);
+    cmd.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+    cmd.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, coating->m_RainbowLut,
+                                       coating->m_Sampler.m_Slot);
+}
+
+// 0x7100359358
 GfxObj::~GfxObj() {}
 
 void GfxObj::createMemoryPoolSet(Category category) {
@@ -75,60 +142,610 @@ void GfxObj::createMemoryPoolSet(Category category) {
     }
 }
 
-// Incomplete: only the colour buffers and the parts that create the std::function members are
-// written; the cameras, the scenes and most render objects are not.
+// Registers the image views of `texture`, if it has none yet, so that a compute pass can write
+// it (the copy in src/gfx/manager.cpp; only inlined copies exist).
+static void EnableImageSlots(gfx::Texture* texture) {
+    texture->m_HasImageSlots = true;
+    if (texture->m_ImageSlots.empty() && texture->m_ViewCount != 0) {
+        texture->m_ImageSlots.resize(texture->m_ViewCount);
+        for (s32 i = 0; i < texture->m_ViewCount; i++) {
+            texture->m_ImageSlots[i] = texture->m_Manager->registerImage(&texture->m_Views[i]);
+        }
+    }
+}
+
+// Records the name of render object `name`, makes it as a T from the renderer's manager and
+// `args`, and adds it to the renderer at `priority` (each object of initialize is made so).
+template <class T, class... Args>
+static T* AddRenderObj(const char* name, s32 priority, Args... args) {
+    AddRenderObjName(name);
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    T* obj = new T(*renderer->m_Manager, args...);
+    renderer->add(obj, name, priority);
+    return obj;
+}
+
+// Makes a camera from `arg` and hands it to the manager.
+static gfx::Camera* CreateCamera(const gfx::Camera::InitArg& arg) {
+    gfx::Manager* manager = gfx::g_Manager;
+    gfx::Camera* camera = new gfx::Camera(manager, arg);
+    manager->addCamera(camera);
+    return camera;
+}
+
+// Points `camera` from `eye` at the origin, +Y up.
+static void LookAt(gfx::Camera* camera, const math::Vec3& eye) {
+    gfx::cam::View* view = camera->m_View;
+    view->m_Eye = eye;
+    view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
+    view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->calcLookAt(false);
+}
+
+// Turns the depth test of `scene`'s elements on or off, in all of its depth states.
+static void SetDepthTest(gfx::SceneObj* scene, bool enable) {
+    gfx::element::Manager* elements = scene->m_ElementManager.get();
+    elements->m_DepthTest = enable;
+    for (s32 i = 0; i < gfx::element::Manager::VARIANT_COUNT; i++) {
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), enable);
+    }
+}
+
+// Gives `obj` a command buffer of its own, named after it, with `commandSize` bytes of
+// commands and `controlSize` of control memory per block.
+static void CreateCommandBuffer(gfx::RenderObj* obj, size_t commandSize, size_t controlSize) {
+    gfx::CommandBuffer::InitArg arg;
+    arg.m_Name = obj->m_Name;
+    arg.m_Type = 1;
+    arg.m_CommandSize = commandSize;
+    arg.m_ControlSize = controlSize;
+    gfx::Manager* manager = obj->m_Manager;
+    gfx::CommandBuffer* buffer = new gfx::CommandBuffer(manager, arg);
+    manager->addCommandBuffer(buffer);
+    obj->m_CommandBuffer = buffer;
+}
+
+// The depth buffer of the manager's frame buffer `frameBuffer`.
+static gfx::DepthBuffer* GetDepthBuffer(std::shared_ptr<gfx::FrameBuffer> frameBuffer) {
+    return frameBuffer->getDepthBuffer();
+}
+
+// Makes the 3D scene `name` of the field or a battle: it draws the G-buffer pass (9) of the
+// models collected for it with `camera`.
+static gfx::SceneObj* Create3dScene(const char* name, gfx::Camera* camera) {
+    gfx::SceneObj* scene = AddRenderObj<gfx::SceneObj>(name, 0x20, 1u);
+    scene->m_Camera = camera;
+    scene->m_FrameBuffer = gfx::g_Manager->m_GBuffer;
+    scene->m_CollectMask = 1;
+    scene->m_Pass = 9;
+    CreateCommandBuffer(scene, 0x100000, 0xc000);
+    return scene;
+}
+
+// Makes the 2D scene `name`: it draws the 2D pass (10) of the elements of `collectMask` with
+// `camera` into the shared scene targets.
+static gfx::SceneObj* Create2dScene(const char* name, s32 priority, gfx::Camera* camera, u32 collectMask,
+                                    bool depthTest) {
+    gfx::SceneObj* scene = AddRenderObj<gfx::SceneObj>(name, priority, 0u);
+    scene->m_Camera = camera;
+    scene->m_CollectMask = collectMask;
+    scene->m_Pass = 10;
+    SetDepthTest(scene, depthTest);
+    scene->m_UsesSharedTarget = true;
+    scene->m_DrawsAlone = false;
+    scene->m_FrameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
+    return scene;
+}
+
+// The orthographic camera of the 2D scenes: the 1920x1080 screen centred on the origin.
+static gfx::Camera::InitArg Make2dCameraArg(const char* name, f32 fovy) {
+    gfx::Camera::InitArg arg;
+    arg.m_Name = name;
+    arg.m_Memory = nullptr;
+    arg.m_IsOrtho = true;
+    arg.m_FovyRad = fovy;
+    arg.m_Aspect = 16.0f / 9.0f;
+    arg.m_Near = 0.0f;
+    arg.m_Far = 300.0f;
+    arg.m_Left = -960.0f;
+    arg.m_Right = 960.0f;
+    arg.m_Bottom = -540.0f;
+    arg.m_Top = 540.0f;
+    arg.m_Unk2c = 0.0f;
+    arg.m_Scale = 1.0f;
+    return arg;
+}
+
+// The perspective camera of the 3D scenes: 45 degrees, from 1 to 10000.
+static gfx::Camera::InitArg Make3dCameraArg(const char* name, f32 fovy) {
+    gfx::Camera::InitArg arg;
+    arg.m_Name = name;
+    arg.m_Memory = nullptr;
+    arg.m_IsOrtho = false;
+    arg.m_FovyRad = fovy;
+    arg.m_Aspect = 16.0f / 9.0f;
+    arg.m_Near = 1.0f;
+    arg.m_Far = 10000.0f;
+    arg.m_Left = -960.0f;
+    arg.m_Right = 960.0f;
+    arg.m_Bottom = -540.0f;
+    arg.m_Top = 540.0f;
+    arg.m_Unk2c = 0.0f;
+    arg.m_Scale = 1.0f;
+    return arg;
+}
+
+// Makes the forward scene `name`: it draws the models of `modelScene` with `camera` into the
+// manager's frame buffer, for the elements of `collectMask`.
+static gfx::SceneObj* SetupModelScene(gfx::SceneObj* scene, gfx::SceneObj* modelScene, gfx::Camera* camera,
+                                      const std::shared_ptr<gfx::FrameBuffer>& frameBuffer, u32 collectMask) {
+    scene->m_ModelScene = modelScene;
+    scene->m_Camera = camera;
+    scene->m_FrameBuffer = frameBuffer;
+    scene->m_CollectMask = collectMask;
+    return scene;
+}
+
+// Makes the after-post-processing scene `name` (the Ldr and AfterPP scenes): it draws the
+// models of `modelScene` with `camera` into the shared frame buffer, with the depth of the
+// manager's frame buffer.
+static gfx::SceneObjAfterPP* CreateAfterPPScene(const char* name, gfx::SceneObj* modelScene, gfx::Camera* camera,
+                                                u32 collectMask) {
+    gfx::SceneObjAfterPP* scene = AddRenderObj<gfx::SceneObjAfterPP>(name, 0xcf);
+    SetupModelScene(scene, modelScene, camera, gfx::g_Manager->m_SharedFrameBuffer, collectMask);
+    scene->m_DepthBuffer = GetDepthBuffer(gfx::g_Manager->m_FrameBuffer);
+    CreateCommandBuffer(scene, 0x10000, 0x2000);
+    return scene;
+}
+
+// Makes the effect draw object `name` of the effects with `drawFlags`, drawn into `frameBuffer`.
+static gfx::EffectDrawObj* CreateEffectDrawObj(const char* name, s32 priority, u32 drawFlags,
+                                               const std::shared_ptr<gfx::FrameBuffer>& frameBuffer) {
+    gfx::EffectDrawObj* obj = AddRenderObj<gfx::EffectDrawObj>(name, priority, drawFlags);
+    obj->m_FrameBuffer = frameBuffer;
+    return obj;
+}
+
+// The colour and depth copies of the screen the forward effects read.
+static void SetEffectCaptures(gfx::EffectDrawObj* obj, bool withDepth) {
+    obj->m_ColorCapture = obj->m_Manager->findColorBuffer("full_r11g11b10");
+    if (withDepth) {
+        obj->m_DepthCapture = obj->m_Manager->findDepthBuffer("full_d24s8");
+    }
+}
+
+// Hides `obj` as its "visible" parameter off would.
+static void HideByParams(gfx::RenderObj* obj) {
+    obj->m_IsVisible = false;
+    obj->setHiddenByParams(true);
+}
+
+// The bounds of the field's collision mesh (the map's collision tree), false while no map
+// collision is loaded (the field's cast boxes: initialize's $_10, _refreshShadowVolume's $_38).
+static inline bool GetMapCollisionBox(nn::util::Vector3f& min, nn::util::Vector3f& max) {
+    if (std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree) == nullptr) {
+        return false;
+    }
+    const CMeshWiiU& mesh = g_CollisionScene->m_Scene->m_Tree->m_MeshData->m_Scene->m_Mesh;
+    min = mesh.m_Min;
+    max = mesh.m_Max;
+    return true;
+}
+
+// The world's graphics: in the order of creation, the shared colour buffers, the field's and the
+// battle's cameras and scenes (3D G-buffer, 2D early/main/after layers, the 3D-camera 2D layer),
+// the monitor, virtual, albedo and offscreen scenes, the after-post-processing and forward
+// scenes, the environment and fogs, the depths of field, bloom and tone map, the effect passes,
+// the probes and deferred shading, the shadows, silhouettes and captures, grass, SSAO, the
+// decals, the after-reflection pass and its copies of the deferred passes, the coating, the event
+// filters, the transparent and special-material renderers and the screen filters. The numbers
+// are each object's priority in the renderer (its draw order).
+// 0x710035960c
 void GfxObj::initialize() {
     std::string empty = "";
     m_RenderParamsIds[0] = empty;
     m_RenderParamsIds[1] = empty;
-    gfx::Manager* manager = gfx::g_Manager;
+    gfx::g_Manager->pushMemoryOffsets();
     s_RenderObjNames.clear();
+    gfx::Manager* manager = gfx::g_Manager;
 
+    // The screen-size colour buffers: the multisampled one, its two captures (copied in and out
+    // by copyCapture) and the pre-HUD one, at the docked or handheld size.
     manager->createColorBuffer(
         "full_r10g10b10a2", 1600, 900, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
         [](gfx::ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
         [](gfx::TextureInitArg& arg) { arg.m_MultisampleCount = 4; }, nullptr);
-    manager->createColorBuffer(
+    if (gfx::ColorBuffer* full = gfx::g_Manager->findColorBuffer("full_r10g10b10a2")) {
+        EnableImageSlots(full);
+    }
+    gfx::g_Manager->createColorBuffer(
         "capture_r10g10b10a2", 1600, 900, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
         [](gfx::ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); }, nullptr,
         [this](gfx::ColorBuffer* buffer, s32 width, s32 height, gfx::CommandBuffer& cmd, s32 mode) {
             return copyCapture(buffer, width, height, cmd, mode);
         });
-    manager->createColorBuffer(
+    gfx::g_Manager->createColorBuffer(
         "capture_r10g10b10a2-1", 1600, 900, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
         [](gfx::ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); }, nullptr,
         [this](gfx::ColorBuffer* buffer, s32 width, s32 height, gfx::CommandBuffer& cmd, s32 mode) {
             return copyCapture(buffer, width, height, cmd, mode);
         });
-    manager->createColorBuffer(
+    gfx::g_Manager->createColorBuffer(
         "pre_hud", 1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
+        // 0x710036480c
         [](gfx::ColorBuffer* buffer, s32, s32) {
             bool docked = gfx::g_Manager->m_IsDocked;
             buffer->resize(docked ? 1920 : 1280, docked ? 1080 : 720);
         },
         nullptr, nullptr);
 
-    gfx::Renderer* renderer = manager->m_Renderer;
+    AddRenderObj<gfx::PreHUD>("PreHUD", 0xd3);
 
-    s_RenderObjNames.emplace_back("EventDOF_ForwardDefault");
-    gfx::TransferObj* eventDofForward = new gfx::TransferObj(*manager);
-    renderer->add(eventDofForward, "EventDOF_ForwardDefault", 0x87);
-    gfx::post::EventDof* eventDof = m_EventDof;
+    // The field's perspective camera and its orthographic twin.
+    const f32 fovy = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
+    gfx::Camera* camera3d = CreateCamera(Make3dCameraArg("camera3d", fovy));
+    m_Camera3d = camera3d;
+    gfx::Camera::InitArg orthoArg = Make2dCameraArg("camera3dOrtho", fovy);
+    orthoArg.m_Left = -40.533333f;
+    orthoArg.m_Right = 40.533333f;
+    orthoArg.m_Bottom = -24.0f;
+    orthoArg.m_Top = 24.0f;
+    gfx::Camera* camera3dOrtho = CreateCamera(orthoArg);
+    LookAt(camera3d, math::Vec3(0.0f, 0.0f, 10.0f));
+    m_Camera3dOrtho = camera3dOrtho;
+    m_Scenes[0].m_Camera3d = camera3d;
+
+    // The field: its 3D scene, then the 2D layers (early, main, after) under one 2D camera that
+    // looks from z 1000 with depths 0 to 2000, and a second one for the after layer.
+    m_Scenes[0].m_SceneObj = Create3dScene("fldScene3d", camera3d);
+    gfx::Camera* camera2d = CreateCamera(Make2dCameraArg("camera2d", fovy));
+    LookAt(camera2d, math::Vec3(0.0f, 0.0f, 100.0f));
+    camera2d->m_View->m_Eye = math::Vec3(0.0f, 0.0f, 1000.0f);
+    camera2d->m_View->calcLookAt(false);
+    camera2d->m_Projection->m_Near = 0.0f;
+    camera2d->m_Projection->m_Far = 2000.0f;
+    camera2d->m_Projection->setTypeToOrtho(false);
+    m_Scenes[0].m_Camera2d = camera2d;
+    gfx::SceneObj* fldScene2d = Create2dScene("fldScene2d", 0xe8, camera2d, 0x33f, false);
+    CreateCommandBuffer(fldScene2d, 0x100000, 0xc000);
+    m_Scenes[0].m_SceneObj2d = fldScene2d;
+    m_Scenes[0].m_Camera2dEarly = m_Scenes[0].m_Camera2d;
+    gfx::SceneObj* fldScene2dEarly =
+        Create2dScene("fldScene2dEarly", 0xd4, m_Scenes[0].m_Camera2dEarly, 0x3ff, true);
+    CreateCommandBuffer(fldScene2dEarly, 0x10000, 0x2000);
+    m_Scenes[0].m_Scene2dEarly = fldScene2dEarly;
+    gfx::Camera* camera2dAfter = CreateCamera(Make2dCameraArg("camera2dAfter", fovy));
+    LookAt(camera2dAfter, math::Vec3(0.0f, 0.0f, 100.0f));
+    m_Scenes[0].m_Camera2dAfter = camera2dAfter;
+    gfx::SceneObj* fldScene2dAfter = Create2dScene("fldScene2dAfter", 0xe9, camera2dAfter, 0x3ff, false);
+    CreateCommandBuffer(fldScene2dAfter, 0x10000, 0x2000);
+    m_Scenes[0].m_Scene2dAfter = fldScene2dAfter;
+
+    // The battle: the same, with one 2D camera for the early and main layers.
+    gfx::Camera* btlCamera3d = CreateCamera(Make3dCameraArg("btlCamera3d", fovy));
+    m_Scenes[1].m_Camera3d = btlCamera3d;
+    m_Scenes[1].m_SceneObj = Create3dScene("btlScene3d", btlCamera3d);
+    gfx::Camera* btlCamera2d = CreateCamera(Make2dCameraArg("btlCamera2d", fovy));
+    LookAt(btlCamera2d, math::Vec3(0.0f, 0.0f, 100.0f));
+    m_Scenes[1].m_Camera2d = btlCamera2d;
+    gfx::SceneObj* btlScene2d = Create2dScene("btlScene2d", 0xe8, btlCamera2d, 0x3ff, false);
+    CreateCommandBuffer(btlScene2d, 0x100000, 0xc000);
+    m_Scenes[1].m_SceneObj2d = btlScene2d;
+    m_Scenes[1].m_Camera2dEarly = m_Scenes[1].m_Camera2d;
+    gfx::SceneObj* btlScene2dEarly =
+        Create2dScene("btlScene2dEarly", 0xd4, m_Scenes[1].m_Camera2dEarly, 0x3ff, true);
+    CreateCommandBuffer(btlScene2dEarly, 0x10000, 0x2000);
+    m_Scenes[1].m_Scene2dEarly = btlScene2dEarly;
+
+    // The monitor's scene: the field's 2D layer seen through the monitor model (hidden).
+    gfx::MonitorScene* monitorScene = AddRenderObj<gfx::MonitorScene>("monitorScene", 0x18);
+    m_MapObj = monitorScene;
+    monitorScene->m_Camera = m_Scenes[0].m_Camera2d;
+    monitorScene->m_CollectMask = 0x3ff;
+    static_cast<gfx::SceneObj*>(m_MapObj)->m_Pass = 10;
+    SetDepthTest(static_cast<gfx::SceneObj*>(m_MapObj), false);
+    static_cast<gfx::SceneObj*>(m_MapObj)->m_UsesSharedTarget = true;
+    static_cast<gfx::SceneObj*>(m_MapObj)->m_DrawsAlone = false;
+    m_MapObj->m_IsVisible = false;
+    m_MapObj->setHiddenByScript(true);
+
+    // The virtual scene and the albedo combination, both with the field's 2D camera.
+    gfx::Camera* fldCamera2d = m_Scenes[0].m_Camera2d;
+    gfx::VirtualScene* virtualScene = AddRenderObj<gfx::VirtualScene>("virtualScene", 0x18);
+    m_VirtualScene = virtualScene;
+    virtualScene->m_Camera = fldCamera2d;
+    virtualScene->m_CollectMask = 0x3ff;
+    m_VirtualScene->m_Pass = 0x14;
+    SetDepthTest(m_VirtualScene, true);
+    m_VirtualScene->m_IsVisible = false;
+    m_VirtualScene->setHiddenByScript(false);
+
+    gfx::Camera* albedoCamera = m_Scenes[0].m_Camera2d;
+    m_CombineAlbedoCamera = albedoCamera;
+    gfx::CombineAlbedoScene* combineAlbedo = AddRenderObj<gfx::CombineAlbedoScene>("combineAlbedoScene", 0x18);
+    combineAlbedo->m_Camera = albedoCamera;
+    combineAlbedo->m_Pass = 9;
+    combineAlbedo->m_CollectMask = 0x3ff;
+    SetDepthTest(combineAlbedo, true);
+    combineAlbedo->m_IsVisible = false;
+    combineAlbedo->setHiddenByScript(false);
+    CreateCommandBuffer(combineAlbedo, 0x40000, 0x2000);
+    m_CombineAlbedoScene = combineAlbedo;
+    m_ShadedAlbedoScene = combineAlbedo;
+
+    // The offscreen scene's cameras: an orthographic one from z 12800 (depths 0 to 13000) and a
+    // perspective one of 40 degrees placed so that the 1080 lines of the screen fill its view.
+    gfx::Camera* offscreenOrtho = CreateCamera(Make2dCameraArg("cameraOffScreenOrtho", fovy));
+    LookAt(offscreenOrtho, math::Vec3(0.0f, 0.0f, 100.0f));
+    gfx::Camera* offscreen = CreateCamera(Make2dCameraArg("cameraOffScreen", fovy));
+    LookAt(offscreen, math::Vec3(0.0f, 0.0f, 100.0f));
+    m_Scenes[1].m_OffscreenCamera = offscreen;
+    m_Scenes[1].m_OffscreenOrthoCamera = offscreenOrtho;
+    {
+        gfx::cam::View* view = offscreenOrtho->m_View;
+        view->m_At = nn::util::Vector3f::Zero();
+        view->m_Up = nn::util::Vector3f::UnitY();
+        view->m_Eye = math::Vec3(0.0f, 0.0f, 12800.0f);
+        view->calcLookAt(false);
+        offscreenOrtho->m_Projection->m_Near = 0.0f;
+        offscreenOrtho->m_Projection->m_Far = 13000.0f;
+        offscreenOrtho->m_Projection->setTypeToOrtho(false);
+    }
+    {
+        f32 distance = 540.0f / nn::util::TanEst(nn::util::DegreeToRadian(20.0f));
+        gfx::cam::View* view = offscreen->m_View;
+        view->m_At = nn::util::Vector3f::Zero();
+        view->m_Up = nn::util::Vector3f::UnitY();
+        view->m_Eye = math::Vec3(0.0f, 0.0f, distance);
+        view->calcLookAt(false);
+        offscreen->m_Projection->setPerspective(40.0f, 16.0f / 9.0f, distance * 0.05f, distance + 100.0f);
+    }
+    m_OffscreenSceneCamera = offscreen;
+
+    // The drop shadows drawn from the offscreen scene, and that scene: it draws the field's 3D
+    // and 2D scenes' masked models with its own two cameras into the shared frame buffer.
+    gfx::OffScreenShadowObj* dropShadow = AddRenderObj<gfx::OffScreenShadowObj>("dropShadowObj", 0xd1);
+    m_DropShadow = dropShadow;
+    gfx::SceneObjOffscreen* offscreenScene = AddRenderObj<gfx::SceneObjOffscreen>("offScreenScene", 0xd1);
+    offscreenScene->m_Cameras[1] = offscreenOrtho;
+    offscreenScene->m_CollectMask = 0x3ff;
+    offscreenScene->m_Cameras[0] = m_OffscreenSceneCamera;
+    SetDepthTest(offscreenScene, true);
+    offscreenScene->m_UsesSharedTarget = true;
+    offscreenScene->m_DrawsAlone = true;
+    offscreenScene->m_FrameBuffer = gfx::g_Manager->m_SharedFrameBuffer;
+    offscreenScene->m_MaskScenes[0] = m_Scenes[0].m_SceneObj;
+    offscreenScene->m_MaskScenes[1] = m_Scenes[0].m_SceneObj2d;
+    m_OffscreenScene = offscreenScene;
+    m_DropShadow->m_Scene = offscreenScene;
+
+    // The field's late after-post-processing scene (models of collect type 0x200) and its 2D
+    // after-post-processing scene, which masks the 2D layer by the field's 3D scene.
+    gfx::SceneObjAfterPP* afterPPLate = AddRenderObj<gfx::SceneObjAfterPP>("AfterPPLate", 0xd2);
+    m_AfterPPLate = afterPPLate;
+    SetupModelScene(afterPPLate, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d,
+                    gfx::g_Manager->m_SharedFrameBuffer, 0x200);
+    afterPPLate->m_DepthBuffer = GetDepthBuffer(gfx::g_Manager->m_SharedFrameBuffer);
+    CreateCommandBuffer(afterPPLate, 0x10000, 0x2000);
+
+    gfx::SceneObjAfterPP2D* fld2DAfterPP = AddRenderObj<gfx::SceneObjAfterPP2D>("fld2DAfterPP", 0xd2);
+    m_Fld2DAfterPP = fld2DAfterPP;
+    fld2DAfterPP->m_CollectsModelScene = true;
+    SetupModelScene(fld2DAfterPP, m_Scenes[0].m_SceneObj2d, m_Scenes[0].m_Camera2d,
+                    gfx::g_Manager->m_SharedFrameBuffer, 0x40);
+    fld2DAfterPP->m_DepthBuffer = GetDepthBuffer(gfx::g_Manager->m_FrameBuffer);
+    fld2DAfterPP->m_SourceScene = m_Scenes[0].m_SceneObj;
+    CreateCommandBuffer(fld2DAfterPP, 0x10000, 0x2000);
+
+    m_HouseDoorFilter = AddRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter", 0xd2);
+
+    // The forward scenes: opaque (collect type 2) and default (2 as well) of the field and the
+    // battle, and the early forward scene of the field.
+    gfx::SceneObj* fldForwardOpaque = AddRenderObj<gfx::SceneObjForwardOpaque>("fldForwardOpaque", 0x80);
+    m_FldForwardOpaque = fldForwardOpaque;
+    SetupModelScene(fldForwardOpaque, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d, gfx::g_Manager->m_FrameBuffer,
+                    2);
+    CreateCommandBuffer(fldForwardOpaque, 0x10000, 0x2000);
+    gfx::SceneObj* btlForwardOpaque = AddRenderObj<gfx::SceneObjForwardOpaque>("btlForwardOpaque", 0x80);
+    m_BtlForwardOpaque = btlForwardOpaque;
+    SetupModelScene(btlForwardOpaque, m_Scenes[1].m_SceneObj, m_Scenes[1].m_Camera3d, gfx::g_Manager->m_FrameBuffer,
+                    2);
+    CreateCommandBuffer(btlForwardOpaque, 0x10000, 0x2000);
+
+    gfx::SceneObjForwardDefault* sceneEarlyForward =
+        AddRenderObj<gfx::SceneObjForwardDefault>("sceneEarlyForward", 0x80);
+    m_SceneEarlyForward = sceneEarlyForward;
+    SetupModelScene(sceneEarlyForward, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d,
+                    gfx::g_Manager->m_FrameBuffer, 2);
+    m_SceneEarlyForward->m_DrawsScene = false;
+    m_SceneEarlyForward->m_PicksLateElements = true;
+    gfx::SceneObjForwardDefault* fldForwardDefault =
+        AddRenderObj<gfx::SceneObjForwardDefault>("fldForwardDefault", 0x88);
+    m_FldForwardDefault = fldForwardDefault;
+    SetupModelScene(fldForwardDefault, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d,
+                    gfx::g_Manager->m_FrameBuffer, 2);
+    gfx::SceneObjForwardDefault* btlForwardDefault =
+        AddRenderObj<gfx::SceneObjForwardDefault>("btlForwardDefault", 0x88);
+    m_BtlForwardDefault = btlForwardDefault;
+    SetupModelScene(btlForwardDefault, m_Scenes[1].m_SceneObj, m_Scenes[1].m_Camera3d,
+                    gfx::g_Manager->m_FrameBuffer, 2);
+
+    // The after-post-processing scenes: the Ldr ones (collect type 0x20) and the AfterPP ones
+    // (collect type 4) of the field and the battle.
+    m_FldLdr = CreateAfterPPScene("fldLdr", m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d, 0x20);
+    m_BtlLdr = CreateAfterPPScene("btlLdr", m_Scenes[1].m_SceneObj, m_Scenes[1].m_Camera3d, 0x20);
+    gfx::SceneObjAfterPP* fldAfterPP = AddRenderObj<gfx::SceneObjAfterPP>("fldAfterPP", 0xcf);
+    m_FldAfterPP = fldAfterPP;
+    SetupModelScene(fldAfterPP, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d, gfx::g_Manager->m_SharedFrameBuffer,
+                    4);
+    CreateCommandBuffer(fldAfterPP, 0x10000, 0x2000);
+    gfx::SceneObjAfterPP* btlAfterPP = AddRenderObj<gfx::SceneObjAfterPP>("btlAfterPP", 0xcf);
+    m_BtlAfterPP = btlAfterPP;
+    SetupModelScene(btlAfterPP, m_Scenes[1].m_SceneObj, m_Scenes[1].m_Camera3d, gfx::g_Manager->m_SharedFrameBuffer,
+                    4);
+    CreateCommandBuffer(btlAfterPP, 0x10000, 0x2000);
+
+    // The 2D layers drawn with the 3D cameras (collect type 8, no depth test) of the field and
+    // the battle, and the battle's 2D layer after the 3D scene (collect type 0x10).
+    gfx::SceneObj* fldPerspective2d = AddRenderObj<gfx::SceneObj>("fldPerspective2d", 0xe0, 0u);
+    SetupModelScene(fldPerspective2d, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d,
+                    gfx::g_Manager->m_SceneFrameBuffer, 8);
+    SetDepthTest(fldPerspective2d, false);
+    fldPerspective2d->m_UsesSharedTarget = true;
+    fldPerspective2d->m_DrawsAlone = false;
+    m_Scenes[0].m_SubScene = fldPerspective2d;
+    gfx::SceneObj* btlPerspective2d = AddRenderObj<gfx::SceneObj>("btlPerspective2d", 0xe0, 0u);
+    SetupModelScene(btlPerspective2d, m_Scenes[1].m_SceneObj, m_Scenes[1].m_Camera3d,
+                    gfx::g_Manager->m_SceneFrameBuffer, 8);
+    SetDepthTest(btlPerspective2d, false);
+    btlPerspective2d->m_UsesSharedTarget = true;
+    btlPerspective2d->m_DrawsAlone = false;
+    m_Scenes[1].m_SubScene = btlPerspective2d;
+
+    gfx::Camera* btl3dAfter2dCamera = CreateCamera(Make2dCameraArg("btl3dAfter2d", fovy));
+    LookAt(btl3dAfter2dCamera, math::Vec3(0.0f, 0.0f, 100.0f));
+    m_Scenes[1].m_Camera2dAfter = btl3dAfter2dCamera;
+    gfx::SceneObj* btl3dAfter2d = Create2dScene("btl3dAfter2d", 0xee, btl3dAfter2dCamera, 0x10, true);
+    btl3dAfter2d->m_ModelScene = m_Scenes[1].m_SceneObj;
+    m_Scenes[1].m_Scene2dAfter = btl3dAfter2d;
+
+    // The environment (sky light and probes), the characters' environment and the fogs: the
+    // map's (hidden until the parameters show it) and the event fog (hidden until a script
+    // shows it), both writing into one parameter object.
+    m_Environment = AddRenderObj<gfx::EnvObj>("Environment", 0);
+    AddRenderObj<gfx::CharaEnvObj>("CharaEnv", 0);
+    gfx::ExponentialFog* fog = AddRenderObj<gfx::ExponentialFog>("ExponentialFog", 0x7f);
+    m_ExponentialFog = fog;
+    HideByParams(fog);
+    gfx::EventFog* eventFog = AddRenderObj<gfx::EventFog>("EventFog", 0x7f);
+    m_EventFog = eventFog;
+    eventFog->setHiddenByScript(true);
+    gfx::ExponentialFogParamsObj* fogParams =
+        AddRenderObj<gfx::ExponentialFogParamsObj>("ExponentialFogParamsObj", 0x7f);
+    m_ExponentialFog->m_ParamsObj = fogParams;
+    m_EventFog->m_ParamsObj = fogParams;
+
+    // The blur targets the two depths of field share.
+    std::shared_ptr<gfx::post::DofBuffer> dofBuffer = std::make_shared<gfx::post::DofBuffer>(gfx::g_Manager);
+    {
+        gfx::TextureInitArg arg;
+        arg.m_Width = 1600;
+        arg.m_Height = 900;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = nn::gfx::ImageFormat_R32_Float;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
+        dofBuffer->m_Blur.reset(new gfx::ColorBuffer(dofBuffer->m_Manager));
+        dofBuffer->m_Blur->initialize(arg);
+        dofBuffer->m_Blur->createTargets(arg.m_ArrayLength, arg.m_Format);
+        dofBuffer->m_Work = dofBuffer->m_Manager->findColorBuffer("full_r11g11b10");
+    }
+    gfx::post::Dof* dof = AddRenderObj<gfx::post::Dof>("DOF", 0x98);
+    m_FilterHiddenObj = dof;
+    HideByParams(dof);
+    dof->m_Buffer = dofBuffer;
+    gfx::post::EventDof* eventDof = AddRenderObj<gfx::post::EventDof>("EventDOF", 0x98);
+    m_EventDof = eventDof;
+    eventDof->setHiddenByScript(true);
+    eventDof->m_Buffer = dofBuffer;
+
+    // The event depth of field again, for the translucent models when it leaves them sharp.
+    gfx::TransferObj* eventDofForward = AddRenderObj<gfx::TransferObj>("EventDOF_ForwardDefault", 0x87);
     eventDofForward->setDraw([eventDof](gfx::CommandBuffer& cmd) {
         if (eventDof->m_IgnoresTranslucent) {
             eventDof->Dof::draw(cmd);
         }
     });
 
-    s_RenderObjNames.emplace_back("ApplyProbeShadow");
-    gfx::TransferObj* applyProbeShadow = new gfx::TransferObj(*manager);
-    renderer->add(applyProbeShadow, "ApplyProbeShadow", 0);
+    m_Bloom = AddRenderObj<gfx::post::Bloom>("Bloom", 0x9f);
+    AddRenderObj<gfx::post::Tonemap>("Tonemap", 0xa0);
+    m_MeshFog = AddRenderObj<gfx::MeshFogRenderer>("MeshFogRenderer", 0x80);
+
+    // The render state callbacks of the effect system's draw paths.
+    nn::vfx::System* system = eft::g_Manager->m_System;
+    system->SetDrawPathRenderStateSetCallback(static_cast<nn::vfx::DrawPathCallbackId>(0), 0x80c4,
+                                              gfx::EffectDrawObj::SetDepthStencilStateCallback);
+    system->SetDrawPathRenderStateSetCallback(static_cast<nn::vfx::DrawPathCallbackId>(1), 0x1108,
+                                              gfx::EffectDrawObj::SetBlendStateCallback);
+    system->SetDrawPathRenderStateSetCallback(static_cast<nn::vfx::DrawPathCallbackId>(2), 0x10800,
+                                              gfx::EffectDrawObj::SetRenderStateCallback);
+
+    // The effect passes: into the G-buffer, the manager's frame buffer (with copies of the
+    // screen), after post-processing and into the 2D layers.
+    gfx::Manager* gm = gfx::g_Manager;
+    m_EftDeferred = CreateEffectDrawObj("eftDeferred", 0x2f, 0x44, gm->m_GBuffer);
+    m_EftMaskDeferred = CreateEffectDrawObj("eftMaskDeferred", 0x2f, 0x80, gfx::g_Manager->m_GBuffer);
+    m_EftMaskDeferred->setupMeshMask(static_cast<gfx::SpecialMaskFlag>(0x10));
+    m_EftFakeShadow = AddRenderObj<gfx::EffectDrawObjFakeShadow>("eftFakeShadow", 0x2f);
+    m_EftSilhouetteEffect =
+        CreateEffectDrawObj("eftSilhouetteEffect", 0x80, 0x800, gfx::g_Manager->m_FrameBuffer);
+    SetEffectCaptures(m_EftSilhouetteEffect, true);
+    m_EftForwardPreReflection =
+        CreateEffectDrawObj("eftForwardPreReflection", 0x5f, 0x8000, gfx::g_Manager->m_FrameBuffer);
+    SetEffectCaptures(m_EftForwardPreReflection, false);
+    m_EftMaskForward = CreateEffectDrawObj("eftMaskForward", 0x80, 0x10000, gfx::g_Manager->m_FrameBuffer);
+    m_EftMaskForward->setupMeshMask(static_cast<gfx::SpecialMaskFlag>(0x10));
+    m_EftForwardPreModel = CreateEffectDrawObj("eftForwardPreModel", 0x80, 0x100, gfx::g_Manager->m_FrameBuffer);
+    SetEffectCaptures(m_EftForwardPreModel, true);
+    m_EftForwardDefault = CreateEffectDrawObj("eftForwardDefault", 0x8f, 0x409, gfx::g_Manager->m_FrameBuffer);
+    SetEffectCaptures(m_EftForwardDefault, true);
+    m_EftForwardDefault2nd =
+        CreateEffectDrawObj("eftForwardDefault2nd", 0x8f, 0x1000, gfx::g_Manager->m_FrameBuffer);
+    SetEffectCaptures(m_EftForwardDefault2nd, true);
+    m_EftAfterPP = CreateEffectDrawObj("eftAfterPP", 0xcf, 0x10, gfx::g_Manager->m_SharedFrameBuffer);
+    m_EftAfterPP->m_ReplacementDepth = GetDepthBuffer(gfx::g_Manager->m_FrameBuffer);
+    m_Eft2dPreHud = CreateEffectDrawObj("eft2dPreHud", 0xcf, 0x4000, gfx::g_Manager->m_SharedFrameBuffer);
+    m_Eft2dPreHud->m_ColorCapture = m_Eft2dPreHud->m_Manager->findColorBuffer("full_r10g10b10a2");
+    m_Eft2dEarly = CreateEffectDrawObj("eft2dEarly", 0xdf, 0x2000, gfx::g_Manager->m_SceneFrameBuffer);
+    m_Eft2d = CreateEffectDrawObj("eft2d", 0xe8, 0x20, gfx::g_Manager->m_SceneFrameBuffer);
+
+    // The light probes and their shadow.
+    m_GIVolumes = AddRenderObj<gfx::GIVolumes>("GIVolumes", 0x40);
+    gfx::TransferObj* applyProbeShadow = AddRenderObj<gfx::TransferObj>("ApplyProbeShadow", 0);
     gfx::GIVolumes* giVolumes = m_GIVolumes;
     applyProbeShadow->setDraw([giVolumes](gfx::CommandBuffer& cmd) { giVolumes->applyProbeShadow(cmd); });
 
-    // Incomplete: the box of the map's collision is not mapped.
-    m_DynamicObjShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) { return false; };
+    // The deferred passes.
+    m_ShadowReceiver = AddRenderObj<gfx::ShadowReceiver>("ShadowReceiver", 0x4f);
+    m_ModelTranslucentRenderer = AddRenderObj<gfx::ModelTranslucentRenderer>("ModelTranslucentRenderer", 0x50);
+    m_DeferredShading = AddRenderObj<gfx::TileBasedObj>("DeferredShading", 0x50);
+    gfx::ShadingCombineAlbedoScene* albedoShading =
+        AddRenderObj<gfx::ShadingCombineAlbedoScene>("CombineAlbedo_Shading", 0x50);
+    albedoShading->m_Scene = m_ShadedAlbedoScene;
+    CreateCommandBuffer(albedoShading, 0x40000, 0x2000);
+    gfx::ReflectionObj* reflection = AddRenderObj<gfx::ReflectionObj>("ReflectionObj", 0x5f);
+    m_ReflectionObj = reflection;
+    HideByParams(reflection);
+    gfx::filters::Fxaa* fxaa = AddRenderObj<gfx::filters::Fxaa>("FXAA", 0xd8);
+    fxaa->m_HideFlags &= ~(gfx::RenderObj::HIDE_BY_PARAMS | gfx::RenderObj::HIDE_BY_LAYER);
 
+    // The shadows: the dynamic objects' depth shadow (its casters gathered in the box below),
+    // the omni-directional, stencil and paper objects' shadows.
+    m_DynamicObjShadow = AddRenderObj<gfx::DepthShadowObj>("DynamicObjShadow", 0x30, 7);
+    // Incomplete: the box of the map's collision is not mapped.
+    // 0x7100364ee8
+    m_DynamicObjShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+        return GetMapCollisionBox(min, max);
+    };
+    m_OmniShadow = AddRenderObj<gfx::OmniShadow>("OmniShadow", 0x30);
+    m_StencilShadow = AddRenderObj<gfx::StencilShadowObj>("StencilShadow", 0x68);
+    gfx::PeraObjShadow* peraShadow = AddRenderObj<gfx::PeraObjShadow>("PeraObjShadow", 0x4f);
+    m_PeraObjShadow = peraShadow;
+    HideByParams(peraShadow);
+
+    // The silhouettes: the resolver that draws them, the player's (drawn above the player, with
+    // the deferred effects first) and the two events' (the second hidden).
+    gfx::filters::SilhouetteResolver* resolver =
+        AddRenderObj<gfx::filters::SilhouetteResolver>("SilhouetteResolver", 0xc1);
+    m_SilhouetteResolver = resolver;
+    resolver->setHiddenByScript(true);
+    m_PlayerSilhouette = AddRenderObj<gfx::filters::Silhouette>(
+        "PlayerSilhouette", 0xc0, static_cast<gfx::CollectType>(0xd), static_cast<gfx::SpecialMaskFlag>(8),
+        static_cast<gfx::SpecialMaskFlag>(0), 0x40, true);
+    // Draws the deferred effects before the player's silhouette, from the effect object's camera.
     m_PlayerSilhouette->m_PreDraw = [this](gfx::CommandBuffer& cmd) {
         if (m_EftDeferred->isHidden()) {
             return;
@@ -145,6 +762,9 @@ void GfxObj::initialize() {
         eft::g_Manager->draw(&cmd.current(), 0x40, false, m_EftDeferred);
         m_EftDeferred->m_DrawsFromHook = false;
     };
+    m_PlayerSilhouette->addMaskId(0xe);
+    // The player's position on the screen, two units above the player, clamped to the screen.
+    // 0x7100365234
     m_PlayerSilhouette->m_GetScreenPos = [this](s32& x, s32& y) {
         math::Vec3 screen;
         math::Vec3 world = gfx::g_Manager->m_Renderer->m_PlayerPosition + math::Vec3(0.0f, 2.0f, 0.0f);
@@ -160,74 +780,120 @@ void GfxObj::initialize() {
         s32 height = gfx::g_Manager->m_Height;
         y = std::max(y, 0) < height ? std::max(y, 0) : height - 1;
     };
+    m_PlayerSilhouette->m_LinkedObj = m_SilhouetteResolver;
+    gfx::filters::Silhouette* eventSilhouette = AddRenderObj<gfx::filters::Silhouette>(
+        "EventSilhouette", 0xc0, static_cast<gfx::CollectType>(0xe), static_cast<gfx::SpecialMaskFlag>(9),
+        static_cast<gfx::SpecialMaskFlag>(0xa), 0, false);
+    m_EventSilhouette = eventSilhouette;
+    eventSilhouette->m_LinkedObj = m_SilhouetteResolver;
+    gfx::filters::Silhouette* eventSilhouette2 = AddRenderObj<gfx::filters::Silhouette>(
+        "EventSilhouette2", 0xc0, static_cast<gfx::CollectType>(0xe), static_cast<gfx::SpecialMaskFlag>(0xb),
+        static_cast<gfx::SpecialMaskFlag>(0xc), 0, false);
+    m_EventSilhouette2 = eventSilhouette2;
+    eventSilhouette2->m_IsVisible = false;
+    eventSilhouette2->setHiddenByScript(true);
+    eventSilhouette2->m_LinkedObj = m_SilhouetteResolver;
+    gfx::g_Manager->m_Renderer->m_EventSilhouette2 = eventSilhouette2;
 
-    s_RenderObjNames.emplace_back("DeferredDecalForReceiver");
-    gfx::TransferObj* decalForReceiver = new gfx::TransferObj(*manager);
-    renderer->add(decalForReceiver, "DeferredDecalForReceiver", 0x20);
+    // The screen captures: of the 2D layer (blended in as screen-space object mode 11), of the
+    // screen and of the floor.
+    gfx::ScreenSpaceObj::InitArg captureArg;
+    captureArg.m_BlendMode = 0xb;
+    captureArg.m_StencilTest = false;
+    captureArg.m_StencilRef = 0;
+    captureArg.m_StencilReadMask = 0xff;
+    captureArg.m_StencilWriteMask = 0xff;
+    captureArg.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
+    captureArg.m_ClearsStencil = false;
+    m_CaptureImageUI = AddRenderObj<gfx::CaptureImageUI>("CaptureImageUI", 0xd0, captureArg);
+    m_CaptureImage = AddRenderObj<gfx::CaptureImage>("CaptureImage", 0xd0);
+    m_CaptureFloor = AddRenderObj<gfx::CaptureFloor>("CaptureFloor", 0xd0);
+
+    // The grass, drawn deferred and again in the forward pass.
+    m_Grass = AddRenderObj<gfx::GrassDrawObj>("Grass", 0x22);
+    AddRenderObj<gfx::GrassDrawObjOnForward>("GrassForward", 0x60, m_Grass);
+
+    m_Ssao = AddRenderObj<gfx::SsaoObj>("SSAO", 0x40);
+    m_MaskedOffscreenRenderer = AddRenderObj<gfx::MaskedOffscreenRenderer>("MaskedOffscreenRenderer", 0x20);
+
+    // The decals: drawn into the G-buffer (for the shadow receivers, then after the grass), on
+    // the shadows and on the occlusion.
+    m_DeferredDecal = AddRenderObj<gfx::DecalRenderer>("DeferredDecal", 0x20);
+    gfx::TransferObj* decalForReceiver = AddRenderObj<gfx::TransferObj>("DeferredDecalForReceiver", 0x20);
+    // 0x710036546c ($_13)
     decalForReceiver->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_DEFAULT, true, false, nullptr);
     });
-
-    s_RenderObjNames.emplace_back("DeferredDecalAfterGrass");
-    gfx::TransferObj* decalAfterGrass = new gfx::TransferObj(*manager);
-    renderer->add(decalAfterGrass, "DeferredDecalAfterGrass", 0x22);
+    gfx::TransferObj* decalAfterGrass = AddRenderObj<gfx::TransferObj>("DeferredDecalAfterGrass", 0x22);
+    // 0x71003655b8 ($_14)
     decalAfterGrass->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         if (!deferredDecal->isHidden()) {
             deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_AFTER_GRASS, false, false, nullptr);
         }
     });
+    m_ShadowDecal = AddRenderObj<gfx::DecalRendererOnShadow>("ShadowDecal", 0x4f,
+                                                             ::util::PtrHolder<gfx::DecalRenderer>{m_DeferredDecal});
+    gfx::DecalRendererOnOcclusion* occlusionDecal = AddRenderObj<gfx::DecalRendererOnOcclusion>(
+        "OcclusionDecal", 0x4f, ::util::PtrHolder<gfx::DecalRenderer>{m_DeferredDecal},
+        static_cast<gfx::DecalRendererOnOcclusion::BlendMode>(1));
+    m_OcclusionDecal = occlusionDecal;
+    HideByParams(occlusionDecal);
+    occlusionDecal->m_FrameBuffer = gfx::g_Manager->m_GBuffer;
 
-    s_RenderObjNames.emplace_back("AR_ApplyProbeShadow");
-    gfx::TransferObj* arApplyProbeShadow = new gfx::TransferObj(*manager);
-    renderer->add(arApplyProbeShadow, "AR_ApplyProbeShadow", 0x5f);
+    // The colour overwrite paints the field's 3D scene's elements.
+    gfx::OverWriteColor* overWriteColor = AddRenderObj<gfx::OverWriteColor>("OverWriteColor", 0x20);
+    m_OverWriteColor = overWriteColor;
+    overWriteColor->m_Camera = m_Scenes[0].m_Camera3d;
+    overWriteColor->m_Scene = m_Scenes[0].m_SceneObj;
+
+    // The after-reflection pass: the field's models drawn again (collect type 0x100) into the
+    // G-buffer, with its own copies of the deferred passes, each drawn only while the renderer
+    // has an after-reflection pass.
+    gfx::TransferObj* arApplyProbeShadow = AddRenderObj<gfx::TransferObj>("AR_ApplyProbeShadow", 0x5f);
     arApplyProbeShadow->setDraw([giVolumes = m_GIVolumes](gfx::CommandBuffer& cmd) { giVolumes->applyProbeShadow(cmd); });
 
-    s_RenderObjNames.emplace_back("AR_DeferredDecal");
-    gfx::TransferObj* arDeferredDecal = new gfx::TransferObj(*manager);
-    renderer->add(arDeferredDecal, "AR_DeferredDecal", 0x5f);
+    gfx::SceneObj* afterReflection = AddRenderObj<gfx::SceneObjAfterReflection>("AfterReflection", 0x5f);
+    m_AfterReflection = afterReflection;
+    SetupModelScene(afterReflection, m_Scenes[0].m_SceneObj, m_Scenes[0].m_Camera3d, gfx::g_Manager->m_GBuffer,
+                    0x100);
+    CreateCommandBuffer(m_AfterReflection, 0x80000, 0x2000);
+
+    gfx::TransferObj* arDeferredDecal = AddRenderObj<gfx::TransferObj>("AR_DeferredDecal", 0x5f);
+    // 0x71003657c0 ($_16)
     arDeferredDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_DEFAULT, false, true, nullptr);
     });
 
-    s_RenderObjNames.emplace_back("AR_OverWriteColor");
-    gfx::TransferObj* arOverWriteColor = new gfx::TransferObj(*manager);
-    renderer->add(arOverWriteColor, "AR_OverWriteColor", 0x5f);
+    gfx::TransferObj* arOverWriteColor = AddRenderObj<gfx::TransferObj>("AR_OverWriteColor", 0x5f);
     arOverWriteColor->setDraw([overWriteColor = m_OverWriteColor](gfx::CommandBuffer& cmd) {
         if (overWriteColor->m_Manager->m_Renderer->m_HasAfterReflection) {
             overWriteColor->_drawCore(cmd, true);
         }
     });
 
-    s_RenderObjNames.emplace_back("AR_SSAO");
-    gfx::TransferObj* arSsao = new gfx::TransferObj(*manager);
-    renderer->add(arSsao, "AR_SSAO", 0x5f);
+    gfx::TransferObj* arSsao = AddRenderObj<gfx::TransferObj>("AR_SSAO", 0x5f);
     arSsao->setDraw([ssao = m_Ssao](gfx::CommandBuffer& cmd) {
         if (ssao->m_Manager->m_Renderer->m_HasAfterReflection) {
             ssao->drawEx(cmd, true);
         }
     });
 
-    s_RenderObjNames.emplace_back("AR_ShadowReceiver");
-    gfx::TransferObj* arShadowReceiver = new gfx::TransferObj(*manager);
-    renderer->add(arShadowReceiver, "AR_ShadowReceiver", 0x5f);
+    gfx::TransferObj* arShadowReceiver = AddRenderObj<gfx::TransferObj>("AR_ShadowReceiver", 0x5f);
     arShadowReceiver->setDraw([shadowReceiver = m_ShadowReceiver](gfx::CommandBuffer& cmd) {
         if (shadowReceiver->m_Manager->m_Renderer->m_HasAfterReflection) {
             shadowReceiver->drawEx(cmd, -1, true);
         }
     });
 
-    s_RenderObjNames.emplace_back("AR_ShadowDecal");
-    gfx::TransferObj* arShadowDecal = new gfx::TransferObj(*manager);
-    renderer->add(arShadowDecal, "AR_ShadowDecal", 0x5f);
+    gfx::TransferObj* arShadowDecal = AddRenderObj<gfx::TransferObj>("AR_ShadowDecal", 0x5f);
     arShadowDecal->setDraw([shadowDecal = m_ShadowDecal](gfx::CommandBuffer& cmd) {
         if (shadowDecal->m_Manager->m_Renderer->m_HasAfterReflection) {
             shadowDecal->drawShadow(cmd, true);
         }
     });
 
-    s_RenderObjNames.emplace_back("AR_PeraObjShadow");
-    gfx::TransferObj* arPeraObjShadow = new gfx::TransferObj(*manager);
-    renderer->add(arPeraObjShadow, "AR_PeraObjShadow", 0x5f);
+    // The paper objects' shadow is drawn as tasks: the transfer object has a command buffer.
+    gfx::TransferObj* arPeraObjShadow = AddRenderObj<gfx::TransferObj>("AR_PeraObjShadow", 0x5f);
     gfx::PeraObjShadow* peraObjShadow = m_PeraObjShadow;
     arPeraObjShadow->setDraw([peraObjShadow](gfx::CommandBuffer& cmd) {
         gfx::PeraObjShadow* shadow = peraObjShadow;
@@ -243,60 +909,66 @@ void GfxObj::initialize() {
         return true;
     });
     arPeraObjShadow->setDrawPost([peraObjShadow](gfx::CommandBuffer& cmd) { peraObjShadow->drawPost(cmd); });
+    CreateCommandBuffer(arPeraObjShadow, 0x40000, 0x2000);
 
-    s_RenderObjNames.emplace_back("AR_DeferredShading");
-    gfx::TransferObj* arDeferredShading = new gfx::TransferObj(*manager);
-    renderer->add(arDeferredShading, "AR_DeferredShading", 0x5f);
+    gfx::TransferObj* arDeferredShading = AddRenderObj<gfx::TransferObj>("AR_DeferredShading", 0x5f);
     arDeferredShading->setDraw([deferredShading = m_DeferredShading](gfx::CommandBuffer& cmd) {
         if (deferredShading->m_Manager->m_Renderer->m_HasAfterReflection) {
             deferredShading->drawEx(cmd, true);
         }
     });
 
-    s_RenderObjNames.emplace_back("AR_PostLightingDecal");
-    gfx::TransferObj* arPostLightingDecal = new gfx::TransferObj(*manager);
-    renderer->add(arPostLightingDecal, "AR_PostLightingDecal", 0x5f);
+    gfx::TransferObj* arPostLightingDecal = AddRenderObj<gfx::TransferObj>("AR_PostLightingDecal", 0x5f);
+    // 0x710036616c ($_25)
     arPostLightingDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_POST_LIGHTING, false, true, nullptr);
     });
 
-    s_RenderObjNames.emplace_back("PostReflectionDecal");
-    gfx::TransferObj* postReflectionDecal = new gfx::TransferObj(*manager);
-    renderer->add(postReflectionDecal, "PostReflectionDecal", 0x5f);
+    gfx::TransferObj* postReflectionDecal = AddRenderObj<gfx::TransferObj>("PostReflectionDecal", 0x5f);
+    // 0x71003662b0 ($_26)
     postReflectionDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_POST_REFLECTION, false, false, nullptr);
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_POST_REFLECTION, true, false, nullptr);
     });
 
-    s_RenderObjNames.emplace_back("KururinDecal");
-    gfx::TransferObj* kururinDecal = new gfx::TransferObj(*manager);
-    renderer->add(kururinDecal, "KururinDecal", 0x5f);
+    m_DeferredCoating = AddRenderObj<gfx::DeferredCoating>("DeferredCoating", 0x5f);
+
+    gfx::TransferObj* kururinDecal = AddRenderObj<gfx::TransferObj>("KururinDecal", 0x5f);
+    // 0x7100366454 ($_27)
     kururinDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         if (!deferredDecal->isHidden()) {
             deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_KURURIN, false, false, nullptr);
         }
     });
 
-    s_RenderObjNames.emplace_back("ForwardDecal");
-    gfx::TransferObj* forwardDecal = new gfx::TransferObj(*manager);
-    renderer->add(forwardDecal, "ForwardDecal", 0x88);
+    // The occlusion decals after the lighting, with the opacity of the first ones.
+    gfx::DecalRendererOnOcclusion* occlusionPostLighting = AddRenderObj<gfx::DecalRendererOnOcclusion>(
+        "OcclusionDecalPostLighting", 0x5f, ::util::PtrHolder<gfx::DecalRenderer>{m_DeferredDecal},
+        static_cast<gfx::DecalRendererOnOcclusion::BlendMode>(2));
+    m_OcclusionDecalPostLighting = occlusionPostLighting;
+    HideByParams(occlusionPostLighting);
+    occlusionPostLighting->m_FrameBuffer = gfx::g_Manager->m_FrameBuffer;
+    m_OcclusionDecalPostLighting->m_OpacitySource = m_OcclusionDecal;
+
+    gfx::TransferObj* forwardDecal = AddRenderObj<gfx::TransferObj>("ForwardDecal", 0x88);
+    // 0x7100366574 ($_28)
     forwardDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_FORWARD, false, false, nullptr);
     });
 
-    s_RenderObjNames.emplace_back("PostLightingDecal");
-    gfx::TransferObj* postLightingDecal = new gfx::TransferObj(*manager);
-    renderer->add(postLightingDecal, "PostLightingDecal", 0x51);
+    gfx::TransferObj* postLightingDecal = AddRenderObj<gfx::TransferObj>("PostLightingDecal", 0x51);
+    // 0x71003666bc ($_29)
     postLightingDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_POST_LIGHTING, false, false, nullptr);
         deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_POST_LIGHTING, true, false, nullptr);
     });
 
-    gfx::EventFilter* eventFilter = m_EventFilter;
+    // The event filter and the three points it is drawn at, by its pass mode: over the opaque
+    // models (any mode but 0, 2 and 3), after post-processing (2) or over the forward effects (3).
+    gfx::EventFilter* eventFilter = AddRenderObj<gfx::EventFilter>("EventFilter", 0x8e);
+    m_EventFilter = eventFilter;
 
-    s_RenderObjNames.emplace_back("EventFilterForOpaque");
-    gfx::TransferObj* filterForOpaque = new gfx::TransferObj(*manager);
-    renderer->add(filterForOpaque, "EventFilterForOpaque", 0x80);
+    gfx::TransferObj* filterForOpaque = AddRenderObj<gfx::TransferObj>("EventFilterForOpaque", 0x80);
     filterForOpaque->setDraw([eventFilter](gfx::CommandBuffer& cmd) {
         switch (eventFilter->m_PassMode) {
         case 0:
@@ -310,9 +982,7 @@ void GfxObj::initialize() {
         }
     });
 
-    s_RenderObjNames.emplace_back("EventFilterAfterPP");
-    gfx::TransferObj* filterAfterPP = new gfx::TransferObj(*manager);
-    renderer->add(filterAfterPP, "EventFilterAfterPP", 0xd1);
+    gfx::TransferObj* filterAfterPP = AddRenderObj<gfx::TransferObj>("EventFilterAfterPP", 0xd1);
     filterAfterPP->setDraw([eventFilter](gfx::CommandBuffer& cmd) {
         if (eventFilter->m_PassMode == 2) {
             eventFilter->m_DrawStage = 0;
@@ -320,9 +990,7 @@ void GfxObj::initialize() {
         }
     });
 
-    s_RenderObjNames.emplace_back("EventFilterForEftForwardDefault");
-    gfx::TransferObj* filterForEft = new gfx::TransferObj(*manager);
-    renderer->add(filterForEft, "EventFilterForEftForwardDefault", 0x8f);
+    gfx::TransferObj* filterForEft = AddRenderObj<gfx::TransferObj>("EventFilterForEftForwardDefault", 0x8f);
     filterForEft->setDraw([eventFilter](gfx::CommandBuffer& cmd) {
         if (eventFilter->m_PassMode == 3) {
             eventFilter->m_DrawStage = 0;
@@ -330,6 +998,19 @@ void GfxObj::initialize() {
         }
     });
 
+    gfx::GlowFilter* glow = AddRenderObj<gfx::GlowFilter>("GlowFilter", 0xd2);
+    m_GlowFilter = glow;
+    HideByParams(glow);
+    gfx::DarknessFilter* darkness = AddRenderObj<gfx::DarknessFilter>("DarknessFilter", 0x8f);
+    m_DarknessFilter = darkness;
+    darkness->m_Scene = m_Scenes[0].m_SceneObj;
+    darkness->setHiddenByParams(true);
+    // The filter keeps the field's 3D camera in the slot after its scene (not traced further).
+    darkness->pad_b80 = m_Scenes[0].m_Camera3d;
+
+    // More casters of the dynamic objects' shadow: the effects of draw path 1 and the grass,
+    // drawn with and without its far part.
+    m_DynamicObjShadow->m_ExtraCasters[0] = gfx::DrawEffectsOfPath1;
     m_DynamicObjShadow->m_ExtraCasters[1] = [this](gfx::CommandBuffer& cmd) {
         if (m_Grass->isHidden()) {
             return false;
@@ -343,16 +1024,97 @@ void GfxObj::initialize() {
         return m_Grass->drawShadowCaster(cmd, true);
     };
 
-    // Incomplete: the deferred coating's draw hooks are not mapped.
-    m_FldAfterPP->m_DrawHook = [deferredCoating = m_DeferredCoating](gfx::CommandBuffer& cmd) {};
-    m_BtlAfterPP->m_DrawHook = [deferredCoating = m_DeferredCoating](gfx::CommandBuffer& cmd) {};
+    // The transparent and special-material renderers.
+    m_TwoPassTransparent = AddRenderObj<gfx::TwoPassTransparent>("TwoPassTransparent", 0x81);
+    gfx::TracingPaperObj* tracingPaper = AddRenderObj<gfx::TracingPaperObj>("TracingPaper", 0x88);
+    m_TracingPaper = tracingPaper;
+    // The second slot takes the field's 3D camera (its use is not traced).
+    tracingPaper->m_Spare = m_Scenes[0].m_Camera3d;
+    tracingPaper->m_Scene = m_Scenes[0].m_SceneObj;
+    gfx::AuroraFilmRenderer* auroraFilm = AddRenderObj<gfx::AuroraFilmRenderer>("AuroraFilmRenderer", 0x88);
+    m_AuroraFilm = auroraFilm;
+    auroraFilm->m_Camera = m_Scenes[0].m_Camera3d;
+    auroraFilm->m_Scene = m_Scenes[0].m_SceneObj;
+    m_MaskedModelRenderer = AddRenderObj<gfx::MaskedModelRenderer>("MaskedModelRenderer", 0x2e);
+    // The translucent models are drawn into the fading models' target.
+    gfx::ModelFadeRenderer* modelFade = AddRenderObj<gfx::ModelFadeRenderer>("ModelFadeRenderer", 0x88);
+    m_ModelFadeRenderer = modelFade;
+    m_ModelTranslucentRenderer->m_ColorTarget = reinterpret_cast<gfx::ColorBuffer**>(&modelFade->m_Target.m_Texture);
+    m_ColorMetalEffect = AddRenderObj<gfx::ColorMetalEffectRenderer>("ColorMetalEffect", 0x88);
+    m_EffectDistributor = AddRenderObj<gfx::EffectDistributor>("EffectDistributor", 0x7f);
 
+    // The after-PP passes bind the deferred coating's constants, the extra materials and the
+    // rainbow lookup texture before they draw.
+    // 0x7100366e58 ($_35)
+    m_FldAfterPP->m_DrawHook = [deferredCoating = m_DeferredCoating](gfx::CommandBuffer& cmd) {
+        BindCoating(deferredCoating, cmd);
+    };
+    // 0x7100367028 ($_36)
+    m_BtlAfterPP->m_DrawHook = [deferredCoating = m_DeferredCoating](gfx::CommandBuffer& cmd) {
+        BindCoating(deferredCoating, cmd);
+    };
+
+    // The screen filters.
+    m_LdrCorrectionFilter = AddRenderObj<gfx::LdrCorrectionFilter>("LdrCorrectionFilter", 0xec);
+    gfx::EventDistortionFilter* distortion = AddRenderObj<gfx::EventDistortionFilter>("EventDistortionFilter", 0xb0);
+    m_DistortionFilter = distortion;
+    HideByParams(distortion);
+    gfx::EventRadialBlurFilter* radialBlur = AddRenderObj<gfx::EventRadialBlurFilter>("EventRadialBlurFilter", 0xb0);
+    m_RadialBlurFilter = radialBlur;
+    HideByParams(radialBlur);
+    gfx::EventFeedbackBlurFilter* feedbackBlur =
+        AddRenderObj<gfx::EventFeedbackBlurFilter>("EventFeedbackBlurFilter", 0xb0);
+    m_FeedbackBlurFilter = feedbackBlur;
+    HideByParams(feedbackBlur);
+    gfx::EventMonitorFilter* monitor = AddRenderObj<gfx::EventMonitorFilter>("EventMonitorFilter", 0xe9);
+    m_MonitorFilter = monitor;
+    HideByParams(monitor);
+
+    // The planar shadows of the field's 2D layer, drawn by its element manager's hook before the
+    // elements of shader 0x31 that sort first.
+    gfx::PlanarShadowReceiver* planarShadow =
+        AddRenderObj<gfx::PlanarShadowReceiver>("PlanarShadowReceiver_2d", 0xef);
+    m_PlanarShadowReceiver2d = planarShadow;
+    planarShadow->m_Scene = m_Scenes[0].m_SceneObj2d;
+    planarShadow->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer).get();
     m_Scenes[0].m_SceneObj2d->m_ElementManager->m_DrawHook =
         [this](gfx::CommandBuffer& cmd, const gfx::element::Element* element, gfx::SubRenderPass pass) {
             if (pass != gfx::SUB_RENDER_PASS_DEPTH && element->m_ShaderType == 0x31 && element->m_SortOrder == 0) {
                 m_PlanarShadowReceiver2d->drawEx(cmd);
             }
         };
+    dofBuffer.reset();
+
+    m_FinalObj = gfx::g_Manager->m_Renderer->find<gfx::FinalObj>("Final");
+    m_MapOption = false;
+
+    // The light groups of the two scenes.
+    m_LightGroups[0] = gfx::g_Manager->m_Renderer->createLightGroup("field");
+    m_LightGroups[1] = gfx::g_Manager->m_Renderer->createLightGroup("battle");
+    m_Scenes[0].m_SceneObj->m_LightGroup = m_LightGroups[0].get();
+    m_Scenes[1].m_SceneObj->m_LightGroup = m_LightGroups[1].get();
+
+    // Where the light probes of the maps are looked for.
+    std::shared_ptr<gfx::LightProbeManager>(gfx::g_Manager->m_LightProbes)->addSearchPath("contents:/map/field");
+    std::shared_ptr<gfx::LightProbeManager>(gfx::g_Manager->m_LightProbes)->addSearchPath("contents:/map/battle");
+
+    // Start in the field scene.
+    m_SceneIndex = 0;
+    _refreshScene();
+
+    // Tell the render objects the screen size (event 0) and size the general buffers to it.
+    gfx::g_Manager->m_Renderer->m_ExtraMaterials->m_Count = 0;
+    gfx::SceneDrawEvent sizeEvent;
+    sizeEvent.m_Width = static_cast<f32>(gfx::g_Manager->m_Width);
+    sizeEvent.m_Height = static_cast<f32>(gfx::g_Manager->m_Height);
+    sizeEvent.m_Arg = 2;
+    gfx::SceneDrawEvent event = sizeEvent;
+    gfx::g_Manager->m_Renderer->sendEvent(0, &event);
+    gfx::g_Manager->resizeGeneralColorBuffers(gfx::g_Manager->m_Width, gfx::g_Manager->m_Height, false);
+    gfx::g_Manager->resizeGeneralDepthBuffers(gfx::g_Manager->m_Width, gfx::g_Manager->m_Height);
+    for (s32 i = 0; i < 3; i++) {
+        gfx::g_Manager->m_Memories[i]->m_IsSetUp = true;
+    }
 }
 
 bool GfxObj::copyCapture(gfx::ColorBuffer* buffer, s32 width, s32 height, gfx::CommandBuffer& cmd, s32 mode) {
@@ -440,6 +1202,272 @@ void GfxObj::applyMonitorFilter(const std::function<void(gfx::EventMonitorFilter
 
 void GfxObj::applyGlowFilter(const std::function<void(gfx::GlowFilter&)>& func) {
     Apply(m_GlowFilter, func);
+}
+
+// The argument of the renderer's event 1, which the render objects reset on (only its name
+// member is known to be a string).
+struct ResetEventArg {
+    u8 pad_00[0x30] = {};
+    std::string m_Name;  // 0x30
+};
+
+// 0x7100361ccc
+// Incomplete: the scenes' visibility is written; the render objects at 0x378-0x3d0 and the
+// inlined _refreshShadowVolume (its lambdas $_38/$_39) are not.
+void GfxObj::_refreshScene() {
+    bool battle = m_SceneIndex != 0;
+    Scene& fld = m_Scenes[0];
+    Scene& btl = m_Scenes[1];
+    fld.m_SceneObj->setHiddenByScript(battle);
+    fld.m_SubScene->setHiddenByScript(battle);
+    fld.m_Scene2dAfter->setHiddenByScript(battle);
+    fld.m_SceneObj2d->setHiddenByScript(false);
+    fld.m_Scene2dEarly->setHiddenByScript(battle);
+    btl.m_SceneObj->setHiddenByScript(!battle);
+    btl.m_SubScene->setHiddenByScript(!battle);
+    btl.m_Scene2dEarly->setHiddenByScript(!battle);
+    btl.m_SceneObj2d->setHiddenByScript(!battle);
+    btl.m_Scene2dAfter->setHiddenByScript(!battle);
+    m_MapObj->setHiddenByScript(battle);
+    _refreshShadowVolume(battle ? CATEGORY_BTL : CATEGORY_FLD);
+    // TODO: the field/battle twins at 0x380-0x3c8 (m_FldAfterPP, m_BtlAfterPP among them) follow
+    // the same rule, then the scene in use is handed to the objects at 0x378 and 0x3d0 (their
+    // member 0x5c0) and the shadow volumes are refreshed for it.
+}
+
+// Incomplete: the field's box comes from the map's collision, which is not mapped.
+void GfxObj::_refreshShadowVolume(Category category) {
+    gfx::CastBoxShadowObj* shadow = m_CastBoxShadow;
+    if (shadow == nullptr) {
+        return;
+    }
+    // Every cascade gathers its casters again in the new box.
+    for (gfx::CastBoxShadowObj::Cascade& cascade : shadow->m_Cascades) {
+        cascade.m_IsValid = false;
+    }
+    if (category == CATEGORY_FLD) {
+        // 0x7100367588
+        m_CastBoxShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+            return GetMapCollisionBox(min, max);
+        };
+    } else {
+        // 0x7100367708
+        m_CastBoxShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+            nn::util::VectorSet(&min, -75.0f, -5.0f, -75.0f);
+            nn::util::VectorSet(&max, 75.0f, 25.0f, 75.0f);
+            return true;
+        };
+    }
+}
+
+// 0x7100362bd0
+// Incomplete: the fade's process at fade::g_Manager + 0x20 is released (and killed if running)
+// before the filter is hidden; that part is not mapped.
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void GfxObj::endFilter() {
+    if (m_PushedEftCategory) {
+        eft::g_Manager->popCategory();
+        m_PushedEftCategory = false;
+    }
+    // TODO: release fade::g_Manager's filter process.
+    m_EventFilter->setHiddenByScript(true);
+    gfx::SceneObj* scene = m_SceneIndex ? m_Scenes[1].m_SceneObj : m_Scenes[0].m_SceneObj;
+    // TODO: scene's virtual slot 6 runs here, then the flag 0x5d0 of each object of the
+    // vector at scene + 0x5d0 (m_Models) is cleared.
+    for (gfx::ModelObj* model : scene->m_Models) {
+        (void)model;
+    }
+    m_FilterHiddenObj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+}
+
+// 0x7100362cdc
+void GfxObj::beginBattle() {
+    if (m_SceneIndex != 0) {
+        return;
+    }
+    if (gfx::filters::Silhouette* silhouette = m_PlayerSilhouette) {
+        silhouette->m_SavedThresholdBegin = silhouette->m_ThresholdBegin;
+        silhouette->m_SavedFixMode = silhouette->m_FixMode;
+        silhouette->m_SavedIsVisible = (silhouette->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
+        silhouette->m_SavedThresholdEnd = silhouette->m_ThresholdEnd;
+    }
+    gfx::g_Manager->m_Renderer->clearOtherRenderParams();
+    if (m_EventFog != nullptr) {
+        m_WasEventFogShown = (m_EventFog->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
+    }
+    if (m_EventDof != nullptr) {
+        m_WasEventDofShown = (m_EventDof->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
+    }
+    if (m_DistortionFilter != nullptr) {
+        m_WasDistortionShown = (m_DistortionFilter->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
+    }
+    gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
+    if (shadow != nullptr && !shadow->m_HasSavedParams) {
+        shadow->m_SavedParams = shadow->m_AppliedParams;
+        shadow->m_HasSavedParams = true;
+    }
+    m_SceneIndex = 1;
+    _refreshScene();
+}
+
+// 0x7100362de0
+void GfxObj::endBattle() {
+    if (m_SceneIndex == 0) {
+        return;
+    }
+    m_SceneIndex = 0;
+    gfx::g_Manager->m_Renderer->endOtherRenderParams();
+    setupMapGfx(CATEGORY_FLD, m_RenderParamsIds[0].c_str(), nullptr, nullptr);
+    {
+        ResetEventArg arg;
+        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_RESET_LIGHT_CAST_SHADOW, &arg);
+    }
+    if (m_EventFog != nullptr) {
+        m_EventFog->setHiddenByScript(!m_WasEventFogShown);
+    }
+    if (m_EventDof != nullptr) {
+        m_EventDof->setHiddenByScript(!m_WasEventDofShown);
+    }
+    if (m_DistortionFilter != nullptr) {
+        m_DistortionFilter->setHiddenByScript(!m_WasDistortionShown);
+    }
+    gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
+    if (shadow != nullptr && shadow->m_HasSavedParams) {
+        shadow->m_HasSavedParams = false;
+        shadow->m_AppliedParams = shadow->m_SavedParams;
+    }
+    if (gfx::filters::Silhouette* silhouette = m_PlayerSilhouette) {
+        silhouette->m_ThresholdBegin = silhouette->m_SavedThresholdBegin;
+        silhouette->m_FixMode = silhouette->m_SavedFixMode;
+        silhouette->setHiddenByScript(!silhouette->m_SavedIsVisible);
+        silhouette->m_ThresholdEnd = silhouette->m_SavedThresholdEnd;
+    }
+    _refreshScene();
+}
+
+// 0x7100362f84
+void GfxObj::setupMapGfx(Category category, const char* label, const char* params, const char* preferred) {
+    if (category == CATEGORY_BTL) {
+        m_Scenes[1].m_SceneObj->m_Label = label;
+    } else if (category == CATEGORY_FLD) {
+        m_Scenes[0].m_SceneObj->m_Label = label;
+    }
+    const char* id = params != nullptr ? params : label;
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    if (preferred == nullptr || !renderer->changeCharaParams(preferred, std::strlen(preferred), true, true)) {
+        gfx::g_Manager->m_Renderer->changeCharaParams(id, std::strlen(id), true, false);
+    }
+    renderer = gfx::g_Manager->m_Renderer;
+    if (preferred == nullptr ||
+        !renderer->changeItemParams(preferred, std::strlen(preferred), true, false, true)) {
+        renderer->changeItemParams(id, std::strlen(id), true, false, false);
+    }
+    gfx::EffectParamsSet* effect = gfx::g_Manager->m_Renderer->m_EffectParams;
+    if (preferred == nullptr || !effect->change(preferred, std::strlen(preferred), true, true)) {
+        effect->change(id, std::strlen(id), true, false);
+    }
+    gfx::SceneObjOffscreen* offscreen =
+        m_OffscreenScene != nullptr ? dynamic_cast<gfx::SceneObjOffscreen*>(m_OffscreenScene) : nullptr;
+    offscreen->changeParams(std::string(id));
+    gfx::g_Manager->m_GobjManager->m_IsAnimePaused = false;
+}
+
+// 0x7100363368
+// Pushes a level of the light probes `id` ahead of the render parameters that use them.
+void GfxObj::preLoadRenderParams(const char* id) {
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    std::string name = id;
+    if (!name.empty()) {
+        std::shared_ptr<gfx::LightProbeManager> probes = renderer->m_Manager->m_LightProbes;
+        probes->push(name.c_str());
+    }
+}
+
+// 0x7100363754
+// Incomplete: the end of the function (after the reset event) is not written.
+u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep) {
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    renderer->reloadRenderParams(std::string(id), true, keep);
+    u32 loaded = renderer->m_HasRenderParams;
+    if (!loaded) {
+        gfx::g_Manager->m_Renderer->reloadRenderParams(std::string("fld_default"), false, keep);
+    }
+    m_RenderParamsIds[scene].assign(id);
+    {
+        ResetEventArg arg;
+        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_RESET_LIGHT_CAST_SHADOW, &arg);
+    }
+    // The cast-box shadow takes the scene's box: the map collision's in the field, the fixed
+    // battle box otherwise.
+    _refreshShadowVolume(static_cast<Category>(scene));
+    if (scene == CATEGORY_BTL) {
+        // A battle stage: the dynamic shadow takes the battle cascade preset and the battle box,
+        // and the coating's environment is the battle's specular cube.
+        gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
+        if (shadow != nullptr) {
+            shadow->m_UsesExtNewMethod = true;
+            m_DynamicObjShadow->changePreset("BattleMap(New)");
+            shadow = m_DynamicObjShadow;
+            if (!shadow->m_Params.m_UsesFixedSceneAabb) {
+                shadow->m_Params.m_UsesFixedSceneAabb = true;
+                shadow->m_Params.m_FixedSceneAabbPreset = 1;
+                shadow->m_FixedShadowVolume = gfx::DepthShadowObj::s_FixedSceneAabbs[1].m_Aabb;
+            }
+        }
+        if (gfx::DeferredCoating* coating = gfx::g_Manager->m_Renderer->find<gfx::DeferredCoating>("DeferredCoating")) {
+            coating->m_EnvTexture.assign("Env0_Specular-CC");
+        }
+    }
+    (void)data;
+    return loaded;
+}
+
+// 0x7100363b8c
+void GfxObj::resetScene(Category category, s32 what) {
+    if (category != CATEGORY_FLD) {
+        return;
+    }
+    if (what == 1) {
+        m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    } else if (what == 0) {
+        for (s32 i = 0; i < SCENE_COUNT; i++) {
+            m_LightGroups[i]->clear();
+        }
+        gfx::g_Manager->m_Renderer->m_ExtraMaterials->m_Count = 0;
+    }
+}
+
+// 0x71003626a4
+// Incomplete: the render parameter loader's reset (the manager's shared_ptr at +0x7460, its
+// 0x71003b9504/0x71003ba638 calls) and the two cameras at Scene + 0x90 are not mapped.
+void GfxObj::finalize() {
+    endFilter();
+    gfx::Manager* manager = gfx::g_Manager;
+    manager->m_Renderer->destroyLightGroup(m_LightGroups[0]);
+    m_LightGroups[0].reset();
+    gfx::g_Manager->m_Renderer->destroyLightGroup(m_LightGroups[1]);
+    m_LightGroups[1].reset();
+    m_Scenes[0].m_SceneObj->m_LightGroup = nullptr;
+    m_Scenes[1].m_SceneObj->m_LightGroup = nullptr;
+    // TODO: the loader at manager + 0x7460: its name list is cleared and, when it holds a
+    // resource, everything it queued is released.
+    m_Scenes[1].m_Camera2dAfter->m_Manager->removeCamera(m_Scenes[1].m_Camera2dAfter);
+    m_Scenes[1].m_Camera2d->m_Manager->removeCamera(m_Scenes[1].m_Camera2d);
+    m_Scenes[1].m_Camera3d->m_Manager->removeCamera(m_Scenes[1].m_Camera3d);
+    m_Scenes[0].m_Camera2dAfter->m_Manager->removeCamera(m_Scenes[0].m_Camera2dAfter);
+    m_Scenes[0].m_Camera2d->m_Manager->removeCamera(m_Scenes[0].m_Camera2d);
+    m_Camera3d->m_Manager->removeCamera(m_Camera3d);
+    m_Camera3dOrtho->m_Manager->removeCamera(m_Camera3dOrtho);
+    for (const std::string& name : s_RenderObjNames) {
+        gfx::g_Manager->m_Renderer->remove(name.c_str());
+    }
+    s_RenderObjNames.clear();
+    gfx::g_Manager->destroyColorBuffer("full_r10g10b10a2");
+    gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2");
+    gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2-1");
+    gfx::g_Manager->destroyColorBuffer("pre_hud");
+    gfx::g_Manager->popMemoryOffsets();
 }
 
 }  // namespace wld

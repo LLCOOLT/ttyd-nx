@@ -1,0 +1,143 @@
+#include "snd/evt/evt.h"
+
+#include "snd/fade.h"
+#include "snd/manager.h"
+#include "snd/slot.h"
+#include "snd/snd.h"
+#include "snd/voice.h"
+
+namespace snd {
+namespace evt {
+
+// 0x710008b320
+Action::~Action() {
+    // The original tests its own voice here and does nothing with the result.
+    if (m_OwnVoice.isValid()) {
+    }
+    if (m_Event.isValid()) {
+        m_Manager->m_Owner->m_EvtManager->DestroyEvent(m_Event);
+    }
+}
+
+// 0x710008b548
+void Action::Update() {}
+
+// 0x710008b54c
+void Action::UpdateTime(f32 ms) {}
+
+// 0x710008b550
+void Action::Release() { m_Manager->ReleaseAction(this); }
+
+// 0x710008b55c
+void Action::SetData(const data::ActionData* data) { m_Data = data; }
+
+// 0x710008b564
+void Action::SetVoice(const Handle& voice) { m_Voice = voice; }
+
+// 0x710008b578
+void Action::SetSlot(const Handle& slot) { m_Slot = slot; }
+
+// 0x710008b58c
+void Action::SetActor(const Handle& actor) { m_Actor = actor; }
+
+// 0x710008b5a0
+void Action::SetActionSet(const Handle& set) { m_ActionSet = set; }
+
+// 0x710008b5b4
+void Action::SetTag(s32 tag) { m_Tag = tag; }
+
+// 0x710008b5bc
+s32 Action::GetId() const {
+    if (m_Data != nullptr) {
+        return m_Data->id;
+    }
+    return 0;
+}
+
+// 0x710008b5d4
+void Action::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
+
+// 0x710008b5e8
+void Action::Execute(f32 volume) {
+    if (m_ReleaseRequested) {
+        return;
+    }
+    if (m_Data == nullptr) {
+        return;
+    }
+    HandlePtr* set_ptr = m_ActionSet.GetPtr();
+    ActionSet* set = ActionSet::FromHandlePtr(set_ptr);
+    Voice* own_voice = m_OwnVoice.Get<Voice>();
+    Voice* voice = m_Voice.Get<Voice>();
+    Slot* slot = m_Slot.Get<Slot>();
+    m_Executed = true;
+    f32 scale = m_Data->useVolume != 0 ? volume : 1.0f;
+
+    if (m_Data->playVoice != 0 && m_Data->voice != nullptr) {
+        if (set_ptr == nullptr || set->IsVoiceValid()) {
+            if (!m_OwnVoice.isValid()) {
+                if (m_Data->noPos == 0) {
+                    m_OwnVoice = se::PlayPos("", m_Data->voice, m_Pos, Fade(m_Data->fadeIn), 0.0f, 1.0f);
+                } else {
+                    m_OwnVoice = se::Play("", m_Data->voice, Fade(m_Data->fadeIn), 0.0f, 1.0f);
+                }
+            }
+        } else if (m_Data->noPos == 0) {
+            set->PlayVoicePos(m_Data->voice, m_Data->fadeIn, m_Pos);
+        } else {
+            set->PlayVoice(m_Data->voice, m_Data->fadeIn);
+        }
+    }
+
+    if (m_Data->stopVoice != 0) {
+        if (set_ptr != nullptr && set->IsVoiceValid()) {
+            set->StopVoice(m_Data->fadeOut);
+        } else if (own_voice != nullptr) {
+            own_voice->Stop(Fade(m_Data->fadeOut), false);
+        }
+        if (voice != nullptr) {
+            voice->Stop(Fade(m_Data->fadeOut), false);
+        } else if (slot != nullptr) {
+            slot->StopAll(Fade(m_Data->fadeOut));
+        }
+    }
+
+    bool has_set = set_ptr != nullptr;
+    if (m_Data->volume.enable != 0 && has_set) {
+        set->GetGroup(m_Data->group)->volume.MoveTo(scale * m_Data->volume.value, m_Data->volume.time);
+        set->SetGroupOwner(m_Data->group, m_Data->volume.owner);
+    }
+    if (m_Data->lpf.enable != 0 && has_set) {
+        set->GetGroup(m_Data->group)->lpf.MoveTo(scale * m_Data->lpf.value, m_Data->lpf.time);
+        set->SetGroupOwner(m_Data->group, m_Data->lpf.owner);
+    }
+    if (m_Data->biquad.enable != 0 && has_set) {
+        set->GetGroup(m_Data->group)->biquad.MoveTo(scale * m_Data->biquad.value, m_Data->biquad.time);
+        set->SetGroupOwner(m_Data->group, m_Data->biquad.owner);
+    }
+    if (m_Data->sendAuxA.enable != 0 && has_set) {
+        set->GetGroup(m_Data->group)->sendAuxA.MoveTo(scale * m_Data->sendAuxA.value, m_Data->sendAuxA.time);
+        set->SetGroupOwner(m_Data->group, m_Data->sendAuxA.owner);
+    }
+
+    if (m_Data->runEvent != 0 && !m_Event.isValid()) {
+        m_Event = m_Manager->m_Owner->m_EvtManager->Run(m_Data->event);
+        if (m_Event.isValid()) {
+            Event::FromHandlePtr(m_Event.GetPtr())->SetActor(m_Actor);
+            Event::FromHandlePtr(m_Event.GetPtr())->SetSlot(m_Slot);
+            Event::FromHandlePtr(m_Event.GetPtr())->SetVoice(m_Voice);
+        }
+    }
+}
+
+// 0x710008bbf4
+ActionSet::ActionSet(ActionManager* manager, const char* name)
+    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_ActionCount(0),
+      m_VoiceAtPos(false) {
+    for (s32 i = 0; i < GROUP_COUNT; i++) {
+        m_GroupOwners[i] = -1;
+    }
+}
+
+}  // namespace evt
+}  // namespace snd

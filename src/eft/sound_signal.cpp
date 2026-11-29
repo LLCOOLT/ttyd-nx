@@ -4,6 +4,11 @@
 
 #include "eft/effect.h"
 #include "eft/emitter.h"
+#include "eft/manager.h"
+#include "eft/srt.h"
+#include "gfx/handle.h"
+#include "gfx/models/default_obj.h"
+#include "wld/base/model.h"
 #include "snd/name.h"
 #include "snd/proxy.h"
 
@@ -41,6 +46,11 @@ snd::fnd::Vec3 SoundSignalEffectEmitter::getPosition() {
         m_Position.z = pos[2];
     }
     return m_Position;
+}
+
+SoundSignalTarget::SoundSignalTarget(Effect* effect)
+    : m_Effect(effect), m_Position(0.0f, -10000.0f, 0.0f), m_IsActive(false) {
+    m_Signal = snd::g_Manager->CreateSoundSignal();
 }
 
 SoundSignalTarget::~SoundSignalTarget() {
@@ -142,10 +152,69 @@ void SoundSignalTarget::updateBones() {}
 
 void SoundSignalTarget::update() {}
 
+// 0x71003bb7d8
 EffectTarget::~EffectTarget() {}
+
+// 0x71003bb498
+bool EffectTarget::isAlive() { return m_Handle.isValid(); }
+
+// 0x71003bb4bc
+void EffectTarget::fade() {
+    if (m_Handle.isValid()) {
+        m_Manager->fadeEffect(m_Handle.m_Effect);
+    }
+}
+
+// 0x71003bb4e0
+void EffectTarget::kill() {
+    if (m_Handle.isValid()) {
+        m_Manager->killEffect(m_Handle.m_Effect);
+    }
+}
+
+// 0x71003bb504
+void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
+    Effect* effect = m_Handle.m_Effect;
+    for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+        Emitter* emitter = static_cast<s32>(i) < effect->m_EmitterCount ? effect->m_Emitters[i] : nullptr;
+        if (emitter != nullptr) {
+            gfx::SrtOrderVec3* translate = emitter->m_Translate;
+            translate->setX(pos.x);
+            translate->setY(pos.y);
+            translate->setZ(pos.z);
+        }
+    }
+}
 
 void EffectTarget::setPosition(f32 x, f32 y, f32 z) { setPosition(snd::fnd::Vec3(x, y, z)); }
 
 EffectSignal::~EffectSignal() {}
+
+// 0x71003bb5c4
+snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, f32 x, f32 y,
+                                        f32 z) {
+    EffectTarget* target = new (mem::g_Manager->Alloc(sizeof(EffectTarget), 0x10, 0)) EffectTarget(m_Manager);
+    nn::util::Vector3fType pos = {{x, y, z}};
+    target->m_Handle = m_Manager->entry(label, pos, nn::util::Vector3f::ConstantZero, 1.0f, false);
+    return target;
+}
+
+// `model` is the wld::base::SoundSignalTarget of the model the signal follows.
+// 0x71003bb684
+snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, const char* bone,
+                                        void* model) {
+    EffectTarget* target = new (mem::g_Manager->Alloc(sizeof(EffectTarget), 0x10, 0)) EffectTarget(m_Manager);
+    wld::base::SoundSignalTarget* owner = static_cast<wld::base::SoundSignalTarget*>(model);
+    gfx::Handle<gfx::models::DefaultObj> obj(owner->m_Model->getCurrentObj());
+    target->m_Handle = m_Manager->entry(label, obj, bone, nn::util::Vector3f::ConstantZero, 1.0f);
+    return target;
+}
+
+// 0x71003bb7c0
+void EffectSignal::destroy(snd::EffectTarget* target) {
+    if (target != nullptr) {
+        delete target;
+    }
+}
 
 }  // namespace eft

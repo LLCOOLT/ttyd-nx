@@ -21,6 +21,7 @@ void UiGrayScaleComponent::initialize(models::DefaultObj* model) {
     }
 }
 
+// 0x7100946f40
 void UiGrayScaleComponent::calc() {
     if (!m_IsDirty) {
         return;
@@ -33,6 +34,22 @@ void UiGrayScaleComponent::calc() {
             0.0f, 0.0f);
     }
     m_IsDirty = false;
+}
+
+// 0x7100947034
+void UiGrayScaleComponent::setMaterialRate(f32 rate, const char* material) {
+    const nn::g3d::ResDic* materials = GetG3dModel(m_Model)->GetResource()->GetMaterialDic();
+    if (materials == nullptr) {
+        return;
+    }
+    s32 index = materials->FindIndex(material);
+    if (index < 0) {
+        return;
+    }
+    if (m_MaterialRates[index] != rate) {
+        m_MaterialRates[index] = rate;
+        m_IsDirty = true;
+    }
 }
 
 }  // namespace gfx

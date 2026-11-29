@@ -81,11 +81,15 @@ public:
     // `v` rotated: q * v * q^-1 for a unit quaternion.
     Vec3 Rotate(const Vec3& v) const;
 
-    // The rotation axis scaled by the angle (0x71002838f8, not decompiled yet).
+    // The rotation axis scaled by the angle (0x71002838f8).
     Vec3 ToAxisAngle() const;
-    // Yaw, pitch and roll (0x7100284b8c and 0x7100284c7c, not decompiled yet).
+    // Yaw, pitch and roll (0x7100284b8c and 0x7100284c7c).
     void ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const;
     Vec3 ToEulerianAngle() const;
+
+    // Sets the shortest rotation that turns the unit vector `from` into `to` (0x71002864b0); the
+    // identity when they point opposite ways.
+    void SetRotationArc(const Vec3& from, const Vec3& to);
 
     // Script namespace `math::Quat`.
     static f32 Dot(const Quat& a, const Quat& b) { return vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0); }
@@ -99,11 +103,10 @@ public:
     }
 
     // Spherical interpolation (0x7100284d7c) and spherical cubic interpolation through `b` and
-    // `c` (0x710028523c); not decompiled yet.
+    // `c` (0x710028523c).
     static Quat Slerp(const Quat& a, const Quat& b, f32 t);
     static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t);
-    // The rotation by roll (z), then pitch (x), then yaw (y), in radians (0x71002861b4, not
-    // decompiled yet).
+    // The rotation by roll (z), then pitch (x), then yaw (y), in radians (0x71002861b4).
     static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll);
 
     // In double precision with libm's sin and cos.

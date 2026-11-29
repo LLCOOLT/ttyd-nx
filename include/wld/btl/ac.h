@@ -3,18 +3,44 @@
 // The battle's action command (no RTTI): the work object behind BattleWork::m_AC that the
 // btl::ac natives start, read and change. Members are named after those natives.
 
+#include <stddef.h>
+
+#include "as/handle.h"
+#include "gfx/handle.h"
 #include "math/vector.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/unit/model.h"
+#include "wld/res/res.h"
+
+namespace gfx {
+class SceneObj;
+namespace models {
+class PrimObj;
+}  // namespace models
+}  // namespace gfx
 
 namespace wld {
+namespace base {
+class Model;
+}  // namespace base
 namespace btl {
 
 namespace unit {
 class BTLUNIT;
 }  // namespace unit
+namespace data {
+struct WEAPON;
+}  // namespace data
 
 // ACWork::m_DispFlags.
 const u32 AC_DISP_FLAG_OFF = 2;
+
+// ACWork::m_Flags: the command plays itself (a confused unit's: the mains draw the result at
+// random and the Stops close the display), and it waits m_Delay first.
+const u32 AC_FLAG_AUTO = 1;
+const u32 AC_FLAG_DELAY = 2;
 
 // ACWork::m_Result.
 const s32 AC_RESULT_MISS = 0;
@@ -25,7 +51,8 @@ const s32 AC_RESULT_SUCCESS = 2;
 struct ACHelpDisp {
     // ACHELP_STATE_*
     s32 m_State;
-    u8 pad_4[0x5 - 0x4];
+    // m_Closing as BattleAcHelpMain last applied it to the audience's window.
+    bool m_ClosingApplied;
     bool m_Closing;
     u8 pad_6[0x8 - 0x6];
     f32 m_Speed;
@@ -38,27 +65,159 @@ const s32 ACHELP_STATE_SHOWN = 3;
 
 // The help display (0x71025c1848), defined with the btl::ac natives' file in main.
 extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
+// Whether the action command's help window is open (0x71025c1858; BattleAcHelpMain).
+extern __attribute__((visibility("hidden"))) bool g_ACHelpOpen;
+
+class ACWork;
+// One frame of the action command's help display: opens or closes the help window and shows
+// or hides the audience's window by g_ACHelpDisp (0x7100722490).
+void BattleAcHelpMain();
+// One frame of Mario's and the partner's guard windows (0x71007225c4).
+void BattleActionCommandGuardMain(ACWork* ac);
+// Reopens a window of the unit's guard that is open to its full length (0x71007240b8).
+void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit);
+// AC_DEFENCE_NO_PRESS, or AC_DEFENCE_MASHED (restarting the mash time) while a press too early
+// keeps one of the unit's windows shut: BattleACCheckGuardMash leaves a guard or a counter
+// (0x710072412c), BattleACResetGuardResult does not (0x71007241d8).
+void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit);
+void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit);
 
 // One star of the genki game (0xb0 bytes; only what the natives set is mapped).
 struct SacGenkiStar {
     s32 m_Active;       // star_appear_genki, star_stone_appear_genki
     u8 pad_4[0x8 - 0x4];
     s32 m_IsStarStone;  // the first star becomes the star stone
-    u8 pad_c[0xb0 - 0xc];
+    u8 pad_c[0x80 - 0xc];
+    unit::ModelHandle m_Model;  // 0x80
+    u8 pad_a0[0xb0 - 0xa0];
 };
 
 const s32 SAC_GENKI_STAR_MAX = 7;
-// The number of attack points is not known; eight fit before the next member.
-const s32 SAC_SUKI_ATTACK_POINT_MAX = 8;
+
+// One shot slot of the genki game (0xf0 bytes; the GameCube release's GenkiWeapon): its state
+// (1 once armed), the frames before it flies, the star thrown and its trail.
+struct SacGenkiWeapon {
+    s32 m_State;  // 0x00
+    f32 m_Timer;  // 0x04
+    u8 pad_8[0x60 - 0x8];
+    unit::ModelHandle m_Model;      // 0x60
+    unit::ModelHandle m_Trails[3];  // 0x80
+    u8 pad_e0[0xf0 - 0xe0];
+};
+
+const s32 SAC_GENKI_WEAPON_MAX = 7;
+
+// The deka game's wave buffer (0x4c0 bytes, from a slot of the battle's pool): 38 points across
+// the screen, now and as they were (the quake's ground line).
+const s32 SAC_DEKA_WAVE_POINT_MAX = 0x26;
+struct SacDekaWave {
+    math::Vec4 m_Points[SAC_DEKA_WAVE_POINT_MAX];      // 0x000
+    math::Vec4 m_PrevPoints[SAC_DEKA_WAVE_POINT_MAX];  // 0x260
+};
+
+// One button timing of the deka game (0x50 bytes; the GameCube release's DekaTiming): its state
+// (2 while it waits), its type (1 for a button to press), its place on the gauge and whether it
+// was hit.
+struct SacDekaTiming {
+    s32 m_State;  // 0x00
+    u8 pad_4[0x8 - 0x4];
+    s32 m_Type;   // 0x08
+    f32 m_Pos;    // 0x0c
+    // Added to the button's place on the display (UIDeka::draw).
+    f32 m_DispOffset;  // 0x10
+    u8 pad_14[0x44 - 0x14];
+    s32 m_Hit;    // 0x44
+    u8 pad_48[0x50 - 0x48];
+};
+
+const s32 SAC_DEKA_TIMING_MAX = 8;
+// The suki game's attack points: MainSuki sets six, and their images follow them.
+const s32 SAC_SUKI_ATTACK_POINT_MAX = 6;
 // The scissor game's hit table (ACWork::m_ScissorUnitIds, m_ScissorDamages).
 const s32 SAC_SCISSOR_UNIT_MAX = 16;
+// The scissor game's stroke (ACWork::m_ScissorPoints; 0x1000 bytes) and triangles (0x3000 bytes).
+const s32 SAC_SCISSOR_POINT_MAX = 0x200;
+const s32 SAC_SCISSOR_TRI_MAX = 0x200;
+
+// One triangle of the scissor game's closed loop: its corners' x, then their y.
+struct SacScissorTri {
+    f32 m_X[3];
+    f32 m_Y[3];
+};
+
+// One piece of the zubastar's drawing that flies off when the bomb goes (0x68 bytes at least):
+// SAC_ZUBASTAR_PIECE_* state, its corners, where it is, the middle of its corners, the start and
+// end of its move, its spin, spin speed and rise, the frame of the move, the frame before and
+// the move's length.
+struct SacZubaStarPiece {  // 0x70 bytes
+    s32 m_State;            // 0x00
+    s32 m_PointCount;       // 0x04
+    math::Vec4* m_Points;   // 0x08
+    math::Vec4 m_Pos;       // 0x10
+    math::Vec4 m_Center;    // 0x20
+    math::Vec4 m_Start;     // 0x30
+    math::Vec4 m_End;       // 0x40
+    f32 m_Rot;              // 0x50
+    f32 m_RotSpeed;         // 0x54
+    f32 m_RiseSpeed;        // 0x58
+    f32 m_Frame;            // 0x5c
+    f32 m_PrevFrame;        // 0x60
+    s32 m_Duration;         // 0x64
+};
+
+// SacZubaStarPiece::m_State: waiting, flying, gone.
+const s32 SAC_ZUBASTAR_PIECE_WAIT = 0;
+const s32 SAC_ZUBASTAR_PIECE_FLY = 5;
+const s32 SAC_ZUBASTAR_PIECE_END = 10;
+
+// ACWork::m_ZubaStarPieces.
+const s32 SAC_ZUBASTAR_PIECE_MAX = 200;
+
+// ACWork::m_ScissorFlags: the closed loop was drawn to the offscreen buffer.
+const u32 SAC_SCISSOR_FLAG_REGION_DRAWN = 1;
+
+// ACWork::m_ScissorTimerStep: the timer slides in, counts down, slides out when a second is
+// left, and runs out.
+const s32 SAC_SCISSOR_TIMER_START = 0;
+const s32 SAC_SCISSOR_TIMER_SLIDE_IN = 5;
+const s32 SAC_SCISSOR_TIMER_COUNT = 10;
+const s32 SAC_SCISSOR_TIMER_SLIDE_OUT = 15;
+const s32 SAC_SCISSOR_TIMER_END = 20;
+
+// The frames of keys ACGuardInput::m_KeyHistory holds.
+const s32 AC_GUARD_KEY_HISTORY_MAX = 15;
+
+// ACWork::m_ResultACDefence after a guard (BattleActionCommandCheckDefence; GameCube TTYD's
+// GUARD_RESULT_*): failed by mashing, no press, guarded, countered (superguarded).
+const s32 AC_DEFENCE_MASHED = 1;
+const s32 AC_DEFENCE_NO_PRESS = 2;
+const s32 AC_DEFENCE_GUARD = 4;
+const s32 AC_DEFENCE_COUNTER = 5;
 
 // The guard's input record (ACWork::m_GuardInput).
 struct ACGuardInput {
     u8 pad_0[0x48 - 0x0];
-    // The key OverrideDefenseCommand sets.
-    s32 m_OverrideKey;
-    u8 pad_4c[0x5e8 - 0x4c];
+    union {
+        // The key OverrideDefenseCommand sets.
+        s32 m_OverrideKey;
+        // The keys (BTLPAD_*) pressed in the last frames, the newest first
+        // (BattleActionCommandCheckDefence).
+        u32 m_KeyHistory[AC_GUARD_KEY_HISTORY_MAX];
+    };
+    u8 pad_84[0x5e8 - 0x84];
+};
+
+// The guard's windows of one unit (0x18 bytes): the frames left of its two windows and their
+// lengths (guard and counter by the natives' names; not confirmed by a reader).
+struct ACGuardWindow {
+    f32 m_GuardTime;      // 0x00
+    f32 m_CounterTime;    // 0x04
+    // The frames a press too early keeps each window from opening (BattleACCheckGuardMash
+    // fails the guard while they run).
+    f32 m_GuardMashTime;    // 0x08
+    f32 m_CounterMashTime;  // 0x0c
+    f32 m_GuardFrames;    // 0x10
+    f32 m_CounterFrames;  // 0x14
 };
 
 const s32 AC_TARGET_POSITION_MAX = 32;
@@ -67,22 +226,88 @@ const s32 AC_BUTTON_DOWN_MAX = 7;
 // The length of ACWork::m_StickGaugeLog (the space before the next known member).
 const s32 AC_STICK_GAUGE_LOG_MAX = 19;
 
+// One button of the bakugame (Clock Out; the GameCube release's BakuBtn): its state
+// (SAC_BAKU_BUTTON_*), the frame of its grow-in, its BTLPAD_* key, the side it throws the bomb to
+// (SAC_BAKU_SIDE_*), its gauge (100 after each throw; the bomb is thrown when it runs out), where
+// its icon is over that side and the icon's scale.
+struct SacBakuButton {
+    s32 m_State;   // 0x00
+    f32 m_Frame;   // 0x04
+    u32 m_Key;     // 0x08
+    s32 m_Target;  // 0x0c
+    f32 m_Hp;      // 0x10
+    u8 pad_14[0x20 - 0x14];
+    math::Vec4 m_Pos;  // 0x20
+    f32 m_Scale;       // 0x30
+    u8 pad_34[0x40 - 0x34];
+};
+
+// SacBakuButton::m_State: waiting, shown, shown and pressable, hidden.
+const s32 SAC_BAKU_BUTTON_WAIT = 0;
+const s32 SAC_BAKU_BUTTON_READY = 1;
+const s32 SAC_BAKU_BUTTON_SHOW = 2;
+// ACWork::m_BakuButtons.
+const s32 SAC_BAKU_BUTTON_MAX = 3;
+
+// The sides the bomb is thrown between (SacBakuButton::m_Target, ACWork::m_BakuHolder).
+const s32 SAC_BAKU_SIDE_MARIO = 0;
+const s32 SAC_BAKU_SIDE_ENEMY = 1;
+const s32 SAC_BAKU_SIDE_AUDIENCE = 2;
+
+// ACWork::m_BakuFlags: a big or ceiling enemy party, whose bomb the Shy Guy stand-in catches;
+// no audience seat that throws is waiting, so the crowd cannot throw the bomb back.
+const u32 SAC_BAKU_FLAG_STAND_IN = 1;
+const u32 SAC_BAKU_FLAG_NO_AUDIENCE_THROWER = 2;
+
+// One target star panel of the muki game (0x70 bytes): its state (1 and 2 coming in, 3 and 4
+// going out, up to 9 while it is up), its kind (0 to 2: the icon's frame), the display panel it
+// uses and the target point it stands on.
+struct SacMukiPanel {
+    s32 m_State;  // 0x00
+    u8 pad_4[0x8 - 0x4];
+    s32 m_Kind;   // 0x08
+    u8 pad_c[0x64 - 0xc];
+    s32 m_DispPanel;  // 0x64
+    s32 m_Point;      // 0x68
+    u8 pad_6c[0x70 - 0x6c];
+};
+
+// ACWork::m_SukiKeys: the buttons of a round of the suki game.
+const s32 SAC_SUKI_KEY_MAX = 7;
+// ACWork::m_MukiPanels, m_MukiHits.
+const s32 SAC_MUKI_PANEL_MAX = 9;
+const s32 SAC_MUKI_HIT_MAX = 8;
+// ACWork::m_MukiFlags: the cursor is weak.
+const u32 SAC_MUKI_FLAG_WEAK = 1;
+
 class ACWork {
 public:
     // The unit that performs the action.
     unit::BTLUNIT* m_Unit;
-    u8 pad_8[0x10 - 0x8];
+    // AC_FLAG_*
+    u32 m_Flags;  // 0x8
+    // With AC_FLAG_DELAY: the frames the command waits before a confused unit's result.
+    f32 m_Delay;  // 0xc
+    // The step of the command's main (the 1000s are its closing steps; Stop moves it to one).
     s32 m_Timer;
-    u8 pad_14[0x38 - 0x14];
+    u8 pad_14[0x18 - 0x14];
+    // The command's setup, main, result and display, from its entry of the action command
+    // table (Setup; main and result are cleared with m_StopFunc when TimingAMain ends, and the
+    // display is left null for a confused unit).
+    void (*m_SetupFunc)();  // 0x18
+    s32 (*m_MainFunc)();    // 0x20
+    s32 (*m_ResultFunc)();  // 0x28
+    void (*m_DispFunc)();   // 0x30
     // Called by Stop (null for none).
     void (*m_StopFunc)();
     s32 m_ResultAC;
     s32 m_ResultACDefence;
     s32 m_ResultCountAC;
     s32 m_AttackAC;
-    // AC_RESULT_*
+    // AC_RESULT_* (ac::ACSTATUS_WAIT while the command runs)
     s32 m_Result;
-    u8 pad_54[0x58 - 0x54];
+    // The level SetDifficulty was given; m_Difficulty is it with the unit's badges.
+    s32 m_DifficultyLv;  // 0x54
     s32 m_Difficulty;
     // AC_DISP_FLAG_*
     u32 m_DispFlags;
@@ -90,30 +315,55 @@ public:
     s32 m_Params[10];
     s32 m_OutputParams[8];
     s32 m_GaugeParams[4];
-    u8 pad_bc[0xc4 - 0xbc];
+    // Successes still to grant without input (the held stick takes one for each press it
+    // skips).
+    s32 m_AutoSuccessCount;  // 0xbc
+    u8 pad_c0[0xc4 - 0xc0];
     // The guard's input record, cleared by GuardOn and GuardOff.
     ACGuardInput m_GuardInput;
     u8 pad_6ac[0x88c - 0x6ac];
     s32 m_GuardInputCount;
     u64 m_GuardInputTime;
-    u8 pad_898[0x8f0 - 0x898];
+    u8 pad_898[0x8e0 - 0x898];
+    // The weapon the command is for (TimingASetup reads its "%s_%d" WeaponAC rows).
+    data::WEAPON* m_Weapon;  // 0x8e0
+    u8 pad_8e8[0x8f0 - 0x8e8];
     math::Vec4 m_TargetPositions[AC_TARGET_POSITION_MAX];
     // How many of m_TargetPositions are set, and whether the target is given by them.
     s32 m_TargetPositionCount;
     bool m_TargetPositionSet;
-    u8 pad_af5[0xaf6 - 0xaf5];
+    // TimingA closes after 10 frames instead of 60 (TimingAMain).
+    bool m_ShortEndWait;  // 0xaf5
     bool m_GuardLectureMode;
     bool m_CounterLectureMode;
     bool m_GuardButtonMode;
     bool m_CounterButtonMode;
     u8 pad_afa[0xb00 - 0xafa];
     u32 m_TimingFlags;
-    u8 pad_b04[0xb24 - 0xb04];
+    // TimingA: the time left before the command closes (TimingAMain).
+    f32 m_EndWait;  // 0xb04
+    // The wide timing (TimingWideMain): the key to press and how (-1 let go, 1 held, else
+    // pressed), the time the command has run, the step its display is at (1 to 6) and the time
+    // the display stays after the end.
+    u32 m_TimingWideKey;       // 0xb08
+    s32 m_TimingWideKeyMode;   // 0xb0c
+    f32 m_TimingWideTime;      // 0xb10
+    s32 m_TimingWideDisp;      // 0xb14
+    f32 m_TimingWideEndWait;   // 0xb18
+    u8 pad_b1c[0xb20 - 0xb1c];
+    // The held stick (KeepLeftMain): the frames left of the current wait.
+    f32 m_KeepLeftTime;  // 0xb20
     // The held stick (ui::UIKeepLeft): the star lights while this has not passed m_Params[5].
     f32 m_KeepLeftStarTime;  // 0xb24
     // The held stick (ui::UIKeepLeft): how many of the lights are lit.
     s32 m_KeepLeftLights;  // 0xb28
-    u8 pad_b2c[0xbf8 - 0xb2c];
+    // The held stick: the frames the display stays after the end, the sound of each light, and
+    // the step of the last frame and whether it changed since.
+    f32 m_KeepLeftEndWait;  // 0xb2c
+    snd::Handle m_KeepLeftSounds[12];  // 0xb30
+    s32 m_KeepLeftPrevStep;  // 0xbf0
+    bool m_KeepLeftStepChanged;  // 0xbf4
+    u8 pad_bf5[0xbf8 - 0xbf5];
     // The mashed buttons (ui::UIRepeatDly): the button to press now, the two pressed in turn,
     // the gauge's goal and the gauge.
     u32 m_MashKey;      // 0xbf8
@@ -122,7 +372,13 @@ public:
     f32 m_MashGoal;  // 0xc08
     u8 pad_c0c[0xc10 - 0xc0c];
     f32 m_MashGauge;  // 0xc10
-    u8 pad_c14[0xc98 - 0xc14];
+    u8 pad_c14[0xc38 - 0xc14];
+    // The mashed buttons by levels (ui::UIRepeatDlyLv): the key to press now (A or B, L or R)
+    // and how many presses have counted.
+    u32 m_RepeatLvKey;  // 0xc38
+    u8 pad_c3c[0xc5c - 0xc3c];
+    s32 m_RepeatLvCount;  // 0xc5c
+    u8 pad_c60[0xc98 - 0xc60];
     // What the action commands' displays read (wld::btl::ui): the shot game's current target,
     // its cursor angle and which shots were good; the pendulum's frame; the air gauge and
     // whether its button is being mashed.
@@ -131,13 +387,30 @@ public:
     f32 m_ShotAngle;  // 0xcb4
     u8 pad_cb8[0xd10 - 0xcb8];
     bool m_ShotGood[3];  // 0xd10
-    u8 pad_d13[0xd30 - 0xd13];
+    u8 pad_d13[0xd20 - 0xd13];
+    // The aimed shot (ShotTargetMain): the frames left to aim (m_Params[2]) and the frames the
+    // display stays after the end.
+    f32 m_ShotTimeLeft;  // 0xd20
+    f32 m_ShotEndWait;   // 0xd24
+    u8 pad_d28[0xd30 - 0xd28];
     // The aimed shot (ui::UIShotTarget): where the target and the cursor are in the battle, and
     // whether the cursor is on the target.
     math::Vec4 m_ShotTargetPos;  // 0xd30
     math::Vec4 m_ShotCursorPos;  // 0xd40
     bool m_ShotOnTarget;  // 0xd50
-    u8 pad_d51[0xd84 - 0xd51];
+    u8 pad_d51[0xd54 - 0xd51];
+    f32 m_ShotAngle2;  // 0xd54: cleared when the command starts (not read here)
+    // The cursor's sway on each axis (x, y): the length of a swing, its frames left and its
+    // amplitude (25 either way, times m_Params[3] percent, times 0.6), drawn anew after each
+    // swing; and the cursor's sound.
+    f32 m_ShotSwayPeriodX;  // 0xd58
+    f32 m_ShotSwayFrameX;   // 0xd5c
+    f32 m_ShotSwayAmpX;     // 0xd60
+    f32 m_ShotSwayPeriodY;  // 0xd64
+    f32 m_ShotSwayFrameY;   // 0xd68
+    f32 m_ShotSwayAmpY;     // 0xd6c
+    snd::VoiceHandle m_ShotSe;  // 0xd70
+    u8 pad_d80[0xd84 - 0xd80];
     // The buttons pressed in order (ui::UIButtonDown): the one to press now, each button (a
     // BTLPAD_* key, 0 for none) and whether each was pressed right (1) or wrongly.
     u32 m_ButtonDownIndex;  // 0xd84
@@ -159,7 +432,23 @@ public:
     s32 m_PowerStep;      // 0xe9c
     s32 m_PowerHoldMode;  // 0xea0
     u32 m_PowerKeys;      // 0xea4
-    u8 pad_ea8[0xf44 - 0xea8];
+    u8 pad_ea8[0xeb4 - 0xea8];
+    // The two-level power gauge (ui::UIPowerGaugeLv2): the gauge in percent, whether it can
+    // fill to the top, whether the key is held, and whether the command reads it.
+    f32 m_PowerLv2Gauge;  // 0xeb4
+    u8 pad_eb8[0xec4 - 0xeb8];
+    bool m_PowerLv2HasMax;  // 0xec4
+    bool m_PowerLv2Held;  // 0xec5
+    bool m_PowerLv2Active;  // 0xec6
+    u8 pad_ec7[0xee4 - 0xec7];
+    // The signal timing (ui::UISignalTiming): the signal the command is at, the time it has
+    // run, each signal's key (or stick direction) and each one's result (1 hit, -1 missed).
+    s32 m_SignalIndex;  // 0xee4
+    f32 m_SignalTime;  // 0xee8
+    u8 pad_eec[0xf10 - 0xeec];
+    u32 m_SignalKeys[5];  // 0xf10
+    s32 m_SignalResults[5];  // 0xf24
+    u8 pad_f38[0xf44 - 0xf38];
     // The stick gauge (ui::UIGaugeTiming): how full it is, whether the stick is held, whether
     // it has been let go early, and the gauge's last values (newest last) that the display
     // shows while the stick is held.
@@ -169,82 +458,485 @@ public:
     u8 pad_f51[0xf5c - 0xf51];
     s32 m_StickReleased;  // 0xf5c
     f32 m_StickGaugeLog[AC_STICK_GAUGE_LOG_MAX];  // 0xf60
-    u8 pad_fac[0xfb4 - 0xfac];
-    // The timed gauge: how far it has run (0 to 100), the place on it where each button is to be
-    // pressed, and whether each press was made in time (1), wrongly (-1) or missed.
-    f32 m_TimingGauge;  // 0xfb4
-    u8 pad_fb8[0xfc8 - 0xfb8];
+    u8 pad_fac[0xfb0 - 0xfac];
+    // The timed gauge (GaugeTiming2Main): the frames the command has run, how far the gauge has
+    // run (0 to 100), the frames it has run for and the frames it takes (m_Params[1]), whether a
+    // button's window is open now, and the button to press.
+    f32 m_TimingFrame;     // 0xfb0
+    f32 m_TimingGauge;     // 0xfb4
+    f32 m_TimingTime;      // 0xfb8
+    s32 m_TimingDuration;  // 0xfbc
+    bool m_TimingInWindow;  // 0xfc0
+    u8 pad_fc1[0xfc4 - 0xfc1];
+    u32 m_TimingKey;  // 0xfc4
+    // The place on the gauge where each button is to be pressed, and whether each press was
+    // made in time (1), wrongly (-1) or missed, and whether it was pressed early.
     f32 m_TimingKeyPos[8];     // 0xfc8
     s32 m_TimingKeyResult[8];  // 0xfe8
     s32 m_TimingKeyMissed[8];  // 0x1008
-    u8 pad_1028[0x10e0 - 0x1028];
+    u8 pad_1028[0x10a8 - 0x1028];
+    // The timed gauge: 60 frames for each button (not read here), whether a confused unit's
+    // command succeeds, and the frames the display stays after the end.
+    s32 m_TimingTotalTime;  // 0x10a8
+    s32 m_TimingAutoSuccess;  // 0x10ac
+    f32 m_TimingEndWait;      // 0x10b0
+    u8 pad_10b4[0x10c0 - 0x10b4];
+    // Tattle's aim (MonosiriTargetMain; the GameCube release's MonosiriTargetWork): the frame of
+    // the cursor's sweep and its length (m_Params[2]), and the target part's hit position.
+    f32 m_MonosiriFrame;      // 0x10c0
+    s32 m_MonosiriMaxFrames;  // 0x10c4
+    u8 pad_10c8[0x10d0 - 0x10c8];
+    math::Vec4 m_MonosiriHitPos;  // 0x10d0
     // Tattle's aim (ui::UIMonosiriTarget): where the cursor and the target are in the battle,
-    // and whether the target shows its effect.
+    // and whether the target shows its effect (the cursor is in range).
     math::Vec4 m_MonosiriCursorPos;  // 0x10e0
     math::Vec4 m_MonosiriTargetPos;  // 0x10f0
-    u8 pad_1100[0x1104 - 0x1100];
+    f32 m_MonosiriAngle;          // 0x1100
     bool m_MonosiriTargetEffect;  // 0x1104
-    u8 pad_1105[0x1130 - 0x1105];
+    u8 pad_1105[0x1108 - 0x1105];
+    // The frames the cursor has been in range, the cursor's sound and the frames left before
+    // the command closes.
+    f32 m_MonosiriInRangeFrame;      // 0x1108
+    u8 pad_110c[0x1110 - 0x110c];
+    snd::VoiceHandle m_MonosiriSe;   // 0x1110
+    f32 m_MonosiriEndWait;           // 0x1120
+    u8 pad_1124[0x1130 - 0x1124];
     u32 m_GuardFlags;
     u8 pad_1134[0x1144 - 0x1134];
     // The special moves' games (the btl::sac natives). Each game has a step its natives set and
     // wait for (the step values are the scripts').
     s32 m_GenkiStep;  // 0x1144
-    u8 pad_1148[0x114c - 0x1148];
+    // GENKI_TYPE_* (main_genki's mode: 0 Sweet Treat, 1 Sweet Feast).
+    s32 m_GenkiMode;  // 0x1148
     // get_score_genki's results.
     s32 m_GenkiHp;    // 0x114c
     s32 m_GenkiPhp;   // 0x1150
     s32 m_GenkiFp;    // 0x1154
-    u8 pad_1158[0x1b80 - 0x1158];
+    // The totals shown (a step of 1 a frame toward the scores), and 60 while each changes.
+    f32 m_GenkiHpDisp;    // 0x1158
+    f32 m_GenkiPhpDisp;   // 0x115c
+    f32 m_GenkiFpDisp;    // 0x1160
+    f32 m_GenkiHpBlink;   // 0x1164
+    f32 m_GenkiPhpBlink;  // 0x1168
+    f32 m_GenkiFpBlink;   // 0x116c
+    // The time left for new drops (SAC_GENKIGENKI_TIME_LIMIT at the start).
+    f32 m_GenkiTimeLeft;  // 0x1170
+    u8 pad_1174[0x1180 - 0x1174];
+    // The partner's unit (-1 for none).
+    s32 m_GenkiPartyId;  // 0x1180
+    u8 pad_1184[0x1188 - 0x1184];
+    // The shot slots in use (3; 7 for Sweet Feast) and the shuffled deck of drops.
+    s32 m_GenkiWeaponNum;  // 0x1188
+    u8 pad_118c[0x1190 - 0x118c];
+    s32* m_GenkiTable;  // 0x1190
+    u8 pad_1198[0x119c - 0x1198];
+    // The next card of m_GenkiTable.
+    s32 m_GenkiTableIndex;  // 0x119c
+    // The game's phase; UIGenki::update follows the stick while it is 2 or 3.
+    s32 m_GenkiPhase;  // 0x11a0
+    u8 pad_11a4[0x1310 - 0x11a4];
+    SacGenkiWeapon m_GenkiWeapons[SAC_GENKI_WEAPON_MAX];  // 0x1310
+    u8 pad_19a0[0x1b80 - 0x19a0];
     SacGenkiStar m_GenkiStars[SAC_GENKI_STAR_MAX];  // 0x1b80
-    u8 pad_2050[0x2058 - 0x2050];
+    // The deka game's wave buffer: the pool slot that holds it (DekaMain returns 2 at once
+    // while it holds none).
+    SacDekaWave** m_DekaWave;  // 0x2050
     s32 m_DekaStep;    // 0x2058
-    u8 pad_205c[0x206c - 0x205c];
+    // The frames DekaMain waits before the next step.
+    f32 m_DekaWait;  // 0x205c
+    // The gauge's length (SAC_DEKA_TOTAL_TIME), how far it has run, the round (more buttons
+    // each round) and its timings (the GameCube release's DekaWork; the last round's are kept
+    // in m_DekaPrevTimings).
+    f32 m_DekaGaugeLen;  // 0x2060
+    f32 m_DekaGauge;     // 0x2064
+    s32 m_DekaRound;   // 0x2068
     s32 m_DekaResult;  // 0x206c (get_result)
-    u8 pad_2070[0x25c0 - 0x2070];
+    // main_deka's argument, and the gauge's drop as it slides in (-40 to 0).
+    s32 m_DekaArg;      // 0x2070
+    f32 m_DekaGaugeDY;  // 0x2074
+    u8 pad_2078[0x2080 - 0x2078];
+    // The gauge's display: its step (1 slides it in, 3 shows it, 5 blinks it, 7 slides it out),
+    // the frame of the step, its width, where it is and whether it is shown (0 or 0xff), and the
+    // sound of the running gauge (its pitch rises with the gauge and the round).
+    s32 m_DekaDispStep;   // 0x2080
+    f32 m_DekaDispFrame;  // 0x2084
+    f32 m_DekaDispWidth;  // 0x2088
+    u8 pad_208c[0x2090 - 0x208c];
+    math::Vec4 m_DekaDispPos;  // 0x2090
+    u8 m_DekaDispAlpha;        // 0x20a0
+    u8 pad_20a1[0x20a8 - 0x20a1];
+    snd::VoiceHandle m_DekaGaugeSe;  // 0x20a8
+    u8 pad_20b8[0x20c0 - 0x20b8];
+    SacDekaTiming m_DekaTimings[SAC_DEKA_TIMING_MAX];      // 0x20c0
+    SacDekaTiming m_DekaPrevTimings[SAC_DEKA_TIMING_MAX];  // 0x2340
     s32 m_DekaStarStoneStep;  // 0x25c0
-    u8 pad_25c4[0x2d50 - 0x25c4];
+    u8 pad_25c4[0x25d0 - 0x25c4];
+    // The star stone of the deka game: where it is and its scale (get_ride_pos), and the floor
+    // object yuka_end and end_deka delete.
+    math::Vec4 m_DekaStarStonePos;  // 0x25d0
+    u8 pad_25e0[0x2610 - 0x25e0];
+    math::Vec4 m_DekaStarStoneScale;  // 0x2610
+    u8 pad_2620[0x2638 - 0x2620];
+    // The handle's vtable is at 0x2638, its serial at 0x2640 (end_deka 0x71007f7510).
+    util::HandleBase m_DekaYuka;  // 0x2638
+    u8 pad_2658[0x2850 - 0x2658];
+    // The bakugame (Clock Out; the GameCube release's BakuWork). SAC_BAKU_FLAG_*, the step of
+    // BakuGameMain (0 waits for the buttons, the bomb's landing and the stand-in, 1 starts the
+    // fuse, 2 runs the game) and the frames since the buttons were last shuffled.
+    u32 m_BakuFlags;         // 0x2850
+    s32 m_BakuState;         // 0x2854
+    f32 m_BakuShuffleFrame;  // 0x2858
+    u8 pad_285c[0x2860 - 0x285c];
+    // The A, B and X buttons.
+    SacBakuButton m_BakuButtons[SAC_BAKU_BUTTON_MAX];  // 0x2860
+    u8 pad_2920[0x2924 - 0x2920];
+    // The step of the bomb's move, the frame of the step and the length of a timed step.
+    s32 m_BakuPhase;  // 0x2924
+    f32 m_BakuFrame;  // 0x2928
+    u8 pad_292c[0x2930 - 0x292c];
+    s32 m_BakuFrameTotal;  // 0x2930
+    u8 pad_2934[0x2940 - 0x2934];
+    // The bomb: where it is, the start and end of its drop, lift or throw, its speed (y falls
+    // as it flies), its tilt (z), and where it lands on the enemies' side.
+    math::Vec4 m_BakuBombPos;    // 0x2940
+    math::Vec4 m_BakuBombFrom;   // 0x2950
+    math::Vec4 m_BakuBombTo;     // 0x2960
+    math::Vec4 m_BakuBombVel;    // 0x2970
+    math::Vec4 m_BakuBombRot;    // 0x2980
+    math::Vec4 m_BakuEnemyPos;   // 0x2990
+    // The bomb's scale and the camera's shake (2 to 6 as the fuse burns), written together.
+    f32 m_BakuBombScale;   // 0x29a0
+    f32 m_BakuBombScale2;  // 0x29a4
+    // The side that holds the bomb and the side of the button whose gauge ran out
+    // (SAC_BAKU_SIDE_*; BakuGameMain returns the holder).
+    s32 m_BakuHolder;       // 0x29a8
+    s32 m_BakuThrowTarget;  // 0x29ac
+    // The mashed gauge (0 to 110; its value at the end sets the Stop), its rise per frame
+    // (SAC_BAKUGAME_POWER_UP_VALUE on a press, less SAC_BAKUGAME_POWER_UP_DOWN_VALUE a frame)
+    // and its drain (SAC_BAKUGAME_POWER_DOWN_VALUE, negated).
+    f32 m_BakuGauge;       // 0x29b0
+    f32 m_BakuGaugeSpeed;  // 0x29b4
+    f32 m_BakuGaugeDrain;  // 0x29b8
+    u8 pad_29bc[0x29c0 - 0x29bc];
+    // Where the gauge is drawn (it slides in from -1000 to 50) and how full it is drawn (the
+    // gauge over 100, at most 1).
+    f32 m_BakuGaugeX;  // 0x29c0
+    f32 m_BakuGaugeY;  // 0x29c4
+    u8 pad_29c8[0x29d0 - 0x29c8];
+    f32 m_BakuGaugeRate;  // 0x29d0
+    u8 pad_29d4[0x29d8 - 0x29d4];
+    // The frames until the bomb goes off and their number at the start
+    // (SAC_BAKUGAME_BASE_BOMB_TIME, -60 to +59), and the frames before a press counts again.
+    f32 m_BakuFuse;       // 0x29d8
+    f32 m_BakuFuseStart;  // 0x29dc
+    f32 m_BakuPressWait;  // 0x29e0
+    u8 pad_29e4[0x29e8 - 0x29e4];
+    // A copy of MARIO_WEAPON_BAKUGAME; the gauge sets its Stop.
+    data::WEAPON m_BakuWeapon;  // 0x29e8
+    // The gauge's loop (its pitch follows the gauge), the fuse's loop and the bomb's fall and
+    // throws (which follow it).
+    snd::VoiceHandle m_BakuGaugeSe;  // 0x2c70
+    snd::VoiceHandle m_BakuFuseSe;   // 0x2c80
+    snd::VoiceHandle m_BakuBombSe;   // 0x2c90
+    // The Shy Guy stand-in: its step (0 drops it, 2 starts its walk off and 3 walks it), the frame
+    // of the walk, the walk's length, its facing (1 walking off), where it is, the start and end
+    // of the walk, its speed (y: the hop), its animation (an index of the audience's) and the one
+    // shown, its model's resource and model, and the scene the model is in.
+    s32 m_BakuHeihoState;       // 0x2ca0
+    f32 m_BakuHeihoFrame;       // 0x2ca4
+    s32 m_BakuHeihoFrames;      // 0x2ca8
+    s32 m_BakuHeihoMirror;      // 0x2cac
+    math::Vec4 m_BakuHeihoPos;   // 0x2cb0
+    math::Vec4 m_BakuHeihoFrom;  // 0x2cc0
+    math::Vec4 m_BakuHeihoTo;    // 0x2cd0
+    math::Vec4 m_BakuHeihoVel;   // 0x2ce0
+    s32 m_BakuHeihoAnime;       // 0x2cf0
+    s32 m_BakuHeihoAnimeShown;  // 0x2cf4
+    res::ResHandle m_BakuHeihoRes;           // 0x2cf8
+    gfx::Handle<base::Model> m_BakuHeiho;    // 0x2d18
+    gfx::SceneObj* m_BakuHeihoScene;         // 0x2d38
+    u32 m_BakuHeihoSceneIndex;               // 0x2d40
+    u8 pad_2d44[0x2d50 - 0x2d44];
+    // The star stone (as the zubastar's m_ZubaStarStarStoneStep and the members after it).
     s32 m_BakuStarStoneStep;  // 0x2d50
-    u8 pad_2d54[0x2e94 - 0x2d54];
+    f32 m_BakuStarFrame;      // 0x2d54
+    u8 pad_2d58[0x2d60 - 0x2d58];
+    math::Vec4 m_BakuStarPos;    // 0x2d60
+    math::Vec4 m_BakuStarStart;  // 0x2d70
+    math::Vec4 m_BakuStarEnd;    // 0x2d80
+    u8 pad_2d90[0x2da0 - 0x2d90];
+    math::Vec4 m_BakuStarScale;  // 0x2da0
+    math::Vec4 m_BakuStarRot;    // 0x2db0
+    unit::ModelHandle m_BakuStar;   // 0x2dc0
+    snd::VoiceHandle m_BakuStarSe;  // 0x2de0
+    // Mario's walk to the bomb and back (its start and end) and his hops while his side holds
+    // the bomb (y: the speed); the partner's hops; the hop of the audience seats that throw.
+    math::Vec4 m_BakuMarioFrom;  // 0x2df0
+    math::Vec4 m_BakuMarioTo;    // 0x2e00
+    math::Vec4 m_BakuMarioVel;   // 0x2e10
+    u8 pad_2e20[0x2e40 - 0x2e20];
+    math::Vec4 m_BakuPartyVel;     // 0x2e40
+    math::Vec4 m_BakuAudiencePos;  // 0x2e50
+    math::Vec4 m_BakuAudienceVel;  // 0x2e60
+    // The black Shy Guy's event in the audience (btl_audience_kinopio_audience_in, _out).
+    as::ContextHandle m_BakuHeihoEvent;  // 0x2e70
+    u8 pad_2e88[0x2e90 - 0x2e88];
+    // SAC_MUKI_FLAG_*
+    u32 m_MukiFlags;  // 0x2e90
     s32 m_MukiStep;  // 0x2e94
-    u8 pad_2e98[0x2ea4 - 0x2e98];
+    u8 pad_2e98[0x2ea0 - 0x2e98];
+    // main_muki's argument.
+    s32 m_MukiArg;  // 0x2ea0
     // wait_game_end_muki's results.
     f32 m_MukiPow;  // 0x2ea4
     u8 pad_2ea8[0x2eac - 0x2ea8];
     f32 m_MukiDef;  // 0x2eac
-    u8 pad_2eb0[0x3560 - 0x2eb0];
+    u8 pad_2eb0[0x2ed0 - 0x2eb0];
+    // The cursor of the muki game: its step (2 to 6 while it is shown; 5 and 6 a press), the
+    // hit it is on and where it is.
+    s32 m_MukiCursorStep;   // 0x2ed0
+    u8 pad_2ed4[0x2ed8 - 0x2ed4];
+    s32 m_MukiCursorHit;    // 0x2ed8
+    u8 pad_2edc[0x2ee0 - 0x2edc];
+    math::Vec4 m_MukiCursorPos;  // 0x2ee0
+    u8 pad_2ef0[0x2f60 - 0x2ef0];
+    // The panel each press of the cursor hit (null for a miss), 0x40 bytes apart.
+    struct MukiHit {
+        SacMukiPanel* m_Panel;
+        u8 pad_8[0x40 - 0x8];
+    };
+    MukiHit m_MukiHits[SAC_MUKI_HIT_MAX];  // 0x2f60
+    u8 pad_3160[0x3170 - 0x3160];
+    SacMukiPanel m_MukiPanels[SAC_MUKI_PANEL_MAX];  // 0x3170
     s32 m_MukiStarStoneStep;  // 0x3560
-    u8 pad_3564[0x38ac - 0x3564];
+    u8 pad_3564[0x35d0 - 0x3564];
+    // The object end_muki deletes (0x71007f7c50 reads the handle's serial at 0x35d8).
+    util::HandleBase m_MukiObject;  // 0x35d0
+    u8 pad_35f0[0x3890 - 0x35f0];
+    // The scissor game (Art Attack; the GameCube release's ScissorWork): SAC_SCISSOR_FLAG_*, a
+    // frame count (+2 a frame while the timer runs; the cursor's trail moves every fourth), the
+    // loops drawn and the triangles of the loop just closed.
+    u32 m_ScissorFlags;  // 0x3890
+    u8 pad_3894[0x389c - 0x3894];
+    s32 m_ScissorFrame;      // 0x389c
+    s32 m_ScissorLoopCount;  // 0x38a0
+    // The cursor's blink, on a 60-frame cycle.
+    f32 m_ScissorBlinkFrame;  // 0x38a4
+    s32 m_ScissorTriCount;   // 0x38a8
     // The units the scissor game hit and the damage each takes (weaponGetPower_Scissor).
     s32 m_ScissorUnitIds[SAC_SCISSOR_UNIT_MAX];   // 0x38ac
     s32 m_ScissorDamages[SAC_SCISSOR_UNIT_MAX];   // 0x38ec
-    u8 pad_392c[0x3940 - 0x392c];
+    // The audience's cheer: 20 more for each loop that hurt (at most 100).
+    s32 m_ScissorAudienceVolume;  // 0x392c
+    // How many of m_ScissorPoints the stroke has.
+    s32 m_ScissorPointCount;  // 0x3930
+    u8 pad_3934[0x3938 - 0x3934];
+    // The stick last frame.
+    f32 m_ScissorPrevStickX;  // 0x3938
+    f32 m_ScissorPrevStickY;  // 0x393c
     // The scissor game's stick input, its cursor and the cursor's trail (drawn by ui::UIScissor).
     f32 m_ScissorStickX;      // 0x3940
     f32 m_ScissorStickY;      // 0x3944
     f32 m_ScissorCursorX;     // 0x3948
     f32 m_ScissorCursorY;     // 0x394c
-    u8 pad_3950[0x3970 - 0x3950];
+    // The last point added to the stroke.
+    f32 m_ScissorLastX;       // 0x3950
+    f32 m_ScissorLastY;       // 0x3954
+    u8 pad_3958[0x3968 - 0x3958];
+    // The cursor's speed.
+    f32 m_ScissorVelX;        // 0x3968
+    f32 m_ScissorVelY;        // 0x396c
     f32 m_ScissorTrailX[4];   // 0x3970
     f32 m_ScissorTrailY[4];   // 0x3980
-    u8 pad_3990[0x39a8 - 0x3990];
+    // The drawing's sound while the cursor moves.
+    snd::VoiceHandle m_ScissorDrawSe;  // 0x3990
+    // The timer's display: its step (SAC_SCISSOR_TIMER_*), the frame of the step, the frames
+    // left (59 more than SAC_SCISSOR_PLAY_TIME) and where the timer is shown.
+    s32 m_ScissorTimerStep;   // 0x39a0
+    f32 m_ScissorTimerFrame;  // 0x39a4
     f32 m_ScissorTimer;  // 0x39a8
-    u8 pad_39ac[0x39d0 - 0x39ac];
+    u8 pad_39ac[0x39b0 - 0x39ac];
+    math::Vec4 m_ScissorTimerPos;  // 0x39b0
+    // The stroke (0x200 points) and the triangles of the closed loop (0x200).
+    math::Vec2* m_ScissorPoints;  // 0x39c0
+    SacScissorTri* m_ScissorTris;  // 0x39c8
     s32 m_ScissorStep;  // 0x39d0
-    u8 pad_39d4[0x3a90 - 0x39d4];
+    // The star stone's step frame, place, the start and end of its move, scale and rotation.
+    f32 m_ScissorStarFrame;  // 0x39d4
+    u8 pad_39d8[0x39e0 - 0x39d8];
+    math::Vec4 m_ScissorStarPos;    // 0x39e0
+    math::Vec4 m_ScissorStarStart;  // 0x39f0
+    math::Vec4 m_ScissorStarEnd;    // 0x3a00
+    u8 pad_3a10[0x3a20 - 0x3a10];
+    math::Vec4 m_ScissorStarScale;  // 0x3a20
+    math::Vec4 m_ScissorStarRot;    // 0x3a30
+    unit::ModelHandle m_ScissorStar;  // 0x3a40
+    snd::VoiceHandle m_ScissorStarSe;  // 0x3a60
+    // The stroke's line and the loop's filled triangles.
+    gfx::models::PrimObj* m_ScissorLine;  // 0x3a70
+    gfx::models::PrimObj* m_ScissorQuad;  // 0x3a78
+    // How many strokes were started, and which of the drawing sounds plays next.
+    s32 m_ScissorStrokeCount;  // 0x3a80
+    s32 m_ScissorSeIndex;      // 0x3a84
+    u8 pad_3a88[0x3a90 - 0x3a88];
     s32 m_SukiStep;  // 0x3a90
-    u8 pad_3a94[0x3a9c - 0x3a94];
+    u8 pad_3a94[0x3a98 - 0x3a94];
+    // main_suki's argument.
+    s32 m_SukiArg;  // 0x3a98
     s32 m_SukiResult;  // 0x3a9c: wait_game_end_suki returns it plus one
-    u8 pad_3aa0[0x3ac0 - 0x3aa0];
+    // The buttons of the round pressed so far (UISuki::draw checks the ones before it).
+    s32 m_SukiInput;  // 0x3aa0
+    u8 pad_3aa4[0x3ac0 - 0x3aa4];
     // The points the star stone attacks (star_stone_get_attack_point).
     math::Vec3 m_SukiAttackPoints[SAC_SUKI_ATTACK_POINT_MAX];  // 0x3ac0
-    u8 pad_suki[0x3d50 - 0x3ac0 - sizeof(math::Vec3) * SAC_SUKI_ATTACK_POINT_MAX];
+    // The images the star stone's attacks show ("sac_suki_img0" to 5).
+    char m_SukiImageNames[SAC_SUKI_ATTACK_POINT_MAX][0x10];  // 0x3b20
+    u8 pad_3b80[0x3b90 - 0x3b80];
+    // The buttons of the round (0x20 bytes each): their state (1 and 2 coming in, 3 pressed)
+    // and their BTLPAD_* key.
+    struct SukiKey {
+        s32 m_State;
+        u8 pad_4[0x8 - 0x4];
+        u32 m_Key;
+        u8 pad_c[0x20 - 0xc];
+    };
+    SukiKey m_SukiKeys[SAC_SUKI_KEY_MAX];  // 0x3b90
+    u8 pad_3c70[0x3d50 - 0x3c70];
     s32 m_SukiStarStoneStep;  // 0x3d50
-    u8 pad_3d54[0x40b0 - 0x3d54];
+    u8 pad_3d54[0x3d60 - 0x3d54];
+    // The star stone's flight to the attack point (star_stone_attack_suki): where it starts,
+    // where it is and where it goes, and the object end_suki deletes.
+    math::Vec4 m_SukiStarStoneFrom;  // 0x3d60
+    math::Vec4 m_SukiStarStonePos;   // 0x3d70
+    math::Vec4 m_SukiStarStoneTo;    // 0x3d80
+    u8 pad_3d90[0x3dc0 - 0x3d90];
+    // (end_suki 0x71007f9b70 reads the handle's serial at 0x3dc8.)
+    util::HandleBase m_SukiObject;  // 0x3dc0
+    u8 pad_3de0[0x40a0 - 0x3de0];
+    // The zubastar (Supernova; the GameCube release's ZubaStarWork): ZubaStarMain's step and its
+    // frame count, the action commands counted, the pieces the drawing is cut into and the
+    // drawing's step.
+    u8 pad_40a0[0x40a4 - 0x40a0];
+    s32 m_ZubaStarMainStep;  // 0x40a4
+    f32 m_ZubaStarFrame;     // 0x40a8
+    u8 pad_40ac[0x40b0 - 0x40ac];
     s32 m_ZubaStarACCount;  // 0x40b0 (zubastar_ac_count)
-    u8 pad_40b4[0x4990 - 0x40b4];
+    s32 m_ZubaStarPieceCount;  // 0x40b4
+    u8 pad_40b8[0x40c0 - 0x40b8];
+    s32 m_ZubaStarStep;  // 0x40c0
+    u8 pad_40c4[0x40d0 - 0x40c4];
+    // The cutting cursor (off screen at the start).
+    math::Vec4 m_ZubaStarCursor;  // 0x40d0
+    u8 pad_40e0[0x4150 - 0x40e0];
+    // The cut's step, which ZubaStarMain's step 1 starts (1, or 5 from 4) and step 2 waits on (3).
+    s32 m_ZubaStarCutStep;  // 0x4150
+    u8 pad_4154[0x4158 - 0x4154];
+    // The gauge of the cut, 0 to 100 (UIZubastar::draw).
+    f32 m_ZubaStarGauge;  // 0x4158
+    u8 pad_415c[0x4190 - 0x415c];
+    SacZubaStarPiece* m_ZubaStarPieces[SAC_ZUBASTAR_PIECE_MAX];  // 0x4190
+    u8 pad_47d0[0x4990 - 0x47d0];
+    // The star stone (as the scissor game's m_ScissorStep and the members after it).
     s32 m_ZubaStarStarStoneStep;  // 0x4990
+    f32 m_ZubaStarStarFrame;      // 0x4994
+    u8 pad_4998[0x49a0 - 0x4998];
+    math::Vec4 m_ZubaStarStarPos;    // 0x49a0
+    math::Vec4 m_ZubaStarStarStart;  // 0x49b0
+    math::Vec4 m_ZubaStarStarEnd;    // 0x49c0
+    u8 pad_49d0[0x49e0 - 0x49d0];
+    math::Vec4 m_ZubaStarStarScale;  // 0x49e0
+    math::Vec4 m_ZubaStarStarRot;    // 0x49f0
+    unit::ModelHandle m_ZubaStarStar;   // 0x4a00
+    snd::VoiceHandle m_ZubaStarStarSe;  // 0x4a20
+    // The drawing's line and its filled pieces.
+    gfx::models::PrimObj* m_ZubaStarLine;  // 0x4a30
+    gfx::models::PrimObj* m_ZubaStarQuad;  // 0x4a38
+    // The stylish move (acrobat) in progress (btl::acrobat::Start, GetResult): the frames since
+    // its start, the window it must be pressed in, the unit, its result (ACROBAT_*), the frame
+    // after which a press fails, and the result the audience reacts to.
+    f32 m_AcrobatFrame;          // 0x4a40
+    s32 m_AcrobatStart;          // 0x4a44
+    s32 m_AcrobatEnd;            // 0x4a48
+    s32 m_AcrobatFrameMax;       // 0x4a4c
+    s32 m_AcrobatUnit;           // 0x4a50: a unit index (BattleTransID)
+    s32 m_AcrobatResult;         // 0x4a54
+    s32 m_AcrobatNgFrame;        // 0x4a58
+    s32 m_AcrobatResultAcrobat;  // 0x4a5c (IsResultAcrobatSuccess, ResetResultAcrobat)
+    // Set by Start; the acrobat's update clears it once the result is known.
+    bool m_AcrobatActive;  // 0x4a60
+    u8 pad_4a61[0x4a64 - 0x4a61];
+    // Mario's and the partner's guard (ExtentionGuard doubles the frames left of a window
+    // that is open).
+    ACGuardWindow m_MarioGuard;  // 0x4a64
+    ACGuardWindow m_PartyGuard;  // 0x4a7c
 };
+// The objects the end_* natives of the special moves delete (0x71007f7510, 0x71007f7c50,
+// 0x71007f9b70).
+static_assert(offsetof(ACWork, m_DekaYuka) == 0x2638, "ACWork layout");
+static_assert(offsetof(ACWork, m_MukiObject) == 0x35d0, "ACWork layout");
+static_assert(offsetof(ACWork, m_SukiObject) == 0x3dc0, "ACWork layout");
+
+// One entry of the action command table (0x7100ecefe0, ended by an m_Type of 0): the
+// command's ACTYPE_* and its functions, which Setup copies into ACWork.
+struct ACEntry {
+    s32 m_Type;
+    void (*m_Setup)();
+    s32 (*m_Main)();
+    s32 (*m_Result)();
+    void (*m_Disp)();
+    void (*m_Stop)();
+};
+
+extern __attribute__((visibility("hidden"))) ACEntry g_ACTable[];
+
+// The message of the action command's help display (0x71025c1840: the weapon's m_MsgAc, set by
+// HelpSet and ACHelpSetHelp).
+extern __attribute__((visibility("hidden"))) const char* g_ACHelpMessage;
+
+// Judges `unit`'s guard against `weapon` (0x7100723bd8; the btl::ac native ResultDefence) and
+// returns the result it leaves in ACWork::m_ResultACDefence.
+s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon);
+
+// One frame of the stylish move in progress (the GameCube release's BattleAcrobatMain;
+// 0x71007e5600, called by btl::acrobat::Start): 0 while it waits, 1 once m_AcrobatResult is set.
+s32 BattleAcrobatMain();
+
+// Takes the action command result `result` of `weapon` (-1 a failure; 0x7100723ac8; the
+// btl::audience native DeclareACResult).
+void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 result);
+
+// One step of TimingA's window (the GameCube release's TimingAEntry): up to `count` bounces of
+// the attack, the window is `frames` long. The two values after it are the weapon's
+// WeaponAC parameters 1 and 2 (TimingASetup, level 0's table only).
+struct TimingAEntry {
+    s32 count;
+    s32 frames;
+    s32 params[2];
+};
+
+// TimingA's window steps by difficulty (0x7100ecf308; ACWork::m_Difficulty indexes it).
+extern __attribute__((visibility("hidden"))) TimingAEntry* g_TimingATables[];
+
+namespace ac {
+
+// The press-A-in-time action command (entry 0 of the action command table at 0x7100ecefe0):
+// the weapon's window lengths read into g_TimingATables, its main, result and stop
+// (0x7100460680-0x7100461130).
+void TimingASetup();
+s32 TimingAMain();
+s32 TimingAResult();
+void TimingAStop();
+
+}  // namespace ac
+
+namespace acrobat {
+
+// One frame of the stylish move ACWork::m_Acrobat* describe (0x71007e5600, not decompiled yet):
+// 0 while it runs, 1 or 2 once it has ended (btl::acrobat::Start ends its native with
+// NATIVE_SUSPEND or NATIVE_DONE).
+s32 Main();
+
+}  // namespace acrobat
 
 }  // namespace btl
 }  // namespace wld

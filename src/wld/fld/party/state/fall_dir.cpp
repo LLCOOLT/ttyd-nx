@@ -1,6 +1,11 @@
 // A partner's FallDir state (wld::fld::party::state::FallDir).
 
+#include <cmath>
+
+#include "nn/util/util_MathEst.h"
+#include "sys/time/manager.h"
 #include "wld/fld/party/state.h"
+#include "wld/fld/party/state_common.h"
 
 namespace wld {
 namespace fld {
@@ -8,6 +13,58 @@ namespace party {
 namespace state {
 
 FallDir::FallDir(const char* name, s32 id) : State(name, id), m_Time(0.0f) {}
+
+// 0x7100573b14
+void FallDir::enter(Party* party) {
+    f32 dir = party->m_Dir;
+    party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+    party->m_Dir = dir;
+    // FIXME: main copies the collision object and resets the copy (as Fall::enter).
+    chr::HitObj hitObj(*party->m_HitObj);
+    const chr::JumpData* data = party->m_JumpData;
+    party->m_JumpFrame = 0;
+    party->m_AirTime = 0;
+    for (s32 i = 0; i < 4; i++) {
+        party->m_JumpParams[i] = data->fallParams[i];
+    }
+    party->m_Culled = true;  // FIXME: chr::Jump::falling (0x9a0)
+    party->m_Following = true;
+    party->m_FollowJump = false;
+    if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
+        party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
+        party->m_SlitModel->setAnime("ジャンプ下り", true);
+    }
+    m_Time = 0.0f;
+    party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
+                           chr::STATUS_JUMP | chr::STATUS_FALL;
+}
+
+// 0x7100573c40
+void FallDir::update(Party* party) {
+    if (!player::GetMario()->m_StopWait->isStop()) {
+        m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    }
+    if (m_Time > 180.0f) {
+        party->returnToTarget();
+        party->changeState(STATE_RETURN);
+    }
+    ApplyMoonAnimeSpeed(party);
+}
+
+// 0x7100573db8
+void FallDir::postCollision(Party* party) {
+    // A step of 0.25 along z, turned by the partner's direction (as JumpDir).
+    f32 angle = party->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 sin = std::sin(angle);
+    f32 cos = std::cos(angle);
+    f32 x = 0.0f;
+    f32 z = 0.25f;
+    party->m_Position.set_x(party->m_Position.get_x() + (x * cos + z * sin));
+    party->m_Position.set_z(party->m_Position.get_z() + (x * sin - z * cos));
+    if (party->isDrawn()) {
+        party->changeState(STATE_STAY);
+    }
+}
 
 void FallDir::exit(Party* party) {
     if (party->m_KeepHidden) {

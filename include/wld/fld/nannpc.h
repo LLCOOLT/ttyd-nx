@@ -2,28 +2,47 @@
 
 // The field's crowd NPCs (the script namespace `nannpc`): a table of simple NPCs that the script
 // names by a six-digit hexadecimal index. The table and its code live outside the natives
-// (0x710045bb50 onward, not decompiled yet). Only what the natives use is mapped; the names are
+// (0x710045bb50 onward). Only what the natives use is mapped; the names are
 // the natives'.
 
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "types.h"
+
+namespace fs {
+class ResFile;
+}
+namespace gfx {
+namespace models {
+class ExtObj;
+}
+}
 
 namespace wld {
 namespace fld {
 namespace nannpc {
 
-// The paper model of a crowd NPC (the class has no RTTI).
+// The paper model of a crowd NPC (the class has no RTTI). It is the NPC's pose of the large
+// crowd (MassNpc, one of MassWork::table): AddNpc gives the NPC the pose of its slot.
 struct Paper {
     u32 flags;                // 0x00 (nannpc::PpFlagOn, PpFlagOff)
-    u8 pad_4[0x8 - 0x4];
+    f32 dir;                  // 0x04: the NPC's direction, negated (UpdateWithAnime)
     f32 shadowY;              // 0x08 (nannpc::SetShadowPos)
-    u8 pad_c[0x54 - 0xc];
+    u8 pad_c[0x10 - 0xc];
+    math::Mtx44 mtx;          // 0x10: identity until the crowd's job turns it (InitPoses)
+    s32 texId;                // 0x50: the entry drawn, the NPC's motion (UpdateWithAnime)
     f32 alpha;                // 0x54: 0 to 1 (end_00's nannpc_set_alpha)
     f32 ry;                   // 0x58 (nannpc::GetPaperRy)
     u8 pad_5c[0x60 - 0x5c];
     f32 reqRy;                // 0x60 (nannpc::GetPaperReqRy)
-    u8 pad_64[0x80 - 0x64];
+    u8 pad_64[0x70 - 0x64];
+    math::Vec3 pos;           // 0x70: the NPC's position, or y -1000 while it is hidden
     math::Vec3 scale;         // 0x80
     f32 basePosX;             // 0x90
     f32 basePosY;             // 0x94
@@ -47,10 +66,11 @@ struct NanNpc {
     math::Vec3 pos;           // 0x20
     math::Vec3 hpos;          // 0x30 (nannpc::SetHPos)
     math::Vec3 prevPos;       // 0x40: set with the position
-    u8 pad_50[0x60 - 0x50];
+    math::Vec3 velocity;      // 0x50: the push Separate adds up and applies (provisional name)
     f32 height;               // 0x60 (nannpc::SetSize)
     f32 width;                // 0x64
-    u8 pad_68[0x70 - 0x68];
+    // The field clock when a timed move started (nannpc::MovePosition2, JumpPosition).
+    s64 startTime;            // 0x68
     // The motion ids the crowd's update steps through (UpdateWithAnime), ended by -1, or null; the
     // number of them it uses; and the motion shown.
     const s16* animeTable;    // 0x70
@@ -58,13 +78,36 @@ struct NanNpc {
     s16 anime;                // 0x7a
     f32 dir;                  // 0x7c
     void (*update)(NanNpc*);  // 0x80: the map's own behaviour of this NPC (muj_00, muj_20, gor_00)
-    s32 mode;                 // 0x88: its state, set by the map's natives
-    s32 subMode;              // 0x8c: a second value of the map's natives (end_00: the motion)
-    u8 pad_90[0x9c - 0x90];
-    f32 lag;                  // 0x9c: a random wait before the motion starts (muj_00 suifu_set_anime_lag)
-    u8 pad_a0[0xa4 - 0xa0];
+    union {
+        struct {
+            s32 mode;         // 0x88: its state, set by the map's natives
+            s32 subMode;      // 0x8c: a second value of the map's natives (end_00: the motion;
+                              // gor_00: the msec to wait)
+            s32 frameNum;     // 0x90: gor_00: the frames the run takes
+        };
+        // nannpc::JumpPosition: the start position in 1/10000 units.
+        s32 jumpStart[3];     // 0x88
+    };
+    s32 slot;                 // 0x94: gor_00: the NPC's index in the crowd
+    union {
+        // nannpc::JumpPosition: the t^2 and t coefficients of the jump's height.
+        f32 jumpA;            // 0x98
+        f32 speed;            // gor_00: the run's speed per frame
+    };
+    union {
+        f32 lag;              // 0x9c: a random wait before the motion starts (muj_00 suifu_set_anime_lag)
+        f32 jumpB;
+        f32 moveDir;          // gor_00: the run's direction
+    };
+    f32 frame;                // 0xa0: gor_00: the frames run so far
     f32 optionY;              // 0xa4: a height the map's natives add to the position (muj_10 suifu_option_func)
-    u8 pad_a8[0xd8 - 0xa8];
+    u8 pad_a8[0xb0 - 0xa8];
+    // nannpc::MovePosition2: where the move started.
+    math::Vec3 moveStart;     // 0xb0
+    // muj_20: where the NPC's leap or leave ends.
+    math::Vec3 moveEnd;       // 0xc0
+    // The map's own work of this NPC (muj_00's tobikakaru_init points it at a TobiWork).
+    void* userWork;           // 0xd0
     s32 work[WORK_COUNT];     // 0xd8
 };
 
@@ -76,13 +119,28 @@ struct Entry {
     f32 frame;          // 0x10
 };
 
-// The crowd's set-up (0x710045c600; not decompiled yet): `count` NPCs from `entries`, with the
-// motion pairs `animeIds` (optional) and the crowd's draw and update functions (null: the
-// defaults, 0x710045ca00 and 0x710045cb60). It clears g_Work and installs the default main hook.
-void Setup(const Entry* entries, const u16* animeIds, void (*draw)(), void (*update)(), s32 count);
-// The set-up of the crowd of yuu_03 (0x710045d620; not decompiled yet): the NPCs of
-// the list, then the two hooks of the race. The last argument is null.
-void SetupWithCount(s32 count, const Entry* entries, void (*first)(), void (*second)(), const u16* animeIds);
+// The crowd's set-up (0x710045c600): `count` NPCs from `entries`, with the motion pairs
+// `animeIds` (optional) and the large crowd's init and main hooks (null: the defaults,
+// InitPoses and Main). It clears g_Work and installs the default main hook.
+void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*main)(), s32 count);
+// The set-up of the large crowd (0x710045d620; the GameCube release's extEntry): `count` poses
+// drawn with the models of `entries`; `init` runs once, `main` every frame the game runs and
+// `main2` every frame (null for none).
+void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main)(), void (*main2)());
+// The default hooks Setup gives the large crowd and g_Work (0x710045c3c0-0x710045cb60): each
+// NPC's update; the sort of the draw order by depth (main2); the poses' reset (init); and the
+// three Work hooks in order (main).
+void Update();
+void Sort();
+void InitPoses();
+void Main();
+// The comparison of Sort: the deeper SortEntry first (0x710045d3c0).
+s32 CompareSort(const void* a, const void* b);
+// The large crowd's entry `index`: its animation's frame, the animation put back at frame 0, and
+// whether the animation plays (0x710045ee30, 0x710045efc0, 0x710045f170).
+f32 GetEntryAnimeFrame(s32 index);
+void ResetEntryAnime(s32 index);
+void SetEntryAnimePlay(s32 index, bool play);
 // Releases what SetupWithCount set up (0x710045e6c0; not decompiled yet): rsh_05's MoamoaExit and
 // hei_10's evt_chorobon_wait call it when the crowd is done. It clears the work in use
 // (GetMassWork) and frees what the set-up allocated.
@@ -90,13 +148,14 @@ void ReleaseWithCount();
 // The main hook the maps install after the set-up (0x710045c470; not decompiled yet): each NPC's
 // update, then its motion stepped through its motion table.
 void UpdateWithAnime();
-// A sub hook the maps install (Work::subFunc; 0x710045bb50, not decompiled yet): it pushes each
+// A sub hook the maps install (Work::subFunc; 0x710045bb50): it pushes each
 // crowd NPC with NanNpc::flags 4 out of the others' width.
 void Separate();
 
 // How a crowd NPC is named to AddNpc: by index (formatted "%06x") or by name.
 const s32 ID_INDEX = -10000000;
 const s32 ID_NAME = -260000000;
+const s32 ID_POINTER = -270000000;  // by name too (the btl unit work's UNITWORK_POINTER value)
 struct Id {
     s32 kind;  // ID_INDEX, ID_NAME
     union {
@@ -147,14 +206,27 @@ extern __attribute__((visibility("hidden"))) char g_NameBuffer[0x10];
 
 // One NPC of the large crowd of SetupWithCount (0xc0 bytes).
 struct MassNpc {
-    u32 flags;  // 0x00: cleared by jin_00's DispOff
-    u8 pad_4[0x58 - 0x4];
+    u32 flags;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
+    f32 dir;    // 0x04
+    u8 pad_8[0x10 - 0x8];
+    math::Mtx44 mtx;  // 0x10
+    s32 texId;  // 0x50: the entry drawn
+    f32 alpha;  // 0x54: 1 after the set-up
     f32 ry;     // 0x58: cleared with reqRy by rsh_05's and rsh_06's MoamoaRYReset
     u8 pad_5c[0x60 - 0x5c];
     f32 reqRy;  // 0x60
     u8 pad_64[0x70 - 0x64];
     math::Vec3 pos;  // 0x70 (bom_01's bom1000_msg)
-    u8 pad_80[0xb0 - 0x80];
+    math::Vec3 scale;  // 0x80: 1 after the set-up
+    u8 pad_90[0x9c - 0x90];
+    // A turn in degrees the battle Smorg's swarm gives two of its passengers (-60, 160;
+    // provisional name).
+    f32 rotY;  // 0x9c
+    u8 pad_a0[0xac - 0xa0];
+    // Set by the moamoa crowds' set-up (rsh_00's initMoamoa); extMain builds the rotation with
+    // math::Mtx43::SetRotate when it is set.
+    bool setRotate;  // 0xac
+    u8 pad_ad[0xb0 - 0xad];
     f32 angle;  // 0xb0: -45 once a moamoa has appeared (rsh_00's evt_moamoa_set_one)
     u8 pad_b4[0xc0 - 0xb4];
 };
@@ -166,7 +238,16 @@ struct MassWork {
     s32 num;         // 0x00: the number of NPCs
     u8 pad_4[0x8 - 0x4];
     MassNpc* table;  // 0x08
-    u8 pad_10[0x80 - 0x10];
+    // The set-up's main hook (extMain runs it unless the menu or a pause stops the game).
+    std::function<void()> main;  // 0x10
+    // The set-up's entries, ended by a null character; each pose's MassNpc::texId indexes them.
+    const Entry* entries;  // 0x40
+    // The model files the set-up opened, one per character.
+    std::vector<fs::ResFile*> files;  // 0x48
+    // The model of each character, drawn as instances.
+    std::map<std::string, gfx::models::ExtObj*> models;  // 0x60
+    // The instance set of its model that each entry is drawn with.
+    s32* entrySets;  // 0x78
     bool disp;       // 0x80: eki_00's SetMoamoaDisp
     u8 pad_81[0x90 - 0x81];
 };
@@ -180,4 +261,11 @@ inline MassWork& GetMassWork() {
 
 }  // namespace nannpc
 }  // namespace fld
+
+namespace base {
+// The large crowd's frame (0x710045e910; the GameCube release's extMain, here named by the RTTI
+// of its job lambda): the main hook, the poses' matrices on the worker pool, then one instance
+// per pose in its character's model.
+void extMain();
+}  // namespace base
 }  // namespace wld

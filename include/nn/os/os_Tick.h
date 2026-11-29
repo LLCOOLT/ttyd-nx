@@ -12,7 +12,12 @@ public:
         TimeSpan span = {milliSeconds * 1000000};
         return span;
     }
+    static TimeSpan FromNanoSeconds(int64_t nanoSeconds) {
+        TimeSpan span = {nanoSeconds};
+        return span;
+    }
     int64_t GetMilliSeconds() const { return m_NanoSeconds / 1000000; }
+    int64_t GetNanoSeconds() const { return m_NanoSeconds; }
 
     int64_t m_NanoSeconds;
 };
@@ -21,6 +26,13 @@ namespace os {
 
 class Tick {
 public:
+    Tick() = default;
+    // Not explicit, so the `Tick t = {value}` of the decompiled code still initialises it (the
+    // SDK's constructor is explicit).
+    Tick(int64_t value) : m_Value(value) {}
+
+    int64_t GetInt64Value() const { return m_Value; }
+
     int64_t m_Value;
 };
 

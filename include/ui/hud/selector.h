@@ -1,6 +1,7 @@
 #pragma once
 
-// The HUD's level-up and counter helpers (unit ui/hud/selector, 0x71009702a0).
+// The HUD's level-up and counter helpers and the selector (unit ui/hud/selector, 0x71009702a0);
+// the message windows the selector belongs to are in ui/hud/message_window.h.
 
 #include "types.h"
 #include <string>
@@ -10,13 +11,19 @@
 #include "ui/layer.h"
 #include "ui/ui.h"
 
+namespace msg {
+namespace pm2 {
+struct InsertValues;
+}
+}  // namespace msg
+
 namespace ui {
 namespace hud {
 
 // Sets Mario's level stats (0x7100970630).
 void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear);
 
-// The selector (RTTI ui::hud::Selector; its code follows 0x710097bb50). Only its slots are declared.
+// The selector: the choice buttons a message offers (RTTI ui::hud::Selector; 0x710097bb50 onward).
 class Selector : public Item {
 public:
     // One cell of the selector (RTTI ui::hud::Selector::Cell); only the destructor is mapped.
@@ -40,7 +47,35 @@ public:
         s32 m_Monte;   // 0x108
     };
 
+    // Makes the node "Selector" and loads Wdw_Select_Talk, Cursor_Finger and Wdw_Common, the
+    // first on the last's Lct_IO (0x710097bb50).
+    explicit Selector(Manager* manager);
+    ~Selector() override;     // 0x710097c054
+    void update() override;   // 0x710097cca8
     bool prepare() override;  // 0x710097c04c (nothing to wait for)
+
+    // Takes the choices of message `label` (expanded with `values` when given) that `choices`
+    // offers, one row per line (0x710097f79c), and reads one line of it: the cursor tag sets the
+    // default row; returns the next line (0x710097f8e8). Names invented.
+    void setup(const char* label, const msg::pm2::InsertValues* values, u32 choices);
+    const char16_t* readRow(const char16_t* text);
+    // Adds a row with the first `length` characters of `text` and its cell, null once there are
+    // six rows (0x710097eb80; name invented).
+    Cell* addRow(const char16_t* text, s32 length);
+    // The choice the row `row` stands for, -1 for none (0x710097e84c; name invented).
+    s32 getRowChoice(s32 row);
+    // Whether the animation of button `row` (Lct_Btn<row + 1>) has ended (0x710097c404), and
+    // the state step that waits for all six (0x710097e440). Names invented.
+    bool isButtonAnimEnd(s32 row);
+    void waitButtonsAnimEnd();
+    // Plays animation `anim` on button `row`, its Disable variant for the disabled choice
+    // (0x710097c60c; name invented).
+    void playButtonAnim(s32 row, const char* anim, s32 channel);
+    // The size of the buttons, "S", "M" or "L", by the widest row and the label's style
+    // (0x710097c7f0; name invented).
+    std::string getButtonSize();
+    // Moves the cursor with the pad and decides or cancels (0x710097def4; name invented).
+    void updateCursor();
     // Takes the explanation window away if the selector showed it, frees the cells and asks for
     // destruction (0x710097c364).
     void close() override;
@@ -61,17 +96,27 @@ public:
     void playDecideSE(bool cancel);
     void playCancelSE();
 
-    Row m_Rows[6];  // 0x60
-    u8 pad_6a8[0x6c0 - 0x6a8];
+    static const s32 ROW_COUNT = 6;
+
+    Row m_Rows[ROW_COUNT];  // 0x60
+    std::string m_Label;  // 0x6a8: the message the choices come from
     s32 m_State;  // 0x6c0: 4 once the selector has closed
-    u8 pad_6c4[0x6d8 - 0x6c4];
+    s32 m_Wait;   // 0x6c4: frames update() waits before the next step
+    // Preset by the constructor (999, 500 and 90); their users are not decompiled.
+    s32 pad_6c8 = 999;
+    s32 pad_6cc = 500;
+    s64 pad_6d0 = 90;
     std::vector<Cell*> m_Cells;  // 0x6d8: one per offered choice, in order
     bool pad_6f0;
     bool pad_6f1;
     bool m_Decided;  // 0x6f2: a choice was made
     u8 pad_6f3;
     bool pad_6f4;
-    u8 pad_6f5[0x6fc - 0x6f5];
+    // Cleared by the cursor tag of a row that has a default; the other byte is preset to 1.
+    bool m_NoDefault = true;  // 0x6f5
+    bool pad_6f6 = true;
+    u8 pad_6f7;
+    s32 m_DefaultChoice;  // 0x6f8: the offered choice the cursor tag names, -1 for none
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list
     u8 pad_700[0x702 - 0x700];
     bool m_ShowsExplain;  // 0x702: the explanation window shows the choices' texts
@@ -79,14 +124,16 @@ public:
     u32 m_Choices;  // 0x704: bit n set when choice n is offered
     u8 pad_708[0x720 - 0x708];
     s32 m_RowCount;  // 0x720
-    u8 pad_724[0x738 - 0x724];
+    s32 m_DisabledChoice = -1;  // 0x724: the choice shown disabled, -1 for none
+    s32 m_CursorRow;  // 0x728: the row the cursor is on (the cursor tag sets the first)
+    u8 pad_72c[0x738 - 0x72c];
     // The sounds of closing, of a decision and of cancelling; empty for the defaults.
     std::string m_CloseSE;   // 0x738
     std::string m_DecideSE;  // 0x750
     std::string m_CancelSE;  // 0x768
-    SceneNode* pad_780;
+    SceneNode* m_Node;  // 0x780: "Selector"
     u8 pad_788[0x790 - 0x788];
-    Layer pad_790;
+    Layer m_Layer;  // 0x790: Wdw_Select_Talk, the buttons on Lct_Btn1 to Lct_Btn6
     Layer m_CursorFinger;  // 0x8f0: Cursor_Finger1_Loop
     Layer m_Window;        // 0xa50: Wdw_Common
 };
@@ -96,14 +143,18 @@ static_assert(offsetof(Selector, m_RowCount) == 0x720, "Selector layout");
 static_assert(offsetof(Selector, m_Window) == 0xa50, "Selector layout");
 static_assert(offsetof(Selector::Cell, m_Index) == 0x68, "Selector::Cell layout");
 
-// Closes the open message windows showing message `msg` (0x710097a7f0), and whether none shows
-// it any more (0x710097aae0). Not decompiled yet.
+// Closes the open message windows showing message `msg` (0x710097a7f0; GameCube
+// msgWindow_ForceClose), and whether none shows it any more (0x710097aae0).
 void CloseMessage(const char* msg);
 bool IsMessageClosed(const char* msg);
 
 // The animations the speaker of message window `window` plays while talking and while waiting
-// (0x7100977c20). Not decompiled yet.
+// (0x7100977c20).
 void SetMessageTalkPose(s32 window, const char* talk, const char* stay);
+// The message window whose speaker is called `speaker`, or -1 (0x710097b620), and gives window
+// `window` the voice `voice` ("Enable" and "Disable" switch it; 0x71009779c0).
+s32 FindMessageWindow(const char* speaker);
+void SetMessageVoice(s32 window, const char* voice);
 
 }  // namespace hud
 }  // namespace ui

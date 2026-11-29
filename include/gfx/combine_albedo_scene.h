@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gfx/frame_buffer.h"
 #include "gfx/model_component.h"
@@ -16,12 +17,97 @@
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "math/matrix.h"
+#include "math/vector.h"
 #include "types.h"
 
 namespace gfx {
 
-class CombineAlbedoCore;
+class Camera;
+struct GpuMemory;
 class ModelObj;
+namespace models {
+class DefaultObj;
+}
+
+// The colour buffer a CombineAlbedoCore combines into (its class is not mapped; only what the
+// decompiled code reads).
+struct CombineAlbedoTarget {
+    u8 pad_0[0x30];
+    nn::gfx::Texture* m_Texture;  // 0x30
+    u8 pad_38[0x4c - 0x38];
+    s32 m_MipCount;               // 0x4c
+    u8 pad_50[0x88 - 0x50];
+    std::vector<nn::gfx::DescriptorSlot> m_MipSlots;  // 0x88: an image slot per mip
+    u8 pad_a0[0xc8 - 0xa0];
+    // The view the target is drawn through when the frame buffer of its size has nothing to draw.
+    std::unique_ptr<nn::gfx::ColorTargetView[]> m_Targets;  // 0xc8
+};
+
+// The drawing state of a CombineAlbedoComponent (RTTI name; made with std::make_shared by
+// CombineAlbedoCore::setup). Only what the decompiled code reads is mapped.
+class CombineAlbedoCore {
+public:
+    // What a CombineAlbedoComponent's core is set up from (0x30 bytes; filled on the stack by
+    // chr::SetupAfterReflection and SlitModelCtrl::initialize). Names invented.
+    struct InitArg {
+        const char* m_Name;  // 0x00: the component's name ("<model>_FrontReflectionImage", ...)
+        s32 m_Width;         // 0x08: the texture's size
+        s32 m_Height;        // 0x0c
+        math::Vec2 m_Size;   // 0x10: the camera's volume
+        math::Vec2 m_Center; // 0x18
+        s32 m_Category;      // 0x20
+        s32 m_Flags;         // 0x24
+        s32 m_Priority;      // 0x28
+        bool m_FitBounds;    // 0x2c
+        bool m_Flip;         // 0x2d: the camera looks from behind
+        bool m_FollowModel;  // 0x2e: the camera follows the model's transform
+        bool m_Unk2f;        // 0x2f
+    };
+
+    // Copies the combined albedo into the manager's shared frame buffer (0x7100a83200).
+    void copyResult(CommandBuffer& buffer) const;
+
+    u8 pad_0[0x18];
+    bool m_Flip;                      // 0x18: InitArg::m_Flip
+    bool m_FollowModel;               // 0x19
+    bool m_Unk1a;                     // 0x1a
+    u8 pad_1b;
+    math::Vec2 m_Size;                // 0x1c: InitArg::m_Size (SlitModelCtrl::setMode)
+    math::Vec2 m_Center;              // 0x24
+    math::Vec2 m_Offset;              // 0x2c: (-0.02, -0.2) when flipped
+    u8 pad_34[0x38 - 0x34];
+    math::Vec2 m_ViewSize;            // 0x38: what calc fits the camera to
+    math::Vec2 m_ViewCenter;          // 0x40
+    u8 pad_48[0x50 - 0x48];
+    // The camera volume in the world (calc, when following the model; columns x, y, z, origin).
+    math::Mtx44 m_VolumeMtx;          // 0x50
+    bool m_Behind;                    // 0x90: the camera looks at the model's back
+    u8 pad_91[0x94 - 0x91];
+    s32 m_Category;                   // 0x94
+    s32 m_Flags;                      // 0x98
+    bool m_FitBounds;                 // 0x9c
+    bool m_Mirror;                    // 0x9d
+    u8 pad_9e[0xa0 - 0x9e];
+    s32 m_Width;                      // 0xa0
+    s32 m_Height;                     // 0xa4
+    s32 m_Priority;                   // 0xa8
+    u8 pad_ac[0xb0 - 0xac];
+    // What the albedo is combined in (a util::TextureSet whose first member points at it).
+    CombineAlbedoTarget* m_Target;    // 0xb0
+    u8 pad_b8[0x130 - 0xb8];
+    nn::gfx::DescriptorSlot m_Result;  // 0x130: the combined texture
+    u8 pad_138[0x148 - 0x138];
+    // The orthographic camera "CombineAlbedo" (owned by m_CameraHolder); its constants are what
+    // bindConstants binds. FIXME: mapped before as a std::shared_ptr<Shader> m_Shader.
+    Camera* m_Camera;                  // 0x148
+    std::unique_ptr<Camera> m_CameraHolder;  // 0x150
+    GpuMemory* m_Memory;               // 0x158: the texture's memory
+    u32 m_LastCounter;                 // 0x160: the sys::g_Counter of the last calc
+    bool m_IsDrawn;                    // 0x164
+    bool m_IsDrawnShading;             // 0x165
+    bool m_IsSuppressed;               // 0x166: the core is not drawn while it is set (provisional name)
+};
 
 // The component of a model drawn by CombineAlbedoScene (RTTI name; its destructor is in
 // src/gfx/combine_albedo_component.cpp). Only the members the destructor and the calc read are
@@ -30,7 +116,21 @@ class CombineAlbedoComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x2f;
 
+    // FAKE: out of line in src/gfx/combine_albedo_component.cpp: main inlines the construction (wld::chr::SlitModelCtrl), and a
+    // constructor inline in the header gives that unit an available_externally copy of the vtable,
+    // which then loses dso_local and the destructors reach it through the GOT instead of directly.
+    CombineAlbedoComponent();
     ~CombineAlbedoComponent() override;  // 0x7100a83300
+    // Places the core's camera on the model and updates it (0x7100a83454; partly drafted).
+    void calc() override;
+    // Gives the component its core: `share`'s when given, else a new one set up from `arg`
+    // (CombineAlbedoCore::setup inlined: the texture, its memory and the camera); then the model
+    // and the name (0x7100a838d0).
+    void setup(models::DefaultObj* model, const CombineAlbedoComponent* share,
+               const CombineAlbedoCore::InitArg& arg);
+    // Binds the core's shader constants at slot 2, and of the domain stage too when `model` has
+    // an enabled component 0x34 (0x7100a83e14).
+    void bindConstants(CommandBuffer& buffer, models::DefaultObj* model) const;
 
     std::shared_ptr<CombineAlbedoCore> m_Core;  // 0x08: the drawing state (RTTI name)
     ModelObj* m_Model;                          // 0x18
@@ -55,8 +155,14 @@ public:
     // drawn without tasks; 0x7100a823d8).
     void drawShading(CommandBuffer& buffer, int taskIndex);
 
-    // Draws the models of the scene that combine albedo (0x7100a81990).
-    void _drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const;
+    // Draws the models of the scene that combine albedo, each into a frame buffer of its size (or
+    // the shared one) and then makes its mips; returns whether the shared frame buffer was drawn
+    // into, which the caller clears. `first` draws the models of m_Scene instead of its own
+    // (0x7100a81990).
+    // FAKE: noinline (FAKES.md): main calls it from drawMain and drawShading.
+    __attribute__((noinline)) bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const;
+    // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
+    void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
 
     SceneObj* m_Scene;                          // 0x700: whose models are drawn
     nn::gfx::RasterizerState m_Rasterizer;      // 0x708
@@ -77,6 +183,11 @@ public:
     };
     Target m_Targets[4];                         // 0x880
     s32 m_TargetCount;                           // 0x900
+    // Every core is drawn into the manager's shared frame buffer, not into the target of its size
+    // (provisional name).
+    bool m_DrawsToSharedFrameBuffer;             // 0x904
+    // The mips of the results are not made (provisional name).
+    bool m_SkipsMipmaps;                         // 0x905
 };
 
 }  // namespace gfx

@@ -11,11 +11,13 @@
 #include "angelscript.h"
 #include "as_proxy.h"
 #include <functional>
+#include <string>
 
 #include "as/executer.h"
 #include "as/fast_alloc.h"
 #include "as/handle.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/os/os_Thread.h"
 #include "types.h"
 
 namespace math {
@@ -52,7 +54,44 @@ const s32 CONTEXT_STACK_DEPTH = 16;
 
 class Manager {
 public:
+    // The members cleared, the mutexes and pools made; g_ManagerExists is set (0x71002f468c).
+    Manager();
     virtual ~Manager();
+
+    // Makes the manager and its proxy, installs them and initializes the manager (0x71002f3700).
+    static void create();
+    // Makes the pools and the engine, registers the script API and starts the build thread and
+    // the executers (0x71002f37bc).
+    void initialize();
+    // The frame's late contexts, run as updateThreaded runs the others, then the clean-up of
+    // updateEnd ("g_AS->postMain", 0x71002f619c).
+    void postMain();
+    // Loads a precompiled script file and the scripts it imports at once (0x71002f71ac).
+    ScriptHandle loadPrecompiledScript(const char* path, bool persistent, bool globalSearch);
+    // createContext for the method `decl` of the class `type` in namespace `ns` (0x71002fae1c),
+    // and the same that first looks for a context named `name` (0x71002fa434). `object` is
+    // passed on but not read here.
+    ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
+                                      const char* ns, const char* type, const char* decl,
+                                      s32 priority, s32 runCtrl, u32 flags);
+    ContextHandle createNamedMethodContext(const char* name, const ScriptHandle& script, void* object,
+                                           const char* ns, const char* type, const char* decl,
+                                           s32 priority, s32 runCtrl, u32 flags);
+    // The parts every createContext form shares (inline): a context of `owner` named `name`
+    // (with its address appended when `serial`) in list `priority`, null when the script has no
+    // module; and the start of `context` running `func`, on `object` for a method.
+    Context* newContext(const char* name, Script* owner, s32 priority, bool serial);
+    ContextHandle startContext(Context* context, asIScriptFunction* func, void* object, bool method,
+                               s32 runCtrl, u32 flags);
+    // The parts the script loaders share (inline): a script already loaded for `path`, a new
+    // one with its file, its entry in the list, and its release when its file did not load.
+    bool useLoadedScript(const char* name, const char* path, bool globalSearch, ScriptHandle* result);
+    Script* newScript(const char* name, const char* path, bool persistent);
+    void addScript(Script* script, bool globalSearch);
+    void freeScript(Script* script);
+    // The same search as findMethod (0x71002fd368; run's lookup).
+    asIScriptFunction* findImportedMethod(Script* script, const char* ns, const char* type,
+                                          const char* decl);
 
     // Stops the build threads and frees the scripts and contexts (0x71002f41d0). Not
     // decompiled yet.
@@ -117,6 +156,11 @@ public:
     // The same in the script `script` names (inline: include/wld/fld/find_function.h).
     asIScriptFunction* findMethod(const ScriptHandle& script, const char* ns, const char* type,
                                   const char* decl);
+    // The module of `script` (or of the scripts it can see) that declares the class `type` of
+    // namespace `ns` with the method `decl`, or null (0x71002fd368). Not decompiled yet; the
+    // name is invented.
+    asIScriptModule* findClassModule(Script* script, const char* ns, const char* type,
+                                     const char* decl);
     // The loaded script named `name` (0x71002f7cf4). Not decompiled yet.
     ScriptHandle findScript(const char* name);
     // The loaded script whose file is `path` (0x71002f7e2c).
@@ -134,6 +178,11 @@ public:
     // decompiled yet.
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags);
+    // The same for the method `decl` of the class `type` (namespace `ns`), called on `object`
+    // (0x71002fae1c). Not decompiled yet; the name is invented.
+    ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
+                                      const char* ns, const char* type, const char* decl,
+                                      s32 priority, s32 runCtrl, u64 flags);
     // The same as the first form, but the context is named `name` as it is (no serial number is
     // appended) and a context of that name is looked up first (0x71002f9978). Not decompiled yet.
     ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,
@@ -190,7 +239,11 @@ public:
 
     // The context the calling thread is executing, or null outside a script. The AngelScript
     // context's custom pointer holds its as::Context.
-    Context* getCurrentContext() {
+    // FAKE: always_inline (docs/FAKES.md). main inlines it into Context::current() everywhere; a
+    // unit with a few cold current() calls makes clang defer that inlining (its inline cost
+    // "increases the cost of inlining current in other contexts"), and the natives lose the null
+    // tests of the lookup.
+    __attribute__((always_inline)) Context* getCurrentContext() {
         if (g_ProxyAS == nullptr) {
             return nullptr;
         }
@@ -223,7 +276,8 @@ public:
         return static_cast<Context*>(m_CurrentContexts[thread]->GetCustomPointer());
     }
 
-    u8 pad_8[0x9 - 0x8];
+    // Set once initialize has run.
+    bool m_Initialized;
     // While set, a deferred script is reported as built without building it.
     bool m_BuildSuspended;
     u8 pad_a[0x10 - 0xa];
@@ -240,7 +294,10 @@ public:
     u8 pad_12a0[0x12a4 - 0x12a0];
     // The run control value of the current frame (contexts copy it in update_run_ctrl).
     s32 m_FrameRunCtrl;
-    u8 pad_12a8[0x12b9 - 0x12a8];
+    // The build thread ("AS_Build") and its stack; m_BuildExit ends it.
+    nn::os::ThreadType* m_BuildThread;
+    void* m_BuildStack;
+    volatile bool m_BuildExit;
     // Whether a script is being built, and whether scripts are built on their own thread.
     // Volatile: main reads it again for each test (updateEnd), as a flag the build thread sets.
     volatile bool m_Building;
@@ -268,7 +325,10 @@ public:
     FastAlloc<Script, 0> m_ScriptAlloc;
     FastAlloc<Context, 0> m_ContextAlloc;
     FastAlloc<Variable, 0> m_VariableAlloc;
-    u8 pad_1480[0x1488 - 0x1480];
+    // The time spent compiling scripts and binding their imports, in the unit of
+    // IProxy::GetMilliSeconds (compileScript).
+    s32 m_CompileTime;
+    s32 m_BindTime;
     // The time spent discarding modules, in the unit of IProxy::GetMilliSeconds.
     s32 m_DiscardTime;
     u8 pad_148c[0x1490 - 0x148c];
@@ -293,5 +353,11 @@ extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
 extern __attribute__((visibility("hidden"))) s32 g_FrameBuildCount;
 // Set while a manager exists (0x710251c8f0).
 extern bool g_ManagerExists;
+// The manager as start-up keeps it (0x710251c860; Manager::create sets it with g_Manager).
+extern Manager* g_Instance;
+
+// The name of the script file `path`: the file name without its directory and extension, or
+// "dummy" when nothing is left (0x71002f7a90).
+std::string GetScriptName(const char* path);
 
 }  // namespace as

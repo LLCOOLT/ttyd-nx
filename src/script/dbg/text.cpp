@@ -26,6 +26,11 @@ const s32 AlignTop = 32;
 const s32 AlignBottom = 64;
 const s32 AlignVCenter = 128;
 
+// The process that draws the debug text, started by StartGame as "as::dbg::text::Main"; empty in
+// the release build.
+// 0x71002cdea0
+void Main() {}
+
 }  // namespace text
 }  // namespace dbg
 

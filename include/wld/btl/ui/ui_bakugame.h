@@ -22,10 +22,14 @@ public:
     const UIType* getType() override;
     void entry() override;
     void release() override;
+    void update() override;
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+    // Opens the display when the game starts (0x710082a6bc).
+    void start();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -34,20 +38,25 @@ public:
 
     UILayer* m_Base;  // 0x1f0: AC_SpSkill3_Layout
     UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
-    UIBakugameKey m_Keys[3];  // 0x200: for the enemy, the partner and the audience
+    // By SAC_BAKU_SIDE_*: for the partner's side, the enemy and the audience.
+    UIBakugameKey m_Keys[3];  // 0x200
     UIModel* m_Bomb;  // 0x230: Mobj_StarBomb_btl
-    u8 pad_238[0x240 - 0x238];
+    // How far the bomb has grown (0 to 4, update), and the frames the press glow has left.
+    s32 m_BombStage;   // 0x238
+    f32 m_PressTimer;  // 0x23c
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x240
-    u8 pad_250[0x254 - 0x250];
+    // The gauge's fill last frame (draw plays the level sounds as it passes a mark).
+    f32 m_LastRate;  // 0x250
     // BAKUGAME_STATE_*
     s32 m_State;  // 0x254
 };
 
-// UIBakugame::m_State: off, shown, closing.
+// UIBakugame::m_State: off, shown, closing, closed.
 const s32 BAKUGAME_STATE_NONE = 0;
 const s32 BAKUGAME_STATE_SHOWN = 1;
 const s32 BAKUGAME_STATE_END = 2;
+const s32 BAKUGAME_STATE_CLOSED = 3;
 
 }  // namespace ui
 }  // namespace btl

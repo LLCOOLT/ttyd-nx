@@ -23,6 +23,9 @@ public:
     void Transform(f32* real, f32* imag);
     // The magnitude of the first half of the spectrum, scaled by 2 / size (0x71000aae94).
     void GetMagnitude(f32* out, const f32* real, const f32* imag);
+    // Fills the window with type `type` (1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat
+    // top, otherwise rectangular) and keeps its mean (0x71000aa288).
+    void MakeWindow(s32 type);
 
     // The number of points.
     s32 m_Size;

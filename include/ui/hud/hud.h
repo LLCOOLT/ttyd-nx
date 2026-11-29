@@ -12,6 +12,16 @@
 #include "msg/handle.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
+#include "wld/fld/data/ui_data.h"
+
+namespace fs {
+class BntxFile;
+}  // namespace fs
+
+// The HUD's icon archives: the 2D icons (0x7102604830) and the 3D ones (0x7102604838), opened
+// by the field's disposMap and released by its releaseMap.
+extern fs::BntxFile* g_BattleIconFile;
+extern fs::BntxFile* g_Icon3dFile;
 
 namespace ui {
 namespace hud {
@@ -28,12 +38,16 @@ void StatusAPBlink(s32 frames);
 // Compares the numbers with those the status bar shows and starts the blinking of the changed
 // ones; true when one changed this frame (0x710096bde0).
 bool StatusWindowCheck();
+// The status bar's frame, run from the field's update (0x7100968e30).
+void StatusWindowMain();
 // Builds the status bar ("Info_Status") the first time (0x71009684c0).
 void Initialize();
 // Clears the status bar's state (0x71009687e0).
 void StatusReset();
 // Sends the status bar out for a change of map (0x7100968990).
 void StatusMapChange();
+// g_CounterEntries is set up (0x7102604880; see script/game.h).
+extern bool g_CounterReady;
 
 // Sets the flag that records the AC master's pictures were seen (0x71003e1ce0).
 void SetAcMasterFlag();
@@ -48,6 +62,9 @@ bool IsCompleteCooking();
 bool StatusIsIdle();
 // Sets the frame of the partner's HP icon on the status bar (0x710096d27c).
 void StatusPartyHpIconSet(s32 frame);
+// Writes text `label` with `value` inserted to the status bar's text node `node` ("locator/name"
+// or a name of the layout's own model), unless it already shows `value` (0x710096ce60).
+void StatusSetText(const std::string& node, const std::string& label, s32 value);
 
 // The status bar's state bits (StatusWork::flags).
 const u16 STATUS_OPENING = 0x1;
@@ -69,15 +86,19 @@ struct WinMonosiriEntry {
     u8 pad_4[0x10 - 0x4];
     const char* kind;    // 0x10: the unit kind ("RAMPELL")
     const char* name;    // 0x18: the message of its name ("btl_un_rampell")
-    u8 pad_20[0x48 - 0x20];
+    u8 pad_20[0x28 - 0x20];
+    // 0x28: set for the enemies the tattle log lists (winLogEnemyListMake, IsCompleteMonosiri).
+    const void* logEntry;
+    u8 pad_30[0x48 - 0x30];
     bool sortLast;       // 0x48: the sort by place puts it after the others of its place
 };
 
 // A text of the log.
 struct WinLogText {
-    std::string text;
-    bool enabled;  // 0x18: the log's button for it can be chosen (winLogCursorMove)
-    u8 pad_19[0x28 - 0x19];
+    s32 page;  // WIN_LOG_PAGE_* (ui/hud/hud_3.h): the page the button opens
+    std::string text;  // 0x8
+    bool enabled;  // 0x20: the log's button for it can be chosen (winLogCursorMove)
+    u8 pad_21[0x28 - 0x21];
 };
 
 // A tab of the pause menu.
@@ -133,10 +154,44 @@ struct WinBadgeEntry {
     s32 id;     // 0x8: the badge's index in the item table
 };
 
+// The log's art and sound galleries keep one of these for each chapter: where the cursor is and
+// how far the list is scrolled.
+struct WinGalleryList {
+    s32 cursor;    // the picture or tune under the cursor
+    s32 selected;  // 0x4: the unit or button playing its selected animation
+    s32 top;       // 0x8: the first row shown
+    s32 row;       // 0xc: the row the list scrolls to
+    f32 scroll;    // 0x10
+    bool settled;  // 0x14: the scroll is within 42 of its row (the sound list)
+};
+static_assert(sizeof(WinGalleryList) == 0x18, "WinGalleryList layout");
+
+// A tune of the sound gallery's player: its gallery entry and its place in the chapter's list
+// (the player sorts or shuffles these by play mode).
+struct WinSoundTrack {
+    wld::fld::data::UIGallerySoundData data;
+    s32 index;  // 0x38
+};
+static_assert(sizeof(WinSoundTrack) == 0x40, "WinSoundTrack layout");
+
+// The sound gallery player's play modes (WinWork::soundPlayMode): in order, shuffled, in order
+// again, and one tune over and over.
+const s32 WIN_SOUND_PLAY_ORDER = 0;
+const s32 WIN_SOUND_PLAY_SHUFFLE = 1;
+const s32 WIN_SOUND_PLAY_ALL = 2;
+const s32 WIN_SOUND_PLAY_REPEAT = 3;
+
 // The state of the HUD's window (status bar) opening (0x710255ad60; winOpen, winMarioMain).
 struct WinWork {
     u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN, WIN_LECTURE_KEY_OFF
-    u8 pad_2[0x1c - 0x2];
+    u8 pad_2[0x8 - 0x2];
+    // The buttons pressed this frame and repeating (the party menu's main reads them; the bits
+    // of 0x18 are the stick's).
+    u32 trigger;  // 0x8
+    u8 pad_c[0x14 - 0xc];
+    u32 repeat;       // 0x14
+    u32 stickRepeat;  // 0x18
+
     s32 lectureStep;  // 0x1c: how far the lecture shown by gor_02's script has come
     u8 pad_20[0x24 - 0x20];
     bool openRequested;
@@ -162,10 +217,20 @@ struct WinWork {
     // Where the menu's cursor finger points (-1000, 0 when it is off the screen).
     f32 cursorX;  // 0x1d4
     f32 cursorY;  // 0x1d8
-    u8 pad_1dc[0x1f8 - 0x1dc];
+    s32 marioCursor;  // 0x1dc: the Mario menu's cursor place (WIN_MARIO_CURSOR_*)
+    // The sort window's place and where it slides to (winSortEntry starts it at x -1000).
+    f32 sortX;    // 0x1e0
+    f32 sortY;    // 0x1e4
+    f32 sortToX;  // 0x1e8
+    f32 sortToY;  // 0x1ec
+    s32 sortCursor;  // 0x1f0: the chosen button
+    s32 sortCount;   // 0x1f4: the buttons of the open kind
     s32 sortBusy;  // 0x1f8: the sort window is still open
     s32 sortDescending;  // 0x1fc: the sort window's order is last to first
-    u8 pad_200[0x258 - 0x200];
+    s32 sortKind;  // 0x200: the kind of list sorted (g_WinSortData)
+    bool sortUsed[8];  // 0x204: by kind, a sort has run since the menu opened
+    s32 sortTypes[8];  // 0x20c: by kind, the last sort: its button times two, plus one when descending
+    u8 pad_22c[0x258 - 0x22c];
     s32 partyChanged;  // 0x258: set once a partner was chosen in the party menu
     // The party menu's partners (party ids) in the order of its wheel, and their count.
     s32 partyIds[7];   // 0x25c
@@ -179,7 +244,7 @@ struct WinWork {
     f32 partyTimer;    // 0x2a0: frames left before the chosen partner takes over
     s32 partyState;    // 0x2a4
     s32 partySkillCount;  // 0x2a8: the partner's moves shown (its rank plus two)
-    u8 pad_2ac[0x2b0 - 0x2ac];
+    s32 partySkill;       // 0x2ac: the move under the cursor
     s32 itemState;       // 0x2b0: WIN_ITEM_STATE_*
     s32 itemList;        // 0x2b4: WIN_ITEM_LIST_*
     s32 itemCursor[2];   // 0x2b8: by item menu list (WIN_ITEM_LIST_ITEM, _KEY)
@@ -198,7 +263,7 @@ struct WinWork {
     u8 pad_318[0x328 - 0x318];
     std::string mailOpenId;  // 0x328: the mail being opened (pouch::PouchData::openMail)
     snd::Handle mailVoice;   // 0x340: the sound of the open mail
-    s32 pad_350;
+    s32 useItem;  // 0x350: the item the item-use window uses (UseItem::m_Item)
     u8 pad_354[0x360 - 0x354];
     s16 keyIds[0x80];    // 0x360: the important things, by index in the item table
     s16 keyCount;        // 0x460
@@ -212,23 +277,29 @@ struct WinWork {
     f32 badgeScrollTo[2];  // 0x484: where each list is scrolling to
     WinBadgeEntry badgeEntries[200];  // 0x48c: the badge menu's list
     s32 badgeEntryCount;              // 0xdec
-    u8 pad_df0[0xdf4 - 0xdf0];
+    s32 logState;  // 0xdf0: the log's state; 2 and 10 show the tattle log's enemy list
     s32 logMenu;   // 0xdf4: the log's open list (WIN_LOG_*)
     s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
-    u8 pad_dfc[0xe08 - 0xdfc];
-    WinLogText logTexts[8];  // 0xe08
-    u8 pad_f48[0xf50 - 0xf48];
+    s32 logTextCount;  // 0xdfc: the log's buttons made (winLogListMake)
+    WinLogText logTexts[8];  // 0xe00
+    u8 pad_f40[0xf50 - 0xf40];
     std::vector<s32> logEntries;  // 0xf50
     u8 pad_f68[0xf70 - 0xf68];
-    u64 pad_f70 = 0;
-    u64 pad_f78 = 0;
-    u64 pad_f80 = 0;
-    u64 pad_f88 = 0;
-    u64 pad_f90 = 0;
-    u64 pad_f98 = 0;
-    u8 pad_fa0[0xfac - 0xfa0];
+    // The log's map page: the map's scroll (0xf70; winLogMapScrollSet keeps it inside the map),
+    // where the zoom moves from and to (0xf80, 0xf90), and the zoom: on, moving, and its time from
+    // 0 to 1 (winLogMapZoomMain).
+    math::Vec3 logMapScroll;
+    math::Vec3 logMapZoomFrom;
+    math::Vec3 logMapZoomTo;
+    bool logMapZoomed;     // 0xfa0
+    bool logMapZooming;    // 0xfa1
+    u8 pad_fa2[0xfa4 - 0xfa2];
+    f32 logMapZoomTime;    // 0xfa4
+    u8 pad_fa8[0xfac - 0xfa8];
     s32 stoneCount;        // 0xfac: the crystal stars found (the log's star stone page)
-    u8 pad_fb0[0xfbc - 0xfb0];
+    s32 stoneCursor;       // 0xfb0: the crystal star at the front
+    f32 stoneAngle;        // 0xfb4: the stars' turn (degrees), easing to stoneCursor * 360 / 7
+    u8 pad_fb8[0xfbc - 0xfb8];
     f32 stoneScales[7];    // 0xfbc: by crystal star; 1 once the page opens
     // The crystal star page's sounds: its choice sound ("SE_SYS_Menu_StarStone_Decide"), then
     // each star's turning sound.
@@ -236,33 +307,80 @@ struct WinWork {
     snd::Handle stoneVoices[7];    // 0xfe8
     WinItemList logBadgeList;  // 0x1058
     WinItemList logFoodList;   // 0x1270
-    u8 pad_1488[0x1490 - 0x1488];
+    s32 logEnemyCount;  // 0x1488: the tattle log's enemies (logEnemies' size)
+    s32 logEnemyKnown;  // 0x148c: those tattled
     s32 logEnemyCursor;        // 0x1490
     s32 logEnemyTop;           // 0x1494
     std::vector<const WinMonosiriEntry*> logEnemies;  // 0x1498: the tattle log's enemies
-    u8 pad_14b0[0x14d0 - 0x14b0];
+    s32 memoState;  // 0x14b0: 1 while a list of the memo has the cursor
+    // The memo's page (0 the request tips, 1 the next goal, 2 the star pieces, 3 the shine
+    // sprites), and the scroll of its text: where it is, where it goes and how far each of the
+    // two texts can go (names invented).
+    s32 memoPage;            // 0x14b4
+    f32 memoScroll;          // 0x14b8
+    f32 memoScrollTo;        // 0x14bc
+    f32 memoScrollMax[2];    // 0x14c0
+    // How far the star piece and shine sprite windows' texts can scroll.
+    f32 memoDetailScrollMax[2];  // 0x14c8
     // The numbers of the star pieces and shine sprites found, as the memo lists name them
     // ("un_starpiece_00" + number, "un_supercoin_00" + number).
     std::vector<std::string> memoStarPieces;  // 0x14d0
-    u8 pad_14e8[0x14ec - 0x14e8];
+    s32 memoStarPieceIndex;   // 0x14e8: the row the star piece list's cursor is on
     s32 memoStarPieceCursor;  // 0x14ec: the selected button of the star piece list
-    u8 pad_14f0[0x1500 - 0x14f0];
+    s32 memoStarPieceTop;     // 0x14f0: the first row shown
+    s32 memoStarPieceRow;     // 0x14f4: the row the list scrolls to
+    f32 memoStarPieceScroll;  // 0x14f8
+    u8 pad_14fc[0x1500 - 0x14fc];
     std::vector<std::string> memoShines;      // 0x1500
-    u8 pad_1518[0x151c - 0x1518];
+    s32 memoShineIndex;   // 0x1518
     s32 memoShineCursor;  // 0x151c: the selected button of the shine sprite list
-    u8 pad_1520[0x1530 - 0x1520];
+    s32 memoShineTop;     // 0x1520
+    s32 memoShineRow;     // 0x1524
+    f32 memoShineScroll;  // 0x1528
+    s32 memoTipsPage;     // 0x152c: the page of the request tip shown (name invented)
     std::string logMessage0;  // 0x1530
     std::string logMessage1;
     std::string logMessage2;
     std::string logMessage3;
     snd::Handle logVoice;     // 0x1590
-    u8 pad_15a0[0x16b0 - 0x15a0];
+    // The art and sound galleries: the open page's state (0 choosing a chapter; the art gallery's
+    // 2 the list, 3 a picture shown, 4 its zoom moving; the sound gallery's 1 the list), the
+    // entries of the open chapter, and the art gallery's chapter.
+    s32 galleryState;  // 0x15a0
+    s32 galleryCount;  // 0x15a4
+    s32 artChapter;    // 0x15a8
+    s32 artSelected;   // 0x15ac: -1 as the art gallery opens
+    WinGalleryList artLists[10];  // 0x15b0: by chapter
+    // The picture shown: zoomed in, the zoom's time from 0 to 1, where it is moved to (logPos),
+    // and its entry.
+    bool artZoomed;     // 0x16a0
+    u8 pad_16a1[0x16a4 - 0x16a1];
+    f32 artZoomTime;    // 0x16a4
+    u8 pad_16a8[0x16b0 - 0x16a8];
     math::Vec3 logPos;        // 0x16b0
-    u8 pad_16c0[0x17d0 - 0x16c0];
-    std::vector<s32> logSlots;  // 0x17d0
-    u8 pad_17e8[0x1800 - 0x17e8];
+    const wld::fld::data::UIGalleryArtData* artView;  // 0x16c0
+    s32 soundChapter;    // 0x16c8: the sound gallery's open chapter
+    WinGalleryList soundLists[10];  // 0x16cc: by chapter
+    bool soundArranged;  // 0x17bc: the sound gallery lists the arranged tunes
+    bool soundPaused;    // 0x17bd: the player's tune is paused
+    u8 pad_17be[0x17c0 - 0x17be];
+    s32 soundPlayMode;   // 0x17c0: WIN_SOUND_PLAY_*
+    const WinSoundTrack* soundTrack;  // 0x17c8: the tune playing, or null
+    // The player's tunes, in the order of its play mode. FIXME: formerly declared as a vector
+    // of s32 (logSlots); the sound gallery copies 0x40-byte entries in and out of it.
+    std::vector<WinSoundTrack> soundTracks;  // 0x17d0
+    f32 soundTitleScroll;  // 0x17e8: how far the playing tune's title has scrolled by
+    s32 settingCursor;  // 0x17ec: the settings menu's button (WIN_SETTING_*)
+    s32 settingState;   // 0x17f0: the button's window open, WIN_SETTING_* + 1; 0 for none
+    s32 settingAnswer;  // 0x17f4: the title-back question's answer (cleared as it opens)
+    u8 pad_17f8[0x1800 - 0x17f8];
     msg::Handle<msg::Message> message;  // 0x1800
-    u8 pad_1820[0x1834 - 0x1820];
+    // The vibration and brightness as their windows opened: the settings are saved when they
+    // change (0x1820, 0x1824).
+    s32 settingVibeOpen;
+    s32 settingBrightOpen;
+    u8 pad_1828[0x182c - 0x1828];
+    s32 useWindows[2];  // 0x182c: the item-use windows (g_CounterEntries), GC useWin
     f32 itemRowHeight;  // 0x1834: how far the item lists scroll for one row
     // [1] is the page on screen, -1 for none (winMenuOut hides it and clears both).
     s32 shownMenus[2];  // 0x1838
@@ -320,7 +438,9 @@ struct StatusWork {
     u8 pad_2[0x18 - 0x2];
     // Divides the frames of the bar's slide in and out (1 after a reset).
     f32 slideSpeed;         // 0x18
-    u8 pad_1c[0x2c - 0x1c];
+    u8 pad_1c[0x24 - 0x1c];
+    f32 shopAlpha;          // 0x24: set to 1 when a shop's layout opens (badgeshop::UIStart)
+    u8 pad_28[0x2c - 0x28];
     f32 shownPos[2];        // 0x2c: x, y of the bar when in (-304, 208 after a reset)
     u8 pad_34[0x3c - 0x34];
     f32 hiddenPos[2];       // 0x3c: x, y of the bar when out (-304, 334 after a reset)
@@ -342,6 +462,9 @@ static_assert(offsetof(StatusWork, shown) == 0x4c, "StatusWork layout");
 static_assert(offsetof(StatusWork, blink) == 0x8c, "StatusWork layout");
 static_assert(sizeof(StatusWork) == 0xa0, "StatusWork layout");
 extern __attribute__((visibility("hidden"))) StatusWork g_StatusWork;
+
+// Reads the numbers the status bar is to show (0x710096c9c0).
+void GetStatusValues(StatusValues* values);
 
 }  // namespace hud
 }  // namespace ui

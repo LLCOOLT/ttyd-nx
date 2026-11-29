@@ -36,6 +36,10 @@ public:
 
 	// Get the type id of the stored value
 	int  GetTypeId() const;
+	// Game addition (0x71000b7180): the stored object. The name is invented.
+	void *GetObject() const;
+	// TTYD: added by the game: the stored object (value.valueObj).
+	void *GetValueObject() const;
 
 	// GC methods
 	int  GetRefCount();

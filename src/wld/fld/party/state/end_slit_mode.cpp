@@ -1,16 +1,107 @@
 // A partner's EndSlitMode state (wld::fld::party::state::EndSlitMode).
 
+#include "gfx/anim/anim_set.h"
+#include "math/interp.h"
+#include "wld/base/model.h"
+#include "wld/chr/pera_calculator.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/data.h"
 #include "wld/fld/party/state.h"
+#include "wld/chr/slit_model_ctrl.h"
 
 namespace wld {
 namespace fld {
 namespace party {
 namespace state {
 
+// The partner type of Vivian (m_PartyMemberType), who trails a tail.
+static const s32 PARTY_VIVIAN = 6;
+
 EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLeft(false) {}
 
 void EndSlitMode::postCollision(Party* party) {
     party->postCollisionCommon();
+}
+
+// The first animation of the partner's model, or null.
+static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
+    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    return anim != nullptr ? anim->m_FrameCtrl : nullptr;
+}
+
+// 0x71008f8c34
+void EndSlitMode::enter(Party* party) {
+    party->changeMotion("ペーパーモード");
+    party->changeAnime("ペーパー解除", 0.0f, 0, false, false);
+    party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
+    if (party->m_Pera != nullptr) {
+        party->m_Pera->update();
+    }
+    party->m_StatusFlags |= chr::STATUS_GROUND;
+    m_FacingLeft = party->m_Direction.isLeft();
+}
+
+// 0x71008f8cfc
+void EndSlitMode::update(Party* party) {
+    if (!party->m_ModelLoads.hasAnime("ペーパー解除", party->m_ModelLoads.m_ModelStyle, true)) {
+        party->m_StateManager->change(STATE_STAY);
+    }
+    if (party->m_ModelLoads.m_AnimeNames[0] == "ペーパー解除") {
+        // The hit box grows back from the slit mode's 0.6 to the model's as the animation plays.
+        const data::ModelData* model = data::FindModelNpc(party->m_FloatState->dataName);
+        f32 frame = 0.0f;
+        f32 end = 0.0f;
+        gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(party);
+        if (ctrl != nullptr) {
+            frame = ctrl->m_Frame;
+            end = ctrl->m_EndFrame;
+        }
+        f32 rate = intplGetValue(14, 0.0f, 1.0f, frame, end);
+        f32 height = model->m_HitHeight;
+        party->m_HitHeight = height;
+        f32 width = rate * (model->m_HitWidth - 0.6f) + 0.6f;
+        party->m_HitWidth = width;
+        party->m_HitDepth = rate * (model->m_HitDepth - 0.6f) + 0.6f;
+        party->refreshHitShape();
+        party->m_StatusFlags = (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) |
+                               (height * width == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0);
+        if (party->m_MoveSpeed > 0.0f) {
+            party->m_SlitModel->setAnime("歩き");
+        } else if (party->m_MoveSpeed == 0.0f) {
+            party->m_SlitModel->setAnime("静止");
+        }
+        ctrl = GetModelFrameCtrl(party);
+        if (ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame) {
+            return;
+        }
+    }
+    party->m_StateManager->change(STATE_STAY);
+}
+
+// 0x71008f9010
+void EndSlitMode::exit(Party* party) {
+    if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
+        return;
+    }
+    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeMotion("通常");
+    party->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
+    if (party->m_Pera != nullptr) {
+        party->m_Pera->update();
+    }
+    if (party->m_PartyMemberType == PARTY_VIVIAN && party->m_Tail != nullptr) {
+        party->m_Tail->enabled = true;
+        party->m_Tail->points.clear();
+    }
+    // Facing the camera's side it faced as the state started, at once.
+    bool left = m_FacingLeft;
+    f32 camera = party->m_ModelLoads.m_Model->getCameraAngle();
+    party->m_Dir = (left ? 270.0f : 90.0f) + camera;
+    chr::PeraCalculator* pera = party->m_Direction.m_Pera.get();
+    if (pera != nullptr) {
+        pera->finish();
+    }
+    party->m_Direction.m_Angle = party->m_Direction.m_TargetAngle;
 }
 
 }  // namespace state

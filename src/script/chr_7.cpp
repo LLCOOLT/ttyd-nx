@@ -7,11 +7,21 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "eft/effect.h"
+#include "eft/emitter.h"
 #include "eft/manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
+#include "math/matrix.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
+#include "script/game.h"
 #include "snd/snd.h"
+#include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
@@ -391,65 +401,146 @@ static void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view, 
     }
 }
 
+// 0x71005b3590
 static void Bikkuri(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b3740
 static void BikkuriShort(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b38e0
 static void BikkuriEx(ChrHandle handle, f32 frame, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, frame, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b3a80
 static void BikkuriUpdiseDown(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b3c30
 static void BikkuriShortUpsideDown(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b3dd0
 static void BikkuriDeferred(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_DEFERRED, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b3f80
 static void BikkuriFront(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_FRONT, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b4130
 static void Hatena(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b42e0
 static void HatenaShort(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b4480
 static void HatenaUpsideDown(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// 0x71005b4630
 static void HatenaShortUpsideDown(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-// FAKE (HIDDEN): shows a balloon (0 "!", 1 "?") at a position for `frame` frames and waits for it;
-// not decompiled yet.
-HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound);  // 0x71005b47d0
+// Shows a balloon (0 "!", 1 "?") at `pos` for `frame` frames and waits until it is gone. The
+// balloon lives in the native's work, from the map scripts' allocator; RTTI names the inlined
+// body DirectEmotionBalloonCtrl (with a view type, here EMOTION_BALLOON_VIEW_NORMAL).
+// 0x71005b47d0
+HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound) {
+    as::Context* context = as::Context::current();
+    wld::chr::EmotionBalloon* balloon;
+    if (!context->isFirstCall()) {
+        balloon = static_cast<wld::chr::EmotionBalloon*>(as::Context::current()->m_NativeWork.getPointer());
+    } else {
+        balloon = static_cast<wld::chr::EmotionBalloon*>(g_ScriptAllocator.Allocate(sizeof(wld::chr::EmotionBalloon), 0x20));
+        new (balloon) wld::chr::EmotionBalloon();
+        balloon->m_Deferred = false;
+        balloon->m_Elapsed = 0.0f;
+        balloon->m_Frame = 60.0f;
+        as::Context::current()->m_NativeWork.setPointer(balloon);
+        balloon->start(frame, type, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, false);
+        // DirectEmotionBalloonCtrl's $_0 (0x71005b87ac): an abort fades the balloon's effect
+        // out and frees the work.
+        as::Context::current()->m_AbortHandler = [balloon]() {
+            if (balloon->m_Effect.isValid()) {
+                eft::g_Manager->fadeEffect(balloon->m_Effect.m_Effect);
+                balloon->m_Effect.m_Effect = nullptr;
+            }
+            g_ScriptAllocator.Free(balloon);
+        };
+        if (type == wld::chr::EMOTION_BALLOON_BIKKURI) {
+            if (!no_sound) {
+                PlayEmotionSE(pos, "SE_SYS_Exclamation");
+            }
+        } else if (type == wld::chr::EMOTION_BALLOON_HATENA && !no_sound) {
+            PlayEmotionSE(pos, "SE_SYS_Question");
+        }
+    }
+    if (balloon->m_Effect.isValid()) {
+        eft::Effect* effect = balloon->m_Effect.m_Effect;
+        for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+            if (eft::Emitter* emitter = effect->m_Emitters[i]) {
+                emitter->m_Translate->setX(pos.get_x());
+                emitter->m_Translate->setY(pos.get_y());
+                emitter->m_Translate->setZ(pos.get_z());
+            }
+        }
+        // Face the camera of the scene in use.
+        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
+        if (balloon->m_Effect.isValid()) {
+            math::Mtx43 mtx;
+            math::Vec3 angle(0.0f, (camera->m_View->m_RotDeg.GetY() + 360.0f) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
+                             0.0f);
+            mtx.SetRotate(angle);
+            eft::Effect* current = balloon->m_Effect.m_Effect;
+            mtx.SetTranslate(math::Vec3(current->m_Emitters[0]->m_Translate->m_Vec));
+            for (s32 i = 0; i < current->m_EmitterCount; i++) {
+                if (eft::Emitter* emitter = current->m_Emitters[i]) {
+                    emitter->setWorldMatrix(mtx);
+                }
+            }
+        }
+        if (balloon->m_Effect.isValid() && !balloon->m_Deferred) {
+            // FIXME: main adds the f32 at 0xa0 of the object the GOT slot 0x7100f0bea0 points to
+            // (the frame rate, as in AuroraFilmRenderer::calc); the timer is not checked.
+            balloon->m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+            if (balloon->m_Frame < balloon->m_Elapsed && balloon->m_Effect.isValid()) {
+                eft::g_Manager->killEffect(balloon->m_Effect.m_Effect);
+                balloon->m_Effect.m_Effect = nullptr;
+            }
+        }
+        as::Context::current()->wait();
+        return;
+    }
+    g_ScriptAllocator.Free(balloon);
+    as::Context::current()->m_AbortHandler = nullptr;
+    as::Context::current()->done();
+}
 
 static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {
     DirectEmotionBalloonWait(pos, 0, 60.0f, no_sound);

@@ -134,6 +134,7 @@ static inline bool IsRegisterHFAParameter(const asCDataType &type, const asQWORD
 	return numFloatRegArgs + registersUsed <= FLOAT_ARG_REGISTERS;
 }
 
+// 0x71000db480
 asQWORD CallSystemFunctionNative(asCContext *context, asCScriptFunction *descr, void *obj, asDWORD *args, void *retPointer, asQWORD &retQW2, void *secondObject)
 {
 	asCScriptEngine *engine = context->m_engine;

@@ -1,6 +1,17 @@
 // The battle unit data file party/christine: fixed data for the battle data module.
 
+#include <string>
+
+#include "as/string.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "ui/hud/monosiri.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/command.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/ui/ui_monosiri_view.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
@@ -8,9 +19,66 @@ namespace btl {
 namespace unit {
 namespace party {
 
+// The message of the tattle of the unit with index `id`: its tattle log kind's, or its kind's
+// when it has none.
+// 0x7100713430
+as::string ChristineGetTattle(u32 id) {
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
+    std::string kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
+    return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
+}
+
+// One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit
+// work CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
+// waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
+// 0x7100713530
+void ChristineDictionary(u32 id, u32 targetId) {
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
+    UnitWork& work = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
+    s32 step = work.getInt();
+    switch (step) {
+    case 1: {
+        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+        BTLUNIT* target = g_BattleWork->getUnit(targetId);
+        view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
+        step = 2;
+        break;
+    }
+    case 2:
+        step = 3;
+        break;
+    case 4: {
+        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+        view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
+        snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+        view->m_State = ui::MONOSIRI_VIEW_STATE_END;
+        step = 5;
+        break;
+    }
+    case 5: {
+        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+        step = view->m_State == ui::MONOSIRI_VIEW_STATE_NONE ? 6 : 5;
+        break;
+    }
+    }
+    work = UnitWork(step);
+}
+
+// The partner's moves (0x7100edf8f0).
+const char* partyChristine_weapons[] = {
+    "PARTY_WEAPON_PKR_NORMAL_JUMP",
+    "PARTY_WEAPON_PKR_MONOSIRI",
+    "PARTY_WEAPON_PKR_RENZOKU_ZUTSUKI",
+    "PARTY_WEAPON_PKR_KISS",
+};
+
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num` (0x7100713770).
-__attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num);
+// them in `*num`.
+// 0x7100713770
+__attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num) {
+    MakePartyWeaponTable(work, num, partyChristine_weapons[0], partyChristine_weapons[1], partyChristine_weapons[2],
+                         partyChristine_weapons[3]);
+}
 
 data::BATTLEDATA christine_data_table[] = {
     {5, "christine_appeal_event"},

@@ -1,0 +1,327 @@
+// gfx::OffscreenComponent: renders a layout model into a texture (ui::model::Offscreen*).
+
+#include <cfloat>
+#include <cstring>
+#include <string>
+
+#include "gfx/cam/viewproj.h"
+#include "gfx/manager.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
+#include "gfx/script_targets.h"
+#include "gfx/shader.h"
+#include "gfx/util/state.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+
+namespace gfx {
+
+// 0x71009deffc
+OffscreenComponent::OffscreenComponent()
+    : m_TargetModel(nullptr), m_RenderType(0), m_DepthCompType(0), m_SettingSize(), m_SettingCenter(),
+      m_BlendRate(), m_BlendRateSet(false), m_BlendToFrameBuffer(false), m_BlendPixelPattern(0),
+      m_NonBlendPixelAlphaType(0) {
+    m_Clip.m_EveryTime = false;
+    m_Clip.m_Dirty = false;
+    m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
+    m_Shaders[0]->addOption("overWriteAlpha", 0);
+    m_Shaders[0]->selectProgram();
+    for (s32 i = 1; i < SHADER_COUNT; i++) {
+        m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
+        m_Shaders[i]->addOption("overWriteAlpha", 1);
+        m_Shaders[i]->addOption("type", i - 1);
+        m_Shaders[i]->selectProgram();
+    }
+    util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false);
+    util::InitializeBlendState(&m_FrameBufferBlend, 1, 1, 0xf, false);
+    util::InitializeDepthStencilState(&m_DepthTest, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        // TODO: main also writes both stencil states (bytes 2, 1, 7 at 0x9 and 0x19).
+    });
+    util::InitializeDepthStencilState(&m_DepthAlways, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(true);
+        info.SetStencilReadMask(2);
+        info.SetStencilWriteMask(2);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        // TODO: main also writes the front and back stencil operations (0x501, ref 2).
+    });
+    m_TranslateRate = math::Vec2(0.0f, 0.0f);
+    m_Translate = math::Vec2(0.0f, 0.0f);
+    m_UvScale = math::Vec2(1.0f, 1.0f);
+    m_ModelScale = math::Vec2(1.0f, 1.0f);
+    m_ModelScaleZ = 1.0f;
+    m_ClipScale[0] = m_ClipScale[1] = m_ClipScale[2] = 1.0f;
+    m_MulColor[0] = m_MulColor[1] = m_MulColor[2] = 1.0f;
+    m_AddColor[0] = m_AddColor[1] = m_AddColor[2] = 1.0f;
+    m_EdgeParams[0] = 0.04f;
+    m_EdgeParams[1] = 0.1f;
+    m_EdgeParams[2] = 0.0f;
+    m_EdgeParams[3] = 1.0f;
+}
+
+// 0x71009df460
+OffscreenComponent::~OffscreenComponent() {
+    m_Constants.finalize();
+    util::FinalizeBlendState(&m_AlphaBlend);
+    util::FinalizeBlendState(&m_FrameBufferBlend);
+    m_DepthTest.Finalize(&g_Manager->m_Device);
+    m_DepthAlways.Finalize(&g_Manager->m_Device);
+}
+
+// 0x71009df614
+void OffscreenComponent::calc() {
+    updateClip();
+    Constants* constants = m_Constants.map<Constants>();
+    std::memset(constants->m_Transform, 0, sizeof(constants->m_Transform));
+    constants->m_Transform[0][0] = m_ClipScale[0] * m_ModelScale.x;
+    constants->m_Transform[1][1] = m_ClipScale[1] * m_ModelScale.y;
+    constants->m_Transform[2][2] = m_ClipScale[2] * m_ModelScaleZ;
+    constants->m_Transform[0][3] = m_Translate.x;
+    constants->m_Transform[1][3] = -m_Translate.y;
+    constants->m_UvScale = math::Vec2(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
+    constants->m_TranslateRate = m_TranslateRate;
+    constants->m_BlendRate[0] = m_BlendRate[0];
+    constants->m_BlendRate[1] = m_BlendRate[1];
+    constants->m_BlendRateSet = m_BlendRateSet ? 1.0f : 0.0f;
+    constants->m_BlendToFrameBuffer = m_BlendToFrameBuffer ? 1.0f : 0.0f;
+    for (s32 i = 0; i < 3; i++) {
+        constants->m_MulColor[i] = m_MulColor[i];
+        constants->m_AddColor[i] = m_AddColor[i];
+    }
+    constants->m_MulColor[3] = 1.0f;
+    constants->m_AddColor[3] = 1.0f;
+    for (s32 i = 0; i < 4; i++) {
+        constants->m_EdgeParams[i] = m_EdgeParams[i];
+    }
+    constants->m_BlendPixelPattern = m_BlendPixelPattern;
+    constants->m_NonBlendPixelAlphaType = m_NonBlendPixelAlphaType;
+    m_Constants.unmap();
+}
+
+// 0x71009df7d0
+void OffscreenComponent::updateClip() {
+    if (!m_Clip.m_Dirty) {
+        return;
+    }
+    static const f32 CORNERS[8][3] = {
+        {-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}, {-0.5f, 0.5f, 0.5f}, {-0.5f, -0.5f, 0.5f},
+        {0.5f, -0.5f, 0.5f},   {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
+    };
+    math::Vec3 screen[8];
+    f32 minX = FLT_MAX;
+    f32 minY = FLT_MAX;
+    f32 maxX = -FLT_MAX;
+    f32 maxY = -FLT_MAX;
+    for (s32 i = 0; i < 8; i++) {
+        math::Vec3 corner(m_Clip.m_Pos.GetX() + m_Clip.m_Scale.GetX() * CORNERS[i][0],
+                          m_Clip.m_Pos.GetY() + m_Clip.m_Scale.GetY() * CORNERS[i][1],
+                          m_Clip.m_Pos.GetZ() + m_Clip.m_Scale.GetZ() * CORNERS[i][2]);
+        ::g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(&screen[i], corner);
+        f32 x = screen[i].GetX() * 960.0f + 960.0f;
+        f32 y = 540.0f - screen[i].GetY() * 540.0f;
+        screen[i] = math::Vec3(x, y, 0.0f);
+        maxX = std::max(maxX, x);
+        minX = std::min(minX, x);
+        maxY = std::max(maxY, y);
+        minY = std::min(minY, y);
+    }
+    m_ClipScale[0] = (maxX - minX) / m_SettingSize.x;
+    m_ClipScale[1] = (maxY - minY) / m_SettingSize.y;
+    f32 translateX = (minX + maxX) * 0.5f - m_SettingCenter.x;
+    f32 translateY = (minY + maxY) * 0.5f - m_SettingCenter.y;
+    m_Translate = math::Vec2(translateX, translateY);
+    m_TranslateRate = math::Vec2(translateX / 1920.0f, translateY / 1080.0f);
+    if (!m_Clip.m_EveryTime) {
+        m_Clip.m_EveryTime = false;
+        m_Clip.m_Dirty = false;
+    }
+}
+
+// Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen"
+// material; `assign` gets its shader.
+static bool IsOffscreenMaterial(ModelObj* model, s32 shapeIndex, const nn::g3d::ResShaderAssign** assign) {
+    models::DefaultObj* obj = static_cast<models::DefaultObj*>(model);
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile());
+    s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
+    *assign = obj->m_Materials[materialIndex]->m_ShaderAssign;
+    std::string archive((*assign)->GetShaderArchiveName());
+    std::string shadingModel((*assign)->GetShadingModelName());
+    return shadingModel.find("offscreen") != std::string::npos;
+}
+
+// 0x71009dfa24
+void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    nn::gfx::GpuAddress address;
+    m_Constants.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    if (variant == 0) {
+        if (m_DepthCompType == 2) {
+            buffer.current().SetDepthStencilState(&m_DepthAlways);
+        } else if (m_DepthCompType == 1) {
+            buffer.current().SetDepthStencilState(&m_DepthTest);
+        }
+        if (m_BlendToFrameBuffer) {
+            buffer.current().SetBlendState(&m_FrameBufferBlend);
+        }
+    }
+    if (m_RenderType == 2) {
+        const nn::g3d::ResShaderAssign* assign;
+        if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
+            std::string shadingModel(assign->GetShadingModelName());
+            std::shared_ptr<Shader> shader = shadingModel == "offscreen_tear" ? m_Shaders[4] : m_Shaders[3];
+            if (shader != nullptr) {
+                shader->load(buffer.current());
+            }
+        }
+    } else if (m_RenderType == 1) {
+        const nn::g3d::ResShaderAssign* assign;
+        if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
+            std::string shadingModel(assign->GetShadingModelName());
+            bool cloud = shadingModel == "offscreen_clouda";
+            const char* edgeArea = nullptr;
+            std::shared_ptr<Shader> shader;
+            if (cloud ||
+                ((edgeArea = assign->FindShaderOption("use_edgearea_map")) != nullptr && *edgeArea == '1')) {
+                shader = m_Shaders[1];
+            } else {
+                const char* albedoAlpha = assign->FindShaderOption("use_albedo_alpha");
+                if (albedoAlpha != nullptr && *albedoAlpha == '1') {
+                    shader = m_Shaders[2];
+                } else if (albedoAlpha != nullptr && edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
+                    shader = m_Shaders[3];
+                } else {
+                    shader = m_Shaders[0];
+                }
+            }
+            if (shader != nullptr) {
+                shader->load(buffer.current());
+            }
+        }
+        buffer.current().SetBlendState(&m_AlphaBlend);
+    }
+
+    // The captures bound to the shape, from the "CaptureImage" target.
+    std::vector<Renderer::Entry>& entries = g_Manager->m_Renderer->m_Entries;
+    std::vector<Renderer::Entry>::iterator it = entries.begin();
+    for (; it != entries.end(); ++it) {
+        if (strcmp(it->m_Name, "CaptureImage") == 0) {
+            break;
+        }
+    }
+    if (it == entries.end() || it->m_Obj == nullptr) {
+        return;
+    }
+    CaptureImage* capture = dynamic_cast<CaptureImage*>(it->m_Obj.get());
+    if (capture == nullptr) {
+        return;
+    }
+    const ShapeCapture& binding = m_ShapeCaptures[shapeIndex];
+    s32 before = binding.m_CaptureIndex[0];
+    s32 after = binding.m_CaptureIndex[1];
+    if (before == -1 && after == -1) {
+        buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
+                                              capture->m_StackBuffers[capture->m_StackIndex]->getSlot(),
+                                              capture->m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
+                                              capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot(),
+                                              capture->m_SamplerSlot);
+        return;
+    }
+    if (before != -1) {
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
+                                              capture->m_StackBuffers[before]->getSlot(), capture->m_SamplerSlot);
+    }
+    if (after != -1) {
+        buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
+                                              capture->m_StackBuffers[after]->getSlot(), capture->m_SamplerSlot);
+    }
+}
+
+// 0x71009e059c
+void OffscreenComponent::initialize(models::DefaultObj* model) {
+    m_TargetModel = model;
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
+    m_ShapeCaptures.resize(resModel->GetShapeCount());
+    m_Constants.initialize(model->m_BufferMemory, sizeof(Constants));
+    m_Constants.zero();
+}
+
+// 0x71009e0690
+void OffscreenComponent::forEachNodeShape(const std::string& node, const std::function<void(s32)>& func) {
+    models::DefaultObj* model = static_cast<models::DefaultObj*>(m_TargetModel);
+    const nn::g3d::ResSkeleton* skeleton = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetSkeleton();
+    s32 nodeIndex = 0;
+    if (!node.empty()) {
+        nodeIndex = skeleton->FindBoneIndex(node.c_str());
+        if (nodeIndex == -1) {
+            return;
+        }
+    }
+    s32 shapeCount = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
+    if (node.empty() && node == "") {
+        for (s32 i = 0; i < shapeCount; i++) {
+            func(i);
+        }
+        return;
+    }
+    for (s32 i = 0; i < shapeCount; i++) {
+        if (nodeIndex < 1) {
+            continue;
+        }
+        const nn::g3d::ResShape* shape = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i);
+        for (s32 bone = shape->GetBoneIndex(); bone != 0xffff; bone = skeleton->GetBone(bone)->GetParentIndex()) {
+            if (bone == nodeIndex) {
+                func(i);
+                break;
+            }
+        }
+    }
+}
+
+// 0x71009e0874
+bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
+    if (!m_ShapeCaptures[shapeIndex].m_Visible) {
+        return false;
+    }
+    const nn::g3d::ResShaderAssign* assign;
+    if (!IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
+        return false;
+    }
+    std::string shadingModel(assign->GetShadingModelName());
+    if (type == 0x13 && shadingModel == "offscreen_background") {
+        return false;
+    }
+    if (m_RenderType == 0) {
+        return true;
+    }
+    if (m_RenderType != 1) {
+        return false;
+    }
+    if (shadingModel == "offscreen_clouda") {
+        return true;
+    }
+    const char* background = assign->FindShaderOption("background");
+    if (background != nullptr && *background == '1') {
+        return false;
+    }
+    const char* edgeArea = assign->FindShaderOption("use_edgearea_map");
+    if (edgeArea != nullptr && *edgeArea == '1') {
+        return true;
+    }
+    const char* albedoAlpha = assign->FindShaderOption("use_albedo_alpha");
+    if (albedoAlpha == nullptr) {
+        return false;
+    }
+    if (*albedoAlpha == '1') {
+        return true;
+    }
+    return edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0';
+}
+
+}  // namespace gfx

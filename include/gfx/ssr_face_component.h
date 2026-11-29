@@ -11,8 +11,12 @@
 
 namespace gfx {
 
+class ReflectionObj;
+
 class SsrFaceComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0x1f;
     // One shape's settings (8 bytes).
     struct Shape {
         s32 m_ShapeIndex;            // 0x0
@@ -22,7 +26,12 @@ public:
 
     ~SsrFaceComponent() override;  // 0x7100a7d1c8
 
-    void* m_Renderer;             // 0x08: read by slot 3 (0x7100a7d464, not decompiled)
+    // Binds the reflection's constants of the shape's kind (0x7100a7d464).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    // Adds shape `shapeIndex` with the options of its material (0x7100a7d27c).
+    void addShape(s32 shapeIndex);
+
+    ReflectionObj* m_Renderer;    // 0x08: the reflection whose constants beginShape binds
     models::DefaultObj* m_Model;  // 0x10
     std::vector<Shape> m_Shapes;  // 0x18
 };

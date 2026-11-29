@@ -5,11 +5,19 @@
 #include <new>
 
 #include "nn/diag/diag_Abort.h"
+#include "nn/util/util_MathEst.h"
 #include "snd/fx/atk/fx_fft.h"
+#include "snd/fx/fft.h"
 
 namespace snd {
 namespace fx {
 
+// 0x71000a91f0
+FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option) : FxBase(owner, name, type, option) {
+    m_EQ = eq;
+}
+
+// 0x71000a9260
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
     : FxBase(owner, name, type, option) {
     m_EQ = eq;
@@ -164,3 +172,192 @@ float FxFFT::ToDecibels(float value) {
 
 }  // namespace atk
 }  // namespace nn
+
+namespace snd {
+namespace fx {
+
+// 0x71000a9d3c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) FFT::FFT() : m_Size(0), m_Window(), m_WindowSum(0.0f), m_SinTable(), m_BitReverse() {}
+
+// 0x71000a9d50
+FFT::~FFT() {
+    m_Size = 0;
+    m_Window.reset();
+    m_SinTable.reset();
+    m_BitReverse.reset();
+}
+
+// The tables follow the classic sine-table FFT (a quarter-wave table extended to 5/4 of a wave and
+// a bit-reversal table made by counting down from the top bit).
+// 0x71000a9e28
+void FFT::Initialize(s32 size, s32 window) {
+    m_Size = 0;
+    m_Window.reset();
+    m_SinTable.reset();
+    m_BitReverse.reset();
+    m_Size = size;
+    m_Window.reset(static_cast<f32*>(snd::Alloc(size * sizeof(f32), 0x20)));
+    m_SinTable.reset(static_cast<f32*>(snd::Alloc((m_Size + m_Size / 4) * sizeof(f32), 0x20)));
+    m_BitReverse.reset(static_cast<s32*>(snd::Alloc(m_Size * sizeof(s32), 0x20)));
+    MakeWindow(window);
+
+    s32 n = m_Size;
+    f32* table = m_SinTable.get();
+    s32 half = n / 2;
+    s32 quarter = n / 4;
+    s32 eighth = n / 8;
+    f32 t = nn::util::SinEst(3.1415927f / n);
+    f32 dc = 2.0f * t * t;
+    f32 ds = std::sqrt(dc * (2.0f - dc));
+    t = 2.0f * dc;
+    f32 c = table[quarter] = 1.0f;
+    f32 s = table[0] = 0.0f;
+    for (s32 i = 1; i < eighth; i++) {
+        c -= dc;
+        dc += t * c;
+        s += ds;
+        ds -= t * s;
+        table[i] = s;
+        table[quarter - i] = c;
+    }
+    if (eighth != 0) {
+        table[eighth] = 0.70710677f;
+    }
+    for (s32 i = 0; i < quarter; i++) {
+        table[half - i] = table[i];
+    }
+    for (s32 i = 0; i < half + quarter; i++) {
+        table[i + half] = -table[i];
+    }
+
+    s32* bitReverse = m_BitReverse.get();
+    bitReverse[0] = 0;
+    s32 j = 0;
+    for (s32 i = 1; i < m_Size; i++) {
+        s32 k = m_Size;
+        for (;;) {
+            k /= 2;
+            if (j - k < 0) {
+                break;
+            }
+            j -= k;
+        }
+        j += k;
+        bitReverse[i] = j;
+    }
+}
+
+// Window types: 1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat top; anything else is
+// rectangular. Keeps the mean of the window for Transform.
+// 0x71000aa288
+void FFT::MakeWindow(s32 type) {
+    const f32 kTwoPi = 6.2831855f;
+    const f32 kFourPi = 12.566371f;
+    const f32 kSixPi = 18.849556f;
+    const f32 kEightPi = 25.132742f;
+    f32* window = m_Window.get();
+    switch (type) {
+    case 1:
+        for (s32 i = 0; i < m_Size; i++) {
+            f32 x = i * kTwoPi / (m_Size - 1);
+            window[i] = 0.5f - nn::util::CosEst(x) * 0.5f;
+        }
+        break;
+    case 2:
+        for (s32 i = 0; i < m_Size; i++) {
+            f32 x = i * kTwoPi / (m_Size - 1);
+            window[i] = 0.54f - 0.46f * nn::util::CosEst(x);
+        }
+        break;
+    case 3:
+        for (s32 i = 0; i < m_Size; i++) {
+            f32 x = i * kTwoPi / (m_Size - 1);
+            f32 x2 = i * kFourPi / (m_Size - 1);
+            window[i] = 0.42f - 0.5f * nn::util::CosEst(x) + 0.08f * nn::util::CosEst(x2);
+        }
+        break;
+    case 4:
+        for (s32 i = 0; i < m_Size; i++) {
+            f32 x = i * kTwoPi / (m_Size - 1);
+            f32 x2 = i * kFourPi / (m_Size - 1);
+            f32 x3 = i * kSixPi / (m_Size - 1);
+            window[i] = 0.35875f - 0.48829f * nn::util::CosEst(x) + 0.14128f * nn::util::CosEst(x2) -
+                        0.01168f * nn::util::CosEst(x3);
+        }
+        break;
+    case 5:
+        for (s32 i = 0; i < m_Size; i++) {
+            f32 x = i * kTwoPi / (m_Size - 1);
+            f32 x2 = i * kFourPi / (m_Size - 1);
+            f32 x3 = i * kSixPi / (m_Size - 1);
+            f32 x4 = i * kEightPi / (m_Size - 1);
+            window[i] = 1.0f - 1.93f * nn::util::CosEst(x) + 1.29f * nn::util::CosEst(x2) -
+                        0.388f * nn::util::CosEst(x3) + 0.032f * nn::util::CosEst(x4);
+        }
+        break;
+    default:
+        for (s32 i = 0; i < m_Size; i++) {
+            window[i] = 1.0f;
+        }
+        break;
+    }
+    f32 sum = 0.0f;
+    for (s32 i = 0; i < m_Size; i++) {
+        sum += window[i];
+    }
+    m_WindowSum = sum / m_Size;
+}
+
+// 0x71000aad08
+void FFT::Transform(f32* real, f32* imag) {
+    s32 n = m_Size;
+    s32 quarter = n / 4;
+    const f32* table = m_SinTable.get();
+    const s32* bitReverse = m_BitReverse.get();
+    const f32* window = m_Window.get();
+    f32 sum = m_WindowSum;
+    for (s32 i = 0; i < n; i++) {
+        real[i] *= window[i] / sum;
+        imag[i] = 0.0f;
+    }
+    for (s32 i = 0; i < n; i++) {
+        s32 j = bitReverse[i];
+        if (i < j) {
+            f32 tmp = real[i];
+            real[i] = real[j];
+            real[j] = tmp;
+        }
+    }
+    for (s32 k = 1, k2; k < n; k = k2) {
+        k2 = k * 2;
+        s32 step = n / k2;
+        s32 h = 0;
+        for (s32 j = 0; j < k; j++, h += step) {
+            f32 s = table[h];
+            f32 c = table[h + quarter];
+            for (s32 i = j; i < n; i += k2) {
+                s32 ik = i + k;
+                f32 dx = s * imag[ik] + c * real[ik];
+                f32 dy = c * imag[ik] - s * real[ik];
+                real[ik] = real[i] - dx;
+                real[i] += dx;
+                imag[ik] = imag[i] - dy;
+                imag[i] += dy;
+            }
+        }
+    }
+}
+
+// 0x71000aae94
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void FFT::GetMagnitude(f32* out, const f32* real, const f32* imag) {
+    for (s32 i = 0; i < m_Size / 2; i++) {
+        out[i] = std::sqrt(real[i] * real[i] + imag[i] * imag[i]) / (m_Size / 2);
+    }
+}
+
+}  // namespace fx
+}  // namespace snd

@@ -1,5 +1,6 @@
 // A map object's Reaction state (wld::fld::mobj::state::Reaction).
 
+#include "as/context.h"
 #include "wld/fld/mobj/state.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -19,6 +20,23 @@ void Reaction::enter(Mobj* mobj) {
     }
     MobjStateId id = static_cast<MobjStateId>(mobj->m_StateId);
     mobj->m_StateManager->change(id);
+}
+
+// Back to Wait once the end script is done (or at once on request).
+// 0x7100568534
+void Reaction::update(Mobj* mobj) {
+    if (!mobj->m_ReactionEndRequest) {
+        as::Context* end = mobj->m_EndContext.get();
+        if (end != nullptr && end->m_State == as::Context::STATE_RUNNING && !mobj->m_ReactionPermitted) {
+            return;
+        }
+    }
+    mobj->m_ReactionHitPlace = -1;
+    // TODO: when the main script runs, a count of the context at +0x898 (not mapped in
+    // as::Context) goes down by one if it is not zero.
+    mobj->m_ReactionPermitted = true;
+    mobj->changeState(MOBJ_STATE_WAIT);
+    mobj->m_ReactionEndRequest = false;
 }
 
 void Reaction::postCollision(Mobj* mobj) {}

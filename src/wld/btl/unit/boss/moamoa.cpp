@@ -1,9 +1,32 @@
-// The battle unit data file boss/moamoa: fixed data for the battle data module, and the random
-// numbers of the boss's natives.
+// The battle unit data file boss/moamoa: fixed data for the battle data module, the random
+// numbers of the boss's natives, and the Smorg's swarm.
 
+#include <cmath>
+#include <cstring>
 #include <random>
 
+#include "gfx/lct/locator.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/ext_obj.h"
+#include "math/matrix.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/os/os_Tick.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
+#include "sys/system.h"
+#include "wld/base/model.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/boss/boss.h"
+#include "wld/btl/unit/boss/moamoa.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/fld/nannpc.h"
 
 namespace wld {
 namespace btl {
@@ -20,6 +43,946 @@ data::ENTRYUNIT entry_boss_moamoa_mouth = {"モアモアの口", 1, 0x4000004, m
 
 std::random_device moamoa_random_device;
 std::mt19937 moamoa_random_engine(moamoa_random_device());
+
+ExtMoamoaWork* moamoa_work;
+
+// The models and motions of the moamoa types (the GameCube release's group_tbl, 0x7100edf460).
+// FIXME: the entries are the GameCube release's; not checked against the Switch data.
+static const char* const s_MoamoaGroups[][2] = {
+    {"c_n_moa_a", "S_1"}, {"c_n_moa_b", "S_1"}, {"c_kinodebu", "G_1"}, {"c_puku_c", "U_1"},
+    {"c_powan", "R_2"},   {"c_smoko", "G_1"},   {"c_rose", "G_1"},     {"c_papab", "G_1"},
+    {"c_mamab", "G_1"},   {"c_konari", "G_1"},  {"c_n_moa_a", "S_2"},
+};
+
+// The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data, 0x7100edec08).
+static const fld::nannpc::Entry s_MoamoaEntries[] = {
+    {"MOA", "N_WaitA1", 0.0f},
+    {"MOA", "N_WaitA1", 2.0f},
+    {"MOA", "N_WaitA1", 4.0f},
+    {"MOA", "N_WaitA1", 6.0f},
+    {"MOA", "N_WaitA1", 8.0f},
+    {"MOA", "N_WaitA1", 10.0f},
+    {"MOA", "N_WaitA1", 12.0f},
+    {"MOA", "N_WaitA1", 14.0f},
+    {"MOA", "N_WaitA1", 16.0f},
+    {"MOA", "N_WaitA1", 18.0f},
+    {"MOA", "N_WaitA1", 20.0f},
+    {"MOA", "N_WaitA1", 22.0f},
+    {"MOA", "N_WaitA1", 24.0f},
+    {"MOA", "N_WaitA1", 26.0f},
+    {"MOA", "N_WaitA1", 28.0f},
+    {"MOA", "N_WaitA1", 30.0f},
+    {"MOA", "N_WaitA1", 32.0f},
+    {"MOA", "N_WaitA1", 34.0f},
+    {"MOA", "N_WaitA1", 36.0f},
+    {"MOA", "N_WaitA1", 38.0f},
+    {"MOA", "N_DamageA1", 0.0f},
+    {"MOA", "N_DamageA1", 2.0f},
+    {"MOA", "N_DamageA1", 4.0f},
+    {"MOA", "N_DamageA1", 6.0f},
+    {"MOA", "N_DamageA1", 8.0f},
+    {"MOA", "N_DamageA1", 10.0f},
+    {"MOA", "N_WaitB1", 0.0f},
+    {"MOA", "N_WaitB1", 2.0f},
+    {"MOA", "N_WaitB1", 4.0f},
+    {"MOA", "N_WaitB1", 6.0f},
+    {"MOA", "N_WaitB1", 8.0f},
+    {"MOA", "N_WaitB1", 10.0f},
+    {"MOA", "N_WaitB1", 12.0f},
+    {"MOA", "N_WaitB1", 14.0f},
+    {"MOA", "N_WaitB1", 16.0f},
+    {"MOA", "N_WaitB1", 18.0f},
+    {"MOA", "N_WaitB1", 20.0f},
+    {"MOA", "N_WaitB1", 22.0f},
+    {"MOA", "N_WaitB1", 24.0f},
+    {"MOA", "N_WaitB1", 26.0f},
+    {"MOA", "N_WaitB1", 28.0f},
+    {"MOA", "N_WaitB1", 30.0f},
+    {"MOA", "N_WaitB1", 32.0f},
+    {"MOA", "N_WaitB1", 34.0f},
+    {"MOA", "N_WaitB1", 36.0f},
+    {"MOA", "N_WaitB1", 38.0f},
+    {"MOAB", "N_WaitA1", 0.0f},
+    {"MOAB", "N_WaitA1", 2.0f},
+    {"MOAB", "N_WaitA1", 4.0f},
+    {"MOAB", "N_WaitA1", 6.0f},
+    {"MOAB", "N_WaitA1", 8.0f},
+    {"MOAB", "N_WaitA1", 10.0f},
+    {"MOAB", "N_WaitA1", 12.0f},
+    {"MOAB", "N_WaitA1", 14.0f},
+    {"MOAB", "N_WaitA1", 16.0f},
+    {"MOAB", "N_WaitA1", 18.0f},
+    {"MOAB", "N_WaitA1", 20.0f},
+    {"MOAB", "N_WaitA1", 22.0f},
+    {"MOAB", "N_WaitA1", 24.0f},
+    {"MOAB", "N_WaitA1", 26.0f},
+    {"MOAB", "N_WaitA1", 28.0f},
+    {"MOAB", "N_WaitA1", 30.0f},
+    {"MOAB", "N_WaitA1", 32.0f},
+    {"MOAB", "N_WaitA1", 34.0f},
+    {"MOAB", "N_WaitA1", 36.0f},
+    {"MOAB", "N_WaitA1", 38.0f},
+    {"MOAB", "N_DamageA1", 0.0f},
+    {"MOAB", "N_DamageA1", 2.0f},
+    {"MOAB", "N_DamageA1", 4.0f},
+    {"MOAB", "N_DamageA1", 6.0f},
+    {"MOAB", "N_DamageA1", 8.0f},
+    {"MOAB", "N_DamageA1", 10.0f},
+    {"c_kinodebu", "N_PanicA1", 3.0f},
+    {"c_kinodebu", "N_PanicA1", 11.0f},
+    {"c_puku_c", "N_SurpriseA1", 1.0f},
+    {"c_puku_c", "N_SurpriseA1", 6.0f},
+    {"c_powan", "N_RunB1", 3.0f},
+    {"c_powan", "N_RunB1", 6.0f},
+    {"c_smoko", "N_WaitC1", 2.0f},
+    {"c_smoko", "N_WaitC1", 6.0f},
+    {"c_rose", "N_PanicA1", 4.0f},
+    {"c_rose", "N_PanicA1", 8.0f},
+    {"c_papab", "N_RunB1", 1.0f},
+    {"c_papab", "N_RunB1", 5.0f},
+    {"c_mamab", "N_RunB1", 1.0f},
+    {"c_mamab", "N_RunB1", 5.0f},
+    {"c_konari", "N_RunC1", 1.0f},
+    {"c_konari", "N_RunC1", 5.0f},
+    {nullptr, nullptr, 0.0f},
+};
+
+// The joints each chain of moamoa runs between (0x7100ecbdd8): tentacles C, B and A (0-17),
+// the mouth (18-35), the legs (36-59) and the centre (60).
+static const char* const s_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2] = {
+    {"Hip_Jnt", "Arm_C1_Jnt"}, {"Arm_C1_Jnt", "Arm_C2_Jnt"}, {"Arm_C2_Jnt", "Arm_C3_Jnt"},
+    {"Arm_C3_Jnt", "Arm_C4_Jnt"}, {"Arm_C4_Jnt", "Arm_C5_Jnt"}, {"Arm_C5_Jnt", "Arm_C6_Jnt"},
+    {"Hip_Jnt", "Arm_B1_Jnt"}, {"Arm_B1_Jnt", "Arm_B2_Jnt"}, {"Arm_B2_Jnt", "Arm_B3_Jnt"},
+    {"Arm_B3_Jnt", "Arm_B4_Jnt"}, {"Arm_B4_Jnt", "Arm_B5_Jnt"}, {"Arm_B5_Jnt", "Arm_B6_Jnt"},
+    {"Hip_Jnt", "Arm_A1_Jnt"}, {"Arm_A1_Jnt", "Arm_A2_Jnt"}, {"Arm_A2_Jnt", "Arm_A3_Jnt"},
+    {"Arm_A3_Jnt", "Arm_A4_Jnt"}, {"Arm_A4_Jnt", "Arm_A5_Jnt"}, {"Arm_A5_Jnt", "Arm_A6_Jnt"},
+    {"Hip_Jnt", "Arm_D1_Jnt"}, {"Arm_D1_Jnt", "Arm_D2_Jnt"}, {"Arm_D2_Jnt", "Arm_D3_Jnt"},
+    {"Arm_D3_Jnt", "Arm_D4_Jnt"}, {"Arm_D4_Jnt", "Arm_D5_Jnt"}, {"Arm_D5_Jnt", "Arm_D6_Jnt"},
+    {"Arm_D6_Jnt", "Arm_D7_Jnt"}, {"Arm_D7_Jnt", "Arm_D8_Jnt"}, {"Arm_D8_Jnt", "UpArm_D1_Jnt"},
+    {"UpArm_D1_Jnt", "UpArm_D2_Jnt"}, {"UpArm_D2_Jnt", "UpArm_D3_Jnt"}, {"UpArm_D3_Jnt", "UpArm_D4_Jnt"},
+    {"UpArm_D4_Jnt", "UpArm_D5_Jnt"}, {"Arm_D8_Jnt", "UnderArm_D1_Jnt"},
+    {"UnderArm_D1_Jnt", "UnderArm_D2_Jnt"}, {"UnderArm_D2_Jnt", "UnderArm_D3_Jnt"},
+    {"UnderArm_D3_Jnt", "UnderArm_D4_Jnt"}, {"UnderArm_D4_Jnt", "UnderArm_D5_Jnt"},
+    {"Hip_Jnt", "LegL_B1_Jnt"}, {"LegL_B1_Jnt", "LegL_B2_Jnt"}, {"LegL_B2_Jnt", "LegL_B3_Jnt"},
+    {"LegL_B3_Jnt", "LegL_B4_Jnt"}, {"LegL_B4_Jnt", "LegL_B5_Jnt"}, {"LegL_B5_Jnt", "LegL_B6_Jnt"},
+    {"Hip_Jnt", "LegL_A1_Jnt"}, {"LegL_A1_Jnt", "LegL_A2_Jnt"}, {"LegL_A2_Jnt", "LegL_A3_Jnt"},
+    {"LegL_A3_Jnt", "LegL_A4_Jnt"}, {"LegL_A4_Jnt", "LegL_A5_Jnt"}, {"LegL_A5_Jnt", "LegL_A6_Jnt"},
+    {"Hip_Jnt", "LegR_B1_Jnt"}, {"LegR_B1_Jnt", "LegR_B2_Jnt"}, {"LegR_B2_Jnt", "LegR_B3_Jnt"},
+    {"LegR_B3_Jnt", "LegR_B4_Jnt"}, {"LegR_B4_Jnt", "LegR_B5_Jnt"}, {"LegR_B5_Jnt", "LegR_B6_Jnt"},
+    {"Hip_Jnt", "LegR_A1_Jnt"}, {"LegR_A1_Jnt", "LegR_A2_Jnt"}, {"LegR_A2_Jnt", "LegR_A3_Jnt"},
+    {"LegR_A3_Jnt", "LegR_A4_Jnt"}, {"LegR_A4_Jnt", "LegR_A5_Jnt"}, {"LegR_A5_Jnt", "LegR_A6_Jnt"},
+    {"Hip_Jnt", "Center_Jnt"},
+};
+
+// Whether the unit work `work` names no unit any more (-1).
+static inline bool IsGone(const UnitWork& work) {
+    switch (work.m_Type) {
+    case UNITWORK_POINTER:
+    case UNITWORK_STRING:
+        return work.m_Value.i == -1;
+    case UNITWORK_INT:
+        return (s32)work.m_Value.i == -1;
+    case UNITWORK_FLOAT:
+        return (s32)work.m_Value.f == -1;
+    default:
+        return false;
+    }
+}
+
+// Whether the unit `elem` belongs to is still there (the same test the other way round: a value
+// of an unknown type counts as gone, Same as there).
+static inline bool IsOwnerThere(const ExtMoamoa& elem) {
+    const UnitWork& owner = *elem.owner;
+    switch (owner.m_Type) {
+    case UNITWORK_POINTER:
+    case UNITWORK_STRING:
+        return owner.m_Value.i != -1;
+    case Same:
+        return true;
+    case UNITWORK_INT:
+        return (s32)owner.m_Value.i != -1;
+    case UNITWORK_FLOAT:
+        return (s32)owner.m_Value.f != -1;
+    default:
+        return false;
+    }
+}
+
+// Whether the unit work `work` names a unit (the test of IsOwnerThere).
+static inline bool IsThere(const UnitWork& work) {
+    switch (work.m_Type) {
+    case UNITWORK_POINTER:
+    case UNITWORK_STRING:
+        return work.m_Value.i != -1;
+    case Same:
+        return true;
+    case UNITWORK_INT:
+        return (s32)work.m_Value.i != -1;
+    case UNITWORK_FLOAT:
+        return (s32)work.m_Value.f != -1;
+    default:
+        return false;
+    }
+}
+
+// The unit the unit work `work` names, or null.
+static inline BTLUNIT* WorkUnit(const UnitWork& work) {
+    return g_BattleWork->getUnit(work.getInt());
+}
+
+// The part of `unit` with id 1, else its last part.
+static inline UNITPARTS* FindPartOne(BTLUNIT* unit) {
+    UNITPARTS* parts = unit->m_Parts;
+    while (parts->m_Next != nullptr && parts->getId() != 1) {
+        parts = parts->m_Next;
+    }
+    return parts;
+}
+
+// Copies the handle fields of `model` into `slot` when `model` names a model (the vtable
+// pointer is not copied: the swarm's work is allocated raw).
+static inline void SetChainModel(ModelHandle& slot, const ModelHandle& model) {
+    if (model.get() != nullptr) {
+        static_cast<util::HandleBase&>(slot) = model;
+    }
+}
+
+// Hides the model of `parts` by moving all its bones' world positions to y -1000, after its
+// locators are made.
+static inline void HidePartModel(UNITPARTS* parts) {
+    parts->createLocator();
+    Model* model = parts->m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    math::Vec3* pos = *model->m_BoneWorldPos;
+    for (s32 i = 0; i < model->m_BoneNum; i++) {
+        pos[i] = math::Vec3(0.0f, -1000.0f, 0.0f);
+    }
+}
+
+// The index of the bone `name` in the skeleton of `model`.
+static inline s32 FindModelBone(Model* model, const char* name) {
+    const nn::g3d::SkeletonObj* skeleton =
+        static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
+    return gfx::lct::FindBoneIndex(skeleton, name);
+}
+
+// The bone the limbs' offsets are measured at (0x7100ecc1a8).
+static const char* s_MoamoaRootBone = "Hip_Jnt";
+
+// The chains (from 4) whose first moamoa is a passenger, and its kind (0x7100d33400; used where
+// bit chain - 4 of 0x38e3 is set).
+static const s32 s_MoamoaChainKinds[14] = {2, 3, 2, 2, 2, 4, 5, 6, 2, 2, 2, 7, 8, 9};
+
+// The chains whose moamoa take the MOAB look (type 1), as a bit mask.
+const u64 MOAMOA_MOAB_CHAINS = 0x10410400000c30c3;
+
+// A random number from `min` to `min` + `range` of the boss's engine.
+static inline f32 MoamoaRandf(f32 min, f32 range) {
+    std::uniform_int_distribution<s32> dist(0, 0x7fff);
+    return (dist(moamoa_random_engine) / 32767.0f) * range + min;
+}
+
+// Makes the driven moamoa circle their centre (the GameCube release's moamoa_guruguru): the
+// centre of the ones on screen, each one's start and its axis, turned 22.4375 degrees from the
+// one before about z.
+// 0x7100702460
+void MoamoaGuruguru() {
+    ExtMoamoaWork* work = moamoa_work;
+    work->center = math::Vec3(0.0f, 0.0f, 0.0f);
+    if (work->count <= 0) {
+        return;
+    }
+    f32 count = 0.0f;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
+        if (!IsOwnerThere(*elem)) {
+            continue;
+        }
+        f32 scale = btl::ui::g_DispScale;
+        math::Vec3 pos(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+        if (pos.get_y() >= 0.0f) {
+            count += 1.0f;
+            elem->flags |= EXT_MOAMOA_FLAG_DRIVEN;
+            moamoa_work->center = moamoa_work->center + pos;
+        }
+    }
+    work = moamoa_work;
+    if (count == 0.0f) {
+        return;
+    }
+    work->angle = 0.0f;
+    work->radius = 2.0f;
+    work->center = work->center * (1.0f / count);
+    pose = fld::nannpc::GetMassWork().table;
+    elem = work->elems;
+    f32 angle = 0.0f;
+    for (s32 i = 0; i < work->count; i++, pose++, elem++) {
+        if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
+            continue;
+        }
+        f32 scale = btl::ui::g_DispScale;
+        elem->vel = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+        elem->pos2 = math::Vec3(0.0f, 1.0f, 0.0f);
+        math::Mtx43 rot;
+        rot.SetRotateAxis('Z', angle);
+        angle += 22.4375f;
+        if (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+        elem->pos2 = rot.Transform(elem->pos2);
+        work = moamoa_work;
+    }
+}
+
+// Scatters the swarm at the Smorg's death (the GameCube release's moamoa_bomb): every other frame
+// up to ten more moamoa on screen fly off outward and up, under gravity; 2 once at most 199 are
+// left above -200 or after 240 frames, else 0.
+// 0x7100702750
+s32 MoamoaBomb(bool isFirstCall) {
+    ExtMoamoaWork* work = moamoa_work;
+    work->center = math::Vec3(0.0f, 0.0f, 0.0f);
+    if (isFirstCall) {
+        ExtMoamoa* elem = work->elems;
+        for (s32 i = 0; i < work->count; i++, elem++) {
+            if (IsOwnerThere(*elem)) {
+                elem->flags &= ~EXT_MOAMOA_FLAG_DRIVEN;
+            }
+        }
+        work->bombTime = 240.0f;
+    }
+    if (!(sys::g_Counter & 1)) {
+        s32 launched = 0;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        ExtMoamoa* elem = moamoa_work->elems;
+        for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
+            if (pose->pos.get_y() < -20.0f || (elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
+                continue;
+            }
+            elem->flags |= EXT_MOAMOA_FLAG_DRIVEN;
+            f32 vx = MoamoaRandf(0.0f, 60.0f) - 30.0f;
+            f32 vy = MoamoaRandf(0.0f, 35.0f);
+            f32 vz = MoamoaRandf(0.0f, 30.0f) + 60.0f;
+            elem->vel = math::Vec3(vx, vy, vz);
+            f32 scale = btl::ui::g_DispScale;
+            elem->pos2 = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+            if (launched > 8) {
+                break;
+            }
+            launched++;
+        }
+    }
+    work = moamoa_work;
+    bool left = false;
+    if (work->count > 0) {
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        ExtMoamoa* elem = work->elems;
+        f32 scale = btl::ui::g_DispScale;
+        for (s32 i = 0; i < work->count; i++, pose++, elem++) {
+            if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
+                continue;
+            }
+            for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
+                f32 dt = std::fmin(step, 1.0f);
+                if (elem->pos2.get_y() >= -500.0f) {
+                    elem->pos2 = elem->pos2 + elem->vel;
+                    elem->vel.set_y(elem->vel.get_y() - dt);
+                }
+                step -= dt;
+            }
+            pose->pos = math::Vec3(scale * elem->pos2.get_x(), scale * elem->pos2.get_y(), scale * elem->pos2.get_z());
+        }
+        u32 above = 0;
+        pose = fld::nannpc::GetMassWork().table;
+        for (s32 i = 0; i < work->count; i++, pose++) {
+            if (pose->pos.get_y() >= -200.0f) {
+                above++;
+            }
+        }
+        left = above > 199;
+    }
+    work->bombTime -= pouch::g_PouchData->fieldTimeStep;
+    if (!left || work->bombTime <= 0.0f) {
+        work->center = math::Vec3(0.0f, -1000.0f, 0.0f);
+        return 2;
+    }
+    return 0;
+}
+
+// Attaches the swarm to the Smorg's three tentacles (the GameCube release's moamoa1_on): each
+// tentacle unit's model kept as the chains' model and hidden, the mouth's slot emptied, and each
+// moamoa given its chain's model and unit work (tentacles A, B and C for chains 0-5, 6-11 and
+// 12-17; the mouth's unit work for 18-35 on the body's model; the body's for the rest). The
+// swarm's stage becomes 1.
+// 0x7100702c10
+void Moamoa1On() {
+    ExtMoamoaWork* work = moamoa_work;
+    work->stage = 1;
+    BTLUNIT* body = WorkUnit(work->bodyWork);
+    for (s32 i = 1; i <= 3; i++) {
+        // Slots 1-3 are the units of unit works 3-5 (tentacles C, B and A).
+        BTLUNIT* unit = WorkUnit(body->m_UnitWork[i + 2]);
+        UNITPARTS* parts = unit != nullptr ? FindPartOne(unit) : nullptr;
+        SetChainModel(moamoa_work->chainModels[i], parts->m_Model);
+        HidePartModel(parts);
+    }
+    work = moamoa_work;
+    work->chainModels[EXT_MOAMOA_MODEL_MOUTH].reset();
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++) {
+        if (elem->chain < 6) {
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_TENTACLE_A];
+            elem->owner = &body->m_UnitWork[5];
+        } else if (elem->chain < 12) {
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_TENTACLE_B];
+            elem->owner = &body->m_UnitWork[4];
+        } else if (elem->chain < 18) {
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_TENTACLE_C];
+            elem->owner = &body->m_UnitWork[3];
+        } else {
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
+            elem->owner = elem->chain < 36 ? &body->m_UnitWork[6] : &work->bodyWork;
+        }
+    }
+}
+
+// Attaches the swarm's chains 18 to 35 to the Smorg's mouth (the GameCube release's
+// moamoa2_on): the mouth unit's (unit work 6) model kept as the mouth's slot and hidden, those
+// chains given it and the mouth's unit work, the others the body's model with the unit works
+// of Moamoa1On. The swarm's stage becomes 2.
+// 0x7100703090
+void Moamoa2On() {
+    ExtMoamoaWork* work = moamoa_work;
+    work->stage = 2;
+    BTLUNIT* body = WorkUnit(work->bodyWork);
+    BTLUNIT* mouth = WorkUnit(body->m_UnitWork[6]);
+    UNITPARTS* parts = mouth != nullptr ? FindPartOne(mouth) : nullptr;
+    SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_MOUTH], parts->m_Model);
+    HidePartModel(parts);
+    work = moamoa_work;
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++) {
+        const ModelHandle* model = &work->chainModels[EXT_MOAMOA_MODEL_BODY];
+        const UnitWork* owner;
+        if (elem->chain < 6) {
+            owner = &body->m_UnitWork[5];
+        } else if (elem->chain < 12) {
+            owner = &body->m_UnitWork[4];
+        } else if (elem->chain < 18) {
+            owner = &body->m_UnitWork[3];
+        } else if (elem->chain < 36) {
+            model = &work->chainModels[EXT_MOAMOA_MODEL_MOUTH];
+            owner = &body->m_UnitWork[6];
+        } else {
+            owner = &work->bodyWork;
+        }
+        static_cast<util::HandleBase&>(elem->model) = *model;
+        elem->owner = owner;
+    }
+}
+
+// Creates the swarm of 750 for the unit `unitId` (the GameCube release's moamoa_on): the work
+// and the moamoa with small random offsets, the body's chains and the animation groups, then
+// the large crowd (fld::nannpc::SetupWithCount with MoamoaExtInit and MoamoaExtMain) and the
+// tentacles (Moamoa1On).
+// 0x71007033f0
+void MoamoaOn(s32 unitId) {
+    moamoa_random_engine.seed(31);
+    ExtMoamoaWork* work = static_cast<ExtMoamoaWork*>(g_BattleAllocator.Allocate(sizeof(ExtMoamoaWork), 0x20));
+    moamoa_work = work;
+    work->flags = 0;
+    work->count = 0;
+    work->elems = nullptr;
+    work->numGroups = 0;
+    for (s32 i = 0; i < 32; i++) {
+        ExtMoamoaGroup& group = work->groups[i];
+        group.anim[0] = '\0';
+        group.pose[0] = '\0';
+        group.speed = 0.0f;
+        group.start = 0;
+        group.num = 0;
+    }
+    std::memset(work->chainNum, 0, sizeof(work->chainNum) + sizeof(work->chainJoints));
+    work->chainModels[EXT_MOAMOA_MODEL_BODY].reset();
+    work->bodyWork.m_Type = UNITWORK_INT;
+    work->bodyWork.m_Value.i = 0;
+    work->center = math::Vec3(0.0f, 0.0f, 0.0f);
+    work->angle = 0.0f;
+    work->radius = 0.0f;
+    work->targetScale = 0.0f;
+    work->scale = 0.0f;
+    work->bombTime = 0.0f;
+    work->stage = 0;
+    work->count = 750;
+
+    work->elems = static_cast<ExtMoamoa*>(g_BattleAllocator.Allocate(work->count * sizeof(ExtMoamoa), 0x20));
+    for (s32 i = 0; i < moamoa_work->count; i++) {
+        ExtMoamoa& elem = moamoa_work->elems[i];
+        elem.flags = 0;
+        elem.pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        elem.group = 0;
+        elem.shownGroup = -1;
+        elem.time = 0;
+        elem.chain = 0;
+        elem.order = 0;
+        elem.ratio = 0.0f;
+        elem.model.reset();
+        elem.type = 0;
+        elem.owner = nullptr;
+        elem.vel = math::Vec3(0.0f, 0.0f, 0.0f);
+        elem.pos2 = math::Vec3(0.0f, 0.0f, 0.0f);
+        elem.blinkStarted = false;
+        elem.blinkFlip = false;
+        elem.blinkTime = 0.0f;
+    }
+
+    // Each moamoa's offset from its place on its chain: none for a passenger, small at the
+    // tentacles' tips.
+    // FIXME: the types and chains are only set below, so every moamoa takes the large offset.
+    ExtMoamoa* elem = moamoa_work->elems;
+    for (s32 i = 0; i < moamoa_work->count; i++, elem++) {
+        elem->flags = 0;
+        if ((u32)(elem->type - 2) < 8) {
+            elem->pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            continue;
+        }
+        u16 pair = elem->chain & ~1;
+        if (pair == 16 || pair == 10 || pair == 4) {
+            f32 x = MoamoaRandf(-2.5f, 5.0f);
+            f32 y = MoamoaRandf(-2.5f, 5.0f);
+            f32 z = MoamoaRandf(0.0f, 5.0f);
+            elem->pos = math::Vec3(x, y, z);
+        } else {
+            f32 x = MoamoaRandf(-10.0f, 20.0f);
+            f32 y = MoamoaRandf(-10.0f, 20.0f);
+            f32 z = MoamoaRandf(-10.0f, 20.0f);
+            elem->pos = math::Vec3(x, y, z);
+        }
+    }
+
+    // The body's model, hidden, and the joints of each chain on it.
+    work = moamoa_work;
+    work->bodyWork.m_Type = UNITWORK_INT;
+    work->bodyWork.m_Value.i = unitId;
+    BTLUNIT* body = WorkUnit(work->bodyWork);
+    UNITPARTS* parts = body != nullptr ? FindPartOne(body) : nullptr;
+    SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_BODY], parts->m_Model);
+    HidePartModel(parts);
+    work = moamoa_work;
+    for (s32 i = 0; i < EXT_MOAMOA_CHAIN_NUM; i++) {
+        Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get();
+        if (model == nullptr) {
+            continue;
+        }
+        const nn::g3d::SkeletonObj* skeleton =
+            static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
+        moamoa_work->chainJoints[i].from = gfx::lct::FindBoneIndex(skeleton, s_MoamoaChainBones[i][0]);
+        moamoa_work->chainJoints[i].to = gfx::lct::FindBoneIndex(skeleton, s_MoamoaChainBones[i][1]);
+        work = moamoa_work;
+    }
+
+    // The moamoa are dealt round the chains in turn.
+    elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++) {
+        s32 chain = (u32)i % EXT_MOAMOA_CHAIN_NUM;
+        elem->chain = chain;
+        elem->order = work->chainNum[chain]++;
+    }
+    Moamoa1On();
+
+    work = moamoa_work;
+    elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++) {
+        elem->ratio = (f32)elem->order / (f32)work->chainNum[elem->chain];
+    }
+    elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, elem++) {
+        u16 chain = elem->chain;
+        if (chain < EXT_MOAMOA_CHAIN_NUM && (MOAMOA_MOAB_CHAINS & (1ull << chain)) != 0) {
+            elem->type = 1;
+            elem->blinkStarted = true;
+            elem->blinkFlip = false;
+        }
+        if (elem->order == 0 && (u32)(chain - 4) < 14 && ((0x38e3u >> (chain - 4)) & 1) != 0) {
+            elem->type = s_MoamoaChainKinds[(s16)(chain - 4)];
+        }
+    }
+
+    // The animation groups: one per run of entries with the same character and motion.
+    // FIXME: the frames test reads the moamoa one past the last (the loop's pointer above).
+    char anim[0x20];
+    char pose[0x20];
+    anim[0] = '\0';
+    pose[0] = '\0';
+    work->numGroups = -1;
+    s32 start;
+    const fld::nannpc::Entry* entry = s_MoamoaEntries;
+    for (s32 i = 1; entry->chr != nullptr; i++, entry++) {
+        if (std::strcmp(entry->chr, anim) != 0) {
+            std::strcpy(anim, entry->chr);
+            pose[0] = '\0';
+        }
+        if (std::strcmp(entry->anime, pose) != 0) {
+            start = i - 1;
+            std::strcpy(pose, entry->anime);
+            work->numGroups++;
+        }
+        ExtMoamoaGroup& group = work->groups[work->numGroups];
+        std::strcpy(group.anim, anim);
+        std::strcpy(group.pose, pose);
+        group.start = start;
+        group.num = i - start;
+        group.speed = (elem->type < 2 || elem->type == 10) ? entry->frame : 12.0f;
+    }
+    work->numGroups++;
+    fld::nannpc::SetupWithCount(750, s_MoamoaEntries, MoamoaExtInit, MoamoaExtMain, nullptr);
+
+    // The crowd's models cast paper shadows.
+    fld::nannpc::MassWork& mass = fld::nannpc::GetMassWork();
+    for (auto it = mass.models.begin(); it != mass.models.end(); ++it) {
+        if (it->second != nullptr) {
+            it->second->getComponent<gfx::PeraShadowComponent>();
+        }
+    }
+}
+
+// The swarm's set-up hook (the GameCube release's ext_moamoa_init): the scale 1, and each pose
+// shown with the identity matrix and its moamoa's animation group (the GameCube release's
+// moamoa_pose).
+// 0x7100703f00
+void MoamoaExtInit() {
+    ExtMoamoaWork* work = moamoa_work;
+    work->targetScale = 1.0f;
+    work->scale = 1.0f;
+    if (work->count <= 0) {
+        return;
+    }
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
+        pose->flags |= 5;
+        pose->mtx = math::Mtx44::Identity();
+        work = moamoa_work;
+        const char* anim = s_MoamoaGroups[elem->type][0];
+        const char* motion = s_MoamoaGroups[elem->type][1];
+        for (s32 j = 0; j < work->numGroups; j++) {
+            ExtMoamoaGroup& group = work->groups[j];
+            if (std::strcmp(group.anim, anim) == 0 && std::strcmp(group.pose, motion) == 0) {
+                if (elem->group != j) {
+                    elem->group = j;
+                    elem->time = pouch::g_PouchData->fieldTime;
+                }
+                break;
+            }
+        }
+    }
+}
+
+// The swarm's frame hook (the GameCube release's ext_moamoa_main): the body's scale eased, each
+// pose's texture stepped through its group, then each moamoa placed between two points of its
+// chain (hidden once its unit is gone), or the driven ones circling the centre once the body is
+// gone.
+// 0x71007040c0
+void MoamoaExtMain() {
+    ExtMoamoaWork* work = moamoa_work;
+
+    // How the MOAB-looking moamoa blink: every `blink`-th one shows MOAB while the body has
+    // limbs (2 for a single one), all of them in turn once it has none (0).
+    u32 blink = 0;
+    BTLUNIT* body = WorkUnit(work->bodyWork);
+    if (body != nullptr && (u32)(work->stage - 1) < 2) {
+        u32 alive = (u32)IsThere(body->m_UnitWork[5]) + (u32)IsThere(body->m_UnitWork[3]);
+        if (IsThere(body->m_UnitWork[4])) {
+            alive++;
+        }
+        blink = alive == 1 ? 2 : alive;
+    }
+
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    f32 step = pouch->fieldTimeStep;
+    if (step > 0.0f) {
+        f32 scale = work->scale;
+        do {
+            f32 dt = std::fmin(step, 1.0f);
+            step -= dt;
+            scale += (work->targetScale - scale) * 0.1f * dt;
+        } while (step > 0.0f);
+        work->scale = scale;
+    }
+
+    // Each pose's texture: its group's first, or for the two looks the entry the moamoa's index
+    // falls on; the group's clock restarts once a run of it is over.
+    if (work->count > 0) {
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+        ExtMoamoa* elem = work->elems;
+        for (u32 i = 0; (s32)i < work->count; i++, npc++, elem++) {
+            if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
+                if (blink == 0) {
+                    f32 time;
+                    if (!elem->blinkStarted) {
+                        time = 12.0f;
+                        elem->blinkStarted = true;
+                    } else {
+                        time = elem->blinkTime;
+                    }
+                    time -= 1.0f;
+                    if (time <= 0.0f) {
+                        time = 0.0f;
+                    }
+                    elem->blinkTime = time;
+                    elem->group = (((s32)time >> 1) & 1) == 0 ? 3 : 0;
+                } else if (i % blink == 0) {
+                    elem->group = 3;
+                    elem->blinkFlip = true;
+                } else {
+                    elem->group = 0;
+                    elem->blinkStarted = false;
+                    elem->blinkFlip = false;
+                }
+            }
+            if (elem->shownGroup != elem->group) {
+                s32 g = elem->group;
+                nn::os::Tick elapsed = {pouch->fieldTime - elem->time};
+                u32 ms = (u32)nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
+                pouch = pouch::g_PouchData;
+                // FIXME: statusBlinkTime (60) stands in for the frame rate here.
+                if ((f32)ms * (f32)pouch->statusBlinkTime / 1000.0f / work->groups[g].speed >= 1.0f) {
+                    elem->time = pouch->fieldTime;
+                }
+                ExtMoamoaGroup& group = work->groups[g];
+                if (elem->group == 3 || elem->group == 0) {
+                    s32 range = group.num - group.start;
+                    s32 q = range != 0 ? (s32)i / range : 0;
+                    npc->texId = (s32)i - q * range + group.start;
+                } else {
+                    npc->texId = group.start;
+                }
+                elem->shownGroup = elem->group;
+                work = moamoa_work;
+            }
+        }
+    }
+
+    if (!IsThere(work->bodyWork)) {
+        // The body is gone: the driven moamoa circle the centre, the circle shrinking to 0.8.
+        f32 step2 = pouch->fieldTimeStep;
+        if (step2 > 0.0f) {
+            f32 angle = work->angle;
+            f32 radius = work->radius;
+            do {
+                f32 dt = std::fmin(step2, 1.0f);
+                step2 -= dt;
+                angle += dt * 8.571428f;
+                radius += dt * -0.0044444446f;
+                if (radius <= 0.8f) {
+                    radius = 0.8f;
+                }
+                if (angle >= 360.0f) {
+                    angle -= 360.0f;
+                }
+            } while (step2 > 0.0f);
+            work->angle = angle;
+            work->radius = radius;
+        }
+        if (work->count <= 0) {
+            return;
+        }
+        fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+        ExtMoamoa* elem = work->elems;
+        for (s32 i = 0; i < work->count; i++, npc++, elem++) {
+            if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
+                continue;
+            }
+            f32 dispScale = btl::ui::g_DispScale;
+            math::Vec3 d = elem->vel - work->center * dispScale;
+            f32 rad = work->angle * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
+            f32 s = sinf(rad);
+            f32 c = cosf(rad);
+            f32 t = 1.0f - c;
+            math::Vec3 axis = elem->pos2;
+            axis.Normalize();
+            f32 ax = axis.get_x();
+            f32 ay = axis.get_y();
+            f32 az = axis.get_z();
+            work = moamoa_work;
+            math::Vec3 rotated((c + t * ax * ax) * d.get_x() + (t * ax * ay - s * az) * d.get_y() +
+                                   (t * ax * az + s * ay) * d.get_z(),
+                               (t * ax * ay + s * az) * d.get_x() + (c + t * ay * ay) * d.get_y() +
+                                   (t * ay * az - s * ax) * d.get_z(),
+                               (t * ax * az - s * ay) * d.get_x() + (t * ay * az + s * ax) * d.get_y() +
+                                   (c + t * az * az) * d.get_z());
+            math::Vec3 target = work->center * btl::ui::g_DispScale + rotated * work->radius;
+            npc->pos = npc->pos + (target - npc->pos) * 0.5f;
+        }
+        return;
+    }
+
+    body = WorkUnit(work->bodyWork);
+    if (body == nullptr) {
+        return;
+    }
+    // The root bone of the body and of each limb, and each limb's offset from the body's.
+    math::Vec3 offsets[EXT_MOAMOA_MODEL_NUM] = {};
+    math::Vec3 roots[EXT_MOAMOA_MODEL_NUM] = {};
+    if (Model* model = work->chainModels[EXT_MOAMOA_MODEL_BODY].get()) {
+        math::Vec3* bones = *model->m_BoneWorldPos;
+        roots[0] = bones[FindModelBone(model, s_MoamoaRootBone)];
+    }
+    offsets[0] = roots[0] - roots[0];
+    for (s32 k = 0; k < 4; k++) {
+        if (!IsThere(body->m_UnitWork[k + 3])) {
+            continue;
+        }
+        if (Model* model = moamoa_work->chainModels[k + 1].get()) {
+            math::Vec3* bones = *model->m_BoneWorldPos;
+            roots[k + 1] = bones[FindModelBone(model, s_MoamoaRootBone)];
+        }
+        offsets[k + 1] = roots[0] - roots[k + 1];
+    }
+
+    work = moamoa_work;
+    if (work->count <= 0) {
+        return;
+    }
+    fld::nannpc::MassNpc* npc = fld::nannpc::GetMassWork().table;
+    ExtMoamoa* elem = work->elems;
+    for (s32 i = 0; i < work->count; i++, npc++, elem++) {
+        if (!IsThere(*elem->owner)) {
+            npc->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            continue;
+        }
+        Model* model = elem->model.get();
+        if (model == nullptr) {
+            continue;
+        }
+        // Between the chain's two joints, hidden while either is.
+        math::Vec3* bones = *model->m_BoneWorldPos;
+        const ExtMoamoaChainJoints& joints = work->chainJoints[elem->chain];
+        math::Vec3 from = bones[joints.from];
+        math::Vec3 pos;
+        if (from.get_y() == -1000.0f) {
+            npc->flags &= ~1;
+            pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        } else {
+            math::Vec3 to = bones[joints.to];
+            if (to.get_y() == -1000.0f) {
+                npc->flags &= ~1;
+                pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            } else {
+                f32 r = elem->ratio;
+                npc->flags |= 1;
+                pos = from * r + to * (1.0f - r) + elem->pos * btl::ui::g_DispScale;
+                work = moamoa_work;
+            }
+        }
+        // A limb's moamoa follow the limb's offset.
+        if (elem->owner != &work->bodyWork) {
+            s32 k = -1;
+            if (elem->owner == &body->m_UnitWork[3]) {
+                k = 1;
+            } else if (elem->owner == &body->m_UnitWork[4]) {
+                k = 2;
+            } else if (elem->owner == &body->m_UnitWork[5]) {
+                k = 3;
+            } else if (elem->owner == &body->m_UnitWork[6]) {
+                k = 4;
+            }
+            if (k >= 0) {
+                pos = pos + offsets[k];
+            }
+        }
+        // The centre's moamoa take the body's scale.
+        if (elem->chain >= EXT_MOAMOA_CHAIN_NUM - 1) {
+            f32 scale = moamoa_work->scale;
+            npc->scale = math::Vec3(scale, scale, npc->scale.get_z());
+        }
+        npc->pos = npc->pos + (pos - npc->pos) * 0.5f;
+        // Each passenger's own place on its tip.
+        f32 x = npc->pos.get_x();
+        f32 y = npc->pos.get_y();
+        f32 z = npc->pos.get_z();
+        switch (elem->type) {
+        case 2:
+            x += 1.0f;
+            break;
+        case 3:
+            x += 0.15f;
+            y += -1.3f;
+            z += 0.1f;
+            break;
+        case 4:
+            npc->rotY = -60.0f;
+            x += 0.25f;
+            z += 0.0f;
+            break;
+        case 5:
+        case 7:
+            x += 0.6f;
+            break;
+        case 6:
+            npc->rotY = 160.0f;
+            x += 0.5f;
+            y += 0.0f;
+            z += -0.5f;
+            break;
+        case 8:
+            x += 0.8f;
+            break;
+        case 9:
+            x += 0.1f;
+            y += -0.5f;
+            z += 0.1f;
+            break;
+        default:
+            break;
+        }
+        npc->pos = math::Vec3(x, y, z);
+        work = moamoa_work;
+        if ((u32)(work->stage - 1) < 2 && elem->type == 1) {
+            z += elem->blinkFlip ? -1.0f : 1.0f;
+            npc->pos = math::Vec3(x, y, z);
+        }
+        // Kept in front of the stage's back: squeezed past 9.85 and again past 10.5, and pulled
+        // up towards 0 while below the floor.
+        if (z > 9.85f && z <= 10.5f) {
+            z = (9.85f - z) * -0.25f + 9.85f;
+            npc->pos = math::Vec3(x, y, z);
+        }
+        if (z > 9.85f) {
+            z = (f32)i * 0.0005f + (10.5f - z) * -0.25f + 10.5f;
+            npc->pos = math::Vec3(x, y, z);
+        }
+        if (z <= 9.85f && y < 0.0f) {
+            npc->pos = math::Vec3(x, (0.0f - y) * -0.25f + 0.0f, z);
+        }
+    }
+}
+
+// The body's scale after the parts the unit `unitId` lost (the GameCube release's
+// moamoa_set_bodyScale): the mouth counts 3 and each tentacle 1, the scale 0.333 a part from 1
+// at 3. Without the unit, the swarm is released.
+// 0x7100705040
+s32 MoamoaSetBodyScale(s32 unitId) {
+    BTLUNIT* unit = g_BattleWork->getUnit(unitId);
+    if (unit == nullptr) {
+        fld::nannpc::ReleaseWithCount();
+        return 2;
+    }
+    s32 n = IsGone(unit->m_UnitWork[6]) ? 3 : 0;
+    if (IsGone(unit->m_UnitWork[5])) {
+        n++;
+    }
+    if (IsGone(unit->m_UnitWork[4])) {
+        n++;
+    }
+    if (IsGone(unit->m_UnitWork[3])) {
+        n++;
+    }
+    moamoa_work->targetScale = (n - 3) * 0.333f + 1.0f;
+    return 0;
+}
 
 data::BATTLEDATA moamoa_data_table[] = {
     {51, "predead_event"},

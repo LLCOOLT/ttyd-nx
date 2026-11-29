@@ -48,6 +48,7 @@ T Quartic(f32 t, T p0, T p4, T p1, T p2, T p3) {
     return d1 * (4 * u2 * u * t) + d2 * (6 * u2 * t2) + d3 * (4 * u * t * t2) + d4 * (t2 * t2);
 }
 
+// 0x710027eab0 (Vec2)
 template <typename T>
 T Quintic(f32 t, T p0, T p5, T p1, T p2, T p3, T p4) {
     T d5 = p5 - p0;
@@ -63,6 +64,7 @@ T Quintic(f32 t, T p0, T p5, T p1, T p2, T p3, T p4) {
 }
 
 // The other curves blend the start, one control value `p1` and the end `p2`.
+// 0x710027eee0 (Vec2)
 template <typename T>
 T Sine(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -104,6 +106,7 @@ T Circular(f32 t, T p0, T p2, T p1) {
 }
 
 // `ratio`: how far the curve swings back.
+// 0x710027fb40 (Vec2)
 template <typename T>
 T Back(f32 t, T p0, T p2, T p1, f32 ratio) {
     T d2 = p2 - p0;
@@ -181,6 +184,7 @@ template <typename T>
 T QuadraticEaseOut(f32 t, T start, T end) {
     return Quadratic(t, start, end, end);
 }
+// 0x710027e140 (Vec2)
 template <typename T>
 T QuadraticEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -198,6 +202,7 @@ template <typename T>
 T CubicEaseOut(f32 t, T start, T end) {
     return Cubic(t, start, end, end, end);
 }
+// 0x710027e2e0 (Vec2)
 template <typename T>
 T CubicEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -207,14 +212,17 @@ T CubicEaseInOut(f32 t, T start, T end) {
     return mid + CubicEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+// 0x710027e460 (Vec2)
 template <typename T>
 T QuarticEaseIn(f32 t, T start, T end) {
     return Quartic(t, start, end, start, start, start);
 }
+// 0x710027e500 (Vec2)
 template <typename T>
 T QuarticEaseOut(f32 t, T start, T end) {
     return Quartic(t, start, end, end, end, end);
 }
+// 0x710027e590 (Vec2)
 template <typename T>
 T QuarticEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -224,14 +232,17 @@ T QuarticEaseInOut(f32 t, T start, T end) {
     return mid + QuarticEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+// 0x710027e7a0 (Vec2)
 template <typename T>
 T QuinticEaseIn(f32 t, T start, T end) {
     return Quintic(t, start, end, start, start, start, start);
 }
+// 0x710027e860 (Vec2)
 template <typename T>
 T QuinticEaseOut(f32 t, T start, T end) {
     return Quintic(t, start, end, end, end, end, end);
 }
+// 0x710027e910 (Vec2)
 template <typename T>
 T QuinticEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -241,10 +252,12 @@ T QuinticEaseInOut(f32 t, T start, T end) {
     return mid + QuinticEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+// 0x710027eb90 (Vec2)
 template <typename T>
 T SineEaseIn(f32 t, T start, T end) {
     return Sine(t, start, end, start);
 }
+// 0x710027ec70 (Vec2)
 template <typename T>
 T SineEaseOut(f32 t, T start, T end) {
     return Sine(t, start, end, end);
@@ -275,6 +288,7 @@ T ExponentialEaseInOut(f32 t, T start, T end) {
     return mid + ExponentialEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+// 0x710027f470 (Vec2)
 template <typename T>
 T CircularEaseIn(f32 t, T start, T end) {
     return Circular(t, start, end, start);
@@ -283,6 +297,7 @@ template <typename T>
 T CircularEaseOut(f32 t, T start, T end) {
     return Circular(t, start, end, end);
 }
+// 0x710027f680 (Vec2)
 template <typename T>
 T CircularEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -292,6 +307,7 @@ T CircularEaseInOut(f32 t, T start, T end) {
     return mid + CircularEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+// 0x710027f9d0 (Vec2)
 template <typename T>
 T BackEaseIn(f32 t, T start, T end, f32 ratio) {
     return Back(t, start, end, start, ratio);
@@ -300,6 +316,7 @@ template <typename T>
 T BackEaseOut(f32 t, T start, T end, f32 ratio) {
     return Back(t, start, end, end, ratio);
 }
+// 0x710027fa40 (Vec2)
 template <typename T>
 T BackEaseInOut(f32 t, T start, T end, f32 ratio) {
     T mid = start * 0.5f + end * 0.5f;
@@ -894,7 +911,9 @@ T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list) {
 
 template f32 Evaluate<f32>(f32 time, f32 time_s, const EasingParam& p);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const EasingParam& p);
+// 0x710027b070
 template Vec3 Evaluate<Vec3>(f32 time, f32 time_s, const EasingParam& p);
+// 0x7100279600
 template f32 Evaluate<f32>(f32 time, f32 time_s, const CScriptArray& list);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const CScriptArray& list);
 template Vec3 Evaluate<Vec3>(f32 time, f32 time_s, const CScriptArray& list);

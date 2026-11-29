@@ -1,0 +1,959 @@
+#include "snd/vib_voice.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "snd/actor.h"
+#include "snd/data/voice_data.h"
+#include "snd/file_manager.h"
+#include "snd/listener.h"
+#include "snd/manager.h"
+#include "snd/proxy.h"
+#include "snd/seq_voice.h"
+#include "snd/slot.h"
+#include "snd/target/base.h"
+#include "snd/vibration_group.h"
+#include "snd/target/base_nx.h"
+
+namespace snd {
+
+// 0x710005725c
+VibVoice::~VibVoice() {
+    StopNow();
+    if (m_OwnsActor && m_Actor.isValid()) {
+        m_Owner->ReleaseActor(m_Actor, false);
+        m_Actor.clear();
+    }
+    if (m_Buffer != nullptr) {
+        m_Owner->m_VibrationBuffers.Free(m_Buffer);
+        m_Buffer = nullptr;
+    }
+    if (m_File.isValid()) {
+        m_Owner->m_FileManager->CloseFile(m_File);
+        m_File.clear();
+    }
+    if (m_Player != nullptr) {
+        // FIXME: VibrationPlayer is this file's view of the TargetVibration the proxy made.
+        g_Proxy->DestroyVibration(reinterpret_cast<TargetVibration*>(m_Player));
+        m_Player = nullptr;
+    }
+}
+
+// 0x7100057448: the deleting destructor of VibVoice, from the one above.
+
+// 0x71000573d0
+void VibVoice::StopNow() {
+    if (m_Stopped) {
+        return;
+    }
+    m_Parent.clear();
+    SetStopped();
+    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_DONE;
+    if (m_Player->IsPlaying()) {
+        m_Player->Stop();
+    }
+}
+
+// 0x71000574bc
+void VibVoice::Release() { m_Slot.Get<Slot>()->RemoveVoice(this); }
+
+// 0x71000574f0
+void VibVoice::Update() { UpdateVoice(false); }
+
+// 0x7100057500
+void VibVoice::ReleaseIfStopped() {
+    if (!m_Stopped) {
+        return;
+    }
+    // A file still loading is waited for.
+    if (m_File.isValid() && !m_File.Get<TargetFile>()->IsLoaded()) {
+        return;
+    }
+    Release();
+}
+
+// 0x7100057564
+void VibVoice::UpdateParam(f32 frames) {
+    if (m_Stopped || m_State == VOICE_STATE_CREATED || m_Muted || m_Paused || m_Paused2) {
+        return;
+    }
+    if (!IsEnvelopeFinishing() && m_Data->m_MaxTime >= 0.0f) {
+        f32 played = GetPlayFrames();
+        f32 limit = m_Data->m_MaxTime / g_Proxy->GetFrameMilliSeconds();
+        if (played >= limit) {
+            m_TimeOver = true;
+            StopRelease(0.0f, false);
+            return;
+        }
+    }
+    UpdateAfterDelay(frames);
+}
+
+// 0x7100057664
+void VibVoice::StopRelease(f32 time, bool force) {
+    if (m_State < VOICE_STATE_PLAYING) {
+        StopNow();
+        return;
+    }
+    if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
+        return;
+    }
+    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    if (!force) {
+        f32 frames = time / g_Proxy->GetFrameMilliSeconds();
+        f32 release = m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds();
+        if (frames <= release) {
+            return;
+        }
+    }
+    m_Envelope.SetRelease(time);
+}
+
+// 0x71000577a4
+bool VibVoice::UpdateVoice(bool start) {
+    if (m_Owner == nullptr || m_Stopped) {
+        return false;
+    }
+    if (m_Invalid) {
+        StopNow();
+        return false;
+    }
+
+    // Follows the actor's position and velocity.
+    Actor* actor = m_Actor.Get<Actor>();
+    if (actor != nullptr) {
+        if (!m_OwnsActor || actor->m_Following) {
+            SetPos(actor->GetPos());
+        }
+        SetVelocity(actor->GetVelocity());
+        m_Owner->UpdateVelocity(this);
+    }
+
+    if (start && GetDelay() <= 0.0f) {
+        if (!IsSlotActive()) {
+            StopNow();
+            return false;
+        }
+        if (IsAutoStop() && AutoStopOutOfRange()) {
+            return false;
+        }
+    }
+
+    // Loads the vibration file and hands it to the player.
+    switch (m_State) {
+    case VOICE_STATE_CREATED:
+        LoadVibration();
+        m_State = VOICE_STATE_LOADING;
+        // fall through
+    case VOICE_STATE_LOADING:
+        if (m_Buffer->m_FileName[0] != '\0' && !m_Cached) {
+            TargetFile* file = m_File.Get<TargetFile>();
+            if (!m_File.isValid() || !file->IsLoaded()) {
+                break;
+            }
+            m_FileData = static_cast<const VibrationFile*>(file->GetData());
+            m_FileSize = file->GetSize();
+            m_Caching = false;
+            m_Cached = true;
+        }
+        m_State = VOICE_STATE_STARTING;
+        // fall through
+    case VOICE_STATE_STARTING:
+        if (m_Buffer->m_FileName[0] != '\0' && m_FileData != nullptr) {
+            const VibrationFile* file = m_FileData;
+            if (file->m_Type == VibrationFile::TYPE_LOOP) {
+                m_Player->SetVibration(file->At(file->m_DataOffset), file->m_DataSize,
+                                       file->At(file->m_LoopOffset), file->m_LoopSize);
+            } else {
+                m_Player->SetVibration(file->At(file->m_DataOffset), file->m_DataSize,
+                                       file->At(file->m_DataOffset), file->m_DataSize);
+            }
+        }
+        m_State = VOICE_STATE_STARTED;
+        // fall through
+    case VOICE_STATE_STARTED:
+        if (!m_Caching) {
+            if (!m_Prepared) {
+                m_Preparing = false;
+                m_Prepared = true;
+            }
+            if (!m_WaitStart) {
+                m_State = VOICE_STATE_PREPARED;
+            }
+        }
+        break;
+    }
+
+    if (IsPositionVolume() && actor != nullptr) {
+        UpdatePositionVolume(actor);
+    }
+
+    // The volume and the pan become the two amplitudes, the pitch the frequency ratio.
+    f32 volume = CalcVolume() * m_Owner->m_VibrationVolume;
+    s32 mode = g_Proxy->GetTvOutputMode();
+    if (mode == 2) {
+        volume *= m_Owner->m_VibrationModeVolume[1];
+    } else if (mode == 1) {
+        volume *= m_Owner->m_VibrationModeVolume[0];
+    }
+    f32 pan = CalcPan();
+    if (pan != pan) {
+        pan = 0.0f;
+    } else if (pan < -2.0f) {
+        pan = -2.0f;
+    } else if (pan > 2.0f) {
+        pan = 2.0f;
+    }
+    f32 semitones = CalcPitch() * 12.0f;
+    s32 index = static_cast<s32>(semitones);
+    if (index < -84) {
+        index = -84;
+    }
+    if (index > 84) {
+        index = 84;
+    }
+    f32 fraction = semitones - static_cast<s32>(semitones);
+    f32 ratio = g_SemitoneRatios[index + 84];
+    f32 step;
+    if (fraction <= 0.0f) {
+        s32 lower = index > -84 ? index - 1 : -84;
+        step = ratio - g_SemitoneRatios[lower + 84];
+    } else {
+        s32 upper = index < 84 ? index + 1 : 84;
+        step = g_SemitoneRatios[upper + 84] - ratio;
+    }
+    f32 low, high;
+    if (pan >= 0.0f) {
+        high = 1.0f;
+        low = pan <= 1.0f ? 1.0f - pan : 0.0f;
+    } else {
+        low = 1.0f;
+        high = pan >= -1.0f ? pan + 1.0f : 0.0f;
+    }
+    if (!start) {
+        f32 amplitude = volume * low;
+        if (!(amplitude >= 0.0f)) {
+            amplitude = 0.0f;
+        } else if (amplitude > 128.0f) {
+            amplitude = 128.0f;
+        }
+        m_Player->SetAmplitudeLow(amplitude);
+        amplitude = volume * high;
+        if (!(amplitude >= 0.0f)) {
+            amplitude = 0.0f;
+        } else if (amplitude > 128.0f) {
+            amplitude = 128.0f;
+        }
+        m_Player->SetAmplitudeHigh(amplitude);
+        m_Player->SetPitch(ratio + fraction * step);
+    } else {
+        m_Player->SetAmplitudeLow(0.0f);
+        m_Player->SetAmplitudeHigh(0.0f);
+        m_Player->SetPitch(0.0f);
+    }
+    m_Player->Update();
+
+    if (m_Muted || m_Paused || m_Paused2 || start) {
+        return true;
+    }
+
+    if (m_State == VOICE_STATE_PREPARED) {
+        if (GetDelay() > 0.0f) {
+            return true;
+        }
+        if (!IsSlotActive()) {
+            StopNow();
+            return false;
+        }
+        if (IsAutoStop() && AutoStopOutOfRange()) {
+            return false;
+        }
+        if (!IsNoPlayList()) {
+            m_Owner->OnVoiceStart(m_SubLabel, 0, 1, m_Invalid);
+        }
+        UpdateAfterDelay(0.0f);
+        StartVibration();
+        m_State = VOICE_STATE_PLAYING;
+        UpdateVibration();
+    } else if (m_State == VOICE_STATE_PLAYING) {
+        UpdateVibration();
+    } else {
+        return true;
+    }
+
+    // Stops once its time is over, or once the envelope and the player are done.
+    bool done;
+    if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeFinishing()) {
+        done = m_TimeOver;
+    } else {
+        done = (m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeFinishing()) &&
+               (IsEnvelopeDone() || !IsActive());
+    }
+    if (done) {
+        StopNow();
+        return false;
+    }
+    if (IsAutoStop() && AutoStopOutOfRange()) {
+        return false;
+    }
+    return true;
+}
+
+// 0x7100057e84
+bool VibVoice::AutoStopOutOfRange() {
+    Actor* actor = m_Actor.Get<Actor>();
+    if (actor == nullptr) {
+        return false;
+    }
+    f32 x, y, z;
+    actor->GetPos(x, y, z);
+    Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_ListenerIndex);
+    Listener* listener = listenerHandle.Get<Listener>();
+    f32 lx, ly, lz;
+    listener->GetPos(lx, ly, lz);
+    f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
+    if (distance <= CalcDistance()) {
+        return false;
+    }
+    g_Proxy->Print("#SoundLibrary warning : VibVoice AutoStop Out of range : %s\n", m_Label);
+    StopNow();
+    return true;
+}
+
+// 0x7100057fdc
+void VibVoice::LoadVibration() {
+    const char* name = m_Buffer->m_FileName;
+    if (name[0] == '\0') {
+        return;
+    }
+    // FIXME: FindVibration hands the file back as bytes; m_FileData reads it as a VibrationFile.
+    if (m_Owner->m_VibrationGroup->FindVibration(name, reinterpret_cast<const u8**>(&m_FileData), &m_FileSize)) {
+        m_Caching = false;
+        m_Cached = true;
+        return;
+    }
+    char path[0x80];
+    snprintf(path, sizeof(path), "%s%s.bnvib.bin", g_Proxy->GetVibrationDirectory(), name);
+    m_File = m_Owner->m_FileManager->OpenFile(path, 0x20);
+    m_File.Get<TargetFile>()->Load();
+    m_Caching = true;
+}
+
+// 0x71000580b8
+void VibVoice::StartVibration() {
+    if (m_Buffer->m_FileName[0] == '\0' || m_Caching) {
+        return;
+    }
+    if (!m_Prepared) {
+        m_Preparing = false;
+        m_Prepared = true;
+    }
+    m_Player->Play();
+}
+
+// 0x7100058100
+void VibVoice::UpdateVibration() {
+    if (m_Buffer->m_FileName[0] == '\0' || m_Caching) {
+        return;
+    }
+    if (!m_Prepared) {
+        m_Preparing = false;
+        m_Prepared = true;
+    }
+    if (m_StartDelay > 0 && --m_StartDelay == 0) {
+        m_Player->OnStartDelay();
+    }
+    if (m_StopDelay > 0 && --m_StopDelay == 0) {
+        m_Player->OnStopDelay();
+    }
+}
+
+// 0x7100058190
+bool VibVoice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
+
+// 0x71000581c4
+f32 VibVoice::GetDistance() const { return m_Distance; }
+
+// 0x71000581cc
+void VibVoice::StopFrom(const Fade& fade, Actor* actor, bool force) {
+    if (m_Actor.Get<Actor>() != actor) {
+        return;
+    }
+    StopFade(fade, force);
+}
+
+// 0x7100058234
+void VibVoice::StopFade(const Fade& fade, bool force) {
+    if (m_State < VOICE_STATE_PLAYING) {
+        StopNow();
+        return;
+    }
+    if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
+        return;
+    }
+    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+    m_Envelope.SetRelease(Fade(fade), force);
+}
+
+// 0x710005833c
+void VibVoice::Stop(const Fade& fade, bool force) { StopFade(fade, force); }
+
+// 0x7100058344
+void VibVoice::KillFrom(Actor* actor) {
+    if (m_Actor.Get<Actor>() == actor) {
+        StopNow();
+    }
+}
+
+// 0x71000583d0
+void VibVoice::Kill() { StopNow(); }
+
+// The player has one mute switch, toggled; pausing and the second pause share its pause.
+
+// 0x7100058438
+void VibVoice::MuteFrom(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        Mute(fade, false);
+    }
+}
+
+// 0x71000584ac
+void VibVoice::Mute(f32 fade, bool force) {
+    if (m_Stopped || m_Muted) {
+        return;
+    }
+    m_Player->ToggleMute();
+    m_Muted = true;
+}
+
+// 0x71000584fc
+void VibVoice::ResumeMuteFrom(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        ResumeMute(fade);
+    }
+}
+
+// 0x710005856c
+void VibVoice::ResumeMute(f32 fade) {
+    if (m_Stopped || !m_Muted) {
+        return;
+    }
+    m_Muted = false;
+    m_Player->ToggleMute();
+}
+
+// 0x7100058594
+void VibVoice::PauseFrom(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        Pause(fade, false);
+    }
+}
+
+// 0x7100058608
+void VibVoice::Pause(f32 fade, bool force) {
+    if (m_Stopped || m_Paused) {
+        return;
+    }
+    m_Paused = true;
+    if (!m_Paused2) {
+        m_Player->Pause();
+    }
+}
+
+// 0x710005863c
+void VibVoice::ResumePauseFrom(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        ResumePause(fade);
+    }
+}
+
+// 0x71000586ac
+void VibVoice::ResumePause(f32 fade) {
+    if (m_Stopped || !m_Paused) {
+        return;
+    }
+    m_Paused = false;
+    if (!m_Paused2) {
+        m_Player->Resume();
+    }
+}
+
+// 0x71000586dc
+void VibVoice::Pause2From(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        Pause2(fade);
+    }
+}
+
+// 0x7100058750
+void VibVoice::Pause2(f32 fade) {
+    if (m_Stopped || m_Paused2) {
+        return;
+    }
+    m_Paused2 = true;
+    if (!m_Paused) {
+        m_Player->Pause();
+    }
+}
+
+// 0x7100058784
+void VibVoice::ResumePause2From(f32 fade, Actor* actor) {
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        ResumePause2(fade);
+    }
+}
+
+// 0x71000587f4
+void VibVoice::ResumePause2(f32 fade) {
+    if (m_Stopped || !m_Paused2) {
+        return;
+    }
+    m_Paused2 = false;
+    if (!m_Paused) {
+        m_Player->Resume();
+    }
+}
+
+// 0x7100058824
+bool VibVoice::IsActiveFrom(Actor* actor) {
+    if (m_Stopped || m_Actor.Get<Actor>() != actor) {
+        return false;
+    }
+    if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
+        !IsEnvelopeDone()) {
+        return !m_TimeOver;
+    }
+    if (static_cast<u32>(m_State - VOICE_STATE_CREATED) < VOICE_STATE_PLAYING - VOICE_STATE_CREATED) {
+        return true;
+    }
+    if (m_Data->m_NoSound != 0 && m_Data->m_Loop != 0) {
+        return true;
+    }
+    if (m_StartDelay > 0 || m_StopDelay > 0) {
+        return true;
+    }
+    return m_Player->IsPlaying();
+}
+
+// 0x710005895c
+bool VibVoice::IsActive() { return IsActiveFrom(m_Actor.Get<Actor>()); }
+
+// 0x7100058998
+bool VibVoice::IsMuted() const { return m_Muted; }
+
+// 0x71000589a0
+bool VibVoice::IsPaused() const { return m_Paused; }
+
+// 0x71000589a8
+f32 VibVoice::CalcVolume() const {
+    VibVoice* self = const_cast<VibVoice*>(this);
+    fnd::ScopedLock lock(self->m_Mutex);
+    Actor* actor = self->m_Actor.Get<Actor>();
+    if (actor != nullptr && !actor->m_Active) {
+        return 0.0f;
+    }
+    if (m_Invalid) {
+        return 0.0f;
+    }
+    f32 volume = Param::CalcVolume() * m_Data->m_Volume;
+    if (!g_Proxy->IsMonoOutput()) {
+        s32 mode = g_Proxy->GetOutputMode();
+        if (mode == 2) {
+            volume *= m_Data->m_ModeVolume[1];
+        } else if (mode == 1) {
+            volume *= m_Data->m_ModeVolume[0];
+        }
+    }
+    Slot* slot = self->m_Slot.Get<Slot>();
+    if (slot != nullptr) {
+        volume *= slot->CalcVolume();
+    }
+    if (Slot* subSlot = self->m_SubSlot.Get<Slot>()) {
+        volume *= subSlot->CalcVolume();
+    }
+    if (Slot* subSlot = self->m_SubSlot2.Get<Slot>()) {
+        volume *= subSlot->CalcVolume();
+    }
+    if (actor != nullptr) {
+        volume *= actor->CalcActorVolume();
+    }
+    // Half of the volume, unless the parent already took half of its own.
+    Voice* parent = self->m_Parent.Get<Voice>();
+    if (parent == nullptr) {
+        return IsHalfParentVolume() ? volume * 0.5f : volume;
+    }
+    // TODO: the parent's share applies only when a flag of the parent's (0xa80 past the start of
+    // a larger voice class than Voice) is set.
+    volume *= static_cast<SeqVoice*>(parent)->CalcVolume(slot);
+    if (IsHalfParentVolume() && !parent->IsHalfParentVolume()) {
+        volume *= 0.5f;
+    }
+    return volume;
+}
+
+// 0x7100058bb8
+f32 VibVoice::CalcPan() const {
+    VibVoice* self = const_cast<VibVoice*>(this);
+    fnd::ScopedLock lock(self->m_Mutex);
+    f32 pan = Param::CalcPan() + m_Data->m_Pan;
+    if (Voice* parent = self->m_Parent.Get<Voice>()) {
+        pan += parent->CalcPan();
+    }
+    return pan;
+}
+
+// 0x7100058c80
+f32 VibVoice::CalcPitch() const {
+    VibVoice* self = const_cast<VibVoice*>(this);
+    fnd::ScopedLock lock(self->m_Mutex);
+    f32 pitch = Param::CalcPitch() + m_Data->m_Pitch;
+    if (Slot* slot = self->m_Slot.Get<Slot>()) {
+        pitch += slot->CalcPitch();
+    }
+    if (Slot* slot = self->m_SubSlot.Get<Slot>()) {
+        pitch += slot->CalcPitch();
+    }
+    if (Slot* slot = self->m_SubSlot2.Get<Slot>()) {
+        pitch += slot->CalcPitch();
+    }
+    if (Voice* parent = self->m_Parent.Get<Voice>()) {
+        pitch += parent->CalcPitch();
+    }
+    return pitch;
+}
+
+// 0x7100058d7c
+s32 VibVoice::GetDataType() const { return m_VibrationInfo->m_Type; }
+
+// 0x7100058d88
+s32 VibVoice::GetDataIndex() const { return m_VibrationInfo->m_Index; }
+
+// 0x7100058d94: VibVoice::GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO in snd/vib_voice.h.
+
+// 0x7100058e84
+f32 Voice::GetStopTime() const { return m_StopTime; }
+
+// 0x7100058e8c
+void Voice::SetFlags(u32 flags) { m_Flags = flags; }
+
+// 0x7100058e94
+void Voice::OnFlags(u32 flags) { m_Flags |= flags; }
+
+// 0x7100058ea4
+void Voice::OffFlags(u32 flags) { m_Flags &= ~flags; }
+
+// 0x7100058eb4
+void Voice::SetHold(bool hold) { m_Hold = hold; }
+
+// 0x7100058ec0
+VoiceBase::VoiceBase(Manager* owner, const char* name, bool restart, u32 playFlags,
+                     VoiceBase* parent, s32 userId)
+    : Obj(owner, name), m_Data(nullptr), m_Info(nullptr), m_Sound(nullptr),
+      m_StreamCache(nullptr), m_Label(nullptr), m_SubLabel(nullptr), m_StartInfo(nullptr),
+      m_SoundId(-1), m_ArchiveId(0), m_ArchiveData(nullptr), m_StartResult(-1),
+      m_Distance(0.0f), m_Restart(restart), m_State(VOICE_STATE_NONE), m_Stopped(false),
+      m_OwnsActor(false), m_ForcePosition(false), m_HasParent(false), m_NoSwitch(false),
+      m_WaitStart(false), m_Invalid(false), m_TimeOver(false), m_Hold(false),
+      m_UpdateRequested(false), m_Caching(false), m_Cached(false), m_Preparing(false),
+      m_Prepared(false), m_SkipTime(0), m_Muted(false), m_Paused(false), m_MutePending(false),
+      m_PausePending(false), m_Paused2(false), m_Switch4(false), m_UseVelocity(false),
+      m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0), m_UserId(userId),
+      m_StopTime(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0),
+      m_EventVolume(1.0f, 1.0f, 0.0f), m_LinkActive(false) {
+    Register();
+    if (parent != nullptr) {
+        m_Parent.Set(parent);
+    }
+    for (s32 i = 0; i < 4; i++) {
+        m_Switches[i].m_On = false;
+        m_Switches[i].m_Fixed = false;
+    }
+    m_Data = m_Owner->m_VoiceBuffers.Alloc();
+    m_HasParent = m_Parent.isValid();
+}
+
+// 0x7100059058
+void Voice::PrintStartError(s32 result, const char* name) {
+    const char* format;
+    switch (result) {
+    case 0:
+        return;
+    case 1:
+        format = "#SoundLibrary error : LowPriority : %s\n";
+        break;
+    case 2:
+        format = "#SoundLibrary error : InvalidLabelString : %s\n";
+        break;
+    case 3:
+        format = "#SoundLibrary error : InvalidSoundId : %s\n";
+        break;
+    case 6:
+        format = "#SoundLibrary error : NotSequenceLoaded : %s\n";
+        break;
+    case 7:
+        format = "#SoundLibrary error : NotBankLoaded : %s\n";
+        break;
+    case 8:
+        format = "#SoundLibrary error : NotWsdLoaded : %s\n";
+        break;
+    case 9:
+        format = "#SoundLibrary error : NotWarcLoaded : %s\n";
+        break;
+    case 10:
+        format = "#SoundLibrary error : NotEnoughPlayerHeap : %s\n";
+        break;
+    case 0x80:
+        g_Proxy->PrintError("#SoundLibrary error : PlayLimitOver(%d) : %s\n", g_Proxy->GetPlayLimit(),
+                       name);
+        return;
+    default:
+        g_Proxy->PrintError("#SoundLibrary error : ErrorCode[%d] : %s\n", result, name);
+        return;
+    }
+    g_Proxy->PrintError(format, name);
+}
+
+// 0x71000591b0
+void Voice::Initialize(const PlayParam& param) {
+    // A voice that restarts has its sound's data loaded now.
+    if (m_Restart && m_SoundId != -1 && !m_Invalid && m_ArchiveData == nullptr) {
+        target::g_Target->LoadData(m_SoundId, m_ArchiveId);
+    }
+    m_Distance = CalcMaxDistance();
+    // TODO: the rest (from 0x71000591f8): the random ranges and swings of the data into the
+    // params (Param slots 0x140-0x178), the fade-in from `param` and the volume, pan, span, delay
+    // (param.m_Delay + the data's m_Delay), priority and envelope; the effect signal and the
+    // event named by the data (unless param.m_NoSlot / param.m_NoActor), linked to this voice;
+    // the switches of m_Options[0] and [1] (m_Switches[n - 1].m_On / m_Fixed, m_Switch4); and
+    // the remaining options, filter, sends and 3D parameters.
+}
+
+// 0x7100059b3c
+f32 Voice::CalcMaxDistance() {
+    if (m_Invalid) {
+        return 0.0f;
+    }
+    f32 ratio = m_Data->m_DecayRatio[g_Proxy->GetOutputMode() == 1 ? 0 : 1];
+    if (ratio == 1.0f) {
+        return 999999.0f;
+    }
+    Handle listenerHandle = m_Owner->GetListenerHandle(-1);
+    Listener* listener = listenerHandle.Get<Listener>();
+    f32 start = listener->GetMaxVolumeDistance();
+    f32 step = listener->GetDecayDistance();
+    // Steps away from the listener until the level falls below 1%.
+    f32 level = 1.0f;
+    f32 distance = 0.0f;
+    if (m_Data->m_DecayCurve == 1) {
+        do {
+            level *= ratio;
+            distance += step;
+        } while (level >= 0.01f);
+    } else {
+        do {
+            level -= 1.0f - ratio;
+            distance += step;
+        } while (level >= 0.01f);
+    }
+    return start + distance;
+}
+
+// 0x7100059c88
+bool Voice::HasEffectSignal() { return m_Data->m_EffectSignalName[0] != '\0'; }
+
+// 0x7100059c9c
+bool Voice::HasEvent() { return m_Data->m_EventName[0] != '\0'; }
+
+// 0x7100059cb0
+bool Voice::IsUseDoppler() { return m_Data->IsOption(data::VoiceBuffer::OPTION_DOPPLER); }
+
+// What every constructor with data does once the data is in place: takes a sound handle and a
+// start info from the back end and finds the data's sound there.
+static void SetUpSound(Voice* voice) {
+    voice->m_Sound = target::g_Target->CreateSoundHandle();
+    // TODO: the handle is also given its voice; target::SoundHandle does not declare where.
+    voice->m_StartInfo = target::g_Target->CreateStartInfo();
+    data::VoiceBuffer* data = voice->m_Data;
+    voice->m_Label = data->m_Name[0] != '\0' ? data->m_Name : data->m_LabelName;
+    voice->m_SoundId = target::g_Target->GetItemIdArchive(data->m_SoundLabel, &voice->m_ArchiveId,
+                                                         &voice->m_ArchiveData);
+    if (voice->m_SoundId == -1 && data->m_NoSound == 0) {
+        g_Proxy->PrintError("#SoundLibrary error : InvalidSoundId : %s\n", voice->m_Label);
+        voice->m_Invalid = true;
+    }
+    voice->m_Sound->m_Archive = voice->m_ArchiveId;
+    voice->m_Sound->m_GroupName = static_cast<const char*>(voice->m_ArchiveData);
+    voice->m_Sound->m_SoundId = voice->m_SoundId;
+}
+
+// Data that was not found plays nothing under the name it was asked for.
+static void SetMissingData(data::VoiceBuffer* data, const char* name) {
+    strcpy(data->m_Name, name);
+    strcpy(data->m_LabelName, name);
+    strcpy(data->m_SoundLabel, name);
+}
+
+// 0x7100059cc4
+Voice::Voice(Manager* owner, const char* name, const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {}
+
+// 0x7100059d1c
+Voice::Voice(Manager* owner, Slot* slot, const char* name, const char* dataName, u32 hash,
+             const char* subName, Actor* actor, const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    if (actor != nullptr) {
+        m_Actor.Set(actor);
+    }
+    m_SkipTime = param.m_Mode;
+    if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
+        m_Data->SetLabels(data);
+    } else {
+        SetMissingData(m_Data, dataName);
+        m_Invalid = true;
+    }
+    if (subName != nullptr) {
+        // FIXME: `subName` is passed straight to VoiceBuffer::Merge, so it is a buffer, not a name.
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    SetUpSound(this);
+    Initialize(param);
+}
+
+// 0x7100059f78
+Voice::Voice(Manager* owner, Slot* slot, const char* name, u32 id, const char* subName,
+             Actor* actor, const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    if (actor != nullptr) {
+        m_Actor.Set(actor);
+    }
+    m_SkipTime = param.m_Mode;
+    if (const data::VoiceData* data = data::GetVoiceData(id, &m_Info, false)) {
+        m_Data->SetLabels(data);
+    } else {
+        SetMissingData(m_Data, "unknown");
+        m_Invalid = true;
+    }
+    if (subName != nullptr) {
+        // FIXME: `subName` is passed straight to VoiceBuffer::Merge, so it is a buffer, not a name.
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    SetUpSound(this);
+    Initialize(param);
+}
+
+// 0x710005a1d4
+Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData* data,
+             const data::VoiceInfo* info, const char* subName, Actor* actor,
+             const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    if (actor != nullptr) {
+        m_Actor.Set(actor);
+    }
+    m_SkipTime = param.m_Mode;
+    if (data != nullptr) {
+        m_Data->SetLabels(data);
+    } else {
+        m_Invalid = true;
+    }
+    m_Info = const_cast<data::VoiceInfo*>(info);
+    if (subName != nullptr) {
+        // FIXME: `subName` is passed straight to VoiceBuffer::Merge, so it is a buffer, not a name.
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    SetUpSound(this);
+    Initialize(param);
+}
+
+// 0x710005a410
+Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData* data,
+             const data::VoiceInfo* info, Actor* actor, const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    if (actor != nullptr) {
+        m_Actor.Set(actor);
+    }
+    m_SkipTime = param.m_Mode;
+    if (data != nullptr) {
+        // FIXME: copies 0x520 bytes, a whole VoiceBuffer: `data` is one, not a VoiceData.
+        memcpy(m_Data, data, 0x520);
+    } else {
+        m_Invalid = true;
+    }
+    m_Info = const_cast<data::VoiceInfo*>(info);
+    SetUpSound(this);
+    Initialize(param);
+}
+
+// 0x710005a638
+Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
+             const char* dataName, u32 hash, const char* subName, const PlayParam& param,
+             VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    m_SkipTime = param.m_Mode;
+    if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
+        m_Data->SetLabels(data);
+    } else {
+        SetMissingData(m_Data, dataName);
+        m_Invalid = true;
+    }
+    if (subName != nullptr) {
+        // FIXME: `subName` is passed straight to VoiceBuffer::Merge, so it is a buffer, not a name.
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    SetUpSound(this);
+    // Plays at the position through an actor of its own.
+    SetPos(x, y, z);
+    m_Actor = m_Owner->GetActorHandle(nullptr, m_ArchiveId, -1);
+    if (Actor* actor = m_Actor.Get<Actor>()) {
+        actor->SetPos(x, y, z);
+        m_OwnsActor = true;
+    }
+    Initialize(param);
+}
+
+// 0x710005a8f0
+Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
+             const data::VoiceData* data, const data::VoiceInfo* info, const char* subName,
+             const PlayParam& param, VoiceBase* parent)
+    : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
+    m_State = VOICE_STATE_CREATED;
+    if (slot != nullptr) {
+        m_Slot.Set(slot);
+    }
+    m_SkipTime = param.m_Mode;
+    m_Data->SetLabels(data);
+    m_Info = const_cast<data::VoiceInfo*>(info);
+    if (subName != nullptr) {
+        // FIXME: `subName` is passed straight to VoiceBuffer::Merge, so it is a buffer, not a name.
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    SetUpSound(this);
+    SetPos(x, y, z);
+    m_Actor = m_Owner->GetActorHandle(nullptr, m_ArchiveId, -1);
+    if (Actor* actor = m_Actor.Get<Actor>()) {
+        actor->SetPos(x, y, z);
+        m_OwnsActor = true;
+    }
+    Initialize(param);
+}
+
+}  // namespace snd

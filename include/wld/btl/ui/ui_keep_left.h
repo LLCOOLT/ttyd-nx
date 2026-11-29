@@ -31,6 +31,8 @@ public:
 
     // The part of draw() that follows the action command.
     void drawAC();
+    // Shows the display for a new command (0x71007e7104).
+    void start();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());

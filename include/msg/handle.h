@@ -14,6 +14,11 @@ class HandlePtr : public util::HandlePtr {};
 template <class T>
 class Handle : public util::Handle<T> {
 public:
+    Handle() = default;
+    Handle(const Handle& other) = default;
+    // A handle to `object` (through its private msg::HandlePtr base; T makes Handle a friend).
+    explicit Handle(T* object) { this->set(static_cast<msg::HandlePtr*>(object)); }
+
     // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
     // src/script/msg.cpp, which instantiates it).
     // FAKE: hidden visibility, so that the registration takes its address with adrp/add.

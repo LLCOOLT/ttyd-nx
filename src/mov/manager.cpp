@@ -1,0 +1,188 @@
+// mov::Manager: the movies being played, the files loaded ahead for them and the characters they
+// are drawn on; and the allocator of the movie library.
+
+#include "mov/manager.h"
+
+#include <string.h>
+
+#include <algorithm>
+
+#include "fs/file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "mem/manager.h"
+#include "mov/movie_draw_obj.h"
+
+namespace mov {
+
+// The heap the movie library allocates from.
+static const s32 MOVIE_HEAP = 1;
+
+// 0x7100847a44
+Manager::~Manager() {
+    stopForExit();
+}
+
+// 0x7100847bf0
+void Manager::stopForExit() {
+    for (std::unique_ptr<Movie>& movie : m_Movies) {
+        movie->stop();
+    }
+    m_Movies.clear();
+    for (std::map<std::string, fs::File*>::iterator it = m_Preloads.begin(); it != m_Preloads.end();
+         ++it) {
+        fs::File* file = it->second;
+        file->m_Manager->release(file);
+    }
+    m_Preloads.clear();
+    m_RenderingTargets.clear();
+    m_Target = 0;
+    m_TargetTexture = "";
+}
+
+// 0x7100847da8
+bool Manager::exec() {
+    for (std::unique_ptr<Movie>& entry : m_Movies) {
+        Movie* movie = entry.get();
+        if (movie->m_Loop && (movie->m_DrawObj == nullptr || movie->m_DrawObj->m_IsDone) &&
+            (movie->m_Sound == nullptr || movie->m_Sound->m_EndOfStream)) {
+            movie->restart();
+        }
+    }
+    return true;
+}
+
+// 0x7100847e0c
+void Manager::playback(const char* path, bool disableAudio) {
+    std::unique_ptr<Movie> movie(new Movie());
+    PlayParam param;
+    param.m_HasTarget = !m_RenderingTargets.empty() || m_Target != 0;
+    param.m_DisableAudio = disableAudio;
+    param.m_Loop = true;
+    param.m_Flag8 = false;
+    param.m_RenderingTargets = m_RenderingTargets;
+    param.m_Target = m_Target;
+    param.m_TargetTexture = m_TargetTexture;
+    movie->play(path, param);
+    m_Movies.push_back(std::move(movie));
+}
+
+// 0x7100848164
+void Manager::prepare(const char* path, const PlayParam& param) {
+    std::unique_ptr<Movie> movie(new Movie());
+    movie->play(path, param);
+    m_Movies.push_back(std::move(movie));
+}
+
+// 0x710084821c
+void Manager::stop(const char* path) {
+    std::vector<std::unique_ptr<Movie>>::iterator it = m_Movies.begin();
+    for (; it != m_Movies.end(); ++it) {
+        if ((*it)->m_Path.compare(path) == 0) {
+            break;
+        }
+    }
+    if (it == m_Movies.end()) {
+        return;
+    }
+    (*it)->stop();
+    Movie* movie = it->get();
+    m_Movies.erase(std::remove_if(m_Movies.begin(), m_Movies.end(),
+                                  [movie](const std::unique_ptr<Movie>& entry) {
+                                      return entry.get() == movie;
+                                  }),
+                   m_Movies.end());
+}
+
+// 0x7100848410
+void Manager::preload(const char* path) {
+    if (m_Preloads.find(path) != m_Preloads.end()) {
+        return;
+    }
+    fs::File* file = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);
+    m_Preloads[path] = file;
+}
+
+// 0x7100848824
+bool Manager::isReadyPreload(const char* path) {
+    std::map<std::string, fs::File*>::iterator it = m_Preloads.find(path);
+    if (it == m_Preloads.end()) {
+        return false;
+    }
+    return it->second->isFlag(fs::File::FLAG_READY);
+}
+
+// 0x7100848940
+bool Manager::isReadyPreloadAll() {
+    for (std::map<std::string, fs::File*>::iterator it = m_Preloads.begin(); it != m_Preloads.end();
+         ++it) {
+        std::pair<std::string, fs::File*> entry = *it;
+        if (!entry.second->isFlag(fs::File::FLAG_READY)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 0x7100848a2c
+void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
+    std::vector<RenderingTarget>::iterator it = m_RenderingTargets.begin();
+    for (; it != m_RenderingTargets.end(); ++it) {
+        if (it->m_Chr.get() == handle.get() && it->m_Texture.compare(texture) == 0) {
+            break;
+        }
+    }
+    if (it == m_RenderingTargets.end()) {
+        RenderingTarget target;
+        target.m_Chr = handle;
+        target.m_Texture = texture;
+        m_RenderingTargets.push_back(target);
+    }
+    for (std::unique_ptr<Movie>& movie : m_Movies) {
+        if (&movie->m_RenderingTargets != &m_RenderingTargets) {
+            movie->m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
+        }
+    }
+}
+
+// 0x7100848ec0
+void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
+    std::vector<RenderingTarget>::iterator it = m_RenderingTargets.begin();
+    for (; it != m_RenderingTargets.end(); ++it) {
+        if (it->m_Chr.get() == handle.get() && it->m_Texture.compare(texture) == 0) {
+            break;
+        }
+    }
+    if (it != m_RenderingTargets.end()) {
+        // TODO: main erases every entry equal to the one found (std::remove with the element's
+        // handle and texture compared, then erase).
+        m_RenderingTargets.erase(it);
+    }
+    for (std::unique_ptr<Movie>& movie : m_Movies) {
+        if (&movie->m_RenderingTargets != &m_RenderingTargets) {
+            movie->m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
+        }
+    }
+}
+
+// 0x71008494d8
+void* MovieAllocate(size_t size, size_t alignment, void* userData) {
+    return mem::g_Manager->Alloc(size, alignment, MOVIE_HEAP);
+}
+
+// 0x71008494f4
+void MovieFree(void* p, void* userData) {
+    if (p != nullptr) {
+        mem::g_Manager->GetAllocator(MOVIE_HEAP)->Free(p);
+    }
+}
+
+// 0x7100849524
+void* MovieReallocate(void* p, size_t size, void* userData) {
+    if (p == nullptr) {
+        return mem::g_Manager->Alloc(size, 0x10, 0);
+    }
+    return mem::g_Manager->GetAllocator(MOVIE_HEAP)->Reallocate(p, size);
+}
+
+}  // namespace mov

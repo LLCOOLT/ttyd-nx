@@ -50,6 +50,7 @@ inline f32 LinearValue(f32 value1, f32 value2, f32 time, f32 time_s) {
 
 }  // namespace
 
+// 0x7100277d10
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s) {
     return ::intplGetValue(type, value1, value2, time, time_s);
 }
@@ -114,6 +115,35 @@ using namespace math::bezier;
 namespace math {
 namespace bezier {
 
+// 0x71003d0c5c
+EasingParam::EasingParam(const EasingParam& other) {
+    m_Values = nullptr;
+    m_CurveType = other.m_CurveType;
+    m_EasingType = other.m_EasingType;
+    m_Dimension = other.m_Dimension;
+    m_Storage = other.m_Storage;
+    m_Length = other.m_Length;
+    m_TimeRateEnabled = other.m_TimeRateEnabled;
+    m_TimeRate = other.m_TimeRate;
+    const void* values = other.m_Values;
+    if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 3) {
+        m_Values = new std::vector<Vec3>(*static_cast<const std::vector<Vec3>*>(values));
+    } else if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 2) {
+        m_Values = new std::vector<Vec2>(*static_cast<const std::vector<Vec2>*>(values));
+    } else if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 1) {
+        m_Values = new std::vector<f32>(*static_cast<const std::vector<f32>*>(values));
+    } else if (values != nullptr && m_Storage == STORAGE_SCRIPT_ARRAY) {
+        m_Values = values;
+        static_cast<const CScriptArray*>(values)->AddRef();
+    } else {
+        m_Values = nullptr;
+        m_Dimension = 0;
+    }
+    m_ExtParam = other.m_ExtParam;
+    m_HasExtParam = other.m_HasExtParam;
+}
+
+// 0x71002d439c
 EasingParam& EasingParam::operator=(const EasingParam& other) {
     if (other.m_Storage == STORAGE_VECTOR) {
         switch (other.m_Dimension) {
@@ -170,6 +200,7 @@ static const T& StoredValue(const EasingParam::Storage storage, const void* valu
     return *static_cast<const T*>(static_cast<const CScriptArray*>(values)->At(index));
 }
 
+// 0x71002dbf8c
 void EasingParam::UpdateLength() {
     f32 length = 1.0f;
     if (m_Values != nullptr) {
@@ -219,6 +250,7 @@ void EasingParam::UpdateLength() {
     m_Length = length;
 }
 
+// 0x71002dc26c
 void EasingParam::Clear() {
     if (m_Values == nullptr) {
         return;

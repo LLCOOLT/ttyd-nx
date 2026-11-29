@@ -119,6 +119,15 @@ public:
     ContextHandle() {}
     explicit ContextHandle(Context* context) : Handle<Context>(context) {}
 
+    // The live context in slot `index` with serial `serial`, or null (the scenes keep a thread as
+    // its serial and slot).
+    static Context* Find(u32 index, u64 serial) {
+        ContextHandle handle;
+        handle.m_Index = index;
+        handle.m_Serial = serial;
+        return handle.get();
+    }
+
     // The context's local work variable `no` (the script's lw; 0x71003bcdf4).
     Variable& getLW_Var(s32 no) const;
 };

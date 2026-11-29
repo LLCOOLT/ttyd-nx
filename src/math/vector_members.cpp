@@ -29,3 +29,13 @@ __attribute__((used)) bool (Vec4::*const sVec4Normalize)() = &Vec4::Normalize;
 __attribute__((used)) f32 (Vec4::*const sVec4Binary[])(const Vec4&) const = {&Vec4::Dot, &Vec4::Angle};
 
 }  // namespace
+
+namespace math {
+
+// 0x7100312ee8
+const Vec3& Vec3::Zero() {
+    static const Vec3 zero(nn::util::Vector3f::ConstantZero);
+    return zero;
+}
+
+}  // namespace math

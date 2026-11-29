@@ -53,10 +53,11 @@ public:
     // The scale `v` on the diagonal; the translation stays.
     void SetScale(const Vec3& v);
     void SetTranslate(const Vec3& v);
-    // The rotation part from a quaternion, or from rotation angles in radians (0x71002827c4, not
-    // decompiled yet).
+    // The rotation part from a quaternion, or from rotation angles in radians (0x71002827c4).
     void SetRotate(const Quat& v);
     void SetRotate(const Vec3& v);
+    // The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (0x7100283430).
+    void SetRotateAxis(char axis, f32 degree);
 
     // Transposes the rotation part; the translation becomes 0.
     void Transpose();

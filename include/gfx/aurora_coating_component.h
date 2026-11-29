@@ -15,12 +15,17 @@ namespace gfx {
 
 class AuroraCoatingComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0x2e;
     AuroraCoatingComponent();            // 0x71009ec9cc
     ~AuroraCoatingComponent() override;  // 0x71009ecadc
     // Writes the settings to the parameters of every shape of m_Shapes (0x71009ecc20).
     void calc() override;
     // Loads m_Shader for the shapes of m_Shapes drawn with variant 0 (0x71009ecd44).
     void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    // Takes the settings from the user data of shape `shapeIndex`'s material and the shader options
+    // from its shader assignment (0x71009ecd84; name invented).
+    void initialize(models::DefaultObj* model, s32 shapeIndex);
 
     models::DefaultObj* m_Model;       // 0x08
     u8 pad_10[0x20 - 0x10];

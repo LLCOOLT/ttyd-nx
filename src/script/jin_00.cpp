@@ -1,11 +1,19 @@
 // The script namespace `jin_00`.
 
 #include <algorithm>
+#include <cmath>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/models/ext_obj.h"
+#include "math/interp.h"
+#include "math/matrix.h"
+#include "math/random.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
+#include "snd/snd.h"
+#include "wld/fld/npc/npc.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
 
@@ -14,23 +22,26 @@
 // their addresses with adrp/add as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
-namespace jin_00_native {
-HIDDEN void Syugo();
-HIDDEN void Huttobu();
-}  // namespace jin_00_native
-
-using namespace jin_00_native;
-
 namespace jin_00 {
 
-// One of the event's sequences (0x70 bytes).
+// One of the event's sequences (0x70 bytes), one per Boo.
 struct Seq {
-    u8 pad_0[0x60];
+    math::Vec3 m_Vel;     // 0x0: the speed it flies off at (Huttobu)
+    f32 m_Angle;          // 0x10: its angle round the centre, in radians
+    u8 pad_14[0x20 - 0x14];
+    math::Vec3 m_Offset;  // 0x20: its place from Mario at the start
+    f32 m_Rate;           // 0x30: the move from m_From (0) to m_To
+    f32 m_Speed;          // 0x34
+    u8 pad_38[0x40 - 0x38];
+    math::Vec3 m_From;    // 0x40
+    math::Vec3 m_To;      // 0x50
     f32 m_Time;  // 0x60: set far ahead by TikadukuStop and Turiageru
-    u8 pad_64[0x68 - 0x64];
-    u8 m_Seq;  // GetSeq
-    u8 pad_69[0x70 - 0x69];
+    f32 m_Alpha;  // 0x64
+    u8 m_Seq;  // 0x68: GetSeq
+    u8 pad_69[0x6c - 0x69];
+    s32 m_Target;  // 0x6c: -1 for none
 };
+static_assert(sizeof(Seq) == 0x70, "Seq layout");
 
 // The state of the event. Hidden: the event, not decompiled yet, is in this file in main.
 extern __attribute__((visibility("hidden"))) Seq* g_Seqs;            // 0x71026101c0
@@ -38,12 +49,14 @@ extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;       // 0x710261
 extern __attribute__((visibility("hidden"))) s32 g_HaritukiNum;      // 0x71026101cc
 extern __attribute__((visibility("hidden"))) s32 g_HuttobiNum;       // 0x71026101d0
 extern __attribute__((visibility("hidden"))) bool g_EventFlag;       // 0x71026101ec
-// FAKE: `used` keeps its loads while the event that sets it is not written (0x71026101f0).
+// The counters after g_HuttobiNum (0x71026101d4-0x71026101e8), cleared by initTeresa.
+extern __attribute__((visibility("hidden"))) s32 g_Counts[6];
+// FAKE: `used` keeps its loads while the event that sets it is not built (0x71026101f0).
 __attribute__((used)) math::Vec3 g_RotCenter;
 
-// The crowd's set-up and update (0x7100a59ee0, 0x7100a5a700; not decompiled yet).
-HIDDEN void initTeresa();
-HIDDEN void updateTeresa();
+// The crowd's set-up and update (0x7100a59ee0, 0x7100a5a700).
+void initTeresa();
+void updateTeresa();
 
 }  // namespace jin_00
 
@@ -86,6 +99,144 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {"テレサ", "N_AttackB1", 9.0f},
     {nullptr, nullptr, 0.0f},
 };
+
+// A random number from `min` to `min + range` in 32768 steps.
+static inline f32 RandStep(f32 min, f32 range) {
+    return (math::Randi(0, 0x7fff) / 32767.0f) * range + min;
+}
+
+// The Boos gather round the centre Boo: each moves from where it is to a random point within a
+// ball round it, after a wait of its own.
+// 0x7100a58b50
+static void Syugo() {
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::npc::NpcHandle handle = wld::fld::npc::GetHandle("中央テレサ", wld::fld::npc::NpcHandle());
+    wld::fld::npc::Npc* center = handle.get();
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    jin_00::g_EndProcNum = 0;
+    jin_00::g_HaritukiNum = 0;
+    for (s32 i = 0; i < num; i++, npc++) {
+        jin_00::Seq& seq = jin_00::g_Seqs[i];
+        seq.m_From = npc->pos;
+        f32 a1 = RandStep(0.0f, 6.2831f);
+        f32 a2 = RandStep(0.0f, 6.2831f);
+        f32 r1 = std::sqrt(RandStep(0.0f, 3.5f));
+        f32 r2 = std::sqrt(RandStep(0.0f, 3.5f));
+        const math::Vec3& pos = center->m_Position;
+        seq.m_To = math::Vec3(pos.get_x() + r1 * nn::util::CosEst(a1), pos.get_y() + r1 * nn::util::SinEst(a1),
+                              pos.get_z() + r2 * nn::util::CosEst(a2));
+        seq.m_Rate = 0.0f;
+        seq.m_Alpha = 254.0f;
+        seq.m_Seq = 20;
+        seq.m_Time = static_cast<f32>(i & 0xf) + static_cast<f32>(math::Randi(0, 9) * 30) + 1.0f;
+    }
+    as::Context::current()->done();
+}
+
+// The Boos are blown off the atomic Boo: each flies out at its angle and falls, every second one
+// with a sound.
+// 0x7100a59260
+static void Huttobu() {
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::npc::NpcHandle handle = wld::fld::npc::GetHandle("アトミックテレサ", wld::fld::npc::NpcHandle());
+    wld::fld::npc::Npc* atomic = handle.get();
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    jin_00::g_EndProcNum = 0;
+    bool sound = false;
+    for (s32 i = 0; i < num; i++, npc++) {
+        jin_00::Seq& seq = jin_00::g_Seqs[i];
+        npc->flags = 3;
+        npc->pos = atomic->m_Position;
+        seq.m_Vel.set_x(nn::util::SinEst(seq.m_Angle) * 4.0f * 0.1f);
+        f32 vz = nn::util::CosEst(seq.m_Angle) * 0.1f;
+        seq.m_Vel.set_z(vz);
+        seq.m_Vel.set_y(RandStep(6.0f, 6.0f) * 0.1f);
+        f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
+        seq.m_Alpha = 254.0f;
+        seq.m_Seq = 30;
+        f32 range = vz <= 0.0f ? 3.0f : 7.5f;
+        f32 base = vz <= 0.0f ? -5.0f : 5.0f;
+        seq.m_Vel.set_z((base + rand * range) * seq.m_Vel.get_z());
+        if (sound) {
+            snd::se::Play("SE_EVT_jin_TRS_Group_Fall", "", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        sound = !sound;
+    }
+    as::Context::current()->done();
+}
+
+// Each Boo starts at a random place round Mario, facing him, and comes in after its wait.
+// 0x7100a59ee0
+void jin_00::initTeresa() {
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    g_Seqs = static_cast<Seq*>(g_ScriptAllocator.Allocate(0x5780, 0x20));
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    for (s32 i = 0; i < num; i++, npc++) {
+        npc->flags = 2;
+        // TODO: byte 0xac of the MassNpc is set to 1 (not mapped).
+        npc->mtx = math::Mtx44::Identity();
+        Seq& seq = g_Seqs[i];
+        seq.m_Vel = math::Vec3::Zero();
+        seq.m_Angle = 0.0f;
+        seq.m_Offset = math::Vec3::Zero();
+        seq.m_Rate = 0.0f;
+        seq.m_Speed = 0.0f;
+        seq.m_From = math::Vec3::Zero();
+        seq.m_To = math::Vec3::Zero();
+        seq.m_Time = 0.0f;
+        seq.m_Alpha = 0.0f;
+        seq.m_Seq = 0;
+        seq.m_Angle = 0.0f;
+        seq.m_Time = math::intplGetValue(1, 0.0f, 250.0f, static_cast<f32>(i), 200.0f);
+        seq.m_Alpha = 0.0f;
+        seq.m_Seq = 0;
+        seq.m_Target = -1;
+        seq.m_Speed = math::Randf(0.1f);
+        seq.m_Offset.set_x(math::Randf(-40.0f, 40.0f));
+        seq.m_Offset.set_y(math::Randf(1.0f, 40.0f));
+        seq.m_Offset.set_z(math::Randf(-23.5f, 23.5f));
+        f32 x = seq.m_Offset.get_x() + mario->m_Position.get_x();
+        npc->pos = math::Vec3(x, seq.m_Offset.get_y(), mario->m_Position.get_z() + seq.m_Offset.get_z());
+        npc->dir = x <= mario->m_Position.get_x() ? 270.0f : 90.0f;
+    }
+    g_EndProcNum = 0;
+    g_HaritukiNum = 0;
+    g_HuttobiNum = 0;
+    for (s32& count : g_Counts) {
+        count = 0;
+    }
+    g_RotCenter = math::Vec3(mario->m_Position.get_x(), 0.0f, mario->m_Position.get_z());
+    // The Boos' models glow a little.
+    for (auto& model : wld::fld::nannpc::GetMassWork().models) {
+        if (model.second != nullptr) {
+            model.second->setEmissionAllMaterial(0.01f);
+        }
+    }
+}
+
+// TODO: the Boos' frame (0x3b08 bytes): each Boo's sequence (Seq::m_Seq) moves it in from its
+// start round Mario, sticks it to Mario (g_HaritukiNum, HARITUKI_MAX), gathers it (Syugo, 20),
+// blows it off (Huttobu, 30; g_HuttobiNum), fades it by m_Alpha and counts it in g_EndProcNum
+// when done; a pose change resets the entry's animation (nannpc::ResetEntryAnime,
+// SetEntryAnimePlay).
+// 0x7100a5a700
+void jin_00::updateTeresa() {
+    s32 num = wld::fld::nannpc::GetMassWork().num;
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    for (s32 i = 0; i < num; i++, npc++) {
+        Seq& seq = g_Seqs[i];
+        switch (seq.m_Seq) {
+        case 30:
+            // Flying off: the speed, then gravity.
+            npc->pos = npc->pos + seq.m_Vel;
+            break;
+        default:
+            // TODO: the other sequences.
+            break;
+        }
+    }
+}
 
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_00::initTeresa, jin_00::updateTeresa, nullptr);

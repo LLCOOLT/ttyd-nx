@@ -1,6 +1,7 @@
 // A field item's Entry state (wld::fld::item::state::Entry).
 
 #include "wld/fld/item/state.h"
+#include "wld/fld/item/state_inline.h"
 
 #include "sys/system.h"
 
@@ -32,6 +33,29 @@ void Entry::update(Item* item) {
 
 void Entry::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
+}
+
+// 0x7100555d6c
+void Entry::postCollision(Item* item) {
+    if (IsSystemStopped(item)) {
+        return;
+    }
+    if (IsTouchedByMario(item)) {
+        if (CanGetNow(item)) {
+            GetByTouch(item);
+        }
+        return;
+    }
+    if (!item->m_EntryStopped) {
+        if (CheckWaterFall(item)) {
+            return;
+        }
+        if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
+            PlayBoundSE(item);
+            item->m_StateManager->change(ITEM_STATE_BOUND);
+        }
+    }
+    CheckCeiling(item);
 }
 
 }  // namespace state

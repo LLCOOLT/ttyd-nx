@@ -10,7 +10,7 @@ namespace cases {
 
 class Check_Bero : public ObjCheck {
 public:
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x710056fe8c
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x710056fd0c
 };
 
 }  // namespace cases

@@ -24,6 +24,7 @@ FxFinalMix::FxFinalMix() : m_IsActive(false) {
 
 FxFinalMix::~FxFinalMix() { m_Filters.reset(nullptr); }
 
+// 0x71000affa0
 void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (!m_IsActive) {
         return;

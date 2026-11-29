@@ -1,0 +1,89 @@
+// The timing tutor's mark over a unit (Acrobat_Icon).
+
+#include "wld/btl/ui/ui.h"
+
+#include "gfx/camera.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+// 0x71008331f4
+UIAcrobat::~UIAcrobat() {}
+
+// 0x710083323c
+void UIAcrobat::entry() {
+    m_State = ACROBAT_UI_STATE_NONE;
+    m_Icon = new UILayer(m_Manager);
+    addChild(m_Icon);
+    m_Icon->load("acrobat", "ui/battle", "Acrobat_Icon");
+    UIBase::entry();
+}
+
+// 0x71008333d4
+void UIAcrobat::release() {
+    UIBase::release();
+    m_Icon = nullptr;
+}
+
+// 0x7100833480
+void UIAcrobat::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+}
+
+// Shows the mark on the frames BattleAcrobatMain asks for it, over m_MarkPosition on the
+// screen.
+// 0x71008334c0
+void UIAcrobat::draw() {
+    if (m_State == ACROBAT_UI_STATE_OPEN) {
+        if (m_Show) {
+            math::Vec3 world = m_MarkPosition * g_DispScale;
+            math::Vec3 screen(0.0f, 0.0f, 0.0f);
+            math::Vec3 pos(0.0f, 0.0f, 0.0f);
+            if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+                pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+            }
+            m_Icon->changeAnime("Acrobat_Icon_On", 0, 0, 0.0f);
+            m_Icon->m_Position = math::Vec3(pos.get_x(), pos.get_y(), 60.0f);
+            m_Icon->setAnimeSpeed(3.0f, 0);
+            m_Icon->show();
+        } else {
+            m_Icon->hide();
+        }
+        m_Show = false;
+    }
+    UIBase::draw();
+}
+
+// 0x71008336a0
+void UIAcrobat::show() {}
+
+// 0x71008336a4
+void UIAcrobat::hide() {
+    m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    m_Icon->hide();
+}
+
+// 0x71008336c0
+void UIAcrobat::setup() {
+    if (m_Icon->isReady()) {
+        m_Icon->hide();
+        m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_State = ACROBAT_UI_STATE_OPEN;
+        m_Ready = true;
+    }
+}
+
+// 0x7100833710
+const UIType* UIAcrobat::getType() {
+    return GetStaticType();
+}
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

@@ -1,14 +1,94 @@
-// The script namespace `btl::sac`: natives for special moves (star powers). None of them is decompiled yet; this
-// file holds the namespace's registration records.
+// The script namespace `btl::sac`: natives for special moves (star powers), and the namespace's registration
+// records.
+
+#include <cstring>
+#include <random>
 
 #include "as/context.h"
+#include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/manager.h"
+#include "gfx/models/prim_obj.h"
+#include "math/random.h"
+#include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/ui/ui_deka.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/btl/sac/constants.h"
 #include "wld/btl/sac/sac.h"
 
 using namespace wld::btl;
+
+// Runs the event `event` (function `func`) of every enemy that stays on the stage.
+static inline void RunEnemySlideEvent(const char* event, const char* func) {
+    for (s32 i = 0; i < 64; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
+            unit->m_Belong == unit::BTL_BELONG_MONSTER) {
+            as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
+            handle.get()->m_BattleUnitId = unit->m_Id;
+        }
+    }
+}
+
+// Mario's unit (the search runs until it is found).
+static inline unit::BTLUNIT* FindMario() {
+    unit::BTLUNIT** units = g_BattleWork->m_Units;
+    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
+           (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
+        units++;
+    }
+    return *units;
+}
+
+// Runs the event `event` of the shell that guards Mario, if one does.
+static inline void RunKouraEvent(const char* event, const char* func) {
+    unit::BTLUNIT* koura = FindMario()->getGuardKoura();
+    if (koura != nullptr) {
+        as::ContextHandle handle = unit::RunUnitEvent(koura->m_UnitData->m_ScriptName, koura->m_Id, event, func, 0);
+        handle.get()->m_BattleUnitId = koura->m_Id;
+    }
+}
+
+// Deletes the object a game left in `handle`.
+static inline void DeleteHandleObject(util::HandleBase& handle) {
+    if (util::HandlePtr* object = handle.get()) {
+        // FIXME: main calls slot 2 of the object's vtable (its deleting destructor if its class
+        // declares no virtual before it).
+        delete object;
+        handle.reset();
+    }
+}
+
+// The cheering and clapping of the audience (0x7102573778): the frames to the next beat, the
+// frames between beats (60 at first, down to 20 by 4 a beat), whether the claps and the cheers
+// run, and the loudness (up to 100 by 5 a beat).
+static s32 s_CheerTimer;
+static s32 s_CheerInterval;
+static bool s_HandbeatActive;
+static u8 s_CheerLevel;
+static bool s_CheerActive;
+
+// A beat: the next one comes after the interval (or one frame more), the interval shortens and
+// the audience gets louder.
+static inline void UpdateCheer() {
+    s_CheerTimer = s_CheerInterval;
+    std::uniform_int_distribution<s32> extra(0, 1);
+    s_CheerTimer += extra(math::g_RandomEngine);
+    if (s_CheerInterval < 25) {
+        s_CheerInterval = 24;
+    }
+    s_CheerInterval -= 4;
+    u8 level = s_CheerLevel + 5;
+    s_CheerLevel = level;
+    if (level > 99) {
+        s_CheerLevel = 100;
+    }
+}
 
 // Does nothing in this version.
 static void sac_wao() {
@@ -40,13 +120,28 @@ static void bakuGameBombEntry() {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void sac_enemy_slide_go();
-__attribute__((visibility("hidden"))) void sac_enemy_slide_return();
-__attribute__((visibility("hidden"))) void sac_koura_hide();
-__attribute__((visibility("hidden"))) void sac_koura_show();
+// The enemies slide off the stage for the special move, and back.
+// 0x71007f4aa0
+static void sac_enemy_slide_go() {
+    RunEnemySlideEvent("slide_go", "enemy_slide_go_evt");
+    as::Context::current()->done();
+}
+// 0x71007f4c10
+static void sac_enemy_slide_return() {
+    RunEnemySlideEvent("slide_return", "enemy_slide_return_evt");
+    as::Context::current()->done();
+}
+// The shell guarding Mario hides and shows again.
+// 0x71007f4d80
+static void sac_koura_hide() {
+    RunKouraEvent("koura_hide", "koura_hide_evt");
+    as::Context::current()->done();
+}
+// 0x71007f4ed0
+static void sac_koura_show() {
+    RunKouraEvent("koura_show", "koura_show_evt");
+    as::Context::current()->done();
+}
 static void sac_bomzou_hide() {
     sac::BomzouHide();
     as::Context::current()->done();
@@ -63,12 +158,85 @@ static void sac_tankobu_show() {
     sac::TankobuShow();
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void sac_cheer(s32);
-__attribute__((visibility("hidden"))) void sac_cheer_end();
-__attribute__((visibility("hidden"))) void sac_handbeat();
-__attribute__((visibility("hidden"))) void sac_handbeat_end();
-__attribute__((visibility("hidden"))) void main_genki(s32, s32);
-__attribute__((visibility("hidden"))) void end_genki();
+// The audience cheers faster and louder until sac_cheer_end (the argument is not used).
+// 0x71007f5590
+static void sac_cheer(s32 unused) {
+    if (as::Context::current()->isFirstCall()) {
+        s_CheerInterval = 60;
+        s_CheerActive = true;
+        s_CheerTimer = 0;
+        s_CheerLevel = 0;
+    } else if (s_CheerActive) {
+        if (s_CheerTimer < 0) {
+            UpdateCheer();
+        }
+    } else {
+        as::Context::current()->done();
+        return;
+    }
+    s_CheerTimer--;
+    as::Context::current()->wait();
+}
+// 0x71007f5780
+static void sac_cheer_end() {
+    s_CheerActive = false;
+    as::Context::current()->done();
+}
+// The audience claps along, to sac_cheer's rhythm.
+// 0x71007f5840
+static void sac_handbeat() {
+    if (as::Context::current()->isFirstCall()) {
+        s_CheerInterval = 60;
+        s_HandbeatActive = true;
+        s_CheerTimer = 0;
+        s_CheerLevel = 0;
+    } else if (s_HandbeatActive) {
+        if (s_CheerTimer < 0) {
+            UpdateCheer();
+        }
+    } else {
+        as::Context::current()->done();
+        return;
+    }
+    s_CheerTimer--;
+    as::Context::current()->wait();
+}
+// 0x71007f5a30
+static void sac_handbeat_end() {
+    s_HandbeatActive = false;
+    as::Context::current()->done();
+}
+// 0x71007f5af0
+static void main_genki(s32 party_id, s32 mode) {
+    s32 result = sac::MainGenki(as::Context::running()->isFirstCall(), party_id, mode);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// Ends the game, then waits for the delayed graphics work to be done.
+// 0x71007f5c30
+static void end_genki() {
+    s32& step = as::Context::current()->m_NativeWork.refInt();
+    if (as::Context::running()->isFirstCall()) {
+        step = 0;
+    } else if (step == 1) {
+        if (gfx::g_Manager->m_DelayQueue.m_List.size() == 0) {
+            as::Context::current()->done();
+            return;
+        }
+        as::Context::current()->wait();
+        return;
+    } else if (step != 0) {
+        as::Context::current()->wait();
+        return;
+    }
+    sac::GenkiEnd();
+    step++;
+    as::Context::current()->wait();
+}
 static void start_game_genki() {
     g_BattleWork->m_AC->m_GenkiStep = 1;
     as::Context::current()->done();
@@ -103,7 +271,25 @@ static void star_stone_appear_genki() {
     ac->m_GenkiStars[0].m_IsStarStone = 1;
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void recover_cmd_disable_genki();
+// The commands the enemies disabled come back: Mario's jump, hammer and items, the partner's
+// skills and items.
+// 0x71007f62c0
+static void recover_cmd_disable_genki() {
+    BattleWork* work = g_BattleWork;
+    work->m_MarioItemDisableTurn = 0;
+    work->m_MarioJumpDisableTurn = 0;
+    work->m_MarioHammerDisableTurn = 0;
+    for (s32 i = 0; i < 64; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
+            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_SkillDisableTurn = 0;
+            unit->m_ItemDisableTurn = 0;
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
 static void init_bakugame() {
     sac::BakuGameInit();
     as::Context::current()->done();
@@ -121,13 +307,57 @@ static void star_stone_appear() {
     g_BattleWork->m_AC->m_BakuStarStoneStep = 1;
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void bakuGameMain(s32&, s32&, s32&);
+// 0x71007f66e0
+static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
+    u32 mario = FindMario()->m_Id;
+    u32 party = 0xffffffff;
+    for (s32 i = 0; i < 64; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
+            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            party = unit->m_Id;
+            break;
+        }
+    }
+    s32 result = sac::BakuGameMain(as::Context::running()->isFirstCall(), mario, party, holder, gauge, level);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void end_bakugame() {
     sac::BakuGameEnd();
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void bakuGameHeihoReturn();
-__attribute__((visibility("hidden"))) as::string bakuGameDecideWeapon(s32, s32);
+// 0x71007f69b0
+static void bakuGameHeihoReturn() {
+    s32 result = sac::BakuGameHeihoReturn(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// The bomb's weapon: it stops the enemies for `turn` - 1 turns (always with a full gauge), or
+// not at all for -1.
+// 0x71007f6ad0
+static as::string bakuGameDecideWeapon(s32 unused, s32 turn) {
+    ACWork* ac = g_BattleWork->m_AC;
+    data::WEAPON* weapon = data::g_WeaponTable.Find("MARIO_WEAPON_BAKUGAME");
+    weapon->m_StopRate = 100;
+    if (turn == -1) {
+        weapon->m_StopRate = 0;
+        weapon->m_StopTurn = 0;
+    } else {
+        weapon->m_StopRate = ac->m_BakuGauge >= 100.0f ? 127 : 100;
+        weapon->m_StopTurn = turn - 1;
+    }
+    as::Context::current()->done();
+    return as::string("MARIO_WEAPON_BAKUGAME");
+}
 static s32 get_result() {
     s32 value = g_BattleWork->m_AC->m_DekaResult;
     as::Context::current()->done();
@@ -155,11 +385,86 @@ static void wait_game_end() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void star_stone_attack_deka();
-__attribute__((visibility("hidden"))) void yuka_end();
-__attribute__((visibility("hidden"))) void main_deka(s32);
-__attribute__((visibility("hidden"))) void end_deka();
-__attribute__((visibility("hidden"))) void get_ride_pos(s32, f32&, f32&, f32&);
+// Starts the star stone's attack (step 10) and waits for it to end (step 13).
+// 0x71007f6fa0
+static void star_stone_attack_deka() {
+    ACWork* ac = g_BattleWork->m_AC;
+    bool waiting;
+    if (as::Context::running()->isFirstCall()) {
+        ac->m_DekaStarStoneStep = 10;
+        waiting = true;
+    } else {
+        waiting = ac->m_DekaStarStoneStep != 13;
+    }
+    as::Context* context = as::Context::current();
+    if (waiting) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// Closes the deka game's display and frees its waves, then waits for the delayed graphics work.
+// 0x71007f70f0
+static void yuka_end() {
+    s32& step = as::Context::current()->m_NativeWork.refInt();
+    if (as::Context::running()->isFirstCall()) {
+        step = 0;
+    } else if (step == 1) {
+        if (gfx::g_Manager->m_DelayQueue.m_List.size() == 0) {
+            as::Context::current()->done();
+            return;
+        }
+        as::Context::current()->wait();
+        return;
+    } else if (step != 0) {
+        as::Context::current()->wait();
+        return;
+    }
+    ACWork* ac = g_BattleWork->m_AC;
+    wld::btl::ui::UIDeka* deka = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIDeka>();
+    deka->hide();
+    deka->m_State = wld::btl::ui::DEKA_STATE_END;
+    if (deka->isDeleteRequested()) {
+        deka->release();
+    }
+    // TODO: m_DekaWave points to the waves and their count (the s32 after the pointer, also
+    // cleared); the waves go back to the heap with operator delete.
+    SacDekaWave** waves = ac->m_DekaWave;
+    delete[] *waves;
+    *waves = nullptr;
+    *ac->m_DekaWave = nullptr;
+    step++;
+    as::Context::current()->wait();
+}
+// 0x71007f73b0
+static void main_deka(s32 id) {
+    u32 unit = BattleTransID(as::Context::running(), id);
+    s32 result = sac::DekaMain(as::Context::running()->isFirstCall(), unit);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// 0x71007f7510
+static void end_deka() {
+    DeleteHandleObject(g_BattleWork->m_AC->m_DekaYuka);
+    as::Context::current()->done();
+}
+// Where Mario (0) or the partner (1) stands on the star stone: on either side of its top.
+// 0x71007f7630
+static void get_ride_pos(s32 side, f32& x, f32& y, f32& z) {
+    ACWork* ac = g_BattleWork->m_AC;
+    f32 half = ac->m_DekaStarStoneScale.get_x() * 64.0f * 0.25f * 0.5f;
+    if (side != 0) {
+        half = -half;
+    }
+    x = ac->m_DekaStarStonePos.get_x() + half;
+    y = ac->m_DekaStarStonePos.get_y() + ac->m_DekaStarStoneScale.get_y() * 64.0f * 0.25f * 0.25f;
+    z = ac->m_DekaStarStonePos.get_z() + 5.0f + ac->m_DekaStarStoneScale.get_z() * 4.0f;
+    as::Context::current()->done();
+}
 static void star_stone_appear_deka() {
     g_BattleWork->m_AC->m_DekaStarStoneStep = 1;
     as::Context::current()->done();
@@ -186,9 +491,44 @@ static void wait_game_end_muki(s32& pow, s32& def) {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) as::string set_weapon(s32, s32);
-__attribute__((visibility("hidden"))) void end_muki();
-__attribute__((visibility("hidden"))) void main_muki(s32);
+// The muki weapon raises the attack (0) or the defence (1) by `power` for three turns.
+// 0x71007f7ae0
+static as::string set_weapon(s32 type, s32 power) {
+    data::WEAPON* weapon = data::g_WeaponTable.Find("MARIO_WEAPON_MUKI");
+    weapon->m_AttackChangeRate = 0;
+    weapon->m_AttackChangeTurn = 0;
+    weapon->m_AttackChangeStrength = 0;
+    weapon->m_DefenceChangeRate = 0;
+    weapon->m_DefenceChangeTurn = 0;
+    weapon->m_DefenceChangeStrength = 0;
+    if (type == 0) {
+        weapon->m_AttackChangeStrength = power;
+        weapon->m_AttackChangeRate = 100;
+        weapon->m_AttackChangeTurn = 3;
+    } else if (type == 1) {
+        weapon->m_DefenceChangeStrength = power;
+        weapon->m_DefenceChangeTurn = 3;
+        weapon->m_DefenceChangeRate = 100;
+    }
+    as::Context::current()->done();
+    return as::string("MARIO_WEAPON_MUKI");
+}
+// 0x71007f7c50
+static void end_muki() {
+    DeleteHandleObject(g_BattleWork->m_AC->m_MukiObject);
+    as::Context::current()->done();
+}
+// 0x71007f7d70
+static void main_muki(s32 id) {
+    u32 unit = BattleTransID(as::Context::running(), id);
+    s32 result = sac::MainMuki(as::Context::running()->isFirstCall(), unit);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void zubastar_init() {
     sac::ZubaStarInit();
     as::Context::current()->done();
@@ -215,13 +555,31 @@ static void wait_star_stone_up() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void zubastar_main();
+// 0x71007f8210
+static void zubastar_main() {
+    s32 result = sac::ZubaStarMain(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static s32 zubastar_ac_count() {
     s32 value = g_BattleWork->m_AC->m_ZubaStarACCount;
     as::Context::current()->done();
     return value;
 }
-__attribute__((visibility("hidden"))) void zubastar_bomb();
+// 0x71007f8400
+static void zubastar_bomb() {
+    s32 result = sac::ZubaStarBomb(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void zubastar_end() {
     sac::ZubaStarEnd();
     as::Context::current()->done();
@@ -270,13 +628,41 @@ static void scissor_timer_main() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void scissor_control();
-__attribute__((visibility("hidden"))) void scissor_tess();
+// 0x71007f8ad0
+static void scissor_control() {
+    s32 result = sac::ScissorControl(as::Context::running()->isFirstCall());
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// The loop just drawn is cut into triangles (on a copy of its points).
+// 0x71007f8bf0
+static void scissor_tess() {
+    ACWork* ac = g_BattleWork->m_AC;
+    math::Vec2* points =
+        static_cast<math::Vec2*>(g_BattleAllocator.Allocate(ac->m_ScissorPointCount * sizeof(math::Vec2), 0x20));
+    std::memcpy(points, ac->m_ScissorPoints, ac->m_ScissorPointCount * sizeof(math::Vec2));
+    ac->m_ScissorTriCount = 0;
+    sac::Tess(points, ac->m_ScissorPointCount);
+    as::Context::current()->done();
+}
 static void scissor_offscreen(math::Vec3& min, math::Vec3& max) {
     sac::ScissorOffscreen(min, max);
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) s32 scissor_ofscreen_ok();
+// The line's mask drops its triangles; whether the loop is closed (flag 1).
+// 0x71007f8db0
+static s32 scissor_ofscreen_ok() {
+    ACWork* ac = g_BattleWork->m_AC;
+    // Main sets the vector's end to its start.
+    ac->m_ScissorLine->m_MaskTriangles.clear();
+    u32 flags = ac->m_ScissorFlags;
+    as::Context::current()->done();
+    return flags & 1;
+}
 static s32 scissor_pre_damage() {
     s32 damage = sac::ScissorDamage(true);
     as::Context::current()->done();
@@ -297,7 +683,16 @@ static void aud_set_draw(s32 onoff) {
                             (onoff == 0 ? AUDIENCE_BASE_FLAG_NO_DRAW : 0);
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void main_suki(s32);
+// 0x71007f91a0
+static void main_suki(s32 arg) {
+    s32 result = sac::MainSuki(as::Context::running()->isFirstCall(), arg);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void star_stone_appear_suki() {
     g_BattleWork->m_AC->m_SukiStarStoneStep = 1;
     as::Context::current()->done();
@@ -330,7 +725,17 @@ static s32 wait_game_end_suki() {
     context->done();
     return rank;
 }
-__attribute__((visibility("hidden"))) as::string set_weapon_suki(s32, const as::string&);
+// The chance of the weapon `name` to defeat at once, by the number of hits (1 to 6: 50 to 100;
+// 0x7100d298c4).
+static const u8 s_SukiKillRates[] = {50, 60, 70, 80, 90, 100};
+
+// 0x71007f9630
+static as::string set_weapon_suki(s32 count, const as::string& name) {
+    const char* id = name.c_str();
+    data::g_WeaponTable.Find(id)->m_KillRate = s_SukiKillRates[count - 1];
+    as::Context::current()->done();
+    return as::string(id);
+}
 static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
     math::Vec3& point = g_BattleWork->m_AC->m_SukiAttackPoints[count];
     x = point.get_x();
@@ -338,8 +743,29 @@ static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
     z = point.get_z();
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) as::string get_img_name(s32);
-__attribute__((visibility("hidden"))) void star_stone_attack_suki(s32);
+// 0x71007f9830
+static as::string get_img_name(s32 index) {
+    ACWork* ac = g_BattleWork->m_AC;
+    as::Context::current()->done();
+    return as::string(ac->m_SukiImageNames[index]);
+}
+// The star stone flies from above the attack point `index` towards the camera (step 9).
+// 0x71007f9910
+static void star_stone_attack_suki(s32 index) {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_SukiStarStoneStep = 9;
+    const math::Vec3& point = ac->m_SukiAttackPoints[index];
+    math::Vec4 pos(point.get_x(), point.get_y() + 20.0f, point.get_z(), 0.0f);
+    ac->m_SukiStarStonePos = pos;
+    ac->m_SukiStarStoneFrom = pos;
+    // TODO: the camera's eye (g_Wld->m_GfxObj's object at 0xb8, then the position its pointer at
+    // 0x208 names), over g_DispScale.
+    math::Vec3 eye;
+    f32 scale = 1.0f / wld::btl::ui::g_DispScale;
+    ac->m_SukiStarStoneTo = math::Vec4(eye.get_x() * scale, eye.get_y() * scale + 50.0f,
+                                       eye.get_z() * scale + 10.0f, 0.0f);
+    as::Context::current()->done();
+}
 static void wait_star_stone_attack_end() {
     s32 step = g_BattleWork->m_AC->m_SukiStarStoneStep;
     as::Context* context = as::Context::current();
@@ -349,7 +775,11 @@ static void wait_star_stone_attack_end() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void end_suki();
+// 0x71007f9b70
+static void end_suki() {
+    DeleteHandleObject(g_BattleWork->m_AC->m_SukiObject);
+    as::Context::current()->done();
+}
 
 static as::RegisterNamespace s_Namespace("btl::sac");
 static as::RegisterGlobalProperty s_GENKI_TYPE_GenkiGenki("btl::sac", "const as_s32 GENKI_TYPE_GenkiGenki", &wld::btl::sac::GENKI_TYPE_GenkiGenki);

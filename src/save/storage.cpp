@@ -1,11 +1,19 @@
 #include <string.h>
 
+#include <stddef.h>
+
+#include <new>
+
+#include "nn/crypto/crypto_Aes256Gcm.h"
+#include "save/data/config.h"
+#include "save/data/pouch.h"
 #include "save/manager.h"
 
 namespace save {
 
 const char* g_MountName = "save";
 
+// 0x710093b764
 void Storage::open(const char* path, int mode) {
     mount();
     if (mode & nn::fs::OpenMode_Write) {
@@ -36,5 +44,164 @@ void Storage::open(const char* path, int mode) {
     }
     m_Result = nn::fs::OpenFile(&m_File, path, mode);
 }
+namespace {
+
+// The key of the save files' AES-256-GCM encryption.
+const char SAVE_KEY[] = "D.&|Sa*~tY!5t.bz.mXK82tKXWm#.uX-";
+
+// A save file: a random IV, then the tag, then the encrypted data.
+const size_t IV_SIZE = 0x20;
+const size_t MAC_OFFSET = 0x20;
+const size_t MAC_SIZE = 0x10;
+const size_t HEADER_SIZE = 0x30;
+
+}  // namespace
+
+// 0x710093b514
+Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Current(nullptr) {
+    m_Result = nn::Result();
+    m_MountName = nullptr;
+    m_MountNameLength = 0;
+    m_Commit = false;
+    m_Unmount = false;
+    nn::account::Initialize();
+    NN_ABORT_UNLESS(nn::account::TryOpenPreselectedUser(&m_UserHandle));
+    NN_ABORT_UNLESS_RESULT_SUCCESS(nn::account::GetUserId(&m_User, m_UserHandle));
+}
+
+// 0x710093b5ac
+StorageTasks::Slot* Storage::post(const std::function<void()>& task, bool untracked) {
+    StorageTasks* tasks = m_Tasks;
+    StorageTasks::Slot* slot;
+    if (tasks->m_Slots[0].m_Free) {
+        slot = &tasks->m_Slots[0];
+    } else if (tasks->m_Slots[1].m_Free) {
+        slot = &tasks->m_Slots[1];
+    } else if (tasks->m_Slots[2].m_Free) {
+        slot = &tasks->m_Slots[2];
+    } else {
+        slot = nullptr;
+    }
+    if (slot != nullptr) {
+        std::function<void()>(task).swap(slot->m_Task);
+        slot->m_Free = false;
+        nn::os::SendMessageQueue(&tasks->m_Queue, reinterpret_cast<uintptr_t>(slot));
+    }
+    if (!untracked) {
+        m_Current = slot;
+    }
+    return slot;
+}
+
+// 0x710093b8b4
+nn::Result Storage::read(void* buffer, size_t size, size_t* readSize) {
+    *readSize = 0;
+    if (m_Result.IsFailure()) {
+        return m_Result;
+    }
+    u8* file = new u8[size]();
+    m_Result = nn::fs::ReadFile(readSize, m_File, 0, file, size);
+    if (m_Result.IsSuccess()) {
+        u64 mac[2] = {0, 0};
+        size_t decrypted = nn::crypto::DecryptAes256Gcm(buffer, size, mac, MAC_SIZE, SAVE_KEY, sizeof(SAVE_KEY) - 1,
+                                                        file, IV_SIZE, file + HEADER_SIZE,
+                                                        *readSize - HEADER_SIZE, nullptr, 0);
+        const u64* stored = reinterpret_cast<const u64*>(file + MAC_OFFSET);
+        if (decrypted != *readSize - HEADER_SIZE || stored[0] != mac[0] || stored[1] != mac[1]) {
+            decrypted = 0;
+        }
+        *readSize = decrypted;
+    }
+    delete[] file;
+    return m_Result;
+}
+
+// 0x710093bb5c
+nn::Result Storage::write(const void* buffer, size_t size) {
+    if (m_Result.IsFailure()) {
+        return m_Result;
+    }
+    size_t fileSize = size + HEADER_SIZE;
+    u8* file = new u8[fileSize]();
+    nn::crypto::GenerateCryptographicallyRandomBytes(file, IV_SIZE);
+    u64* mac = reinterpret_cast<u64*>(file + MAC_OFFSET);
+    mac[0] = 0;
+    mac[1] = 0;
+    if (nn::crypto::EncryptAes256Gcm(file + HEADER_SIZE, size, mac, MAC_SIZE, SAVE_KEY, sizeof(SAVE_KEY) - 1, file,
+                                     IV_SIZE, buffer, size, nullptr, 0) == size) {
+        m_Result = nn::fs::WriteFile(m_File, 0, file, fileSize,
+                                     nn::fs::WriteOption::MakeValue(1));  // flush
+        if (m_Result.IsSuccess()) {
+            m_Result = nn::fs::SetFileSize(m_File, fileSize);
+        }
+    }
+    delete[] file;
+    return m_Result;
+}
+
+// 0x710093bdf4
+nn::Result Storage::remove(const char* path) {
+    mount();
+    m_Result = nn::fs::DeleteFile(path);
+    if (m_MountName == g_MountName && m_Commit) {
+        nn::fs::Commit(m_MountName);
+    }
+    if (m_Unmount && m_MountName != nullptr) {
+        nn::fs::Unmount(m_MountName);
+    }
+    m_Commit = false;
+    m_Unmount = false;
+    m_MountName = nullptr;
+    m_MountNameLength = 0;
+    return m_Result;
+}
+
+// 0x710093c550
+StorageTasks::StorageTasks() {
+    memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
+    for (s32 i = 0; i < SLOT_COUNT; i++) {
+        m_Slots[i].m_Free = true;
+    }
+    nn::os::InitializeMessageQueue(&m_Queue, m_QueueBuffer, SLOT_COUNT);
+    u8* stack = new (std::align_val_t(0x1000)) u8[STACK_SIZE];
+    delete[] m_Stack;
+    m_Stack = stack;
+    NN_ABORT_UNLESS_RESULT_SUCCESS(nn::os::CreateThread(&m_Thread, ThreadFunc, this, m_Stack, STACK_SIZE, 0x1f));
+    nn::os::SetThreadCoreMask(&m_Thread, -1, nn::os::GetThreadAvailableCoreMask());
+    nn::os::SetThreadName(&m_Thread, "SAVE_Task");
+    nn::os::StartThread(&m_Thread);
+}
+
+// 0x710093c6b0
+void StorageTasks::ThreadFunc(void* arg) {
+    StorageTasks* tasks = static_cast<StorageTasks*>(arg);
+    uintptr_t message;
+    nn::os::ReceiveMessageQueue(&message, &tasks->m_Queue);
+    while (message != 0) {
+        Slot* slot = reinterpret_cast<Slot*>(message);
+        slot->m_Task();
+        slot->m_Free = true;
+        nn::os::ReceiveMessageQueue(&message, &tasks->m_Queue);
+    }
+}
+
+// 0x710093c72c
+Manager::Manager() {
+    Paths* paths = new Paths;
+    const char* path = "save:/data00_0.bin";
+    paths->setPath(path);
+    char* base = strncpy(paths->m_BasePath, path, Paths::PATH_SIZE);
+    paths->m_BasePath[Paths::PATH_SIZE - 1] = '\0';
+    nn::os::FlushDataCache(base, Paths::PATH_SIZE);
+    paths->setCopyPath(path);
+    paths->setCopyPath(path);
+    m_Paths = paths;
+    m_Storage = new Storage();
+    m_Pouch = new data::Pouch();
+    m_Config = new data::Config();
+}
+
+// 0x710093c8ac
+void Manager::main() {}
 
 }  // namespace save

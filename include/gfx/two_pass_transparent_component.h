@@ -12,6 +12,8 @@ namespace gfx {
 
 class TwoPassTransparentComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x11;  // chr::SetAlphaToTargetShapes looks it up
+
     // The render category (Shape::m_RenderCategory) of the shapes the component fades; a shape
     // drawn opaque is put back in category 0.
     static const s32 RENDER_CATEGORY = 0x17;

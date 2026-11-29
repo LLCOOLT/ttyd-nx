@@ -2,10 +2,18 @@
 
 #include "global/c_collision_scene.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "collision/dbg/debug_flag.h"
+#include "fs/crc32.h"
+
 #include <string.h>
 
 CCollisionSceneWiiU::~CCollisionSceneWiiU() {}
 
+// 0x710021e8a8 (the deleting form is 0x710021e924)
 CTreeWiiU::~CTreeWiiU() {
     if (m_Work != nullptr) {
         delete[] m_Work;
@@ -83,6 +91,7 @@ static inline void ReadBytes(T* dst, const u8* src) {
     }
 }
 
+// 0x710021e384
 void CTreeWiiU::Load(const FileHeader* data) {
     if (data == nullptr || m_Root != nullptr || data->version != 0) {
         return;
@@ -144,3 +153,324 @@ void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s
     } while (i != childCount);
 }
 
+
+// ---- the scene's mesh grid ---------------------------------------------------------------------
+
+// The cell coordinates of a box in the grid `lists`: the low and high cell along the first axis,
+// then along the second (x and z, x and y, or z and y by the grid's dimension).
+static u32 CalcCellCode(const CCollisionScene::FaceLists* lists, const math::Vec3& min, const math::Vec3& max) {
+    f32 minA;
+    f32 maxA;
+    f32 minB;
+    f32 maxB;
+    f32 sizeA;
+    f32 sizeB;
+    if (lists->m_Dimension == 1) {
+        minA = min.get_x();
+        maxA = max.get_x();
+        minB = min.get_y();
+        maxB = max.get_y();
+        sizeA = lists->m_Size.get_x();
+        sizeB = lists->m_Size.get_y();
+    } else if (lists->m_Dimension == 2) {
+        minA = min.get_z();
+        maxA = max.get_z();
+        minB = min.get_y();
+        maxB = max.get_y();
+        sizeA = lists->m_Size.get_z();
+        sizeB = lists->m_Size.get_y();
+    } else {
+        minA = min.get_x();
+        maxA = max.get_x();
+        minB = min.get_z();
+        maxB = max.get_z();
+        sizeA = lists->m_Size.get_x();
+        sizeB = lists->m_Size.get_z();
+    }
+    if (sizeA == 0.0f) {
+        sizeA = 0.01f;
+    }
+    if (sizeB == 0.0f) {
+        sizeB = 0.01f;
+    }
+    f32 resolution = static_cast<f32>(lists->m_Resolution);
+    f32 last = resolution - 1.0f;
+    f32 cellMinA = std::fmin(std::max(minA / sizeA * resolution, 0.0f), last);
+    f32 cellMinB = std::fmin(std::max(minB / sizeB * resolution, 0.0f), last);
+    f32 cellMaxB = std::fmin(std::max(maxB / sizeB * resolution, 0.0f), last);
+    f32 cellMaxA = std::fmin(std::max(maxA / sizeA * resolution, 0.0f), last);
+    return (static_cast<s32>(cellMinA) & 0xff) | (static_cast<s32>(cellMaxA) & 0xff) << 8 |
+           (static_cast<s32>(cellMinB) & 0xff) << 16 | static_cast<s32>(cellMaxB) << 24;
+}
+
+// 0x710021c5b0
+void CCollisionScene::CreateFaceLists(u32 dimension) {
+    DeleteFaceLists();
+    FaceLists* lists = new FaceLists;
+    m_FaceLists = lists;
+    lists->m_Dimension = dimension == 2 ? 2 : dimension == 1;
+    lists->m_Depth = 4;
+    lists->m_Resolution = 0x10;
+    lists->m_Max = m_Mesh.m_Max;
+    lists->m_Min = m_Mesh.m_Min;
+    lists->m_Size = lists->m_Max - lists->m_Min;
+    // One list per cell of the five levels: 1 + 4 + 16 + 64 + 256.
+    lists->m_Lists.resize(0x155);
+    for (std::vector<FaceLists::List>::iterator it = lists->m_Lists.begin();
+         it != lists->m_Lists.end(); ++it) {
+        it->clear();
+    }
+}
+
+// 0x710021c820
+void CCollisionScene::BuildFaceLists() {
+    FaceLists* lists = m_FaceLists;
+    if (lists == nullptr) {
+        return;
+    }
+    for (std::vector<FaceLists::List>::iterator it = lists->m_Lists.begin();
+         it != lists->m_Lists.end(); ++it) {
+        it->clear();
+    }
+    u32 count = GetMeshCount();
+    for (u32 i = 0; i < count; i++) {
+        CMeshWiiU* mesh = GetMesh(i);
+        if (mesh->m_Disabled) {
+            continue;
+        }
+        math::Vec3 min;
+        math::Vec3 max;
+        if (!mesh->m_IsTransformed) {
+            min = mesh->m_Min;
+            max = mesh->m_Max;
+        } else {
+            math::Vec3 radius(mesh->m_Radius, mesh->m_Radius, mesh->m_Radius);
+            min = mesh->m_WorldCenter - radius;
+            max = mesh->m_WorldCenter + radius;
+        }
+        if (mesh->m_IsScaled) {
+            min *= mesh->m_Scale;
+            max *= mesh->m_Scale;
+        }
+        min = min + mesh->m_Origin - lists->m_Min;
+        max = max + mesh->m_Origin - lists->m_Min;
+        u32 code = CalcCellCode(lists, min, max);
+        s32 cell = lists->GetCellIndex(reinterpret_cast<const u8*>(&code));
+        lists->m_Lists[cell].push_back(i);
+    }
+}
+
+// 0x710021db28
+CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const math::Vec3& min,
+                                                                        const math::Vec3& max) const {
+    u32 code = CalcCellCode(this, min - m_Min, max - m_Min);
+    Cell cell = GetCell(reinterpret_cast<const u8*>(&code));
+    List entries;
+    entries.reserve(0x400);
+    // The cell and every cell above it, from the deepest level up.
+    s32 index = cell.m_Index;
+    for (s32 level = cell.m_Level; level > 0; level--) {
+        index >>= 2;
+        const List& list = m_Lists[((1 << ((level - 1) * 2)) - 1) / 3 + index];
+        for (List::const_iterator it = list.begin(); it != list.end(); ++it) {
+            entries.push_back(*it);
+        }
+    }
+    // TODO: main also walks the cells below the box's cell (the second half of 0x710021db28).
+    return entries;
+}
+
+// ---- the debug settings ------------------------------------------------------------------------
+
+// 0x710021ed30: the static initialiser constructs it (the member defaults are not mapped yet).
+collision::dbg::DebugFlag collision::dbg::g_DebugFlag;
+
+// 0x710021ed18
+const char* collision::dbg::DebugFlag::GetName() const {
+    return "";
+}
+
+// 0x710021ed24
+const char* collision::dbg::DebugFlag::GetGroup() const {
+    return "";
+}
+
+// The bounds the loader keeps of every face of the scene's mesh (CCollisionScene::m_FaceWork).
+struct FaceBounds {
+    f32 m_Min[4];
+    f32 m_Max[4];
+};
+
+// The little-endian word at `cursor` (unaligned).
+static u32 PeekU32(const u8* cursor, u32 offset) {
+    u32 value;
+    memcpy(&value, cursor + offset, sizeof(value));
+    return value;
+}
+
+// 0x710021cbe4
+// TODO: not byte-identical (3488 bytes of 3692): the original keeps the version word as four
+// separate byte values and rebuilds the part count from them at each use, builds the per-face
+// bounds with vector selects, and calls the model's slots through its vtable.
+void CCollisionSceneWiiU::Load(const void* data) {
+    if (m_Parts.m_NameOffsets != nullptr) {
+        return;
+    }
+    CCollisionReader reader;
+    reader.m_Start = static_cast<const u8*>(data);
+    reader.m_Cursor = static_cast<const u8*>(data);
+    m_ShapeData.Load(&reader);
+
+    // The parts: a version (0x10001 or 0x10002) and the count, or the count alone. The Wii U
+    // files of the version 0x10002 keep each part's collision kinds as a 64-bit mask (the first
+    // word is its low half), the older ones as 32 bits.
+    u32 version;
+    reader.Read(&version);
+    u32 count = version;
+    if (count == 0x2000100 || count == 0x1000100) {
+        m_Marked = true;
+        version = 0;
+    } else if (count - 0x10001 < 2) {
+        reader.Read(&count);
+    } else {
+        version = 0;
+    }
+    m_Parts.m_Count = count;
+    m_Parts.m_NameOffsets = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+    m_Parts.m_FaceStarts = static_cast<u32*>(mem::g_Manager->Alloc((count + 1) * sizeof(u32), 0x10, 0));
+    m_Parts.m_FaceStarts[count] = 0;
+    m_Parts.m_Words = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+    m_Parts.m_Attributes = static_cast<u64*>(mem::g_Manager->Alloc(count * sizeof(u64), 0x10, 0));
+    m_Parts.m_Flags = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+    m_Parts.m_Disabled = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+    m_Parts.m_Groups = static_cast<u16*>(mem::g_Manager->Alloc(count * sizeof(u16), 0x10, 0));
+    for (u32 i = 0; i < count; i++) {
+        reader.Read(&m_Parts.m_NameOffsets[i]);
+    }
+    for (u32 i = 0; i < count; i++) {
+        reader.Read(&m_Parts.m_FaceStarts[i]);
+    }
+    for (u32 i = 0; i < count; i++) {
+        reader.Read(&m_Parts.m_Words[i]);
+    }
+
+    // Version 0x10002 keeps the attributes as u64; the others as u32.
+    if (version == 0x10002) {
+        for (u32 i = 0; i < count; i++) {
+            reader.Read(&m_Parts.m_Attributes[i]);
+        }
+    } else {
+        u32* attributes = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+        for (u32 i = 0; i < count; i++) {
+            reader.Read(&attributes[i]);
+        }
+        for (u32 i = 0; i < count; i++) {
+            m_Parts.m_Attributes[i] = attributes[i];
+        }
+        mem::g_Manager->Free(attributes);
+    }
+
+    // The flag words of the parts (the surface material in the version 0x10002 files): read as
+    // they come, through a temporary array in 0x10001, and cleared in the older files.
+    if (version == 0x10001) {
+        u32* flags = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+        for (u32 i = 0; i < count; i++) {
+            reader.Read(&flags[i]);
+        }
+        for (u32 i = 0; i < count; i++) {
+            m_Parts.m_Flags[i] = flags[i];
+        }
+        mem::g_Manager->Free(flags);
+    } else if (version == 0x10002) {
+        for (u32 i = 0; i < count; i++) {
+            reader.Read(&m_Parts.m_Flags[i]);
+        }
+    } else {
+        memset(m_Parts.m_Flags, 0, count * sizeof(u32));
+    }
+    for (u32 i = 0; i < count; i++) {
+        reader.Read(&m_Parts.m_Disabled[i]);
+    }
+    for (u32 i = 0; i < count; i++) {
+        reader.Read(&m_Parts.m_Groups[i]);
+    }
+
+    // The pool of the parts' names.
+    reader.Read(&m_Parts.m_NamePoolSize);
+    u32 poolSize = m_Parts.m_NamePoolSize;
+    m_Parts.m_NamePool = static_cast<char*>(mem::g_Manager->Alloc(poolSize, 0x10, 0));
+    for (u32 i = 0; i < poolSize; i++) {
+        reader.Read(&m_Parts.m_NamePool[i]);
+    }
+
+    // The collision group table.
+    reader.Read(&m_GroupNodeCount);
+    if (m_GroupNodeCount == 0) {
+        m_GroupNodes = nullptr;
+    } else {
+        m_GroupNodes = static_cast<GroupNode*>(mem::g_Manager->Alloc(m_GroupNodeCount * sizeof(GroupNode), 0x10, 0));
+        for (u32 i = 0; i < m_GroupNodeCount; i++) {
+            reader.Read(&m_GroupNodes[i]);
+        }
+    }
+
+    // The scene's mesh, then the model's: a header of 0x24 bytes with the mesh count at 8.
+    m_Mesh.Load(&reader);
+    m_Parts.m_FaceStarts[count] = m_Mesh.m_FaceCount;
+    u32 meshCount = PeekU32(reader.m_Cursor, 8);
+    reader.Skip(0x24);
+    m_Model.Allocate(meshCount);
+    for (u32 i = 0; i < m_Model.m_MeshCount; i++) {
+        m_Model.m_Meshes[i].Load(&reader);
+    }
+    m_Model.CalcCounts();
+
+    u32* partWork = static_cast<u32*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
+    m_FaceInfo = reinterpret_cast<u8*>(partWork);
+    for (u32 i = 0; i < count; i++) {
+        partWork[i] = 0;
+    }
+
+    // The part of every face, and the bounds of every face.
+    u32 faceCount = m_Mesh.m_FaceCount;
+    if (faceCount == 0) {
+        m_FaceWork = nullptr;
+    } else {
+        u16* words = static_cast<u16*>(mem::g_Manager->Alloc(faceCount * sizeof(u16), 0x10, 0));
+        if (m_Parts.m_Count < 2) {
+            memset(words, 0, faceCount * sizeof(u16));
+        } else {
+            u32 part = 0;
+            for (u32 face = 0; face < faceCount; face++) {
+                while (part < m_Parts.m_Count - 1 && m_Parts.m_FaceStarts[part + 1] <= face) {
+                    part++;
+                }
+                words[face] = part;
+            }
+        }
+        m_FaceWords = words;
+
+        FaceBounds* bounds = static_cast<FaceBounds*>(mem::g_Manager->Alloc(faceCount * sizeof(FaceBounds), 0x10, 0));
+        memset(bounds, 0, faceCount * sizeof(FaceBounds));
+        for (u32 face = 0; face < faceCount; face++) {
+            const CMeshT::Face& source = m_Mesh.m_Faces[face];
+            const CMeshT::Vertex& a = m_Mesh.m_Vertices[source.m_Indices[0]];
+            const CMeshT::Vertex& b = m_Mesh.m_Vertices[source.m_Indices[1]];
+            const CMeshT::Vertex& c = m_Mesh.m_Vertices[source.m_Indices[2]];
+            for (u32 axis = 0; axis < 3; axis++) {
+                bounds[face].m_Min[axis] = std::min(std::min(a.m_Pos[axis], b.m_Pos[axis]), c.m_Pos[axis]);
+                bounds[face].m_Max[axis] = std::max(std::max(a.m_Pos[axis], b.m_Pos[axis]), c.m_Pos[axis]);
+            }
+        }
+        m_FaceWork = reinterpret_cast<u8*>(bounds);
+    }
+
+    // The CRC-32 of every group node's name.
+    m_Buffer.resize(m_GroupNodeCount);
+    for (u32 i = 0; i < m_GroupNodeCount; i++) {
+        const char* name = GetGroupName(m_GroupNodes[i], true);
+        if (name != nullptr) {
+            m_Buffer[i] = crc32(0, name, strlen(name));
+        }
+    }
+}

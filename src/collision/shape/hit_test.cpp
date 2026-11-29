@@ -33,6 +33,7 @@ static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 r
     return false;
 }
 
+// 0x71008cce10
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
     math::Vec3 d(a.center.get_x() - pos.get_x(), a.center.get_y() - pos.get_y(), a.center.get_z() - pos.get_z());
@@ -55,6 +56,7 @@ bool IsHit(const AABB& a, const Point& b) {
     return true;
 }
 
+// 0x71008cd5a0
 bool IsHit(const AACylinder& a, const Point& b) {
     const math::Vec3& bottom = a.center;
     math::Vec3 top = bottom;
@@ -171,6 +173,7 @@ bool IsHit(const Sphere& a, const Sphere& b) {
 
 bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.radius, b.center, b.extent); }
 
+// 0x71008cf780
 bool IsHit(const Sphere& a, const AACylinder& b) {
     const math::Vec3& center = b.center;
     f32 top = center.get_y() + b.height;

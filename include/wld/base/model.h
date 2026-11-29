@@ -12,6 +12,7 @@
 #include "gfx/handle.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/srt.h"
+#include "gfx/update_obj.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "snd/handle_ptr.h"
@@ -19,20 +20,68 @@
 #include "types.h"
 #include "util/handle.h"
 
+namespace gfx {
+class SceneObj;
+}  // namespace gfx
+
 namespace wld {
+namespace cam {
+class Manager;
+}  // namespace cam
+namespace res {
+class ResModel;
+}  // namespace res
+
 namespace base {
 
 class SoundSignalTarget;
 
-// One of a model's render objects (the elements of Model::m_Objs; the class is not mapped).
-struct ModelUnit {
+class Model;
+
+// One of a model's render objects (the elements of Model::m_Objs, 16 bytes). They come from
+// wld::Manager::m_NodeAlloc (RTTI util::FastAllocLite<wld::base::Node, 0>), so the class is
+// wld::base::Node.
+class Node {
+public:
+    // Builds a gfx::models::DefaultObj (a PeraChara for `type` 1) called `name` from `res` in the
+    // model's scene and adds it to the scene (0x71003c91dc).
+    Node(Model* model, const char* name, res::ResModel* res, s32 type);
+
     gfx::models::DefaultObj* obj;
+    // The graphics type node of the object built (DefaultObj's or PeraChara's).
+    const gfx::RuntimeTypeInfo* m_TypeInfo;
 };
+// The name the users of Model::m_Objs know it by.
+typedef Node ModelUnit;
 
 // A model of the world (RTTI wld::base::Model: gfx::HandlePtr at 0, gfx::UpdateObj at 0x10 and
 // wld::base::Srt, a gfx::Srt, at 0x40).
-class Model : public gfx::HandlePtr {
+// FAKE: the Srt is a member here (m_Srt); main has it as a third base, whose tail padding the
+// members from 0xe8 on reuse.
+class Model : public gfx::HandlePtr, public gfx::UpdateObj {
 public:
+    // Registers the model's handle and builds its transform; with a field camera (no battle and
+    // no game over in progress) it keeps the camera manager for getCameraAngle. Creates the
+    // sound and effect signals (0x71003c7354).
+    explicit Model(gfx::SceneObj* scene);
+    ~Model() override;  // 0x71003c767c (deleting 0x71003c7a90)
+    // The UpdateObj slots: releases the signals and the render objects and leaves the scene
+    // (0x71003c7f00); copies the transform into every render object (0x71003c82b8).
+    bool destroy() override;
+    void calc() override;
+    // Shows the current render object (as m_Visible says) and hides the others, stopping their
+    // light animations (0x71003c8404).
+    void updateShow();
+    // Adds a render object called `name` built from `res` (0x71003c871c).
+    void addObj(const char* name, res::ResModel* res, s32 type);
+    // Plays animation `name` in slot `index`, the signals first (0x71003c8890).
+    void changeAnime(const char* name, s32 index, u32 flags);
+    // Removes the animations of every slot (0x71003c8a34).
+    void destroyAllAnime();
+    // The Y angle the model faces the camera at: the camera manager's, or the angle of the
+    // scene camera's line of sight on the ground (0x71003c8cdc).
+    f32 getCameraAngle();
+
     // The node of Model in the graphics library's type tree, under gfx::HandlePtr's.
     static const gfx::RuntimeTypeInfo* getRuntimeTypeInfoStatic() {
         static const gfx::RuntimeTypeInfo s_TypeInfo(gfx::HandlePtr::getRuntimeTypeInfoStatic());
@@ -72,18 +121,24 @@ public:
     // Moves the animation in slot `index` to `frame` (0x71003c8b58).
     void setAnimeFrame(f32 frame, s32 index);
 
-    u8 pad_10[0x40 - 0x10];
     // The transform (RTTI wld::base::Srt, a gfx::Srt).
     gfx::Srt m_Srt;  // 0x40
-    u8 pad_c0[0xf8 - 0xc0];
+    u8 pad_c0[0xe8 - 0xc0];
+    gfx::SceneObj* m_Scene;  // 0xe8
+    // The field camera, kept by the constructor (getCameraAngle).
+    cam::Manager* m_CamManager;  // 0xf0
     u32 m_CurrentObj;  // 0xf8
     u8 pad_fc[0x100 - 0xfc];
     std::vector<ModelUnit*> m_Objs;  // 0x100
     bool m_Visible;  // 0x118 (chr::IsShow)
-    u8 pad_119[0x120 - 0x119];
+    u8 pad_119[0x11b - 0x119];  // 0x119 set (1) and 0x11a cleared by the constructor
+    u8 pad_11b[0x120 - 0x11b];
     SoundSignalTarget* m_SoundSignalTarget;  // 0x120: what the two signals follow
     snd::Handle m_SoundSignal;   // 0x128
     snd::Handle m_EffectSignal;  // 0x138
+    // The name added to the sound signal's data, kept while the signal is released.
+    char m_SignalAddName[0x40];  // 0x148
+    u8 pad_188[0x190 - 0x188];
 };
 
 // Sounds that follow a model: their positions come from the model's bones, or from the named
@@ -115,6 +170,10 @@ public:
     snd::fnd::Vec3 getBonePosition(const char* bone) override;  // 0x71003c9478
     void updateBones() override;            // 0x71003c95e4
     void update() override;                 // 0x71003c9628
+    // Slot 18: draws the debug marker at `pos` while m_IsActive and tells m_Owner (0x71003c962c).
+    virtual void notifyPosition(const snd::fnd::Vec3& pos, const void* color);
+    // Collects the named points of the current object's light animation, once (0x71003c96a4).
+    void setupPoints();
 
     Model* m_Model;  // 0x08
     bool m_IsActive;  // 0x10: true from creation

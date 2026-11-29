@@ -13,9 +13,18 @@ void Init::enter(Mobj* mobj) {
     m_Step = 0;
 }
 
-// Incomplete: the setup of the map object (0x740, 0x710079eccc) and the change to the next state
-// are not written yet.
-void Init::update(Mobj* mobj) {}
+// 0x710079d984
+void Init::update(Mobj* mobj) {
+    if (m_Step != 0) {
+        return;
+    }
+    if (!mobj->m_ModelLoads.m_Set->isDone()) {
+        return;
+    }
+    mobj->setup();
+    mobj->show();
+    mobj->m_StateManager.change(static_cast<MobjStateId>(mobj->m_NextState));
+}
 
 void Init::postCollision(Mobj* mobj) {}
 

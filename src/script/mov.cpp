@@ -1,8 +1,4 @@
 // The script namespace `mov`: movie playback (webm files) and movie textures on characters.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and data/
-// lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include <algorithm>
 #include <cmath>
@@ -16,8 +12,6 @@
 #include "mov/manager.h"
 #include "mov/movie_draw_obj.h"
 #include "script/game.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 static void Setup() {
     as::Context::current()->done();
@@ -37,6 +31,7 @@ static bool Playback(const as::string& webm, bool disableAudio) {
     return exists;
 }
 
+// 0x7100869750
 static bool IsPlaying() {
     std::vector<std::unique_ptr<mov::Movie>>& movies = mov::g_Manager->m_Movies;
     bool playing = std::any_of(movies.begin(), movies.end(),
@@ -45,12 +40,13 @@ static bool IsPlaying() {
         if (draw != nullptr && !draw->m_IsDone) {
             return true;
         }
-        mov::MovieSound* sound = movie->m_Sound;
-        return sound != nullptr && !sound->m_IsDone;
+        mov::MovieSound* sound = movie->m_Sound.get();
+        return sound != nullptr && !sound->m_EndOfStream;
     });
     as::Context::current()->done();
     return playing;
 }
+
 static void Stop() {
     mov::Manager* manager = mov::g_Manager;
     for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
@@ -75,10 +71,30 @@ static void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& 
     as::Context::current()->done();
 }
 
-HIDDEN void Prepare(const as::string& webm, bool chromakeyMask);
+// 0x7100869c80
+static void Prepare(const as::string& webm, bool chromakeyMask) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::PlayParam param = {};
+    param.m_ChromakeyMask = chromakeyMask;
+    param.m_Flag5 = true;
+    param.m_Loop = true;
+    mov::g_Manager->prepare(path.c_str(), param);
+    as::Context::current()->done();
+}
 
-HIDDEN void PrepareBackground(const as::string& webm);
+// 0x7100869fa0
+static void PrepareBackground(const as::string& webm) {
+    std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::PlayParam param = {};
+    param.m_HasTarget = true;
+    param.m_Flag5 = true;
+    param.m_Loop = true;
+    param.m_Background = true;
+    mov::g_Manager->prepare(path.c_str(), param);
+    as::Context::current()->done();
+}
 
+// 0x710086a2b0
 static void Start(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     const char* name = path.c_str();
@@ -96,6 +112,7 @@ static void Stop(const as::string& webm) {
     as::Context::current()->done();
 }
 
+// 0x710086a760
 static void StartAndPause(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     const char* name = path.c_str();
@@ -109,6 +126,7 @@ static void StartAndPause(const as::string& webm) {
     as::Context::current()->done();
 }
 
+// 0x710086a9e0
 static void Restart(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     const char* name = path.c_str();
@@ -120,6 +138,7 @@ static void Restart(const as::string& webm) {
     as::Context::current()->done();
 }
 
+// 0x710086ac50
 static bool CanStartRendering(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     const char* name = path.c_str();
@@ -143,6 +162,7 @@ static void Preload(const as::string& webm) {
     as::Context::current()->done();
 }
 
+// 0x710086b110
 static bool isReadyPreload(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     bool ready = mov::g_Manager->isReadyPreload(path.c_str());

@@ -15,6 +15,9 @@ class FastAlloc {
 public:
     class List {
     public:
+        List() : m_Buffer(nullptr), m_Indices(nullptr), m_Used(0), m_Capacity(0) {
+            nn::os::InitializeMutex(&m_Mutex, true, 0);
+        }
         ~List() {
             destroy();
             nn::os::FinalizeMutex(&m_Mutex);
@@ -60,6 +63,27 @@ public:
         s32 m_Capacity;
         nn::os::MutexType m_Mutex;
     };
+
+    FastAlloc() : m_Initialized(false) {}
+
+    // Gives the pool `capacity` slots, every one free (as::Manager::initialize).
+    void initialize(s32 capacity) {
+        m_List.destroy();
+        m_List.m_Buffer = static_cast<T*>(mem::g_Manager->Alloc(capacity * sizeof(T), 0x20, 0));
+        m_List.m_Indices = static_cast<s32*>(mem::g_Manager->Alloc(capacity * sizeof(s32), 0x20, 0));
+        m_List.m_Used = 0;
+        m_List.m_Capacity = capacity;
+        for (s32 i = 0; i < capacity; i++) {
+            m_List.m_Indices[i] = i;
+        }
+        m_Initialized = true;
+    }
+
+    // Frees the slots (as::Manager::finalize).
+    void finalize() {
+        m_List.destroy();
+        m_Initialized = false;
+    }
 
     virtual ~FastAlloc() {
         if (m_Initialized) {

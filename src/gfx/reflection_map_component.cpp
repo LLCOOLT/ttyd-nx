@@ -2,8 +2,291 @@
 
 #include "gfx/reflection_map_component.h"
 
+#include <cmath>
+#include <cstring>
+#include <string>
+
+#include "gfx/camera.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
+#include "global/c_model_wii_u.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+
+namespace nn {
+namespace g3d {
+
+inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
+    if (m_pUserDataDic == nullptr) {
+        return nullptr;
+    }
+    int index = m_pUserDataDic->FindIndex(name);
+    if (index < 0) {
+        return nullptr;
+    }
+    return &m_pUserDataArray[index];
+}
+
+}  // namespace g3d
+}  // namespace nn
+
 namespace gfx {
 
 ReflectionMapComponent::~ReflectionMapComponent() {}
+
+// 0x7100a7f1e8
+void ReflectionMapComponent::calc() {
+    for (Shape& shape : m_Shapes) {
+        shape.m_IsCulled = false;
+    }
+    if (m_Model->isHidden()) {
+        return;
+    }
+    const cam::RenderView& view = m_Model->m_Scene->m_Camera->m_RenderView;
+    for (Shape& shape : m_Shapes) {
+        if (!(shape.m_Options & OPTION_VIEW_CULLING)) {
+            continue;
+        }
+        nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+        const nn::g3d::Sphere* bounding = g3d->GetShape(shape.m_ShapeIndex)->GetBounding();
+        if (bounding != nullptr) {
+            shape.m_IsCulled = !view.TestIntersection(*bounding);
+        }
+    }
+}
+
+// The value after "key=" in `entry`, split as the material's "ReflectionMap" values are.
+static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
+    std::string* part = &key;
+    for (char c : entry) {
+        if (c == '=') {
+            part = &value;
+        } else {
+            part->push_back(c);
+        }
+    }
+}
+
+// TODO: 4296 against 4316 bytes. main's inlined ResDic::FindIndex compares the key with its length folded
+// into the branch (ccmp chain) and tests the index as a 64-bit pointer difference; ours builds the
+// -1 with csinv. The Shape is zeroed in other store pairs.
+// 0x7100a7e10c
+void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
+    if (m_Model == nullptr) {
+        m_Model = model;
+    }
+    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+    const nn::g3d::ShapeObj* shapeObj = g3d->GetShape(shapeIndex);
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
+    const nn::g3d::ResSkeleton* skeleton = resModel->GetSkeleton();
+    const nn::g3d::ResShape* resShape = shapeObj->GetResource();
+    // The reflection map's values are the user data of the shape's bone.
+    const nn::g3d::ResBone* bone = skeleton->GetBone(resShape->GetBoneIndex());
+    const nn::g3d::ResUserData* data = bone->FindUserDataInline("ReflectionMap");
+
+    Shape shape;
+    shape.m_ShapeIndex = shapeIndex;
+    shape.m_Type = TYPE_CUBE;
+    shape.m_Targets = TARGET_BASE | TARGET_COATING;
+    shape.m_Options = 0;
+    shape.m_Face = 0;
+    shape.m_Range = 0;
+    shape.m_CaptureBone = -1;
+    shape.m_ParentBone = 0;
+    shape.m_SamplerIndex = -1;
+    shape.m_IsCulled = false;
+
+    if (data != nullptr && data->GetCount() > 0) {
+        bool targetSet = false;
+        for (s32 i = 0; i < data->GetCount(); i++) {
+            std::string key;
+            std::string value;
+            SplitValue(std::string(data->GetString()[i]->chars), key, value);
+            if (key == "Type") {
+                if (value == "Cube") {
+                    shape.m_Type = TYPE_CUBE;
+                } else if (value == "Plane") {
+                    shape.m_Type = TYPE_PLANE;
+                }
+            } else if (key == "Target") {
+                // The first Target replaces the defaults; later ones add to them.
+                if (!targetSet) {
+                    shape.m_Targets = 0;
+                }
+                if (value == "Base") {
+                    shape.m_Targets |= TARGET_BASE;
+                } else if (value == "Coating") {
+                    shape.m_Targets |= TARGET_COATING;
+                } else if (value == "ReflectionFace") {
+                    shape.m_Targets |= TARGET_REFLECTION_FACE;
+                } else if (value == "SSR_Stop") {
+                    shape.m_Targets |= TARGET_SSR_STOP;
+                } else if (value == "SSR_End") {
+                    shape.m_Targets |= TARGET_SSR_END;
+                } else if (value == "SSR_Image") {
+                    shape.m_Targets |= TARGET_SSR_IMAGE;
+                } else if (value == "SSR_AddImage") {
+                    shape.m_Targets |= TARGET_SSR_IMAGE;
+                    shape.m_Options |= OPTION_SSR_ADD_IMAGE;
+                }
+                targetSet = true;
+            } else if (key == "BakeShadow") {
+                if (value == "True") {
+                    shape.m_Options |= OPTION_BAKE_SHADOW;
+                }
+            } else if (key == "DynamicShadow") {
+                if (value == "True") {
+                    shape.m_Options |= OPTION_DYNAMIC_SHADOW;
+                }
+            } else if (key == "Specular") {
+                shape.m_TextureNames[0] = value;
+            } else if (key == "Diffuse") {
+                shape.m_TextureNames[1] = value;
+            } else if (key == "Metal") {
+                shape.m_TextureNames[2] = value;
+            } else if (key == "Culling") {
+                if (value == "ViewCulling") {
+                    shape.m_Options |= OPTION_VIEW_CULLING;
+                }
+            } else if (key == "Face") {
+                if (value == "Back") {
+                    shape.m_Face = 1;
+                } else if (value == "Both") {
+                    shape.m_Face = 2;
+                }
+            } else if (key == "Range") {
+                if (value == "Short") {
+                    shape.m_Range = 1;
+                } else if (value == "NoFade") {
+                    shape.m_Range = 2;
+                }
+            }
+        }
+
+        if (shape.m_Type == TYPE_PLANE) {
+            // The plane map is drawn into the material's "_a0" sampler.
+            shape.m_SamplerIndex = -1;
+            const nn::g3d::ResMaterial* res = g3d->GetMaterial(resShape->GetMaterialIndex())->GetResource();
+            for (s32 j = 0; j < res->GetSamplerCount(); j++) {
+                if (std::strcmp(res->GetSamplerName(j), "_a0") == 0) {
+                    shape.m_SamplerIndex = j;
+                }
+            }
+        }
+    }
+
+    if (shape.m_Type == TYPE_CUBE) {
+        // The cube map is captured at the sibling bone whose name has "CapturePoint" in it.
+        s16 parent = skeleton->GetBone(resShape->GetBoneIndex())->GetParentIndex();
+        shape.m_ParentBone = parent;
+        for (s32 j = 0; j < skeleton->GetBoneCount(); j++) {
+            const nn::g3d::ResBone* bone = skeleton->GetBone(j);
+            if (bone == skeleton->GetBone(resShape->GetBoneIndex()) ||
+                static_cast<s16>(bone->GetParentIndex()) != parent) {
+                continue;
+            }
+            std::string name(bone->GetName());
+            if (name.find("CapturePoint") != std::string::npos) {
+                shape.m_CaptureBone = j;
+                break;
+            }
+        }
+    }
+
+    m_Shapes.push_back(shape);
+}
+
+// The correction of the octant approximation per half degree (the table at 0x7100d18094).
+static const f32 angleABTBL[] = {
+    1.0f,       1.273187f,  1.27303f,   1.272768f,  1.272402f,  1.271932f,  1.271358f,  1.270681f,
+    1.269902f,  1.269021f,  1.268038f,  1.266956f,  1.265774f,  1.2644939f, 1.263116f,  1.2616431f,
+    1.260075f,  1.258413f,  1.256659f,  1.254815f,  1.2528811f, 1.250859f,  1.248752f,  1.24656f,
+    1.244285f,  1.2419291f, 1.239494f,  1.236981f,  1.234393f,  1.2317311f, 1.228997f,  1.226192f,
+    1.22332f,   1.220382f,  1.217379f,  1.2143151f, 1.211189f,  1.208006f,  1.204766f,  1.201471f,
+    1.1981241f, 1.1947269f, 1.191281f,  1.1877871f, 1.18425f,   1.180669f,  1.177047f,  1.173386f,
+    1.169687f,  1.165952f,  1.162184f,  1.158384f,  1.1545531f, 1.1506931f, 1.146806f,  1.142893f,
+    1.138957f,  1.134998f,  1.131018f,  1.127019f,  1.1230021f, 1.118969f,  1.11492f,   1.110858f,
+    1.106783f,  1.102697f,  1.098601f,  1.094496f,  1.090384f,  1.086266f,  1.082142f,  1.078014f,
+    1.0738831f, 1.06975f,   1.065616f,  1.061482f,  1.057348f,  1.053216f,  1.049087f,  1.04496f,
+    1.040838f,  1.036721f,  1.0326101f, 1.028504f,  1.024406f,  1.020316f,  1.016234f,  1.0121599f,
+    1.0080971f, 1.004043f,  1.0f,
+};
+
+// Rounds half away from zero.
+static inline s32 RoundHalfAway(f32 x) {
+    if (x >= 0.0f) {
+        return (s32)(x + 0.5f);
+    }
+    return -(s32)(0.5f - x);
+}
+
+// angleABf's octant approximation of the direction (x, z), inlined here with its own table.
+static inline f32 DirectionAngle(f32 x, f32 z) {
+    f32 xabs = std::fabs(x);
+    f32 zabs = std::fabs(z);
+    f32 corrected;
+    if (!(xabs > zabs)) {
+        if (z == 0.0f) {
+            return 0.0f;
+        }
+        f32 approx = (xabs / zabs) * 45.0f;
+        corrected = approx * angleABTBL[RoundHalfAway(approx + approx)];
+        if (z >= 0.0f) {
+            if (x >= 0.0f) {
+                return 180.0f - corrected;
+            }
+            return corrected + 180.0f;
+        }
+        if (x >= 0.0f) {
+            return corrected;
+        }
+        return 360.0f - corrected;
+    }
+    f32 approx = (zabs / xabs) * 45.0f;
+    corrected = approx * angleABTBL[RoundHalfAway(approx + approx)];
+    if (x >= 0.0f) {
+        if (z >= 0.0f) {
+            return corrected + 90.0f;
+        }
+        return 90.0f - corrected;
+    }
+    if (z >= 0.0f) {
+        return 270.0f - corrected;
+    }
+    return corrected + 270.0f;
+}
+
+// The angle about y of the matrix's -z axis.
+static inline f32 GetForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
+    float32x4x4_t rows = mtx._m;
+    float32x4_t forward = nn::util::neon::VectorNegate(nn::util::Vector3f::ConstantUnitZ._v);
+    float32x4_t direction = nn::util::neon::VectorTransformNormal(forward, rows);
+    return DirectionAngle(vgetq_lane_f32(direction, 0), vgetq_lane_f32(direction, 2));
+}
+
+// The same for a bone's local matrix, whose rows the compiler loads after the direction.
+static inline f32 GetLocalForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
+    float32x4_t forward = nn::util::neon::VectorNegate(nn::util::Vector3f::ConstantUnitZ._v);
+    float32x4_t direction = nn::util::neon::VectorTransformNormal(forward, mtx._m);
+    return DirectionAngle(vgetq_lane_f32(direction, 0), vgetq_lane_f32(direction, 2));
+}
+
+// 0x7100a7f2b0
+float32x4_t ReflectionMapComponent::getCapturePoint(const Shape& shape) const {
+    const s32 capture = shape.m_CaptureBone;
+    const nn::g3d::SkeletonObj* skeleton =
+        static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton();
+    float32x4_t pos = skeleton->GetWorldMtxArray()[capture]._m.val[3];
+    f32 parentAngle = GetForwardAngle(
+        static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton()->GetWorldMtxArray()[shape.m_ParentBone]);
+    f32 boneAngle = GetLocalForwardAngle(
+        static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetSkeleton()->GetLocalMtxArray()[capture].mtx);
+    f32 angle = std::fmod((parentAngle + 0.0f) - boneAngle, 360.0f);
+    angle = std::fmod(angle + 360.0f, 360.0f);
+    float32x2_t high = {vgetq_lane_f32(pos, 2), angle + 0.0f};
+    return vcombine_f32(vget_low_f32(pos), high);
+}
 
 }  // namespace gfx

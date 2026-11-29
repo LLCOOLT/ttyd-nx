@@ -12,7 +12,7 @@ public:
     explicit F_GameOver(Manager* manager) : Scene(manager), m_SubStep(0), m_Object(nullptr) {}
     // Not decompiled yet (0x710045a858).
     ~F_GameOver() override;
-    // Not decompiled yet (0x710045ab00).
+    // The game over's steps: its scripts, the choice, and the change of scene (0x710045ab00).
     bool exec() override;
 
     // Creates the scene under the scene manager (0x710045ba6c).

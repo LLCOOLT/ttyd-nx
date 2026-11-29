@@ -1,7 +1,11 @@
 // gfx::SparklyCoatingComponent.
 
+#include <cstring>
+
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 
 namespace gfx {
 
@@ -34,6 +38,30 @@ void SparklyCoatingComponent::calc() {
             SetShapeEffectParams(m_Model, i, begin);
             SetShapeClipParams(m_Model, i, end);
         }
+    }
+}
+
+// 0x71003ae738
+void SparklyCoatingComponent::initialize(models::DefaultObj* model) {
+    m_Model = model;
+    const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(model->getResFile());
+    const nn::g3d::ResSkeleton* skeleton = res->GetSkeleton();
+    for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
+        const nn::g3d::ResBone* bone = skeleton->GetBone(i);
+        const nn::g3d::ResUserData* data = bone->FindUserData("Coating");
+        if (data == nullptr) {
+            continue;
+        }
+        const char* value = data->GetString()[0]->chars;
+        nn::util::Vector3f* target;
+        if (strcmp(value, "GradBegin") == 0) {
+            target = &m_GradBegin;
+        } else if (strcmp(value, "GradEnd") == 0) {
+            target = &m_GradEnd;
+        } else {
+            continue;
+        }
+        nn::util::VectorLoad(target, bone->GetTranslate());
     }
 }
 

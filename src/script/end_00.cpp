@@ -174,12 +174,14 @@ public:
         return m_Map.erase(key) != 0;
     }
 
+    // 0x71008c246c
     void Add(const as::string& key, const s32& value) {
         if (m_Map.count(key) == 0) {
             m_Map.insert(Map::value_type(key, value));
         }
     }
 
+    // 0x71008c262c
     bool TryAdd(const as::string& key, const s32& value) {
         if (m_Map.count(key) != 0) {
             return false;
@@ -608,6 +610,7 @@ static const s16* GetAnimeEnd(const s16* table) {
     return &table[i];
 }
 
+// 0x71008c2970
 static void nannpc_mode_setup(s32 nanNpcChrNum) {
     s_NpcNum = nanNpcChrNum;
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, nanNpcChrNum);
@@ -626,6 +629,7 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     as::Context::current()->done();
 }
 
+// 0x71008c2c30
 static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     NanNpc* npc = Search(index);
     npc->mode = ext_npc_id;

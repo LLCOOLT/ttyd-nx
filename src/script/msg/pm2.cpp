@@ -1,55 +1,44 @@
 // The script namespace `msg::pm2`: talking to characters, selection windows and battle messages.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
+#include <stdint.h>
+#include <stdio.h>
+#include <functional>
 #include <string>
 #include <vector>
 #include <string.h>
 
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "as/variable.h"
 #include "math/vector.h"
 #include "msg/handle.h"
+#include "msg/manager.h"
 #include "msg/message.h"
+#include "msg/pm2.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "ui/hud/message_window.h"
 #include "ui/hud/selector.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/chr/handle.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/handles.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/handle.h"
+#include "wld/res/res.h"
+#include "wld/res/res_script.h"
 
-#define HIDDEN __attribute__((visibility("hidden")))
 
-namespace msg {
-namespace pm2 {
-
-// The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
-// The destructor is out of line in main (0x710029a3dc).
-struct InsertValues {
-    ~InsertValues();
-
-    Message::Value values[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-};
-
-// The values and whether the native set them.
-struct PrintValues {
-    InsertValues values;
-    bool set;
-};
-
-// What a message calls when it closes (the Print*Callback natives).
-using PrintCallbackFunc = void (*)();
-
-// Opens the message `label` the first time, then tells whether it has closed (0x710096de30).
-// `result`, `state` and `toge` are the native's work variables, `pos` where the tail points.
-bool PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, bool direct,
-               const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
-               PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
-
-}  // namespace pm2
-}  // namespace msg
+// PrintValues, PrintCallbackFunc, WindowParam and the cores (PrintCore, AddCore, AddInsertCore,
+// SelectCore) are declared in msg/pm2.h; the message windows in ui/hud/message_window.h.
 
 namespace msg {
 namespace pm2 {
@@ -184,6 +173,7 @@ static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s
     as::Context::current()->done();
 }
 
+// 0x7100684dc0
 static void Print(const as::string& msg) {
     const char* label = msg.c_str();
     s32& result = as::Context::current()->m_InheritWork[0].refInt();
@@ -223,43 +213,477 @@ static void Print(const as::string& msg) {
     context->done();
 }
 
-HIDDEN void PrintCallback(const as::string& msg, const as::string& callbackFunc);
+// Ends a native that waits on a message: called again until `closed`.
+static inline void EndPrint(bool closed) {
+    as::Context* context = as::Context::current();
+    if (!closed) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
-HIDDEN void PrintCallbackInsert(const as::string& msg, const as::string& callbackFunc, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3);
+// Runs the script function the last Print*Callback native named, "void <name>(int type)", in the
+// map's script (0x7100693290). The message calls it with a MSGCB_TYPE_*.
+// 0x7100693290
+static void MsgCallback(s32 type) {
+    char decl[0x100];
+    sprintf(decl, "void %s(int type)", msg::pm2::g_CallbackFunc.c_str());
+    as::Manager* manager = as::g_Manager;
+    wld::fld::gmap::Gmap* gmap = wld::fld::gmap::g_Manager->getGmap();
+    wld::res::ResScript* script = gmap->m_ScriptRes.getAs<wld::res::ResScript>();
+    as::ContextHandle handle = manager->createNamedContext("msg_callback", script->getScript(), decl, 0, 0x8000, 2);
+    as::Context* context = handle.get();
+    if (context == nullptr) {
+        return;
+    }
+    context->m_ScriptContext->SetArgDWord(0, type);
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        manager->executeContext(context, false, nullptr, false);
+    }
+    manager->executeInherited();
+}
 
-HIDDEN void Print(wld::chr::ChrHandle handle, const as::string& msg);
+// Fills the first `num` insert values from the natives' arguments: a string inserts the text with
+// that label, the other types their value as an s32.
+static inline void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& arg0,
+                                   const as::Variable& arg1, const as::Variable& arg2, const as::Variable& arg3) {
+    for (s32 i = 0; i < num; i++) {
+        const as::Variable* arg;
+        switch (i) {
+        case 0:
+            arg = &arg0;
+            break;
+        case 1:
+            arg = &arg1;
+            break;
+        case 2:
+            arg = &arg2;
+            break;
+        case 3:
+            arg = &arg3;
+            break;
+        default:
+            arg = nullptr;
+            break;
+        }
+        switch (arg->m_Type) {
+        default:
+            values.values[i] = msg::Message::Value(arg->m_Value.i);
+            break;
+        case as::Variable::TYPE_FLOAT:
+            values.values[i] = msg::Message::Value(static_cast<s32>(arg->m_Value.f));
+            break;
+        case as::Variable::TYPE_STRING:
+            values.values[i] = msg::Message::Value(arg->m_Value.str->c_str());
+            break;
+        case as::Variable::TYPE_BOOL:
+            values.values[i] = msg::Message::Value(static_cast<s32>(arg->m_Value.boolean));
+            break;
+        }
+    }
+}
 
-HIDDEN void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& talk, const as::string& stay);
+// The body of the *Insert Print natives: on the first call the message takes the insert values
+// from the arguments, then it opens and the native waits until it closes (0x7100693450).
+// 0x7100693450
+static bool PrintInsertCore(f32 pan, bool first, const as::string& msg, u32* toge, const math::Vec3* pos,
+                            msg::pm2::PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
+                            s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3,
+                            std::string voice) {
+    const char* label = msg.c_str();
+    s32& result = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    msg::pm2::PrintValues values = {};
+    s32 index = 0;
+    if (first) {
+        result = 0;
+        state = 0;
+        index = s_Index;
+        s_Index = 0;
+        SetInsertValues(values.values, num, arg0, arg1, arg2, arg3);
+    }
+    return msg::pm2::PrintCore(first, &result, &state, toge, index, pos, msg::pm2::PRINT_FIELD, label, callback,
+                               speaker, chr, values, voice, "会話", "静止", pan);
+}
 
-HIDDEN void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& callbackFunc);
+// The body of the field Print natives that name a speaker: on the first call the message takes
+// the settings the Toge*, Index* and voice natives made (and `callbackFunc`, when given, as the
+// script function it calls), then it opens and the native waits until it closes.
+static inline void PrintField(const as::string& msg, const as::string* callbackFunc, const char* speaker,
+                              const wld::chr::ChrHandle& chr, const char* talk, const char* stay) {
+    const char* label = msg.c_str();
+    s32& result = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    as::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    s32 index = 0;
+    if (as::Context::running()->isFirstCall()) {
+        result = 0;
+        state = 0;
+        if (callbackFunc != nullptr) {
+            const as::basic_string& text = *callbackFunc;
+            msg::pm2::g_CallbackFunc.assign(text.data(), text.size());
+        }
+        index = s_Index;
+        toge = s_TogeFlags;
+        s_TogeFlags = 0;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_VoicePan = 0.0f;
+        s_Index = 0;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = msg::pm2::PrintCore(first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos,
+                                      msg::pm2::PRINT_FIELD, label, callbackFunc != nullptr ? MsgCallback : nullptr,
+                                      speaker, chr, msg::pm2::PrintValues(), voice.c_str(), talk, stay, pan);
+    EndPrint(closed);
+}
 
-HIDDEN void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg);
+// 0x7100685690
+static void PrintCallback(const as::string& msg, const as::string& callbackFunc) {
+    PrintField(msg, &callbackFunc, nullptr, wld::chr::ChrHandle(), "会話", "静止");
+}
 
-HIDDEN void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg, const as::string& talk, const as::string& stay);
+// 0x7100685f90
+static void PrintCallbackInsert(const as::string& msg, const as::string& callbackFunc, s32 num, as::Variable arg0,
+                                as::Variable arg1, as::Variable arg2, as::Variable arg3) {
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    if (as::Context::running()->isFirstCall()) {
+        const as::basic_string& text = callbackFunc;
+        msg::pm2::g_CallbackFunc.assign(text.data(), text.size());
+        toge = s_TogeFlags;
+        s_TogeFlags = 0;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msg::pm2::g_TogePos = math::Vec3();
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = PrintInsertCore(s_VoicePan, first, msg, reinterpret_cast<u32*>(&toge), &pos, MsgCallback, nullptr,
+                                  wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, msg::pm2::g_Voice);
+    if (!closed) {
+        as::Context::current()->wait();
+        return;
+    }
+    msg::pm2::g_Voice = "";
+    s_VoicePan = 0.0f;
+    as::Context::current()->done();
+}
 
-HIDDEN void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg, const as::string& callbackFunc);
+// 0x7100686540
+static void Print(wld::chr::ChrHandle handle, const as::string& msg) {
+    PrintField(msg, nullptr, handle.get()->m_Name, handle, "会話", "静止");
+}
 
-HIDDEN void ChangePrintTarget(wld::fld::npc::NpcHandle handle);
+// 0x7100686e80
+static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& talk,
+                  const as::string& stay) {
+    PrintField(msg, nullptr, handle.get()->m_Name, handle, talk.c_str(), stay.c_str());
+}
 
-HIDDEN void PrintAdd(const as::string& msg);
+// 0x71006878a0
+static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& callbackFunc) {
+    PrintField(msg, &callbackFunc, handle.get()->m_Name, handle, "会話", "静止");
+}
 
-HIDDEN void PrintInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3);
+// 0x71006881f0
+static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg) {
+    Print(wld::chr::ChrHandle(handle), msg);
+}
 
-HIDDEN void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3);
+// 0x7100688230
+static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg, const as::string& talk,
+                        const as::string& stay) {
+    Print(wld::chr::ChrHandle(handle), msg, talk, stay);
+}
 
-HIDDEN void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3);
+// 0x7100688290
+static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg,
+                        const as::string& callbackFunc) {
+    Print(wld::chr::ChrHandle(handle), msg, callbackFunc);
+}
 
-HIDDEN s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, bool sel3, bool sel4, bool sel5, bool sel6, bool sel7);
+// Makes the message window of the NPC `handle` the one the following Add natives print to.
+// 0x71006882e0
+static void ChangePrintTarget(wld::fld::npc::NpcHandle handle) {
+    s32 window = ui::hud::FindMessageWindow(handle.get()->m_Name);
+    if (window >= 0) {
+        as::Context::current()->m_InheritWork[0].setInt(window);
+    }
+    as::Context::current()->done();
+}
+
+// Gives the message window `window` the voice and pan the voice natives set, once.
+static inline void TakeVoice(s32 window) {
+    if (!msg::pm2::g_Voice.empty()) {
+        ui::hud::SetMessageVoice(window, msg::pm2::g_Voice.c_str());
+        msg::pm2::g_Voice = "";
+    }
+    if (ui::hud::g_MessageWindowManager != nullptr) {
+        msg::Message* message = ui::hud::g_MessageWindowManager->m_Windows[window].m_Message.get();
+        if (message != nullptr) {
+            message->m_VoicePan = s_VoicePan;
+        }
+    }
+    s_VoicePan = 0.0f;
+}
+
+// 0x71006884b0
+static void PrintAdd(const as::string& msg) {
+    const char* label = msg.c_str();
+    s32& window = as::Context::current()->m_InheritWork[0].refInt();
+    if (as::Context::running()->isFirstCall()) {
+        TakeVoice(window);
+        s_TogeFlags = 0;
+    }
+    bool closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, nullptr, label);
+    EndPrint(closed);
+}
+
+// 0x71006887a0
+static void PrintInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
+                        as::Variable arg3) {
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    std::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    if (as::Context::running()->isFirstCall()) {
+        toge = s_TogeFlags;
+        s_TogeFlags = 0;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_VoicePan = 0.0f;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = PrintInsertCore(pan, first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, nullptr,
+                                  wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, voice);
+    EndPrint(closed);
+}
+
+// 0x7100688de0
+static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& msg, s32 num, as::Variable arg0,
+                           as::Variable arg1, as::Variable arg2, as::Variable arg3) {
+    wld::fld::npc::Npc* npc = handle.get();
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    std::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    if (as::Context::running()->isFirstCall()) {
+        toge = s_TogeFlags;
+        s_TogeFlags = 0;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_VoicePan = 0.0f;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = PrintInsertCore(pan, first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
+                                  wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice);
+    EndPrint(closed);
+}
+
+// 0x7100689480
+static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
+                           as::Variable arg3) {
+    bool first = as::Context::running()->isFirstCall();
+    const char* label = msg.c_str();
+    s32& window = as::Context::current()->m_InheritWork[0].refInt();
+    msg::pm2::WindowParam param;
+    param.label = label;
+    if (first) {
+        TakeVoice(window);
+        s_TogeFlags = 0;
+        SetInsertValues(param.values, num, arg0, arg1, arg2, arg3);
+    }
+    bool closed = msg::pm2::AddInsertCore(first, &window, nullptr, label, &param);
+    EndPrint(closed);
+}
+
+// Gives a selection window the settings the SettingSelect* natives made: the coins and star
+// points each time, the cursor, cancel and close sound on the first call.
+static inline void TakeSelectSettings(msg::pm2::WindowParam& param) {
+    param.coins[0] = s_SelectCoin0;
+    param.coins[1] = s_SelectCoin1;
+    param.coins[2] = s_SelectCoin2;
+    param.coins[3] = s_SelectCoin3;
+    param.coins[4] = s_SelectCoin4;
+    param.coins[5] = s_SelectCoin5;
+    param.coins[6] = s_SelectCoin6;
+    param.coins[7] = s_SelectCoin7;
+    param.monte[0] = s_SelectMonte0;
+    param.monte[1] = s_SelectMonte1;
+    param.monte[2] = s_SelectMonte2;
+    param.monte[3] = s_SelectMonte3;
+    param.monte[4] = s_SelectMonte4;
+    param.monte[5] = s_SelectMonte5;
+    param.monte[6] = s_SelectMonte6;
+    param.monte[7] = s_SelectMonte7;
+    s_SelectCoin0 = s_SelectCoin1 = s_SelectCoin2 = s_SelectCoin3 = 0;
+    s_SelectCoin4 = s_SelectCoin5 = s_SelectCoin6 = s_SelectCoin7 = 0;
+    s_SelectMonte0 = s_SelectMonte1 = s_SelectMonte2 = s_SelectMonte3 = 0;
+    s_SelectMonte4 = s_SelectMonte5 = s_SelectMonte6 = s_SelectMonte7 = 0;
+    if (as::Context::running()->isFirstCall()) {
+        if (s_SelectCursorDefault != 0) {
+            param.cursorDefault = s_SelectCursorDefault;
+            s_SelectCursorDefault = 0;
+        }
+        if (s_SelectCursorDisable != -1) {
+            param.cursorDisable = s_SelectCursorDisable;
+            s_SelectCursorDisable = -1;
+        }
+        if (s_SelectCancelPlusMinus == true) {
+            param.cancelPlusMinus = s_SelectCancelPlusMinus;
+            s_SelectCancelPlusMinus = false;
+        }
+        if (!msg::pm2::g_SelectCloseSE.empty()) {
+            param.closeSE = msg::pm2::g_SelectCloseSE;
+            msg::pm2::g_SelectCloseSE.clear();
+        }
+    }
+}
+
+// Ends a Select native: the choice once made, -1 while it waits.
+static inline s32 EndSelect(bool chosen, s32 result) {
+    as::Context* context = as::Context::current();
+    if (!chosen) {
+        context->wait();
+        return -1;
+    }
+    context->done();
+    return result;
+}
+
+// 0x71006899f0
+static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, bool sel3, bool sel4, bool sel5,
+                        bool sel6, bool sel7) {
+    s32& window = as::Context::current()->m_InheritWork[1].refInt();
+    msg::pm2::WindowParam param;
+    param.selectable[0] = sel0;
+    param.selectable[1] = sel1;
+    param.selectable[2] = sel2;
+    param.selectable[3] = sel3;
+    param.selectable[4] = sel4;
+    param.selectable[5] = sel5;
+    param.selectable[6] = sel6;
+    param.selectable[7] = sel7;
+    TakeSelectSettings(param);
+    bool first = as::Context::running()->isFirstCall();
+    const char* label = msg.c_str();
+    static const math::Vec3 s_Pos = nn::util::Vector3f::ConstantZero;
+    s32 result;
+    bool chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &s_Pos);
+    if (as::Context::running()->isFirstCall()) {
+        // If the script is stopped, the window is emptied.
+        // 0x7100693c64
+        as::Context::current()->m_AbortHandler = [&window]() {
+            if (ui::hud::g_MessageWindowManager != nullptr) {
+                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+            }
+        };
+    }
+    return EndSelect(chosen, result);
+}
 
 static s32 Select(const as::string& msg) {
     return SelectFilter(msg, true, true, true, true, true, true, true, true);
 }
 
-HIDDEN s32 Select(const as::string& msg, const math::Vec3& pos);
+// 0x710068a090
+static s32 Select(const as::string& msg, const math::Vec3& pos) {
+    s32& window = as::Context::current()->m_InheritWork[1].refInt();
+    msg::pm2::WindowParam param;
+    TakeSelectSettings(param);
+    bool first = as::Context::running()->isFirstCall();
+    const char* label = msg.c_str();
+    math::Vec3 at = pos;
+    s32 result;
+    bool chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &at);
+    if (as::Context::running()->isFirstCall()) {
+        // 0x7100693dc8
+        as::Context::current()->m_AbortHandler = [&window]() {
+            if (ui::hud::g_MessageWindowManager != nullptr) {
+                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+            }
+        };
+    }
+    return EndSelect(chosen, result);
+}
 
-HIDDEN s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2, as::Variable arg3);
+// 0x710068a650
+static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
+                        as::Variable arg3) {
+    s32& window = as::Context::current()->m_InheritWork[1].refInt();
+    msg::pm2::WindowParam param;
+    param.label = msg.c_str();
+    SetInsertValues(param.values, num, arg0, arg1, arg2, arg3);
+    TakeSelectSettings(param);
+    bool first = as::Context::running()->isFirstCall();
+    const char* label = msg.c_str();
+    static const math::Vec3 s_Pos = nn::util::Vector3f::ConstantZero;
+    s32 result;
+    bool chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &s_Pos);
+    if (as::Context::running()->isFirstCall()) {
+        // 0x7100693f28
+        as::Context::current()->m_AbortHandler = [&window]() {
+            if (ui::hud::g_MessageWindowManager != nullptr) {
+                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+            }
+        };
+    }
+    return EndSelect(chosen, result);
+}
 
-HIDDEN void Continue();
+// Lets the message in window `window` print on (the first call); whether it is still printing.
+static inline bool ContinueWindow(s32 window) {
+    ui::hud::MessageWindowManager* manager = ui::hud::g_MessageWindowManager;
+    if (as::Context::running()->isFirstCall() && manager != nullptr) {
+        ui::hud::MessageWindow& slot = manager->m_Windows[window];
+        if (slot.m_Owner != nullptr) {
+            slot.m_Request = 1;
+            slot.m_Flags |= ui::hud::MessageWindow::FLAG_BUSY;
+            (*slot.m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
+            msg::Message* message = slot.m_Message.get();
+            if (message != nullptr && message->m_State == msg::Message::STATE_IDLE) {
+                message->m_State = msg::Message::STATE_PRINT;
+            }
+        }
+    }
+    return ui::hud::g_MessageWindowManager->m_Windows[window].m_Flags & ui::hud::MessageWindow::FLAG_BUSY;
+}
+
+// 0x710068ae30
+static void Continue() {
+    s32& window = as::Context::current()->m_InheritWork[0].refInt();
+    if (as::Context::running()->isFirstCall()) {
+        TakeVoice(window);
+    }
+    bool busy = ContinueWindow(window);
+    EndPrint(!busy);
+}
 
 static void Close(const as::string& msg) {
     bool first = as::Context::running()->isFirstCall();
@@ -276,13 +700,66 @@ static bool IsClose(const as::string& msg) {
     return closed;
 }
 
-HIDDEN void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay);
+// The body of the Print natives of a partner: as PrintField, but the tail settings stay in place
+// for the next message.
+static inline void PrintPartner(const as::string& msg, const as::string* callbackFunc, const char* speaker,
+                                wld::fld::party::Party* party, const char* talk, const char* stay) {
+    const char* label = msg.c_str();
+    s32& result = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    as::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    s32 index = 0;
+    if (as::Context::running()->isFirstCall()) {
+        result = 0;
+        state = 0;
+        if (callbackFunc != nullptr) {
+            const as::basic_string& text = *callbackFunc;
+            msg::pm2::g_CallbackFunc.assign(text.data(), text.size());
+        }
+        msg::pm2::g_Voice = "";
+        index = s_Index;
+        s_VoicePan = 0.0f;
+        s_Index = 0;
+    }
+    wld::chr::ChrHandle chr(party);
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos = msg::pm2::g_TogePos;
+    bool closed = msg::pm2::PrintCore(first, &result, &state, &s_TogeFlags, index, &pos, msg::pm2::PRINT_FIELD,
+                                      label, callbackFunc != nullptr ? MsgCallback : nullptr, speaker, chr,
+                                      msg::pm2::PrintValues(), voice.c_str(), talk, stay, pan);
+    EndPrint(closed);
+}
+
+// The debug name of the following partner, "" for none.
+static inline const char* FollowingPartyName() {
+    u32 party = pouch::g_PouchData->followingParty;
+    return party < pouch::PARTY_COUNT ? wld::fld::party::g_PartyNames[party] : "";
+}
+
+// The debug name of the extra partner (EXPARTY_*), "" for none.
+static inline const char* ExPartyName() {
+    u32 index = pouch::g_PouchData->exParty - pouch::PARTY_COUNT;
+    return index < wld::fld::party::EX_PARTY_NAME_COUNT ? wld::fld::party::g_ExPartyNames[index] : "";
+}
+
+// 0x710068b390
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) static void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay) {
+    PrintPartner(msg, nullptr, FollowingPartyName(), wld::fld::g_Manager->m_PartyManager->m_Following, talk.c_str(),
+                 stay.c_str());
+}
 
 static void PrintParty(const as::string& msg) {
     PrintParty(msg, "会話", "静止");
 }
 
-HIDDEN void PrintPartyCallback(const as::string& msg, const as::string& callbackFunc);
+// 0x710068bb90
+static void PrintPartyCallback(const as::string& msg, const as::string& callbackFunc) {
+    PrintPartner(msg, &callbackFunc, FollowingPartyName(), wld::fld::g_Manager->m_PartyManager->m_Following, "会話",
+                 "静止");
+}
 
 // The suffix of the following party member's messages, by party id (0x7100edc0c8).
 // FAKE: used. Otherwise link-time optimisation sees the table is never written and turns it into
@@ -291,14 +768,23 @@ __attribute__((used)) static const char* s_PartyMessageSuffix[] = {
     "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
 };
 
-// The message of the following party member (msg + its suffix) is built here (0x71025b0b7c).
-static char s_PartyMessage[0x100];
+// The message of the following party member (msg + its suffix) is built here (0x71025b0b7c), and
+// the battle partner's (0x71025b0bbc).
+static char s_PartyMessage[0x40];
+static char s_BattlePartyMessage[0x40];
+
+// The suffix of the battle partner's messages, by party id (0x7100d31cdc, relative offsets).
+// FIXME: the strings are taken to be those of s_PartyMessageSuffix; not checked.
+static const char* const s_BattlePartyMessageSuffix[] = {
+    "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
+};
 
 // The following party member's version of a message.
 static as::string PartyMessage(const as::string& msg) {
     return msg + s_PartyMessageSuffix[pouch::g_PouchData->followingParty];
 }
 
+// 0x710068c280
 static void PrintAddPartyAuto(const as::string& msg) {
     PrintAdd(PartyMessage(msg));
 }
@@ -315,11 +801,25 @@ static void PrintPartyAuto(const as::string& msg) {
     PrintPartyAuto(msg, "会話", "静止");
 }
 
-HIDDEN void PrintExParty(const as::string& msg);
+// 0x710068c640
+static void PrintExParty(const as::string& msg) {
+    const char* name = ExPartyName();
+    PrintPartner(msg, nullptr, name, wld::fld::g_Manager->m_PartyManager->find(name), "会話", "静止");
+}
 
-HIDDEN void PrintExParty(const as::string& msg, const as::string& talk, const as::string& stay);
+// 0x710068ccf0
+static void PrintExParty(const as::string& msg, const as::string& talk, const as::string& stay) {
+    const char* name = ExPartyName();
+    PrintPartner(msg, nullptr, name, wld::fld::g_Manager->m_PartyManager->find(name), talk.c_str(), stay.c_str());
+}
 
-HIDDEN void PrintExPartyCallback(const as::string& msg, const as::string& callbackFunc);
+// 0x710068d480
+static void PrintExPartyCallback(const as::string& msg, const as::string& callbackFunc) {
+    // FIXME: the game looks the extra partner up in the partners' names here (exParty < 8).
+    u32 party = pouch::g_PouchData->exParty;
+    const char* name = party < pouch::PARTY_COUNT ? wld::fld::party::g_PartyNames[party] : "";
+    PrintPartner(msg, &callbackFunc, name, wld::fld::g_Manager->m_PartyManager->find(name), "会話", "静止");
+}
 
 static void TogeNoneSetPos2D(const math::Vec3& pos) {
     msg::pm2::g_TogePos = pos;
@@ -333,7 +833,14 @@ static void TogeNone() {
     as::Context::current()->done();
 }
 
-HIDDEN void TogeNoneWhenOverlap(wld::chr::ChrHandle handle);
+// No tail when the speaker's head is above the screen's border (UI_PARAM_TOGE_CHECK_BORDER_Y).
+// 0x710068dd00
+static void TogeNoneWhenOverlap(wld::chr::ChrHandle handle) {
+    if (msg::g_Manager->isTogeOverLimit(handle)) {
+        TogeNone();
+    }
+    as::Context::current()->done();
+}
 
 static void TogeLR(s32 dir) {
     if (dir == 1) {
@@ -406,7 +913,109 @@ static void TogeSetPos2D(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-HIDDEN void TogeSetUpdate();
+// The Toge* settings made since the message opened, applied to its window now.
+// 0x710068e9d0
+static void TogeSetUpdate() {
+    using ui::hud::MessageWindow;
+    s32 window = as::Context::current()->m_InheritWork[0].refInt();
+    ui::hud::MessageWindowManager* manager = ui::hud::g_MessageWindowManager;
+    if (manager != nullptr) {
+        MessageWindow& slot = manager->m_Windows[window];
+        if ((slot.m_Flags & MessageWindow::FLAG_OPEN) && slot.m_Request != 0 && slot.m_Owner != nullptr &&
+            *slot.m_Owner != nullptr) {
+            slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+            msg::Message* message = slot.m_Message.get();
+            if (message != nullptr) {
+                u32 flags = s_TogeFlags;
+                u32 kind = flags & ~(TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_2D | TOGE_SIDE | TOGE_CORNER);
+                if (kind < 4) {
+                    u16 style = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                MessageWindow::TOGE_STYLE_RIGHT;
+                    switch (kind) {
+                    case 0:
+                        slot.m_TogeStyle = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
+                                           MessageWindow::TOGE_STYLE_FIXED;
+                        break;
+                    case TOGE_NONE:
+                        slot.m_TogeStyle = 0;
+                        break;
+                    case TOGE_NONE | TOGE_POS:
+                        style = MessageWindow::TOGE_STYLE_FIXED;
+                        // fall through
+                    case TOGE_POS:
+                        slot.m_TogeStyle = style;
+                        slot.m_TogePos = msg::pm2::g_TogePos;
+                        message->m_Toge.m_TargetSet = true;
+                        message->m_Toge.m_Visible = true;
+                        message->m_Toge.m_Target = slot.m_TogePos;
+                        break;
+                    }
+                }
+                u32 style = slot.m_TogeStyle;
+                if (flags & TOGE_FIXED) {
+                    style = (flags & TOGE_RIGHT) ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                                       MessageWindow::TOGE_STYLE_RIGHT
+                                                 : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+                    style |= (flags >> 26 & MessageWindow::TOGE_STYLE_UP) |
+                             (flags >> 18 & MessageWindow::TOGE_STYLE_CORNER);
+                    slot.m_TogeStyle = style;
+                    if (flags & TOGE_SIDE) {
+                        style |= MessageWindow::TOGE_STYLE_SIDE;
+                        slot.m_TogeStyle = style;
+                    }
+                }
+                bool hide = false;
+                if (!(flags & TOGE_2D)) {
+                    if (style == 0) {
+                        message->m_Toge.m_Visible = false;
+                        hide = true;
+                    }
+                } else {
+                    style |= MessageWindow::TOGE_STYLE_2D;
+                    slot.m_TogeStyle = style;
+                }
+                if (!hide) {
+                    // The fixed side of the tail (msg::Toge::m_Fix) for the style.
+                    bool corner = style & MessageWindow::TOGE_STYLE_CORNER;
+                    bool side = style & MessageWindow::TOGE_STYLE_SIDE;
+                    const u32 upFixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                        MessageWindow::TOGE_STYLE_UP;
+                    const u32 right = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                      MessageWindow::TOGE_STYLE_RIGHT;
+                    const u32 autoFixed = MessageWindow::TOGE_STYLE_AUTO | MessageWindow::TOGE_STYLE_SHOW |
+                                          MessageWindow::TOGE_STYLE_FIXED;
+                    const u32 fixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+                    if ((style & upFixed) == upFixed) {
+                        if ((style & right) == right) {
+                            message->m_Toge.m_Fix = corner ? 0xb : 0xd;
+                        } else {
+                            message->m_Toge.m_Fix = corner ? 0xa : 0xc;
+                        }
+                    } else if ((style & right) == right) {
+                        if (corner) {
+                            message->m_Toge.m_Fix = 3;
+                        } else {
+                            message->m_Toge.m_Fix = side ? 9 : 5;
+                        }
+                    } else if ((style & autoFixed) == autoFixed) {
+                        message->m_Toge.m_Fix = 7;
+                    } else if ((style & fixed) == fixed) {
+                        if (!corner) {
+                            message->m_Toge.m_Fix = side ? 8 : 4;
+                        } else {
+                            message->m_Toge.m_Fix = 2;
+                        }
+                    }
+                }
+                // FIXME: whether the hidden tail skips these is not traced.
+                message->m_Toge.setDir(0);
+                message->m_Toge.setDir(1);
+            }
+        }
+    }
+    s_TogeFlags = 0;
+    as::Context::current()->done();
+}
 
 static void SetIndex(s32 index) {
     s_Index = index;
@@ -473,17 +1082,189 @@ static void IndexSetTutorialMail() {
     as::Context::current()->done();
 }
 
-HIDDEN void PrintBattle(s32 id, const as::string& msg);
+using wld::btl::unit::BTLUNIT;
+using wld::btl::unit::UNITPARTS;
 
-HIDDEN void PrintBattle(s32 id, const as::string& msg, f32 waitFrame);
+// The part of `unit` that talks: its talk body, else its body.
+static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
+    s32 id = unit->m_TalkBodyId;
+    if (id == -1) {
+        for (UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+            if (parts->m_Attribute & wld::btl::unit::PARTSATTR_Body) {
+                id = parts->getId();
+                break;
+            }
+        }
+    }
+    return unit->getParts(id);
+}
 
-HIDDEN void PrintBattleAutoBlend(s32 id, const as::string& msg, bool isFirst);
+// Puts the blend's pose back on the talking part of `unit` while its automatic blend runs.
+static inline void KeepAutoBlendPose(BTLUNIT* unit) {
+    if (unit->m_AnimeAutoBlend) {
+        GetTalkParts(unit)->changeTalkPose(unit->m_AnimeAutoBlendPose, 0, false);
+    }
+}
 
-HIDDEN void PrintBattleParty(const as::string& msg);
+// The speaker argument of a battle message: the speaking unit's index.
+static inline const char* BattleSpeaker(s32 index) {
+    return reinterpret_cast<const char*>(static_cast<intptr_t>(index));
+}
 
-HIDDEN void ContinueBattleAutoBlend(s32 id);
+// The work of the battle Print natives: on the first call the message takes the settings of the
+// Toge*, Index* and voice natives, then it opens as unit `index`'s and its window is added to
+// g_MessageIndices. Whether it has closed.
+static inline bool PrintBattleCore(s32 index, const char* label) {
+    s32& window = as::Context::current()->m_InheritWork[0].refInt();
+    s32& state = as::Context::current()->m_NativeWork.refInt();
+    s32& toge = as::Context::current()->m_NativeWork2.refInt();
+    f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
+    f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
+    f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
+    s32& msgIndex = as::Context::current()->m_NativeWorks[3].refInt();
+    as::string voice(msg::pm2::g_Voice.c_str());
+    f32 pan = s_VoicePan;
+    if (as::Context::running()->isFirstCall()) {
+        window = 0;
+        state = 0;
+        toge = s_TogeFlags;
+        s_TogeFlags = 0;
+        x = msg::pm2::g_TogePos.get_x();
+        y = msg::pm2::g_TogePos.get_y();
+        z = msg::pm2::g_TogePos.get_z();
+        msgIndex = s_Index;
+        msg::pm2::g_TogePos = math::Vec3();
+        msg::pm2::g_Voice = "";
+        s_VoicePan = 0.0f;
+        s_Index = 0;
+    }
+    bool first = as::Context::running()->isFirstCall();
+    math::Vec3 pos(x, y, z);
+    bool closed = msg::pm2::PrintCore(first, &window, &state, reinterpret_cast<u32*>(&toge), msgIndex, &pos,
+                                      msg::pm2::PRINT_BATTLE, label, nullptr, BattleSpeaker(index),
+                                      wld::chr::ChrHandle(), msg::pm2::PrintValues(), voice.c_str(), "会話", "静止",
+                                      pan);
+    if (as::Context::running()->isFirstCall()) {
+        msg::pm2::g_MessageIndices.push_back(window);
+    }
+    return closed;
+}
 
-HIDDEN s32 SelectBattleAutoBlend(s32 id, const as::string& msg);
+// 0x710068f9c0
+static void PrintBattle(s32 id, const as::string& msg) {
+    s32 index = wld::btl::BattleTransID(as::Context::current(), id);
+    const char* label = msg.c_str();
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    bool closed = PrintBattleCore(index, label);
+    if (!closed) {
+        KeepAutoBlendPose(unit);
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+// The message, then `waitFrame` frames more (counted from the first call).
+// 0x71006905c0
+static void PrintBattle(s32 id, const as::string& msg, f32 waitFrame) {
+    s32 index = wld::btl::BattleTransID(as::Context::current(), id);
+    const char* label = msg.c_str();
+    s32& phase = as::Context::current()->m_NativeWorks[4].refInt();
+    f32& frame = as::Context::current()->m_NativeWorks[5].refFloat();
+    if (as::Context::running()->isFirstCall()) {
+        phase = 0;
+        frame = 0.0f;
+    }
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    frame += pouch::g_PouchData->fieldTimeStep;
+    if (phase == 1) {
+        KeepAutoBlendPose(unit);
+        if (waitFrame <= frame) {
+            as::Context::current()->done();
+            return;
+        }
+        as::Context::current()->wait();
+        return;
+    }
+    bool closed = PrintBattleCore(index, label);
+    if (!closed) {
+        KeepAutoBlendPose(unit);
+    } else {
+        // FIXME: the game does not test m_AnimeAutoBlend here.
+        GetTalkParts(unit)->changeTalkPose(unit->m_AnimeAutoBlendPose, 0, false);
+        phase = 1;
+    }
+    as::Context::current()->wait();
+}
+
+// 0x71006914a0
+static void PrintBattleAutoBlend(s32 id, const as::string& msg, bool isFirst) {
+    s32 index = wld::btl::BattleTransID(as::Context::current(), id);
+    const char* label = msg.c_str();
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    if (as::Context::running()->isFirstCall()) {
+        unit->m_AnimeAutoBlendEnabled = true;
+        unit->m_AnimeAutoBlendFirst = isFirst;
+    }
+    bool closed = PrintBattleCore(index, label);
+    if (!closed) {
+        KeepAutoBlendPose(unit);
+        as::Context::current()->wait();
+        return;
+    }
+    unit->m_AnimeAutoBlendEnabled = false;
+    as::Context::current()->done();
+}
+
+// The partner's version of the message (msg + its suffix).
+// 0x7100692100
+static void PrintBattleParty(const as::string& msg) {
+    BTLUNIT* party = wld::btl::g_BattleWork->getParty();
+    s32 index = party != nullptr ? party->m_Id : -1;
+    const char* text = msg.c_str();
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    strcpy(s_BattlePartyMessage, text);
+    strcat(s_BattlePartyMessage, s_BattlePartyMessageSuffix[wld::btl::TransPartyId(unit->m_Kind)]);
+    bool closed = PrintBattleCore(index, s_BattlePartyMessage);
+    if (!closed) {
+        KeepAutoBlendPose(unit);
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100692ca0
+static void ContinueBattleAutoBlend(s32 id) {
+    s32 index = wld::btl::BattleTransID(as::Context::current(), id);
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    s32& window = as::Context::current()->m_InheritWork[0].refInt();
+    if (as::Context::running()->isFirstCall()) {
+        TakeVoice(window);
+        unit->m_AnimeAutoBlendEnabled = true;
+    }
+    if (ContinueWindow(window)) {
+        KeepAutoBlendPose(unit);
+        as::Context::current()->wait();
+        return;
+    }
+    unit->m_AnimeAutoBlendEnabled = false;
+    as::Context::current()->done();
+}
+
+// 0x7100693160
+static s32 SelectBattleAutoBlend(s32 id, const as::string& msg) {
+    s32 index = wld::btl::BattleTransID(as::Context::current(), id);
+    BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
+    if (as::Context::running()->isFirstCall()) {
+        unit->m_AnimeAutoBlendEnabled = true;
+    }
+    s32 result = SelectFilter(msg, true, true, true, true, true, true, true, true);
+    if (result >= 0) {
+        unit->m_AnimeAutoBlendEnabled = false;
+    }
+    return result;
+}
 
 // The script API.
 static as::RegisterGlobalProperty s_MSGCB_TYPE_START("msg::pm2", "const as_s32 MSGCB_TYPE_START", &msg::pm2::MSGCB_TYPE_START);

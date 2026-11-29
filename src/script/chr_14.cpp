@@ -80,7 +80,7 @@ static void SetActorVolumeSE(ChrHandle handle, f32 vol, f32 fade) {
 
 // The model's sound signal, when it shows a render object and has one.
 static void SetSignalAddName(Chr* chr, const char* name) {
-    Model* model = chr->m_Model.operator->();
+    Model* model = chr->m_ModelLoads.m_Model.operator->();
     if (model->hasCurrentObj() && model->m_SoundSignal.isValid()) {
         snd::SoundSignal::SetAddName(model->m_SoundSignal.Get<snd::SoundSignal>(), name);
     }
@@ -94,7 +94,7 @@ static void SetSoundSignalAddName(ChrHandle handle, as::string name) {
 }
 
 static void SetSignalCtrlNameNoPlay(Chr* chr, const char* name, bool on) {
-    Model* model = chr->m_Model.operator->();
+    Model* model = chr->m_ModelLoads.m_Model.operator->();
     if (model->hasCurrentObj() && model->m_SoundSignal.isValid()) {
         snd::SoundSignal::SetCtrlNameNoPlay(model->m_SoundSignal.Get<snd::SoundSignal>(), name, on);
     }
@@ -107,9 +107,10 @@ static void SetSoundSignalCtrlNameNoPlay(ChrHandle handle, as::string name, bool
     as::Context::current()->done();
 }
 
+// 0x71005d9890
 static void StopSoundSignal(ChrHandle handle, f32 fade) {
     if (Chr* chr = handle.get()) {
-        Model* model = chr->m_Model.operator->();
+        Model* model = chr->m_ModelLoads.m_Model.operator->();
         if (model->hasCurrentObj()) {
             snd::Handle signal = model->m_SoundSignal;
             snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), fade);
@@ -120,14 +121,14 @@ static void StopSoundSignal(ChrHandle handle, f32 fade) {
 
 static void EnableSoundSignal(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
-        chr->m_Model->enableSoundSignal(true, true);
+        chr->m_ModelLoads.m_Model->enableSoundSignal(true, true);
     }
     as::Context::current()->done();
 }
 
 static void DisableSoundSignal(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
-        chr->m_Model->disableSoundSignal(true, true);
+        chr->m_ModelLoads.m_Model->disableSoundSignal(true, true);
     }
     as::Context::current()->done();
 }
@@ -157,7 +158,7 @@ static void EnableHidingSE(ChrHandle handle) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
         chr->m_HidingSE = true;
-        Model* model = chr->m_Model.operator->();
+        Model* model = chr->m_ModelLoads.m_Model.operator->();
         if (model->hasCurrentObj()) {
             model->m_SoundSignalTarget->m_IsActive = true;
         }
@@ -168,7 +169,7 @@ static void DisableHidingSE(ChrHandle handle) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
         chr->m_HidingSE = false;
-        Model* model = chr->m_Model.operator->();
+        Model* model = chr->m_ModelLoads.m_Model.operator->();
         if (model->hasCurrentObj()) {
             model->m_SoundSignalTarget->m_IsActive = false;
         }

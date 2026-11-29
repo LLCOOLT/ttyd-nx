@@ -10,6 +10,7 @@
 
 #include <functional>
 
+#include "nn/account/account_Api.h"
 #include "nn/account/account_Types.h"
 #include "nn/diag/diag_Abort.h"
 #include "nn/fs/fs_File.h"
@@ -17,6 +18,8 @@
 #include "nn/fs/fs_SaveData.h"
 #include "nn/nn_Result.h"
 #include "nn/os/os_Cache.h"
+#include "nn/os/os_MessageQueue.h"
+#include "nn/os/os_Thread.h"
 #include "types.h"
 
 namespace save {
@@ -62,18 +65,35 @@ struct StorageTasks {
         u8 pad_31[0x40 - 0x31];
     };
 
+    static const s32 SLOT_COUNT = 3;
+    static const size_t STACK_SIZE = 0x10000;
+
+    // Starts the save thread ("SAVE_Task") with every slot free (0x710093c550).
+    StorageTasks();
+    // The save thread: runs each slot it is sent and frees it, until it is sent null
+    // (0x710093c6b0).
+    static void ThreadFunc(void* arg);
+
     // Whether the save thread has nothing left to do.
     bool isIdle() const { return m_Slots[0].m_Free && m_Slots[1].m_Free && m_Slots[2].m_Free; }
 
-    u8 pad_0[0x230];
-    Slot m_Slots[3];  // 0x230
+    nn::os::ThreadType m_Thread;         // 0x000
+    u8* m_Stack;                         // 0x1c0
+    nn::os::MessageQueueType m_Queue;    // 0x1c8: the slots to run
+    uintptr_t m_QueueBuffer[SLOT_COUNT];  // 0x210
+    u8 pad_228[0x230 - 0x228];
+    Slot m_Slots[SLOT_COUNT];  // 0x230
 };
 
 // The files of the save mount (its code is the run of functions at 0x710093b514).
 class Storage {
 public:
-    // Runs `task` on the save thread (0x710093b5ac); `untracked` leaves it out of m_Current.
-    void post(const std::function<void()>& task, bool untracked);
+    // Opens the preselected user and starts the save thread (0x710093b514).
+    Storage();
+
+    // Runs `task` on the save thread in a free slot, which it returns (null when none is free)
+    // (0x710093b5ac); `untracked` leaves it out of m_Current.
+    StorageTasks::Slot* post(const std::function<void()>& task, bool untracked);
     // Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and
     // its directories when it is opened for writing (0x710093b764).
     void open(const char* path, int mode);
@@ -81,7 +101,7 @@ public:
     // decryption gave, 0 when the file was damaged (0x710093b8b4).
     nn::Result read(void* buffer, size_t size, size_t* readSize);
     // Encrypts `size` bytes of `buffer` into the open file (0x710093bb5c).
-    void write(const void* buffer, size_t size);
+    nn::Result write(const void* buffer, size_t size);
     // Deletes the file `path` (0x710093bdf4).
     nn::Result remove(const char* path);
 
@@ -111,10 +131,10 @@ public:
         m_MountNameLength = 0;
     }
 
-    u8 pad_0[0x18];
+    nn::account::UserHandle m_UserHandle;  // 0x00
     nn::account::Uid m_User;  // 0x18
     StorageTasks* m_Tasks;  // 0x28
-    u8 pad_30[0x38 - 0x30];
+    StorageTasks::Slot* m_Current;  // 0x30: the last slot posted (tracked)
     nn::Result m_Result;         // 0x38
     u8 pad_3c[0x40 - 0x3c];
     nn::fs::FileHandle m_File;   // 0x40
@@ -127,6 +147,12 @@ public:
 
 class Manager {
 public:
+    // Sets every path to "save:/data00_0.bin" and makes the storage, the pouch and the
+    // settings (0x710093c72c).
+    Manager();
+    // The manager's frame task ("g_Save->main"); it has nothing to do (0x710093c8ac).
+    void main();
+
     Paths* m_Paths;      // 0x00
     Storage* m_Storage;  // 0x08
     data::Pouch* m_Pouch;  // 0x10

@@ -1,9 +1,13 @@
 #include "fs/manager.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <mutex>
+#include <string>
+#include <vector>
 #include <new>
 
 #include "fs/cache_file.h"
@@ -12,6 +16,14 @@
 #include "nn/diag/diag_Abort.h"
 #include "nn/fs/fs_Mount.h"
 #include "nn/fs/fs_Priority.h"
+#include "nn/fs/fs_Directory.h"
+#include "fs/elf_file.h"
+#include "fs/memory.h"
+#include "gfx/manager.h"
+#include "script/game.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/manager.h"
+#include "wld/res/res.h"
 
 namespace fs {
 
@@ -69,6 +81,7 @@ static void BackgroundLoadThreadMain(void* argument) {
 
 // The decode threads: decompress each chunk into the file's buffer and wake the loader once the
 // buffer is full.
+// 0x7100305cd4
 static void DecodeThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     for (;;) {
@@ -250,6 +263,61 @@ void Manager::preLoadFileDecomped(const char* name, std::function<void(CacheFile
     }
 }
 
+// 0x7100306300
+CacheFile::~CacheFile() {}
+
+// Frees a released file once the GPU can no longer be using its data (RTTI fs::FileDeleter).
+class FileDeleter : public gfx::Manager::Delay {
+public:
+    explicit FileDeleter(File* file) : m_File(file) {}
+    // 0x7100308350
+    void exec() override {
+        std::lock_guard<nn::os::Mutex> lock(g_Manager->m_FileMutex);
+        g_Manager->m_DyingFiles.erase(*m_File);
+        nn::MemoryResource* memory = m_File->m_Memory;
+        m_File->~File();
+        memory->deallocate(m_File, 0, 0x10);
+    }
+
+    File* m_File;  // 0x20
+};
+
+// 0x7100303a00
+void Manager::release(File* file) {
+    std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
+    if (file->m_RefCount >= 2) {
+        file->m_RefCount--;
+        return;
+    }
+    if (!file->isFlag(File::FLAG_READY)) {
+        // Still loading: renamed out of the way of a new open, and dropped once loaded.
+        file->m_Path.m_Name[0] = '#';
+        file->m_Path.m_Hash = crc32(0, file->m_Path.m_Name, strlen(file->m_Path.m_Name));
+        file->onFlag(File::FLAG_DISCARD);
+        return;
+    }
+    m_Files.erase(*file);
+    if (gfx::g_Manager == nullptr || !file->_isGpuResource()) {
+        nn::MemoryResource* memory = file->m_Memory;
+        file->~File();
+        memory->deallocate(file, 0, 0x10);
+        return;
+    }
+    m_DyingFiles.push_front(*file);
+    gfx::Manager::DelayQueue& queue = gfx::g_Manager->m_DelayQueue;
+    FileDeleter* deleter = new FileDeleter(file);
+    queue.m_List.push_back(deleter);
+    deleter->m_Target = gfx::Manager::toDelayTarget(static_cast<void*>(file));
+    s64 serial = queue.m_Serial;
+    queue.m_Serial = serial > -2 ? serial + 1 : 0;
+    deleter->m_Serial = serial;
+}
+
+// preLoad and autoPreLoad (0x7100304a78, 0x7100305448) are in src/fs/manager_preload.cpp: written
+// here, clang names their closures before the constructor's and resetCache's, which main calls
+// $_0 and $_1 (their RTTI names).
+
+// 0x710030496c
 size_t Manager::getAlignment(const char* name) {
     const char* end = name + strlen(name);
     if (strcmp(end - 4, ".zst") == 0) {
@@ -265,8 +333,8 @@ size_t Manager::getAlignment(const char* name) {
 
 }  // namespace fs
 
-// FAKE: instantiates the string sort and unique used by the map preload (0x7100305448), not
-// decompiled yet.
+// FAKE: instantiates the string sort and unique of the map preload (0x7100305448), which main
+// keeps out of line; the preload draft is in another file and would inline them.
 template std::string* std::unique<std::string*, std::__equal_to<std::string, std::string> >(
     std::string*, std::string*, std::__equal_to<std::string, std::string>);
 template void std::__sort<std::__less<std::string, std::string>&, std::string*>(

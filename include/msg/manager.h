@@ -22,11 +22,21 @@ typedef nn::util::IntrusiveList<Message, nn::util::IntrusiveListBaseNodeTraits<M
 // table ends with a null name), indexed by the message files' style numbers.
 struct UIStyleData {
     const char* name;
-    u8 pad_08[0x70 - 0x08];
+    u8 pad_08[0x48 - 0x08];
+    f32 fontSize;  // the writer's font height, scaled by the writer's base scale
+    u8 pad_4c[0x54 - 0x4c];
+    s32 lineSpace;  // the writer's line space, negated
+    u8 pad_58[0x68 - 0x58];
+    f32 widthRate;  // percent; below 100 the pane is narrow (TextPane::m_NarrowStyle)
+    u8 pad_6c[0x70 - 0x6c];
 };
 
 class Manager {
 public:
+    // Sets the window parameters to their defaults, hands LibMessageStudio the allocator and
+    // opens the project file of the language (0x71002886dc).
+    Manager();
+
     // A loaded message file and its slot; the files of the map's slot (slot not 0) are replaced
     // by loadMapSlot.
     typedef std::pair<MessageFile*, s32> FileEntry;
@@ -56,6 +66,18 @@ public:
     // Copies the text with this label into `out` as copyText does (0x710028a464); the last
     // argument is not read.
     size_t copyLabelText(u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana, bool unused);
+    // Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower-
+    // or upper-cases its letters ('IJ' as a pair in Dutch) (0x7100289e6c, 0x7100289c6c).
+    s32 copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, bool lower, bool upper);
+    s32 copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lower, bool upper);
+    // The number of characters of the text with this label: line feeds and tags not counted, a
+    // ruby tag counted as its base text (0x710028a658).
+    s32 getCharNum(const char* label);
+    // The "holder" attribute of the text with this label, or null (0x710028acc8).
+    const char* getHolder(const char* label);
+    // Whether the top of `chr` is above the tail's border on screen
+    // (UI_PARAM_TOGE_CHECK_BORDER_Y, in pixels of a 1080-line screen) (0x710028b014).
+    bool isTogeOverLimit(const wld::chr::ChrHandle& chr);
     // The place of the text with this label in the message sort table (0x710028ae5c).
     u32 getSortIndex(const char* label);
     // The style of the text with this label in the first ready file that has it, or 0.
@@ -80,6 +102,8 @@ public:
     s32 getTextSize(const char* label);
     // Loads the messages of the map's slot file (0x7100289788).
     void loadMapSlot(const char* fileName);
+    // Opens the message file with this name in `slot` (0x7100288c90).
+    void loadFile(const char* name, s32 slot);
     // The voice attribute of the message text with this label, or null (0x710028a88c).
     const char* getVoice(const char* label);
 
@@ -103,12 +127,24 @@ public:
     u8 pad_50[0x52 - 0x50];
     // Debug: no balloons in cut scenes.
     bool m_DebugHideDemoBalloon;
-    u8 pad_53[0xa8 - 0x53];
+    u8 pad_53[0x54 - 0x53];
+    // A centred text is moved by the height of its tallest characters (calcTextPos).
+    bool m_CenterByLineHeight;
+    u8 pad_55[0xa8 - 0x55];
     // The frames a window waits after the key moved its text on.
     s32 m_KeyDelayFrame;
-    u8 pad_ac[0xd0 - 0xac];
+    u8 pad_ac[0xc8 - 0xac];
+    // The frames an item's get notice waits before its key star shows, and with quick.
+    s32 m_NotificationWait;       // 0xc8
+    s32 m_NotificationQuickWait;  // 0xcc
     // The frames a lecture message waits.
     s32 m_LectureWait;
+    u8 pad_d4[0xe0 - 0xd4];
+    // How far the target may be from the window's middle before an automatic fixed tail turns.
+    s32 m_TogeAutoMargin;
+    u8 pad_e4[0xf0 - 0xe4];
+    // The frames the text scrolls for when a page is added (Message::addText).
+    s32 m_AddScrollFrames;
 };
 
 extern Manager* g_Manager;

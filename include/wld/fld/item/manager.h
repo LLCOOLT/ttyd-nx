@@ -2,13 +2,44 @@
 
 // The field's item manager (RTTI wld::fld::item::Manager, a wld::chr::Manager).
 
+#include <stddef.h>
+#include <string>
+
 #include "as/string.h"
+#include "collision/fast_alloc.h"
 #include "types.h"
 #include "wld/chr/manager.h"
+#include "wld/fld/handles.h"
 
 namespace wld {
 namespace fld {
 namespace item {
+
+class Action;
+class Item;
+struct SetupParam;
+// A map's placement of an item (the record Item::m_Dispos points at; the class name is not
+// known). Only what isDisposGot reads is mapped.
+// It is the record data::DisposItem maps for fld::Manager::loadModels (0x98 bytes).
+struct DisposData {
+    const char* map;   // 0x00: the map the item is placed on
+    const char* name;  // 0x08
+    const char* item;  // 0x10: the item's id
+    f32 pos[3];        // 0x18
+    u8 pad_24[0x28 - 0x24];
+    f32 dir;           // 0x28
+    u8 pad_2c[0x38 - 0x2c];
+    const char* getFlag;  // 0x38: the save flag of the item, or null
+    u8 pad_40[0x60 - 0x40];
+    // The flag that keeps the item from being made (SetupParam::getFlag; fld::Manager::disposMap).
+    const char* entryFlag;  // 0x60
+    u8 pad_68[0x98 - 0x68];
+};
+static_assert(sizeof(DisposData) == 0x98 && offsetof(DisposData, entryFlag) == 0x60, "item DisposData layout");
+
+// Uses the item `id` on Mario at once, with `item` as the script's owner: the recovery items
+// run "player_recovery_item", the coins and the star pieces add to their counts (0x7100559360).
+void UseItem(ItemHandle item, const std::string& id);
 
 class Manager : public chr::Manager {
 public:
@@ -20,8 +51,24 @@ public:
 
     // Sets the use event of item `id` with no function (0x71005590a4; not decompiled yet).
     void setUseEvent(const as::string& id);
+    // Makes an item from `param` and sets it up (0x7100558e7c).
+    ItemHandle entry(const SetupParam* param);
+    // The handler of items of type `type` (item::ItemType_*; 0x7100558f9c, the name is invented).
+    Action* getAction(s32 type);
+    // Unlinks the item `chr` and gives its slot back (slot 4; 0x7100558de8).
+    void remove(chr::Chr* chr) override;
+    // The debug text over the items (slot 5; 0x7100557ac8).
+    void drawDebugName() override;
+    // Clears both use events (0x71005585ec).
+    void clearUseEvents();
+    // Whether the map's placed item `dispos` was got: its own flag (GSWF_ or the course's LSWF_)
+    // when it names one, else the flag of the map and the item's name (0x7100558b3c).
+    bool isDisposGot(const DisposData* dispos);
 
-    u8 pad_18[0x50 - 0x18];
+    // The pool the items are made in (RTTI util::FastAllocLite<wld::fld::item::Item, 0>).
+    u8 pad_20[0x28 - 0x20];
+    util::FastAllocLite<Item, 0> m_ItemAlloc;  // 0x28
+
     s32 m_DropItemMax;           // 0x50 (item::SetItemMax)
     s32 m_DisposItemMax;         // 0x54
     bool m_VanishCount;          // 0x58 (item::SetVanishCountFlag)

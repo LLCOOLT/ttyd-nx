@@ -4,6 +4,8 @@
 // types to the imports; VoiceType is the 8 bytes snd::target::SoundVoiceNX keeps between its
 // flag and its wave buffers.
 
+#include <stddef.h>
+
 #include "types.h"
 
 namespace nn {
@@ -27,7 +29,17 @@ struct VoiceType {
 struct SubMixType {
     u8 storage[8];
 };
-struct WaveBuffer;
+// A buffer of samples a voice plays (0x30 bytes).
+struct WaveBuffer {
+    const void* buffer;
+    size_t size;
+    s32 startSampleOffset;
+    s32 endSampleOffset;
+    bool loop;
+    bool isEndOfStream;
+    const void* pContext;
+    size_t contextSize;
+};
 
 enum SampleFormat : s32 {
     SampleFormat_Invalid = 0,

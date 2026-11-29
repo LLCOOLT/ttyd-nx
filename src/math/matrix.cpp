@@ -2,6 +2,10 @@
 
 #include "math/quat.h"
 
+#include <cmath>
+
+#include "nn/util/util_MathEst.h"
+
 namespace math {
 
 Vec3 Mtx43::get_axis_x() const { return Vec3(_m.val[0]); }
@@ -88,6 +92,55 @@ void Mtx43::SetRotate(const Quat& v) {
     _m.val[2] = VectorShuffle(diagonal, row2, Shuffle45, Shuffle23);
 }
 
+// 0x71002827c4
+// The rotation part from angles in radians about x, then y, then z (the SDK's
+// MatrixSetRotateXyz, inlined); the translation stays.
+void Mtx43::SetRotate(const Vec3& v) {
+    f32 sx, cx, sy, cy, sz, cz;
+    nn::util::SinCosEst(&sx, &cx, v.get_x());
+    nn::util::SinCosEst(&sy, &cy, v.get_y());
+    nn::util::SinCosEst(&sz, &cz, v.get_z());
+    _m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
+    _m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
+    _m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
+}
+
+// 0x7100282afc
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
+    Mtx43 m;
+    m.SetRotate(radian);
+    return m;
+}
+
+// 0x7100283430
+// The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (either case); any
+// other axis leaves the identity.
+void Mtx43::SetRotateAxis(char axis, f32 degree) {
+    *this = Identity();
+    f32 radian = nn::util::DegreeToRadian(degree);
+    f32 s = std::sin(radian);
+    f32 c = std::cos(radian);
+    switch (axis) {
+    case 'X':
+    case 'x':
+        _m.val[1] = nn::util::neon::VectorSet(0.0f, c, s);
+        _m.val[2] = nn::util::neon::VectorSet(0.0f, -s, c);
+        break;
+    case 'Y':
+    case 'y':
+        _m.val[0] = nn::util::neon::VectorSet(c, 0.0f, -s);
+        _m.val[2] = nn::util::neon::VectorSet(s, 0.0f, c);
+        break;
+    case 'Z':
+    case 'z':
+        _m.val[0] = nn::util::neon::VectorSet(c, s, 0.0f);
+        _m.val[1] = nn::util::neon::VectorSet(-s, c, 0.0f);
+        break;
+    }
+}
+
 Vec3 Mtx43::Transform(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransform(v._v, _m)); }
 
 Vec3 Mtx43::TransformNormal(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformNormal(v._v, _m)); }
@@ -107,6 +160,7 @@ bool Mtx43::operator==(const Mtx43& m) const {
 
 Mtx44 Mtx43::operator*(const Mtx44& m) const { return Mtx44(nn::util::neon::MatrixMultiply4x3(_m, m._m)); }
 
+// 0x7100282cd4
 Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     using namespace nn::util::neon;
     float32x4_t eye = position._v;

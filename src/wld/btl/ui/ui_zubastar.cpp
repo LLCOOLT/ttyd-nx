@@ -3,12 +3,18 @@
 #include "wld/btl/ui/ui_zubastar.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
+#include "gfx/camera.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace btl {
@@ -97,6 +103,7 @@ void UIZubastar::updatePress() {
     }
 }
 
+// 0x7100831e98
 void UIZubastar::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -153,6 +160,125 @@ void UIZubastar::setup() {
         }
         m_Ready = true;
     }
+}
+
+namespace {
+
+// The gauge sound of each count of the star's cuts (0x7100d355b8).
+const char* const s_GaugeSe[4] = {
+    "SE_BTL_CMN_Sp_Zubato_Gauge_Lv1",
+    "SE_BTL_CMN_Sp_Zubato_Gauge_Lv2",
+    "SE_BTL_CMN_Sp_Zubato_Gauge_Lv3",
+    "SE_BTL_CMN_Sp_Zubato_Gauge_Lv4",
+};
+
+// Where the battle's origin is on the 1920x1080 screen, zero when it is behind the camera.
+inline math::Vec3 GetOriginScreenPos() {
+    math::Vec3 world(0.0f, 0.0f, 0.0f);
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+        return math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+    }
+    return math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
+}  // namespace
+
+// 0x7100831f24
+void UIZubastar::draw() {
+    if (static_cast<u32>(m_State - 1) < 2) {
+        ACWork* ac = g_BattleWork->m_AC;
+        m_Button->changeAnime(m_PressTimer <= 0.0f ? "AC_Parts_Key_Glow_Off" : "AC_Parts_Key_Glow", 10, 0, 0.0f);
+        f32 rate = ac->m_ZubaStarGauge / 100.0f;
+        if (rate > 0.0f && m_State == ZUBASTAR_STATE_SHOWN) {
+            if (!m_Sound.isValid()) {
+                m_Sound = snd::se::Play("gauge", s_GaugeSe[ac->m_ZubaStarACCount], snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            if (m_Sound.isValid()) {
+                snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
+            }
+        } else if (m_Sound.isValid()) {
+            snd::se::Stop(m_Sound, snd::Fade(0.0f));
+        }
+        if (rate >= 1.0f) {
+            m_Gauge->changeAnime("AC_Gauge_Meter_Max", 2, 0, 0.0f);
+            m_Gauge->setAnimeSpeed(1.0f, 2);
+            m_Gauge->deleteAnime(6);
+            m_Gauge->deleteAnime(7);
+            m_Gauge->deleteAnime(8);
+            m_Gauge->deleteAnime(9);
+        } else {
+            m_Gauge->changeAnime(m_PressTimer <= 0.0f ? "AC_Gauge_Meter_Glow_Off" : "AC_Gauge_Meter_Glow", 10, 0,
+                                 0.0f);
+            m_Gauge->setAnimeFrame(rate * 100.0f, 6);
+            m_Gauge->setAnimeFrame(0.0f, 11);
+        }
+        m_LastRate = rate;
+        math::Vec3 origin = GetOriginScreenPos();
+        (void)origin;
+        for (s32 i = 0; i < ZUBASTAR_LINE_MAX; i++) {
+            UIZubastarLine& line = m_Lines[i];
+            if (!line.m_Active) {
+                line.m_Layer->hide();
+                continue;
+            }
+            f32 dx = line.m_ToX - line.m_FromX;
+            f32 dy = line.m_ToY - line.m_FromY;
+            f32 length = std::sqrt(dx * dx + dy * dy);
+            (void)length;
+            // TODO: 0x7100832170-0x71008324d4: places the line's layer at m_OriginScreenPos plus
+            // its start, turned to the angle of (dx, dy) and stretched to its length, and plays
+            // its step's animation (m_Step), then shows it.
+            line.m_Layer->show();
+        }
+    }
+    UIBase::draw();
+}
+
+// 0x7100832748
+void UIZubastar::start() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+    m_Base->show();
+    m_Button->changeAnime("AC_Parts_Key_Mash", 2, 0, 0.0f);
+    m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+    m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+    m_Button->setAnimeFrame(0.0f, 0);
+    m_Button->setAnimeSpeed(0.0f, 0);
+    m_Button->show();
+    m_Mash->changeAnime("AC_Parts_Mash_Loop", 2, 0, 0.0f);
+    m_Mash->changeAnime("AC_Parts_Mash_Type", 0, 0, 0.0f);
+    m_Mash->setAnimeFrame(0.0f, 0);
+    m_Mash->setAnimeSpeed(0.0f, 0);
+    m_Mash->show();
+    m_Gauge->deleteAnime(2);
+    m_Gauge->changeAnime("AC_Gauge_Meter_Type", 0, 0, 0.0f);
+    m_Gauge->setAnimeFrame(0.0f, 0);
+    m_Gauge->setAnimeSpeed(0.0f, 0);
+    m_Gauge->changeAnime("AC_Gauge_Meter_Key", 12, 0, 0.0f);
+    m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
+    m_Gauge->changeAnime("AC_Gauge_Meter_Type_Glow", 11, 0, 0.0f);
+    m_Gauge->setAnimeFrame(0.0f, 11);
+    m_Gauge->setAnimeSpeed(0.0f, 11);
+    // TODO: once the gauge's model exists (m_ModelCreated), main sets a flag of its model
+    // object (byte 0x921, through UIModel::m_Model).
+    static const char* const s_Anims[7] = {"AC_Gauge_Meter_Point1", "AC_Gauge_Meter_Point2", "AC_Gauge_Meter_Point3",
+                                           "AC_Gauge_Meter_Up0",    "AC_Gauge_Meter_Up1",    "AC_Gauge_Meter_Up2",
+                                           "AC_Gauge_Meter_Up3"};
+    for (s32 i = 0; i < 7; i++) {
+        m_Gauge->changeAnime(s_Anims[i], 3 + i, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 3 + i);
+        m_Gauge->setAnimeSpeed(0.0f, 3 + i);
+    }
+    m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+    m_Gauge->show();
+    m_Gauge->setFollow("Lct_Key", m_Button, false);
+    m_Gauge->setFollow("Lct_Mash", m_Mash, false);
+    m_Base->setFollow("Lct_SpSkill8", m_Gauge, false);
+    m_LastRate = 0.0f;
+    m_OriginScreenPos = GetOriginScreenPos();
+    m_State = ZUBASTAR_STATE_SHOWN;
 }
 
 const UIType* UIZubastar::getType() {

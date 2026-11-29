@@ -37,6 +37,9 @@ public:
         f32 m_DitherIntensity = 0.0f;   // 0x18
     };
 
+    explicit Tonemap(Manager& manager);  // 0x7100913ddc
+    ~Tonemap() override;                 // 0x7100914228
+
     // The parameters (0x71009147fc).
     void exchangeParams(ParamArchive& archive) override;
 
@@ -72,6 +75,7 @@ public:
     Curve m_Curve;         // 0x718
     Vignette m_Vignette;   // 0x734
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x750: of the screen texture's sampler
+    nn::gfx::Sampler m_Sampler;             // 0x758: linear, no mipmaps
 };
 
 }  // namespace post

@@ -14,7 +14,9 @@
 #include <type_traits>
 #include <vector>
 
+#include "nn/nlib/MemoryStream.h"
 #include "nn/nlib/msgpack/JsonStreamGenerator.h"
+#include "nn/nlib/msgpack/JsonStreamParser.h"
 #include "nn/nlib/msgpack/MpObject.h"
 #include "pouch/detail/container.h"
 #include "types.h"
@@ -48,6 +50,13 @@ public:
     void load(NameValue<T>& field);
     template <class T, size_t N>
     void load(NameValue<T[N]> field);
+    // A map is read from an object: each of its keys becomes an entry (0x7100a197f4 for
+    // <string, s32>, 0x7100a1a34c for <string, bool>).
+    template <class K, class V>
+    void load(NameValue<pouch::detail::unordered_map<K, V> > field);
+    // A vector is read from an array.
+    template <class T>
+    void load(NameValue<pouch::detail::vector<T> > field);
 
     // The object holding `field`: the current one for an unnamed field, else its member of that
     // name; null when there is none.
@@ -102,7 +111,15 @@ public:
         *value = std::move(str);
     }
 
-    void* m_Parser;                 // 0x00: the nlib JsonStreamParser
+    // Parses all of `stream` (_ZN4save4data10JsonReaderC2EPN2nn4nlib11InputStreamE).
+    explicit JsonReader(nn::nlib::InputStream* stream);
+    ~JsonReader();
+    // The version the parser read the document as; 0 for a document from before the current
+    // layout, which pouch::PouchData::upgrade converts (FIXME: the parser's word at +8, not
+    // mapped).
+    s32 version() const;
+
+    nn::nlib::msgpack::JsonStreamParser* m_Parser;  // 0x00
     MpObject* m_Root;               // 0x08: the parsed document
     std::stack<MpObject*> m_Stack;  // 0x10: the objects being read, innermost last
 };
@@ -145,6 +162,50 @@ void JsonReader::load(NameValue<T[N]> field) {
         return;
     }
     size_t count = std::min<size_t>(object->m_Size, N);
+    for (size_t i = 0; i < count; i++) {
+        m_Stack.push(&(*object->m_Via.array)[i]);
+        *this & NameValue<T>("", (*field.m_Value)[i]);
+        m_Stack.pop();
+    }
+}
+
+// TODO: the bodies of the two readers below are not traced against main (2904 bytes each for the
+// maps); they read what the writers write.
+template <class K, class V>
+void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
+    MpObject* object = m_Stack.top();
+    if (object == nullptr) {
+        return;
+    }
+    object = object->GetMapObject(field.name().c_str());
+    if (object == nullptr || !object->IsMap()) {
+        return;
+    }
+    size_t count = object->m_Size;
+    for (size_t i = 0; i < count; i++) {
+        nn::nlib::msgpack::MpObjectKv& entry = (*object->m_Via.map)[i];
+        if (!entry.first.IsString()) {
+            continue;
+        }
+        std::string key(GetString(&entry.first), GetSize(&entry.first));
+        m_Stack.push(&entry.second);
+        *this & NameValue<V>("", (*field.m_Value)[K(key.c_str())]);
+        m_Stack.pop();
+    }
+}
+
+template <class T>
+void JsonReader::load(NameValue<pouch::detail::vector<T> > field) {
+    MpObject* object = m_Stack.top();
+    if (object == nullptr) {
+        return;
+    }
+    object = object->GetMapObject(field.name().c_str());
+    if (object == nullptr || !object->IsArray()) {
+        return;
+    }
+    size_t count = object->m_Size;
+    field.m_Value->resize(count);
     for (size_t i = 0; i < count; i++) {
         m_Stack.push(&(*object->m_Via.array)[i]);
         *this & NameValue<T>("", (*field.m_Value)[i]);
@@ -195,6 +256,9 @@ public:
     static void write(Generator& generator, u64 value) { generator.Uint64(value); }
     static void write(Generator& generator, f32 value) { generator.Float(value); }
     static void write(Generator& generator, const std::string& value) { generator.String(value.c_str()); }
+
+    JsonWriter() : m_Generator(nullptr) {}
+    ~JsonWriter();  // _ZN4save4data10JsonWriterD2Ev
 
     Generator* m_Generator;   // 0x00
     std::stack<bool> m_Stack;  // 0x08: one entry per open array or map; true for a map

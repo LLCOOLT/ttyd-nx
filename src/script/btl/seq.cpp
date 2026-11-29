@@ -1,11 +1,18 @@
 // The script namespace `btl::seq`: natives that follow the battle's sequence and its command
 // menu (wld::btl::BattleWork, wld::btl::CommandWork).
 
+#include <random>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "wld/btl/battle.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "snd/snd.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/ui/ui.h"
 
 using namespace wld::btl;
 
@@ -176,30 +183,278 @@ static bool GetSelectOperationEnable() {
     return command->m_Operations[operation->m_Index].m_Enable;
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void GoNextUnitAction(s32);
-__attribute__((visibility("hidden"))) bool CheckConcluded();
-__attribute__((visibility("hidden"))) void _fade_entry_close();
-__attribute__((visibility("hidden"))) void _lvup_ap_recover_full();
-__attribute__((visibility("hidden"))) void _disable_enemy_unit_disp();
-__attribute__((visibility("hidden"))) void _lvup_select_object_init();
-__attribute__((visibility("hidden"))) void _fade_entry_open();
-__attribute__((visibility("hidden"))) void _lvup_select_obj_lvup_param_disp();
-__attribute__((visibility("hidden"))) void _lvup_object_select_move();
-__attribute__((visibility("hidden"))) void _lvup_object_decide_bound();
-__attribute__((visibility("hidden"))) as::string _get_rank_up_msg();
-__attribute__((visibility("hidden"))) s32 _check_guard_koura(s32);
-__attribute__((visibility("hidden"))) void _set_effect_luck();
-__attribute__((visibility("hidden"))) as::string _get_msg();
-__attribute__((visibility("hidden"))) bool IsSeqCommand();
-__attribute__((visibility("hidden"))) s32 GetSelectWeaponNum();
-__attribute__((visibility("hidden"))) s32 GetSelectWeaponIndex();
-__attribute__((visibility("hidden"))) bool GetSelectWeaponEnable();
-__attribute__((visibility("hidden"))) bool CheckChangePositionEnable();
-__attribute__((visibility("hidden"))) void ChangeSeqAttackEnemy();
-__attribute__((visibility("hidden"))) void ChangeSeqAttackPlayer();
+// The cursor of menu `kind` (CommandWork::m_ActKind) for the attacking unit, or null (as in
+// src/script/btl/command.cpp).
+static inline CommandCursor* GetActCursor(CommandWork* command, s32 kind) {
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
+    switch (kind) {
+    case seq::ACTCLASS_JUMP:
+        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+    case seq::ACTCLASS_HAMMER:
+        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+    case seq::ACTCLASS_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+    case seq::ACTCLASS_MULTI_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    case seq::ACTCLASS_SUPER_ACTION:
+        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    case seq::ACTCLASS_OPERATION:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
+    case seq::ACTCLASS_PARTY_TECH:
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    case seq::ACTCLASS_CHANGE_PARTY:
+        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    case ACTKIND_SELECT_ACT_CLASS:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+    }
+    return nullptr;
+}
+
+// Ends a native that waits: done once `end`, called again otherwise.
+static inline void DoneOrWait(bool end) {
+    if (end) {
+        as::Context::current()->done();
+    } else {
+        as::Context::current()->wait();
+    }
+}
+
+// 0x71007adb40
+static void GoNextUnitAction(s32 id) {
+    // The unit's index is worked out and not used.
+    BattleTransID(as::Context::current(), id);
+    as::Context::current()->done();
+}
+
+// 0x71007add10
+static bool CheckConcluded() {
+    bool concluded = g_BattleWork->m_Command->checkConcluded(false);
+    as::Context::current()->done();
+    return concluded;
+}
+
+// 0x71007adea0
+static void _fade_entry_close() {
+    if (as::Context::running()->isFirstCall()) {
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->startEntryClose();
+    }
+    bool end = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->isEntryCloseEnd();
+    DoneOrWait(end);
+}
+
+// 0x71007adfe0
+static void _lvup_ap_recover_full() {
+    g_BattleWork->m_Audience->m_LevelUpFever = true;
+    as::Context::current()->done();
+}
+
+// 0x71007ae0b0
+static void _disable_enemy_unit_disp() {
+    DisableEnemyUnitDisp();
+    as::Context::current()->done();
+}
+
+// 0x71007ae170
+static void _lvup_select_object_init() {
+    // The level-up screen is only looked up.
+    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>();
+    as::Context::current()->done();
+}
+
+// 0x71007ae240
+static void _fade_entry_open() {
+    if (as::Context::running()->isFirstCall()) {
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->startEntryOpen();
+    }
+    bool end = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->isEntryOpenEnd();
+    DoneOrWait(end);
+}
+
+// 0x71007ae450
+static void _lvup_select_obj_lvup_param_disp() {
+    CommandWork* command = g_BattleWork->m_Command;
+    command->m_LvupObjects[0].m_ParamDisp = 1;
+    command->m_LvupObjects[1].m_ParamDisp = 1;
+    command->m_LvupObjects[2].m_ParamDisp = 1;
+    as::Context::current()->done();
+}
+
+// 0x71007ae600
+static void _lvup_object_select_move() {
+    if (as::Context::running()->isFirstCall()) {
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->startSelectMove();
+    }
+    wld::btl::ui::UILevelUp* lvup = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>();
+    bool end = true;
+    if (lvup->m_SelectIndex != 3) {
+        end = lvup->m_SelectObjects[lvup->m_SelectIndex].m_State == 3;
+    }
+    DoneOrWait(end);
+}
+
+// 0x71007ae770
+static void _lvup_object_decide_bound() {
+    // The first-call flag is read and not used.
+    as::Context::running()->isFirstCall();
+    snd::se::Play("", "SE_MOBJ_CMN_Floor_Float", snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+}
+
+namespace ui {
+namespace hud {
+// A rank of Mario's: from level `level` on (0x7100edcb70; the table ends with a negative
+// level). FIXME: src/ui/hud_3.cpp declares the same table as WinMarioRank with only the title
+// mapped; the rank-up message is the field after it.
+struct MarioRankEntry {
+    s32 level;
+    s32 rank;
+    const char* title;      // 0x08: msg_menu_mario_name_*
+    const char* rankUpMsg;  // 0x10: butai_*
+};
+extern const MarioRankEntry g_WinMarioRanks[];
+}  // namespace hud
+}  // namespace ui
+
+// 0x71007ae8c0
+static as::string _get_rank_up_msg() {
+    const ::ui::hud::MarioRankEntry* rank = ::ui::hud::g_WinMarioRanks;
+    while (rank->level != pouch::g_PouchData->level) {
+        rank++;
+    }
+    as::Context::current()->done();
+    return as::string(rank->rankUpMsg);
+}
+
+// 0x71007ae9b0
+static s32 _check_guard_koura(s32 id) {
+    s32 index = BattleTransID(as::Context::current(), id);
+    unit::BTLUNIT* unit = g_BattleWork->m_Units[(u32)index];
+    s32 koura = -1;
+    unit::BTLUNIT* guard;
+    if ((unit->m_Attribute & unit::UNITATTR_KouraGuard) && (guard = unit->getGuardKoura()) != nullptr) {
+        koura = guard->m_Id;
+    }
+    as::Context::current()->done();
+    return koura;
+}
+
+// 0x71007aeae0
+static void _set_effect_luck() {
+    // The lucky weapon takes one of the status effects of the base weapon at random.
+    data::WEAPON* base = data::g_WeaponTable.Find("OTHER_WEAPON_NANIKA_LUCKY_BASE");
+    data::WEAPON* lucky = data::g_WeaponTable.Find("OTHER_WEAPON_NANIKA_LUCKY");
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit == nullptr || unit->m_BadgeNanikaLucky == 0) {
+            continue;
+        }
+        s32 turn;
+        s32 power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        std::uniform_int_distribution<s32> dist(0, 3);
+        s32 pick = dist(math::g_RandomEngine);
+        // TODO: by `pick`, one pair of status rate and turns of `base` (WEAPON + 0x19c/0x1a0,
+        // 0x218/0x21c, 0x1a4/0x1a8 or 0x220/0x224) is copied into `lucky`, and the other three
+        // pairs of `lucky` are cleared (the WEAPON fields are pads).
+        (void)pick;
+        (void)base;
+        unit::UNITPARTS* parts = unit->getBodyParts();
+        unit::BTLUNIT* system = nullptr;
+        for (s32 j = 0; j < UNIT_MAX; j++) {
+            unit::BTLUNIT* other = g_BattleWork->m_Units[j];
+            if (other != nullptr && other->m_Kind == "UNITKIND_NPC_SYSTEM") {
+                system = other;
+                break;
+            }
+        }
+        BattleSetStatusDamageFromWeapon(system, unit, parts, lucky, 0x100);
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, unit->m_Position.get_x(),
+                                                                  unit->m_Position.get_y(),
+                                                                  unit->m_Position.get_z());
+    }
+    as::Context::current()->done();
+}
+
+// The messages of CommandWork::m_CmdError, from 1 (0x7100ee27b0).
+static const char* const s_CmdErrorMsgs[] = {
+    "btl_msg_cmderror_no_fp",
+    "btl_msg_cmderror_no_ap",
+    "btl_msg_cmderror_no_select_now",
+    "btl_msg_cmderror_no_jump_target",
+    "btl_msg_cmderror_no_hammer_target",
+    "btl_msg_cmderror_no_select_ex_monosiri",
+};
+
+// 0x71007aeed0
+static as::string _get_msg() {
+    u32 error = g_BattleWork->m_Command->m_CmdError - 1;
+    const char* msg = error < 6 ? s_CmdErrorMsgs[(s32)error] : "btl_msg_cmderror_no_select_now";
+    as::Context::current()->done();
+    return as::string(msg);
+}
+
+// 0x71007aefd0
+static bool IsSeqCommand() {
+    as::Context::current()->done();
+    // The two act steps of the command input (0x6000000 and 0x6000001).
+    return (u32)(g_BattleWork->m_SeqAct - 0x6000000) < 2;
+}
+
+// 0x71007afa10
+static s32 GetSelectWeaponNum() {
+    CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = GetActCursor(command, command->m_ActKind);
+    as::Context::current()->done();
+    return cursor != nullptr ? cursor->m_Num : 0;
+}
+
+// 0x71007afba0
+static s32 GetSelectWeaponIndex() {
+    CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = GetActCursor(command, command->m_ActKind);
+    as::Context::current()->done();
+    return cursor != nullptr ? cursor->m_Index : -1;
+}
+
+// 0x71007afd30
+static bool GetSelectWeaponEnable() {
+    CommandWork* command = g_BattleWork->m_Command;
+    CommandCursor* cursor = GetActCursor(command, command->m_ActKind);
+    as::Context::current()->done();
+    return cursor != nullptr ? command->m_Weapons[cursor->m_Index].m_Enable : false;
+}
+
+// 0x71007b0500
+static bool CheckChangePositionEnable() {
+    bool enable = g_BattleWork->m_Command->checkChangePositionEnable();
+    as::Context::current()->done();
+    return enable;
+}
+
+// 0x71007b05d0
+static void ChangeSeqAttackEnemy() {
+    g_BattleWork->m_Phase = 0x4000003;
+    g_BattleWork->m_SeqMove = 0x5000000;
+    as::Context::current()->done();
+}
+
+// 0x71007b06a0
+static void ChangeSeqAttackPlayer() {
+    g_BattleWork->m_Phase = 0x4000001;
+    g_BattleWork->m_SeqMove = 0x5000000;
+    as::Context::current()->done();
+}
 
 static as::RegisterNamespace s_Namespace("btl::seq");
 static as::RegisterGlobalProperty s_UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE("btl::seq", "as_s32 UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE", &wld::btl::seq::UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE);

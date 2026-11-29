@@ -1,6 +1,7 @@
 // A field item's EntryWait state (wld::fld::item::state::EntryWait).
 
 #include "wld/fld/item/state.h"
+#include "wld/fld/item/state_inline.h"
 
 namespace wld {
 namespace fld {
@@ -15,6 +16,26 @@ void EntryWait::exit(Item* item) {}
 
 void EntryWait::enter(Item* item) {
     item->hide();
+}
+
+// 0x7100556114
+void EntryWait::update(Item* item) {
+    s32 frames = item->m_EntryWaitFrames;
+    if (IsFieldClockRunning() && frames != 0) {
+        item->m_EntryWaitFrames = --frames;
+    }
+    if (frames != 0) {
+        return;
+    }
+    item->show();
+    item->m_TypeHandler->onEntry(item);
+    // An item used at once without a get event is got without its reaction.
+    if (item->m_GetEventName.empty() && item->m_Data->getEvent == nullptr &&
+        item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
+        item->m_GetEventType = 0;
+    } else {
+        item->m_GetEventType = 1;
+    }
 }
 
 }  // namespace state

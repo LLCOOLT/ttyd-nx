@@ -6,12 +6,15 @@
 
 #include "gfx/tracing_paper_obj.h"
 
+#include <cmath>
 #include <string>
+#include <utility>
 
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
 #include "gfx/param_archive.h"
+#include "gfx/scene_obj.h"
 #include "gfx/shape.h"
 #include "gfx/tracing_paper_component.h"
 #include "gfx/util/state.h"
@@ -174,6 +177,7 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
 }
 
 // Stays U: the layer buffers' set-up is not unrolled as in main and the frame differs.
+// 0x71009cef28
 TracingPaperObj::TracingPaperObj(Manager& manager)
     : ScreenSpaceObj(manager, MakeInitArg()) {
     element::Manager::InitArg arg;
@@ -362,6 +366,125 @@ void TracingPaperObj::_setShader(std::shared_ptr<Shader> shader) {
 
 bool TracingPaperObj::destroy() {
     return true;
+}
+
+namespace {
+
+// The sRGB `value` made linear.
+f32 SrgbToLinear(f32 value) {
+    if (value <= 0.04045f) {
+        return value / 12.92f;
+    }
+    return powf((value + 0.055f) / 1.055f, 2.4f);
+}
+
+// Writes `light` (lit along `direction`) as light `index` of `constants`.
+void SetSceneLight(TracingPaperObj::SceneConstants* constants, s32 index, const TracingPaperObj::Light& light,
+                   f32 x, f32 y, f32 z) {
+    constants->m_LightColors[index][0] = light.m_Color._v[0];
+    constants->m_LightColors[index][1] = light.m_Color._v[1];
+    constants->m_LightColors[index][2] = light.m_Color._v[2];
+    constants->m_LightColors[index][3] = light.m_Enable ? light.m_Intensity : 0.0f;
+    constants->m_LightDirections[index][0] = x;
+    constants->m_LightDirections[index][1] = y;
+    constants->m_LightDirections[index][2] = z;
+    constants->m_LightDirections[index][3] = 0.0f;
+    constants->m_LightAttens[index][0] = light.m_AttenFactor[0];
+    constants->m_LightAttens[index][1] = light.m_AttenFactor[1];
+    constants->m_LightAttens[index][2] = light.m_AttenFactor[2];
+    constants->m_LightAttens[index][3] = 0.0f;
+}
+
+// Writes light position `index` of `constants`: `face` moved by `offset` along the direction.
+void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 index, const f32 face[3], f32 offset, f32 x,
+                      f32 y, f32 z) {
+    constants->m_LightPositions[index][0] = face[0] + offset * x;
+    constants->m_LightPositions[index][1] = face[1] + offset * y;
+    constants->m_LightPositions[index][2] = face[2] + offset * z;
+    constants->m_LightPositions[index][3] = 1.0f;
+}
+
+}  // namespace
+
+// Draft: main computes the faces' middles through an inlined box-corner helper (an identity
+// basis scaled by the half extent, then corner pairs averaged); the sums are written out here.
+// 0x71009d00a8
+void TracingPaperObj::calc() {
+    m_Models.clear();
+    if (m_IsDirty) {
+        m_Groups.clear();
+    }
+    const Light& addLight0 = m_AddLights[0];
+    const Light& addLight1 = m_AddLights[1];
+    s32 mode = ((addLight0.m_Enable && addLight0.m_Intensity > 0.0f) ||
+                (addLight1.m_Enable && addLight1.m_Intensity > 0.0f))
+                   ? 1
+                   : 0;
+    SceneObj* scene = m_Scene;
+    scene->waitUpdateTask();
+    for (ModelObj* model : scene->m_Models) {
+        if (model->isHidden()) {
+            continue;
+        }
+        TracingPaperComponent* component = FindComponent<TracingPaperComponent>(model);
+        if (component == nullptr) {
+            continue;
+        }
+        component->m_Mode = mode;
+        s32 layer = component->m_Layer;
+        if (m_Groups.find(layer) == m_Groups.end()) {
+            models::CalcViewArg arg = {};
+            arg.m_Type = 1;
+            m_Groups[layer] = std::move(arg);
+            m_Groups[layer].reset();
+        }
+        if (m_IsDirty) {
+            component->addLayerBounds(&m_Groups[layer]);
+        }
+        m_Models.push_back(model);
+    }
+    m_ElementManager->m_ViewMode = 2;
+
+    m_SceneBuffer.m_Current ^= 1;
+    SceneConstants* constants =
+        static_cast<SceneConstants*>(m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].Map());
+    constants->m_AlbedoMulColor[0] = SrgbToLinear(m_AlbedoMulColor._v[0]);
+    constants->m_AlbedoMulColor[1] = SrgbToLinear(m_AlbedoMulColor._v[1]);
+    constants->m_AlbedoMulColor[2] = SrgbToLinear(m_AlbedoMulColor._v[2]);
+    constants->m_AlphaTestThreshold = m_AlphaTestThreshold;
+    SetSceneLight(constants, 0, m_Lights[LIGHT_FRONT], 0.0f, 0.0f, -1.0f);
+    SetSceneLight(constants, 1, m_Lights[LIGHT_BACK], 0.0f, 0.0f, 1.0f);
+    SetSceneLight(constants, 2, m_AddLights[0], 0.0f, -1.0f, 0.0f);
+    SetSceneLight(constants, 3, m_AddLights[1], 0.0f, 1.0f, 0.0f);
+    constants->m_MaxLayerAlpha = m_MaxLayerAlpha;
+    constants->m_LayerAlphaScale = m_LayerAlphaScale;
+    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].FlushMappedRange(0, m_SceneBuffer.m_Size);
+    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].Unmap();
+
+    s32 index = 0;
+    for (auto group : m_Groups) {
+        const nn::g3d::Aabb& bounds = group.second.m_Bounds;
+        f32 center[3];
+        f32 half[3];
+        for (s32 i = 0; i < 3; i++) {
+            center[i] = (bounds.min._v[i] + bounds.max._v[i]) * 0.5f;
+            half[i] = bounds.max._v[i] - center[i];
+        }
+        const f32 front[3] = {center[0], center[1], center[2] + half[2]};
+        const f32 back[3] = {center[0], center[1], center[2] - half[2]};
+        const f32 top[3] = {center[0], center[1] + half[1], center[2]};
+        const f32 bottom[3] = {center[0], center[1] - half[1], center[2]};
+        UniformBuffer& buffer = m_LayerBuffers[index];
+        buffer.m_Current ^= 1;
+        LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+        SetLightPosition(layer, 0, front, m_Lights[LIGHT_FRONT].m_Absorption, 0.0f, 0.0f, -1.0f);
+        SetLightPosition(layer, 1, back, m_Lights[LIGHT_BACK].m_Absorption, 0.0f, 0.0f, 1.0f);
+        SetLightPosition(layer, 2, top, m_AddLights[0].m_Absorption, 0.0f, -1.0f, 0.0f);
+        SetLightPosition(layer, 3, bottom, m_AddLights[1].m_Absorption, 0.0f, 1.0f, 0.0f);
+        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].Unmap();
+        index++;
+    }
 }
 
 }  // namespace gfx

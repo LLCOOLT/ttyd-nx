@@ -101,24 +101,32 @@ void Param::SetPauseVolume(f32 vol, f32 fade) { m_PauseVolume.Set(vol, fade); }
 
 void Param::SetDelay(f32 time) { m_Delay = ToFrames(time); }
 
+// 0x7100040f30
 void Param::SetRandomVolume(f32 min, f32 max) { m_RandomVolume = RandomIfRange(min, max); }
 
+// 0x7100040f9c
 void Param::SetRandomPan(f32 min, f32 max) { m_RandomPan = RandomIfRange(min, max); }
 
+// 0x7100041008
 void Param::SetRandomSpan(f32 min, f32 max) { m_RandomSpan = RandomIfRange(min, max); }
 
+// 0x7100041074
 void Param::SetRandomPitch(f32 min, f32 max) { m_RandomPitch = RandomIfRange(min, max); }
 
+// 0x71000410e0
 void Param::SetRandomDelay(f32 min, f32 max) { m_RandomDelay = RandomIfRange(min, max); }
 
+// 0x710004114c
 void Param::SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(m_VolumeSwing, m_VolumeSwingParam, min, max, timeMin, timeMax);
 }
 
+// 0x7100041238
 void Param::SetPitchSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(m_PitchSwing, m_PitchSwingParam, min, max, timeMin, timeMax);
 }
 
+// 0x7100041324
 void Param::SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(m_SpanSwing, m_SpanSwingParam, min, max, timeMin, timeMax);
 }
@@ -163,6 +171,7 @@ bool Param::IsEnvelopeStopped() const { return m_Envelope.m_State == Fade::CtrlT
 
 bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_DONE; }
 
+// 0x7100041548
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
     if (m_Delay > 0.0f) {
@@ -223,6 +232,7 @@ void Param::UpdateAfterDelay(f32 time) {
     }
 }
 
+// 0x710004182c
 void Param::UpdateVolume(f32 time) { m_Volume.Update(ToFrames(time)); }
 
 }  // namespace snd

@@ -23,6 +23,9 @@
 namespace dbg {
 namespace ui {
 
+class CanvasRenderer;
+class Window;
+
 // The colour a menu entry is drawn in (script constants dbg::ui::ColorType_*).
 enum ColorType {
     COLOR_TYPE_DEFAULT = 0,
@@ -101,8 +104,36 @@ class SetConstPtrVec3;
 // The heap the debug menu allocates its windows and entries from.
 const s32 DEBUG_HEAP = 5;
 
-// A child window entry of a window (AddChildWindow), not decompiled yet.
-struct ChildWindow;
+class DebugWindow;
+
+// Empties the system root menu's entries (0x71008805f0; wld::fld::Manager::releaseMap).
+void ClearEntries();
+// Runs `func` with (window, arg) in a new context of `script` until it ends (0x7100898b40).
+void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, DebugWindow* const& window,
+                    CScriptAny* const& arg);
+
+// A child window entry (0x48 bytes from the debug heap): a window AddChildWindow adds to its
+// parent, or one EntryWindow and EntryButton add to the system root menu. It holds a reference
+// to each script object and to the window.
+struct ChildWindow {
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, DEBUG_HEAP); }
+    static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(DEBUG_HEAP)->Free(ptr); }
+
+    // Takes a reference to each script object and to the window.
+    ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
+                ui::ColorType displayColorType, DebugWindow* window);
+    // Releases the references (0x7100880b44).
+    ~ChildWindow();
+
+    asIScriptFunction* m_Func;
+    CScriptAny* m_Arg;
+    // Called when the window is deleted (AddChildWindow's destructor_callback).
+    asIScriptFunction* m_DestructorCallback;
+    ui::ColorType m_DisplayColorType;
+    DebugWindow* m_Window;
+    as::string m_Name;
+    u32 m_WindowId;
+};
 
 // What a registered script callback is for (ScriptCallback::m_Kind).
 enum CallbackKind {
@@ -141,7 +172,10 @@ struct ScriptCallback {
     // The entry's name.
     as::string m_Name;
     s32 m_Kind;
-    as::ScriptHandle m_Script;
+    // FIXME: was declared as an as::ScriptHandle; AddSimpleButton tests the object it refers to
+    // for Context::STATE_RUNNING (its word at 0x34), so it is taken to be the context the entry's
+    // function runs in. AddCallback leaves it empty.
+    as::ContextHandle m_Context;
 };
 
 // The script function behind a callback parameter (the funcdef types are AngelScript functions).
@@ -185,6 +219,10 @@ public:
     // A script root window (Create()), and a window named `windowName` (0x7100880c78).
     DebugWindow();
     DebugWindow(const as::string& windowName, u32 windowId);
+    // Deletes the child windows and callbacks (0x7100899110).
+    ~DebugWindow();
+    // Does nothing in the release build (0x7100880b30).
+    void Update();
 
     static DebugWindow* Create();
     static DebugWindow* Create(const as::string& windowName);
@@ -551,7 +589,9 @@ public:
     u8 pad_c[0x10 - 0xc];
     // The script that created the window (callbacks run in their root window's script).
     as::ScriptHandle m_Script;
-    u8 pad_28[0x30 - 0x28];
+    // The window belongs to the script "dbg_common": its system root entries go to their own list.
+    bool m_IsCommon;  // 0x28
+    u8 pad_29[0x30 - 0x29];
     DebugWindow* m_ParentDebugWindow;
     // The child windows AddChildWindow added.
     std::list<ChildWindow*> m_ChildWindows;

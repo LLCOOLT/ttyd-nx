@@ -1,11 +1,36 @@
 // The script namespace `btl::audience`: natives that move and query the battle's audience
 // (wld::btl::AudienceWork).
 
+#include <cmath>
+#include <cstring>
+#include <new>
+#include <random>
+#include <string>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
-#include "wld/btl/battle.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/model_component.h"
+#include "gfx/model_obj.h"
+#include "gfx/models/default_obj.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "wld/angle.h"
+#include "wld/base/model.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/audience.h"
 #include "wld/btl/audience/constants.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/stage.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 
 using namespace wld::btl;
 using namespace wld::btl::audience;
@@ -313,6 +338,7 @@ static void SetPosY(s32 no, f32 y) {
     as::Context::current()->done();
 }
 
+// 0x710076b780
 static void SetPosZ(s32 no, f32 z) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
     math::Vec3 old = v;
@@ -921,67 +947,1348 @@ static void SetFallAccel(s32 no, f32 spd) {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) bool ItemOn(s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) void AttackAudience(s32, s32);
-__attribute__((visibility("hidden"))) void DeclareACResult(const as::string&, s32);
-__attribute__((visibility("hidden"))) void DeclareAcrobatSuccess(const as::string&);
-__attribute__((visibility("hidden"))) void DeclareAcrobatSuccessOffset(const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) void DeclareAcrobatMiss(const as::string&);
-__attribute__((visibility("hidden"))) void Appeal(s32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, s32, f32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&);
-__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlay(s32, const as::string&, f32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle SoundPlayAddAttr(s32, const as::string&);
-__attribute__((visibility("hidden"))) void SoundEnterStop();
-__attribute__((visibility("hidden"))) void SoundBingoStop();
-__attribute__((visibility("hidden"))) void SoundFeverStop();
-__attribute__((visibility("hidden"))) void SoundFeverSilent(f32, f32);
-__attribute__((visibility("hidden"))) s32 CheckItemType();
-__attribute__((visibility("hidden"))) as::string _delete_present_item();
-__attribute__((visibility("hidden"))) void _damage(const as::string&);
-__attribute__((visibility("hidden"))) as::string _get_present_item();
-__attribute__((visibility("hidden"))) void _get_item_announce();
-__attribute__((visibility("hidden"))) void _wait_other_announce();
-__attribute__((visibility("hidden"))) void Entry(s32, s32);
-__attribute__((visibility("hidden"))) void EntryAndWait(s32, s32);
-__attribute__((visibility("hidden"))) void EntryForce(s32, s32);
-__attribute__((visibility("hidden"))) void EntryForcEnter(s32, s32);
-__attribute__((visibility("hidden"))) void SetAnimPose(s32, s32, bool);
-__attribute__((visibility("hidden"))) void SetAnimPose(s32, const as::string&);
-__attribute__((visibility("hidden"))) bool IsAnimEnd(s32);
-__attribute__((visibility("hidden"))) void EnableCastPeraShadow(s32);
-__attribute__((visibility("hidden"))) void DisableCastPeraShadow(s32);
-__attribute__((visibility("hidden"))) void JumpPositionFirstSp(s32, f32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void JumpPositionGravity(s32, f32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void MovePositionFrame(s32, f32, f32, f32, s32, f32);
-__attribute__((visibility("hidden"))) void MovePositionSpeed(s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void NumUpDownInEvent(f32);
-__attribute__((visibility("hidden"))) void ActCheer();
-__attribute__((visibility("hidden"))) void RefleshSleepNaturalAll(s32);
-__attribute__((visibility("hidden"))) void AbnormalNaturalAll(s32);
-__attribute__((visibility("hidden"))) void SmallJumpAll();
-__attribute__((visibility("hidden"))) bool DetectTargetPlayerEx(s32);
-__attribute__((visibility("hidden"))) bool DetectTargetEnemyEx(s32);
-__attribute__((visibility("hidden"))) void GetTargetHitPosition(s32, f32&, f32&, f32&);
-__attribute__((visibility("hidden"))) void GetTargetStatus(s32, s32, s32&, s32&);
-__attribute__((visibility("hidden"))) bool CheckTargetShadowGuard(s32);
-__attribute__((visibility("hidden"))) void CheckDamageTeresaTrans(s32, as::string, as::string);
-__attribute__((visibility("hidden"))) void MovePakkunToTarget(s32);
-__attribute__((visibility("hidden"))) bool IsEscapeChangeOK(s32);
-__attribute__((visibility("hidden"))) bool CheckThrowItemIsTrash();
-__attribute__((visibility("hidden"))) s32 GetAudienceNoFromOffset(s32, s32, s32);
-__attribute__((visibility("hidden"))) void PuniAllEscape();
-__attribute__((visibility("hidden"))) void PartyCarryOut();
-__attribute__((visibility("hidden"))) void PartyCarryIn();
-__attribute__((visibility("hidden"))) void JumpPosition(s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void JumpContinue(s32);
-__attribute__((visibility("hidden"))) void FallPosition(s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void MovePosition(s32, f32, f32, f32, f32);
-__attribute__((visibility("hidden"))) void DivePosition(s32, f32, f32, f32, f32, s32, s32, s32);
+// The member's model, or null while it has none.
+static inline wld::base::Model* GetMemberModel(AudienceMember* member) {
+    return member->m_Model.get();
+}
+
+// Seats a member that is there (and not the empty second seat of a large one): its back-facing
+// wait animation, and the animation timers cleared.
+static inline void SetSeatedPose(AudienceMember* member) {
+    if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+        BATTLE_AUDIENCE_FLAG_ENABLE) {
+        const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
+        wld::base::Model* model;
+        if (anim != nullptr && (model = GetMemberModel(member)) != nullptr) {
+            model->changeAnime(anim, 0, 0);
+            member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
+        }
+        member->m_Timer = 0.0f;
+        member->m_AnimeWork[0] = 0.0f;
+        member->m_AnimeWork[1] = 0.0f;
+        member->m_AnimeWork[2] = 0.0f;
+        member->m_AnimeWork[3] = 0.0f;
+    }
+}
+
+// 0x7100765a60
+static bool ItemOn(s32 no, const as::string& item, s32 max) {
+    bool result = g_BattleWork->m_Audience->itemOn(no, item.c_str(), max, false);
+    as::Context::current()->done();
+    return result;
+}
+
+// 0x7100766d70
+static void Appeal(s32 id) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        g_BattleWork->m_Audience->caseAppeal(unit);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100767050
+static snd::VoiceHandle SoundPlay(s32 no, s32 type) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], type, 0.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100767130
+static snd::VoiceHandle SoundPlay(s32 no, s32 type, f32 wait) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], type, wait);
+    as::Context::current()->done();
+    return handle;
+}
+
+// Plays the sound `name` at the member, without the stage's suffix.
+// 0x7100767210
+static snd::VoiceHandle SoundPlay(s32 no, const as::string& name) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    snd::VoiceHandle handle =
+        snd::se::Play("", name.c_str(), audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100767350
+static snd::VoiceHandle SoundPlay(s32 no, const as::string& name, f32 wait) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    snd::VoiceHandle handle =
+        snd::se::Play("", name.c_str(), audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+// Plays the voice `name` at the member with the stage's suffix.
+// 0x71007674a0
+static snd::VoiceHandle SoundPlayAddAttr(s32 no, const as::string& name) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], name.c_str(), 0.0f);
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100767670
+static void SoundEnterStop() {
+    snd::se::Stop(g_BattleWork->m_Audience->m_Sound->m_Enter, snd::Fade(500.0f));
+    as::Context::current()->done();
+}
+
+// 0x7100767db0
+static void SoundBingoStop() {
+    StopBingoVoice();
+    as::Context::current()->done();
+}
+
+// 0x7100767f90
+static void SoundFeverStop() {
+    StopFeverVoice();
+    as::Context::current()->done();
+}
+
+// Fades the fever loop's slot to `volume` over `fade`.
+// 0x71007680c0
+static void SoundFeverSilent(f32 volume, f32 fade) {
+    snd::slot::SetVolume("SE_Voice_Audience_Fever", volume, fade);
+    as::Context::current()->done();
+}
+
+// True when the attacking member holds no item or a piece of trash.
+// 0x7100768ab0
+static s32 CheckItemType() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    s32 index = audience->m_Members[audience->m_AttackAudienceNo].m_ItemOnIndex;
+    const char* item = index < 0 ? "ITEM_NULL" : audience->m_Items[index].m_ItemNo;
+    bool result;
+    if (strcmp(item, "ITEM_NULL") == 0) {
+        result = true;
+    } else {
+        result = wld::fld::data::GetItemData(item)->kind == wld::fld::item::ITEM_KIND_TRASH;
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+// Takes the present away and returns what it was.
+// 0x7100768c10
+static as::string _delete_present_item() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    const char* item = audience->m_PresentItem;
+    audience->m_PresentItem = "ITEM_NULL";
+    as::Context::current()->done();
+    return as::string(item);
+}
+
+// Gives the present to its target: into the pouch for the player's side, else as the unit's
+// item when it has none.
+// 0x7100769260
+static as::string _get_present_item() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    const char* item = audience->m_PresentItem;
+    unit::BTLUNIT* target = g_BattleWork->m_Units[audience->m_PresentTargetId];
+    if (target->m_Belong == unit::BTL_BELONG_PLAYER) {
+        pouch::g_PouchData->getItem(item);
+    } else if (target->m_PossessionItem == "ITEM_NULL") {
+        target->m_PossessionItem = item;
+    }
+    as::Context::current()->done();
+    return as::string(item);
+}
+
+// Seats a member of kind `kind` at seat `no`.
+// 0x7100769f90
+static void Entry(s32 no, s32 kind) {
+    if (g_BattleWork->m_Audience->entry(no, kind, 0)) {
+        SetSeatedPose(&g_BattleWork->m_Audience->m_Members[no]);
+    }
+    as::Context::current()->done();
+}
+
+// Seats a member as Entry does, waiting until its model is there; it starts below the stage.
+// 0x710076a140
+static void EntryAndWait(s32 no, s32 kind) {
+    as::Context* context = as::Context::current();
+    s32& step = context->m_NativeWork.refInt();
+    if (as::Context::current()->isFirstCall()) {
+        step = 0;
+    }
+    if (step == 0) {
+        if (!g_BattleWork->m_Audience->entry(no, kind, 0)) {
+            as::Context::current()->done();
+            return;
+        }
+        step = 1;
+    } else if (step != 1) {
+        as::Context::current()->wait();
+        return;
+    }
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    member->m_Position = math::Vec3(0.0f, -200.0f, 0.0f);
+    wld::base::Model* model = GetMemberModel(member);
+    if (model == nullptr) {
+        as::Context::current()->wait();
+        return;
+    }
+    if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+        BATTLE_AUDIENCE_FLAG_ENABLE) {
+        const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
+        if (anim != nullptr) {
+            model->changeAnime(anim, 0, 0);
+            member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
+        }
+        member->m_Timer = 0.0f;
+        member->m_AnimeWork[0] = 0.0f;
+        member->m_AnimeWork[1] = 0.0f;
+        member->m_AnimeWork[2] = 0.0f;
+        member->m_AnimeWork[3] = 0.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Seats a member of kind `kind` at seat `no`, taking out whoever sits there.
+// 0x710076a6b0
+static void EntryForce(s32 no, s32 kind) {
+    g_BattleWork->m_Audience->removeMember(no);
+    if (g_BattleWork->m_Audience->entry(no, kind, 0)) {
+        SetSeatedPose(&g_BattleWork->m_Audience->m_Members[no]);
+    }
+    as::Context::current()->done();
+}
+
+// The same, the member coming in from the side.
+// 0x710076a890
+static void EntryForcEnter(s32 no, s32 kind) {
+    g_BattleWork->m_Audience->removeMember(no);
+    g_BattleWork->m_Audience->entry(no, kind, AUDIENCE_STATUS_ENTER_SIDE);
+    as::Context::current()->done();
+}
+
+
+// The member status of SmallJumpAll's jump (not among the script's constants).
+static const s32 AUDIENCE_STATUS_SMALL_JUMP = 7;
+// The seats in a row of the audience.
+static const s32 AUDIENCE_ROW_SEATS = 20;
+// The guest member who carries the partner (PartyCarryOut, PartyCarryIn): the last guest.
+static const s32 AUDIENCE_CARRY_MEMBER = AUDIENCE_MAX + AUDIENCE_GUEST_MAX - 1;
+
+// Plays the animation `pose` (an AUDIENCE_POSE_*) on the member, again only when `force`.
+// 0x710076e260
+static void SetAnimPose(s32 no, s32 pose, bool force) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+        BATTLE_AUDIENCE_FLAG_ENABLE) {
+        const char* anim = member->m_Anims[pose];
+        wld::base::Model* model;
+        if (anim != nullptr && (model = GetMemberModel(member)) != nullptr) {
+            if (member->m_Anime != pose || force) {
+                model->changeAnime(anim, 0, 0);
+            }
+            member->m_Anime = pose;
+        }
+        member->m_Timer = 0.0f;
+        member->m_AnimeWork[0] = 0.0f;
+        member->m_AnimeWork[1] = 0.0f;
+        member->m_AnimeWork[2] = 0.0f;
+        member->m_AnimeWork[3] = 0.0f;
+    }
+    as::Context::current()->done();
+}
+
+// Plays the animation called `name` on the member (none of its kind's).
+// 0x710076e400
+static void SetAnimPose(s32 no, const as::string& name) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    const char* anim = name.c_str();
+    if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+        BATTLE_AUDIENCE_FLAG_ENABLE) {
+        wld::base::Model* model;
+        if (anim != nullptr && (model = GetMemberModel(member)) != nullptr) {
+            model->changeAnime(anim, 0, 0);
+            member->m_Anime = -1;
+        }
+        member->m_Timer = 0.0f;
+        member->m_AnimeWork[0] = 0.0f;
+        member->m_AnimeWork[1] = 0.0f;
+        member->m_AnimeWork[2] = 0.0f;
+        member->m_AnimeWork[3] = 0.0f;
+    }
+    as::Context::current()->done();
+}
+
+// True once the member's animation has played out and its timer has run down.
+// 0x710076e580
+static bool IsAnimEnd(s32 no) {
+    as::Context::current()->done();
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    wld::base::Model* model = GetMemberModel(member);
+    if (model != nullptr) {
+        gfx::anim::Anim* anim = model->getObj()->m_AnimSet->m_Anims[0];
+        if (anim != nullptr && !anim->isEnd()) {
+            return false;
+        }
+    }
+    return member->m_Timer <= 0.0f;
+}
+
+// 0x710076ea30
+static void EnableCastPeraShadow(s32 no) {
+    wld::base::Model* model = GetMemberModel(&g_BattleWork->m_Audience->m_Members[no]);
+    gfx::PeraShadowComponent* component = gfx::FindComponent<gfx::PeraShadowComponent>(model->getObj());
+    if (component != nullptr) {
+        component->m_CastShadow = true;
+    }
+    as::Context::current()->done();
+}
+
+// 0x710076eb80
+static void DisableCastPeraShadow(s32 no) {
+    wld::base::Model* model = GetMemberModel(&g_BattleWork->m_Audience->m_Members[no]);
+    gfx::PeraShadowComponent* component = gfx::FindComponent<gfx::PeraShadowComponent>(model->getObj());
+    if (component != nullptr) {
+        component->m_CastShadow = false;
+    }
+    as::Context::current()->done();
+}
+
+// Moves the extra audience count by `num` (kept within 1000 either way), and keeps the target
+// count within 0 and the audience's maximum.
+// 0x710076fa30
+static void NumUpDownInEvent(f32 num) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    f32 target = audience->m_TargetNum;
+    f32 extra = audience->m_TargetExtraNum + num;
+    audience->m_TargetExtraNum = extra;
+    if (target < 0.0f) {
+        target = 0.0f;
+        audience->m_TargetNum = 0.0f;
+    }
+    if (target > static_cast<f32>(audience->m_Max)) {
+        audience->m_TargetNum = static_cast<f32>(audience->m_Max);
+    }
+    if (extra < -1000.0f) {
+        audience->m_TargetExtraNum = -1000.0f;
+    } else if (extra > 1000.0f) {
+        audience->m_TargetExtraNum = 1000.0f;
+    }
+    as::Context::current()->done();
+}
+
+// The cheer after an act (the ending cheer of kind 2 unless a stylish move succeeded, else of
+// kind 3 unless one was missed), which gives the act's star power (m_UpDownPP, at most 800)
+// unless Mario has no star power yet.
+// 0x710076fb50
+static void ActCheer() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    u32 flags = audience->m_BaseFlags;
+    s32 kind;
+    if (!(flags & BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD)) {
+        kind = 2;
+    } else if (!(flags & BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD)) {
+        kind = 3;
+    } else {
+        as::Context::current()->done();
+        return;
+    }
+    s32 pp = audience->m_UpDownPP;
+    if (pp > 800) {
+        pp = 800;
+        audience->m_UpDownPP = 800;
+    } else if (pp < 1) {
+        as::Context::current()->done();
+        return;
+    }
+    if (pouch::g_PouchData->maxAp == 0) {
+        pp = 0;
+        audience->m_UpDownPP = 0;
+    } else {
+        audience->m_BaseFlags = flags | BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
+    }
+    audience->m_CheerPP = pp;
+    audience->joyEnding(kind);
+    if (audience->m_UpDownPP != 0) {
+        g_BattleWork->m_StatusWindowAPRecovery = true;
+        g_BattleWork->updateStatusWindow();
+    }
+    as::Context::current()->done();
+}
+
+// Wakes each sleeping member with a chance of `rate` in a hundred; the fever loop is played
+// again when one woke.
+// 0x71007700d0
+static void RefleshSleepNaturalAll(s32 rate) {
+    s32 woken = 0;
+    AudienceMember* member = g_BattleWork->m_Audience->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if ((member->m_Flags & BATTLE_AUDIENCE_FLAG_ENABLE) && member->m_Status == AUDIENCE_STATUS_SLEEP &&
+            member->m_Seq == 1) {
+            if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < rate) {
+                woken++;
+                member->m_Seq = 2;
+            }
+        }
+    }
+    if (woken > 0 && g_BattleWork->m_Audience->m_Sound->m_FeverVoice.isValid()) {
+        g_BattleWork->m_Audience->soundFever(true);
+    }
+    as::Context::current()->done();
+}
+
+// The members free to react: there, not crossed out, not under event control and not the
+// empty second seat of a large one.
+static inline bool IsFreeMember(const AudienceMember* member) {
+    return (member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
+                               BATTLE_AUDIENCE_FLAG_EVTCTRL | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
+           BATTLE_AUDIENCE_FLAG_ENABLE;
+}
+
+// Puts each free member that waits or cheers to sleep with a chance of `rate` in a hundred.
+// 0x7100770270
+static void AbnormalNaturalAll(s32 rate) {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[i];
+        u32 status = member->m_Status;
+        if (IsFreeMember(member) &&
+            (status <= AUDIENCE_STATUS_WAIT_JUMP || status == AUDIENCE_STATUS_JOY_RAISE_ARM ||
+             status == AUDIENCE_STATUS_JOY_JUMP || status == AUDIENCE_STATUS_JOY_JUMP2 ||
+             status == AUDIENCE_STATUS_ITEMON)) {
+            if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < rate) {
+                g_BattleWork->m_Audience->changeStatus(i, AUDIENCE_STATUS_SLEEP);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Every free member that waits gives a small jump (status 7).
+// 0x7100770420
+static void SmallJumpAll() {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[i];
+        if (IsFreeMember(member) && static_cast<u32>(member->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP) {
+            g_BattleWork->m_Audience->changeStatus(i, AUDIENCE_STATUS_SMALL_JUMP);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x71007707e0
+static bool DetectTargetPlayerEx(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetPlayerEx(0);
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Members[no].m_Target != nullptr;
+}
+
+// 0x71007708e0
+static bool DetectTargetEnemyEx(s32 no) {
+    g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetEnemyEx(no);
+    as::Context::current()->done();
+    return g_BattleWork->m_Audience->m_Members[no].m_Target != nullptr;
+}
+
+// Where the member's target is hit: its body's position plus the hit offsets scaled by its
+// size, mirrored by its side's facing (the GameCube release's BtlUnit_GetHitPos).
+// 0x71007709e0
+static void GetTargetHitPosition(s32 no, f32& x, f32& y, f32& z) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
+    s32 id = -1;
+    for (unit::UNITPARTS* p = target->m_Parts; p != nullptr; p = p->m_Next) {
+        if (p->m_Attribute & unit::PARTSATTR_Body) {
+            id = p->getId();
+            break;
+        }
+    }
+    unit::UNITPARTS* parts = g_BattleWork->m_Units[target->m_Id]->getParts(id);
+    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
+    if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
+        unit::BTLUNIT* owner = parts->m_Unit;
+        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
+        y = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
+        z = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+    } else {
+        x = parts->m_Position.get_x();
+        y = parts->m_Position.get_y();
+        z = parts->m_Position.get_z();
+    }
+    x = x + parts->m_HitBaseOffset.get_x() * target->m_StatusMg * dir;
+    y = y + parts->m_HitBaseOffset.get_y() * target->m_StatusMg;
+    z = z + parts->m_HitBaseOffset.get_z() * target->m_StatusMg;
+    x = x + parts->m_HitOffset.get_x() * target->m_StatusMg * dir;
+    y = y + parts->m_HitOffset.get_y() * target->m_StatusMg;
+    z = z + parts->m_HitOffset.get_z() * target->m_StatusMg;
+    as::Context::current()->done();
+}
+
+// The turns and power of the status `type` (a STATUS_*) of the member's target.
+// 0x7100770c40
+static void GetTargetStatus(s32 no, s32 type, s32& turn, s32& power) {
+    g_BattleWork->m_Audience->m_Members[no].m_Target->getStatus(type, &turn, &power);
+    as::Context::current()->done();
+}
+
+// 0x7100770d10
+static bool CheckTargetShadowGuard(s32 no) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
+    as::Context::current()->done();
+    return target->isShadowGuard();
+}
+
+// Whether the status `status` lets a member be made to escape: not while it escapes, sleeps,
+// sings, burns or is out of its seat already.
+static inline bool CanChangeToEscape(u32 status) {
+    switch (status) {
+    case AUDIENCE_STATUS_ESCAPE:
+    case AUDIENCE_STATUS_ESCAPE_SIDE:
+    case AUDIENCE_STATUS_DAMAGE_ESCAPE:
+    case AUDIENCE_STATUS_SLEEP:
+    case AUDIENCE_STATUS_TRANS_EVT:
+    case AUDIENCE_STATUS_INTRUDE:
+    case AUDIENCE_STATUS_SHELL:
+    case AUDIENCE_STATUS_IGNITE:
+    case AUDIENCE_STATUS_OUT_STAGE:
+    case AUDIENCE_STATUS_NO_GRAVITY:
+    case AUDIENCE_STATUS_AUDBALL:
+        return false;
+    default:
+        return true;
+    }
+}
+
+// The members that may escape: there, free and not BATTLE_AUDIENCE_FLAG_NO_ESCAPE, unless the
+// audience has no bad events.
+static inline bool IsEscapableMember(const AudienceWork* audience, const AudienceMember* member) {
+    return !(audience->m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT) &&
+           (member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
+                               BATTLE_AUDIENCE_FLAG_EVTCTRL | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED |
+                               BATTLE_AUDIENCE_FLAG_NO_ESCAPE)) == BATTLE_AUDIENCE_FLAG_ENABLE;
+}
+
+// 0x71007720d0
+static bool IsEscapeChangeOK(s32 no) {
+    as::Context::current()->done();
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    AudienceMember* member = &audience->m_Members[no];
+    if (!IsEscapableMember(audience, member)) {
+        return false;
+    }
+    return CanChangeToEscape(member->m_Status);
+}
+
+// FIXME: true when the first thrown item is *not* trash, as in main.
+// 0x7100772ad0
+static bool CheckThrowItemIsTrash() {
+    s32 kind = wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo)->kind;
+    as::Context::current()->done();
+    return kind != wld::fld::item::ITEM_KIND_TRASH;
+}
+
+// The seat `off_x` columns right of and `off_y` rows in front of seat `no` (20 a row), or -1
+// off the audience.
+// 0x7100772cb0
+static s32 GetAudienceNoFromOffset(s32 no, s32 off_x, s32 off_y) {
+    as::Context::current()->done();
+    if (static_cast<u32>(no % AUDIENCE_ROW_SEATS + off_x) >= AUDIENCE_ROW_SEATS) {
+        return -1;
+    }
+    u32 seat = off_x + no - off_y * AUDIENCE_ROW_SEATS;
+    if (seat >= AUDIENCE_MAX) {
+        return -1;
+    }
+    return seat;
+}
+
+// Every Puni that may escape runs off to the side, each taking one from the extra count.
+// 0x7100772ea0
+static void PuniAllEscape() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    s32 escaped = 0;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember* member = &audience->m_Members[i];
+        if (IsEscapableMember(audience, member) && CanChangeToEscape(member->m_Status) &&
+            member->m_Kind == AUDIENCE_KIND_PUNI) {
+            audience->changeStatus(i, AUDIENCE_STATUS_ESCAPE_SIDE);
+            escaped++;
+            audience->m_TargetExtraNum = audience->m_TargetExtraNum - 1.0f;
+        }
+    }
+    if (escaped > 0) {
+        audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
+    }
+    as::Context::current()->done();
+}
+
+// The Toad in the audience carries the partner off the stage, and back on.
+// 0x7100773c50
+static void PartyCarryOut() {
+    g_BattleWork->m_Audience->runMemberEvent(AUDIENCE_CARRY_MEMBER, true, "black_heiho",
+                                             "btl_audience_kinopio_party_carry_out");
+    as::Context::current()->done();
+}
+
+// 0x7100773d30
+static void PartyCarryIn() {
+    g_BattleWork->m_Audience->runMemberEvent(AUDIENCE_CARRY_MEMBER, true, "black_heiho",
+                                             "btl_audience_kinopio_party_carry_in");
+    as::Context::current()->done();
+}
+
+// The parts of the voice of Mario's and the partner's attacks on the audience by their level
+// (0x7100ee01b8).
+static const char* const s_PartyLvSuffix[] = {"_Party_Lv1", "_Party_Lv2", "_Party_Lv3"};
+
+// The audience member `no` is hit by an attack of `type` (1 none, 2 Mario's jump, 3 his hammer,
+// 4 the partner's; others the plain damage voice): the hit effect at the attacked spot, the
+// member's damage voice and the vibration with the attack's level, and the attacked member is
+// marked BATTLE_AUDIENCE_FLAG_ATTACKED.
+// 0x7100765c40
+static void AttackAudience(s32 no, s32 type) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    s32 attackNo = audience->m_AttackAudienceNo;
+    f32 y = audience->m_AttackAudienceY + 32.0f;
+    f32 x = audience->m_AttackAudienceX;
+    f32 z = audience->m_AttackAudienceZ;
+    std::string voice(audience->m_Members[no].m_KindData->m_Voices[AUDIENCE_SOUND_TYPE_Damage]);
+    std::string vib("VIB_BTL_MAR_Attack");
+    if (static_cast<u32>(type - 1) < 4) {
+        const char* suffix = nullptr;
+        pouch::PouchData* save = pouch::g_PouchData;
+        switch (type) {
+        case 1:
+            break;
+        case 2:
+            // TODO: 0x71007ad14c (not named yet) starts the effect "Eff_CMN_BTL_Hit_Hanyou" of
+            // group "hit" in g_BattleWork->m_EffectManager at (x, y, z) * ui::g_DispScale.
+            if (save->checkItem("ITEM_KEY_BELLOWS")) {
+                save->bootsLv = 3;
+                suffix = "_Jump_Lv3";
+            } else if (save->checkItem("ITEM_KEY_BOOTS_LV2")) {
+                save->bootsLv = 2;
+                suffix = "_Jump_Lv2";
+            } else {
+                s32 lv1 = save->checkItem("ITEM_KEY_BOOTS_LV1");
+                save->bootsLv = lv1 != 0;
+                if (lv1 != 0) {
+                    suffix = "_Jump_Lv1";
+                }
+            }
+            break;
+        case 3:
+            // TODO: the hit effect as for case 2 (0x71007ad14c).
+            if (save->checkItem("ITEM_KEY_HAMMER_LV3")) {
+                save->hammerLv = 3;
+                suffix = "_Hammer_Lv3";
+            } else if (save->checkItem("ITEM_KEY_KAITEN_HAMMER")) {
+                save->hammerLv = 2;
+                suffix = "_Hammer_Lv2";
+            } else {
+                s32 lv1 = save->checkItem("ITEM_KEY_HAMMER_LV1");
+                save->hammerLv = lv1 != 0;
+                if (lv1 != 0) {
+                    suffix = "_Hammer_Lv1";
+                }
+            }
+            break;
+        case 4: {
+            // TODO: the hit effect as for case 2 (0x71007ad14c).
+            s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
+            s16 lv = save->party[partyId].lv;
+            if (static_cast<u16>(lv) <= 2) {
+                suffix = s_PartyLvSuffix[lv];
+            }
+            break;
+        }
+        }
+        if (type != 1) {
+            if (suffix != nullptr) {
+                voice.append(suffix);
+                vib.append(suffix);
+            }
+            const snd::Handle& handle = g_BattleWork->m_Audience->m_Members[no].m_SoundHandle;
+            snd::se::Play("", voice.c_str(), handle, snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::Play("", vib.c_str(), g_BattleWork->m_Audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f),
+                          0.0f, 1.0f);
+        }
+    } else {
+        // TODO: the hit effect as for case 2 (0x71007ad14c).
+        audience->playVoice(&g_BattleWork->m_Audience->m_Members[no], AUDIENCE_SOUND_TYPE_Damage, 0.0f);
+    }
+    g_BattleWork->m_Audience->m_Members[attackNo].m_Flags |= BATTLE_AUDIENCE_FLAG_ATTACKED;
+    as::Context::current()->done();
+}
+
+// Counts the action command's result `result` (-1 a failure) in the battle's record and tells
+// the action command of the weapon `weapon`.
+// 0x7100766310
+static void DeclareACResult(const as::string& weapon, s32 result) {
+    data::WEAPON* data = data::GetWeapon(weapon.c_str());
+    BattleWork* work = g_BattleWork;
+    s32 success;
+    if (result == -1) {
+        success = 0;
+        if (static_cast<u32>(work->m_FailedCountAC) < 200) {
+            work->m_FailedCountAC++;
+        }
+    } else {
+        success = 1;
+        if (static_cast<u32>(work->m_SuccessCountAC) < 200) {
+            work->m_SuccessCountAC++;
+        }
+    }
+    work->m_SacFrankliACResult = success;
+    BattleActionCommandDeclareACResult(work->m_AC, data, result);
+    as::Context::current()->done();
+}
+
+// The members that react to a stylish move: free, waiting and holding no item.
+static inline s32 CountAcrobatAudience(AudienceWork* audience) {
+    s32 count = 0;
+    AudienceMember* member = audience->m_Members;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+        if (IsFreeMember(member) && member->m_ItemOnIndex == -1) {
+            count += static_cast<u32>(member->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP;
+        }
+    }
+    return count;
+}
+
+// A stylish move of the weapon `weapon` by the script's unit succeeded: the AP report takes the
+// weapon's stylish values, the waiting audience cheers, and the stylish mark is shown by the
+// unit, offset by (x, y, z).
+static inline void DeclareAcrobat(const char* weapon, f32 x, f32 y, f32 z) {
+    data::WEAPON* data = data::GetWeapon(weapon);
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(as::Context::running()->m_BattleUnitId);
+    if (unit == nullptr) {
+        return;
+    }
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    math::Vec3 pos = unit->m_Position;
+    audience->m_ApInfoReport.m_AcrobatRate = data->m_AcrobatRate;
+    audience->m_ApInfoReport.m_AcrobatBonus = data->m_AcrobatBonus;
+    audience->m_ApInfoReport.m_Count = data->m_AcrobatCount;
+    if (CountAcrobatAudience(audience) != 0) {
+        audience->joy(0, 100, 0, 1);
+        audience->soundCheer();
+    }
+    audience->m_ActReactionNum = audience->m_ActReactionNum < 5 ? audience->m_ActReactionNum + 1 : 5;
+    audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD;
+    f32 markX = x + pos.get_x() + static_cast<f32>(unit->m_Width / 2);
+    f32 markY = y + pos.get_y() + static_cast<f32>(unit->m_Height);
+    f32 markZ = z + pos.get_z();
+    if (markX > 150.0f) {
+        markX = 150.0f;
+    }
+    wld::btl::ui::UIAC* uiAC = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>();
+    // TODO: 0x71007ff454 (not named yet) shows the stylish mark of kind 9 on uiAC at (markX,
+    // markY, markZ).
+    (void)uiAC;
+    (void)markY;
+    (void)markZ;
+}
+
+// 0x7100766490
+static void DeclareAcrobatSuccess(const as::string& weapon) {
+    DeclareAcrobat(weapon.c_str(), 0.0f, 0.0f, 0.0f);
+    as::Context::current()->done();
+}
+
+// 0x7100766770
+static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, f32 z) {
+    DeclareAcrobat(weapon.c_str(), x, y, z);
+    as::Context::current()->done();
+}
+
+// A stylish move of the script's unit was missed: the waiting audience boos.
+// 0x7100766a80
+static void DeclareAcrobatMiss(const as::string& weapon) {
+    if (g_BattleWork->getUnit(as::Context::running()->m_BattleUnitId) != nullptr) {
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        if (CountAcrobatAudience(audience) != 0) {
+            audience->joy(100, 0, 0, 0);
+        }
+        audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD;
+    }
+    as::Context::current()->done();
+}
+
+// The field clock's step this frame.
+static inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
+
+// A jump of the member to (x, y, z) in `frame` frames starting up at `speed`, the gravity worked
+// out to land there.
+// 0x710076ecd0
+static void JumpPositionFirstSp(s32 no, f32 x, f32 y, f32 z, f32 frame, f32 speed) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveEndX = x;
+        member->m_MoveEndY = y;
+        member->m_MoveEndZ = z;
+        member->m_WorkCount = frame;
+        member->m_WorkFrame = frame;
+        f32 rise = (y - member->m_Position.get_y()) - frame * speed;
+        member->m_MoveDelta = math::Vec3((x - member->m_Position.get_x()) / frame, speed,
+                                         (z - member->m_Position.get_z()) / frame);
+        member->m_MoveGravity = (rise + rise) / (frame * frame);
+    }
+    f32 step = FrameStep();
+    f32 count;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            math::Vec3 delta = member->m_MoveDelta;
+            member->m_MoveDelta.set_y(delta.get_y() + t * member->m_MoveGravity);
+            math::Vec3 pos = member->m_Position;
+            member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
+                                            pos.get_z() + t * delta.get_z());
+            count = member->m_WorkCount - t;
+            step -= t;
+            member->m_WorkCount = count;
+            if (count <= 0.0f) {
+                break;
+            }
+        } while (step > 0.0f);
+    } else {
+        count = member->m_WorkCount;
+    }
+    if (count > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    as::Context::current()->done();
+}
+
+// A jump of the member to (x, y, z) in `frame` frames under the gravity `g`, the first speed
+// worked out to land there.
+// 0x710076f000
+static void JumpPositionGravity(s32 no, f32 x, f32 y, f32 z, f32 frame, f32 g) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveEndX = x;
+        member->m_MoveEndY = y;
+        member->m_MoveEndZ = z;
+        member->m_WorkCount = frame;
+        member->m_WorkFrame = frame;
+        member->m_MoveGravity = g;
+        member->m_MoveDelta = math::Vec3((x - member->m_Position.get_x()) / frame,
+                                         (y - member->m_Position.get_y()) / frame + g * -0.5f * frame,
+                                         (z - member->m_Position.get_z()) / frame);
+    }
+    f32 step = FrameStep();
+    f32 count;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            math::Vec3 delta = member->m_MoveDelta;
+            member->m_MoveDelta.set_y(delta.get_y() + t * member->m_MoveGravity);
+            math::Vec3 pos = member->m_Position;
+            member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
+                                            pos.get_z() + t * delta.get_z());
+            count = member->m_WorkCount - t;
+            step -= t;
+            member->m_WorkCount = count;
+        } while (count > 0.0f && step > 0.0f);
+    } else {
+        count = member->m_WorkCount;
+    }
+    if (count > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    as::Context::current()->done();
+}
+
+// Turns the member right (90) or left (270) for a move by `dx`.
+static inline void FaceMoveX(AudienceMember* member, f32 dx) {
+    if (dx > 0.0f) {
+        member->m_Dir = 90.0f;
+    } else if (dx < 0.0f) {
+        member->m_Dir = 270.0f;
+    }
+}
+
+// Moves the member to (x, y, z) over `frame` frames with the interpolation `type`.
+// 0x710076f330
+static void MovePositionFrame(s32 no, f32 x, f32 y, f32 z, s32 type, f32 frame) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveEndX = x;
+        member->m_MoveEndY = y;
+        member->m_MoveEndZ = z;
+        member->m_MoveType = type;
+        member->m_WorkCount = frame;
+        member->m_WorkFrame = frame;
+        member->m_MoveStartX = member->m_Position.get_x();
+        member->m_MoveStartY = member->m_Position.get_y();
+        member->m_MoveStartZ = member->m_Position.get_z();
+    }
+    FaceMoveX(member, member->m_MoveEndX - member->m_MoveStartX);
+    s32 time = static_cast<s32>(member->m_WorkFrame - member->m_WorkCount);
+    s32 duration = static_cast<s32>(member->m_WorkFrame);
+    f32 px = IntplValue(member->m_MoveStartX, member->m_MoveEndX, member->m_MoveType, time, duration, false);
+    f32 py = IntplValue(member->m_MoveStartY, member->m_MoveEndY, member->m_MoveType, time, duration, false);
+    f32 pz = IntplValue(member->m_MoveStartZ, member->m_MoveEndZ, member->m_MoveType, time, duration, false);
+    member->m_Position = math::Vec3(px, py, pz);
+    member->m_WorkCount = member->m_WorkCount - FrameStep();
+    if (member->m_WorkCount > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    as::Context::current()->done();
+}
+
+// Moves the member to (x, y, z) at `speed` a frame.
+// 0x710076f670
+static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveEndX = x;
+        member->m_MoveEndY = y;
+        member->m_MoveEndZ = z;
+        f32 dx = x - member->m_Position.get_x();
+        f32 dy = y - member->m_Position.get_y();
+        f32 dz = z - member->m_Position.get_z();
+        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
+        f32 vx = dx != 0.0f ? (dx / distance) * speed : 0.0f;
+        f32 vy = dy != 0.0f ? (dy / distance) * speed : 0.0f;
+        f32 vz = dz != 0.0f ? (dz / distance) * speed : 0.0f;
+        member->m_MoveDelta = math::Vec3(vx, vy, vz);
+        f32 frames = static_cast<f32>(static_cast<s32>(distance / speed));
+        member->m_WorkCount = frames;
+        member->m_WorkFrame = frames;
+    }
+    FaceMoveX(member, member->m_MoveDelta.get_x());
+    f32 step = FrameStep();
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        math::Vec3 delta = member->m_MoveDelta;
+        math::Vec3 pos = member->m_Position;
+        member->m_Position = math::Vec3(pos.get_x() + t * delta.get_x(), pos.get_y() + t * delta.get_y(),
+                                        pos.get_z() + t * delta.get_z());
+        f32 count = member->m_WorkCount;
+        if (count > 0.0f) {
+            count -= t;
+            member->m_WorkCount = count;
+            if (count < 0.0f) {
+                member->m_WorkCount = 0.0f;
+                break;
+            }
+        } else if (count < 0.0f) {
+            count += t;
+            member->m_WorkCount = count;
+            if (count > 0.0f) {
+                break;
+            }
+        }
+        step -= t;
+    }
+    if (member->m_WorkCount != 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = math::Vec3(member->m_MoveEndX, member->m_MoveEndY, member->m_MoveEndZ);
+    as::Context::current()->done();
+}
+
+// Sets up a move of the member from where it is to (ex, ey, ez): the direction, the length, the
+// facing.
+static inline f32 StartMemberMove(AudienceMember* member, f32 ex, f32 ey, f32 ez) {
+    math::Vec3 pos = member->m_Position;
+    member->m_MovePosition = pos;
+    member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+    f32 dx = ex - pos.get_x();
+    f32 dz = ez - pos.get_z();
+    member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+// The member jumps to (ex, ey, ez) in `count` frames (0: at its move speed) under its fall
+// acceleration.
+// 0x7100774080
+static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveMode = unit::MOVEMODE_MOVE;
+        if (count != 0.0f) {
+            member->m_MoveFrame = count;
+        }
+        member->m_MoveStartPosition = member->m_Position;
+        f32 dx = ex - member->m_Position.get_x();
+        f32 distance = StartMemberMove(member, ex, ey, ez);
+        member->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        f32 frame = member->m_MoveFrame;
+        f32 speed;
+        f32 moved;
+        if (frame == 0.0f) {
+            speed = member->m_MoveSpeed;
+            frame = static_cast<f32>(static_cast<s32>(distance / speed));
+            member->m_MoveFrame = frame;
+            moved = speed * frame;
+        } else {
+            speed = distance / frame;
+            moved = frame * speed;
+            member->m_MoveSpeed = speed;
+        }
+        member->m_MoveDistance = distance - moved;
+        if (frame == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        member->m_MoveSpeed = speed + (distance - moved) / frame;
+        member->m_JumpSpeed =
+            (ey - member->m_MoveStartPosition.get_y()) / frame + frame * member->m_FallAccel * 0.5f;
+    }
+    f32 step = FrameStep();
+    f32 frame = member->m_MoveFrame;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speedY = member->m_JumpSpeed;
+            f32 y = member->m_MovePosition.get_y() + speedY * t;
+            speedY -= t * member->m_FallAccel;
+            member->m_JumpSpeed = speedY;
+            member->m_MovePosition.set_y(y);
+            if (speedY < 0.0f && y < member->m_MoveTargetPosition.get_y()) {
+                member->m_MovePosition.set_y(member->m_MoveTargetPosition.get_y());
+            }
+            f32 x = member->m_MovePosition.get_x();
+            f32 z = member->m_MovePosition.get_z();
+            MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+            frame = member->m_MoveFrame - t;
+            member->m_MoveFrame = frame;
+            if (frame > 0.0f) {
+                step -= t;
+            }
+            member->m_MovePosition.set_x(x);
+            member->m_MovePosition.set_z(z);
+        } while (frame > 0.0f && step > 0.0f);
+    }
+    member->m_Position = member->m_MovePosition;
+    if (frame > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = member->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The member's jump goes on from where it is until it lands: on the audience's area beyond the
+// stage's depth, else on the floor.
+// 0x7100774680
+static void JumpContinue(s32 no) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveMode = unit::MOVEMODE_MOVE;
+        member->m_MovePosition = member->m_Position;
+    }
+    f32 step = FrameStep();
+    while (step > 0.0f) {
+        f32 t = std::fmin(step, 1.0f);
+        f32 speedY = member->m_JumpSpeed;
+        member->m_JumpSpeed = speedY - t * member->m_FallAccel;
+        member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
+        f32 x = member->m_MovePosition.get_x();
+        f32 z = member->m_MovePosition.get_z();
+        MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+        member->m_MovePosition.set_x(x);
+        member->m_MovePosition.set_z(z);
+        f32 y = member->m_MovePosition.get_y();
+        StageData* stage = g_BattleWork->m_StageData;
+        f32 floor = z > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
+        if (y < floor) {
+            member->m_MovePosition.set_y(floor);
+            member->m_Position = math::Vec3(x, floor, z);
+            as::Context::current()->end(as::NATIVE_SUSPEND);
+            return;
+        }
+        step -= t;
+    }
+    member->m_Position = member->m_MovePosition;
+    as::Context::current()->wait();
+}
+
+// The member walks to (ex, ey, ez) in `count` frames (0: at its move speed).
+// 0x7100774ed0
+static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveFrame = count;
+        member->m_MoveMode = unit::MOVEMODE_MOVE;
+        f32 dx = ex - member->m_Position.get_x();
+        f32 distance = StartMemberMove(member, ex, ey, ez);
+        member->m_MoveDistance = distance;
+        if (dx > 0.0f) {
+            member->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            member->m_MoveDirection = -1;
+        }
+        if (member->m_MoveFrame == 0.0f) {
+            f32 speed = member->m_MoveSpeed;
+            f32 frame = distance / speed;
+            if (frame == 0.0f) {
+                frame = 1.0f;
+            }
+            member->m_MoveFrame = frame;
+            member->m_MoveSpeed = speed + (distance - speed * frame) / frame;
+        } else {
+            member->m_MoveSpeed = distance / member->m_MoveFrame;
+        }
+    }
+    f32 step = FrameStep();
+    f32 frame = member->m_MoveFrame;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 x = member->m_MovePosition.get_x();
+            f32 z = member->m_MovePosition.get_z();
+            MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+            frame = member->m_MoveFrame - t;
+            member->m_MoveFrame = frame;
+            if (frame > 0.0f) {
+                step -= t;
+            }
+            member->m_MovePosition.set_x(x);
+            member->m_MovePosition.set_z(z);
+        } while (frame > 0.0f && step > 0.0f);
+    }
+    member->m_Position = member->m_MovePosition;
+    if (frame > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = member->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The battle's system unit (UNITKIND_NPC_SYSTEM), which the audience's attacks come from.
+static inline unit::BTLUNIT* FindSystemUnit() {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && unit->m_Kind == "UNITKIND_NPC_SYSTEM") {
+            return unit;
+        }
+    }
+    return nullptr;
+}
+
+// The body of `unit` as the battle's unit table has it (null when the index is not a unit).
+static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
+    s32 id = -1;
+    for (unit::UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
+        if (p->m_Attribute & unit::PARTSATTR_Body) {
+            id = p->getId();
+            break;
+        }
+    }
+    unit::BTLUNIT* entry = g_BattleWork->getUnit(unit->m_Id);
+    return entry != nullptr ? entry->getParts(id) : nullptr;
+}
+
+// The present hits its target with the present's weapon; when that knocks out Mario or the
+// partner, the enemies not kept from acting run their reaction event, and the audience boos.
+// 0x7100768d00
+static void _damage(const as::string& se) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    unit::BTLUNIT* target = g_BattleWork->m_Units[audience->m_PresentTargetId];
+    unit::UNITPARTS* body = target->getBodyParts();
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+    s32 result = BattleCheckDamage(FindSystemUnit(), target, body, &audience->m_PresentWeapon, 0x100);
+    if (result == 0x13 && (target->m_KindId | 2) == unit::KIND_ID_PARTY) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit == nullptr || unit->m_KindId != 1) {
+                continue;
+            }
+            s32 turn;
+            s32 power;
+            unit->getStatus(0x1b, &turn, &power);
+            // TODO: (0x7100768e84-0x71007690f8) unless the unit has status 0x1b or its two event
+            // handles at 0x12a0 and 0x1390 run a context in state 1, the data event 0x3e of its
+            // data table (a KEEP-typed value) is run as "enemy_reaction_event" with
+            // unit::RunUnitEvent on the unit's script (0x10e0), its handle kept at 0x12a0, and
+            // BattleWork's flags at 0x540 get 0x20000000.
+            (void)turn;
+        }
+        g_BattleWork->m_Audience->soundBooing();
+    }
+    as::Context::current()->done();
+}
+
+// Shows the "got the item" message for the present and waits SYS_MSG_AUD_GET_ITEM_DISP_FRAME
+// frames of the battle data, or until the message is closed.
+// 0x71007693c0
+static void _get_item_announce() {
+    as::Context* context = as::Context::current();
+    f32& timer = context->m_NativeWorks[0].refFloat();
+    if (as::Context::current()->isFirstCall()) {
+        // TODO: (0x7100769470-0x71007695f4) the frame count is the value of the entry
+        // "SYS_MSG_AUD_GET_ITEM_DISP_FRAME" of the battle data's "wld::btl::data::s_Data" table
+        // (fs::Elf::getSymbol on the battle script's ResElf); the UI manager's message request at
+        // m_UIManager + 0x380 is filled ("btl_msg_get_item", the item's label from
+        // wld::fld::data::GetItemData(m_PresentItem)->labelName) and 0x710078aa38 (not named yet) opens
+        // it on the UIMessage.
+        as::Context::current()->wait();
+        return;
+    }
+    if (timer > 0.0f) {
+        timer -= FrameStep();
+    }
+    if (timer > 0.0f && g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>() != nullptr) {
+        // TODO: the message stays while UIMessage's word at 0x218 is nonzero.
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+// Waits until the other announcements (the action command help, "Command_Explain_Out") are
+// gone.
+// 0x7100769780
+static void _wait_other_announce() {
+    // TODO: (0x7100769780-0x7100769f84) waits on the UIHelpAC (getUI<UIHelpAC>) and the UIMessage
+    // of m_UIManager; the help's layout plays "Command_Explain_Out" before the native ends.
+    as::Context::current()->done();
+}
+
+// The weapon `weapon` of the battle's system unit hits the member's target's body (the Boo's
+// see-through attack on the audience); `se` is not used.
+// 0x7100770ea0
+static void CheckDamageTeresaTrans(s32 no, as::string weapon, as::string se) {
+    unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
+    unit::UNITPARTS* body = GetTableBodyParts(target);
+    unit::BTLUNIT* system = FindSystemUnit();
+    BattleCheckDamage(system, target, body, data::GetWeapon(weapon.c_str()), 0x100);
+    as::Context::current()->done();
+}
+
+// The Piranha Plant `no` moves into the seat it ate its way to (m_PakkunDstNo): whoever sat
+// there is taken out, the plant's position, shape and moves are copied over, and its own seat
+// is cleared.
+// 0x71007711d0
+static void MovePakkunToTarget(s32 no) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    AudienceMember* member = &audience->m_Members[no];
+    s32 dstNo = member->m_PakkunDstNo;
+    audience->removeMember(dstNo);
+    AudienceMember* dst = &audience->m_Members[dstNo];
+    dst->m_Position = member->m_Position;
+    dst->m_Scale = member->m_Scale;
+    dst->m_Stretch = member->m_Stretch;
+    dst->m_Skew = member->m_Skew;
+    dst->m_Move = member->m_Move;
+    dst->m_SubMove = member->m_SubMove;
+    dst->m_Front = member->m_Front;
+    dst->m_Rotate = member->m_Rotate;
+    dst->m_RotateOffset = member->m_RotateOffset;
+    dst->m_HomePosition = member->m_HomePosition;
+    dst->m_DispPosition = member->m_DispPosition;
+    dst->m_OffsetPosition = member->m_OffsetPosition;
+    dst->m_SubOffsetPosition = member->m_SubOffsetPosition;
+    dst->m_Gravity = member->m_Gravity;
+    dst->m_Dir = member->m_Dir;
+    dst->m_Target = member->m_Target;
+    // TODO: (0x71007713b0-0x71007717b0) the words 0x150-0x1c8 (the sleep and shell turns, the work
+    // counts, the scripted move) and the head of the member (0x8-0x60: the seq, the counts and
+    // params, the status, kind, item and animations) are copied the same way.
+    new (member) AudienceMember();
+    as::Context::current()->done();
+}
+
+// The member falls to (ex, ey, ez) in `count` frames (0: at its move speed), the fall
+// acceleration worked out to land there.
+// 0x7100774980
+static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        f32 startY = member->m_Position.get_y();
+        member->m_MoveFrame = count;
+        member->m_MoveMode = unit::MOVEMODE_MOVE;
+        f32 dx = ex - member->m_Position.get_x();
+        f32 distance = StartMemberMove(member, ex, ey, ez);
+        member->m_MoveDistance = distance;
+        member->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        f32 frame = member->m_MoveFrame;
+        if (frame == 0.0f) {
+            f32 speed = member->m_MoveSpeed;
+            if (speed == 0.0f) {
+                speed = 1.0f;
+                member->m_MoveSpeed = 1.0f;
+            }
+            frame = distance / speed;
+            member->m_MoveFrame = frame;
+            if (frame == 0.0f) {
+                frame = 1.0f;
+                member->m_MoveFrame = 1.0f;
+            }
+        } else {
+            member->m_MoveSpeed = distance / frame;
+        }
+        member->m_JumpSpeed = 0.0f;
+        member->m_FallAccel = ((ey - startY) / frame) / (frame * -0.5f);
+    }
+    f32 step = FrameStep();
+    f32 frame = member->m_MoveFrame;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speedY = member->m_JumpSpeed;
+            member->m_JumpSpeed = speedY - t * member->m_FallAccel;
+            member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
+            f32 x = member->m_MovePosition.get_x();
+            f32 z = member->m_MovePosition.get_z();
+            // As in main, the step on the plane is not scaled by the frame's time.
+            MovePos(member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+            frame = member->m_MoveFrame - t;
+            member->m_MoveFrame = frame;
+            if (frame > 0.0f) {
+                step -= t;
+            }
+            member->m_MovePosition.set_x(x);
+            member->m_MovePosition.set_z(z);
+        } while (frame > 0.0f && step > 0.0f);
+    }
+    member->m_Position = member->m_MovePosition;
+    if (frame > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = member->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// The member dives to (ex, ey, ez) in `count` frames along the curve `type` of IntplSub, `mode`
+// and `linetype` choosing the arch.
+// 0x7100775380
+static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type, s32 linetype) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    if (as::Context::current()->isFirstCall()) {
+        member->m_MoveMode = unit::MOVEMODE_MOVE;
+        member->m_MoveFrame = count;
+        member->m_MoveStartPosition = member->m_Position;
+        StartMemberMove(member, ex, ey, ez);
+        // TODO: (0x71007753f0-0x7100775700) the facing from wld::Atan2, the length in 3D and the
+        // dive's depth (m_DiveDepth) by `mode` and `linetype`.
+    }
+    // TODO: (0x7100775700-0x7100775d90) each frame the position is IntplSub(type, start, end,
+    // frame, count) on each axis, the depth added along the arch; ends with the target position
+    // and NATIVE_SUSPEND.
+    member->m_MoveFrame -= FrameStep();
+    if (member->m_MoveFrame > 0.0f) {
+        as::Context::current()->wait();
+        return;
+    }
+    member->m_Position = member->m_MoveTargetPosition;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
 
 static as::RegisterNamespace s_Namespace("btl::audience");
 static as::RegisterGlobalProperty s_BTLAUDIENCEATTACKTYPE_NORMAL("btl::audience", "const as_s32 BTLAUDIENCEATTACKTYPE_NORMAL", &wld::btl::audience::BTLAUDIENCEATTACKTYPE_NORMAL);

@@ -1,0 +1,357 @@
+// The spring jump (wld::fld::player::state::JabaraJump): the bellows charge by turning the stick
+// while A is held, and the fall after the jump hit a ceiling (JabaraHitFall).
+
+#include <algorithm>
+#include <cstring>
+
+#include "gfx/anim/anim_set.h"
+#include "nn/os/os_Tick.h"
+#include "script/game.h"
+#include "snd/data/data.h"
+#include "snd/snd.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "wld/base/model.h"
+#include "wld/cam/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+#include "wld/manager.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+namespace {
+
+// The first animation of the player's model is still playing.
+bool IsAnimePlaying(Player* player) {
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim == nullptr) {
+        return false;
+    }
+    gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+    return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
+}
+
+// The entry `name` of wld::chr::s_jumpData, or null.
+const chr::JumpData* FindJumpData(const char* name) {
+    const chr::JumpData* data = static_cast<const chr::JumpData*>(
+        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
+    if (data == nullptr) {
+        return nullptr;
+    }
+    for (; data->name != nullptr; data++) {
+        if (std::strcmp(data->name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// The camera's blend moves to `target` by `rate` of it a frame.
+void SetCameraBlend(f32 target, f32 rate) {
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_Target = target;
+    blend->m_Step = target * rate;
+}
+
+// The music's volume as the bellows charge (unless in a lecture).
+void SetBellowsVolume(Player* player, f32 volume) {
+    if (!player->m_LectureMode) {
+        snd::slot::SetVolume("BGM", volume, snd::data::GetDefineData("SND_FADE_BELLOWSMODE_IN")->value.f);
+    }
+}
+
+}  // namespace
+
+// 0x71008f0bb4
+void JabaraJump::enter(Player* player) {
+    player->setDirFromCamera(true);
+    player->changeAnime("睨む", 0.0f, 0, false, false);
+    m_Se = player->playSE("V_MAR_Bellows_ChargeUp", 1.0f, 0.0f);
+    player->m_SubModel->setMode(1);
+    player->m_SubModel->setAnime("睨む(ループ)");
+    player->m_Direction.m_CorrectAngle = 0.0f;
+    player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
+    // FIXME: the action bit 0x20 is set while the bellows charge (not named).
+    player->m_Flags->action |= 0x20;
+    m_Step = 0;
+    m_Finished = false;
+}
+
+// The charge: each turn of the stick (past half a turn) fills it up to m_Duration; at a half and
+// at the whole it moves up a level. Letting A go jumps once it is at the top, falls back to the
+// stay before.
+// 0x71008f0c88
+void JabaraJump::update(Player* player) {
+    PlayerStateManager* manager = player->m_StateManager;
+    if (player->m_StopWait->request) {
+        manager->change(STATE_STAY);
+        return;
+    }
+    f32 turns = manager->m_StickSpin.update(player->m_HitOffsetY, player->m_HitOffsetZ);
+    f32 charge = std::min(std::max(turns - 0.5f, 0.0f), m_Duration);
+    if (m_Step == 0) {
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
+            player->m_StateManager->change(STATE_STAY);
+            return;
+        }
+        if (turns >= 0.5f) {
+            m_Step = 1;
+            player->m_SubModel->setMode(1);
+            player->m_SubModel->setAnime("構える");
+            player->changeAnime("ジャバラジャンプタメ1", 0.0f, 0, false, false);
+            SetBellowsVolume(player, 0.9f);
+            SetCameraBlend(g_MoveWork.jabaraCameraBlend[0], g_MoveWork.jabaraCameraRate);
+            player->startPartyBye();
+        }
+    }
+    if (m_Step == 1) {
+        if (!IsAnimePlaying(player)) {
+            player->changeAnime("ジャバラジャンプタメ1静止", 0.0f, 0, false, false);
+        }
+        if (charge >= m_Duration * 0.5f) {
+            player->changeAnime("ジャバラジャンプタメ2", 0.0f, 0, false, false);
+            SetBellowsVolume(player, 0.8f);
+            SetCameraBlend(g_MoveWork.jabaraCameraBlend[1], g_MoveWork.jabaraCameraRate);
+            m_Step++;
+        }
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
+            player->m_StateManager->change(STATE_JUMP);
+        }
+    }
+    if (m_Step == 2) {
+        if (!IsAnimePlaying(player)) {
+            player->changeAnime("ジャバラジャンプタメ2静止", 0.0f, 0, false, false);
+        }
+        if (charge >= m_Duration) {
+            player->changeAnime("ジャバラジャンプタメ3", 0.0f, 0, false, false);
+            SetBellowsVolume(player, 0.7f);
+            SetCameraBlend(g_MoveWork.jabaraCameraBlend[2], g_MoveWork.jabaraCameraRate);
+            m_Step++;
+        }
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
+            player->m_StateManager->change(STATE_JUMP);
+        }
+    }
+    if (m_Step != 3) {
+        return;
+    }
+    if (!IsAnimePlaying(player)) {
+        player->changeAnime("ジャバラジャンプタメ3静止", 0.0f, 0, false, false);
+    }
+    if (hid::g_Manager->m_PadHold & hid::PAD_A) {
+        return;
+    }
+    player->m_SubModel->setMode(1);
+    player->m_SubModel->setAnime("ジャンプ");
+    player->playSE("SE_MAR_Bellows_Jump", 1.0f, 0.0f);
+    player->playSE("V_MAR_Bellows_Jump", 1.0f, 0.0f);
+    m_Finished = true;
+    player->m_JumpData = FindJumpData("mario_jabarajump");
+    // FIXME: the byte at 0x3f1 is cleared around the change to the jump and set after it (not
+    // mapped).
+    player->m_StateManager->change(STATE_JUMP);
+    player->m_SucceededJabaraJump = true;
+}
+
+// 0x71008f1374
+void JabaraJump::postCollision(Player* player) {
+    player->m_StateManager->checkGroundChange();
+    if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
+        player->m_StateManager->change(STATE_FALL);
+    }
+}
+
+// The music back to its volume (when the jump did not start), the camera's blend back, the
+// stick's turning forgotten; the stay's animation unless an event plays.
+// 0x71008f1424
+void JabaraJump::exit(Player* player) {
+    f32 step;
+    if (!m_Finished) {
+        if (!player->m_LectureMode) {
+            snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_BELLOWSMODE_OUT")->value.f);
+        }
+        step = g_MoveWork.kaitenCameraBlend[0] * -0.1f;
+    } else {
+        step = -g_MoveWork.kaitenCameraBlend[0];
+    }
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_Target = 0.0f;
+    blend->m_Step = step;
+    StickSpin& spin = player->m_StateManager->m_StickSpin;
+    spin.turned = 0.0f;
+    spin.active = false;
+    spin.done = false;
+    spin.frames = 0.0f;
+    if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
+        !Player::isRunning(player->m_SystemCtrlEvent)) {
+        player->changeAnime("静止", 0.0f, 0, false, false);
+    }
+    player->m_Flags->action &= ~0x20u;
+    snd::se::Stop(m_Se, snd::Fade(0.0f));
+    player->m_SystemCtrl->shipModeEnded = true;
+}
+
+// The hit on the ceiling: the clash's animation, sound and smoke, the screen shakes and the fall
+// starts.
+// 0x71008f15c8
+void JabaraHitFall::enter(Player* player) {
+    player->changeAnime("ジャバラジャンプ激突1", 0.0f, 0, false, false);
+    player->m_SubModel->setMode(1);
+    player->m_SubModel->setAnime("ジャンプ");
+    gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
+    shake.m_Count = 6.0f;
+    shake.m_Frames = 6.0f;
+    shake.m_Width = 0.1f;
+    shake.m_Height = 0.1f;
+    shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+    snd::se::Play("SE_MAR_BellowsJump_Clash", "SE_MAR_BellowsJump_Clash", snd::Fade(0.0f), 0.0f, 1.0f, 0,
+                  0x10001, 0);
+    player->entryEffect("Eff_MAR_FLD_Ceiling_Smoke", math::Vec3(0.0f, player->m_HitHeight, 0.0f));
+    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
+    m_Step = 0;
+    m_Time = 0;
+    m_Landed = false;
+    m_WaitTime = 0.0f;
+}
+
+// The steps of the fall: 0 to 2 the clash's animations, 3 the fall starts (the jump stepped on to
+// its fall), 4 the fall until postCollision finds the ground, 5 the landing, 6 the rise again.
+// 0x71008f1708
+void JabaraHitFall::update(Player* player) {
+    m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds /
+              1000000;
+    switch (m_Step) {
+    case 0:
+        if (IsAnimePlaying(player)) {
+            break;
+        }
+        player->changeAnime("ジャバラジャンプ激突2", 0.0f, 0, false, false);
+        m_Time = 0;
+        m_Step++;
+        return;
+    case 1:
+        if (m_Time <= 300) {
+            return;
+        }
+        player->changeAnime("ジャバラジャンプ激突3", 0.0f, 0, false, false);
+        m_Step++;
+        return;
+    case 2:
+        if (IsAnimePlaying(player)) {
+            break;
+        }
+        player->changeAnime("ジャバラジャンプ激突落下1", 0.0f, 0, false, false);
+        m_Step++;
+        return;
+    case 3: {
+        if (IsAnimePlaying(player)) {
+            break;
+        }
+        player->changeAnime("ジャバラジャンプ激突落下2", 0.0f, 0, false, false);
+        player->m_StatusFlags =
+            (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
+        chr::HitObj* hit = player->m_HitObj;
+        hit->m_Rising = false;
+        hit->isResolved = false;
+        hit->m_Airborne = true;
+        hit->pushCount = 0;
+        for (math::Vec3& push : hit->pushes) {
+            push = math::Vec3();
+        }
+        // The jump goes on from its fall words, stepped until it falls faster than 0.3.
+        const chr::JumpData* jump = player->m_JumpData;
+        for (s32 i = 0; i < 4; i++) {
+            player->m_JumpParams[i] = jump->fallParams[i];
+        }
+        // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
+        player->m_Culled = true;
+        player->m_JumpFrame = 0;
+        // TODO: the loop steps the jump (m_JumpParams as Jump's speed, accel and accelStep)
+        // while its speed is above -0.3, counting the frames into m_JumpFrame.
+        m_Played = false;
+        m_Step++;
+        return;
+    }
+    case 4:
+        player->m_StateManager->updateHeight();
+        if (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B)) {
+            player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+            player->m_SystemCtrl->shipModeEnded = true;
+            player->m_StateManager->change(STATE_FALL);
+            player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
+        }
+        if (!m_Played) {
+            // TODO: a segment test 2.8 below the player's position against the map
+            // (0x7100212f34 on the collision scene with the player's collision mask); on a hit
+            // the voice at the model's 0x128 is faded over 33 frames (0x7100052c88) and
+            // m_Played is set.
+        }
+        break;
+    case 5:
+        // TODO: the model's first animation stops (m_Speed = 0) and 0x71003c8b58 runs on the
+        // model.
+        m_Time = 0;
+        m_Step++;
+        return;
+    case 6:
+        if (m_Time > 300 || (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
+            m_Time = 0;
+            player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+            player->m_SystemCtrl->shipModeEnded = true;
+            player->m_StateManager->change(STATE_JUMP);
+        }
+        // TODO: the grass's effect at the player's position: the map's "Grass" entry of the
+        // field's effect table (0x710037a13c).
+        break;
+    default:
+        return;
+    }
+    if (m_Step == 4) {
+        m_WaitTime += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        // TODO: the rest of the fall's step (the player's height against the collision scene's
+        // shapes), from 0x71008f1e44.
+    }
+}
+
+// The landing ends the fall (step 4 moves on to 5).
+// 0x71008f1f4c
+void JabaraHitFall::postCollision(Player* player) {
+    if (m_Step != 4) {
+        return;
+    }
+    if (player->isOnGround()) {
+        player->m_Flags->action &= ~ACTION_MOVE;
+        m_Landed = true;
+        player->m_LandingSE = false;
+        player->playSE("SE_MAR_Bellows_Landing", 1.0f, 0.0f);
+        player->updateDispModel(false);
+        player->m_LandingSE = true;
+        snd::ResetSeqVoice("SE_MAR_Bellows_Swing");
+    }
+    player->m_StateManager->postCollisionCommon();
+    if (m_Step == 4 && m_Landed) {
+        m_Step = 5;
+    }
+}
+
+// The music back, the style's jump again; in a battle the partner says hello.
+// 0x71008f2010
+void JabaraHitFall::exit(Player* player) {
+    if (!player->m_LectureMode) {
+        snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_BELLOWSMODE_OUT")->value.f);
+    }
+    player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+    if (fld::g_Manager->isBattle() && player->m_SystemCtrl->shipModeEnded) {
+        player->m_SystemCtrl->shipModeEnded = false;
+        player->startPartyHello();
+    }
+}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

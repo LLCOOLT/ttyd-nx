@@ -10,11 +10,22 @@
 
 namespace snd {
 
+class Voice;
+
 class FF {
 public:
     // (0x7100085094)
     FF();
+    // Stops the fanfare (0x71000850b4).
     virtual ~FF();
+    // Called with the new voice of a fanfare that started; does nothing here, snd::CustomFF
+    // overrides it (0x7100085bb0).
+    virtual void OnPlay(Voice* voice, const char* flag_name);
+
+    // Called once a frame (0x7100085294): restores the music once the fanfare has ended
+    // (0x7100085298).
+    void Update();
+    void CheckStop();
 
     // Play the fanfare of flag `flag_name`; the variants also mute the music, silence it to
     // `rate`, or leave it alone (0x7100085378, 0x7100085500, 0x7100085658, 0x71000857c8).
@@ -39,7 +50,7 @@ namespace ff {
 
 // The library's FF: set (0x7100085218), created (0x7100085224), destroyed (0x7100085260).
 void SetInstance(FF* ff);
-void Create();
+FF* Create();
 void Destroy();
 
 }  // namespace ff

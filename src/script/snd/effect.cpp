@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "snd/fx/fx_speaker.h"
 #include "snd/gogo_s.h"
 #include "snd/snd.h"
 
@@ -28,12 +29,47 @@ static void Setup(const as::string& id) {
     as::Context::current()->done();
 }
 
-// FAKE: the SetMonoEffectParam natives and GetFxSpeakerRMS reach effect objects that are not
-// declared yet. They are declared hidden, and data/lto_symbols.txt gives them stand-ins, so that
-// the registration below takes their addresses with adrp/add as it does the file-local natives.
-// Make them `static` and drop the lto_symbols lines once they are written.
-__attribute__((visibility("hidden"))) void SetMonoEffectParam(f32 rate, f32 lpf_max);
-__attribute__((visibility("hidden"))) void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade);
+// The mono effect's back end parameters, or null when the handle names no mono effect.
+static snd::FxMono::Param* GetMonoParam(snd::Handle& handle) {
+    snd::Handle copy = handle;
+    snd::FxMono* fx = copy.DynamicCast<snd::FxMono>();
+    return fx != nullptr ? fx->GetMonoTarget()->m_Param : nullptr;
+}
+
+// 0x71007e3f80
+static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
+    snd::GogoS* gogo = snd::g_GogoS;
+    gogo->m_Mono.m_Value = rate;
+    gogo->m_Mono.m_Target = rate;
+    gogo->m_Mono.m_Step = 0.0f;
+    if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+        param->m_Rate = rate;
+        param->m_LpfMax = lpf_max;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71007e40a0
+static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
+    snd::GogoS* gogo = snd::g_GogoS;
+    if (fade == 0.0f) {
+        gogo->m_Mono.m_Value = rate;
+        gogo->m_Mono.m_Target = rate;
+        gogo->m_Mono.m_Step = 0.0f;
+        if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+            param->m_Rate = rate;
+            param->m_LpfMax = lpf_max;
+        }
+    } else {
+        // The rate moves there in GogoS::Update.
+        gogo->m_Mono.m_Target = rate;
+        gogo->m_Mono.m_Step = (rate - gogo->m_Mono.m_Value) / (fade / snd::GogoS::FRAME_MSEC);
+        if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+            param->m_LpfMax = lpf_max;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max) {
     snd::g_GogoS->SetMonoBgmEffectParam(rate, lpf_max, 0.0f);
@@ -45,7 +81,21 @@ static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) s32 GetFxSpeakerRMS(s32 band, s32 ch);
+// 0x71007e43a0
+// The level of the speaker meter's filter `band` on channel `ch` in decibels, or -100 when the
+// meter is missing.
+static s32 GetFxSpeakerRMS(s32 band, s32 ch) {
+    snd::GogoS* gogo = snd::g_GogoS;
+    s32 level;
+    if (!gogo->m_FxSpeaker.isValid()) {
+        level = -100;
+    } else {
+        snd::Handle handle = gogo->m_FxSpeaker;
+        level = static_cast<s32>(handle.Get<snd::fx::FxSpeaker>()->GetLevel(band, ch));
+    }
+    as::Context::current()->done();
+    return level;
+}
 
 static as::RegisterNamespace s_Namespace("snd::effect");
 static as::RegisterGlobalFunction s_SetReturnGain("snd::effect", asFUNCTION(SetReturnGain), "void SetReturnGain(float gain)");

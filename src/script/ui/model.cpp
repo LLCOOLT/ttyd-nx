@@ -1,11 +1,23 @@
-// The script namespaces `ui::model`, `ui::hud` and `ui::kpa`: HUD layouts and the HUD.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
+// The script namespaces `ui::model`, `ui::hud` and `ui::kpa`: HUD layouts and the HUD, and the
+// layout item the ui::model natives drive (ui::hud::Model).
+
+#include <algorithm>
+#include <cstring>
+#include <string>
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
+#include "gfx/manager.h"
+#include "gfx/scene_obj.h"
+#include "gfx/shapes/text_pane.h"
+#include "msg/message.h"
+#include "msg/text_writer.h"
+#include "nn/gfx/gfx_ResTexture.h"
+#include "ui/ui.h"
+#include "wld/fld/data/ui_data.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
@@ -13,17 +25,20 @@
 #include "math/vector.h"
 #include "msg/manager.h"
 #include "pouch/pouch.h"
+#include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/model_component.h"
 #include "gfx/util/model.h"
 #include "gfx/vat_component.h"
+#include "gfx/virtual_render_component.h"
 #include "script/game.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
 #include "ui/manager.h"
 #include "util/color.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
+#include "pouch/switch.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 
 namespace ui {
 namespace hud {
@@ -43,8 +58,382 @@ const s32 UseItemResult_Decide = 1;
 const s32 UseItemResult_Cancel = 2;
 const s32 UseItemResult_Menu = 3;
 
+// The numbers the status bar would show now (0x710096c9c0, src/ui/hud_4.cpp).
+void GetStatusValues(StatusValues* values);
+
+// The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp).
+s32 IconGetIndex(const char* name, bool is3d);
+
+// The scene called `name` of the renderer, or null (as in the HUD's other files).
+inline gfx::SceneObj* FindScene(const char* name) {
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
+        scenes.begin(), scenes.end(),
+        [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+    }
+    return nullptr;
+}
+
+namespace {
+
+// The text locator called `node` of the layout's own model; it must exist.
+inline UI* GetTextUI(Layer& layer, const char* node) {
+    gfx::models::DefaultObj* obj = layer.m_Model->m_Obj;
+    UI* ui = layer.m_Root->m_UIs;
+    if (obj == nullptr) {
+        while (strcmp(ui->m_Name, node) != 0) {
+            ui = ui->m_Next;
+        }
+    } else {
+        while (ui->m_Owner != obj || strcmp(ui->m_Name, node) != 0) {
+            ui = ui->m_Next;
+        }
+    }
+    return ui;
+}
+
+inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer; }
+
+// The size of the buffer a message is expanded into.
+const s32 TEXT_SIZE = 0x200;
+
+// Prints `length` units of `text` on `writer` from its origin, in the style of `msgLabel`.
+inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char16_t* text, s32 length) {
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::SetTextStyle(writer, msgLabel);
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->EndPrint();
+}
+
+// The locators of the coin counter's digits, the highest first.
+const char* const s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03", "Lct_04", "Lct_05", "Lct_06"};
+const s32 COIN_DIGIT_COUNT = 6;
+
+}  // namespace
+
+// 0x710097fb58
+Model::Model(Manager* manager) : Item(manager) {
+    m_CloseOnMapChange = true;
+    m_Loading = false;
+    m_Visible = false;
+    m_LayoutReady = false;
+    m_Node = g_SceneNodes->addNode("Model");
+}
+
+// 0x710097fcc4
+Model::~Model() {
+    m_Layer.finalize();
+    g_SceneNodes->removeNode(m_Node);
+}
+
+// 0x710097ffb4
+void Model::setup(const char* name, bool priority) {
+    m_Name = name;
+    SceneNode* root = m_Node;
+    gfx::SceneObj* scene = priority ? FindScene("fade_scene") : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    m_Layer.setup(name, root, scene, true);
+    m_Loading = true;
+}
+
+// 0x71009800b8
+void Model::setupToFadeScene(const char* name) {
+    m_Name = name;
+    SceneNode* root = m_Node;
+    gfx::SceneObj* scene = FindScene("fade_scene");
+    m_Layer.setup(name, root, scene, true);
+    m_Loading = true;
+}
+
+// 0x71009801a4
+void Model::close() {
+    m_Loading = false;
+    m_Destroy = true;
+}
+
+// 0x71009801b4
+bool Model::prepare() {
+    if (m_LayoutReady) {
+        return true;
+    }
+    if (!m_Layer.isLoaded()) {
+        return false;
+    }
+    m_Layer.build();
+    m_Layer.refresh();
+    m_LayoutReady = true;
+    return true;
+}
+
+// 0x7100980258
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Model::itemTextureReplace(const char* itemId) {
+    Manager* manager = g_Manager;
+    void* g3dModel = m_Layer.m_Model->m_Obj->getG3dModel();
+    const char* texture = nullptr;
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
+    if (item != nullptr && item->icon != nullptr) {
+        // The engagement ring's small icon is shown as the big one.
+        const char* icon =
+            strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
+        s32 index = IconGetIndex(icon, false);
+        texture = nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[0]->getData())->GetTextureName(index);
+    }
+    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+}
+
+// 0x71009803c8
+math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
+    BindModel* part = m_Layer.getPartModel(lct);
+    gfx::lct::Locator* locator = part->m_Obj->m_Locators->findLocator(node);
+    if (locator != nullptr) {
+        const nn::util::Float3& pos = locator->m_WorldPos;
+        return math::Vec3(pos.x, pos.y, pos.z);
+    }
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    return s_Zero;
+}
+
+// 0x710098050c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Model::setTextCursor(const char* node, f32 x, f32 y) {
+    GetWriter(GetTextUI(m_Layer, node))->setOrigin(x, y);
+}
+
+// 0x71009805c4
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Model::setTextDrawFlagLeft(const char* node) {
+    // nn::font's vertical-middle flag with the lines left-aligned.
+    GetWriter(GetTextUI(m_Layer, node))->SetDrawFlag(0x100);
+}
+
+// 0x710098066c
+void Model::setTextLineHeight(const char* node, s32 height) {
+    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer, node));
+    const nn::font::Font* font = writer->GetFont();
+    f32 lineFeed = font != nullptr ? static_cast<f32>(font->GetLineFeed()) : 0.0f;
+    writer->SetLineSpace(static_cast<f32>(height) - lineFeed * writer->GetScaleY());
+}
+
+// 0x7100980744
+s32 Model::calcTextWidth(const char* node, const char* msgLabel) {
+    const u16* text = msg::g_Manager->getText(msgLabel);
+    s32 size = msg::g_Manager->getTextSize(msgLabel);
+    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer, node));
+    nn::font::Rectangle rect = {};
+    writer->CalcStringRect(&rect, text, size >> 1);
+    return static_cast<s32>(rect.right - rect.left);
+}
+
+// 0x7100980884
+void Model::setText(const char* node, const char* msgLabel) {
+    msg::pm2::InsertValues values;
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+}
+
+// 0x7100980aac
+void Model::setText(const char* node, const char* msgLabel, s32 value) {
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value);
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+}
+
+// 0x7100980ce0
+void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2) {
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value1);
+    values.values[1] = msg::Message::Value(value2);
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+}
+
+// 0x7100980f20
+void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2, s32 value3) {
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value1);
+    values.values[1] = msg::Message::Value(value2);
+    values.values[2] = msg::Message::Value(value3);
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+}
+
+// 0x7100981168
+void Model::setText(const char* node, const char* msgLabel, const char* value1, s32 value2) {
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value1);
+    values.values[1] = msg::Message::Value(value2);
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+}
+
+// 0x7100981478
+void Model::setBindText(const char* lct, const char* node, const char* msgLabel, s32 value, s32 value1,
+                        s32 value2) {
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value);
+    values.values[1] = msg::Message::Value(value1);
+    values.values[2] = msg::Message::Value(value2);
+    char16_t text[TEXT_SIZE];
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    PrintText(GetWriter(m_Layer.findUI(lct, node)), msgLabel, text, length);
+}
+
+// 0x7100981694
+void Model::setCoinDigit(s32 digit, s32 value) {
+    const char* lct = s_CoinDigitLocators[digit];
+    for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
+         it != m_Layer.m_PartModels.end(); ++it) {
+        if (strcmp(lct, it->first->m_Name) != 0) {
+            continue;
+        }
+        BindModel* part = it->second;
+        if (part == nullptr) {
+            return;
+        }
+        gfx::ModelAnimSet* anims = part->m_Obj->m_AnimSet;
+        gfx::ModelAnim* anim = anims->m_Anims[0];
+        if (strcmp(anim != nullptr ? anim->m_Name : "", "Count") != 0) {
+            anims->play("Count", 0, 0);
+            anim = part->m_Obj->m_AnimSet->m_Anims[0];
+        }
+        if (anim != nullptr) {
+            anim->m_Speed = 0.0f;
+            anim = part->m_Obj->m_AnimSet->m_Anims[0];
+            f32 frame = value < 0 ? 0.0f : static_cast<f32>(value);
+            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+                anim->setFrame(frame);
+                anim->m_IsEnded = false;
+                anim->m_IsLooped = false;
+            }
+        }
+        // A digit not shown is moved out of sight.
+        part->m_Translate = float32x4_t{0.0f, 0.0f, value < 0 ? -10000.0f : 0.0f, 0.0f};
+        return;
+    }
+}
+
+// 0x7100981850
+void Model::setupCoin(s32 num) {
+    s32 coins = num < 0 ? 0 : num;
+    if (coins > 999998) {
+        coins = 999999;
+    }
+    s32 digits = static_cast<s32>(std::to_string(coins).size());
+    if (digits < 3) {
+        digits = 2;
+    }
+    // The leading digits beyond the number's are hidden.
+    for (s32 i = 0; i < COIN_DIGIT_COUNT - digits; i++) {
+        setCoinDigit(i, -1);
+    }
+    s32 next;
+    if (coins == 0) {
+        setCoinDigit(4, 0);
+        next = 5;
+    } else {
+        s32 digit = COIN_DIGIT_COUNT - 1 - digits;
+        do {
+            digit++;
+            setCoinDigit(digit, coins % 10);
+            coins /= 10;
+        } while (coins != 0);
+        if (digit >= COIN_DIGIT_COUNT - 1) {
+            return;
+        }
+        next = digit + 1;
+    }
+    for (; next < COIN_DIGIT_COUNT; next++) {
+        setCoinDigit(next, -1);
+    }
+}
+
+// 0x71009819c0
+void Model::update() {
+    if (!prepare()) {
+        return;
+    }
+    if (m_Visible) {
+        for (const std::unique_ptr<BindModel>& part : m_Layer.m_Parts) {
+            part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+        }
+        if (m_Layer.m_ScissorTop != nullptr) {
+            m_Layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        }
+        if (m_Layer.m_ScissorBottom != nullptr) {
+            m_Layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        }
+    } else {
+        m_Layer.refresh();
+    }
+    m_Layer.update();
+}
+
 }  // namespace hud
 }  // namespace ui
+
+// The work of a Create native: a new layout item on the HUD's list.
+inline ui::hud::Model* NewModel() {
+    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Model* model = new ui::hud::Model(manager);
+    manager->m_Items.push_back(*model);
+    return model;
+}
+
+// Starts loading layout `modelID` of `model` into `scene`, as the CreateTo* natives do.
+inline void SetupModel(ui::hud::Model* model, const as::string& modelID, gfx::SceneObj* scene) {
+    const char* name = modelID.c_str();
+    model->m_Name = name;
+    model->m_Layer.setup(name, model->m_Node, scene, true);
+    model->m_Loading = true;
+}
+
+// The end of every Create native: waits until the model the native work keeps is prepared,
+// then hands it to `work`.
+inline void WaitModel(u64& work) {
+    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::current()->m_NativeWork.getPointer());
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    work = reinterpret_cast<u64>(model);
+    as::Context::current()->done();
+}
+
+// The table `name` of data_ui.elf, or null while the module is not loaded (as in the field's
+// manager).
+template <class T>
+inline const T* GetUiTable(const char* name) {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (elf->m_File == nullptr) {
+        return nullptr;
+    }
+    return static_cast<const T*>(elf->getSymbol(name));
+}
+
+// What the system keyboard returns: the text typed and whether it was decided.
+struct SoftwareKeyboardResult {
+    std::string text;
+    bool decided = false;
+};
+// Shows the system keyboard for a word of up to `maxLength` characters (0x710093d280; not
+// decompiled yet, name invented). FIXME: the meaning of `mode` is not traced.
+void ShowSoftwareKeyboard(SoftwareKeyboardResult* result, s32 mode, s32 maxLength);
+// The language Yoshi's name is typed in (0x710251c740; who sets it is not traced).
+extern s32 s_KeyboardLanguage;
 
 static bool IsCompleteMonosiri() {
     as::Context::current()->done();
@@ -93,11 +482,66 @@ static bool WinCheck() {
     return ui::hud::g_WinWork.openRequested;
 }
 
-HIDDEN void StatusForceUpdate();
+// 0x7100982000
+static void StatusForceUpdate() {
+    as::Context::current()->done();
+    ui::hud::StatusValues values;
+    ui::hud::GetStatusValues(&values);
+    ui::hud::StatusValues& shown = ui::hud::g_StatusWork.shown;
+    shown.hp = values.hp;
+    shown.maxHp = values.maxHp;
+    shown.fp = values.fp;
+    shown.maxFp = values.maxFp;
+    shown.starPoint = values.starPoint;
+    shown.coin = values.coin;
+    shown.ap = values.ap;
+    shown.apShown = values.ap;
+    shown.maxAp = values.maxAp;
+    shown.partyId = values.partyId;
+    if (values.partyId != 0) {
+        shown.partyHp = values.partyHp;
+        shown.partyMaxHp = values.partyMaxHp;
+    }
+}
 
-HIDDEN bool StatusCoinIsStabled();
+// Whether the animation on channel `channel` of the layout has ended, true when it has none.
+static bool IsLayoutAnimEnd(ui::Layer* layer, s32 channel) {
+    if (layer->m_Parts.empty()) {
+        return true;
+    }
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    return anim == nullptr || anim->isEnd();
+}
 
-HIDDEN void StatusCoinHold(bool flag);
+// 0x7100982100
+static bool StatusCoinIsStabled() {
+    as::Context::current()->done();
+    ui::hud::StatusValues values;
+    ui::hud::GetStatusValues(&values);
+    if (ui::hud::g_StatusWork.shown.coin != values.coin) {
+        return false;
+    }
+    if (ui::hud::g_StatusWork.blink.changed & ui::hud::STATUS_BLINK_COIN) {
+        return false;
+    }
+    ui::Layer* status = ui::g_Manager->findBind("Info_Status");
+    return IsLayoutAnimEnd(status, 5) & IsLayoutAnimEnd(status, 10);
+}
+
+// 0x7100982280
+static void StatusCoinHold(bool flag) {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        u16 flags = ui::hud::g_StatusWork.flags &
+                    ~(ui::hud::STATUS_COIN_HOLD | ui::hud::STATUS_OPEN_PENDING | ui::hud::STATUS_CLOSE_PENDING);
+        if (flag) {
+            ui::hud::g_StatusWork.flags = flags | ui::hud::STATUS_COIN_HOLD | ui::hud::STATUS_OPEN_PENDING;
+            ui::hud::g_StatusWork.stayFrames = 1.0f;
+        } else {
+            ui::hud::g_StatusWork.flags = flags | ui::hud::STATUS_CLOSE_PENDING;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void StatusForceOpen() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
@@ -256,7 +700,21 @@ static void StatusItemOff_yuu() {
     as::Context::current()->done();
 }
 
-HIDDEN void ExplainSetItem(const as::string& itemId);
+// 0x7100983720
+static void ExplainSetItem(const as::string& itemId) {
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId.c_str());
+    ui::hud::Explain* explain = ui::g_Manager->m_Explain;
+    if (!explain->m_Ending) {
+        s32 kind = item->kind;
+        bool badge = kind >= wld::fld::item::ITEM_KIND_BADGE_JUMP && kind <= wld::fld::item::ITEM_KIND_BADGE_OTHER;
+        explain->m_NeedBp = badge ? item->needBp : -1;
+        explain->m_ShowHands = true;
+        explain->m_ShowShine = false;
+        explain->setTexts(item, item->contentsLabel, "", "");
+        explain->updateTexts();
+    }
+    as::Context::current()->done();
+}
 
 static void ExplainIn() {
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
@@ -282,9 +740,29 @@ static void SkipOn() {
     as::Context::current()->done();
 }
 
-HIDDEN void SkipOff();
+// 0x7100983bf0
+static void SkipOff() {
+    ui::g_Manager->m_Skip->m_Layer.refresh();
+    as::Context::current()->done();
+}
 
-HIDDEN void CreateSkip();
+// 0x7100983d00
+static void CreateSkip() {
+    if (as::Context::current()->isFirstCall()) {
+        ui::Manager* manager = ui::g_Manager;
+        if (manager->m_Skip == nullptr) {
+            ui::hud::Skip* skip = new ui::hud::Skip(manager);
+            manager->m_Items.push_back(*skip);
+            manager->m_Skip = skip;
+        }
+    }
+    bool ready = ui::g_Manager->m_Skip->prepare();
+    if (!ready) {
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 static void DestroySkip() {
     ui::Manager* manager = ui::g_Manager;
@@ -306,7 +784,12 @@ static void EndDemoIncomingMail() {
     as::Context::current()->done();
 }
 
-HIDDEN as::string GetCaptionCourseName();
+// 0x7100984110
+static as::string GetCaptionCourseName() {
+    as::Context::current()->done();
+    std::string name = ui::g_Manager->m_Caption->getCourseName();
+    return as::string(name.c_str());
+}
 
 static void OpenCaption() {
     ui::g_Manager->m_Caption->open(1, 0, false);
@@ -348,18 +831,85 @@ static void StopCaption(bool stop) {
     as::Context::current()->done();
 }
 
-HIDDEN void OpenTelop(const as::string& msgLabel, s32 posIndex, s32 msec);
+// 0x71009847c0
+static void OpenTelop(const as::string& msgLabel, s32 posIndex, s32 msec) {
+    ui::hud::Telop* telop = ui::g_Manager->m_Telop;
+    const char* label = msgLabel.c_str();
+    if (label != nullptr && label[0] != '\0') {
+        if (strcmp(telop->m_MsgLabel.c_str(), label) == 0) {
+            telop->m_PosIndex = posIndex;
+            telop->m_Msec = msec;
+            telop->m_Holding = true;
+            // A banner on its way in or shown already goes on as it is.
+            if (static_cast<u32>(telop->m_State - 1) >= 3) {
+                telop->m_State = 1;
+            }
+        } else {
+            telop->m_MsgLabel = label;
+            telop->m_PosIndex = posIndex;
+            telop->m_Msec = msec;
+            telop->m_Holding = true;
+            telop->m_State = 1;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static s32 GetLectureWait() {
     as::Context::current()->done();
     return msg::g_Manager->m_LectureWait;
 }
 
-HIDDEN as::string ShowKeyboard();
+// 0x71009849d0
+static as::string ShowKeyboard() {
+    pouch::g_Switch->setGsw("GSW_YOSHI_NAME_LANGUAGE", s_KeyboardLanguage);
+    SoftwareKeyboardResult result;
+    // The system keyboard is shown again until a name is decided.
+    do {
+        ShowSoftwareKeyboard(&result, 0, 8);
+    } while (!result.decided);
+    as::Context::current()->done();
+    return as::string(result.text.c_str());
+}
 
-HIDDEN void BeginKeyboard(s32 type);
+// 0x7100984b70
+static void BeginKeyboard(s32 type) {
+    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Keyboard* keyboard = manager->m_Keyboard;
+    if (as::Context::current()->isFirstCall()) {
+        if (keyboard == nullptr) {
+            keyboard = new ui::hud::Keyboard(manager);
+            manager->m_Items.push_back(*keyboard);
+            manager->m_Keyboard = keyboard;
+            keyboard = ui::g_Manager->m_Keyboard;
+        }
+        keyboard->m_Type = type;
+        as::Context::current()->wait();
+        return;
+    }
+    if (keyboard == nullptr || !keyboard->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN as::string WaitKeyboard();
+// 0x7100984d50
+static as::string WaitKeyboard() {
+    bool first = as::Context::current()->isFirstCall();
+    ui::Manager* manager = ui::g_Manager;
+    if (first) {
+        manager->m_Keyboard->m_Waited = true;
+    }
+    bool finished = manager->m_Keyboard->m_Finished;
+    if (!finished) {
+        as::Context::current()->wait();
+        return as::string("");
+    }
+    as::Context::current()->done();
+    std::string word = ui::g_Manager->m_Keyboard->getInputWord();
+    return as::string(word.c_str());
+}
 
 static void EndKeyboard() {
     ui::Manager* manager = ui::g_Manager;
@@ -376,7 +926,27 @@ static void SetupToOffScreenKeyboard() {
     as::Context::current()->done();
 }
 
-HIDDEN void BeginTouRanking(s32 type);
+// 0x71009850c0
+static void BeginTouRanking(s32 type) {
+    ui::Manager* manager = ui::g_Manager;
+    ui::hud::TouRanking* ranking = manager->m_TouRanking;
+    if (as::Context::current()->isFirstCall()) {
+        if (ranking == nullptr) {
+            ranking = new ui::hud::TouRanking(manager);
+            manager->m_Items.push_back(*ranking);
+            manager->m_TouRanking = ranking;
+            ranking = ui::g_Manager->m_TouRanking;
+        }
+        ranking->m_Type = type;
+        as::Context::current()->wait();
+        return;
+    }
+    if (ranking == nullptr || !ranking->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 
 static s32 WaitTouRanking() {
     bool finished = ui::g_Manager->m_TouRanking->m_Finished;
@@ -399,20 +969,70 @@ static void EndTouRanking() {
     as::Context::current()->done();
 }
 
-HIDDEN as::string GetAcMasterMessage(s32 dex);
+// 0x7100985470
+static as::string GetAcMasterMessage(s32 dex) {
+    const wld::fld::data::UIAcMasterData* table =
+        GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    const wld::fld::data::UIAcMasterData* data = table != nullptr ? &table[dex] : nullptr;
+    as::Context::current()->done();
+    return as::string(data->message);
+}
 
-HIDDEN bool IsAcMasterAllOpen();
+// 0x7100985570
+static bool IsAcMasterAllOpen() {
+    const wld::fld::data::UIAcMasterData* table =
+        GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    s32 count = 0;
+    s32 opened = 0;
+    if (table != nullptr && table->name != nullptr) {
+        for (const wld::fld::data::UIAcMasterData* data = table; data->name != nullptr; data++) {
+            count++;
+        }
+        for (s32 i = 0; i < count; i++) {
+            opened += wld::fld::data::IsAcMasterOpen(i);
+        }
+    }
+    as::Context::current()->done();
+    return opened == count;
+}
 
 static void AcMasterSetFlag() {
     ui::hud::SetAcMasterFlag();
     as::Context::current()->done();
 }
 
-HIDDEN s32 GetAcMasterPictureIndex(s32 dex);
+// 0x7100985770
+static s32 GetAcMasterPictureIndex(s32 dex) {
+    const wld::fld::data::UIAcMasterData* table =
+        GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    const wld::fld::data::UIAcMasterData* data = table != nullptr ? &table[dex] : nullptr;
+    as::Context::current()->done();
+    return data->pictureIndex;
+}
 
-HIDDEN void OpenMap(const as::string& mapId);
+// 0x7100985860
+static void OpenMap(const as::string& mapId) {
+    std::string area(mapId.c_str());
+    s32 index = wld::fld::data::GetAreaIndex(area);
+    // The map log opens up to the furthest group seen.
+    if (pouch::g_Switch->getGsw("GSW_LOG_MAP_OPEN") < index) {
+        pouch::g_Switch->setGsw("GSW_LOG_MAP_OPEN", index);
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void UseItemOpen(const as::string& itemId);
+// 0x7100985a10
+static void UseItemOpen(const as::string& itemId) {
+    ui::hud::UseItem* use = ui::g_Manager->m_UseItem;
+    use->m_Item = wld::fld::data::GetItemIndex(itemId.c_str());
+    // Opened from a script, the window sits a little below the item.
+    use->m_WindowOffset = math::Vec3(0.0f, -38.0f, 0.0f);
+    if (use->m_Window.m_Model != nullptr) {
+        use->m_Window.m_Model->m_Translate = vaddq_f32(use->m_Pos, use->m_WindowOffset._v);
+    }
+    use->open(false);
+    as::Context::current()->done();
+}
 
 static void UseItemWait() {
     s32 busy = ui::g_Manager->m_UseItem->m_Busy;
@@ -434,26 +1054,98 @@ static void UseItemClose() {
     as::Context::current()->done();
 }
 
-HIDDEN void Create(u64& work, const as::string& modelID, bool priority);
+// 0x7100985df0
+static void Create(u64& work, const as::string& modelID, bool priority) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        model->setup(modelID.c_str(), priority);
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
-HIDDEN u64 Create(const as::string& modelID, bool priority);
+// 0x71009860c0
+static u64 Create(const as::string& modelID, bool priority) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        model->setup(modelID.c_str(), priority);
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::current()->m_NativeWork.getPointer());
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return 0;
+    }
+    as::Context::current()->done();
+    return reinterpret_cast<u64>(model);
+}
 
-HIDDEN void CreateToEarlyScene(u64& work, const as::string& modelID);
+// 0x7100986360
+static void CreateToEarlyScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly);
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
-HIDDEN void CreateToMonitorScene(u64& work, const as::string& modelID);
+// 0x7100986680
+static void CreateToMonitorScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        // FIXME: GfxObj + 0x340 is mapped as the provisional m_MapObj; here it is the monitor's scene.
+        SetupModel(model, modelID, static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj));
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
-HIDDEN void CreateTo3DScene(u64& work, const as::string& modelID);
+// 0x71009869a0
+static void CreateTo3DScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        SetupModel(model, modelID, g_Wld->m_GfxObj->getSceneObj());
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
-HIDDEN void CreateToOffScreenScene(u64& work, const as::string& modelID);
+// 0x7100986cd0
+static void CreateToOffScreenScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        SetupModel(model, modelID, g_Wld->m_GfxObj->m_OffscreenScene);
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
 static bool IsDebugHideDemoBln() {
     as::Context::current()->done();
     return msg::g_Manager->m_DebugHideDemoBalloon;
 }
 
-HIDDEN void CreateToFadeScene(u64& work, const as::string& modelID);
+// 0x71009870b0
+static void CreateToFadeScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        model->setupToFadeScene(modelID.c_str());
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
-HIDDEN void CreateToVirtualScene(u64& work, const as::string& modelID);
+// 0x7100987370
+static void CreateToVirtualScene(u64& work, const as::string& modelID) {
+    if (as::Context::current()->isFirstCall()) {
+        ui::hud::Model* model = NewModel();
+        // TODO: 20 bytes more than the other CreateTo natives; the difference is not traced.
+        SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d);
+        as::Context::current()->m_NativeWork.setPointer(model);
+    }
+    WaitModel(work);
+}
 
 static void Show(u64& work) {
     reinterpret_cast<ui::hud::Model*>(work)->m_Visible = true;
@@ -621,9 +1313,43 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
-HIDDEN f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 count, s32 value0);
+// 0x7100988da0
+static f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 count, s32 value0) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return 0.0f;
+    }
+    const char* lctName = lct.c_str();
+    const char* nodeName = node.c_str();
+    const char* label = msgLabel.c_str();
+    msg::TextWriter* writer = ui::hud::GetWriter(model->m_Layer.findUI(lctName, nodeName));
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::SetTextStyle(writer, label);
+    f32 width = msg::CalcCharWidth(writer, label, count, value0);
+    writer->EndPrint();
+    as::Context::current()->done();
+    return width;
+}
 
-HIDDEN void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel);
+// 0x7100988f90
+static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel) {
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return;
+    }
+    const char* lctName = lct.c_str();
+    const char* nodeName = node.c_str();
+    const char* label = msgLabel.c_str();
+    msg::TextWriter* writer = ui::hud::GetWriter(model->m_Layer.findUI(lctName, nodeName));
+    writer->resetCursor();
+    writer->StartPrint();
+    writer->printLabel(label);
+    writer->EndPrint();
+    as::Context::current()->done();
+}
 
 static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 value, s32 value1, s32 value2) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
@@ -839,6 +1565,7 @@ static void ItemTextureReplace(u64& work, const as::string& itemId) {
     as::Context::current()->done();
 }
 
+// 0x710098a710
 static void Show(u64& work, const as::string& node) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (!model->prepare()) {
@@ -859,6 +1586,7 @@ static void Show(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
+// 0x710098a8f0
 static void Hide(u64& work, const as::string& node) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (!model->prepare()) {
@@ -924,10 +1652,36 @@ static void CreateLocator(u64& work, const as::string& node, const as::string& l
     as::Context::current()->done();
 }
 
-HIDDEN math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node);
+// 0x710098afd0
+static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return s_Zero;
+    }
+    as::Context::current()->done();
+    gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(node.c_str());
+    if (locator != nullptr) {
+        const nn::util::Float3& pos = locator->m_WorldPos;
+        return math::Vec3(pos.x, pos.y, pos.z);
+    }
+    return s_Zero;
+}
 
-HIDDEN math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as::string& lctNode);
+// 0x710098b1d0
+static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as::string& lctNode) {
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    if (!model->prepare()) {
+        as::Context::current()->wait();
+        return s_Zero;
+    }
+    as::Context::current()->done();
+    return model->getLocatorWorldPos(node.c_str(), lctNode.c_str());
+}
 
+// 0x710098b340
 static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& pos) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (model->prepare()) {
@@ -943,6 +1697,7 @@ static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& p
     as::Context::current()->done();
 }
 
+// 0x710098b510
 static void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3& rot) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (model->prepare()) {
@@ -1033,12 +1788,19 @@ static void MaskFromAfterUI_Node(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
-HIDDEN void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply);
+// 0x710098c220
+static void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply) {
+    gfx::models::DefaultObj* obj = GetObj(work);
+    // 0x4000: the glow filter's bit of the shapes' special mask.
+    gfx::util::SetSpecialMaskBit(obj, std::string(nodeName.c_str()), 0x4000, apply, nullptr);
+    as::Context::current()->done();
+}
 
 static void SetTargetMonitorID(u64& work, s32 targetMonitorId) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     for (size_t i = 0; i < model->m_Layer.m_Parts.size(); i++) {
-        gfx::MonitorComponent* monitor = gfx::FindComponent<gfx::MonitorComponent>(model->m_Layer.m_Parts[i]->m_Obj);
+        gfx::VirtualRenderComponent* monitor =
+            gfx::FindComponent<gfx::VirtualRenderComponent>(model->m_Layer.m_Parts[i]->m_Obj);
         if (monitor != nullptr) {
             monitor->m_TargetMonitorId = targetMonitorId;
         }
@@ -1046,9 +1808,27 @@ static void SetTargetMonitorID(u64& work, s32 targetMonitorId) {
     as::Context::current()->done();
 }
 
-HIDDEN void OffScreenBindCaptureTex(u64& work, const as::string& node, s32 captureIndex, bool isBeforeTex);
+// 0x710098c530
+static void OffScreenBindCaptureTex(u64& work, const as::string& node, s32 captureIndex, bool isBeforeTex) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->bindCaptureTex(std::string(node.c_str()), captureIndex, isBeforeTex);
+    as::Context::current()->done();
+}
 
-HIDDEN void OffScreenSetVisible(u64& work, const as::string& node, bool isVisible);
+// 0x710098c7e0
+static void OffScreenSetVisible(u64& work, const as::string& node, bool isVisible) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    part->setVisible(std::string(node.c_str()), isVisible);
+    as::Context::current()->done();
+}
 
 static void OffscreenChangeRenderType(u64& work, s32 renderType) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
@@ -1111,6 +1891,7 @@ static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaTy
     as::Context::current()->done();
 }
 
+// 0x710098d2c0
 static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1121,6 +1902,7 @@ static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
     as::Context::current()->done();
 }
 
+// 0x710098d420
 static void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1141,6 +1923,7 @@ static void OffscreenSetModelScaleZ(u64& work, f32 mulModelScaleZ) {
     as::Context::current()->done();
 }
 
+// 0x710098d6e0
 static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1152,6 +1935,7 @@ static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
     as::Context::current()->done();
 }
 
+// 0x710098d850
 static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCalcEveryTime) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1168,6 +1952,7 @@ static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCa
     as::Context::current()->done();
 }
 
+// 0x710098d9d0
 static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin, bool isCalcEveryTime) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1184,7 +1969,23 @@ static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin
     as::Context::current()->done();
 }
 
-HIDDEN void OffscreenClip_Translate(u64& work, math::Vec3 pos);
+// 0x710098db60
+static void OffscreenClip_Translate(u64& work, math::Vec3 pos) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    math::Vec3 world(pos);
+    math::Vec3 screen;
+    g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(&screen, world);
+    // From the centre of a 1920 x 1080 screen, y up.
+    f32 x = screen.get_x() * 960.0f + 960.0f - 960.0f;
+    f32 y = screen.get_y() * -540.0f + 540.0f - 540.0f;
+    part->m_Translate = math::Vec2(x, y);
+    part->m_TranslateRate = math::Vec2(x / 1920.0f, y / 1080.0f);
+    as::Context::current()->done();
+}
 
 static void VAT_Play(u64& work, f32 timeScale) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
@@ -1199,8 +2000,21 @@ static void VAT_Play(u64& work, f32 timeScale) {
     as::Context::current()->done();
 }
 
-HIDDEN void VAT_ChangeAnime(u64& work, const as::string& animName);
+// 0x710098ded0
+static void VAT_ChangeAnime(u64& work, const as::string& animName) {
+    gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
+    if (part == nullptr) {
+        as::Context::running()->wait();
+        return;
+    }
+    // Every node hidden, then the animation's node and the background shown.
+    part->setVisible(std::string(), false);
+    part->setVisible(std::string(animName.c_str()), true);
+    part->setVisible(std::string("Evt_BG"), true);
+    as::Context::current()->done();
+}
 
+// 0x710098e280
 static void VAT_WaitAnimeEnd(u64& work) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat == nullptr) {
@@ -1250,7 +2064,13 @@ static void Show() {
     as::Context::current()->done();
 }
 
-HIDDEN void Hide();
+// 0x710098e880
+static void Hide() {
+    ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
+    kpa->m_KeyLayer.refresh();
+    kpa->m_ButtonLayer.refresh();
+    as::Context::current()->done();
+}
 
 static void KeySettingHide() {
     ui::g_Manager->m_KpaUI->keySettingHide();

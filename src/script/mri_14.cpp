@@ -31,6 +31,7 @@ inline Mobj* FindSwitch() {
 }  // namespace
 
 // Moves the switch down towards the depth the punis' weight gives it, a step a frame.
+// 0x71008b7be0
 static void moveSwitch() {
     mri::SwitchWork* work = mri::g_SwitchWork;
     if (as::Context::running()->isFirstCall()) {

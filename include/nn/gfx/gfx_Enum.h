@@ -15,6 +15,30 @@ enum ImageFormat {
     ImageFormat_R11_G11_B10_Float = 0x0f05,
     ImageFormat_R32_Float = 0x1205,
     ImageFormat_R16_G16_B16_A16_Float = 0x1505,
+    ImageFormat_D24_Unorm_S8_Uint = 0x1407,
+    ImageFormat_R32_G32_Float = 0x1705,
+};
+
+// The formats of vertex attributes (only the float vectors the game's layouts use).
+enum AttributeFormat {
+    AttributeFormat_32_32_Float = 0x1705,
+    AttributeFormat_32_32_32_Float = 0x1805,
+    AttributeFormat_32_32_32_32_Float = 0x1905,
+};
+
+// The SDK's primitive topologies and index formats (the values main passes).
+enum PrimitiveTopology {
+    PrimitiveTopology_PointList = 0,
+    PrimitiveTopology_LineList = 1,
+    PrimitiveTopology_LineStrip = 2,
+    PrimitiveTopology_TriangleList = 3,
+    PrimitiveTopology_TriangleStrip = 4,
+};
+
+enum IndexFormat {
+    IndexFormat_Uint8 = 0,
+    IndexFormat_Uint16 = 1,
+    IndexFormat_Uint32 = 2,
 };
 
 }  // namespace gfx

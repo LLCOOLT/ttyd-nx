@@ -78,8 +78,17 @@ public:
     static const u32 LINK_CHILD = 0x63686C64;    // 'chld'
 
     // Allocates `size` bytes for a process and fills in its manager fields (name, priority,
-    // tree links); the new process becomes m_Current. Not decompiled yet (0x71002e6a14).
+    // tree links); the new process becomes m_Current (0x71002e6a14).
     void* Alloc(size_t size, u32 link);
+
+    // One frame: moves the processes created since the last frame into the first run list by
+    // priority, then runs every live one; those whose exec() returns false are released
+    // (0x71002e6b4c).
+    void exec();
+
+    // Creates a TProc2 that calls `function` every frame, as a child of the current process
+    // (0x71002e6ca4).
+    TProc2* CreateFunctionChild(const char* name, u16 priority, void (*function)());
 
     // Creates a T(arg) as a child of the current process, named `name`, and adds it to the
     // second run list.
@@ -101,8 +110,12 @@ public:
         return CreateChild<TProc2>(name, priority, std::bind(method, object));
     }
 
-    void kill(Proc* proc, bool now, bool children);  // 0x71002e6f38
-    void release(Proc* proc);                       // 0x71002e6e38
+    // Marks `proc` killed when its priority masked by `mask` equals `value` (0, 0: always), and
+    // does the same to every process in the run lists whose parent it is (0x71002e6f38).
+    bool kill(Proc* proc, u16 mask, u16 value);
+    // Releases the children of `proc`, takes it off its run list and out of the tree, and
+    // deletes it (0x71002e6e38).
+    bool release(Proc* proc);
 
     // The process with this name in either run list, or null.
     Proc* find(const char* name) {

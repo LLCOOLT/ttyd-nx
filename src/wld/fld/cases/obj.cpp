@@ -4,11 +4,83 @@
 
 #include <new>
 
+#include "as/context.h"
+#include "as/manager.h"
+#include "as/string.h"
 #include "as/variable.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
 namespace cases {
+
+namespace {
+
+// After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
+// its running function holds it (FLAG_WAIT_RUN) or is stopped for it (FLAG_RESTART).
+inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
+    if (obj->m_Done) {
+        obj->m_Done = false;
+    } else if (!met) {
+        if ((obj->m_Flags & Obj::FLAG_HIT) == 0) {
+            return false;
+        }
+        return (obj->m_Flags & Obj::FLAG_STAY_HIT) != 0;
+    }
+    as::Context* running = obj->m_Running.get();
+    if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
+        if ((obj->m_Flags & Obj::FLAG_RESTART) != 0) {
+            as::g_Manager->stopContext(obj->m_Running, true);
+            obj->m_Running.reset();
+        } else if ((obj->m_Flags & Obj::FLAG_WAIT_RUN) != 0) {
+            return true;
+        }
+    }
+    // FIXME: checkChr keeps any character here, not only a player; main copies the handle of
+    // `chr` with no type check.
+    obj->m_Player = player::PlayerHandle(static_cast<player::Player*>(chr));
+    obj->m_Flags |= Obj::FLAG_HIT;
+    return true;
+}
+
+}  // namespace
+
+// 0x710056d628
+bool Obj::checkPlayer(player::Player* player) {
+    if ((m_Flags & FLAG_NOT_PLAYER) != 0) {
+        return false;
+    }
+    if ((m_Flags & FLAG_ANY_STATE) == 0 && !player->isFree()) {
+        return false;
+    }
+    if ((m_Flags & FLAG_ENABLED) == 0) {
+        return false;
+    }
+    bool met = m_Check->check(this, player);
+    return Hit(this, player, met);
+}
+
+// 0x710056d794
+bool Obj::checkChr(chr::Chr* chr) {
+    if ((~m_Flags & (FLAG_NOT_PLAYER | FLAG_ENABLED)) != 0) {
+        return false;
+    }
+    bool met = m_Check->check(this, chr);
+    return Hit(this, chr, met);
+}
+
+// The function m_Func of m_Script runs in a new context named "<name>_cases": a method of the
+// script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
+// has one, else a global function of the same declarations.
+// 0x710056d8f4
+void Obj::run() {
+    // TODO: the 3.2 KB body. Known from the draft: the declaration is picked by the type of m_Arg2
+    // (CScriptAny::GetTypeId); with m_Arg the method is looked up on its value object
+    // (as::Manager::findMethod) and the context made by createNamedMethodContext, else the
+    // function (findFunction) by createNamedContext; the new context goes to m_Running, its
+    // argument is set, m_Check->run(this, the met character) gives it the case's name and
+    // locator, and m_Callback(this) is called.
+}
 
 namespace {
 
@@ -36,6 +108,23 @@ void DefaultCallback(Obj*) {}
 
 }  // namespace
 
+// 0x710056cfec
+Obj::Obj()
+    : m_Flags(0),
+      m_Player(),
+      m_Chr(),
+      m_Param(),
+      m_Arg(nullptr),
+      m_Arg2(nullptr),
+      m_Pos(math::Vec3Static::Zero()),
+      m_HasPos(false),
+      m_PrevPos(math::Vec3Static::Zero()),
+      m_Text(),
+      m_HitPos(math::Vec3Static::Zero()) {
+    reset();
+}
+
+// 0x710056d294
 void Obj::reset() {
     m_Flags = 0;
     m_Script.reset();

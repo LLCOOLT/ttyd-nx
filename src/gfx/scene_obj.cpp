@@ -5,11 +5,17 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "gfx/element.h"
-#include "gfx/light_list.h"
+#include "gfx/env2d_obj.h"
+#include "gfx/render_params.h"
+#include "gfx/extra_materials.h"
 #include "gfx/manager.h"
+#include "gfx/light_base.h"
+#include "gfx/model_component.h"
 #include "gfx/model_obj.h"
+#include "gfx/off_screen_shadow_obj.h"
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj_offscreen.h"
 #include "gfx/script_targets.h"
@@ -18,6 +24,9 @@
 #include "gfx/texture.h"
 #include "gfx/update_obj.h"
 #include "gfx/util/state.h"
+#include "nn/fs/fs_Directory.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "scene/startup_data.h"
 
 namespace gfx {
 
@@ -392,17 +401,18 @@ void SceneObj::_setup(u32 flags) {
     m_LodStarts.push_back(100.0f);
     m_LodStarts.push_back(160.0f);
     m_LodStarts.push_back(200.0f);
-    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
-        m_Divisors[0][i] = 1;
+    for (s32 i = 0; i < ANISO_KINDS; i++) {
+        m_AnisoLevels[0][i] = 1;
     }
-    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
-        m_Divisors[1][i] = 2;
+    for (s32 i = 0; i < ANISO_KINDS; i++) {
+        m_AnisoLevels[1][i] = 2;
     }
-    for (s32 i = 0; i < DIVISOR_COUNT; i++) {
-        m_Divisors[2][i] = 4;
+    for (s32 i = 0; i < ANISO_KINDS; i++) {
+        m_AnisoLevels[2][i] = 4;
     }
 }
 
+// 0x710032f8a8
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
@@ -416,11 +426,13 @@ bool SceneObj::destroy() {
     return false;
 }
 
+// 0x710032fa54
 void SceneObj::removeModel(ModelObj* model) {
     m_Models.erase(std::remove(m_Models.begin(), m_Models.end(), model), m_Models.end());
     m_Manager->delayDelete(model);
 }
 
+// 0x710032fe20
 void SceneObj::_update(bool serial) {
     u64 flags = m_Manager->m_UpdateFlags;
     bool parallel = (flags & 4) != 0;
@@ -486,6 +498,27 @@ void SceneObj::_update(bool serial) {
     }
 }
 
+// 0x710032fbbc
+void SceneObj::calc() {
+    if (!m_UsesUpdateTasks) {
+        if (!m_UpdateObjs.empty() || !m_Models.empty()) {
+            _update(false);
+            return;
+        }
+        SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
+        if (m_SubElementManager != nullptr) {
+            SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+        }
+        return;
+    }
+    // The update ran as tasks (makeUpdateTask): only the view is left to set.
+    SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
+    if (m_SubElementManager != nullptr) {
+        SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+    }
+    m_UsesUpdateTasks = false;
+}
+
 // Incomplete: the queueing of the tasks is written as RenderObj::startTasks, whose test of the two
 // functions does not give main's instructions; the function stays U.
 void SceneObj::makeUpdateTask() {
@@ -541,6 +574,7 @@ void SceneObj::draw(CommandBuffer& buffer) {
     drawPost(buffer);
 }
 
+// 0x7100330740
 void SceneObj::prepareDraw() {
     if (m_ModelScene == nullptr) {
         setRendererView();
@@ -609,9 +643,7 @@ f32 SceneObj::getHeight() const {
     return m_Manager->getScreenHeight();
 }
 
-// Incomplete: only the level-of-detail parameters are written; the anisotropic filtering levels
-// that follow (three per texture kind, from a table of names) are not decompiled yet (the function
-// stays U).
+// 0x71003313e8
 void SceneObj::exchangeParams(ParamArchive& archive) {
     if ((m_UsesSharedTarget || m_ModelScene != nullptr) && !m_HasOwnParams) {
         return;
@@ -635,6 +667,19 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix(m_Name);
     exchangeLods();
     archive.exchange("useAnisoSetting", &m_UsesAnisoSetting, m_UsesAnisoSetting);
+    if (m_UsesAnisoSetting) {
+        // The texture kinds the filtering level is set for, at each of the three settings.
+        static const char* const KIND_NAMES[ANISO_EXCHANGED_KINDS] = {"albedo", "detail", "normal",
+                                                                      "multi",  "multi2", "pattern"};
+        static const char* const SETTING_PREFIXES[ANISO_ROWS] = {"anisotropic_low_", "anisotropic_middle_",
+                                                                 "anisotropic_high_"};
+        for (s32 kind = 0; kind < ANISO_EXCHANGED_KINDS; kind++) {
+            for (s32 row = 0; row < ANISO_ROWS; row++) {
+                std::string name = std::string(SETTING_PREFIXES[row]) + KIND_NAMES[kind];
+                archive.exchange(name.c_str(), &m_AnisoLevels[row][kind], m_AnisoLevels[row][kind]);
+            }
+        }
+    }
     archive.popPrefix();
 }
 
@@ -713,18 +758,57 @@ s32 SceneObjForwardDefault::_pickupCore(const element::Manager* manager) {
                            }));
 }
 
-// Incomplete: the drawing of the depth copy before the scene is not decompiled yet (the function
-// stays U).
+// Draws the scene, then the post-draw elements. When a model of the model scene has the component
+// of key 0x36, the scene is first given a copy of the depth ("full_d24s8") to read while it
+// draws into the real one.
+// 0x7100331d9c
 void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
-    drawMain(buffer, -1);
-    drawPost(buffer);
+    bool drewWithDepthCopy = false;
+    if (m_DrawsScene) {
+        if (m_ModelScene != nullptr) {
+            m_ModelScene->waitUpdateTask();
+            for (ModelObj* model : m_ModelScene->m_Models) {
+                if (model->m_Components.find(0x36) == model->m_Components.end() ||
+                    model->m_Components.find(0x36)->second == nullptr) {
+                    continue;
+                }
+                DepthBuffer* copy = m_Manager->findDepthBuffer("full_d24s8");
+                nn::gfx::TextureSubresource dstSubresource;
+                dstSubresource.SetDefault();
+                nn::gfx::TextureCopyRegion region;
+                region.SetDefault();
+                region.SetWidth(copy->m_Info->GetWidth());
+                region.SetHeight(copy->m_Info->GetHeight());
+                DepthBuffer* source = std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->getDepthBuffer();
+                nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+                buffer.current().CopyImage(copy->m_Texture.get(), dstSubresource, 0, 0, 0, source->m_Texture.get(),
+                                           region);
+                DepthBuffer* previous = m_DepthBuffer;
+                m_DepthBuffer = copy;
+                drawMain(buffer, -1);
+                drawPost(buffer);
+                m_DepthBuffer = previous;
+                drewWithDepthCopy = true;
+                break;
+            }
+        } else {
+            m_Manager->findDepthBuffer("full_d24s8");
+        }
+    }
+    if (!drewWithDepthCopy) {
+        drawMain(buffer, -1);
+        drawPost(buffer);
+    }
     if (m_EnablesPostDraw) {
         _postDraw(buffer, -1);
     }
 }
 
-// Incomplete: only the pickup is written; the drawing of the picked elements is not decompiled yet.
+// Draws the elements of shader 13 that blend by mode 2 over the finished scene, depth only
+// against its depth, with the scene's own depth state.
 void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
+    setDepthTarget(buffer);
+    m_Manager->setScreenViewport(buffer);
     element::List list;
     getElementScene()->m_ElementManager->pickup(
         &list, element::MakeFilter([this](const element::Element* e) {
@@ -762,6 +846,18 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
             return a->m_Depth > b->m_Depth;
         }));
     buffer.current().SetDepthStencilState(&m_DepthStencil);
+    m_Renderer->clearDrawCache();
+    list.setDrawStep(m_DrawStep);
+    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
+        // The element manager draws the list on its worker threads.
+        element::Manager* owner = const_cast<element::Manager*>(list.m_Manager);
+        const element::List* previous = owner->m_List;
+        owner->m_List = &list;
+        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->m_List = previous;
+    } else {
+        list.draw(buffer, std::max(taskIndex, 0), 4, 0x25);
+    }
 }
 
 namespace {
@@ -777,6 +873,7 @@ void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>
 
 }  // namespace
 
+// 0x7100332264
 SceneObjAfterPP::SceneObjAfterPP(Manager& manager) : SceneObj(manager) {
     for (s32 i = 0; i < CONSTANT_COUNT; i++) {
         m_Constants[i] = nn::util::Vector3f::ConstantZero;
@@ -786,28 +883,17 @@ SceneObjAfterPP::SceneObjAfterPP(Manager& manager) : SceneObj(manager) {
     m_IsReady = true;
 }
 
+// 0x710033253c
 SceneObjAfterPP::~SceneObjAfterPP() {
     m_Uniform.finalize();
 }
-
-namespace {
-
-// What the render objects are sent (event 12) before a scene that picks collect types 2 or 4
-// draws. Only the command buffer is traced.
-struct SceneDrawEvent {
-    u64 pad_00[5] = {};
-    s32 pad_28 = 0;
-    CommandBuffer* m_Buffer = nullptr;  // 0x30
-    std::string m_Name;                 // 0x38
-};
-
-}  // namespace
 
 // Stays U (1908 bytes against 1900): main tests m_UsesSharedTarget and m_ModelScene with two
 // branches where the first drawsDepthFirst() is folded into a flag here, loads the command
 // buffer's index after the frame buffer's colour count in the copies of
 // FrameBuffer::setRenderTargets, and lays out the depth target's choice before the depth is drawn
 // the other way round.
+// 0x71003307ec
 bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
     bool drawsList = true;
@@ -823,10 +909,10 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
             event.m_Buffer = &buffer;
             m_Renderer->sendEvent(12, &event);
         }
-        LightList* lights = m_Manager->m_Renderer->m_LightList;
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
         nn::gfx::GpuAddress address;
-        lights->m_Buffer.getGpuAddress(&address);
-        size_t size = lights->getSize();
+        materials->m_Buffer.getGpuAddress(&address);
+        size_t size = materials->getSize();
         buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
     {
@@ -900,6 +986,7 @@ void SceneObjAfterPP::draw(CommandBuffer& buffer) {
     drawPost(buffer);
 }
 
+// 0x7100332f68
 void SceneObjAfterPP::prepareDraw() {
     SceneObj::prepareDraw();
 }
@@ -928,6 +1015,7 @@ bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
 
 void SceneObjAfterPP::drawPost(CommandBuffer& buffer) {}
 
+// 0x7100333120
 void SceneObjAfterPP2D::_setup() {
     util::InitializeDepthStencilState(
         &m_MaskWrite,
@@ -984,6 +1072,7 @@ void SceneObjAfterPP2D::draw(CommandBuffer& buffer) {
     drawPost(buffer);
 }
 
+// 0x7100333644
 void SceneObjAfterPP2D::prepareDraw() {
     SceneObj::prepareDraw();
 }
@@ -993,6 +1082,7 @@ void SceneObjAfterPP2D::prepareDraw() {
 // function; here the two loads of m_Targets share a block. Tried: the choice written as an
 // if/else in either order, as a conditional expression, with `&m_Targets[0]`, with the frame
 // buffer's part out of line, and as two calls of a helper (which is then not inlined).
+// 0x71003336f0
 bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
     element::List list{};
     s32 count = m_SourceScene->m_ElementManager->pickup(
@@ -1015,6 +1105,11 @@ bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
 }
 
 void SceneObjAfterPP2D::drawPost(CommandBuffer& buffer) {}
+
+// 0x7100333320
+SceneObjAfterPP2D::~SceneObjAfterPP2D() {
+    m_Finalizer.finalize();
+}
 
 SceneObjOrthoClipZ::SceneObjOrthoClipZ(Manager& manager) : SceneObj(manager) {
     m_ClipElements.reset(new element::List);
@@ -1049,39 +1144,144 @@ s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
                            }));
 }
 
-// Incomplete: only the pickups of the clipped elements are written; the drawing around them (the
-// same steps as SceneObj::drawMain) is not decompiled yet (the function stays U).
+// The scene drawn like SceneObj::drawMain, with the elements of model shader 0x31 drawn first
+// into the depth only: the clipping volumes, which the elements picked between the two depths
+// (_pickupCore) are then drawn against.
+// 0x7100333ca8
 bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
+    // The elements are drawn as one list, rather than by the element manager's tasks.
+    bool drawsList = true;
+    if (m_ModelScene == nullptr) {
+        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || taskIndex >= 0;
+    }
+    if ((m_CollectMask & 6) != 0) {
+        {
+            SceneDrawEvent event;
+            event.m_Buffer = &buffer;
+            m_Renderer->sendEvent(12, &event);
+        }
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        nn::gfx::GpuAddress address;
+        materials->m_Buffer.getGpuAddress(&address);
+        size_t size = materials->getSize();
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+    }
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
+    if (!m_UsesSharedTarget) {
+        setRenderTargets(buffer);
+        m_Manager->setScreenViewport(buffer);
+    } else if (m_DrawsAlone) {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
+        frameBuffer->setRenderTargets(buffer);
+        m_Manager->setScreenViewport(buffer);
+    } else {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
+        frameBuffer->setRenderTargets(buffer);
+        m_Manager->setSceneViewport(buffer);
+    }
+    s32 variant = std::max(taskIndex, 0);
     element::Manager* manager = getElementScene()->m_ElementManager.get();
     _pickupCore(manager);
     if (m_ClipsDepth) {
-        element::List* list = m_ClipElements.get();
         if (m_ModelScene == nullptr) {
-            manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
-                                return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
-                            }),
-                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
-                                return a->m_Depth > b->m_Depth;
-                            }));
+            s32 count = manager->pickup(m_ClipElements.get(),
+                                        element::MakeFilter([this](const element::Element* e) {
+                                            return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
+                                        }),
+                                        element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                            return a->m_Depth > b->m_Depth;
+                                        }));
+            if (count > 0) {
+                // The clipping volumes are drawn into the depth alone, then the colours follow.
+                setDepthTarget(buffer);
+                m_DrawStep = 1;
+                m_Renderer->clearDrawCache();
+                m_ClipElements->setDrawStep(m_DrawStep);
+                m_Elements->setDrawStep(m_DrawStep);
+                m_ClipElements->draw(buffer, variant, 0, 0x25);
+                nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+                m_DrawStep = 2;
+                setRenderTargets(buffer);
+            }
         } else {
-            manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
-                                return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
-                            }),
-                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
-                                return a->m_Depth > b->m_Depth;
-                            }));
+            // The model scene's elements: nothing is drawn first, the depth step just starts.
+            s32 count = manager->pickup(m_ClipElements.get(),
+                                        element::MakeFilter([this](const element::Element* e) {
+                                            return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
+                                        }),
+                                        element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                            return a->m_Depth > b->m_Depth;
+                                        }));
+            if (count > 0) {
+                m_DrawStep = 2;
+            }
         }
     }
+    m_Renderer->clearDrawCache();
+    m_Elements->setDrawStep(m_DrawStep);
     // FAKE: main has a lambda without a std::function of its own between
     // SceneObjAfterPP2D::_setup's and SceneObjOffscreen::_setup's ($_35); this local one keeps the
     // numbers of the later lambdas (FAKES.md).
-    auto drawClipped = [this, &buffer, taskIndex]() { return SceneObj::drawMain(buffer, taskIndex); };
-    return drawClipped();
+    auto drawPicked = [this, &buffer, variant, drawsList, manager]() {
+        if (drawsList || !manager->m_IsParallel) {
+            m_Elements->draw(buffer, variant, m_StateMask, 0x25);
+        } else {
+            element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
+            const element::List* list = owner->m_List;
+            owner->m_List = m_Elements.get();
+            owner->drawPickedParallel(buffer, 0, 0x25);
+            owner->m_List = list;
+        }
+    };
+    drawPicked();
+    if (m_DrawStep == 2) {
+        m_DrawStep = 0;
+    }
+    return true;
 }
 
-// Incomplete: the members' initial values are not written; only the call of _setup is (the
-// function stays U).
+// Sets the capture parameters to their defaults, reads nothing yet, and builds the stencil states.
+// TODO: the original makes the capture table and its directory string with the game allocator
+// (the function stays U).
+// 0x71003355f4
 SceneObjOffscreen::SceneObjOffscreen(Manager& manager) : SceneObj(manager) {
+    m_CameraIndex = 0;
+    for (Camera*& camera : m_Cameras) {
+        camera = nullptr;
+    }
+    m_CaptureParamTable.reset(new CaptureParamTable());
+    m_CaptureParamTable->m_Names[0] = "contents:/graphics/settings/capt/";
+    for (Params* params : {&m_Params, &m_AppliedParams}) {
+        params->m_Reflectance = 0.04f;
+        params->m_Glossiness = 0.5f;
+        params->m_UsesDetailParam = true;
+        params->m_EnablesCustomParam = false;
+        params->m_CustomParamNear = 0.01f;
+        params->m_CustomParamFar = 2000.0f;
+        params->m_Opacity = 1.0f;
+    }
+    m_Params.m_EdgeColor._v = nn::util::neon::VectorSet(0.5882f, 0.5882f, 0.5882f, 0.0f);
+    m_Params.m_DirLightColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+    m_UsesCameraParam = false;
+    m_CameraNear = 0.01f;
+    m_CameraFar = 2000.0f;
+    m_IgnoresModelParams = false;
+    m_ClipScaleZ = 1.0f;
+    m_CapturesAfterDraw = false;
+    m_BlendsCaptureImage = false;
+    m_CaptureImageAlpha = 0.0f;
+    m_HasOffscreenModel = false;
+    m_HasModelParams = false;
+    m_MaskScenes[0] = nullptr;
+    m_MaskScenes[1] = nullptr;
+    m_IsTutorialEvent = false;
+    m_OverwritesParams = false;
     _setup();
 }
 
@@ -1145,18 +1345,63 @@ void SceneObjOffscreen::_setup() {
         &m_Finalizer);
 }
 
-// Incomplete: only the pickup is written; the drawing of the picked elements is not decompiled yet
-// (the function stays U).
+// Draws the alpha of the shader-13 elements into both captures of "CaptureImage" (the one before
+// first, then the newest): the alpha is cleared and the elements fill it in, so that the capture
+// keeps the shape of what the scene drew over it.
+// 0x7100336da0
 void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
-    m_ElementManager->pickup(element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 13; }), 0);
+    CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
+    s32 count = m_ElementManager->pickup(element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 13; }), 0);
+    if (count <= 0) {
+        return;
+    }
+    nn::gfx::GpuAddress address;
+    m_Camera->m_Uniform.getGpuAddress(&address);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    for (s32 i = 0; i < 2; i++) {
+        ColorBuffer* target = capture->m_StackBuffers[i == 0 ? 1 - capture->m_StackIndex : capture->m_StackIndex];
+        const nn::gfx::ColorTargetView* view = target->m_Targets.get();
+        f32 width = static_cast<f32>(target->m_Info->GetWidth());
+        f32 height = static_cast<f32>(target->m_Info->GetHeight());
+        buffer.current().SetRenderTargets(1, &view, nullptr);
+        m_Manager->setViewport(buffer, width, height);
+        // Only the alpha channel is cleared.
+        const f32 zero[4] = {};
+        nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        m_ElementManager->drawPicked(buffer, 0, 0x25);
+    }
 }
 
-// Incomplete: only the pickup is written; the drawing of the mask is not decompiled yet (the
-// function stays U).
+// Writes the stencil mask of one of the two scenes the mask comes from (`first` picks
+// m_MaskScenes[0]) with the elements of shader 0x25 into the shared depth buffer; `second` keeps
+// the depth stencil state as it is, else m_MaskWrite is set first.
+// 0x7100337174
 void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool second) {
-    getElementScene()->m_ElementManager->pickup(
+    SceneObj* scene = m_MaskScenes[first ? 0 : 1];
+    s32 count = scene->m_ElementManager->pickup(
         m_Elements.get(), element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
         element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
+    if (count <= 0) {
+        return;
+    }
+    {
+        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
+        frameBuffer->setDepthTarget(buffer);
+    }
+    m_Manager->setScreenViewport(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+    nn::gfx::GpuAddress address;
+    scene->m_Camera->m_Uniform.getGpuAddress(&address);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    if (!second) {
+        buffer.current().SetDepthStencilState(&m_MaskWrite);
+    }
+    m_Elements->draw(buffer, 0, 4, 0x25);
 }
 
 s32 SceneObjOffscreen::_pickupCore(const element::Manager* manager) {
@@ -1200,6 +1445,260 @@ void SceneObjOffscreen::exchangeParams(ParamArchive& archive) {
     m_AppliedParams = m_Params;
 }
 
+namespace {
+
+// The parameters an off-screen scene draws with: its own and its drop shadow object's.
+void SetCaptureParams(CaptureParams& out, const SceneObjOffscreen::Params& scene,
+                      const OffScreenShadowObj::Params& shadow) {
+    out.m_EdgeColor = scene.m_EdgeColor;
+    out.m_Reflectance = scene.m_Reflectance;
+    out.m_UsesDetailParam = scene.m_UsesDetailParam;
+    out.m_Glossiness = scene.m_Glossiness;
+    out.m_DirLightColor = scene.m_DirLightColor;
+    out.m_CustomParamNear = scene.m_CustomParamNear;
+    out.m_CustomParamFar = scene.m_CustomParamFar;
+    out.m_EnablesCustomParam = scene.m_EnablesCustomParam;
+    out.m_Opacity = scene.m_Opacity;
+    out.m_EnablesShadow = shadow.m_EnablesShadow;
+    out.m_EnablesFrameBufferShadow = shadow.m_EnablesFrameBufferShadow;
+    out.m_Altitude = shadow.m_Altitude;
+    out.m_Azimuth = shadow.m_Azimuth;
+    out.m_ResolutionLevel = shadow.m_ResolutionLevel;
+    out.m_BlurBias = shadow.m_BlurBias;
+    out.m_BlurIntensity = shadow.m_BlurIntensity;
+    out.m_BlurSamplingCount = static_cast<f32>(shadow.m_BlurSamplingCount);
+    out.m_DropShadowAmount = shadow.m_DropShadowAmount;
+    out.m_DropShadowDarkness = shadow.m_DropShadowDarkness;
+    out.m_MaxShadowDarknessCorrection = shadow.m_MaxShadowDarknessCorrection;
+    out.m_FadeEndDistance = shadow.m_FadeEndDistance;
+    out.m_FadeStartDistance = shadow.m_FadeStartDistance;
+    out.m_LightingBlendRate = shadow.m_LightingBlendRate;
+    out.m_Near = shadow.m_Near;
+    out.m_Far = shadow.m_Far;
+    out.m_DistanceOffset = shadow.m_CameraOffset;
+    out.m_DistanceFade = shadow.m_UsesDistanceFade ? 1.0f : 0.0f;
+    out.m_UsesSceneShadowOffset = shadow.m_UsesSceneShadowOffset;
+    out.m_ShadowColor = shadow.m_ShadowColor;
+    out.m_UsesDistanceBlurFade = shadow.m_UsesDistanceBlurFade;
+    out.m_BlurFadeStartDistance = shadow.m_BlurFadeStartDistance;
+    out.m_BlurFadeEndDistance = shadow.m_BlurFadeEndDistance;
+    out.m_MaxBlurIntensity = shadow.m_MaxBlurIntensity;
+    out.m_MaxBlurBias = shadow.m_MaxBlurBias;
+    out.m_UsesRangeCheck = shadow.m_UsesRangeCheck;
+    out.m_UsesHalfBlur = shadow.m_UsesHalfBlur;
+}
+
+// The mode of the entry `name` in `entries`, or 3 when there is none.
+s32 FindCaptureMode(std::map<std::string, CaptureEntry>& entries, const std::string& name) {
+    auto it = entries.find(name);
+    return it != entries.end() ? it->second.m_Mode : 3;
+}
+
+}  // namespace
+
+// 0x7100335acc
+SceneObjOffscreen::~SceneObjOffscreen() {
+    m_Finalizer.finalize();
+}
+
+namespace {
+
+// One channel of an sRGB colour in linear space.
+f32 SrgbToLinear(f32 value) {
+    if (value <= 0.04045f) {
+        return value / 12.92f;
+    }
+    return powf((value + 0.055f) / 1.055f, 2.4f);
+}
+
+}  // namespace
+
+// Takes the capture parameters of the drop shadow object, finds the ones the models want (or the
+// scene's own), places the camera and hands the colours to the models' OffscreenComponents. The
+// scene then updates like any other.
+// 0x7100335c94
+void SceneObjOffscreen::calc() {
+    m_Camera = m_Cameras[m_CameraIndex];
+    {
+        OffScreenShadowObj* shadow = m_Renderer->find<OffScreenShadowObj>("dropShadowObj");
+        SetCaptureParams(m_CaptureParams[1], m_AppliedParams, shadow->m_AppliedParams);
+    }
+    {
+        OffScreenShadowObj* shadow = m_Renderer->find<OffScreenShadowObj>("dropShadowObj");
+        SetCaptureParams(m_CaptureParams[0], m_Params, shadow->m_Params);
+    }
+    CaptureParams modelParams;
+    bool found = findModelCaptureParams(&modelParams);
+    // What the models are drawn with: the parameters of a model that has its own, else the scene's.
+    nn::util::Vector3fType edgeColor;
+    nn::util::Vector3fType dirLightColor;
+    f32 reflectance;
+    f32 glossiness;
+    bool usesDetailParam;
+    bool enablesCustomParam;
+    f32 customNear;
+    f32 customFar;
+    f32 opacity;
+    if (found) {
+        edgeColor = modelParams.m_EdgeColor;
+        dirLightColor = modelParams.m_DirLightColor;
+        reflectance = modelParams.m_Reflectance;
+        glossiness = modelParams.m_Glossiness;
+        usesDetailParam = modelParams.m_UsesDetailParam;
+        opacity = modelParams.m_Opacity;
+        enablesCustomParam = false;
+        customNear = 0.01f;
+        customFar = 2000.0f;
+    } else {
+        edgeColor = m_Params.m_EdgeColor;
+        dirLightColor = m_Params.m_DirLightColor;
+        reflectance = m_Params.m_Reflectance;
+        glossiness = m_Params.m_Glossiness;
+        usesDetailParam = m_Params.m_UsesDetailParam;
+        opacity = m_Params.m_Opacity;
+        enablesCustomParam = m_Params.m_EnablesCustomParam;
+        customNear = m_Params.m_CustomParamNear;
+        customFar = m_Params.m_CustomParamFar;
+    }
+    m_HasModelParams = found;
+    if (m_OverwritesParams) {
+        enablesCustomParam = m_UsesCameraParam;
+    }
+    // The camera's projection: the near and far planes asked for, or the distance at which the
+    // 1080-pixel-high screen is seen at a 20 degree angle.
+    cam::Projection* projection = m_Camera->m_Projection;
+    f32 fovyDeg = projection->m_FovyDeg;
+    f32 aspect = projection->m_Aspect;
+    f32 nearPlane;
+    f32 farPlane;
+    if (enablesCustomParam) {
+        nearPlane = m_OverwritesParams ? m_CameraNear : customNear;
+        farPlane = m_OverwritesParams ? m_CameraFar : customFar;
+    } else {
+        f32 sine;
+        f32 cosine;
+        nn::util::SinCosEst(&sine, &cosine, nn::util::FloatPi / nn::util::detail::FloatDegree180 * 20.0f);
+        f32 distance = 540.0f / (sine / cosine);
+        nearPlane = distance * 0.05f;
+        farPlane = distance + 100.0f;
+    }
+    projection->setPerspective(fovyDeg, aspect, nearPlane, farPlane);
+
+    m_HasOffscreenModel = false;
+    f32 edge[3] = {SrgbToLinear(vgetq_lane_f32(edgeColor._v, 0)), SrgbToLinear(vgetq_lane_f32(edgeColor._v, 1)),
+                   SrgbToLinear(vgetq_lane_f32(edgeColor._v, 2))};
+    for (ModelObj* model : m_Models) {
+        OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
+        if (component == nullptr) {
+            continue;
+        }
+        m_HasOffscreenModel = true;
+        // TODO: the component's m_MulColor holds the linear edge colour and m_AddColor the
+        // directional light's colour (the header's names are provisional).
+        component->m_MulColor[0] = edge[0];
+        component->m_MulColor[1] = edge[1];
+        component->m_MulColor[2] = edge[2];
+        component->m_AddColor[0] = vgetq_lane_f32(dirLightColor._v, 0);
+        component->m_AddColor[1] = vgetq_lane_f32(dirLightColor._v, 1);
+        component->m_AddColor[2] = vgetq_lane_f32(dirLightColor._v, 2);
+        component->m_EdgeParams[0] = reflectance;
+        component->m_EdgeParams[1] = glossiness;
+        component->m_EdgeParams[2] = usesDetailParam ? 1.0f : 0.0f;
+        component->m_EdgeParams[3] = opacity;
+        component->m_ClipScale[2] = m_ClipScaleZ;
+    }
+    SceneObj::calc();
+    if (m_BlendsCaptureImage) {
+        if (CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage")) {
+            f32* constants = capture->m_BlendConstants.map<f32>();
+            constants[1] = m_CaptureImageAlpha;
+            capture->m_BlendConstants.unmap();
+        }
+    }
+}
+
+// 0x7100336574
+bool SceneObjOffscreen::findModelCaptureParams(CaptureParams* out) {
+    if (m_IgnoresModelParams) {
+        return false;
+    }
+    for (ModelObj* model : m_Models) {
+        OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
+        if (component == nullptr) {
+            continue;
+        }
+        CaptureParamTable* table = m_CaptureParamTable.get();
+        const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(component->m_TargetModel->getResFile());
+        u32 sceneMode = FindCaptureMode(table->m_Entries[0], res->GetName());
+        s32 commonMode = FindCaptureMode(table->m_Entries[1], res->GetName());
+        s32 slot;
+        if (commonMode == 0) {
+            slot = 1;
+        } else if (sceneMode <= 1) {
+            slot = 0;
+        } else {
+            continue;
+        }
+        *out = table->m_Entries[slot][res->GetName()].m_Params;
+        return true;
+    }
+    return false;
+}
+
+// 0x71003369f0
+void SceneObjOffscreen::draw(CommandBuffer& buffer) {
+    m_Camera = m_Cameras[m_CameraIndex];
+    drawMain(buffer, -1);
+    drawPost(buffer);
+    if (!m_BlendsCaptureImage) {
+        return;
+    }
+    CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
+    if (m_CapturesAfterDraw) {
+        capture->requestCapture(2);
+        capture->draw(buffer);
+        m_CapturesAfterDraw = false;
+    }
+    bool masked = m_IsTutorialEvent;
+    if (masked) {
+        buffer.current().SetDepthStencilState(&m_MaskMark);
+        writeStencilMask(buffer, false, true);
+        buffer.current().SetDepthStencilState(&m_MaskClear);
+    }
+    if (capture != nullptr) {
+        capture->drawBlend(buffer, masked);
+    }
+}
+
+// 0x7100336b8c
+void SceneObjOffscreen::prepareDraw() {
+    // The models are collected without the manager's flag 6 (its use is not traced).
+    m_Manager->m_UpdateFlags &= ~0x40ull;
+    SceneObj::prepareDraw();
+    m_Manager->m_UpdateFlags |= 0x40;
+}
+
+// 0x7100336c50
+void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
+    CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
+    if (capture == nullptr) {
+        return;
+    }
+    nn::gfx::DescriptorSlot current = capture->m_StackBuffers[capture->m_StackIndex]->getSlot();
+    buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, current, capture->m_SamplerSlot);
+    nn::gfx::DescriptorSlot previous = capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot();
+    buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, previous, capture->m_SamplerSlot);
+}
+
+// 0x71003374bc
+void SceneObjOffscreen::loadCaptureParams(const std::string& name) {
+    CaptureParamTable* table = m_CaptureParamTable.get();
+    table->m_Entries[0].clear();
+    table->m_Entries[1].clear();
+    m_CaptureParamTable->load(0, name, "contents:/capt/", m_CaptureParams[0]);
+    m_CaptureParamTable->load(1, "common", "contents:/capt/", m_CaptureParams[0]);
+}
+
 SceneObjForwardOpaque::~SceneObjForwardOpaque() {}
 
 SceneObjAfterReflection::~SceneObjAfterReflection() {}
@@ -1211,6 +1710,7 @@ void SceneObjAfterReflection::draw(CommandBuffer& buffer) {
     }
 }
 
+// 0x71003378c8
 void SceneObjAfterReflection::prepareDraw() {
     if (!m_Renderer->m_EnablesAfterReflection) {
         return;
@@ -1233,6 +1733,438 @@ void SceneObjAfterReflection::drawPost(CommandBuffer& buffer) {}
 
 s32 SceneObjAfterReflection::_pickupCore(const element::Manager* manager) {
     return m_Elements->m_Elements.size();
+}
+
+namespace {
+
+// The four directions the light reaching a model is sampled in: a basis whose weights are the
+// cosines of the model's light direction against them (the down direction last).
+const f32 LIGHT_BASIS[SceneObjAfterPP::CONSTANT_COUNT][3] = {
+    {-0.408248f, 0.5773503f, -0.707107f},
+    {-0.408248f, 0.5773503f, 0.707107f},
+    {0.816497f, 0.5773503f, 0.0f},
+    {0.0f, -1.0f, 0.0f},
+};
+
+// How far the lights are scaled to the fade, or the smallest and largest radii a scaled light may have.
+const f32 MIN_OUTER_RADIUS = 0.02f;
+const f32 MIN_INNER_RADIUS = 0.01f;
+const f32 MAX_POINT_RADIUS = 200.0f;
+const f32 MAX_SPOT_RADIUS = 1000.0f;
+
+// The light of a point light (type 1) or spot light (type 2) reaching `from`, added to `constants`
+// for each of the four directions of the basis. Returns nothing for the other kinds of light.
+void AddLight(nn::util::Vector3fType (&constants)[SceneObjAfterPP::CONSTANT_COUNT], const LightInfo& light,
+              const math::Vec3& from, f32 colorScale) {
+    f32 dx = vgetq_lane_f32(light.m_Position._v, 0) - vgetq_lane_f32(from._v, 0);
+    f32 dy = vgetq_lane_f32(light.m_Position._v, 1) - (vgetq_lane_f32(from._v, 1) + 4.0f);
+    f32 dz = vgetq_lane_f32(light.m_Position._v, 2) - vgetq_lane_f32(from._v, 2);
+    f32 distanceSq = dx * dx + dy * dy + dz * dz;
+    if (distanceSq <= 0.0001f) {
+        distanceSq = 0.0001f;
+    }
+    f32 distance = sqrtf(distanceSq);
+    f32 scale = light.m_RadiusScale ? light.m_RadiusScaleFactor : 1.0f;
+    // The attenuation reaching zero at the far radius, and the term kept for the ambient part.
+    f32 attenuation;
+    f32 ambient;
+    f32 invDistance = 1.0f / distance;
+    dx *= invDistance;
+    dy *= invDistance;
+    dz *= invDistance;
+    if (light.m_Type == LightInfo::TYPE_SPOT) {
+        f32 inner = light.m_InnerRadius;
+        f32 outer = light.m_OuterRadius;
+        if (light.m_RadiusScale) {
+            f32 scaledOuter = std::max(outer * scale, MIN_OUTER_RADIUS);
+            f32 scaledInner = std::max(inner * scale, MIN_INNER_RADIUS);
+            f32 cappedOuter = std::min(scaledOuter, MAX_SPOT_RADIUS);
+            inner = std::min(scaledInner, cappedOuter - 0.01f);
+            outer = cappedOuter;
+        }
+        f32 invInner = inner > 0.0f ? 1.0f / inner : 1.0f;
+        // The cone: from the outer to the inner angle, smoothed.
+        f32 cosine = (0.0f - vgetq_lane_f32(light.m_Direction._v, 0)) * dx +
+                     (0.0f - vgetq_lane_f32(light.m_Direction._v, 1)) * dy +
+                     (0.0f - vgetq_lane_f32(light.m_Direction._v, 2)) * dz;
+        cosine = std::min(std::max(cosine, 0.0f), 1.0f);
+        const f32 degreeToRadian = nn::util::FloatPi / nn::util::detail::FloatDegree180;
+        f32 cosOuter = cosf(degreeToRadian * light.m_OuterConeAngle * 0.5f);
+        f32 cosInner = cosf(degreeToRadian * light.m_InnerConeAngle * 0.5f);
+        f32 cone = 0.0f;
+        if (cosOuter <= cosine) {
+            cone = 1.0f;
+            if (cosine < cosInner) {
+                cone = (cosine - cosOuter) / (cosInner - cosOuter);
+                cone = cone * cone;
+            }
+        }
+        f32 nearTerm = 1.0f / (distance / inner + 1.0f);
+        ambient = nearTerm * nearTerm;
+        f32 edge = 1.0f / (invInner * invInner * outer * outer + 1.0f);
+        f32 falloff = 1.0f / (distanceSq / (inner * inner) + 1.0f) - edge;
+        if (falloff <= 0.0f) {
+            falloff = 0.0f;
+        }
+        attenuation = falloff / (1.0f - edge) * cone;
+    } else if (light.m_Type == LightInfo::TYPE_POINT) {
+        f32 radius = light.m_InnerRadius;
+        f32 outer = light.m_OuterRadius;
+        if (light.m_RadiusScale) {
+            f32 scaledOuter = std::max(outer * scale, MIN_OUTER_RADIUS);
+            f32 scaledInner = std::max(light.m_InnerRadius * scale, MIN_INNER_RADIUS);
+            f32 cappedOuter = std::min(scaledOuter, MAX_POINT_RADIUS);
+            radius = std::min(scaledInner, cappedOuter - 0.01f);
+            outer = scaledOuter;
+        }
+        f32 invRadius = radius > 0.0f ? 1.0f / radius : 1.0f;
+        f32 nearTerm = 1.0f / (distance * invRadius + 1.0f);
+        ambient = nearTerm * nearTerm;
+        f32 edge = 1.0f / (invRadius * invRadius * outer * outer + 1.0f);
+        attenuation = 1.0f / (distanceSq * invRadius * invRadius + 1.0f) - edge;
+        if (attenuation <= 0.0f) {
+            attenuation = 0.0f;
+        }
+        attenuation /= 1.0f - edge;
+    } else {
+        return;
+    }
+    f32 intensity = light.m_Intensity * light.m_AnimIntensity * light.m_IntensitySubMul;
+    f32 r = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 0) * colorScale * intensity * attenuation * 0.318309f;
+    f32 g = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 1) * colorScale * intensity * attenuation * 0.318309f;
+    f32 b = nn::util::FloatPi * vgetq_lane_f32(light.m_Color._v, 2) * colorScale * intensity * attenuation * 0.318309f;
+    for (s32 i = 0; i < SceneObjAfterPP::CONSTANT_COUNT; i++) {
+        f32 weight = dx * LIGHT_BASIS[i][0] + dy * LIGHT_BASIS[i][1] + dz * LIGHT_BASIS[i][2];
+        weight = std::max(weight, 0.0f);
+        weight = ambient + (1.0f - ambient) * weight;
+        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 0) + r * weight, constants[i]._v, 0);
+        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 1) + g * weight, constants[i]._v, 1);
+        constants[i]._v = vsetq_lane_f32(vgetq_lane_f32(constants[i]._v, 2) + b * weight, constants[i]._v, 2);
+    }
+}
+
+}  // namespace
+
+// The lighting of the player's silhouette: the point and spot lights of the scene's light groups
+// that reach the player (4 above his feet) are summed, each weighted by its falloff, into four
+// colours, one per direction of a fixed basis; those fill the constant buffer drawMain binds. The
+// lights are scaled by the baked sun's brightness ratio when the light probes have a sun.
+// TODO: main also squares the fourth lane of the offset and of the direction; the lights' fourth
+// lanes are zero.
+// 0x71003326bc
+void SceneObjAfterPP::calc() {
+    SceneObj::calc();
+    for (s32 i = 0; i < CONSTANT_COUNT; i++) {
+        m_Constants[i] = nn::util::Vector3f::ConstantZero;
+    }
+    Renderer* renderer = m_Manager->m_Renderer;
+    if (!renderer->m_StartupSwitches[0] || !m_IsReady) {
+        // Nothing is lit before the renderer has started: the buffer is cleared.
+        m_Uniform.m_Current ^= 1;
+        std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].Map(), 0, m_Uniform.m_Size);
+        m_Uniform.m_Buffers[m_Uniform.m_Current].Unmap();
+        return;
+    }
+    m_Uniform.m_Current ^= 1;
+    // The brightness the baked lights are scaled by: the sun header's two numbers, 1 over 160 when
+    // the probes have none.
+    f32 sunScale = 1.0f;
+    f32 sunReference = 160.0f;
+    bool hasSunHeader = false;
+    {
+        std::shared_ptr<GridLightProbe> probes = m_Manager->m_LightProbes;
+        const GridLightProbe::Header* header = probes->getSunHeader();
+        if (header != nullptr) {
+            hasSunHeader = true;
+            sunScale = header->m_LightScale;
+            sunReference = header->m_LightReference;
+        }
+    }
+    f32 colorScale = sunScale * (1.0f / sunReference);
+    for (const std::shared_ptr<LightGroup>& group : renderer->m_LightGroups) {
+        if (!group->m_IsEnabled) {
+            continue;
+        }
+        for (const std::shared_ptr<LightInfo>& light : group->m_Lights) {
+            if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
+                !(light->m_IntensitySubMul > 0.0f)) {
+                continue;
+            }
+            bool scalesColor = (hasSunHeader || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes;
+            AddLight(m_Constants, *light, renderer->m_PlayerPosition, scalesColor ? colorScale : 1.0f);
+        }
+    }
+    f32* data = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());
+    for (s32 i = 0; i < CONSTANT_COUNT; i++) {
+        data[i * 4 + 0] = vgetq_lane_f32(m_Constants[i]._v, 0);
+        data[i * 4 + 1] = vgetq_lane_f32(m_Constants[i]._v, 1);
+        data[i * 4 + 2] = vgetq_lane_f32(m_Constants[i]._v, 2);
+        data[i * 4 + 3] = 0.0f;
+    }
+    m_Uniform.unmap();
+}
+
+// 0x71003344a8
+// Reads the capture parameters of every model archive ("<model>.bfres.zst") in the directory
+// `dir` from the capture set `name` (capt.data): "<model>/system/isDefaultParams", then the
+// "offscreen_scene" and "drop_shadow" keys, each starting from `defaults`. Each model gets an
+// entry of slot `slot`. Nothing happens when capt.data has no set `name`.
+void CaptureParamTable::load(s32 slot, const std::string& name, const std::string& dir, const CaptureParams& defaults) {
+    struct {
+        s32 kind;
+        ParamArchive archive;
+        fs::ArchiveProperties::Property* property;
+        std::string name;
+    } scope = {scene::StartupData::KIND_CAPT, {nullptr, nullptr, false}, nullptr, std::string()};
+    {
+        scene::StartupData::PropertyRef capt =
+            scene::g_StartupData->getProperty(scope.kind, name.c_str(), name.size(), true);
+        scope.property = capt.m_Property;
+        scope.name = capt.m_Name;
+        if (scope.property != nullptr) {
+            scope.archive.m_Property = scope.property;
+            scope.archive.m_Table = nullptr;
+            scope.archive.m_IsReading = true;
+        }
+    }
+    if (scope.property == nullptr) {
+        return;
+    }
+    nn::fs::DirectoryHandle handle;
+    nn::fs::OpenDirectory(&handle, dir.c_str(), nn::fs::OpenDirectoryMode_File);
+    nn::fs::DirectoryEntry entries[0x200];
+    for (;;) {
+        s64 count = 0;
+        nn::fs::ReadDirectory(&count, entries, handle, 0x200);
+        if (count == 0) {
+            break;
+        }
+        for (s64 i = 0; i < count; i++) {
+            std::string path = dir;
+            path += entries[i].name;
+            // The model's name: the file name up to its first '.'.
+            std::string modelName;
+            {
+                std::string fileName(entries[i].name);
+                std::string token;
+                std::vector<std::string> parts;
+                for (char c : fileName) {
+                    if (c != '.') {
+                        token.push_back(c);
+                        continue;
+                    }
+                    if (!token.empty()) {
+                        parts.push_back(token);
+                    }
+                    token.clear();
+                }
+                if (!token.empty()) {
+                    parts.push_back(token);
+                }
+                modelName = parts[0];
+            }
+            if (modelName.empty() || entries[i].type != nn::fs::DirectoryEntryType_File ||
+                path.compare(path.size() - 10, 10, ".bfres.zst") != 0) {
+                continue;
+            }
+            CaptureParams params = defaults;
+            bool isDefault = true;
+            ParamArchive archive = {scope.property, nullptr, true};
+            archive.pushPrefix(modelName.c_str());
+            archive.pushPrefix("system");
+            archive.exchange("isDefaultParams", &isDefault, true);
+            archive.popPrefix();
+
+            archive.pushPrefix("offscreen_scene");
+            archive.exchange("edgeColor", &params.m_EdgeColor, params.m_EdgeColor);
+            archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
+            archive.exchange("useDetailParam", &params.m_UsesDetailParam, params.m_UsesDetailParam);
+            archive.exchange("reflectance", &params.m_Reflectance, params.m_Reflectance);
+            archive.exchange("glosiness", &params.m_Glossiness, params.m_Glossiness);
+            archive.exchange("opacity", &params.m_Opacity, params.m_Opacity);
+            archive.exchange("enableCustomParam", &params.m_EnablesCustomParam, params.m_EnablesCustomParam);
+            // The custom near and far are read into the drop shadow's near and far, which the
+            // "drop_shadow" keys below then override (m_CustomParamNear/Far keep the defaults).
+            archive.exchange("customParamNear", &params.m_Near, params.m_Near);
+            archive.exchange("customParamFar", &params.m_Far, params.m_Far);
+            archive.popPrefix();
+
+            archive.pushPrefix("drop_shadow");
+            archive.exchange("enableShadow", &params.m_EnablesShadow, params.m_EnablesShadow);
+            archive.exchange("enableFrameBufferShadow", &params.m_EnablesFrameBufferShadow,
+                             params.m_EnablesFrameBufferShadow);
+            archive.exchange("azimuth", &params.m_Azimuth, params.m_Azimuth);
+            archive.exchange("altitude", &params.m_Altitude, params.m_Altitude);
+            archive.exchange("resolutionLevel", &params.m_ResolutionLevel, params.m_ResolutionLevel);
+            archive.exchange("dropShadowDarkness", &params.m_DropShadowDarkness, params.m_DropShadowDarkness);
+            archive.exchange("maxShadowDarknessCorrection", &params.m_MaxShadowDarknessCorrection,
+                             params.m_MaxShadowDarknessCorrection);
+            archive.exchange("dropShadowAmount", &params.m_DropShadowAmount, params.m_DropShadowAmount);
+            archive.exchange("blurSamplingCount", &params.m_BlurSamplingCount, params.m_BlurSamplingCount);
+            archive.exchange("blurIntensity", &params.m_BlurIntensity, params.m_BlurIntensity);
+            archive.exchange("blurBias", &params.m_BlurBias, params.m_BlurBias);
+            archive.exchange("near", &params.m_Near, params.m_Near);
+            archive.exchange("far", &params.m_Far, params.m_Far);
+            archive.exchange("distanceOffset", &params.m_DistanceOffset, params.m_DistanceOffset);
+            archive.exchange("useDistanceFade", &params.m_DistanceFade, params.m_DistanceFade);
+            archive.exchange("fadeStartDistance", &params.m_FadeStartDistance, params.m_FadeStartDistance);
+            archive.exchange("fadeEndDistance", &params.m_FadeEndDistance, params.m_FadeEndDistance);
+            archive.exchange("useSceneShadowOffset", &params.m_UsesSceneShadowOffset, params.m_UsesSceneShadowOffset);
+            archive.exchange("shadowColor", &params.m_ShadowColor, params.m_ShadowColor);
+            archive.exchange("useDistanceBlurFade", &params.m_UsesDistanceBlurFade, params.m_UsesDistanceBlurFade);
+            archive.exchange("blurFadeStartDistance", &params.m_BlurFadeStartDistance, params.m_BlurFadeStartDistance);
+            archive.exchange("blurFadeEndDistance", &params.m_BlurFadeEndDistance, params.m_BlurFadeEndDistance);
+            archive.exchange("maxBlurIntensity", &params.m_MaxBlurIntensity, params.m_MaxBlurIntensity);
+            archive.exchange("maxBlurBias", &params.m_MaxBlurBias, params.m_MaxBlurBias);
+            archive.exchange("useHalfBlur", &params.m_UsesHalfBlur, true);
+            archive.exchange("useRangeCheck", &params.m_UsesRangeCheck, true);
+            archive.popPrefix();
+            archive.popPrefix();
+
+            CaptureEntry& entry = m_Entries[slot][modelName];
+            entry.m_Params = params;
+            entry.m_Mode = isDefault;
+        }
+    }
+    nn::fs::CloseDirectory(handle);
+}
+
+// The renderer's settings start at their defaults: every light, lighting multiplier and render
+// parameter neutral (1), the silhouette fully visible, and the draw ordering and start-up switches
+// as the boot scene finds them.
+// 0x7100346284
+// TODO: the members that start at zero and the unmapped ones (0x258 and 0x260 are 1, 0x284 is 0.2
+// and 0x290 and 0x294 are 1) are not written; the others of the 0x27c0 bytes follow.
+Renderer::Renderer(Manager& manager) : m_Manager(&manager) {
+    for (s32 i = 0; i < 4; i++) {
+        m_SpecularGroupIntensity[i] = 1.0f;
+    }
+    m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+    m_PeraCharaIndirectIntensity = 1.0f;
+    m_PeraCharaEmission = 0.0f;
+    m_PeraCharaShadingType = 1.0f;
+    m_PeraCharaLightingRatio = 100;
+    m_PeraCharaDirectIntensity = 1.0f;
+    m_PeraCharaDirectSpecularScale = 1.0f;
+    m_ItemNonMetalBeautyLightingRatio = 100;
+    m_ItemMetalIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+    m_ItemCoatIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+    m_ItemStarstoneIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+    m_SilhouetteVisibility = 1.0f;
+    m_FirstDrawPriority = 0;
+    m_StartDrawPriority = 0xe0;
+    m_EnablesDepthPrepass = true;
+    m_DisablePlayerSil = false;
+    m_UsesDrawCache[0] = true;
+}
+
+// Takes the render objects, parameter sets and buffers back; the containers and samplers go with
+// the members.
+// 0x710034681c
+Renderer::~Renderer() {
+    delete m_DummyTarget;
+    m_DummyTarget = nullptr;
+    delete m_SavedEnvParams;
+    m_SavedEnvParams = nullptr;
+    delete m_ExtraMaterials;
+    m_ExtraMaterials = nullptr;
+    delete m_EventTarget;
+    m_EventTarget = nullptr;
+    delete m_SavedCurrentParams;
+    m_SavedCurrentParams = nullptr;
+    delete m_CurrentParams;
+    m_CurrentParams = nullptr;
+    delete m_EffectParams;
+    m_EffectParams = nullptr;
+    // TODO: the std::function members at 0x430 to 0x4c0 and 0x2510 (not mapped) and the shared
+    // pointer at 0x208 are released by main here too.
+}
+
+// Makes the lights, the constants, the render parameter sets and the objects the renderer owns,
+// with the settings a boot starts from.
+// 0x7100347250
+void Renderer::initialize() {
+    // The renderer's constants, which the shaders read at slot 1.
+    UniformBuffer& constants = *reinterpret_cast<UniformBuffer*>(&m_ConstantsCurrent);
+    constants.initialize(m_Manager->m_BufferMemory, 0x400);
+    constants.zero();
+
+    ExtraMaterials* previousMaterials = m_ExtraMaterials;
+    m_ExtraMaterials = new ExtraMaterials(*m_Manager, *this);
+    delete previousMaterials;
+
+    // The directional lights: the sun, the one the baked sun is described by, the event shadow's
+    // (grey, shining from 225 degrees at 45) and the effects'.
+    m_GlobalLight.create("Sun Directional Light");
+    m_LastSunAzimuth = m_GlobalLight.m_Light->m_Azimuth;
+    m_LastSunAltitude = m_GlobalLight.m_Light->m_Altitude;
+    m_BakeSunLight.create("Bake Sun Info");
+    m_EventShadowLight.create("Event Shadow Light");
+    if (m_EventShadowLight.isValid()) {
+        m_EventShadowLight.m_Light->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.5f);
+    }
+    if (m_EventShadowLight.isValid()) {
+        m_EventShadowLight.m_Light->m_Azimuth = 225.0f;
+        m_EventShadowLight.m_Light->m_Altitude = 45.0f;
+        m_EventShadowLight.m_Light->m_Direction = CalcLightDirection(225.0f, 45.0f);
+    }
+    m_EffectLight.create("Effect Directional Light");
+    // The ambient lights, and the multipliers of the image based lighting, which are lights of
+    // their own.
+    m_DiffuseAmbientLight.create("Diffuse Ambient Light");
+    m_EffectDiffuseAmbientLight.create("Effect Diffuse Ambient Light");
+    m_SpecularIblMultiplier.create("SpecularIBL IntensityMultiplier");
+    m_SpecularIblMetalMultiplier.create("SpecularIBL @metal IntensityMultiplier");
+    m_DiffuseIblMultiplier.create("DiffuseIBL IntensityMultiplier");
+
+    m_ManualSunEnable = true;
+    m_DynamicShadowEnable = true;
+    m_StartupFlags[2] = false;
+    m_EnablesDepthShadow = true;
+    m_EventShadowLightEnable = false;
+    m_StartupSwitches[0] = true;
+    m_StartupSwitches[1] = true;
+    m_StartupMode = 2;
+    // The sun's specular and diffuse scales and the character lighting defaults.
+    // TODO: 0x290 (1.74) and 0x294 (150.0) and 0x2a0 (0.04), 0x2a4 (0.7) and 0x2ac (0.2) are not
+    // mapped.
+    m_SpecAmbientMetalAlpha = 4.5f;
+    m_DiffIblAlpha = 0.8f;
+    m_PeraCharaProbeShadowIntensity = 1.0f;
+
+    // Twelve parameter sets, named "C1" to "C12", and the current and saved ones ("default").
+    m_Params.resize(12);
+    m_SavedParams.resize(12);
+    RenderParamsEntry* previousParams = m_CurrentParams;
+    m_CurrentParams = new RenderParamsEntry;
+    delete previousParams;
+    previousParams = m_SavedCurrentParams;
+    m_SavedCurrentParams = new RenderParamsEntry;
+    delete previousParams;
+    for (size_t i = 0; i < m_Params.size(); i++) {
+        m_Params[i].m_IsLoaded = false;
+        sprintf(m_Params[i].m_Category, "C%d", static_cast<int>(i + 1));
+    }
+    m_CurrentParams->m_IsLoaded = false;
+    strcpy(m_CurrentParams->m_Category, "default");
+    m_SubParamsTo = m_CurrentParams;
+    m_SubParamsFrom = m_CurrentParams;
+
+    EffectParamsSet* previousEffects = m_EffectParams;
+    m_EffectParams = new EffectParamsSet;
+    delete previousEffects;
+
+    // The render object every event reaches first.
+    RenderObj* previousTarget = m_EventTarget;
+    m_EventTarget = new Env2dObj(*m_Manager);
+    delete previousTarget;
+
+    // TODO: the 8x8 RGBA8 texture and its sampler in m_DummyTarget (TextureSet::initialize) that
+    // draw binds to every unused slot are not made.
+    nn::gfx::SamplerInfo info;
+    info.SetDefault();
+    m_DummySampler.Initialize(&m_Manager->m_Device, info);
+    m_DummySamplerSlot = m_Manager->registerSampler(&m_DummySampler);
 }
 
 }  // namespace gfx

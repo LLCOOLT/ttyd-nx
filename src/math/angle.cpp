@@ -130,9 +130,11 @@ static void MoveDir(Vec3& pos, f32 spd, f32 dir) { math::MoveDir(pos, spd, dir);
 // Natives of the script constructors and destructor of math::HitCapsuleShape
 // (asCALL_CDECL_OBJLAST: the object comes last).
 static void ConstructHitCapsuleShape(HitCapsuleShape* self) { new (self) HitCapsuleShape(); }
+// 0x71002e4420
 static void ConstructHitCapsuleShapeSphere(Vec3 pos, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos, r);
 }
+// 0x71002e4470
 static void ConstructHitCapsuleShapeCapsule(Vec3 pos1, Vec3 pos2, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos1, pos2, r);
 }

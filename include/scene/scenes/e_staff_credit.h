@@ -19,7 +19,7 @@ public:
     }
     // Deletes the message windows and gives back the scene's resources (0x71008c5204).
     ~E_StaffCredit() override;
-    // Not decompiled yet (0x71008c55d8).
+    // Loads end_00 and runs the credits from its script, then goes to the title (0x71008c55d8).
     bool exec() override;
 
     // Creates the scene under the scene manager (0x71008c5f44).

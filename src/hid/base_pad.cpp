@@ -8,6 +8,7 @@ namespace hid {
 
 // Stays U: the instructions match except for the order of the arguments' setup and two
 // registers (the local sits at sp+0x18 in main, 0x1c here).
+// 0x71003115c8
 void BasePad::update() {
     BasePad* source = m_Source != nullptr ? m_Source : this;
     u32 hold = 0;

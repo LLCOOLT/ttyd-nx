@@ -1,0 +1,27 @@
+// gfx::ProbeTranslateComponent.
+
+#include "gfx/model_component.h"
+
+#include "gfx/lct/locator.h"
+#include "gfx/manager.h"
+#include "gfx/models/default_obj.h"
+
+namespace gfx {
+
+// 0x71009659a0
+void ProbeTranslateComponent::calc() {
+    if (m_Model == nullptr || (m_Model->m_HideFlags & 7) != 0) {
+        return;
+    }
+    Renderer* renderer = g_Manager->m_Renderer;
+    if (renderer->m_ProbeFollowMode != 0) {
+        if (renderer->m_ProbeFollowMode == 1) {
+            // FAKE: main copies the 16 bytes from the locator's world position on.
+            renderer->m_ProbeFollowPosition = *reinterpret_cast<const nn::util::Vector3fType*>(&m_Locator->m_WorldPos);
+        }
+    } else {
+        renderer->m_ProbeFollowPosition = nn::util::Vector3f::ConstantZero;
+    }
+}
+
+}  // namespace gfx

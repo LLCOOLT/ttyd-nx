@@ -1,6 +1,27 @@
-// The scissor special move (unit ui/hud_3).
+// The scissor special move (Art Attack; unit ui/hud_3): the GameCube release's sac_scissor.c.
+// Mario draws loops round the enemies with the stick; each closed loop is cut into triangles,
+// and every enemy inside takes damage by how much of it the loop covers.
 
+#include <math.h>
+#include <string.h>
+
+#include "gfx/camera.h"
+#include "gfx/models/prim_obj.h"
+#include "gfx/scene_obj.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/btl/ui/ui_scissor.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace btl {
@@ -12,6 +33,983 @@ UIScissor* Manager::getUI<UIScissor>() {
 }
 
 }  // namespace ui
+
+namespace sac {
+
+namespace {
+
+// The middle of the drawing area and half its size (SAC_SCISSOR_CENTER_X and the like, read by
+// ScissorInit; 0x71025737d0, 0x71025737d4, 0x7100ed1f4c, 0x7100ed1f50).
+f32 s_CenterX;
+f32 s_CenterY;
+f32 s_HalfX = 300.0f;
+f32 s_HalfY = 200.0f;
+
+// The drawing's looping sound for each number of loops already scored.
+const char* const s_DrawSe[] = {
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv1_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv2_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv3_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv4_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv5_lp",
+};
+
+// A point of the drawing (screen units, the middle at 0) in the line models' clip space.
+inline nn::util::Vector3fType ToClip(f32 x, f32 y) {
+    nn::util::Vector3fType v;
+    nn::util::VectorSet(&v, (x * 2.25f + 960.0f) / 960.0f - 1.0f, (y * 2.25f + 540.0f) / 540.0f - 1.0f, 0.0f);
+    return v;
+}
+
+// The battle's 3D camera.
+inline gfx::Camera* GetCamera3d() { return g_Wld->m_GfxObj->getCamera3d(); }
+
+// Mario's unit (the loop's search has no end test: Mario is always there).
+inline unit::BTLUNIT* FindMario() {
+    unit::BTLUNIT** units = g_BattleWork->m_Units;
+    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
+           (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
+        units++;
+    }
+    return *units;
+}
+
+// True for the units the scissors do not hurt (the Shadow Queen's invincible forms).
+inline bool IsScissorImmune(const unit::BTLUNIT* unit) {
+    return unit->m_Kind == "UNITKIND_ENEMY_BLACK_PEACH" || unit->m_Kind == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+           unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+           unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
+           unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI";
+}
+
+// ScissorIntersection when the segments share no end (sharing one is not a crossing).
+inline bool Intersection2(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
+    if ((x1 == x3 && y1 == y3) || (x1 == x4 && y1 == y4) || (x2 == x3 && y2 == y3) || (x2 == x4 && y2 == y4)) {
+        return false;
+    }
+    return ScissorIntersection(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
+}
+
+// ScissorIntersection with the first segment stretched 1000 units both ways.
+inline bool Intersection3(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
+    f32 dx = x2 - x1;
+    if (dx != 0.0f) {
+        f32 slope = (y2 - y1) / dx;
+        if (x1 >= x2) {
+            slope = slope * 1000.0f;
+            x1 += 1000.0f;
+            x2 -= 1000.0f;
+            y1 += slope;
+            y2 -= slope;
+        } else {
+            slope = slope * 1000.0f;
+            x1 -= 1000.0f;
+            x2 += 1000.0f;
+            y1 -= slope;
+            y2 += slope;
+        }
+    } else if (y1 >= y2) {
+        y1 = 1000.0f;
+        y2 = -1000.0f;
+    } else {
+        y1 = -1000.0f;
+        y2 = 1000.0f;
+    }
+    return ScissorIntersection(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
+}
+
+// Intersection3, where a shared end counts as a crossing at that end.
+inline bool Intersection4(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
+    if ((x1 == x3 && y1 == y3) || (x1 == x4 && y1 == y4)) {
+        *ox = x1;
+        *oy = y1;
+        return true;
+    }
+    if ((x2 == x3 && y2 == y3) || (x2 == x4 && y2 == y4)) {
+        *ox = x2;
+        *oy = y2;
+        return true;
+    }
+    return Intersection3(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
+}
+
+}  // namespace
+
+// 0x71004d3700
+void Tess(math::Vec2* points, s32 count) {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (count != 3 && count > 3) {
+        for (s32 i = 0; i < count; i++) {
+            for (s32 j = 2; j < count - 1; j++) {
+                if (ScissorCross(&points[i], &points[(i + j) % count], points, count) != 1) {
+                    continue;
+                }
+                s32 countA = j + 1;
+                math::Vec2* a = static_cast<math::Vec2*>(g_BattleAllocator.Allocate(countA * sizeof(math::Vec2), 0x20));
+                for (s32 k = 0; k < countA; k++) {
+                    a[k] = points[(i + k) % count];
+                }
+                s32 countB = count - j + 1;
+                math::Vec2* b = static_cast<math::Vec2*>(g_BattleAllocator.Allocate(countB * sizeof(math::Vec2), 0x20));
+                b[0] = points[i];
+                for (s32 k = 0; k < countB - 1; k++) {
+                    b[k + 1] = points[(i + j + k) % count];
+                }
+                g_BattleAllocator.Free(points);
+                Tess(a, countA);
+                Tess(b, countB);
+                return;
+            }
+        }
+    }
+    SacScissorTri* tri = &ac->m_ScissorTris[ac->m_ScissorTriCount];
+    for (s32 k = 0; k < 3; k++) {
+        tri->m_X[k] = points[k].x;
+        tri->m_Y[k] = points[k].y;
+    }
+    ac->m_ScissorTriCount++;
+    g_BattleAllocator.Free(points);
+}
+
+// 0x71004d3b90
+s32 StarControlScissor() {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    // The cursor's trail moves on every fourth frame.
+    if ((ac->m_ScissorFrame & 3) == 0) {
+        for (s32 i = 3; i > 0; i--) {
+            ac->m_ScissorTrailX[i] = ac->m_ScissorTrailX[i - 1];
+            ac->m_ScissorTrailY[i] = ac->m_ScissorTrailY[i - 1];
+        }
+        ac->m_ScissorTrailX[0] = ac->m_ScissorCursorX;
+        ac->m_ScissorTrailY[0] = ac->m_ScissorCursorY;
+    }
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    switch (ac->m_ScissorStep) {
+    case 1: {
+        // The star stone appears over Mario's head and rises.
+        ac->m_ScissorStep = 2;
+        ac->m_ScissorStarFrame = 0.0f;
+        ac->m_ScissorStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 3, false);
+        f32 x = mario->m_Position.get_x();
+        f32 y = mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f;
+        f32 z = mario->m_Position.get_z();
+        ac->m_ScissorStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_ScissorStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_ScissorStarPos = math::Vec4(x, y, z, 0.0f);
+        ac->m_ScissorStarEnd = math::Vec4(x + 0.0f, y + 50.0f, z - 1.0f, 0.0f);
+        ac->m_ScissorStarStart = math::Vec4(x, y, z, 0.0f);
+    }
+        // fall through
+    case 2: {
+        f32 frame = step + ac->m_ScissorStarFrame;
+        if (frame > 120.0f) {
+            frame = 120.0f;
+        }
+        ac->m_ScissorStarFrame = frame;
+        s32 time = static_cast<s32>(frame);
+        if (time <= 100) {
+            ac->m_ScissorStarPos.set_x(IntplValue(ac->m_ScissorStarStart.get_x(), ac->m_ScissorStarEnd.get_x(), 0, time, 100, false));
+            ac->m_ScissorStarPos.set_y(IntplValue(ac->m_ScissorStarStart.get_y(), ac->m_ScissorStarEnd.get_y(), 0,
+                                                  static_cast<s32>(ac->m_ScissorStarFrame), 100, false));
+            ac->m_ScissorStarPos.set_z(IntplValue(ac->m_ScissorStarStart.get_z(), ac->m_ScissorStarEnd.get_z(), 0,
+                                                  static_cast<s32>(ac->m_ScissorStarFrame), 100, false));
+            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ScissorStarFrame), 100, false);
+            ac->m_ScissorStarScale = math::Vec4(scale, scale, scale, 0.0f);
+            time = static_cast<s32>(ac->m_ScissorStarFrame);
+        } else {
+            ac->m_ScissorStarPos = ac->m_ScissorStarEnd;
+            ac->m_ScissorStarScale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
+        }
+        ac->m_ScissorStarRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        if (static_cast<s32>(ac->m_ScissorStarFrame) >= 120) {
+            // It drops into the drawing area.
+            ac->m_ScissorStep = 3;
+            ac->m_ScissorStarFrame = 0.0f;
+            ac->m_ScissorStarStart = ac->m_ScissorStarPos;
+            ac->m_ScissorStarStart.set_w(0.0f);
+            ac->m_ScissorStarEnd.set_y(300.0f);
+            f32 scale = ui::g_DispScale;
+            ac->m_ScissorStarSe = snd::se::PlayPos("star", "SE_BTL_CMN_Sp_Kakonde_Star_Up",
+                                                   scale * ac->m_ScissorStarPos.get_x(),
+                                                   scale * ac->m_ScissorStarPos.get_y(),
+                                                   scale * ac->m_ScissorStarPos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        break;
+    }
+    case 3: {
+        ac->m_ScissorStarFrame = step + ac->m_ScissorStarFrame;
+        ac->m_ScissorStarPos.set_y(IntplValue(ac->m_ScissorStarStart.get_y(), ac->m_ScissorStarEnd.get_y(), 1,
+                                              static_cast<s32>(ac->m_ScissorStarFrame), 60, false));
+        if (static_cast<s32>(ac->m_ScissorStarFrame) < 60) {
+            break;
+        }
+        // The star becomes the cursor: the drawing's display opens.
+        for (s32 i = 0; i < 4; i++) {
+            ac->m_ScissorTrailX[i] = -1000.0f;
+            ac->m_ScissorTrailY[i] = -1000.0f;
+        }
+        ac->m_ScissorStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_ScissorStarEnd.set_y(0.0f);
+        ac->m_ScissorStarPos = math::Vec4(0.0f, 300.0f, 0.0f, 0.0f);
+        ac->m_ScissorStep = 4;
+        ac->m_ScissorStarFrame = 0.0f;
+        ac->m_ScissorStarStart.set_y(300.0f);
+        ac->m_ScissorCursorX = 0.0f;
+        ac->m_ScissorCursorY = 300.0f;
+        ac->m_ScissorStarScale = math::Vec4(1.0f, 1.0f, 1.0f, 0.0f);
+        g_BattleWork->m_UIManager->getUI<ui::UIScissor>()->open();
+        snd::se::Stop(ac->m_ScissorStarSe, snd::Fade(0.0f));
+        f32 scale = ui::g_DispScale;
+        ac->m_ScissorStarSe = snd::se::PlayPos("star", "SE_BTL_CMN_Sp_Kakonde_Star_Fall",
+                                               ac->m_ScissorStarPos.get_x() * scale,
+                                               ac->m_ScissorStarPos.get_y() * scale,
+                                               scale * ac->m_ScissorStarPos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        break;
+    }
+    case 4: {
+        f32 frame = step + ac->m_ScissorStarFrame;
+        if (frame > 60.0f) {
+            frame = 60.0f;
+        }
+        ac->m_ScissorStarFrame = frame;
+        f32 y = IntplValue(ac->m_ScissorStarStart.get_y(), ac->m_ScissorStarEnd.get_y(), 4, static_cast<s32>(frame), 60, false);
+        ac->m_ScissorStarPos.set_y(y);
+        ac->m_ScissorCursorY = y;
+        ac->m_ScissorCursorX = ac->m_ScissorStarPos.get_x();
+        if (static_cast<s32>(ac->m_ScissorStarFrame) >= 60) {
+            ac->m_ScissorStep = 5;
+        }
+        break;
+    }
+    }
+
+    // The star model follows the star (it is put out of sight once it is the cursor).
+    unit::Model* star = ac->m_ScissorStar.get();
+    if (star != nullptr) {
+        math::Vec3 pos(0.0f, -1000.0f, 0.0f);
+        if (ac->m_ScissorStep < 4) {
+            f32 scale = ui::g_DispScale;
+            pos = math::Vec3(ac->m_ScissorStarPos.get_x() * scale, ac->m_ScissorStarPos.get_y() * scale,
+                             ac->m_ScissorStarPos.get_z() * scale);
+        }
+        star->m_Position = pos;
+        star->m_2ndRot = math::Vec3(ac->m_ScissorStarRot.get_x(), ac->m_ScissorStarRot.get_y(), ac->m_ScissorStarRot.get_z());
+        f32 scale = ac->m_ScissorStarScale.get_x() * 1.5f;
+        star->m_Scale = math::Vec3(scale, scale, scale);
+    }
+    if (ac->m_ScissorStarSe.isValid()) {
+        f32 scale = ui::g_DispScale;
+        f32 x = scale * ac->m_ScissorStarPos.get_x();
+        f32 y;
+        if (static_cast<u32>(ac->m_ScissorStep - 4) < 3) {
+            x = x + 8.0f;
+            y = scale * ac->m_ScissorStarPos.get_y() + 5.0f;
+        } else {
+            y = scale * ac->m_ScissorStarPos.get_y();
+        }
+        snd::se::SetPos(ac->m_ScissorStarSe, x, y, scale * ac->m_ScissorStarPos.get_z());
+    }
+
+    // The star's glow: the alpha of the trail's five stars once the drawing runs.
+    if (static_cast<u32>(ac->m_ScissorStep - 4) < 3) {
+        static const f32 s_TrailAlpha[] = {255.0f, 192.0f, 128.0f, 64.0f, 32.0f};
+        for (s32 i = 0; i < 5; i++) {
+            ACWork* work = g_BattleWork->m_AC;
+            if (work->m_ScissorStep <= 5 || (i == 0 && static_cast<u32>(work->m_ScissorStep - 2) >= 5)) {
+                break;
+            }
+            f32 frame = pouch::g_PouchData->fieldTimeStep + work->m_ScissorStarFrame;
+            if (frame > 30.0f) {
+                frame = 30.0f;
+            }
+            work->m_ScissorStarFrame = frame;
+            IntplValue(s_TrailAlpha[i], 0.0f, 0, static_cast<s32>(frame), 30, false);
+        }
+    }
+    return 0;
+}
+
+// 0x71004d44e0
+s32 ScissorTimerMain() {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_ScissorFrame += 2;
+    switch (ac->m_ScissorTimerStep) {
+    case SAC_SCISSOR_TIMER_START:
+        ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_SLIDE_IN;
+        ac->m_ScissorTimerFrame = 0.0f;
+        ac->m_ScissorTimerPos = math::Vec4(320.0f, 120.0f, 0.0f, 0.0f);
+        // fall through
+    case SAC_SCISSOR_TIMER_SLIDE_IN:
+        ac->m_ScissorTimerPos.set_x(IntplValue(320.0f, 120.0f, 4, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
+        ac->m_ScissorTimerFrame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_ScissorTimerFrame) > 15) {
+            ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_COUNT;
+        }
+        break;
+    case SAC_SCISSOR_TIMER_COUNT:
+        ac->m_ScissorTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_ScissorTimer) < 60) {
+            ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_SLIDE_OUT;
+            ac->m_ScissorTimerFrame = 0.0f;
+            ui::UIScissor* ui = g_BattleWork->m_UIManager->getUI<ui::UIScissor>();
+            ui->hide();
+            ui->m_State = ui::SCISSOR_STATE_END;
+            if (ui->isDeleteRequested()) {
+                ui->release();
+            }
+        }
+        break;
+    case SAC_SCISSOR_TIMER_SLIDE_OUT:
+        ac->m_ScissorTimerPos.set_x(IntplValue(120.0f, 320.0f, 4, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
+        ac->m_ScissorTimerFrame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_ScissorTimerFrame) > 15) {
+            ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_END;
+        }
+        ac->m_ScissorTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_ScissorTimer >= 0.0f) {
+            return 0;
+        }
+        ac->m_ScissorTimer = 0.0f;
+        return 0;
+    case SAC_SCISSOR_TIMER_END:
+        ac->m_ScissorTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_ScissorTimer < 0.0f) {
+            ac->m_ScissorTimer = 0.0f;
+            return 2;
+        }
+        break;
+    }
+    return 0;
+}
+
+// 0x71004d4710
+s32 ScissorControl(bool first) {
+    ACWork* ac = g_BattleWork->m_AC;
+    math::Vec2* points = ac->m_ScissorPoints;
+    if (first) {
+        // A new stroke.
+        ac->m_ScissorVelX = 0.0f;
+        ac->m_ScissorVelY = 0.0f;
+        ac->m_ScissorPointCount = 0;
+        ac->m_ScissorPrevStickX = 0.0f;
+        ac->m_ScissorPrevStickY = 0.0f;
+        ac->m_ScissorStickX = 0.0f;
+        ac->m_ScissorStickY = 0.0f;
+        memset(points, 0, SAC_SCISSOR_POINT_MAX * sizeof(math::Vec2));
+        ac->m_ResultAC = 0;
+        ac->m_ScissorFlags &= ~SAC_SCISSOR_FLAG_REGION_DRAWN;
+        ac->m_ScissorLine->m_Vertices.clear();
+        ac->m_ScissorStrokeCount++;
+    }
+    ac->m_ScissorPrevStickX = ac->m_ScissorStickX;
+    ac->m_ScissorPrevStickY = ac->m_ScissorStickY;
+    f32 stickX = static_cast<f32>(g_BtlPads[0].m_Data[0].stickX);
+    f32 stickY = static_cast<f32>(g_BtlPads[0].m_Data[0].stickY);
+    ac->m_ScissorStickX = stickX;
+    ac->m_ScissorStickY = stickY;
+
+    // The cursor moves in steps of at most one frame.
+    f32 left = pouch::g_PouchData->fieldTimeStep;
+    while (left > 0.0f) {
+        f32 rate = fminf(left, 1.0f);
+        if (sqrtf(stickX * stickX + stickY * stickY) > 42.0f) {
+            f32 move = GetParam("SAC_SCISSOR_STICK_MOVE_RATE");
+            ac->m_ScissorVelX += rate * (move / 100.0f) * (ac->m_ScissorStickX / 50.0f);
+            ac->m_ScissorVelY += rate * (move / 100.0f) * (ac->m_ScissorStickY / 50.0f);
+        }
+        f32 brake = GetParam("SAC_SCISSOR_STICK_MOVE_BREAK_RATE");
+        ac->m_ScissorVelX = brake * ac->m_ScissorVelX;
+        ac->m_ScissorCursorX = ac->m_ScissorVelX + ac->m_ScissorCursorX;
+        ac->m_ScissorVelY = brake * ac->m_ScissorVelY;
+        ac->m_ScissorCursorY = ac->m_ScissorVelY + ac->m_ScissorCursorY;
+        // The cursor stays in the drawing area.
+        f32 x = fminf(fmaxf(ac->m_ScissorCursorX, s_CenterX - s_HalfX), s_CenterX + s_HalfX);
+        ac->m_ScissorCursorX = x;
+        f32 y = fminf(fmaxf(ac->m_ScissorCursorY, s_CenterY - s_HalfY), s_CenterY + s_HalfY);
+        ac->m_ScissorCursorY = y;
+
+        if (static_cast<s32>(ac->m_ScissorTimer) < 60) {
+            // Time is up.
+            ac->m_ScissorLine->m_Vertices.clear();
+            if (ac->m_ScissorDrawSe.isValid()) {
+                snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
+            }
+            ac->m_ScissorStep = 6;
+            return 2;
+        }
+
+        if (ac->m_ScissorFrame % 3 == 0) {
+            s32 count = ac->m_ScissorPointCount;
+            if (count >= SAC_SCISSOR_POINT_MAX) {
+                goto check_loop;
+            }
+            if (ac->m_ScissorLastX == x && ac->m_ScissorLastY == y) {
+                // The cursor stands still: the drawing's sound stops.
+                if (ac->m_ScissorDrawSe.isValid()) {
+                    snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
+                    ac->m_ScissorDrawSe = snd::VoiceHandle();
+                }
+            } else {
+                if (fabsf(x - ac->m_ScissorLastX) >= 5.0f || fabsf(y - ac->m_ScissorLastY) >= 5.0f) {
+                    if (!ac->m_ScissorDrawSe.isValid()) {
+                        if (ac->m_ScissorSeIndex > 3) {
+                            ac->m_ScissorSeIndex = 4;
+                        }
+                        ac->m_ScissorDrawSe = snd::se::Play("", s_DrawSe[ac->m_ScissorSeIndex], snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                } else if (ac->m_ScissorDrawSe.isValid()) {
+                    snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
+                    ac->m_ScissorDrawSe = snd::VoiceHandle();
+                }
+                if (ac->m_ScissorDrawSe.isValid()) {
+                    f32 pan = IntplValue(-0.8f, 1.0f, 0, static_cast<s32>((ac->m_ScissorCursorX - s_CenterX) + s_HalfX),
+                                         static_cast<s32>(s_HalfX + s_HalfX), false);
+                    snd::se::SetPan(ac->m_ScissorDrawSe, pan, 0.0f);
+                }
+                // The cursor's place is added to the stroke.
+                points[ac->m_ScissorPointCount].x = ac->m_ScissorCursorX;
+                points[ac->m_ScissorPointCount].y = ac->m_ScissorCursorY;
+                ac->m_ScissorPointCount++;
+                ac->m_ScissorLastX = ac->m_ScissorCursorX;
+                ac->m_ScissorLastY = ac->m_ScissorCursorY;
+                ac->m_ScissorLine->addVertex(ToClip(ac->m_ScissorCursorX, ac->m_ScissorCursorY));
+            }
+        }
+        if (ac->m_ScissorPointCount > 3) {
+        check_loop:
+            // The stroke's last segment crosses an earlier one: the loop is closed there.
+            s32 count = ac->m_ScissorPointCount;
+            for (s32 i = 0; i < count - 3; i++) {
+                f32 ox;
+                f32 oy;
+                if (!ScissorIntersection(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, points[count - 2].x,
+                                         points[count - 2].y, points[count - 1].x, points[count - 1].y, &ox, &oy)) {
+                    count = ac->m_ScissorPointCount;
+                    continue;
+                }
+                points[ac->m_ScissorPointCount - 1].x = ox;
+                points[i].x = ox;
+                points[ac->m_ScissorPointCount - 1].y = oy;
+                points[i].y = oy;
+                // The points before the crossing are dropped onto it.
+                for (s32 k = 0; k < i; k++) {
+                    points[k] = points[i];
+                }
+                ac->m_ScissorLine->m_Vertices.clear();
+                for (s32 k = i; k < ac->m_ScissorPointCount; k++) {
+                    ac->m_ScissorLine->addVertex(ToClip(points[k].x, points[k].y));
+                }
+                ac->m_ScissorLine->updateMask();
+                if (ac->m_ScissorDrawSe.isValid()) {
+                    snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
+                    ac->m_ScissorDrawSe = snd::VoiceHandle();
+                }
+                return 2;
+            }
+        }
+        left -= rate;
+        if (left <= 0.0f) {
+            break;
+        }
+        stickX = ac->m_ScissorStickX;
+        stickY = ac->m_ScissorStickY;
+    }
+
+    // The cursor blinks on a 60-frame cycle.
+    f32 blink = pouch::g_PouchData->fieldTimeStep + g_BattleWork->m_AC->m_ScissorBlinkFrame;
+    if (blink >= 60.0f) {
+        blink -= 60.0f;
+    }
+    g_BattleWork->m_AC->m_ScissorBlinkFrame = blink;
+    s32 time = static_cast<s32>(blink);
+    if (time < 30) {
+        IntplValue(0.0f, 255.0f, 0, time, 29, false);
+    } else {
+        IntplValue(255.0f, 0.0f, 0, time - 30, 59, false);
+    }
+    return 0;
+}
+
+// 0x71004d4f20
+bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
+    f32 dx1 = x2 - x1;
+    f32 dy1 = y2 - y1;
+    f32 dx2 = x4 - x3;
+    f32 maxx = x1;
+    f32 minx = x2;
+    if (x1 <= x2) {
+        maxx = x2;
+        minx = x1;
+    }
+    f32 maxy = y1;
+    f32 miny = y2;
+    if (y1 <= y2) {
+        maxy = y2;
+        miny = y1;
+    }
+    f32 maxx2 = x3;
+    f32 minx2 = x4;
+    if (x3 <= x4) {
+        maxx2 = x4;
+        minx2 = x3;
+    }
+    f32 dy2 = y4 - y3;
+    f32 maxy2 = y3;
+    f32 miny2 = y4;
+    if (y3 <= y4) {
+        maxy2 = y4;
+        miny2 = y3;
+    }
+    // Per segment: 0 sloped, 1 vertical, 2 horizontal.
+    s32 kind1 = dy1 != 0.0f ? dx1 == 0.0f : 2;
+    s32 kind2 = dy2 != 0.0f ? dx2 == 0.0f : 2;
+
+    if (kind1 == 0 && kind2 == 0) {
+        if (fabsf(dx1) <= fabsf(dy1)) {
+            f32 a1 = dx1 / dy1;
+            if (fabsf(dx2) <= fabsf(dy2)) {
+                f32 a2 = dx2 / dy2;
+                f32 d = a1 - a2;
+                if (d == 0.0f) {
+                    d = 1e-6f;
+                }
+                *oy = ((x3 - x1) + (a1 * y1 - a2 * y3)) / d;
+            } else {
+                f32 a2 = dy2 / dx2;
+                f32 d = 1.0f - a1 * a2;
+                if (a1 * a2 == 1.0f) {
+                    d = 1e-6f;
+                }
+                *oy = (((x1 - a1 * y1) - x3) * a2 + y3) / d;
+            }
+            *ox = a1 * (*oy - y1) + x1;
+        } else {
+            f32 a1 = dy1 / dx1;
+            if (fabsf(dx2) <= fabsf(dy2)) {
+                f32 a2 = dx2 / dy2;
+                f32 d = 1.0f - a1 * a2;
+                if (a1 * a2 == 1.0f) {
+                    d = 1e-6f;
+                }
+                *ox = (((y1 - a1 * x1) - y3) * a2 + x3) / d;
+            } else {
+                f32 a2 = dy2 / dx2;
+                f32 d = a1 - a2;
+                if (d == 0.0f) {
+                    d = 1e-6f;
+                }
+                *ox = ((y3 - y1) + (a1 * x1 - a2 * x3)) / d;
+            }
+            *oy = a1 * (*ox - x1) + y1;
+        }
+        return *ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
+               *oy >= miny2 && *oy <= maxy2;
+    }
+    if (kind1 == 0 && kind2 == 1) {
+        *ox = x3;
+        *oy = (dy1 / dx1) * (x3 - x1) + y1;
+        return *ox >= minx && *ox <= maxx && *oy >= miny2 && *oy <= maxy2;
+    }
+    if (kind1 == 1 && kind2 == 0) {
+        *ox = x1;
+        *oy = (x1 - x3) * (dy2 / dx2) + y3;
+        return *ox >= minx2 && *ox <= maxx2 && *oy >= miny && *oy <= maxy;
+    }
+    if (kind1 == 0 && kind2 == 2) {
+        *oy = y3;
+        *ox = ((y3 - y1) + (dy1 / dx1) * x1) / (dy1 / dx1);
+        return *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2;
+    }
+    if (kind1 == 2 && kind2 == 0) {
+        *oy = y1;
+        *ox = ((y1 - y3) + (dy2 / dx2) * x3) / (dy2 / dx2);
+        return *oy >= miny2 && *oy <= maxy2 && *ox >= minx && *ox <= maxx;
+    }
+    if (kind1 == 1 && kind2 == 1) {
+        if (x1 != x3) {
+            return false;
+        }
+        *ox = x3;
+        *oy = y3;
+        return (y1 >= miny2 && y1 <= maxy2) || (y2 >= miny2 && y2 <= maxy2);
+    }
+    if (kind1 == 1 && kind2 == 2) {
+        *ox = x1;
+        *oy = y3;
+        return x1 >= minx2 && x1 <= maxx2 && y3 >= miny && y3 <= maxy;
+    }
+    if (kind1 == 2 && kind2 == 1) {
+        *ox = x3;
+        *oy = y1;
+        return x3 >= minx && x3 <= maxx && y1 >= miny2 && y1 <= maxy2;
+    }
+    if (dy1 != 0.0f || dy2 != 0.0f || y1 != y3) {
+        return false;
+    }
+    *ox = x3;
+    *oy = y3;
+    return (x1 >= minx2 && x1 <= maxx2) || (x2 >= minx2 && x2 <= maxx2);
+}
+
+// 0x71004d5390
+s32 ScissorDamage(bool pre) {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = FindMario();
+    s32 hitCount = 0;
+    s32 unitCount = 0;
+    bool allHit = true;
+    for (s32 id = 0; id < UNIT_MAX; id++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[id];
+        if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
+            continue;
+        }
+        unit::UNITPARTS* body = unit->getBodyParts();
+        s32 turn;
+        s32 power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn != 0 ||
+            (body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_NoSelect | unit::PARTSATTR_Invincible)) != 0 ||
+            body->m_DefenceAttr[0] == 4) {
+            continue;
+        }
+        if (body->m_DefenceAttr[0] == 2 && !IsScissorImmune(unit)) {
+            continue;
+        }
+        if (body->m_DefenceAttr[0] == 2) {
+            allHit = false;
+        }
+        // A 10 by 10 grid over the unit's cut area, counted where the loop's triangles cover it.
+        s32 inside = 0;
+        f32 mg = unit->m_StatusMg;
+        f32 width = unit->m_CutWidth * mg;
+        f32 height = mg * unit->m_CutHeight;
+        f32 dir = (unit->m_Attribute & unit::UNITATTR_Ceil) ? -1.0f : 1.0f;
+        f32 scale = ui::g_DispScale;
+        f32 z = scale * unit->m_Position.get_z();
+        gfx::Camera* camera = g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d;
+        s32 triCount = g_BattleWork->m_AC->m_ScissorTriCount;
+        for (s32 i = 0; i < 10; i++) {
+            f32 x = (((unit->m_Position.get_x() + mg * unit->m_CutBaseOffset.get_x()) - width * 0.5f) +
+                     (width * i) / 9.0f) *
+                    scale;
+            for (s32 j = 0; j < 10; j++) {
+                if (triCount <= 0) {
+                    continue;
+                }
+                f32 y = scale * (unit->m_Position.get_y() + dir * mg * unit->m_CutBaseOffset.get_y() +
+                                 dir * ((height * j) / 9.0f - height * 0.5f));
+                math::Vec3 view = camera->m_ViewMtx.Transform(math::Vec3(x, y, z));
+                math::Vec3 screen = camera->m_ProjMtx.TransformCoord(view);
+                f32 sx = screen.get_x() * 304.0f * 1.4f;
+                f32 sy = screen.get_y() * 240.0f;
+                const SacScissorTri* tri = g_BattleWork->m_AC->m_ScissorTris;
+                s32 t = 0;
+                bool hit = true;
+                for (; t < triCount; t++, tri++) {
+                    f32 c0 = (sx - tri->m_X[0]) * (tri->m_Y[1] - tri->m_Y[0]) - (sy - tri->m_Y[0]) * (tri->m_X[1] - tri->m_X[0]);
+                    f32 c1 = (sx - tri->m_X[1]) * (tri->m_Y[2] - tri->m_Y[1]) - (sy - tri->m_Y[1]) * (tri->m_X[2] - tri->m_X[1]);
+                    f32 c2 = (tri->m_Y[0] - tri->m_Y[2]) * (sx - tri->m_X[2]) - (sy - tri->m_Y[2]) * (tri->m_X[0] - tri->m_X[2]);
+                    if ((c0 > 0.0f && c1 > 0.0f && c2 > 0.0f) || (c0 < 0.0f && c1 < 0.0f && c2 < 0.0f)) {
+                        break;
+                    }
+                }
+                hit = t < triCount;
+                inside += hit;
+            }
+        }
+        f32 rate = inside / 100.0f;
+        s32 damage = rate >= 0.3f;
+        if (rate >= 0.6f) {
+            damage = 2;
+        }
+        if (rate >= 0.9f) {
+            damage = 3;
+        }
+        ac->m_ScissorDamages[unitCount] = damage;
+        ac->m_ScissorUnitIds[unitCount] = id;
+        unitCount++;
+        if (damage != 0) {
+            hitCount++;
+        }
+        allHit = damage != 0 && allHit;
+    }
+    if (hitCount > 0) {
+        ac->m_ScissorSeIndex++;
+    }
+
+    bool damaged = false;
+    for (s32 i = 0; i < unitCount; i++) {
+        s32 id = ac->m_ScissorUnitIds[i];
+        if (id == -1 || ac->m_ScissorDamages[i] <= 0) {
+            continue;
+        }
+        unit::BTLUNIT* unit = g_BattleWork->getUnit(id);
+        unit::UNITPARTS* body = unit->getBodyParts();
+        if (!pre) {
+            BattleCheckDamage(mario, unit, body, data::GetWeapon("MARIO_WEAPON_SCISSOR"), 0);
+        } else {
+            u32 flags;
+            s32 turn;
+            s32 power;
+            if (IsScissorImmune(unit) && body->m_DefenceAttr[0] == 2) {
+                flags = 0;
+            } else {
+                unit->getStatus(STATUS_FREEZE, &turn, &power);
+                if (turn != 0) {
+                    flags = 0;
+                } else {
+                    unit->getStatus(STATUS_STAN, &turn, &power);
+                    if (turn != 0) {
+                        flags = 0;
+                    } else {
+                        unit->getStatus(STATUS_SLEEP, &turn, &power);
+                        flags = turn != 0 ? 0 : 2;
+                    }
+                }
+            }
+            BattleDamageDirect(mario->m_Id, unit, body, 0, 0, 0, 0, flags, 0, 0, false, -5, 0);
+        }
+        damaged = true;
+    }
+
+    s32 result;
+    if (!pre) {
+        s32 resultAC = 4;
+        if (unitCount != 0 && allHit) {
+            s32 loops = ac->m_ScissorLoopCount;
+            ac->m_ScissorLoopCount = loops + 1;
+            if (loops > 3) {
+                loops = 4;
+            }
+            result = loops + 2;
+            resultAC = 3;
+        } else {
+            result = -1;
+        }
+        ac->m_ResultAC = resultAC;
+        ac->m_AttackAC = 0x21;
+    } else {
+        result = 0;
+    }
+    if (damaged) {
+        s32 volume = ac->m_ScissorAudienceVolume + 20;
+        if (volume > 99) {
+            volume = 100;
+        }
+        ac->m_ScissorAudienceVolume = volume;
+    }
+    return result;
+}
+
+// 0x71004d5d70
+void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
+    ACWork* ac = g_BattleWork->m_AC;
+    // The bounds of the loop's triangles in clip space.
+    math::Vec2 lo;
+    math::Vec2 hi;
+    s32 count = ac->m_ScissorTriCount;
+    if (count > 0) {
+        const SacScissorTri* tri = ac->m_ScissorTris;
+        lo = math::Vec2((tri->m_X[0] * 2.25f + 960.0f) / 960.0f - 1.0f, (tri->m_Y[0] * 2.25f + 540.0f) / 540.0f - 1.0f);
+        hi = lo;
+        for (s32 i = 0; i < count; i++, tri++) {
+            for (s32 k = 0; k < 3; k++) {
+                math::Vec2 p((tri->m_X[k] * 2.25f + 960.0f) / 960.0f - 1.0f,
+                             (tri->m_Y[k] * 2.25f + 540.0f) / 540.0f - 1.0f);
+                lo = math::Vec2(fminf(lo.x, p.x), fminf(lo.y, p.y));
+                hi = math::Vec2(fmaxf(hi.x, p.x), fmaxf(hi.y, p.y));
+            }
+        }
+    }
+    // The bigger the loop, the bigger the success sound.
+    s32 area = static_cast<s32>((hi.x - lo.x) * (hi.y - lo.y) * 100.0f);
+    const char* se;
+    if (area < 20) {
+        se = "SE_BTL_CMN_Sp_Kakonde_Success_Small";
+    } else if (area < 60) {
+        se = "SE_BTL_CMN_Sp_Kakonde_Success_Mid";
+    } else if (area < 100) {
+        se = "SE_BTL_CMN_Sp_Kakonde_Success_Big";
+    } else {
+        se = "SE_BTL_CMN_Sp_Kakonde_Success_ExBig";
+    }
+    snd::se::Play("hit", se, snd::Fade(0.0f), 0.0f, 1.0f);
+
+    // The corners on the near and far planes, cut at depth 0: the box to capture, made square.
+    math::Vec3 nearLo;
+    math::Vec3 farLo;
+    math::Vec3 nearHi;
+    math::Vec3 farHi;
+    GetCamera3d()->calcWorldPos(&nearLo, math::Vec3(lo.x, lo.y, 0.0f), 0.0f);
+    GetCamera3d()->calcWorldPos(&farLo, math::Vec3(lo.x, lo.y, 0.0f), 1.0f);
+    GetCamera3d()->calcWorldPos(&nearHi, math::Vec3(hi.x, hi.y, 0.0f), 0.0f);
+    GetCamera3d()->calcWorldPos(&farHi, math::Vec3(hi.x, hi.y, 0.0f), 1.0f);
+    f32 t = (0.0f - nearLo.get_z()) * (1.0f / (farLo.get_z() - nearLo.get_z()));
+    min = math::Vec3(nearLo.get_x() + (farLo.get_x() - nearLo.get_x()) * t, nearLo.get_y() + (farLo.get_y() - nearLo.get_y()) * t,
+                     nearLo.get_z() + (farLo.get_z() - nearLo.get_z()) * t);
+    t = (0.0f - nearHi.get_z()) * (1.0f / (farHi.get_z() - nearHi.get_z()));
+    max = math::Vec3(nearHi.get_x() + (farHi.get_x() - nearHi.get_x()) * t, nearHi.get_y() + (farHi.get_y() - nearHi.get_y()) * t,
+                     nearHi.get_z() + (farHi.get_z() - nearHi.get_z()) * t);
+    f32 size = max.get_y() - min.get_y();
+    if (size <= max.get_x() - min.get_x()) {
+        size = max.get_x() - min.get_x();
+    }
+    f32 cx = (min.get_x() + max.get_x()) * 0.5f;
+    f32 cy = (min.get_y() + max.get_y()) * 0.5f;
+    f32 cz = (min.get_z() + max.get_z()) * 0.5f;
+    min = math::Vec3(cx - size * 0.5f, cy - size * 0.5f, cz - 0.0f);
+    max = math::Vec3(cx + size * 0.5f, cy + size * 0.5f, cz + 0.0f);
+    ac->m_ScissorFlags |= SAC_SCISSOR_FLAG_REGION_DRAWN;
+    ac->m_ScissorLine->m_Vertices.clear();
+}
+
+// 0x71004d6230
+void ScissorInit() {
+    ACWork* ac = g_BattleWork->m_AC;
+    s_CenterX = GetParam("SAC_SCISSOR_CENTER_X");
+    s_CenterY = GetParam("SAC_SCISSOR_CENTER_Y");
+    s_HalfX = GetParam("SAC_SCISSOR_HALF_X");
+    s_HalfY = GetParam("SAC_SCISSOR_HALF_Y");
+    // The work from the flags to the star's rotation is cleared.
+    ac->m_ScissorTimerFrame = 0.0f;
+    memset(&ac->m_ScissorFlags, 0, offsetof(ACWork, m_ScissorDrawSe) - offsetof(ACWork, m_ScissorFlags));
+    ac->m_ScissorDrawSe = snd::VoiceHandle();
+    ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_START;
+    ac->m_ScissorStarPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorStarStart = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorStarEnd = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorTimerPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ScissorPoints = nullptr;
+    ac->m_ScissorTris = nullptr;
+    ac->m_ScissorStep = 0;
+    ac->m_ScissorStarFrame = 0.0f;
+    ac->m_ScissorStar.reset();
+    ac->m_ScissorStarSe = snd::VoiceHandle();
+    ac->m_ScissorStrokeCount = 0;
+    ac->m_ScissorSeIndex = 0;
+    ac->m_ScissorQuad = nullptr;
+    ac->m_ScissorLine = nullptr;
+    ac->m_ScissorTimer = GetParam("SAC_SCISSOR_PLAY_TIME") + 59.0f;
+    ac->m_ScissorPoints = static_cast<math::Vec2*>(g_BattleAllocator.Allocate(SAC_SCISSOR_POINT_MAX * sizeof(math::Vec2), 0x20));
+    ac->m_ScissorTris = static_cast<SacScissorTri*>(g_BattleAllocator.Allocate(SAC_SCISSOR_TRI_MAX * sizeof(SacScissorTri), 0x20));
+    ac->m_ScissorCursorX = 0.0f;
+    ac->m_ScissorCursorY = 0.0f;
+    ac->m_ScissorLoopCount = 0;
+    ac->m_ScissorAudienceVolume = 0;
+    ac->m_ScissorStrokeCount = 0;
+
+    // The stroke's line and the loop's filled triangles, drawn in the 2D scene.
+    gfx::models::PrimObj::CreateArg arg;
+    arg.m_Name = "scissor_lineobj";
+    arg.m_VertexCount = 0x200;
+    arg.m_LineWidth = 8.0f;
+    arg.m_IsRainbow = true;
+    arg.m_UsesTexture = false;
+    arg.m_UseSrgb = false;
+    arg.m_HasMask = true;
+    arg.m_PrimitiveTopology = 2;
+    gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    gfx::models::PrimObj* line = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
+    scene->addModel(line);
+    ac->m_ScissorLine = line;
+    arg.m_Name = "scissor_quadobj";
+    arg.m_VertexCount = 0x18;
+    arg.m_IsRainbow = false;
+    arg.m_UsesTexture = true;
+    arg.m_UseSrgb = true;
+    arg.m_PrimitiveTopology = 3;
+    scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    gfx::models::PrimObj* quad = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
+    scene->addModel(quad);
+    ac->m_ScissorQuad = quad;
+}
+
+// 0x71004d6700
+void ScissorEnd() {
+    ACWork* ac = g_BattleWork->m_AC;
+    DeleteModel(ac->m_ScissorStar);
+    if (ac->m_ScissorPoints != nullptr) {
+        g_BattleAllocator.Free(ac->m_ScissorPoints);
+    }
+    if (ac->m_ScissorTris != nullptr) {
+        g_BattleAllocator.Free(ac->m_ScissorTris);
+    }
+    ac->m_ScissorLine->destroy();
+    ac->m_ScissorQuad->destroy();
+}
+
+// 0x71004d67d0
+s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
+    f32 xs[SAC_SCISSOR_POINT_MAX + 2];
+    f32 ys[SAC_SCISSOR_POINT_MAX];
+    f32 ox;
+    f32 oy;
+    // A chord that crosses an edge is no diagonal.
+    for (s32 k = 0; k < count; k++) {
+        const math::Vec2& p = points[k];
+        const math::Vec2& q = points[k + 1 != count ? k + 1 : 0];
+        if (Intersection2(a->x, a->y, b->x, b->y, p.x, p.y, q.x, q.y, xs, ys)) {
+            return 0;
+        }
+    }
+    // The crossings of the chord's line with the edges, from -1000 to 1000 along it.
+    xs[0] = -1000.0f;
+    ys[0] = -1000.0f;
+    s32 n = 1;
+    for (s32 i = 0; i < count; i++) {
+        math::Vec2* cur = &points[i];
+        math::Vec2* next = &points[i + 1 != count ? i + 1 : 0];
+        if (!Intersection4(a->x + 1.0f, a->y, b->x + 1.0f, b->y, cur->x, cur->y, next->x, next->y, &ox, &oy)) {
+            continue;
+        }
+        bool found = false;
+        if (cur->x == ox && cur->y == oy) {
+            math::Vec2* prev = i != 0 ? &points[i - 1] : &points[count - 1];
+            f32 tx;
+            f32 ty;
+            found = Intersection3(a->x, a->y, b->x, b->y, prev->x, prev->y, next->x, next->y, &tx, &ty);
+        }
+        if (found) {
+            s32 k = 0;
+            for (; k < count; k++) {
+                if (ox == xs[k] && oy == ys[k]) {
+                    break;
+                }
+            }
+            if (k != count) {
+                continue;
+            }
+        }
+        xs[n] = ox;
+        ys[n] = oy;
+        n++;
+    }
+    xs[n] = 1000.0f;
+    ys[n] = 1000.0f;
+    // Sorted along the chord: the chord's middle is inside when an odd number come before it.
+    f32* keys = a->x != b->x ? xs : ys;
+    for (s32 i = 0; i < n; i++) {
+        for (s32 j = i + 1; j < n + 1; j++) {
+            if (keys[i] > keys[j]) {
+                f32 x = xs[i];
+                f32 y = ys[i];
+                xs[i] = xs[j];
+                ys[i] = ys[j];
+                xs[j] = x;
+                ys[j] = y;
+            }
+        }
+    }
+    f32 mid = a->x != b->x ? 0.5f * (a->x + b->x) : 0.5f * (a->y + b->y);
+    for (s32 k = 0; k < n; k++) {
+        if (mid >= keys[k] && mid < keys[k + 1]) {
+            return k & 1;
+        }
+    }
+    return 0;
+}
+
+}  // namespace sac
 
 }  // namespace btl
 }  // namespace wld

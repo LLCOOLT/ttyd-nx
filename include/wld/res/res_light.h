@@ -14,7 +14,10 @@ public:
     ~ResLight() override;
 
     const ResType* getType() const override;  // 0x71003fb2d0
-    void load(const char* path) override;
+    // FAKE: noinline (main calls it from Manager::load<ResLight>): otherwise ThinLTO imports the
+    // small body into the units that load lights, fs::Manager::open<LightResFile> is exported with
+    // it and stays a call here.
+    __attribute__((noinline)) void load(const char* path) override;
     void loadNow(const char* path) override;
     void unload() override;
     bool isLoaded() const override;

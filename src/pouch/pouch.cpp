@@ -7,7 +7,10 @@
 #include "fs/elf_file.h"
 #include "msg/manager.h"
 #include "nn/util/util_CharacterEncoding.h"
+#include "nn/os/os_Tick.h"
+#include "pouch/serialize.h"
 #include "pouch/switch.h"
+#include "wld/fld/player/manager.h"
 #include "script/game.h"
 #include "sys/qqsort.h"
 #include "wld/fld/data/ui_mail_data.h"
@@ -18,6 +21,11 @@
 namespace pouch {
 
 using namespace wld::fld::item;
+
+// The number of pictures of gallery group `group` (0x71003e0450; not named yet).
+s32 GetGalleryArtCount(s32 group);
+// The information shop's set-up (0x71009b6ee0; not named yet).
+void InitJohoya();
 
 namespace {
 
@@ -36,6 +44,15 @@ const char* const s_ExPartyNames[EX_PARTY_COUNT] = {
     "EXPARTY_NOKOTARO", "EXPARTY_BARREL", "EXPARTY_YOSHI", "EXPARTY_CLOUD", "EXPARTY_VIVIAN",
     "EXPARTY_CHUCHULINA",
 };
+
+// Empties a ranking place of a yuu minigame.
+template <s32 Game>
+inline void ClearRanking(YuuRanking<Game>& ranking) {
+    ranking.rank = 0;
+    ranking.record = 0.0f;
+    ranking.monte = 0;
+    ranking.date = "";
+}
 
 // Yoshi's default name, as text (0x7102604890).
 char s_YoshiNameText[0xa00];
@@ -302,6 +319,7 @@ s32 PouchData::checkItem(const char* id) {
     return count;
 }
 
+// 0x71002a9824
 void PouchData::sortItems(s32 type) {
     PouchData* pouch = g_PouchData;
     bool sortTable = IsSortTableLanguage();
@@ -647,6 +665,52 @@ bool PouchData::removeItem(const char* id) {
     return true;
 }
 
+// 0x71002ac4c8
+bool PouchData::removeItemNoEq(const char* id) {
+    ItemList list;
+    if (!GetItemList(id, list)) {
+        return false;
+    }
+    s32 equippedIndex = -1;
+    s32 i;
+    for (i = 0; i < list.count; i++) {
+        if (list.items[i] == id) {
+            if (list.equipped == nullptr || list.equipped[i] == ITEM_NULL) {
+                break;
+            }
+            if (equippedIndex == -1) {
+                equippedIndex = i;
+            }
+        }
+    }
+    if (i >= list.count) {
+        if (equippedIndex == -1) {
+            return false;
+        }
+        i = equippedIndex;
+    }
+    list.items[i] = ITEM_NULL;
+    if (list.equipped != nullptr) {
+        list.equipped[i] = ITEM_NULL;
+    }
+    if (list.isNew != nullptr) {
+        list.isNew[i] = false;
+    }
+    for (; i < list.count - 1; i++) {
+        list.items[i] = list.items[i + 1];
+        list.items[i + 1] = ITEM_NULL;
+        if (list.equipped != nullptr) {
+            list.equipped[i] = list.equipped[i + 1];
+            list.equipped[i + 1] = ITEM_NULL;
+        }
+        if (list.isNew != nullptr) {
+            list.isNew[i] = list.isNew[i + 1];
+            list.isNew[i + 1] = false;
+        }
+    }
+    return true;
+}
+
 bool PouchData::removeItemIndex(const char* id, s32 index) {
     ItemList list;
     if (!GetItemList(id, list)) {
@@ -840,6 +904,7 @@ void PouchData::reviseMarioParam() {
     }
 }
 
+// 0x71002a82bc
 void PouchData::revisePartyParam() {
     s32 count = equipCheckBadge("ITEM_BADGE_HEART_FUERU_P");
     for (s32 id = 1; id < PARTY_COUNT; id++) {
@@ -947,4 +1012,294 @@ bool PouchData::isSlowGo() {
     return equipCheckBadge("ITEM_BADGE_NORONORO_ARUUKU") != 0;
 }
 
+// 0x71002ad198
+bool PouchData::isGalleryArtAllOpen(s32 group) {
+    s32 count = GetGalleryArtCount(group);
+    if (count < 1) {
+        return true;
+    }
+    const bool* open = &galleryArtOpen[group * GALLERY_GROUP_SIZE];
+    for (s32 i = 0; i < count; i++) {
+        if (!open[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 0x71002a7650
+void PouchData::YuugijouWork::init() {
+    flag = 0;
+    monteKeep = 0;
+    monte = 0;
+    monteCount = 0;
+    monteDisp = 0;
+    yuu00PlayCount = 0;
+    yuu01PlayCount = 0;
+    yuu02PlayCount = 0;
+    yuu03PlayCount = 0;
+    for (s32 i = 0; i < YUU_RANKING_COUNT; i++) {
+        ClearRanking(yuu00Ranking[i]);
+        ClearRanking(yuu01Ranking[i]);
+        ClearRanking(yuu02Ranking[i]);
+        ClearRanking(yuu03Ranking[i]);
+    }
+}
+
+// 0x71002a7478
+void PouchData::initWork() {
+    version = 1;
+    stageName = "";
+    courseName = "";
+    mapName = "";
+    beroName = "";
+    side = SIDE_MARIO;
+    requestSide = SIDE_MARIO;
+    entryMode = 0;
+    kagemarioMode = false;
+    deathInfo.mapIdLog[0] = "";
+    deathInfo.mapIdLog[1] = "";
+    deathInfo.clearMapId = "";
+    nextRunName = "";
+    followingParty = 0;
+    exParty = 0;
+    nextRunMsec = 0;
+    encountHandle.reset();
+    encountKind = 0;
+    boundingShapes.m_Entries.clear();
+    encountNo = 0;
+    encountType = 0;
+    encountName = "";
+    encountTime = 0;
+    encountCount = 0;
+    battleSetData.clear();
+    battleWork = 0;
+    battleRuleResult = 0;
+    battleRuleKeepResult = 0;
+    battleResult = 0;
+    battleResultWork = 0;
+    battleReturnNames[0] = "";
+    battleReturnNames[1] = "";
+    battleReturnWork = 0;
+    battleFlag = false;
+    majinaiCoinUpDisabled = false;
+    // FAKE: the casino's records as the view the save data writes (serialize.h).
+    reinterpret_cast<YuugijouWork*>(&yuugijouFlag)->init();
+    koopaCoin = 0;
+    koopaScore = 0;
+    titleSeq = 0;
+    countDown.flags = 0;
+    gobjItemCount = 0;
+    saveSlot = 0;
+    year = 0;
+    month = 0;
+    day = 0;
+    hour = 0;
+    minute = 0;
+    second = 0;
+    countDown.state = 0;
+    countDown.elapsed = 0;
+    countDown.startTime = 0;
+    countDown.msec = 0;
+    countDown.msec2 = 0;
+    countDown.maxAngle = 0.0f;
+    countDown.minAngle = 0.0f;
+    countDown.lastTick = 0;
+    startMode = START_LOAD_GAME;
+    std::strcpy(gswEvent, "STG0_00");
+}
+
+// 0x71002a72dc
+void PouchData::upgrade() {
+    if (version == 0) {
+        initWork();
+        g_Switch->clearGlobal();
+        g_Switch->m_Lsw.clear();
+        g_Switch->m_Lswf.clear();
+    }
+    if (hp < 1) {
+        hp = 1;
+    }
+}
+
+// 0x71002a8764
+void PouchData::initStatus() {
+    starRank = 0;
+    audienceCount = 0.0f;
+    batStageSet = 0;
+    level = 0;
+    starStones = 0;
+    hp = 0;
+    maxHp = 0;
+    fp = 0;
+    maxFp = 0;
+    coin = 0;
+    ap = 0;
+    maxAp = 0;
+    pp = 0;
+    // TODO: main also clears 0x3c-0x4a here as two words (maxBp to escapeRate).
+    for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
+        keyItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
+        haveItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < KEEP_ITEM_COUNT; i++) {
+        keepItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        haveBadges[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        equipBadges[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < MAIL_COUNT; i++) {
+        mails[i] = "";
+        mailOpen[i] = false;
+        mailLook[i] = false;
+    }
+    // The gallery, the shop points and the majinai fields.
+    // TODO: 0x5e6 bytes from galleryArtOpen, through majinaiUsed.
+    std::memset(galleryArtOpen, 0, 0x5e6);
+    // Main clears the item lists a second time, the new-badge marks with the badges.
+    for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
+        keyItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
+        haveItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < KEEP_ITEM_COUNT; i++) {
+        keepItems[i] = ITEM_NULL;
+    }
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        haveBadges[i] = ITEM_NULL;
+        newBadge[i] = false;
+    }
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        equipBadges[i] = ITEM_NULL;
+    }
+    maxBp = 3;
+    maxHpBase = 10;
+    maxFpBase = 5;
+    unallocatedBp = 3;
+    hp = 10;
+    maxHp = 10;
+    fp = 5;
+    maxFp = 5;
+    level = 1;
+    bootsLv = 0;
+    hammerLv = 0;
+    for (s32 id = 1; id < PARTY_COUNT; id++) {
+        PouchParty& member = party[id];
+        member.joined = false;
+        member.away = false;
+        member.color = 0;
+        member.maxHp = 10;
+        member.maxHpBase = 10;
+        member.hp = 10;
+        member.lv = 0;
+    }
+    u16 text[0x400];
+    setYoshiName(GetDefaultYoshiName(text), true);
+}
+
+// 0x71002a7810
+void PouchData::initGame(const char* gswEvent, bool flag) {
+    g_Switch->clearGlobal();
+    g_Switch->m_Lsw.clear();
+    g_Switch->m_Lswf.clear();
+    std::strcpy(g_PouchData->gswEvent, "STG0_00");
+    initStatus();
+    playTime = 0;
+    newGame = true;
+    for (s32 i = 0; i < 8; i++) {
+        cameraShake[i] = 1;
+    }
+    playTimeCounted = 0;
+    playStartTick = nn::os::GetSystemTick().m_Value;
+    fieldTime = 0;
+    fieldTimeCounted = 0;
+    statusBlinkTime = 60;
+    // TODO: main then stores &g_PouchData->johoyaSaveData at 0x7102607e70 + 0x60 (the
+    // information shop's work, not mapped).
+    InitJohoya();
+    PouchData* pouch = g_PouchData;
+    pouch->johoyaSaveData = JohoyaSaveData();
+    pouch->countDown.flags = 0;
+    pouch->countDown.elapsed = 0;
+    pouch->countDown.startTime = 0;
+    pouch->countDown.msec = 0;
+    pouch->countDown.msec2 = 0;
+    pouch->countDown.maxAngle = 0.0f;
+    pouch->countDown.minAngle = 0.0f;
+    pouch->countDown.lastTick = 0;
+    pouch->countDown.state = 0;
+    pouch->countDown.result = 0;
+    initWork();
+    pp = 0;
+    coin = 100;
+    maxHpBase = 10;
+    maxFpBase = 5;
+    maxBp = 3;
+    hp = 10;
+    maxHp = 10;
+    fp = 5;
+    maxFp = 5;
+    level = 1;
+    ap = 0;
+    if (ap > maxAp) {
+        ap = maxAp;
+    }
+    getItem("ITEM_KEY_BOOTS_LV1");
+    getItem("ITEM_KEY_HAMMER_LV1");
+    getBootsLv();
+    getHammerLv();
+    reviseMarioParam();
+    revisePartyParam();
+    s16 oldHp = hp;
+    hp = maxHp;
+    if (oldHp > 0 && maxHp < 1) {
+        if (!gameoverNoCheck && wld::fld::player::g_Manager != nullptr &&
+            wld::fld::player::g_Manager->find("mario") != nullptr) {
+            gameoverIsLeft = wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();
+        } else {
+            gameoverIsLeft = false;
+        }
+    }
+    batStageSet = 0;
+    fp = maxFp;
+}
+
 }  // namespace pouch
+
+namespace wld {
+namespace btl {
+
+// 0x71002af190
+void BattleSetData::clear() {
+    m_IsSet = false;
+    m_BgSetAttack = nullptr;
+    m_Flags = 0;
+    m_SetItems[0] = pouch::ITEM_NULL;
+    m_SetItems[1] = pouch::ITEM_NULL;
+    m_SetWork = 0;
+    m_Group = nullptr;
+    for (s32 i = 0; i < 8; i++) {
+        m_PossessionItem[i] = pouch::ITEM_NULL;
+        m_PossessionItemSub[i] = pouch::ITEM_NULL;
+        m_PartyWork[i] = 0;
+        m_StolenItem[i] = pouch::ITEM_NULL;
+        m_StolenWork[i] = 0;
+        m_StolenItemSub[i] = pouch::ITEM_NULL;
+    }
+    for (s32 i = 0; i < 9; i++) {
+        m_Work[i] = 0;
+    }
+    m_WorkCount = 0;
+    m_Work2[0] = 0;
+    m_Work2[1] = 0;
+    m_WorkFlags = 0;
+}
+
+}  // namespace btl
+}  // namespace wld

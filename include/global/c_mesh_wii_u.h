@@ -3,25 +3,59 @@
 // The triangle mesh of the collision data (global-namespace classes from RTTI: CMeshT and the
 // CMeshWiiU that reads the Wii U collision format). The mesh owns a vertex array and a face array.
 
+#include "math/matrix.h"
 #include "math/vector.h"
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
+
+// The cursor of the collision file loaders (CCollisionSceneWiiU::Load passes its address to the
+// mesh, model and shape loaders). Values are little endian and unaligned.
+struct CCollisionReader {
+    u32 ReadU32() {
+        u32 value = m_Cursor[0] | m_Cursor[1] << 8 | m_Cursor[2] << 16 | (u32)m_Cursor[3] << 24;
+        m_Cursor += 4;
+        return value;
+    }
+    void Skip(u32 size) { m_Cursor += size; }
+    // Copies the next sizeof(T) bytes into `dst`, a byte at a time.
+    template <typename T>
+    void Read(T* dst) {
+        u8* out = reinterpret_cast<u8*>(dst);
+        for (u32 i = 0; i < sizeof(T); i++) {
+            out[i] = *m_Cursor++;
+        }
+    }
+    // Three floats, as a vector with 0 in its w lane.
+    nn::util::Vector3fType ReadVec3() {
+        nn::util::Float3 value;
+        Read(&value);
+        nn::util::Vector3fType vector;
+        nn::util::VectorLoad(&vector, value);
+        return vector;
+    }
+
+    const u8* m_Start;
+    const u8* m_Cursor;
+};
 
 class CMeshT {
 public:
     static const u32 NAME_SIZE = 0x40;
 
-    // 16 bytes per vertex, 32 per face; neither is read by the code decompiled so far.
+    // 16 bytes per vertex (x, y, z, w), 32 per face: three vertex indices and the face normal.
     struct Vertex {
-        u8 pad_00[0x10];
+        f32 m_Pos[4];
     };
     struct Face {
-        u8 pad_00[0x20];
+        u32 m_Indices[3];
+        u8 pad_0c[0x10 - 0x0c];
+        f32 m_Normal[4];  // 0x10
     };
 
     virtual ~CMeshT();
     // Reads the mesh from collision data (CMeshWiiU: 0x710021012c).
     virtual void Load(const void* data) = 0;
-    // Sets up the vertex and face arrays (CMeshWiiU: 0x7100211900).
+    // Sets up the vertex and face arrays (slot 3; CMeshWiiU: 0x7100211900).
     virtual void Allocate(u32 vertexCount, u32 faceCount) {}
     // Frees the vertex and face arrays (CMeshWiiU: 0x7100211ad4).
     virtual void Free() {}
@@ -30,7 +64,9 @@ public:
     virtual void* GetWork() { return nullptr; }
 
     char m_Name[NAME_SIZE];
-    u8 pad_48[0xC];
+    // The collision kinds of the mesh (tested against the queries' exclude and include masks).
+    u64 m_Attribute;  // 0x48
+    u8 pad_50[0x54 - 0x50];
     u32 m_VertexCount;
     u32 m_VertexMax;
     Vertex* m_Vertices;
@@ -47,18 +83,50 @@ public:
     virtual void Free();
     virtual void* GetWork() { return m_Work; }
 
+    // Sets m_Matrix and the flags and inverse made from it (0x710020f654).
+    void SetMatrix(const math::Mtx43& mtx);
+    // The matrix that takes the faces' normals to the world (0x710020fd10).
+    void GetNormalMatrix(math::Mtx43* out) const;
+    // Sets the bounding box and what is made from it (0x710020feb0).
+    void SetBounds(const math::Vec3& min, const math::Vec3& max);
+    // Moves the vertices and bounds by m_Translate and clears it (0x710020ffc8).
+    void ApplyTranslate();
+    // m_Center, m_WorldCenter, m_HalfSize and m_Radius from the box (inlined in the two above).
+    void UpdateBounds();
+
     u8 pad_78[0x80 - 0x78];
     // The bounding box of the vertices (read by CModel::CalcBounds).
     math::Vec3 m_Min;  // 0x80
     math::Vec3 m_Max;  // 0x90
-    u8 pad_a0[0x198 - 0xa0];
+    math::Vec3 m_Center;       // 0xa0: of the bounding box
+    math::Vec3 m_HalfSize;     // 0xb0
+    f32 m_Radius;              // 0xc0: the length of m_HalfSize
+    u8 pad_c4[0xd0 - 0xc4];
+    math::Vec3 m_WorldCenter;  // 0xd0: m_Center through m_Matrix
+    // A move not yet applied to the vertices (ApplyTranslate).
+    math::Vec3 m_Translate;    // 0xe0
+    // The point the segment queries take as the mesh's centre (moved back by ApplyTranslate).
+    math::Vec3 m_Origin;       // 0xf0
+    u8 pad_100[0x110 - 0x100];
+    math::Mtx43 m_InvMatrix;   // 0x110: the inverse of m_Matrix
+    math::Mtx43 m_Matrix;      // 0x150
+    // m_Matrix is neither the identity nor a scale (CCollisionScene::BuildFaceLists then bounds
+    // the mesh by the sphere at m_WorldCenter instead of the box).
+    bool m_IsTransformed;      // 0x190
+    bool m_IsScaled;           // 0x191: m_Matrix is a scale only
+    bool m_IsNonUniform;       // 0x192: with different scales per axis
+    u8 pad_193;
+    f32 m_Scale;               // 0x194: the largest scale
+
     // The collision group the mesh belongs to (CCollisionScene's group table).
     u16 m_Group;  // 0x198
     u8 pad_19a[0x19c - 0x19a];
     // Set while the mesh's collision is switched off (the default mesh starts with it set).
     u32 m_Disabled : 1;  // 0x19c
     u32 pad_19c : 31;
-    u8 pad_1a0[0x1a8 - 0x1a0];
+    // 1 for a mesh that CollisionMap::addMesh moves into the field's model.
+    s32 m_Kind;  // 0x1a0
+    u8 pad_1a4[0x1a8 - 0x1a4];
     void* m_Work;
     bool m_OwnsBuffer : 1;
     u8 pad_1b1[0xF];

@@ -3,8 +3,77 @@
 #include "gfx/frame_buffer.h"
 
 #include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
+
+// 0x7100915844
+void FrameBuffer::initialize(const Info& info, void* memory) {
+    GpuMemory* gpuMemory = static_cast<GpuMemory*>(memory);
+    m_Width = info.m_Width;
+    m_Height = info.m_Height;
+    m_ColorCount = info.m_ColorCount;
+    if (info.m_HasColor) {
+        for (s32 i = 0; i < m_ColorCount; i++) {
+            m_Colors[i].reset(new ColorBuffer(m_Manager));
+            TextureInitArg arg;
+            arg.m_Width = info.m_Width;
+            arg.m_Height = info.m_Height;
+            arg.m_Depth = 1;
+            arg.m_ArrayLength = info.m_ViewKind;
+            arg.m_Format = info.m_ColorFormats[i];
+            arg.m_GpuAccessFlags = 0xa0;
+            arg.m_MemoryIndex = 2;
+            arg.m_TileMode = 2;
+            // FIXME: the last field of the arg takes the mip count here.
+            arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
+            if (gpuMemory == nullptr) {
+                m_Colors[i]->initialize(arg);
+            } else {
+                m_Colors[i]->initialize(arg, gpuMemory);
+            }
+            m_Colors[i]->createTargets(arg.m_ArrayLength, arg.m_Format);
+        }
+        for (s32 i = 0; i < m_ColorCount; i++) {
+            m_ColorTargets[i] = m_Colors[i]->m_Targets.get();
+        }
+    }
+    if (info.m_HasDepth) {
+        m_Depth.reset(new DepthBuffer(m_Manager));
+        TextureInitArg arg;
+        arg.m_Width = info.m_Width;
+        arg.m_Height = info.m_Height;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = info.m_ViewKind;
+        arg.m_Format = info.m_DepthFormat;
+        arg.m_GpuAccessFlags = 0x120;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
+        if (gpuMemory == nullptr) {
+            m_Depth->initialize(arg);
+        } else {
+            m_Depth->initialize(arg, gpuMemory);
+        }
+        m_Depth->createTargets(arg.m_ArrayLength);
+    }
+}
+
+// 0x7100915b20
+void FrameBuffer::resize(s32 width, s32 height) {
+    for (s32 i = 0; i < m_ColorCount; i++) {
+        if (m_Colors[i]) {
+            m_Colors[i]->resize(width, height);
+            m_ColorTargets[i] = m_Colors[i]->m_Targets.get();
+        }
+    }
+    if (m_Depth) {
+        m_Depth->resize(width, height);
+    }
+    m_Width = width;
+    m_Height = height;
+}
 
 void FrameBuffer::setRenderTargets(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), m_SharedDepth);
@@ -18,11 +87,27 @@ void FrameBuffer::setRenderTarget(CommandBuffer& buffer, s32 index) {
     buffer.current().SetRenderTargets(1, &target, depth);
 }
 
+// 0x7100915ce0
+void FrameBuffer::setDepthTarget(CommandBuffer& buffer) {
+    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), m_SharedDepth);
+    if (depth != nullptr) {
+        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
+                                         depth->ToData()->pNvnTextureView);
+    }
+}
+
 void FrameBuffer::clearDepthStencil(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth = getDepthTarget();
     if (depth != nullptr) {
         buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
     }
+}
+
+// 0x7100915d70
+void FrameBuffer::setViewport(CommandBuffer& buffer) {
+    f32 width = m_Width;
+    f32 height = m_Height;
+    m_Manager->setViewport(buffer, width, height);
 }
 
 }  // namespace gfx

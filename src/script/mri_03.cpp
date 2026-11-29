@@ -31,6 +31,7 @@ inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, s32 spread) {
 
 // The state function puni_parent gives a puni: walk to the nearest of the route's first points,
 // then along it, then (puni_away) away from the parent.
+// 0x7100a52d30
 static void WalkRoute(mri::Puni* puni) {
     math::Vec3 base = mri::s_Position2;
     switch (puni->m_SubMode) {

@@ -139,6 +139,55 @@ void UIAirGauge::hide() {
     }
 }
 
+// 0x7100811b30
+void UIAirGauge::start() {
+    unit::BTLUNIT* actor = g_BattleWork->m_AC->m_Unit;
+    if (!(actor->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        if (!(actor->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            m_Base->show();
+        }
+        m_Gauge->changeAnime("AC_Gauge_Meter_Type", 0, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 0);
+        m_Gauge->setAnimeSpeed(0.0f, 0);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Key", 1, 0, 0.0f);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Point1", 2, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 2);
+        m_Gauge->setAnimeSpeed(0.0f, 2);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Point2", 3, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 3);
+        m_Gauge->setAnimeSpeed(0.0f, 3);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Point3", 4, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 4);
+        m_Gauge->setAnimeSpeed(0.0f, 4);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Up0", 5, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 5);
+        m_Gauge->setAnimeSpeed(0.0f, 5);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Up1", 6, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 6);
+        m_Gauge->setAnimeSpeed(0.0f, 6);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Up2", 7, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 7);
+        m_Gauge->setAnimeSpeed(0.0f, 7);
+        m_Gauge->changeAnime("AC_Gauge_Meter_Up3", 8, 0, 0.0f);
+        m_Gauge->setAnimeFrame(0.0f, 8);
+        m_Gauge->setAnimeSpeed(0.0f, 8);
+        m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+        m_Key->setAnimeFrame(0.0f, 0);
+        m_Key->setAnimeSpeed(0.0f, 0);
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        m_Base->setFollow("Lct_Gauge", m_Gauge, false);
+        m_Gauge->setFollow("Lct_Key", m_Key, false);
+        m_Gauge->setFollow("Point_Meter1", m_Check, false);
+    }
+    m_Step = 0;
+    m_PressTimer = 0.0f;
+    m_State = AIR_GAUGE_STATE_SHOWN;
+}
+
 void UIAirGauge::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Key->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");

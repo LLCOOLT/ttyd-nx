@@ -2,6 +2,32 @@
 
 #include "wld/btl/ui/ui_bakugame.h"
 
+#include <math.h>
+#include <random>
+#include <stdio.h>
+#include <string.h>
+
+#include "gfx/scene_obj.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "wld/base/model.h"
+#include "wld/base/srt.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_model.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -12,6 +38,1275 @@ UIBakugame* Manager::getUI<UIBakugame>() {
 }
 
 }  // namespace ui
+
+namespace unit {
+
+// RunUnitEvent for a unit whose kind's script module is shared (0x7100726480; not decompiled
+// yet).
+as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg);
+
+}  // namespace unit
+
+namespace sac {
+
+using unit::BTLUNIT;
+using unit::UNITPARTS;
+
+namespace {
+
+// The anime flags that stop a part's animation; cleared to let it run again.
+const u32 ANIME_FLAG_STOP_MASK = 0x497;
+
+// The member the black Shy Guy of the action-command master mode is: the fourth guest after the
+// seats.
+const s32 BAKU_BLACK_HEIHO_MEMBER = AUDIENCE_MAX + 3;
+
+// The animations of the Shy Guy stand-in (indices of the Shy Guy audience's): standing, walking.
+const s32 BAKU_HEIHO_ANIME_STAND = 0;
+const s32 BAKU_HEIHO_ANIME_WALK = 7;
+
+// The transform of a world model, with its fixed orders.
+// FAKE: Model keeps it as a gfx::Srt member (see base::Model::m_Srt); main has a wld::base::Srt.
+inline base::Srt& ModelSrt(base::Model* model) {
+    return *reinterpret_cast<base::Srt*>(&model->m_Srt);
+}
+
+// The camera's vertical shake by `amount` for `frames` frames, `count` times, unless a camera
+// request holds it.
+inline void ShakeCameraH(f32 amount, s32 frames, f32 count) {
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit < 1) {
+        camera->m_ShakeTypeH = 4;
+        camera->m_ShakeFrameH = frames;
+        u32 flags = camera->m_Flags;
+        camera->m_ShakeH1 = 0.0f;
+        camera->m_ShakeH0 = amount;
+        camera->m_ShakeCountH = count;
+        camera->m_Flags = flags | 2;
+        if (!(flags & 0x40)) {
+            pouch::g_PouchData->cameraShake[0] = 0;
+        }
+    }
+}
+
+// Plays animation `anime` of the member's kind on its model, unless it plays already, and starts
+// its timers anew.
+inline void SetMemberAnime(s32 no, s32 anime) {
+    AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
+    const char* name = member.m_Anims[anime];
+    if (name != nullptr) {
+        if (base::Model* model = member.m_Model.get()) {
+            if (member.m_Anime != anime) {
+                model->changeAnime(name, 0, 0);
+            }
+            member.m_Anime = anime;
+        }
+    }
+    member.m_Timer = 0.0f;
+    member.m_AnimeWork[0] = 0.0f;
+    member.m_AnimeWork[1] = 0.0f;
+    member.m_AnimeWork[2] = 0.0f;
+    member.m_AnimeWork[3] = 0.0f;
+}
+
+// True for the seats whose members throw the bomb back: the first four of rows 0, 1 and 2's
+// middle (8-11, 28-31, 48-51; the GameCube release's bakuGameAudienceCanThrowPos).
+inline bool IsThrowSeat(s32 no) {
+    u32 group = no & 0x7ffffffc;
+    return group <= 48 && ((1ull << group) & 0x1000010000100ull) != 0;
+}
+
+// Lets the body's animation run again at normal speed.
+inline void ResumeBodyAnime(BTLUNIT* unit) {
+    UNITPARTS* body = unit->getBodyParts();
+    body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+    body->m_MotionSpeed = 1.0f;
+}
+
+// Runs the event `event` (function `func`) of every unit whose base kind is `kind`; with `once`
+// only the first one's.
+inline void RunKindEvent(const char* kind, const char* event, const char* func, bool shared, bool once) {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit == nullptr) {
+            continue;
+        }
+        if (shared && (unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC)) {
+            continue;
+        }
+        if (unit->m_KindBase != kind) {
+            continue;
+        }
+        as::ContextHandle handle =
+            shared ? unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0)
+                   : unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, event,
+                                        func, 0);
+        handle->m_BattleUnitId = unit->m_Id;
+        if (once) {
+            return;
+        }
+    }
+}
+
+}  // namespace
+
+// 0x71004c1120
+void BomzouHide() {
+    RunKindEvent("UNITKIND_NPC_BOMZOU", "bomzou_hide", "bomzou_hide_evt", true, false);
+}
+
+// 0x71004c1240
+void BomzouShow() {
+    RunKindEvent("UNITKIND_NPC_BOMZOU", "bomzou_show", "bomzou_show_evt", true, false);
+}
+
+// 0x71004c1360
+void TankobuHide() {
+    RunKindEvent("UNITKIND_ENEMY_KOBURON", "tankobu_hide", "tankobu_hide_evt", false, true);
+}
+
+// 0x71004c1460
+void TankobuShow() {
+    RunKindEvent("UNITKIND_ENEMY_KOBURON", "tankobu_show", "tankobu_show_evt", false, true);
+}
+
+// The frames the bomb burns at the least (SAC_BAKUGAME_BASE_BOMB_TIME; read by BakuGameInit).
+static s32 s_BaseBombTime;
+
+// The star stone's rise over Mario's head (main_star): it appears and grows as it rises and
+// spins, then flies up out of sight; in the action-command master mode the black Shy Guy comes
+// into the audience.
+// 0x71004c1560
+s32 MainStar() {
+    ACWork* ac = g_BattleWork->m_AC;
+    BTLUNIT* mario = g_BattleWork->getMario();
+    switch (ac->m_BakuStarStoneStep) {
+    case 1: {
+        ac->m_BakuStarStoneStep = 2;
+        ac->m_BakuStarFrame = 0.0f;
+        ac->m_BakuStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 1, false);
+        f32 x = mario->m_Position.get_x();
+        f32 y = mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f;
+        f32 z = mario->m_Position.get_z();
+        ac->m_BakuStarPos = math::Vec4(x, y, z, 0.0f);
+        ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        ac->m_BakuStarEnd = math::Vec4(x + 0.0f, y + 50.0f, z - 1.0f, 0.0f);
+        ac->m_BakuStarStart = math::Vec4(x, y, z, 0.0f);
+    }
+        // fall through
+    case 2: {
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarFrame;
+        ac->m_BakuStarFrame = frame;
+        s32 time = static_cast<s32>(frame);
+        if (time <= 100) {
+            ac->m_BakuStarPos.set_x(IntplValue(ac->m_BakuStarStart.get_x(), ac->m_BakuStarEnd.get_x(), 0, time, 100, false));
+            ac->m_BakuStarPos.set_y(IntplValue(ac->m_BakuStarStart.get_y(), ac->m_BakuStarEnd.get_y(), 0,
+                                               static_cast<s32>(ac->m_BakuStarFrame), 100, false));
+            ac->m_BakuStarPos.set_z(IntplValue(ac->m_BakuStarStart.get_z(), ac->m_BakuStarEnd.get_z(), 0,
+                                               static_cast<s32>(ac->m_BakuStarFrame), 100, false));
+            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_BakuStarFrame), 100, false);
+            ac->m_BakuStarScale = math::Vec4(scale, scale, scale, 0.0f);
+            time = static_cast<s32>(ac->m_BakuStarFrame);
+        } else {
+            ac->m_BakuStarPos = ac->m_BakuStarEnd;
+            ac->m_BakuStarPos.set_w(0.0f);
+            ac->m_BakuStarScale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
+        }
+        ac->m_BakuStarRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        if (static_cast<s32>(ac->m_BakuStarFrame) >= 120) {
+            // It rises out of sight.
+            f32 x = ac->m_BakuStarPos.get_x();
+            f32 z = ac->m_BakuStarPos.get_z();
+            ac->m_BakuStarStoneStep = 3;
+            ac->m_BakuStarFrame = 0.0f;
+            f32 scale = ui::g_DispScale;
+            ac->m_BakuStarEnd.set_y(300.0f);
+            ac->m_BakuStarStart = math::Vec4(x, ac->m_BakuStarPos.get_y(), z, 0.0f);
+            ac->m_BakuStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", x * scale,
+                                                ac->m_BakuStarPos.get_y() * scale, z * scale, snd::Fade(0.0f), 0.0f,
+                                                1.0f);
+            if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+                ac->m_BakuHeihoEvent = g_BattleWork->m_Audience->runMemberEvent(
+                    BAKU_BLACK_HEIHO_MEMBER, true, "black_heiho", "btl_audience_kinopio_audience_in");
+            }
+        }
+        break;
+    }
+    case 3: {
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_BakuStarFrame;
+        ac->m_BakuStarFrame = frame;
+        ac->m_BakuStarPos.set_y(
+            IntplValue(ac->m_BakuStarStart.get_y(), ac->m_BakuStarEnd.get_y(), 1, static_cast<s32>(frame), 60, false));
+        if (static_cast<s32>(ac->m_BakuStarFrame) >= 60) {
+            ac->m_BakuStarStoneStep = 4;
+            ac->m_BakuStarFrame = 0.0f;
+        }
+        break;
+    }
+    }
+
+    // The star model follows the star.
+    unit::Model* star = ac->m_BakuStar.get();
+    if (star != nullptr) {
+        f32 scale = ui::g_DispScale;
+        star->m_Position = math::Vec3(ac->m_BakuStarPos.get_x() * scale, ac->m_BakuStarPos.get_y() * scale,
+                                      ac->m_BakuStarPos.get_z() * scale);
+        star->m_2ndRot = math::Vec3(ac->m_BakuStarRot.get_x(), ac->m_BakuStarRot.get_y(), ac->m_BakuStarRot.get_z());
+        f32 size = ac->m_BakuStarScale.get_x() * 1.5f;
+        star->m_Scale = math::Vec3(size, size, size);
+    }
+    if (ac->m_BakuStarSe.isValid()) {
+        f32 scale = ui::g_DispScale;
+        snd::se::SetPos(ac->m_BakuStarSe, ac->m_BakuStarPos.get_x() * scale, ac->m_BakuStarPos.get_y() * scale,
+                        ac->m_BakuStarPos.get_z() * scale);
+    }
+    return 0;
+}
+
+// Clears the bakugame's work and reads the bomb's base time.
+// 0x71004c1a60
+void BakuGameInit() {
+    ACWork* ac = g_BattleWork->m_AC;
+    ac->m_BakuFlags = 0;
+    ac->m_BakuState = 0;
+    ac->m_BakuShuffleFrame = 0.0f;
+    for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+        SacBakuButton& button = ac->m_BakuButtons[i];
+        button.m_State = SAC_BAKU_BUTTON_WAIT;
+        button.m_Frame = 0.0f;
+        button.m_Key = 0;
+        button.m_Target = SAC_BAKU_SIDE_MARIO;
+        button.m_Hp = 0.0f;
+        button.m_Pos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+        button.m_Scale = 0.0f;
+    }
+    ac->m_BakuPhase = 0;
+    ac->m_BakuFrame = 0.0f;
+    ac->m_BakuFrameTotal = 0;
+    ac->m_BakuBombPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuBombFrom = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuBombTo = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuBombVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuBombRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuEnemyPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuBombScale = 0.0f;
+    ac->m_BakuBombScale2 = 0.0f;
+    ac->m_BakuHolder = SAC_BAKU_SIDE_MARIO;
+    ac->m_BakuThrowTarget = SAC_BAKU_SIDE_MARIO;
+    ac->m_BakuGauge = 0.0f;
+    ac->m_BakuGaugeSpeed = 0.0f;
+    ac->m_BakuGaugeDrain = 0.0f;
+    ac->m_BakuGaugeX = 0.0f;
+    ac->m_BakuGaugeY = 0.0f;
+    ac->m_BakuGaugeRate = 0.0f;
+    ac->m_BakuFuse = 0.0f;
+    ac->m_BakuFuseStart = 0.0f;
+    ac->m_BakuPressWait = 0.0f;
+    memset(&ac->m_BakuWeapon, 0, sizeof(ac->m_BakuWeapon));
+    ac->m_BakuBombSe.clear();
+    ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_STAND;
+    ac->m_BakuHeihoAnimeShown = -1;
+    ac->m_BakuHeihoState = 0;
+    ac->m_BakuHeihoFrame = 0.0f;
+    ac->m_BakuHeihoFrames = 0;
+    ac->m_BakuHeihoMirror = 0;
+    ac->m_BakuHeihoPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuHeihoFrom = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuHeihoTo = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuHeihoVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuHeihoRes.reset();
+    ac->m_BakuHeiho.reset();
+    ac->m_BakuHeihoScene = nullptr;
+    ac->m_BakuHeihoSceneIndex = 5;
+    ac->m_BakuStarStoneStep = 0;
+    ac->m_BakuStarFrame = 0.0f;
+    ac->m_BakuStarPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStart = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarEnd = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStar.reset();
+    ac->m_BakuStarSe.clear();
+    ac->m_BakuMarioFrom = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuMarioTo = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuMarioVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuPartyVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuAudiencePos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuAudienceVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuHeihoEvent.reset();
+    ac->m_BakuGaugeSe.clear();
+    ac->m_BakuFuseSe.clear();
+    s_BaseBombTime = static_cast<s32>(GetParam("SAC_BAKUGAME_BASE_BOMB_TIME"));
+}
+
+// Deletes the star model and releases the stand-in's model resource.
+// 0x71004c1ce0
+void BakuGameEnd() {
+    ACWork* ac = g_BattleWork->m_AC;
+    DeleteModel(ac->m_BakuStar);
+    if (res::Res* heiho = ac->m_BakuHeihoRes.get()) {
+        res::g_ResManager->release(res::ResHandle(heiho));
+        ac->m_BakuHeihoRes.reset();
+    }
+}
+
+// True for a partner that lives and can act.
+// 0x71004c6210
+static bool bakuGamePartyExist(BTLUNIT* unit) {
+    if (unit == nullptr) {
+        return false;
+    }
+    s32 turn, power;
+    unit->getStatus(STATUS_DEAD, &turn, &power);
+    return turn == 0 && unit->canAct();
+}
+
+// Lets Mario's and the partner's bodies move again after their surprise.
+// 0x71004c6280
+static void bakuGameMarioSurpriseReset(BTLUNIT* mario, BTLUNIT* party) {
+    ResumeBodyAnime(mario);
+    if (bakuGamePartyExist(party)) {
+        ResumeBodyAnime(party);
+    }
+}
+
+// Lets the living enemies move again after their surprise; the Shadow Queen's head goes back to
+// waiting.
+// 0x71004c5b30
+static void bakuGameEnemySurpriseReset() {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER ||
+            (unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            continue;
+        }
+        s32 turn, power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        UNITPARTS* body = unit->getBodyParts();
+        body->m_MotionSpeed = 1.0f;
+        body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+        if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN" && g_BattleWork->m_Units[i] != nullptr) {
+            UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
+            if (head != nullptr) {
+                unit::ChangePose(head, "N_Head_WaitA1", 0.0f, 3, false);
+                head->changePoseCh(1, "N_Face_WaitA1", false);
+            }
+        }
+    }
+}
+
+// Sends the audience members that were surprised back to their seats.
+// 0x71004c5d50
+static void bakuGameAudienceSurpriseReset() {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember& member = g_BattleWork->m_Audience->m_Members[i];
+        if ((member.m_Flags & 0x103) != 1) {
+            continue;
+        }
+        member.m_Dir = 90.0f;
+        AudienceMember& now = g_BattleWork->m_Audience->m_Members[i];
+        if ((now.m_Flags & 0x103) == 1 && now.m_Status == audience::AUDIENCE_STATUS_EVENT) {
+            member.m_Flags &= ~audience::BATTLE_AUDIENCE_FLAG_EVTCTRL;
+            g_BattleWork->m_Audience->changeStatus(i, 0);
+        }
+    }
+}
+
+// Mario and the partner, if it can act, jump in surprise when the bomb lands on their side.
+// 0x71004c5e20
+static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT* party) {
+    unit::ChangePose(mario->getBodyParts(), "M_N_7", 0.0f, 3, false);
+    if (!bakuGamePartyExist(party)) {
+        return;
+    }
+    const char* pose;
+    if (party->m_KindBase == "UNITKIND_PARTY_CHRISTINE") {
+        pose = "PKR_D_1";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_NOKOTAROU") {
+        pose = "PNK_T_2";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_CLAUDA") {
+        pose = "PWD_D_1";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_YOSHI") {
+        pose = "PYS_D_1";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_VIVIAN") {
+        pose = "PTR_H_1";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_BARREL") {
+        pose = "D_1";
+    } else if (party->m_KindBase == "UNITKIND_PARTY_CHUCHURINA") {
+        pose = "N_AttackD2";
+    } else {
+        return;
+    }
+    unit::ChangePose(party->getBodyParts(), pose, 0.0f, 3, false);
+}
+
+// The living enemies jump in surprise when the bomb lands on their side, but for the
+// untouchable final bosses, the iron Clefts and the stand-ins; the Shadow Queen's head takes its
+// damage pose.
+// 0x71004c6400
+static void bakuGameEnemySurprise() {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER ||
+            (unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            continue;
+        }
+        s32 turn, power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        UNITPARTS* body = unit->getBodyParts();
+        bool untouchable = body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2;
+        if ((unit->m_KindBase == "UNITKIND_ENEMY_BLACK_PEACH" ||
+             unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+             unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+             unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
+             unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") &&
+            untouchable) {
+            continue;
+        }
+        if (unit->m_KindBase == "UNITKIND_ENEMY_IRON_SINEMON" || unit->m_KindBase == "UNITKIND_ENEMY_IRON_SINEMON2" ||
+            unit->m_KindBase == "UNITKIND_ENEMY_FAKER_MARIO_GRA") {
+            continue;
+        }
+        if (unit->m_KindBase == "UNITKIND_ENEMY_PRINCE_MASH" && body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2) {
+            continue;
+        }
+        if (unit->m_KindBase == "UNITKIND_ENEMY_BATTEN_LEADER" && body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2) {
+            continue;
+        }
+        if (unit->m_KindBase == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
+            continue;
+        }
+        if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN") {
+            unit->changePoseType(POSETYPE_DMG_DEFAULT);
+            if (g_BattleWork->m_Units[i] != nullptr) {
+                UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
+                if (head != nullptr) {
+                    unit::ChangePose(head, "N_Head_DamageA1", 0.0f, 3, false);
+                    head->changePoseCh(1, "N_Face_DamageA1", false);
+                }
+            }
+            continue;
+        }
+        unit->getStatus(STATUS_FREEZE, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        unit->getStatus(STATUS_STAN, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        unit->getStatus(STATUS_SLEEP, &turn, &power);
+        if (turn != 0) {
+            continue;
+        }
+        unit->changePoseType(POSETYPE_DMG_DEFAULT);
+    }
+}
+
+// The audience's animations the surprise plays: a jump back (the members that throw the bomb
+// back), a run to the front (the others, who run off to one side).
+const s32 AUDIENCE_ANIME_JUMP_BACK = 3;
+const s32 AUDIENCE_ANIME_RUN_FRONT = 7;
+
+// The waiting audience members, under the event's control, jump back when the bomb lands among
+// them, or run off to the left or right; not in the action-command master mode.
+// 0x71004c6930
+static void bakuGameAudienceSurprise() {
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+        return;
+    }
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember& member = g_BattleWork->m_Audience->m_Members[i];
+        if ((member.m_Flags & AUDIENCE_FLAG_FREE_MASK) != 1 || member.m_ItemOnIndex != -1 ||
+            static_cast<u32>(member.m_Status) >= 4) {
+            continue;
+        }
+        member.m_Flags |= audience::BATTLE_AUDIENCE_FLAG_EVTCTRL;
+        member.m_WorkCount = 0.0f;
+        member.m_WorkFrame = 0.0f;
+        member.m_MoveStartX = 0.0f;
+        member.m_MoveEndX = 0.0f;
+        member.m_MoveStartY = 0.0f;
+        member.m_MoveEndY = 0.0f;
+        member.m_MoveStartZ = 0.0f;
+        member.m_MoveEndZ = 0.0f;
+        member.m_MoveDelta = math::Vec3::Zero();
+        member.m_MoveGravity = 0.0f;
+        member.m_MoveType = 0;
+        g_BattleWork->m_Audience->changeStatus(i, audience::AUDIENCE_STATUS_EVENT);
+        if (IsThrowSeat(i)) {
+            if ((g_BattleWork->m_Audience->m_Members[i].m_Flags & 0x101) == 1) {
+                SetMemberAnime(i, AUDIENCE_ANIME_JUMP_BACK);
+            }
+        } else {
+            if ((g_BattleWork->m_Audience->m_Members[i].m_Flags & 0x101) == 1) {
+                SetMemberAnime(i, AUDIENCE_ANIME_RUN_FRONT);
+            }
+            std::uniform_int_distribution<s32> dist(0, 1);
+            member.m_Dir = dist(math::g_RandomEngine) == 0 ? 90.0f : 270.0f;
+        }
+    }
+}
+
+// The Shy Guy stand-in drops to the floor and walks off to the right (bakuGameHeihoReturn); 2
+// once it has gone, or at once without a stand-in.
+// 0x71004c6c70
+s32 BakuGameHeihoReturn(bool first) {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN)) {
+        return 2;
+    }
+    ac->m_BakuHeiho->m_Visible = true;
+    f32 scale = ui::g_DispScale;
+    ModelSrt(ac->m_BakuHeiho.operator->())
+        .m_Pos->set(math::Vec3(ac->m_BakuHeihoPos.get_x() * scale, ac->m_BakuHeihoPos.get_y() * scale,
+                               ac->m_BakuHeihoPos.get_z() * scale));
+    s32 anime = ac->m_BakuHeihoAnime;
+    if (ac->m_BakuHeihoAnimeShown != anime) {
+        ac->m_BakuHeihoAnimeShown = anime;
+        ac->m_BakuHeiho->changeAnime(g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[anime], 0, 0);
+    }
+    if (first) {
+        ac->m_BakuHeihoState = 0;
+    } else {
+        switch (ac->m_BakuHeihoState) {
+        case 0:
+            break;
+        case 2:
+            // It turns and starts its walk off.
+            ac->m_BakuHeihoState = 3;
+            ac->m_BakuHeihoFrame = 0.0f;
+            ac->m_BakuHeihoFrames = 30;
+            ac->m_BakuHeihoMirror = 1;
+            ac->m_BakuHeihoFrom = math::Vec4(ac->m_BakuHeihoPos.get_x(), ac->m_BakuHeihoPos.get_y(),
+                                             ac->m_BakuHeihoPos.get_z(), 0.0f);
+            ac->m_BakuHeihoTo = math::Vec4(300.0f, 0.0f, ac->m_BakuHeihoPos.get_z(), 0.0f);
+            {
+                gfx::SrtOrderVec3* mirror = ModelSrt(ac->m_BakuHeiho.operator->()).m_Scale;
+                mirror->setX(-mirror->m_Vec[0]);
+            }
+            // fall through
+        case 3:
+            ac->m_BakuHeihoPos.set_x(IntplValue(ac->m_BakuHeihoFrom.get_x(), ac->m_BakuHeihoTo.get_x(), 0,
+                                                static_cast<s32>(ac->m_BakuHeihoFrame), ac->m_BakuHeihoFrames,
+                                                false));
+            ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_WALK;
+            ac->m_BakuHeihoFrame += pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(ac->m_BakuHeihoFrame) <= ac->m_BakuHeihoFrames) {
+                return 0;
+            }
+            // It has gone: its model is destroyed.
+            if (base::Model* heiho = ac->m_BakuHeiho.get()) {
+                heiho->destroy();
+                ac->m_BakuHeiho.reset();
+            }
+            return 2;
+        default:
+            return 0;
+        }
+    }
+    // It falls to the floor, in steps of at most a frame.
+    f32 y = ac->m_BakuHeihoPos.get_y();
+    if (y != 0.0f) {
+        f32 time = pouch::g_PouchData->fieldTimeStep;
+        f32 vy = ac->m_BakuHeihoVel.get_y();
+        while (time > 0.0f) {
+            f32 step = fminf(time, 1.0f);
+            time -= step;
+            y += step * vy;
+            vy -= step + step;
+        }
+        ac->m_BakuHeihoVel.set_y(vy);
+        ac->m_BakuHeihoPos.set_y(y);
+    }
+    if (y <= 0.0f) {
+        ac->m_BakuHeihoState = 2;
+        ac->m_BakuHeihoPos.set_y(0.0f);
+    }
+    ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_STAND;
+    return 0;
+}
+
+// The orders the A, B and X buttons can aim at the three sides in (SAC_BAKU_SIDE_* each).
+static const s32 s_ButtonOrders[6][SAC_BAKU_BUTTON_MAX] = {
+    {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {2, 0, 1}, {1, 2, 0}, {2, 1, 0},
+};
+
+// Shuffles which of A, B and X aims at Mario's side, the enemies and the audience (one of the
+// six orders at random) and moves the icons over the sides (the GameCube release's
+// bakuGameDecideButton, inlined).
+static inline void DecideButtons() {
+    const math::Vec3 pos[SAC_BAKU_BUTTON_MAX] = {
+        math::Vec3(-125.0f, 50.0f, 0.0f),
+        math::Vec3(125.0f, 50.0f, 0.0f),
+        math::Vec3(0.0f, 10.0f, 150.0f),
+    };
+    ACWork* ac = g_BattleWork->m_AC;
+    std::uniform_int_distribution<s32> dist(0, 5);
+    const s32* order = s_ButtonOrders[dist(math::g_RandomEngine)];
+    for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+        SacBakuButton& button = ac->m_BakuButtons[i];
+        button.m_Target = order[i];
+        button.m_Pos = math::Vec4(pos[order[i]].get_x(), pos[order[i]].get_y(), pos[order[i]].get_z(), 0.0f);
+    }
+}
+
+// True for the final bosses that are untouchable until their last form (the stand-in catches
+// the bomb for them).
+static inline bool IsMutekiBoss(const BTLUNIT* unit) {
+    return unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+           unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+           unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
+           unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI" ||
+           unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN";
+}
+
+// Runs a frame of the bakugame (main_bakugame): the bomb drops on Mario's side, the A, B and X
+// buttons, each aimed at a side, are mashed to throw it on (the side whose button's gauge runs
+// out gets it) while the fuse burns, and the side that holds it when it goes off is stopped.
+// 2 when the game is over, with the holder, the gauge and its level; 0 otherwise.
+// 0x71004c1e40
+s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, s32& level) {
+    ACWork* ac = g_BattleWork->m_AC;
+    BTLUNIT* mario = g_BattleWork->getUnit(marioId);
+    BTLUNIT* party = g_BattleWork->getUnit(partyId);
+    if (first) {
+        ac->m_BakuState = 0;
+        DecideButtons();
+        ac->m_BakuButtons[0].m_Key = BTLPAD_A;
+        ac->m_BakuButtons[1].m_Key = BTLPAD_B;
+        ac->m_BakuButtons[0].m_Scale = 0.0f;
+        ac->m_BakuButtons[1].m_Scale = 0.0f;
+        ac->m_BakuButtons[2].m_Scale = 0.0f;
+        ac->m_BakuButtons[0].m_Hp = 100.0f;
+        ac->m_BakuButtons[1].m_Hp = 100.0f;
+        ac->m_BakuButtons[2].m_Hp = 100.0f;
+        ac->m_BakuButtons[2].m_Key = BTLPAD_X;
+        {
+            u32 hash = snd::fnd::CalcCrc32("MARIO_WEAPON_BAKUGAME", 0);
+            snd::fnd::StringFind<data::WEAPON>& table = data::g_WeaponTable;
+            memcpy(&ac->m_BakuWeapon,
+                   (*snd::fnd::StringFind<data::WEAPON>::Search(table.m_Sorted, table.m_Count, hash,
+                                                                "MARIO_WEAPON_BAKUGAME", 0))
+                       ->m_Data,
+                   sizeof(ac->m_BakuWeapon));
+        }
+
+        // A big enemy, an all-ceiling enemy party or the untouchable final bosses: the Shy Guy
+        // stand-in catches the bomb.
+        bool standIn = true;
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit == nullptr) {
+                continue;
+            }
+            if (unit->m_Belong == unit::BTL_BELONG_MONSTER && unit->m_Width >= 100) {
+                standIn = true;
+                break;
+            }
+            if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
+                standIn = standIn && (unit->m_Attribute & unit::UNITATTR_Ceil);
+            }
+            if (IsMutekiBoss(unit)) {
+                standIn = true;
+                break;
+            }
+        }
+        ac->m_BakuFlags = (ac->m_BakuFlags & ~SAC_BAKU_FLAG_STAND_IN) |
+                          ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) || standIn ? SAC_BAKU_FLAG_STAND_IN : 0);
+
+        // Where the bomb lands on the enemies' side: by the first Cortez, Magnus or Moamoa, or
+        // by the parts of the final battle.
+        math::Vec4 enemyPos(200.0f, 0.0f, -50.0f, 0.0f);
+        bool queen = false;
+        bool peach = false;
+        bool bigHand = false;
+        bool bigHandMuteki = false;
+        bool smallHand = false;
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit == nullptr) {
+                continue;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_CORTEZ") {
+                enemyPos = math::Vec4(200.0f, 0.0f, -50.0f, 0.0f);
+                ac->m_BakuEnemyPos = enemyPos;
+                break;
+            }
+            peach = peach || unit->m_KindBase == "UNITKIND_ENEMY_BLACK_PEACH";
+            if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+                unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN") {
+                queen = true;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1" ||
+                unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2") {
+                bigHand = true;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+                unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI") {
+                bigHandMuteki = true;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL" ||
+                unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") {
+                smallHand = true;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_MAGNUM_BATTENDER" ||
+                unit->m_KindBase == "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII") {
+                enemyPos = math::Vec4(85.0f, 0.0f, 60.0f, 0.0f);
+                ac->m_BakuEnemyPos = enemyPos;
+                break;
+            }
+            if (unit->m_KindBase == "UNITKIND_ENEMY_MOAMOA") {
+                ac->m_BakuEnemyPos = enemyPos;
+                break;
+            }
+        }
+        if ((queen || peach) && (bigHand || bigHandMuteki || smallHand || queen)) {
+            ac->m_BakuEnemyPos = bigHandMuteki && !bigHand ? math::Vec4(50.0f, 0.0f, 60.0f, 0.0f)
+                                                          : math::Vec4(85.0f, 2.0f, 98.0f, 0.0f);
+        }
+
+        // Whether an audience member that throws is waiting.
+        bool thrower = false;
+        for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
+            if (!IsThrowSeat(i)) {
+                continue;
+            }
+            AudienceMember& member = g_BattleWork->m_Audience->m_Members[i];
+            if ((member.m_Flags & AUDIENCE_FLAG_FREE_MASK) == 1 && member.m_ItemOnIndex == -1 &&
+                static_cast<u32>(member.m_Status) < 4) {
+                thrower = true;
+            }
+        }
+        ac->m_ResultAC = 0;
+        ac->m_BakuFlags = (ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN) |
+                          (!(g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) && !thrower
+                               ? SAC_BAKU_FLAG_NO_AUDIENCE_THROWER
+                               : 0);
+        g_BattleWork->m_UIManager->getUI<ui::UIBakugame>()->start();
+
+        // The Shy Guy stand-in's model, hidden under the stage.
+        ac->m_BakuHeihoSceneIndex = 5;
+        res::PushCategory(1);
+        char path[0x100];
+        sprintf(path, "contents:/%s.bfres", "character/pera/HEIBL_Audience");
+        ac->m_BakuHeihoRes = res::g_ResManager->load<res::ResModel>(path);
+        res::g_ResManager->popCategory();
+        // FAKE: scene index 5 of the world's (camera, scene) pairs is the battle's 3D scene.
+        gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj;
+        ac->m_BakuHeihoScene = scene;
+        base::Model* model = new base::Model(scene);
+        scene->addUpdateObj(model);
+        ac->m_BakuHeiho = gfx::Handle<base::Model>(model);
+        base::Model* heiho = ac->m_BakuHeiho.get();
+        heiho->addObj("heiho", ac->m_BakuHeihoRes.getAs<res::ResModel>(), 1);
+        ac->m_BakuHeiho->disableSoundSignal(true, true);
+        ac->m_BakuHeiho->m_CurrentObj = 0;
+        base::Srt& srt = ModelSrt(ac->m_BakuHeiho.operator->());
+        if (srt.m_Rotate1->m_AxisOrder != 3) {
+            srt.m_Rotate1->m_AxisOrder = 3;
+            *srt.m_Rotate1->m_OwnerDirty = true;
+        }
+        ModelSrt(ac->m_BakuHeiho.operator->()).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
+        ac->m_BakuHeiho->m_Srt.update();
+        ac->m_BakuHeiho->m_Visible = false;
+        ac->m_BakuHeiho->changeAnime(g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[BAKU_HEIHO_ANIME_STAND], 0, 0);
+    }
+
+    switch (ac->m_BakuState) {
+    case 0:
+        // Waits for the buttons, the bomb's landing (phase 4) and the stand-in.
+        if (ac->m_BakuButtons[0].m_State == SAC_BAKU_BUTTON_READY &&
+            ac->m_BakuButtons[1].m_State == SAC_BAKU_BUTTON_READY &&
+            ac->m_BakuButtons[2].m_State == SAC_BAKU_BUTTON_READY && ac->m_BakuPhase == 4 &&
+            (!(ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN) || ac->m_BakuHeihoState == 2)) {
+            ac->m_BakuState = 1;
+        }
+        break;
+    case 1: {
+        // The game starts: the buttons show and the fuse is lit.
+        ac->m_BakuButtons[0].m_State = SAC_BAKU_BUTTON_SHOW;
+        ac->m_BakuButtons[0].m_Frame = 0.0f;
+        ac->m_BakuState = 2;
+        ac->m_BakuShuffleFrame = 0.0f;
+        ac->m_BakuPhase = 5;
+        ac->m_BakuButtons[1].m_State = SAC_BAKU_BUTTON_SHOW;
+        ac->m_BakuButtons[1].m_Frame = 0.0f;
+        ac->m_BakuButtons[2].m_State = SAC_BAKU_BUTTON_SHOW;
+        ac->m_BakuButtons[2].m_Frame = 0.0f;
+        std::uniform_int_distribution<s32> dist(0, 119);
+        f32 fuse = static_cast<f32>(s_BaseBombTime + dist(math::g_RandomEngine) - 60);
+        ac->m_BakuFuse = fuse;
+        ac->m_BakuFuseStart = fuse;
+    }
+        // fall through
+    case 2: {
+        ac->m_BakuShuffleFrame += pouch::g_PouchData->fieldTimeStep;
+        // After SAC_BAKUGAME_BUTTON_RND_START_FRAME the buttons are reshuffled at random
+        // (one chance in SAC_BAKUGAME_BUTTON_CHANGE_RATE), and always after
+        // SAC_BAKUGAME_BUTTON_CHANGE_FRAME.
+        if (GetParam("SAC_BAKUGAME_BUTTON_RND_START_FRAME") < ac->m_BakuShuffleFrame) {
+            s32 rate = static_cast<s32>(GetParam("SAC_BAKUGAME_BUTTON_CHANGE_RATE"));
+            bool shuffle = true;
+            if (rate != 0) {
+                std::uniform_int_distribution<s32> dist(0, abs(rate) - 1);
+                shuffle = dist(math::g_RandomEngine) == 0;
+            }
+            if (shuffle) {
+                ac->m_BakuButtons[0].m_State = SAC_BAKU_BUTTON_SHOW;
+                ac->m_BakuButtons[1].m_State = SAC_BAKU_BUTTON_SHOW;
+                ac->m_BakuButtons[2].m_State = SAC_BAKU_BUTTON_SHOW;
+                DecideButtons();
+                ac->m_BakuPressWait = 60.0f;
+                ac->m_BakuShuffleFrame = 0.0f;
+            }
+        }
+        f32 changeFrame = GetParam("SAC_BAKUGAME_BUTTON_CHANGE_FRAME");
+        if (changeFrame <= ac->m_BakuShuffleFrame) {
+            ac->m_BakuShuffleFrame = changeFrame;
+            ac->m_BakuButtons[0].m_State = SAC_BAKU_BUTTON_SHOW;
+            ac->m_BakuButtons[1].m_State = SAC_BAKU_BUTTON_SHOW;
+            ac->m_BakuButtons[2].m_State = SAC_BAKU_BUTTON_SHOW;
+            DecideButtons();
+            ac->m_BakuPressWait = 60.0f;
+            ac->m_BakuShuffleFrame = 0.0f;
+        }
+        // While an enemy or the crowd holds the bomb, it throws it on by itself: the button
+        // aimed at one of the other two sides (at random) loses 2.5 a frame.
+        s32 side;
+        if (ac->m_BakuHolder == SAC_BAKU_SIDE_AUDIENCE) {
+            std::uniform_int_distribution<s32> dist(0, 1);
+            side = dist(math::g_RandomEngine) != 0 ? SAC_BAKU_SIDE_ENEMY : SAC_BAKU_SIDE_MARIO;
+        } else if (ac->m_BakuHolder == SAC_BAKU_SIDE_ENEMY) {
+            std::uniform_int_distribution<s32> dist(0, 1);
+            side = dist(math::g_RandomEngine) != 0 ? SAC_BAKU_SIDE_AUDIENCE : SAC_BAKU_SIDE_MARIO;
+        } else {
+            break;
+        }
+        for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+            if (ac->m_BakuButtons[i].m_Target == side) {
+                ac->m_BakuButtons[i].m_Hp += pouch::g_PouchData->fieldTimeStep * -2.5f;
+            }
+        }
+        break;
+    }
+    case 3:
+        // The fuse ran out: the buttons hide and the bomb goes off.
+        ac->m_BakuButtons[0].m_State = 5;
+        ac->m_BakuButtons[1].m_State = 5;
+        ac->m_BakuButtons[2].m_State = 5;
+        ac->m_BakuPhase = 11;
+        ac->m_BakuFrame = 60.0f;
+        ac->m_BakuState = 4;
+        break;
+    case 4: {
+        // Waits for the blast; the black Shy Guy leaves the audience.
+        ui::UIBakugame* disp = g_BattleWork->m_UIManager->getUI<ui::UIBakugame>();
+        disp->m_Base->changeAnime("AC_SpSkill3_Layout_Gauge_Out", 0, 0, 0.0f);
+        disp->m_State = ui::BAKUGAME_STATE_END;
+        if (ac->m_BakuPhase == 12) {
+            if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+                ac->m_BakuHeihoEvent = g_BattleWork->m_Audience->runMemberEvent(
+                    BAKU_BLACK_HEIHO_MEMBER, true, "black_heiho", "btl_audience_kinopio_audience_out");
+            }
+            ac->m_BakuState = 5;
+        }
+        break;
+    }
+    case 5: {
+        // The result: the holder, the gauge and its level (1-32, 33-65, 66 and up).
+        holder = ac->m_BakuHolder;
+        s32 power = static_cast<s32>(ac->m_BakuGauge);
+        gauge = power;
+        s32 lv = static_cast<u32>(power - 1) < 32 ? 2 : -1;
+        if (static_cast<u32>(power - 33) <= 32) {
+            lv = 3;
+        }
+        if (power >= 66) {
+            lv = 4;
+        }
+        if (lv > 3) {
+            lv = 4;
+        }
+        level = lv;
+        ac->m_AttackAC = 31;
+        s32 result = 4;
+        if (holder == SAC_BAKU_SIDE_ENEMY) {
+            if (gauge >= 100) {
+                result = 5;
+            } else if (gauge >= 33) {
+                result = 3;
+            }
+        }
+        ac->m_ResultAC = result;
+        return 2;
+    }
+    }
+
+    // The buttons: they appear (state 0), grow in (3) and are pressed (4: a press takes 100 off
+    // the gauge unless presses wait); a hidden one (5) goes under the stage.
+    for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+        SacBakuButton& button = ac->m_BakuButtons[i];
+        switch (button.m_State) {
+        case SAC_BAKU_BUTTON_WAIT:
+            button.m_State = SAC_BAKU_BUTTON_READY;
+            break;
+        case SAC_BAKU_BUTTON_SHOW:
+            button.m_State = 4;
+            button.m_Scale = 1.0f;
+            break;
+        case 3:
+            button.m_Scale = IntplValue(0.0f, 1.0f, 4, static_cast<s32>(button.m_Frame), 30, false);
+            button.m_Frame += pouch::g_PouchData->fieldTimeStep;
+            if (button.m_Frame > 30.0f) {
+                button.m_State = 4;
+            }
+            break;
+        case 4:
+            if ((g_BtlPads[0].m_Trigger[0] & button.m_Key) && ac->m_BakuPressWait == 0.0f) {
+                button.m_Hp += -100.0f;
+            }
+            break;
+        case 5:
+            button.m_Pos = math::Vec4(0.0f, -1000.0f, 0.0f, 0.0f);
+            break;
+        }
+    }
+
+    // The stand-in follows its position and animation.
+    if (ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN) {
+        ac->m_BakuHeiho->m_Visible = true;
+        f32 scale = ui::g_DispScale;
+        ModelSrt(ac->m_BakuHeiho.operator->())
+            .m_Pos->set(math::Vec3(ac->m_BakuHeihoPos.get_x() * scale, ac->m_BakuHeihoPos.get_y() * scale,
+                                   ac->m_BakuHeihoPos.get_z() * scale));
+        s32 anime = ac->m_BakuHeihoAnime;
+        if (ac->m_BakuHeihoAnimeShown != anime) {
+            ac->m_BakuHeihoAnimeShown = anime;
+            ac->m_BakuHeiho->changeAnime(g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[anime], 0, 0);
+        }
+    }
+    // The stand-in walks in to where the bomb lands on the enemies' side, waits, and holds the
+    // bomb while the enemies have it.
+    switch (ac->m_BakuHeihoState) {
+    case 0:
+        if (ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN) {
+            ac->m_BakuHeihoState = 1;
+            ac->m_BakuHeihoMirror = -1;
+            ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_WALK;
+            math::Vec3 to;
+            if (ac->m_BakuEnemyPos.get_x() == 0.0f && ac->m_BakuEnemyPos.get_y() == 0.0f &&
+                ac->m_BakuEnemyPos.get_z() == 0.0f) {
+                to = math::Vec3(GetParam("SAC_BAKUGAME_BOMB_POSITION_HEIHO_X") + 0.0f,
+                                GetParam("SAC_BAKUGAME_BOMB_POSITION_HEIHO_Y") + 0.0f,
+                                GetParam("SAC_BAKUGAME_BOMB_POSITION_HEIHO_Z") + 0.0f);
+            } else {
+                to = math::Vec3(ac->m_BakuEnemyPos.get_x() + 0.0f, ac->m_BakuEnemyPos.get_y() + 0.0f,
+                                ac->m_BakuEnemyPos.get_z() + 0.0f);
+            }
+            // TODO: SAC_BAKUGAME_BOMB_POSITION_ENEMY_X, _Y and _Z are read first (0x71004c3800);
+            // check how they enter the walk.
+            ac->m_BakuHeihoFrame = 0.0f;
+            ac->m_BakuHeihoFrames = 30;
+            ac->m_BakuHeihoTo = math::Vec4(to.get_x(), to.get_y(), to.get_z(), 0.0f);
+            ac->m_BakuHeihoFrom = math::Vec4(300.0f, to.get_y(), to.get_z(), 0.0f);
+            ac->m_BakuHeihoPos = ac->m_BakuHeihoFrom;
+        } else {
+            break;
+        }
+        // fall through
+    case 1:
+        ac->m_BakuHeihoPos.set_x(IntplValue(ac->m_BakuHeihoFrom.get_x(), ac->m_BakuHeihoTo.get_x(), 0,
+                                            static_cast<s32>(ac->m_BakuHeihoFrame), ac->m_BakuHeihoFrames, false));
+        ac->m_BakuHeihoFrame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<f32>(ac->m_BakuHeihoFrames) < ac->m_BakuHeihoFrame) {
+            ac->m_BakuHeihoState = 2;
+            ac->m_BakuHeihoPos = math::Vec4(ac->m_BakuHeihoTo.get_x(), ac->m_BakuHeihoTo.get_y(),
+                                            ac->m_BakuHeihoTo.get_z(), 0.0f);
+        }
+        break;
+    case 2:
+        // It stands; the black Shy Guy of the master mode goes back to his stand pose.
+        // TODO: the black Shy Guy's anime (member BAKU_BLACK_HEIHO_MEMBER: SetMemberAnime with
+        // index 0 and the timers cleared, 0x71004c38f0).
+        ac->m_BakuHeihoAnime = BAKU_HEIHO_ANIME_STAND;
+        break;
+    case 3:
+        // It holds the bomb (and the black Shy Guy plays animation 2 while the crowd has it).
+        // TODO: the black Shy Guy's animations (0x71004c3940).
+        ac->m_BakuHeihoAnime = 2;
+        break;
+    }
+
+    // The fuse ran out while the game runs.
+    if (static_cast<u32>(ac->m_BakuPhase - 5) < 3 && ac->m_BakuFuse <= 0.0f) {
+        ac->m_BakuState = 3;
+        if (ac->m_BakuHolder == SAC_BAKU_SIDE_ENEMY) {
+            bakuGameEnemySurpriseReset();
+        } else if (ac->m_BakuHolder == SAC_BAKU_SIDE_AUDIENCE) {
+            bakuGameAudienceSurpriseReset();
+        }
+    }
+
+    // The gauge, while the game runs: a press of A, B or X raises its rise, which falls off.
+    if (static_cast<u32>(ac->m_BakuPhase - 5) < 6) {
+        if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B | BTLPAD_X)) {
+            ac->m_BakuGaugeSpeed = GetParam("SAC_BAKUGAME_POWER_UP_VALUE");
+        }
+        f32 time = pouch::g_PouchData->fieldTimeStep;
+        while (time > 0.0f) {
+            f32 drain = GetParam("SAC_BAKUGAME_POWER_DOWN_VALUE");
+            f32 step = fminf(time, 1.0f);
+            ac->m_BakuGaugeDrain = -drain;
+            f32 value = ac->m_BakuGauge + step * ac->m_BakuGaugeSpeed - step * drain;
+            if (value > 110.0f) {
+                value = 110.0f;
+            }
+            ac->m_BakuGauge = value;
+            if (value < 0.0f) {
+                ac->m_BakuGauge = 0.0f;
+                if (!ac->m_BakuGaugeSe.isValid()) {
+                    snd::se::Stop(ac->m_BakuGaugeSe, snd::Fade(0.0f));
+                }
+                value = ac->m_BakuGauge;
+            }
+            if (value > 0.0f) {
+                ac->m_BakuGaugeSe.isValid();
+            }
+            f32 speed = ac->m_BakuGaugeSpeed - step * GetParam("SAC_BAKUGAME_POWER_UP_DOWN_VALUE");
+            time -= step;
+            ac->m_BakuGaugeSpeed = speed <= 0.0f ? 0.0f : speed;
+        }
+        if (ac->m_BakuGaugeSe.isValid()) {
+            snd::se::SetPitch(ac->m_BakuGaugeSe, ac->m_BakuGauge * 4096.0f / 100.0f * (1.0f / 8192.0f),
+                              snd::Fade(0.0f));
+        }
+        ac->m_BakuGaugeRate = ac->m_BakuGauge >= 100.0f ? 1.0f : ac->m_BakuGauge / 100.0f;
+        ac->m_BakuFuse -= pouch::g_PouchData->fieldTimeStep;
+        f32 wait = ac->m_BakuPressWait - pouch::g_PouchData->fieldTimeStep;
+        ac->m_BakuPressWait = wait <= 0.0f ? 0.0f : wait;
+    }
+
+    // The bomb's move.
+    s32 frame = 0;
+    switch (ac->m_BakuPhase) {
+    case 0:
+        // The gauge slides in; the bomb waits under the stage.
+        ac->m_BakuPhase = 1;
+        ac->m_BakuFrame = 0.0f;
+        ac->m_BakuGaugeY = 50.0f;
+        ac->m_BakuFuse = -1.0f;
+        ac->m_BakuBombScale = 1.0f;
+        ac->m_BakuBombScale2 = 1.0f;
+        ac->m_BakuBombPos = math::Vec4(0.0f, -1000.0f, 0.0f, 0.0f);
+        ac->m_BakuBombRot.set_z(90.0f);
+        ac->m_BakuBombRot.set_w(0.0f);
+        frame = 0;
+        goto slide;
+    case 1:
+        frame = static_cast<s32>(ac->m_BakuFrame);
+    slide:
+        ac->m_BakuGaugeX = IntplValue(-1000.0f, 50.0f, 4, frame, 30, false);
+        ac->m_BakuFrame += pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_BakuFrame > 30.0f) {
+            ac->m_BakuPhase = 2;
+        }
+        break;
+    case 2: {
+        // The bomb drops on Mario's side.
+        ac->m_BakuPhase = 3;
+        ac->m_BakuFrame = 40.0f;
+        ac->m_BakuBombPos = math::Vec4(-125.0f, 500.0f, -30.0f, 0.0f);
+        ac->m_BakuBombFrom = math::Vec4(-125.0f, 500.0f, -30.0f, 0.0f);
+        ac->m_BakuBombTo = math::Vec4(-125.0f, 0.0f, -30.0f, 0.0f);
+        ac->m_BakuBombVel.set_y(-2.5f);
+        ac->m_BakuFrameTotal = 40;
+        f32 scale = ui::g_DispScale;
+        ac->m_BakuBombSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Bomb_Fall", scale * -125.0f, scale * 500.0f,
+                                            scale * -30.0f, snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+        // fall through
+    case 3: {
+        f32 time = pouch::g_PouchData->fieldTimeStep;
+        if (time > 0.0f) {
+            f32 y = ac->m_BakuBombPos.get_y();
+            f32 vy = ac->m_BakuBombVel.get_y();
+            do {
+                f32 step = fminf(time, 1.0f);
+                time -= step;
+                y += step * vy;
+                vy += step * -0.5f;
+            } while (time > 0.0f);
+            ac->m_BakuBombVel.set_y(vy);
+            ac->m_BakuBombPos.set_y(y);
+            time = pouch::g_PouchData->fieldTimeStep;
+        }
+        ac->m_BakuFrame -= time;
+        if (ac->m_BakuFrame < 0.0f) {
+            // It lands: Mario's side holds it and jumps.
+            ac->m_BakuPhase = 4;
+            ac->m_BakuHolder = SAC_BAKU_SIDE_MARIO;
+            ac->m_BakuBombPos.set_y(ac->m_BakuBombTo.get_y());
+            bakuGameMarioSurprise(mario, party);
+            ShakeCameraH(4.0f, 10, 10.0f);
+        }
+        break;
+    }
+    case 5:
+        ac->m_BakuPhase = 6;
+        ac->m_BakuFrame = 0.0f;
+        ac->m_BakuBombRot.set_z(70.0f);
+        ac->m_BakuBombRot.set_w(0.0f);
+        // fall through
+    case 6: {
+        // The bomb is held; the first button whose gauge runs out throws it to its side.
+        s32 out = -1;
+        for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+            if (ac->m_BakuButtons[i].m_Hp <= 0.0f) {
+                out = i;
+                break;
+            }
+        }
+        if (out >= 0) {
+            ac->m_BakuFrame = 0.0f;
+            ac->m_BakuFrameTotal = 0;
+            ac->m_BakuPhase = 7;
+            ac->m_BakuThrowTarget = ac->m_BakuButtons[out].m_Target;
+            if (ac->m_BakuHolder == ac->m_BakuThrowTarget) {
+                ac->m_BakuPhase = 10;
+            }
+        }
+        if (ac->m_BakuHolder != SAC_BAKU_SIDE_MARIO) {
+            break;
+        }
+    }
+    hop: {
+        // Mario's side holds the bomb: Mario and the partner hop now and then (one chance in
+        // 80 each frame while the game runs).
+        f32 time = pouch::g_PouchData->fieldTimeStep;
+        while (time > 0.0f) {
+            if (ac->m_BakuHolder == SAC_BAKU_SIDE_MARIO) {
+                mario->m_FaceDirection = -1;
+            }
+            f32 step = fminf(time, 1.0f);
+            f32 y = mario->m_Position.get_y();
+            f32 home = mario->m_HomePosition.get_y();
+            if (y == home) {
+                if (ac->m_BakuPhase < 11) {
+                    std::uniform_int_distribution<s32> dist(0, 79);
+                    if (dist(math::g_RandomEngine) == 0) {
+                        ac->m_BakuMarioVel.set_y(10.0f);
+                        mario->m_Position.set_y(y + 0.1f);
+                    }
+                }
+            } else {
+                if (ac->m_BakuPhase > 11) {
+                    ac->m_BakuPhase = 11;
+                }
+                f32 vy = ac->m_BakuMarioVel.get_y();
+                ac->m_BakuMarioVel.set_y(vy - (step + step));
+                y += step * vy;
+                mario->m_Position.set_y(home <= y ? y : home);
+            }
+            if (bakuGamePartyExist(party)) {
+                f32 py = party->m_Position.get_y();
+                f32 phome = party->m_HomePosition.get_y();
+                if (py == phome) {
+                    if (ac->m_BakuPhase < 11) {
+                        std::uniform_int_distribution<s32> dist(0, 79);
+                        if (dist(math::g_RandomEngine) == 0) {
+                            ac->m_BakuPartyVel.set_y(10.0f);
+                            party->m_Position.set_y(py + 0.1f);
+                        }
+                    }
+                } else {
+                    if (ac->m_BakuPhase > 11) {
+                        ac->m_BakuPhase = 11;
+                    }
+                    f32 vy = ac->m_BakuPartyVel.get_y();
+                    ac->m_BakuPartyVel.set_y(vy - (step + step));
+                    py += step * vy;
+                    party->m_Position.set_y(phome <= py ? py : phome);
+                }
+            }
+            time -= step;
+        }
+        break;
+    }
+    case 7:
+    case 8:
+    case 9:
+        // TODO: the throw (0x71004c4818-0x71004c5238): phase 7 lifts the bomb from the holder
+        // (Mario walks to it, m_BakuMarioFrom/To; the enemies or the crowd hop, the crowd's
+        // seats by m_BakuAudiencePos/Vel when SAC_BAKU_FLAG_NO_AUDIENCE_THROWER is clear) and
+        // plays SE_BTL_CMN_Sp_Jikan_Bomb_Throw into m_BakuBombSe; phase 8 flies it to the
+        // target (SAC_BAKUGAME_BOMB_POSITION_ENEMY_* or _HEIHO_* for the enemies, m_BakuEnemyPos
+        // when set; the stand-in's m_BakuHeihoState 3 while it holds it); phase 9 counts
+        // m_BakuFrame down to the landing, which moves to phase 10 with the holder set to
+        // m_BakuThrowTarget, shakes the camera (m_BakuBombScale, 10 frames), plays
+        // SE_BTL_CMN_Sp_Jikan_Bomb_Landing unless it plays and stops m_BakuFuseSe; the
+        // landing side's surprise (bakuGameMarioSurprise, bakuGameEnemySurprise,
+        // bakuGameAudienceSurprise) and the others' reset are in these phases too.
+        break;
+    case 10:
+        // A new round: the buttons' gauges fill again.
+        ac->m_BakuPhase = 5;
+        ac->m_BakuButtons[0].m_Hp = 100.0f;
+        ac->m_BakuButtons[1].m_Hp = 100.0f;
+        ac->m_BakuButtons[2].m_Hp = 100.0f;
+        if ((ac->m_BakuHolder == SAC_BAKU_SIDE_AUDIENCE || ac->m_BakuHolder == SAC_BAKU_SIDE_ENEMY) &&
+            (ac->m_BakuFlags & SAC_BAKU_FLAG_STAND_IN)) {
+            ac->m_BakuHeihoState = 3;
+        }
+        break;
+    case 11: {
+        // The blast.
+        f32 scale = ui::g_DispScale;
+        math::Vec3 pos(ac->m_BakuBombPos.get_x() * scale, ac->m_BakuBombPos.get_y() * scale,
+                       ac->m_BakuBombPos.get_z() * scale);
+        // TODO: the effect "bomb" of "Eff_chBOMB_BTL_Bakuhatu_Hit" at pos through the battle's
+        // effect manager (0x71007ad14c, not named yet; BattleWork::m_EffectManager).
+        ShakeCameraH(ac->m_BakuBombScale, 30, 30.0f);
+        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Bomb_Explosion", pos.get_x(), pos.get_y(), pos.get_z(),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
+        if (ac->m_BakuGaugeSe.isValid()) {
+            snd::se::Stop(ac->m_BakuGaugeSe, snd::Fade(0.0f));
+        }
+        if (ac->m_BakuFuseSe.isValid()) {
+            snd::se::Stop(ac->m_BakuFuseSe, snd::Fade(0.0f));
+        }
+        ac->m_BakuPhase = 12;
+        // The audience goes back under the system's control; the throwing seats sit back down.
+        for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
+            AudienceMember& member = g_BattleWork->m_Audience->m_Members[i];
+            member.m_Flags &= ~audience::BATTLE_AUDIENCE_FLAG_EVTCTRL;
+            if (IsThrowSeat(i)) {
+                member.m_Position = member.m_HomePosition;
+            }
+        }
+        goto hop;
+    }
+    default:
+        break;
+    }
+
+    // The bomb's sound follows it.
+    if (ac->m_BakuBombSe.isValid()) {
+        f32 scale = ui::g_DispScale;
+        snd::se::SetPos(ac->m_BakuBombSe, ac->m_BakuBombPos.get_x() * scale, ac->m_BakuBombPos.get_y() * scale,
+                        ac->m_BakuBombPos.get_z() * scale);
+    }
+    return 0;
+}
+
+}  // namespace sac
 
 }  // namespace btl
 }  // namespace wld

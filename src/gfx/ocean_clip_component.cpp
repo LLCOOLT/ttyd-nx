@@ -1,0 +1,191 @@
+// The unit after gfx::OceanClipComponent's destructor: gfx::MemoryPoolSet's pools and the
+// start-up data (scene::StartupData), with the unit's static initialiser (0x71003b0730).
+
+#include <cstring>
+#include <string>
+
+#include "fs/archive_property_file.h"
+#include "fs/manager.h"
+#include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/memory_pool_set.h"
+#include "mem/manager.h"
+#include "scene/startup_data.h"
+#include "fs/memory.h"
+
+namespace gfx {
+
+// 0x71003af750
+void MemoryPoolSet::addPool(const GpuMemory::InitArg& arg) {
+    GpuMemory* memory = new GpuMemory(m_Manager, arg);
+    m_Manager->addGpuMemory(memory);
+    m_Pools.push_back(memory);
+    m_Name = arg.m_Name;
+    m_Mode = 1;
+}
+
+// 0x71003af8b0
+void MemoryPoolSet::addPool(size_t size) {
+    std::string name = m_Name + std::to_string(m_Pools.size());
+    GpuMemory::InitArg arg;
+    arg.m_Name = name.c_str();
+    arg.m_Property = 0x22;
+    arg.m_Size = size;
+    GpuMemory* memory = new GpuMemory(m_Manager, arg);
+    m_Manager->addGpuMemory(memory);
+    m_Pools.push_back(memory);
+}
+
+// 0x71003afad0
+MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
+    Allocation result;
+    result.m_IsValid = false;
+    result.m_Pool = nullptr;
+    result.m_Offset = 0;
+    if (m_Mode == 1) {
+        GpuMemory* memory = m_Pools[0];
+        ptrdiff_t offset = (memory->m_Offset + alignment - 1) & -alignment;
+        result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
+        if (result.m_IsValid) {
+            memory->m_Offset = offset + size;
+            result.m_Pool = &memory->m_Pool;
+            result.m_Offset = offset;
+        }
+        return result;
+    }
+    if (m_Mode != 2) {
+        return result;
+    }
+    for (size_t i = 0;; i++) {
+        if (i >= m_Pools.size()) {
+            addPool(0x2000000);
+        }
+        GpuMemory* memory = m_Pools[i];
+        ptrdiff_t offset = (memory->m_Offset + alignment - 1) & -alignment;
+        result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
+        if (result.m_IsValid) {
+            memory->m_Offset = offset + size;
+            result.m_Pool = &memory->m_Pool;
+            result.m_Offset = offset;
+            return result;
+        }
+    }
+}
+
+}  // namespace gfx
+
+namespace scene {
+
+StartupData* g_StartupData;
+StartupData g_StartupDataInstance;
+
+// 0x71003afc0c
+StartupData::~StartupData() {
+    release();
+    g_StartupData = nullptr;
+}
+
+// 0x71003afc2c
+void StartupData::release() {
+    for (s32 i = 0; i < KIND_COUNT; i++) {
+        if (m_Files[i] != nullptr) {
+            m_Files[i]->m_Manager->release(m_Files[i]);
+            m_Files[i] = nullptr;
+        }
+    }
+}
+
+// 0x71003afce8 (unrolled in main)
+void StartupData::load() {
+    static const char* const s_Paths[KIND_COUNT] = {
+        "contents:/graphics/settings/render_params.data",
+        "contents:/graphics/settings/sub_render_params.data",
+        "contents:/graphics/settings/chara.data",
+        "contents:/graphics/settings/capt.data",
+        "contents:/graphics/settings/effect.data",
+        "contents:/graphics/settings/item.data",
+        "contents:/graphics/settings/wave.data",
+        "contents:/graphics/settings/other.data",
+    };
+    release();
+    for (s32 i = 0; i < KIND_COUNT; i++) {
+        m_Files[i] = fs::g_Manager->exists(s_Paths[i])
+                         ? fs::g_Manager->open<fs::ArchivePropertyFile>(s_Paths[i], &fs::g_Memory)
+                         : nullptr;
+    }
+}
+
+// 0x71003b0640 (unrolled in main)
+bool StartupData::IsLoaded() {
+    for (s32 i = 0; i < KIND_COUNT; i++) {
+        fs::ArchivePropertyFile* file = g_StartupDataInstance.m_Files[i];
+        if (file != nullptr && !file->isFlag(fs::File::FLAG_READY)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+namespace {
+
+// The name of a set of `kind`: the name with the kind's prefix (kind 2) or suffix (kind 1).
+std::string MakeSetName(s32 kind, const char* name, size_t length) {
+    std::string key;
+    if (kind == 2) {
+        key.assign(StartupData::s_Kinds[kind].m_Prefix);
+        key.append(name, length);
+    } else if (kind == 1) {
+        key.assign(name, length);
+        key.append(StartupData::s_Kinds[kind].m_Suffix);
+    } else {
+        key.assign(name, length);
+    }
+    return key;
+}
+
+// The set of `file` whose key is the CRC-32 of `key`, or null.
+fs::ArchiveProperties::Property* FindSet(fs::ArchivePropertyFile* file, const char* key) {
+    if (file == nullptr) {
+        return nullptr;
+    }
+    u32 hash = crc32(0, key, strlen(key));
+    std::map<u32, std::unique_ptr<fs::ArchiveProperties::Property> >::iterator it = file->m_Properties.find(hash);
+    if (it == file->m_Properties.end()) {
+        return nullptr;
+    }
+    return it->second.get();
+}
+
+}  // namespace
+
+// 0x71003afe90
+// Draft: main tries the kind's affixes in turn when `withDefault` is set (the loop
+// at 0x3aff6c) and falls back on m_Default; the order of the tries is not checked.
+StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, size_t length,
+                                                  bool withDefault) const {
+    PropertyRef ref;
+    const char* fallback = (kind == 5 || kind == 2) ? s_Kinds[kind].m_Default : nullptr;
+    if (name != nullptr && length != 0) {
+        std::string key = MakeSetName(kind, name, length);
+        ref.m_Property = FindSet(m_Files[kind], key.c_str());
+        if (ref.m_Property != nullptr) {
+            ref.m_Name = key;
+            return ref;
+        }
+    }
+    if (withDefault && fallback != nullptr) {
+        ref.m_Property = FindSet(m_Files[kind], fallback);
+        if (ref.m_Property != nullptr) {
+            ref.m_Name = fallback;
+        }
+    }
+    return ref;
+}
+
+// 0x71003b0254
+bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
+    std::string key = MakeSetName(kind, name, length);
+    return FindSet(m_Files[kind], key.c_str()) != nullptr;
+}
+
+}  // namespace scene

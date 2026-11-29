@@ -4,6 +4,7 @@
 // types) and the state of the shop in use (shop::g_ShopWork). Only the members the natives use
 // are mapped.
 
+#include <string>
 #include <vector>
 
 #include "../add_on/scriptarray/scriptarray.h"
@@ -78,6 +79,18 @@ public:
     s32 m_RefCount;
 };
 
+// One window of a shop's window set: the shops' window table (0x7100edbb18 for the badge shop,
+// 0x7100edbca8 for the others) gives each a main and a display callback, which get it. Only what
+// the callbacks use is mapped.
+struct WinEntry {
+    u32 flags;  // 0x00: WIN_ENTRY_CLOSING while it closes
+    u8 pad_4[0x40 - 0x4];
+    std::string help;  // 0x40: the help text the list window shows
+    s32 cursor;        // 0x58: the first row shown
+    s32 count;         // 0x5c: the rows of the list
+};
+const u32 WIN_ENTRY_CLOSING = 0x4;
+
 // The goods of the shop in use (ShopWork::m_Goods, from Setup's goods list).
 struct Goods {
     as::string m_ItemNo;
@@ -113,10 +126,16 @@ struct ShopWork {
     as::Handle<as::Context> m_SubEvt;
     // The goods the cursor is on.
     s32 m_CurrentGoods;
-    u8 pad_a4[0x148 - 0xa4];
+    u8 pad_a4[0xac - 0xa4];
+    // The shop points the point window shows, eased to the pouch's.
+    s32 m_PointShown;  // 0xac
+    u8 pad_b0[0x148 - 0xb0];
     as::string m_BuyItem;
     bool m_PriceVisible;
-    u8 pad_161[0x178 - 0x161];
+    u8 pad_161;
+    // Set by Close before its wait.
+    bool m_Closing;  // 0x162
+    u8 pad_163[0x178 - 0x163];
 };
 
 extern ShopWork g_ShopWork;

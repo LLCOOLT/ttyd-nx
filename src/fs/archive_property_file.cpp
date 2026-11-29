@@ -36,6 +36,7 @@ void ArchiveProperties::Value::set(const char* format, ...) {
     setText(text);
 }
 
+// 0x7100234430
 ArchiveProperties::Value* ArchiveProperties::Property::add(s32 key) {
     std::unique_ptr<Value> value(new Value());
     Value* result = value.get();
@@ -86,6 +87,7 @@ void ArchiveProperties::Property::pushPrefix(const char* format, ...) {
 
 ArchivePropertyFile::~ArchivePropertyFile() {}
 
+// 0x71002351e4
 void ArchivePropertyFile::_setupTask() {
     char* data = reinterpret_cast<char*>(m_Data.get());
     s64 size = m_Size;
@@ -163,3 +165,5 @@ void ArchivePropertyFile::_setupTask() {
 bool ArchivePropertyFile::_needsSetup() { return true; }
 
 }  // namespace fs
+
+// 0x7100234248: ArchiveProperties::Property::~Property, defined inline in fs/archive_property_file.h.

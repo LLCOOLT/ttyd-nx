@@ -1,6 +1,15 @@
 // A partner's BeginSlitMode state (wld::fld::party::state::BeginSlitMode).
 
+#include <cstring>
+
+#include "gfx/anim/anim_set.h"
+#include "sys/system.h"
+#include "wld/base/model.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/party/state.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
@@ -8,6 +17,107 @@ namespace party {
 namespace state {
 
 BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id), m_Finished(false) {}
+
+// The first animation of the partner's model has played to its end (or there is none).
+static bool IsModelAnimeEnd(Party* party) {
+    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    return anim == nullptr || anim->m_FrameCtrl == nullptr ||
+           anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame;
+}
+
+// 0x71008f84b4
+void BeginSlitMode::enter(Party* party) {
+    party->setDirFromCamera(true);
+    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    if (mario != nullptr && !mario->isState(player::STATE_SLIT_MODE_START) &&
+        mario->m_Pera->m_Type == chr::PERA_SLIT) {
+        party->playSE("SE_CMN_Party_Thin_Mode", 1.0f, 0.0f);
+    }
+    party->changeMotion("ペーパーモード");
+    party->changeAnime("ペーパー変身", 0.0f, 0, false, false);
+    party->m_SlitModel->setAnime("静止");
+    party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
+    if (party->m_Pera != nullptr) {
+        party->m_Pera->update();
+    }
+    party->m_StatusFlags |= chr::STATUS_GROUND;
+    party->m_MoveSpeed *= 0.45f;
+    party->m_BaseSpeed *= 0.45f;
+    m_Finished = false;
+}
+
+// 0x71008f861c
+void BeginSlitMode::update(Party* party) {
+    if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
+        m_Finished = false;
+        party->m_StateManager->change(STATE_STAY);
+        return;
+    }
+    if (!party->m_ModelLoads.hasAnime("ペーパー変身", party->m_ModelLoads.m_ModelStyle, true)) {
+        m_Finished = true;
+        party->m_StateManager->change(STATE_STAY);
+        return;
+    }
+    if (party->m_ModelLoads.m_AnimeNames[0] != "ペーパー変身") {
+        party->m_StateManager->change(STATE_STAY);
+        return;
+    }
+    if (party->m_MoveSpeed > 0.0f) {
+        party->m_SlitModel->setAnime("歩き");
+    } else if (party->m_MoveSpeed == 0.0f) {
+        party->m_SlitModel->setAnime("静止");
+    }
+    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    if (IsModelAnimeEnd(party)) {
+        m_Finished = true;
+        party->m_StateManager->change(STATE_STAY);
+        return;
+    }
+    // While Mario's own slit mode has not begun, the partner holds the transformation's last
+    // frames back.
+    if (mario->m_StateManager->canBeginSlitMode()) {
+        return;
+    }
+    if (mario->m_StyleFlags & chr::STYLE_SLIT_MODE) {
+        if (!mario->isState(player::STATE_SLIT_MODE_END)) {
+            return;
+        }
+    }
+    f32 frame = party->getAnimeFrame(0);
+    f32 end = party->getAnimeEndFrame(0);
+    m_Finished = true;
+    party->m_StateManager->change(STATE_END_SLIT_MODE);
+    party->setAnimeFrame(end - frame, 0);
+}
+
+// 0x71008f8958
+void BeginSlitMode::postCollision(Party* party) {
+    if (!(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN) && (!party->m_StepJump || party->m_StepJumpUp) &&
+        party->m_JumpWait == 0 && !(party->m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
+        !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
+        (party->m_FloatState == nullptr || !party->m_FloatState->floating)) {
+        m_Finished = true;
+        party->changeState(STATE_FALL);
+    }
+    if (static_cast<u32>(party->m_StateTime) > 7 && party->checkFollowJump() && m_Finished) {
+        party->m_FollowJumpCount++;
+        party->changeState(STATE_JUMP);
+    }
+}
+
+// 0x71008f8b04
+void BeginSlitMode::exit(Party* party) {
+    if (m_Finished) {
+        party->changeMotion("ペーパーモード");
+        party->changeAnime("静止", 0.0f, 0, false, false);
+        return;
+    }
+    party->changeMotion("通常");
+    party->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
+    if (party->m_Pera != nullptr) {
+        party->m_Pera->update();
+    }
+}
 
 }  // namespace state
 }  // namespace party

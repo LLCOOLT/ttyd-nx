@@ -8,6 +8,7 @@
 // function, which emits the vtable and the deleting destructor in src/wld/fld/player/player.cpp.
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -104,27 +105,76 @@ public:
 class PlaneMode : public State {
 public:
     PlaneMode(const char* name, s32 id);
-    ~PlaneMode() override;  // 0x71008dc58c: the key function, not decompiled
+    ~PlaneMode() override;                        // 0x71008dc58c: the key function
+    void enter(Player* player) override;          // 0x71008dc6b0
+    void update(Player* player) override;         // 0x71008dcaf0
+    void postCollision(Player* player) override;  // 0x71008defdc
+    void exit(Player* player) override;           // 0x71008df35c
+
+    // The tuning of the plane (RTTI wld::fld::player::state::PlaneMode::Params, a
+    // util::Property; its instance is built by 0x71003d89e0). Only the two property slots are
+    // declared.
+    class Params {
+    public:
+        virtual const char* GetName() const;   // 0x71003dae18: ""
+        virtual const char* GetGroup() const;  // 0x71003dae24: ""
+
+        u8 pad_8[0x24 - 0x8];
+        f32 m_CameraBlend = 0.6f;       // 0x24: the camera blend's target while the plane flies
+        f32 m_CameraBlendRate = 0.08f;  // 0x28: its step, as a part of the target
+        u8 pad_2c[0x94 - 0x2c];
+        f32 m_WallAngle = 95.0f;        // 0x94: degrees; postCollision ends the plane at walls facing it more
+        u8 pad_98[0xd0 - 0x98];
+    };
+    // The tuning (0x7102546270, built by a guarded initialiser in each file that includes it:
+    // 0x71003d89e0, 0x71008e7d90). Defined after the class: Params's default member
+    // initialisers can't be used inside PlaneMode.
+    static Params s_Params;
+    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers 0x71003d8900,
+    // 0x71003d8970, 0x71008e7cb0, 0x71008e7d20). FIXME: what they hold is not traced.
+    static inline std::vector<void*> s_Touched;
+    static inline std::vector<void*> s_TouchedPrev;
 
     u8 pad_4d[0x50 - 0x4d];
     s32 m_Step = 0;  // 0x50: PLANE_STEP_*
     s32 m_Side = 0;  // 0x54: PLANE_SIDE_*
     s32 m_EndReason = 0;  // 0x58: why postCollision moved to the last step (3, 4 or 5)
     u8 pad_5c[0x60 - 0x5c];
-    void* m_Work = nullptr;     // 0x60: a 0x20-byte block enter allocates (not mapped)
-    void* m_SubWork = nullptr;  // 0x68: a 0x18-byte block enter allocates (not mapped)
+    // The two blocks enter allocates (0x20 and 0x18 bytes). FIXME: the members after the first
+    // values enter writes are named after the plane's update only loosely.
+    struct Glide {
+        f32 time = 0.0f;      // 0x00
+        f32 value = 0.0f;     // 0x04
+        f32 from = 0.0f;      // 0x08
+        f32 to = 1.0f;        // 0x0c
+        f32 duration = 2.0f;  // 0x10
+        f32 rate = 0.0f;      // 0x14: tested between 0 and 1 by update
+        u8 pad_18[0x20 - 0x18];
+    };
+    struct Roll {
+        f32 rotate = 0.0f;  // 0x00: the plane's rotation (player::GetPlaneModeRotate)
+        f32 speed = 0.0f;   // 0x04
+        f32 scale = 1.0f;   // 0x08
+        u8 pad_c[0x18 - 0xc];
+    };
+    std::unique_ptr<Glide> m_Work;  // 0x60
+    std::unique_ptr<Roll> m_SubWork;  // 0x68
     bool m_FrontStart = false;  // 0x70: the plane started towards PLANE_SIDE_FRONT
     bool m_SkipChecks = false;  // 0x71: cleared by enter; while clear update may stop before its end
     u8 pad_72[0x78 - 0x72];
     snd::Handle m_Se;            // 0x78: stopped by exit
-    u8 pad_88[0x90 - 0x88];
+    s32 m_Unused88;             // 0x88: cleared by enter (the constructor leaves it)
+    u8 pad_8c[0x90 - 0x8c];
     s32 m_Unused90 = 0;         // 0x90: cleared by enter, read nowhere
-    bool m_KeepSpeed = false;   // 0x94: cleared by enter; update keeps its speed while set
+    // 0x94: the rotation is held at m_FixedRotate (player::FixPlaneModeRotate); update keeps its
+    // speed while set.
+    bool m_KeepSpeed = false;
     u8 pad_95[0x98 - 0x95];
-    s32 m_Unused98 = 0;         // 0x98: cleared by enter, read nowhere
+    f32 m_FixedRotate = 0.0f;   // 0x98: player::FixPlaneModeRotate's rotation
     bool m_KeepPos = false;     // 0x9c: update leaves the player's position and postCollision ends nothing while set; exit clears it
     u8 pad_9d[0xa0 - 0x9d];
 };
+inline PlaneMode::Params PlaneMode::s_Params;
 
 // PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
 const s32 PLANE_STEP_SHORTCUT = 7;
@@ -319,7 +369,8 @@ public:
     u8 pad_4d[0x50 - 0x4d];
     math::Vec3 m_LandPos;  // 0x50: where the ship landed
     f32 m_LandDir;         // 0x60
-    u8 pad_64[0x70 - 0x64];
+    s32 m_Step;            // 0x64: 1 after enter, advanced by update
+    u8 pad_68[0x70 - 0x68];
 };
 
 class Stay : public State {

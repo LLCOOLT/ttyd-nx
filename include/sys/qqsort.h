@@ -15,5 +15,5 @@ typedef s32 (*QQSortCompare)(const void* a, const void* b);
 void qqsort(void* base, size_t num, size_t size, QQSortCompare compare);
 
 // Sorts the `num` pointers at `ptrs` by the elements they point at, with qqsort's comparison
-// (0x71003ff360). Not decompiled yet.
+// (0x71003ff360).
 void qqsortPointers(void** ptrs, size_t num);

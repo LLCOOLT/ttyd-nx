@@ -1,0 +1,137 @@
+#pragma once
+
+// An entry of a collision object (0xd0 bytes): one named shape of a character, its collision
+// group and the groups it collides with. The shape is any one of the collision::shape types, kept
+// in a buffer with the special functions of its type (util::type_traits::SpecialFunctions). The
+// same object is wld::chr::HitShape::Part seen from the field's side.
+
+#include <new>
+#include <string>
+
+#include "collision/shape/shape.h"
+#include "collision/special_functions.h"
+#include "types.h"
+
+namespace collision {
+namespace object {
+class ObjRoot;
+}  // namespace object
+
+namespace hit {
+
+// The index of each shape type in ShapeObj::m_ShapeKind, in the per-kind function tables (the
+// type_info table at 0x7100eea588 gives the order) and in the shape manager's controllers (the
+// controllers are indexed one lower: the mesh has none, nor do the point and the spinning hammer).
+enum ShapeKind {
+    SHAPE_KIND_NONE = -1,
+    SHAPE_KIND_SMESH = 0,
+    SHAPE_KIND_SEGMENT = 1,
+    SHAPE_KIND_SPHERE = 2,
+    SHAPE_KIND_AABB = 3,
+    SHAPE_KIND_AACYLINDER = 4,
+    SHAPE_KIND_YAOBB = 5,
+    SHAPE_KIND_OBB = 6,
+    SHAPE_KIND_ELLIPSE = 7,
+    SHAPE_KIND_POINT = 8,
+    SHAPE_KIND_HAMMER = 9,
+    SHAPE_KIND_HAMMER_KAITEN = 10,
+    SHAPE_KIND_COUNT = 11,
+};
+
+template <class T>
+struct ShapeKindOf;
+template <>
+struct ShapeKindOf<shape::Point> {
+    static const s32 value = SHAPE_KIND_POINT;
+};
+template <>
+struct ShapeKindOf<shape::Segment> {
+    static const s32 value = SHAPE_KIND_SEGMENT;
+};
+template <>
+struct ShapeKindOf<shape::Sphere> {
+    static const s32 value = SHAPE_KIND_SPHERE;
+};
+template <>
+struct ShapeKindOf<shape::AABB> {
+    static const s32 value = SHAPE_KIND_AABB;
+};
+template <>
+struct ShapeKindOf<shape::AACylinder> {
+    static const s32 value = SHAPE_KIND_AACYLINDER;
+};
+template <>
+struct ShapeKindOf<shape::YAOBB> {
+    static const s32 value = SHAPE_KIND_YAOBB;
+};
+template <>
+struct ShapeKindOf<shape::OBB> {
+    static const s32 value = SHAPE_KIND_OBB;
+};
+template <>
+struct ShapeKindOf<shape::Ellipse> {
+    static const s32 value = SHAPE_KIND_ELLIPSE;
+};
+
+struct ShapeObj {
+    ShapeObj()
+        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
+          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitPos(), m_HitDistance(__builtin_inff()) {
+        for (u32 i = 0; i < 4; i++) {
+            m_HitIndices[i] = -1;
+        }
+    }
+    ~ShapeObj() { ClearShape(); }
+
+    // Destroys the shape held.
+    void ClearShape() {
+        if (m_ShapeFuncs != nullptr) {
+            m_ShapeFuncs->Destruct(m_Shape);
+            m_ShapeFuncs = nullptr;
+            m_ShapeKind = SHAPE_KIND_NONE;
+        }
+    }
+
+    // The owner's flag that the shape changed (read back by the shape manager).
+    void MarkChanged();
+    // The group; changing it marks the owner for registering again.
+    void SetGroup(u32 group);
+
+    // Makes the shape a default T unless it already is one, then marks it changed.
+    template <class T>
+    T& SetShape() {
+        if (m_ShapeKind != ShapeKindOf<T>::value) {
+            MarkChanged();
+            ClearShape();
+            new (m_Shape) T();
+            m_ShapeKind = ShapeKindOf<T>::value;
+            m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+        }
+        MarkChanged();
+        return GetShape<T>();
+    }
+
+    template <class T>
+    T& GetShape() {
+        return *reinterpret_cast<T*>(m_Shape);
+    }
+
+    std::string m_Name;        // 0x00
+    object::ObjRoot* m_Owner;  // 0x18
+    bool m_Enabled;            // 0x20
+    bool m_Active;             // 0x21: false for the empty entry ObjRoot::FindShape returns
+    u8 pad_22[0x30 - 0x22];
+    alignas(16) u8 m_Shape[0x50];                              // 0x30
+    s32 m_ShapeKind;                                           // 0x80: ShapeKind
+    const util::type_traits::SpecialFunctions* m_ShapeFuncs;  // 0x88
+    u32 m_Group;                                               // 0x90
+    u32 m_CollideMask;                                         // 0x94: the groups it collides with
+    s32 m_HitIndices[4];                                       // 0x98: -1 until hit; the last is the reaction
+    u8 pad_a8[0xb0 - 0xa8];
+    math::Vec3 m_HitPos;  // 0xb0
+    f32 m_HitDistance;    // 0xc0: infinity until hit
+};
+static_assert(sizeof(ShapeObj) == 0xd0, "ShapeObj layout");
+
+}  // namespace hit
+}  // namespace collision

@@ -16,6 +16,9 @@ class AuroraFilmComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x22;
 
+    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
+    // vtable stays its own unit's.
+    AuroraFilmComponent();
     ~AuroraFilmComponent() override;  // 0x71009d50c0
     // Gives each shape of the shading model m_ShadingModel the phase in its effect parameters
     // (0x71009d517c).

@@ -41,6 +41,10 @@ public:
 
     static const int FILTER_COUNT = 2;
 
+    // Runs `first` (plus `second` when given) through filter `index` with channel `channel`'s
+    // history and moves `level` halfway to the result's level (0 - 1).
+    void MeasureLevel(int channel, int index, const int32_t* first, const int32_t* second, int count, float& level);
+
     // The filters and their state (class name from RTTI).
     class BiQuad4 {
     public:

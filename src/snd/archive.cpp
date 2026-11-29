@@ -1,0 +1,143 @@
+#include "snd/archive.h"
+
+#include <string.h>
+
+#include <new>
+
+#include "snd/file_manager.h"
+#include "snd/manager.h"
+#include "snd/name.h"
+#include "snd/proxy.h"
+#include "snd/snd.h"
+#include "snd/target/base.h"
+#include "snd/target/file.h"
+
+namespace snd {
+
+Archive* Archive::s_Instance;
+
+// 0x710003d0b4 (and the deleting destructor, 0x710003d0f4)
+Archive::~Archive() {
+    if (m_Initialized) {
+        Finalize();
+        m_Initialized = false;
+    }
+}
+
+// 0x710003d138
+Archive* Archive::Create(Manager* manager) {
+    Archive* archive = new (snd::Alloc(sizeof(Archive), ALLOC_ALIGNMENT)) Archive(manager);
+    s_Instance = archive;
+    return archive;
+}
+
+// 0x710003d374
+void Archive::Initialize() {
+    if (m_Initialized) {
+        return;
+    }
+    m_Initialized = true;
+}
+
+Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
+    for (s32 i = 1; i < ENTRY_COUNT; i++) {
+        Entry& entry = group.m_Entries[i];
+        if (entry.m_State != Entry::STATE_NONE && strcmp(entry.m_Name, name) == 0) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+// 0x710003d394
+void Archive::Finalize() {
+    for (s32 index = 0; index < GROUP_COUNT; index++) {
+        Group& group = m_Groups[index];
+        Group& other = m_Groups[index ^ 1];
+        if (group.GetMain().m_State == Entry::STATE_OPEN) {
+            for (s32 i = 1; i < ENTRY_COUNT; i++) {
+                Entry& entry = group.m_Entries[i];
+                if (entry.m_State != Entry::STATE_OPEN) {
+                    continue;
+                }
+                // The group the additional archive went into: this one, or the other one if it
+                // has the same main archive.
+                Group* owner = nullptr;
+                if (group.GetMain().m_State != Entry::STATE_NONE) {
+                    owner = &group;
+                } else if (other.GetMain().m_State != Entry::STATE_NONE &&
+                           strcmp(other.GetMain().m_Name, group.GetMain().m_Name) == 0) {
+                    owner = &other;
+                }
+                if (owner == nullptr) {
+                    g_Proxy->PrintError("#SoundLibrary error : Can't open SoundArchive [%s]\n",
+                                        group.GetMain().m_Name);
+                } else {
+                    Entry* added = FindAdditional(*owner, entry.m_Name);
+                    if (added == nullptr) {
+                        g_Proxy->PrintError(
+                            "#SoundLibrary error : Can't open AdditionalSoundArchive into [%s]\n",
+                            group.GetMain().m_Name);
+                    } else {
+                        m_Manager->RemoveAdditionalArchive(owner->GetMain().m_Name, added->m_Name);
+                        m_Manager->m_FileManager->CloseFile(added->m_File.Get<target::File>());
+                        added->m_File.clear();
+                        added->m_State = Entry::STATE_NONE;
+                    }
+                }
+                g_Target->Sleep(16);
+            }
+            m_Manager->CloseArchive(group.GetMain().m_Name);
+        }
+        group.GetMain().m_State = Entry::STATE_NONE;
+    }
+}
+
+// 0x710003d780
+void Archive::Update() {
+    UpdateGroup(m_Groups[0]);
+    UpdateGroup(m_Groups[1]);
+}
+
+// 0x710003d7ac
+void Archive::UpdateGroup(Group& group) {
+    if (group.GetMain().m_State != Entry::STATE_OPEN) {
+        return;
+    }
+    for (s32 i = 1; i < ENTRY_COUNT; i++) {
+        Entry& entry = group.m_Entries[i];
+        if (entry.m_State != Entry::STATE_LOADING) {
+            continue;
+        }
+        target::File* file = entry.m_File.Get<target::File>();
+        if (file->IsLoaded()) {
+            m_Manager->AddArchiveFromMemory(group.GetMain().m_Name, entry.m_File.Get<target::File>()->GetData(),
+                                            entry.m_File.Get<target::File>()->GetSize(), entry.m_Name);
+            entry.m_State = Entry::STATE_OPEN;
+        }
+    }
+}
+
+// 0x710003dba8
+void Archive::Open(const char* name, const char* path, bool add) {
+    s32 index;
+    if (m_Groups[0].GetMain().m_State == Entry::STATE_NONE) {
+        index = 0;
+    } else if (m_Groups[1].GetMain().m_State == Entry::STATE_NONE) {
+        index = 1;
+    } else {
+        g_Proxy->PrintError("#SoundLibrary error : Can't open sound archive\n");
+        return;
+    }
+    if (name == nullptr) {
+        name = "noname";
+    }
+    Entry& entry = m_Groups[index].GetMain();
+    strcpy(entry.m_Name, name);
+    strcpy(entry.m_Path, path);
+    entry.m_File.clear();
+    entry.m_State = Entry::STATE_OPEN;
+    m_Manager->LoadArchive(path, name, add);
+}
+
+}  // namespace snd

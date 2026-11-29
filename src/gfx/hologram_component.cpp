@@ -2,6 +2,10 @@
 
 #include "gfx/hologram_component.h"
 
+#include "gfx/manager.h"
+#include "gfx/srt.h"
+#include "sys/time/manager.h"
+
 namespace gfx {
 
 HologramComponent::HologramComponent() {
@@ -16,9 +20,62 @@ HologramComponent::HologramComponent() {
     });
 }
 
+// 0x71009514e0
 HologramComponent::~HologramComponent() {
     m_Sampler.finalize();
     m_UniformBuffer.finalize();
+}
+
+// 0x710095163c
+void HologramComponent::calc() {
+    if (!m_TextureSlot.IsValid()) {
+        nn::gfx::DescriptorSlot slot = g_Manager->m_TextureLibrary->findTexture(3, "hologram");
+        if (slot.IsValid()) {
+            m_TextureSlot = slot;
+        }
+    }
+    if (m_FadeDuration > 0.0f) {
+        f32 elapsed = m_FadeElapsed + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * 16.666666f;
+        if (elapsed >= m_FadeDuration) {
+            elapsed = m_FadeDuration;
+        }
+        m_FadeElapsed = elapsed;
+        m_HideRate = elapsed / m_FadeDuration;
+        if (!m_IsHiding) {
+            m_HideRate = 1.0f - m_HideRate;
+        }
+    }
+    Constants* constants = m_UniformBuffer.map<Constants>();
+    constants->m_Shader = m_Levels[m_LevelIndex].m_Shader;
+    constants->m_Shader.m_Values[7] = m_HideRate;
+    float32x4_t position = m_Model->m_Translate->m_Vec;
+    constants->m_Position[0] = position[0];
+    constants->m_Position[1] = position[1];
+    constants->m_Position[2] = position[2];
+    constants->m_Values[0] = m_Levels[m_LevelIndex].m_Values[0];
+    constants->m_Values[1] = m_Levels[m_LevelIndex].m_Values[1];
+    m_UniformBuffer.unmap();
+}
+
+// 0x7100951794
+void HologramComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if ((type & ~2ull) != 9) {
+        return;
+    }
+    Shader* shader;
+    if (m_UsesFadePass && variant == 1 && type == 11) {
+        shader = m_FadeShader.get();
+    } else {
+        // FIXME: main compares the variant, not the type, with 11 here.
+        shader = variant != 11 ? m_Shader.get() : m_FadeShader.get();
+    }
+    shader->m_Program->Load(&buffer.current());
+    if (m_TextureSlot.IsValid()) {
+        buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, m_TextureSlot, m_Sampler.m_Slot);
+    }
+    nn::gfx::GpuAddress address;
+    m_UniformBuffer.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
 }
 
 }  // namespace gfx

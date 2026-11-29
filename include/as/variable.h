@@ -131,6 +131,8 @@ public:
 
     // Copies another variable's value (an owned string or `any` is copied too; 0x71002a58c4).
     void setVariable(const Variable& variable);
+    // Holds a copy of `handle` (TYPE_HANDLE; setVariable's case, out of line at 0x71002a5bdc).
+    void setHandle(const ContextHandle& handle);
 
     // Holds a copy of `any`, or of a value of any script type (the script's constructor from
     // `?&in`).
@@ -207,6 +209,14 @@ public:
     f32& refFloat();
     bool& refBool();
     void*& refPointer();
+
+    // The value as a context handle (btl::Drop keeps the event it waits for in one); an owned
+    // string or `any` is freed first and the other bits are kept.
+    ContextHandle& refHandle() {
+        clear();
+        m_Type = TYPE_HANDLE;
+        return m_Value.handle;
+    }
 
     // An owned string, made empty if the value was not one.
     string& refString();

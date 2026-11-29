@@ -48,6 +48,15 @@ public:
         };
     }
 
+    // The function for (a, b), or null (inlined in CollisionWorld::checkShapes).
+    const Function* find(const std::type_info& a, const std::type_info& b) const {
+        u16 index = getindex(a, b);
+        if (index == INVALID_INDEX || !m_Functions[index]) {
+            return nullptr;
+        }
+        return &m_Functions[index];
+    }
+
 private:
     // Adds a type to the list and grows the table to hold every ordered pair of types.
     void addtype(const std::type_info& type) {

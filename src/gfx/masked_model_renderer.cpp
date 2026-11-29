@@ -6,10 +6,13 @@
 
 #include "gfx/masked_model_renderer.h"
 
+#include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 
@@ -17,17 +20,57 @@ static_assert(offsetof(MaskedModelRenderer, m_Scene) == 0x5b0, "");
 static_assert(offsetof(MaskedModelRenderer, m_MaskWrite) == 0x5c0, "");
 static_assert(offsetof(MaskedModelRenderer, m_MaskClear) == 0x5f8, "");
 
-// Incomplete: only the two pickups are written; the drawing is not decompiled yet (the function
-// stays U).
+// Binds the camera's constants to slot 2 of the vertex and pixel stages.
+static void BindCamera(CommandBuffer& buffer, Camera* camera) {
+    nn::gfx::GpuAddress address;
+    camera->m_Uniform.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+}
+
+// Forgets what the draw thread bound last, so that the next draws bind their states again.
+static void ResetDrawCache(Manager* manager) {
+    Renderer* renderer = manager->m_Renderer;
+    renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
+}
+
+// 0x710094fab0
+// The models of shader type 0x10 mark the stencil, those of type 0x27 draw where it is marked,
+// and the mask is cleared again.
 void MaskedModelRenderer::draw(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
-    if (elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x10; },
-                         [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }) ==
-        0) {
-        return;
+    s32 maskCount = elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x10; },
+                                     [](const element::Element* a, const element::Element* b) {
+                                         return a->m_Depth > b->m_Depth;
+                                     });
+    if (maskCount > 0) {
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
+        BindCamera(buffer, m_Camera);
+        ResetDrawCache(m_Manager);
+        buffer.current().SetDepthStencilState(&m_MaskWrite);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
     }
-    elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x27; },
-                     [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; });
+    s32 maskedCount = m_Scene->m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_ShaderType == 0x27; },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; });
+    if (maskedCount > 0) {
+        BindCamera(buffer, m_Camera);
+        ResetDrawCache(m_Manager);
+        buffer.current().SetDepthStencilState(&m_MaskTest);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    }
+    if (maskCount > 0) {
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
+        BindCamera(buffer, m_Camera);
+        ResetDrawCache(m_Manager);
+        buffer.current().SetDepthStencilState(&m_MaskClear);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
+    }
 }
 
 MaskedModelRenderer::MaskedModelRenderer(Manager& manager) : RenderObj(manager) {
@@ -79,6 +122,7 @@ MaskedModelRenderer::MaskedModelRenderer(Manager& manager) : RenderObj(manager) 
     });
 }
 
+// 0x710094f924
 MaskedModelRenderer::~MaskedModelRenderer() {
     m_MaskWrite.Finalize(&g_Manager->m_Device);
     m_MaskTest.Finalize(&g_Manager->m_Device);

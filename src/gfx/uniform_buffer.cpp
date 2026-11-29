@@ -2,6 +2,8 @@
 
 #include "gfx/uniform_buffer.h"
 
+#include "gfx/memory_pool_set.h"
+
 namespace gfx {
 
 void UniformBuffer::finalize() {
@@ -10,6 +12,20 @@ void UniformBuffer::finalize() {
         if (buffer.IsInitialized()) {
             buffer.Finalize(device);
         }
+    }
+}
+
+void UniformBuffer::initialize(GpuMemory* memory, size_t size, s32 gpuAccessFlags) {
+    m_Size = size;
+    nn::gfx::BufferInfo info = {};
+    info.SetDefault();
+    info.SetSize(size);
+    info.SetGpuAccessFlags(gpuAccessFlags);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
+        ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+        m_Buffers[i].Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
     }
 }
 
@@ -27,6 +43,45 @@ void UniformBuffer::initialize(GpuMemory* memory, size_t size) {
     }
 }
 
+// 0x710024fb1c
+void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessFlags) {
+    m_Size = size;
+    nn::gfx::BufferInfo info = {};
+    info.SetDefault();
+    info.SetSize(size);
+    info.SetGpuAccessFlags(gpuAccessFlags);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
+        MemoryPoolSet::Allocation block = pools->allocate(info.GetSize(), alignment);
+        m_Buffers[i].Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
+    }
+}
+
+// 0x710024fbec
+void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
+    m_Size = size;
+    nn::gfx::BufferInfo info = {};
+    info.SetDefault();
+    info.SetSize(size);
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
+        MemoryPoolSet::Allocation block = pools->allocate(info.GetSize(), alignment);
+        m_Buffers[i].Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
+    }
+}
+
+void UniformBuffer::bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const {
+    s32 current = buffer.m_Current;
+    nn::gfx::GpuAddress address;
+    getGpuAddress(&address);
+    nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
+    commands.SetConstantBuffer(slot, nn::gfx::ShaderStage_Vertex, address, size);
+    commands.SetConstantBuffer(slot, nn::gfx::ShaderStage_Pixel, address, size);
+}
+
 nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
     nn::gfx::GpuAddress address;
     m_Buffers[m_Current].GetGpuAddress(&address);
@@ -34,6 +89,49 @@ nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
 }
 
 namespace util {
+
+// 0x7100251a88
+void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
+                            const std::function<void(TextureInitArg&)>& textureSetup,
+                            const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup) {
+    m_Texture.reset(new ColorBuffer(g_Manager));
+    // TODO: the defaults main writes for the rest of the description are not checked.
+    TextureInitArg arg = {};
+    arg.m_Width = width;
+    arg.m_Height = height;
+    arg.m_Depth = 1;
+    arg.m_ArrayLength = 1;
+    arg.m_Format = format;
+    arg.m_MultisampleCount = 1;
+    if (textureSetup) {
+        textureSetup(arg);
+    }
+    if (memory == nullptr) {
+        m_Texture->initialize(arg);
+    } else {
+        m_Texture->initialize(arg, memory);
+    }
+    m_Texture->createTargets(arg.m_ArrayLength, arg.m_Format);
+    m_TextureSlot = m_Texture->getSlot();
+    nn::gfx::SamplerInfo info;
+    info.SetDefault();
+    if (samplerSetup) {
+        samplerSetup(info);
+    }
+    m_Sampler.Initialize(&g_Manager->m_Device, info);
+    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+    m_Width = width;
+    m_Height = height;
+}
+
+// 0x7100251c8c
+void TextureSet::setRenderTarget(CommandBuffer& buffer, bool setViewport) {
+    const nn::gfx::ColorTargetView* view = &m_Texture->m_Targets[0];
+    buffer.current().SetRenderTargets(1, &view, nullptr);
+    if (setViewport) {
+        g_Manager->setViewport(buffer, m_Width, m_Height);
+    }
+}
 
 void TextureSet::resize(s32 width, s32 height) {
     m_Texture->resize(width, height);

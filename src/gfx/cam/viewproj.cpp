@@ -1,5 +1,9 @@
 #include "gfx/cam/viewproj.h"
 
+#include <cmath>
+
+#include "sys/system.h"
+
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_Vector.h"
 
@@ -224,10 +228,12 @@ static bool CalcScreenPos(math::Vec3* screen, const math::Vec3& world, const mat
     return w != 0.0f;
 }
 
+// 0x71002403bc
 bool Viewproj::calcScreenPos(math::Vec3* screen, const math::Vec3& world) {
     return CalcScreenPos(screen, world, m_ViewMtx, m_ProjMtx, *m_Projection);
 }
 
+// 0x71002404ec
 bool Viewproj::calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world) {
     return CalcScreenPos(screen, world, m_ViewMtx, m_Projection->m_BaseProjMtx, *m_Projection);
 }
@@ -243,6 +249,416 @@ Viewproj::~Viewproj() {
     delete m_Shake;
     delete m_View;
     delete m_Projection;
+}
+
+// `v` scaled to a length of 1 (left as it is when it is zero).
+static math::Vec3 Normalized(math::Vec3 v) {
+    v.Normalize();
+    return v;
+}
+
+// A frustum from its sides at the near plane (the SDK's MatrixPerspectiveOffCenterRightHanded,
+// as the projection uses it).
+static void FrustumMtx(nn::util::MatrixRowMajor4x4fType* out, f32 left, f32 right, f32 bottom, f32 top, f32 nearClip,
+                       f32 farClip) {
+    f32 rcpWidth = 1.0f / (right - left);
+    f32 rcpHeight = 1.0f / (top - bottom);
+    f32 rcpDepth = -1.0f / (farClip - nearClip);
+    float32x4_t zero = nn::util::neon::VectorZero();
+    float32x4x4_t m = {{vsetq_lane_f32((nearClip + nearClip) * rcpWidth, zero, 0),
+                        vsetq_lane_f32((nearClip + nearClip) * rcpHeight, zero, 1),
+                        nn::util::neon::VectorSet((left + right) * rcpWidth, (bottom + top) * rcpHeight,
+                                                  farClip * rcpDepth, -1.0f),
+                        vsetq_lane_f32(nearClip * farClip * rcpDepth, zero, 2)}};
+    out->_m = m;
+}
+
+// 0x710023c304
+void Projection::setTypeToPerspective(bool ignored) {
+    m_IsPerspective = true;
+    f32 top = m_Near * nn::util::TanEst(m_FovyRad * m_FovyScale * 0.5f);
+    f32 bottom = -top;
+    f32 right = m_Aspect * top;
+    f32 left = -right;
+    FrustumMtx(&m_BaseProjMtx, left, right, bottom, top, m_Near, m_Far);
+    calcZoom(&left, &right, &bottom, &top);
+    FrustumMtx(m_ProjMtx, left, right, bottom, top, m_Near, m_Far);
+    ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);
+    m_RenderView->SetFrustum(top, bottom, left, right, m_Near, m_Far, *m_InvViewMtx);
+}
+
+// 0x710023c614
+void Shake::calc(f32 step) {
+    if (m_Blurring || step == 0.0f) {
+        return;
+    }
+    f32 width = 0.0f;
+    f32 height = 0.0f;
+    f32 maxWidth = 0.0f;
+    f32 maxHeight = 0.0f;
+    bool menu = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0;
+    for (s32 i = 0; i < 4; i++) {
+        Channel& channel = m_Channels[i];
+        if (channel.m_Count < 0.0f) {
+            continue;
+        }
+        f32 rate = 1.0f;
+        if (channel.m_Type == TYPE_WIND) {
+            // A wind sways on a half sine of 6 seconds.
+            if (!menu) {
+                f32 phase = channel.m_Phase + step * 30.0f;
+                if (phase >= 180.0f) {
+                    phase -= 180.0f;
+                }
+                channel.m_Phase = phase;
+                rate = nn::util::SinEst(nn::util::DegreeToRadian(phase));
+            }
+            m_Time = 0.0f;
+        } else if (channel.m_Type == 1 && channel.m_Count < channel.m_Frames) {
+            // Fades out over its last frames.
+            rate = channel.m_Count / channel.m_Frames * 0.5f;
+        }
+        f32 w = std::fabs(channel.m_Width) * rate;
+        if (maxWidth < w) {
+            maxWidth = w;
+            width = rate * channel.m_Width;
+        }
+        f32 h = std::fabs(channel.m_Height) * rate;
+        if (maxHeight < h) {
+            maxHeight = h;
+            height = rate * channel.m_Height;
+        }
+        if (channel.m_Count > 0.0f) {
+            channel.m_Count -= step;
+            if (!(channel.m_Count > 0.0f)) {
+                channel.m_Count = -1.0f;
+            }
+        }
+    }
+    f32 time;
+    if (width == 0.0f && height == 0.0f) {
+        m_Offset.set_x(0.0f);
+        m_Offset.set_y(0.0f);
+        time = 0.0f;
+    } else {
+        if (m_Mode == MODE_BLUR) {
+            // Four frames: +, 0, -, 0, four times as wide.
+            width *= 4.0f;
+            height *= 4.0f;
+            s32 frame = static_cast<s32>(m_Time) & 3;
+            if (frame == 2) {
+                width = -width;
+                height = -height;
+            } else if (frame != 0) {
+                width = 0.0f;
+                height = 0.0f;
+            }
+        } else if (static_cast<s32>(m_Time) & 1) {
+            width = -width;
+            height = -height;
+        }
+        m_Offset.set_x(width);
+        m_Offset.set_y(height);
+        time = step > 2.0f ? m_Time + 1.0f : step * 0.5f + m_Time;
+    }
+    m_Time = time;
+    if (m_Paused) {
+        m_Offset.set_x(0.0f);
+        m_Offset.set_y(0.0f);
+    }
+}
+
+// 0x710023c944
+bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
+    if (m_ExtPosOffset.get_x() == 0.0f && m_ExtPosOffset.get_y() == 0.0f && m_ExtPosOffset.get_z() == 0.0f &&
+        m_ExtTargetRotDegOffset.get_x() == 0.0f && m_ExtTargetRotDegOffset.get_y() == 0.0f &&
+        m_ExtTargetRotDegOffset.get_z() == 0.0f && m_ExtTargetDistanceScale == 1.0f) {
+        return false;
+    }
+    // The target moved by the position offset, and the eye around it at the rotation and
+    // distance with their offsets.
+    *at = math::Vec3(m_At) + m_ExtPosOffset;
+    f32 distance = m_TargetDistance * m_ExtTargetDistanceScale;
+    f32 pitch = nn::util::DegreeToRadian(m_TargetRotDeg.GetX() + m_ExtTargetRotDegOffset.get_x());
+    f32 yaw = nn::util::DegreeToRadian(m_TargetRotDeg.GetY() + m_ExtTargetRotDegOffset.get_y());
+    f32 twist = nn::util::DegreeToRadian(-(m_TargetRotDeg.GetZ() + m_ExtTargetRotDegOffset.get_z()));
+    f32 horizontal = distance * nn::util::CosEst(pitch);
+    *eye = math::Vec3(at->get_x() + horizontal * nn::util::SinEst(yaw), at->get_y() + distance * nn::util::SinEst(pitch),
+                      at->get_z() + horizontal * nn::util::CosEst(yaw));
+    // The up vector: +Y twisted around the view direction.
+    math::Vec3 dir = (*eye - *at) * (1.0f / distance);
+    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
+    math::Vec3 upright = Normalized(dir.Cross(side));
+    *up = upright * nn::util::CosEst(twist) + side * nn::util::SinEst(twist);
+    // TODO: the original builds the up vector with its rotation matrix; check the order of the
+    // twist against the disassembly.
+    return true;
+}
+
+// 0x710023cdd0
+void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
+    math::Vec3 lookEye;
+    math::Vec3 lookUp;
+    math::Vec3 lookAt;
+    if (!getExtLookAt(&lookEye, &lookUp, &lookAt)) {
+        lookEye = m_Eye;
+        lookUp = m_Up;
+        lookAt = m_At;
+    }
+    math::Mtx43 view = math::Mtx43::LookAtRightHanded(lookEye, lookAt, lookUp);
+    if (m_ShakeOffset != nullptr) {
+        view.set_axis_w(view.get_axis_w() + *m_ShakeOffset);
+    }
+    math::Mtx43 inverse = view;
+    inverse.Inverse();
+    *eye = inverse.get_axis_w();
+    *dir = Normalized(lookAt - lookEye);
+}
+
+void View::updateMatrices() {
+    math::Vec3 eye;
+    math::Vec3 up;
+    math::Vec3 at;
+    if (!getExtLookAt(&eye, &up, &at)) {
+        eye = m_Eye;
+        up = m_Up;
+        at = m_At;
+    }
+    *m_ViewMtx = math::Mtx43::LookAtRightHanded(eye, at, up);
+    if (m_ShakeOffset != nullptr) {
+        m_ViewMtx->set_axis_w(m_ViewMtx->get_axis_w() + *m_ShakeOffset);
+    }
+    *m_InvViewMtx = *m_ViewMtx;
+    m_InvViewMtx->Inverse();
+    ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);
+    Projection* projection = m_Projection;
+    if (projection->m_IsPerspective) {
+        m_RenderView->SetPerspective(projection->m_FovyRad * projection->m_FovyScale, projection->m_Aspect,
+                                     projection->m_Near, projection->m_Far, *m_InvViewMtx);
+    } else {
+        m_RenderView->SetOrtho(projection->m_OrthoTop, projection->m_OrthoBottom, projection->m_OrthoLeft,
+                               projection->m_OrthoRight, projection->m_Near, projection->m_Far, *m_InvViewMtx);
+    }
+}
+
+// 0x710023d100
+void View::calcTarget(bool ignored) {
+    f32 distance = m_TargetDistance;
+    if (distance == 0.0f) {
+        return;
+    }
+    // The eye at the target rotation and distance from the target.
+    f32 pitch = nn::util::DegreeToRadian(m_TargetRotDeg.GetX());
+    f32 yaw = nn::util::DegreeToRadian(m_TargetRotDeg.GetY());
+    f32 horizontal = distance * nn::util::CosEst(pitch);
+    m_Eye = math::Vec3(m_At.GetX() + horizontal * nn::util::SinEst(yaw), m_At.GetY() + distance * nn::util::SinEst(pitch),
+                       m_At.GetZ() + horizontal * nn::util::CosEst(yaw));
+    math::Vec3 dir = (math::Vec3(m_Eye) - math::Vec3(m_At)) * (1.0f / distance);
+    // The twist is the target rotation's roll, turned the other way.
+    m_TwistDeg = -m_TargetRotDeg.GetZ();
+    m_TwistRad = nn::util::DegreeToRadian(m_TwistDeg);
+    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
+    math::Vec3 upright = Normalized(dir.Cross(side));
+    m_Up = upright * nn::util::CosEst(m_TwistRad) + side * nn::util::SinEst(m_TwistRad);
+    // The camera rotation looks back along the direction.
+    m_RotDeg = math::Vec3(-m_TargetRotDeg.GetX(), m_TargetRotDeg.GetY() + 180.0f, m_TwistDeg);
+    m_RotRad = DegreeToRadian(m_RotDeg);
+    // TODO: the rotation's wrap of the yaw into [-180, 180) and the up vector are not checked
+    // against the disassembly (0x710023d100 is 2.4 KB of NEON).
+    updateMatrices();
+}
+
+// 0x710023da6c
+void View::calcLookAt(bool ignored) {
+    math::Vec3 eye(m_Eye);
+    math::Vec3 at(m_At);
+    math::Vec3 offset = eye - at;
+    f32 horizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
+    m_TargetDistance = std::sqrt(offset.get_x() * offset.get_x() + offset.get_y() * offset.get_y() +
+                                 offset.get_z() * offset.get_z());
+    // The target rotation from the eye's offset to the target.
+    f32 pitch = nn::util::Atan2Est(offset.get_y(), horizontal);
+    f32 yaw = nn::util::Atan2Est(offset.get_x(), offset.get_z());
+    // The twist: the angle of the up vector around the direction.
+    math::Vec3 dir = Normalized(offset);
+    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
+    math::Vec3 upright = Normalized(dir.Cross(side));
+    math::Vec3 up(m_Up);
+    f32 twist = nn::util::Atan2Est(up.Dot(side), up.Dot(upright));
+    m_TwistRad = twist;
+    m_TwistDeg = nn::util::RadianToDegree(twist);
+    m_TargetRotRad = math::Vec3(pitch, yaw, -twist);
+    m_TargetRotDeg = RadianToDegree(m_TargetRotRad);
+    // The camera rotation looks back along the direction.
+    f32 backHorizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
+    m_RotRad = math::Vec3(nn::util::Atan2Est(-offset.get_y(), backHorizontal),
+                          nn::util::Atan2Est(-offset.get_x(), -offset.get_z()), twist);
+    m_RotDeg = RadianToDegree(m_RotRad);
+    // TODO: four sqrtf calls in main; the fourth's operand and the rotation's signs are not checked
+    // against the disassembly (0x710023da6c is 3.5 KB of NEON).
+    updateMatrices();
+}
+
+// 0x710023e80c
+void View::calcAim(bool ignored) {
+    m_TwistRad = nn::util::DegreeToRadian(m_TwistDeg);
+    math::Vec3 eye(m_Eye);
+    math::Vec3 at(m_At);
+    math::Vec3 offset = eye - at;
+    f32 horizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
+    m_TargetDistance = std::sqrt(offset.get_x() * offset.get_x() + offset.get_y() * offset.get_y() +
+                                 offset.get_z() * offset.get_z());
+    f32 pitch = nn::util::Atan2Est(offset.get_y(), horizontal);
+    f32 yaw = nn::util::Atan2Est(offset.get_x(), offset.get_z());
+    m_TargetRotRad = math::Vec3(pitch, yaw, -m_TwistRad);
+    m_TargetRotDeg = RadianToDegree(m_TargetRotRad);
+    // The up vector: +Y twisted around the direction.
+    math::Vec3 dir = Normalized(offset);
+    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
+    math::Vec3 upright = Normalized(dir.Cross(side));
+    m_Up = upright * nn::util::CosEst(m_TwistRad) + side * nn::util::SinEst(m_TwistRad);
+    f32 backHorizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
+    m_RotRad = math::Vec3(nn::util::Atan2Est(-offset.get_y(), backHorizontal),
+                          nn::util::Atan2Est(-offset.get_x(), -offset.get_z()), m_TwistRad);
+    m_RotDeg = RadianToDegree(m_RotRad);
+    // TODO: as calcLookAt; not checked against the disassembly (0x710023e80c, 3.1 KB).
+    updateMatrices();
+}
+
+// 0x710023f490
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void View::calcRotCam(bool ignored) {
+    // The target one unit in front of the eye at the rotation, the up vector twisted by its roll.
+    math::Mtx43 rotation = math::Mtx43::MakeRotation(math::Vec3(m_RotRad));
+    math::Vec3 forward = rotation.TransformNormal(math::Vec3(0.0f, 0.0f, -1.0f));
+    m_At = math::Vec3(m_Eye) + forward;
+    m_Up = rotation.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f));
+    m_TwistRad = m_RotRad.GetZ();
+    m_TwistDeg = m_RotDeg.GetZ();
+    m_TargetDistance = 1.0f;
+    m_TargetRotDeg = math::Vec3(-m_RotDeg.GetX(), m_RotDeg.GetY() + 180.0f, -m_RotDeg.GetZ());
+    m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
+    // TODO: not checked against the disassembly (0x710023f490, 2.6 KB; it calls no sqrtf).
+    updateMatrices();
+}
+
+// 0x710024061c
+bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world) {
+    const float32x4x4_t& v = m_ViewMtx._m;
+    const float32x4x4_t& p = m_ProjMtx._m;
+    math::Vec3 point = world;
+    f32 viewZ = v.val[3][2] + (point.get_x() * v.val[0][2] + point.get_y() * v.val[1][2] + point.get_z() * v.val[2][2]);
+    if (!(m_Projection->m_Near <= -viewZ && -viewZ < m_Projection->m_Far)) {
+        // Behind the near plane (or past the far one): onto the near plane along the line to the
+        // target.
+        math::Vec3 dir = Normalized(math::Vec3(m_View->m_At) - world);
+        const nn::util::Vector4fType& normal = m_RenderView.GetNearPlaneNormal();
+        f32 t = (-m_RenderView.GetNearPlaneDistance() - vget_lane_f32(nn::util::neon::VectorDot(normal._v, world._v), 0)) /
+                vget_lane_f32(nn::util::neon::VectorDot(normal._v, dir._v), 0);
+        point = world + dir * t;
+        viewZ = v.val[3][2] + (point.get_x() * v.val[0][2] + point.get_y() * v.val[1][2] + point.get_z() * v.val[2][2]);
+        if (!(m_Projection->m_Near <= -viewZ && -viewZ < m_Projection->m_Far)) {
+            return false;
+        }
+    }
+    f32 viewX = v.val[3][0] + (point.get_x() * v.val[0][0] + point.get_y() * v.val[1][0] + point.get_z() * v.val[2][0]);
+    f32 viewY = v.val[3][1] + (point.get_x() * v.val[0][1] + point.get_y() * v.val[1][1] + point.get_z() * v.val[2][1]);
+    f32 w = p.val[3][3] + (viewZ * p.val[2][3] + viewX * p.val[0][3] + viewY * p.val[1][3]);
+    if (w != 0.0f) {
+        f32 inv = 1.0f / w;
+        f32 clipX = p.val[3][0] + (viewZ * p.val[2][0] + viewX * p.val[0][0] + viewY * p.val[1][0]);
+        f32 clipY = p.val[3][1] + (viewZ * p.val[2][1] + viewX * p.val[0][1] + viewY * p.val[1][1]);
+        f32 clipZ = p.val[3][2] + (viewZ * p.val[2][2] + viewX * p.val[0][2] + viewY * p.val[1][2]);
+        *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
+    }
+    return w != 0.0f;
+}
+
+// 0x71002408ec
+bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
+    // Through the inverse of view * projection, divided by w.
+    math::Mtx44 viewProj = m_ViewMtx * m_ProjMtx;
+    viewProj.Inverse();
+    math::Vec4 clip(screen.get_x(), screen.get_y(), depth + depth - 1.0f, 1.0f);
+    math::Vec4 point = viewProj.Transform(clip);
+    f32 inv = 1.0f / point.get_w();
+    *world = math::Vec3(point.get_x() * inv, point.get_y() * inv, point.get_z() * inv);
+    return true;
+}
+
+// The angle `to` moved by whole turns to within half a turn of `from`.
+static f32 NearestAngle(f32 from, f32 to) {
+    while (to < from - 180.0f) {
+        to += 360.0f;
+    }
+    while (to >= from + 180.0f) {
+        to -= 360.0f;
+    }
+    return to;
+}
+
+static math::Vec3 Lerp(const math::Vec3& from, const math::Vec3& to, f32 rate) {
+    return from + (to - from) * rate;
+}
+
+static f32 Lerp(f32 from, f32 to, f32 rate) {
+    return from + (to - from) * rate;
+}
+
+// 0x7100240b30
+void Viewproj::lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoomRate, bool separateZoom) {
+    const View* fromView = from->m_View;
+    const View* toView = to->m_View;
+    f32 viewRate = rate;
+    // The view: the target, its rotation (each angle the short way round), distance and offsets.
+    math::Vec3 fromRot(fromView->m_TargetRotDeg);
+    math::Vec3 toRot(toView->m_TargetRotDeg);
+    toRot = math::Vec3(NearestAngle(fromRot.get_x(), toRot.get_x()), NearestAngle(fromRot.get_y(), toRot.get_y()),
+                       NearestAngle(fromRot.get_z(), toRot.get_z()));
+    View* view = m_View;
+    view->m_ExtPosOffset = Lerp(fromView->m_ExtPosOffset, toView->m_ExtPosOffset, viewRate);
+    view->m_ExtTargetRotDegOffset = Lerp(fromView->m_ExtTargetRotDegOffset, toView->m_ExtTargetRotDegOffset, viewRate);
+    view->m_ExtTargetDistanceScale =
+        Lerp(1.0f / fromView->m_ExtTargetDistanceScale, 1.0f / toView->m_ExtTargetDistanceScale, viewRate);
+    view->m_ExtTargetDistanceScale = 1.0f / view->m_ExtTargetDistanceScale;
+    view->m_TargetDistance = Lerp(fromView->m_TargetDistance, toView->m_TargetDistance, viewRate);
+    view->m_At = Lerp(fromView->m_At, toView->m_At, viewRate);
+    view->m_TargetRotDeg = Lerp(fromRot, toRot, viewRate);
+    view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
+    view->calcTarget();
+    // TODO: main runs calcTarget a second time with a second blend of the distance and target;
+    // its operands are not traced.
+    view->calcTarget();
+
+    // The projection: the zoom (by `zoomRate` when `separateZoom`), the field of view and the
+    // volume.
+    const Projection* fromProjection = from->m_Projection;
+    const Projection* toProjection = to->m_Projection;
+    f32 projectionRate = separateZoom ? zoomRate : rate;
+    Projection* projection = m_Projection;
+    projection->m_ZoomCenterX = Lerp(fromProjection->m_ZoomResult.get_x(), toProjection->m_ZoomResult.get_x(), projectionRate);
+    projection->m_ZoomCenterY = Lerp(fromProjection->m_ZoomResult.get_y(), toProjection->m_ZoomResult.get_y(), projectionRate);
+    projection->m_ZoomScale = Lerp(fromProjection->m_ZoomResult.get_z(), toProjection->m_ZoomResult.get_z(), projectionRate);
+    projection->m_ZoomAlpha = 1.0f;
+    projection->m_ZoomClipping = false;
+    projection->m_FovyScale = Lerp(fromProjection->m_FovyScale, toProjection->m_FovyScale, rate);
+    if (fromProjection->m_IsPerspective) {
+        projection->m_FovyDeg = Lerp(fromProjection->m_FovyDeg, toProjection->m_FovyDeg, rate);
+        projection->m_FovyRad = nn::util::DegreeToRadian(projection->m_FovyDeg);
+        projection->m_Aspect = Lerp(fromProjection->m_Aspect, toProjection->m_Aspect, rate);
+        projection->m_Near = Lerp(fromProjection->m_Near, toProjection->m_Near, rate);
+        projection->m_Far = Lerp(fromProjection->m_Far, toProjection->m_Far, rate);
+        projection->setTypeToPerspective(false);
+    } else {
+        projection->m_Near = Lerp(fromProjection->m_Near, toProjection->m_Near, rate);
+        projection->m_Far = Lerp(fromProjection->m_Far, toProjection->m_Far, rate);
+        projection->m_OrthoLeft = Lerp(fromProjection->m_OrthoLeft, toProjection->m_OrthoLeft, rate);
+        projection->m_OrthoRight = Lerp(fromProjection->m_OrthoRight, toProjection->m_OrthoRight, rate);
+        projection->m_OrthoBottom = Lerp(fromProjection->m_OrthoBottom, toProjection->m_OrthoBottom, rate);
+        projection->m_OrthoTop = Lerp(fromProjection->m_OrthoTop, toProjection->m_OrthoTop, rate);
+        projection->setTypeToOrtho(false);
+    }
 }
 
 }  // namespace cam

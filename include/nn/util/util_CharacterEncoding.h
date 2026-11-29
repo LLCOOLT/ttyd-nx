@@ -19,6 +19,8 @@ CharacterEncodingResult ConvertStringUtf16NativeToUtf8(char* dst, int dstLength,
 CharacterEncodingResult ConvertStringUtf16NativeToUtf8(char* dst, int dstLength, const u16* src);
 // Converts UTF-8 up to the terminator into at most `dstLength` UTF-16 code units at `dst`.
 CharacterEncodingResult ConvertStringUtf8ToUtf16Native(u16* dst, int dstLength, const char* src);
+// The UTF-8 bytes `srcLength` UTF-16 code units of `src` make.
+CharacterEncodingResult GetLengthOfConvertedStringUtf16NativeToUtf8(int* outLength, const u16* src, int srcLength);
 
 }  // namespace util
 }  // namespace nn

@@ -1,33 +1,841 @@
-// The script namespace `muj_10`.
+// The script namespace `muj_10`, with the code main keeps beside it: the "skip" prompt of cut
+// scenes (ui::hud::Skip), the news sellers' data (johoya) and the badge shops' stock (badgeshop).
+
+#include <stdio.h>
+#include <string.h>
+
+#include <cmath>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/manager.h"
+#include "math/random.h"
 #include "math/vector.h"
+#include "msg/text_writer.h"
+#include "nn/os/os_Tick.h"
+#include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "script/badgeshop.h"
 #include "script/game.h"
+#include "script/johoya.h"
+#include "snd/fnd/string_find.h"
+#include "sys/qqsort.h"
+#include "ui/hud/items.h"
+#include "ui/layer.h"
+#include "ui/ui.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/fld/data/ui_data.h"
 #include "wld/fld/nannpc.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
+#include "gfx/scene_obj.h"
+#include "gfx/shapes/text_pane.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
 // their addresses with adrp/add as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
-namespace muj_10_native {
-HIDDEN void nannpc_senin_event_init();
-HIDDEN void suifu_stepping_back();
-}  // namespace muj_10_native
+namespace pouch {
+// The numbers of the story events by name (src/pouch/script.cpp).
+extern HIDDEN snd::fnd::StringFind<s32> s_GswEventTable;
+}  // namespace pouch
 
-using namespace muj_10_native;
+namespace {
+
+// The number of the story event called `name`, which must exist.
+inline s32 GetEventNo(const char* name) {
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted, pouch::s_GswEventTable.m_Count,
+                                                 hash, name, 0))
+                ->m_Data;
+}
+
+// The index of the item called `name` in the item table, or -1.
+inline s32 GetItemIndex(const char* name) {
+    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
+    const Table& table = wld::btl::data::g_ItemDataTable;
+    if (table.m_Sorted == nullptr) {
+        return -1;
+    }
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    if (found == nullptr) {
+        return -1;
+    }
+    const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
+    return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
+}
+
+// The milliseconds of os ticks `ticks`.
+inline s32 TicksToMsec(s64 ticks) {
+    nn::os::Tick tick = {static_cast<int64_t>(ticks)};
+    return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+}
+
+// The first item of the shop `shop` of data_ui.elf's shop table, and the number of its items in
+// `count`; null and 0 without the table.
+inline const wld::fld::data::UIShopData* FindShop(const char* shop, s32* count) {
+    wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    *count = 0;
+    if (elf->m_File == nullptr) {
+        return nullptr;
+    }
+    const wld::fld::data::UIShopData* first =
+        static_cast<const wld::fld::data::UIShopData*>(elf->getSymbol("wld::fld::data::s_UIShopData"));
+    if (first == nullptr) {
+        return nullptr;
+    }
+    while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
+        first++;
+    }
+    s32 n = 0;
+    for (const char* name = first->shop;
+         name == nullptr || (strcmp(name, "END") != 0 && strcmp(name, first->shop) == 0);
+         name = first[n].shop) {
+        n++;
+    }
+    *count = n;
+    return first;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------
+// ui::hud::Skip
+
+namespace ui {
+namespace hud {
+
+// 0x71009b60a4
+Skip::Skip(Manager* manager) : Item(manager) {
+    m_Node = g_SceneNodes->addNode("Skip");
+    gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>("fade_scene");
+    m_Layer.setup("Info_System_Key", m_Node, scene, false);
+}
+
+// 0x71009b62b0
+Skip::~Skip() {
+    m_Layer.finalize();
+    g_SceneNodes->removeNode(m_Node);
+}
+
+// 0x71009b65a0
+void Skip::close() {}
+
+// 0x71009b65a4
+bool Skip::prepare() {
+    if (m_Prepared) {
+        return true;
+    }
+    if (!m_Layer.isLoaded()) {
+        return false;
+    }
+    m_Layer.build();
+    if (m_Layer.m_Model != nullptr) {
+        float32x4_t pos = {0.0f, 0.0f, 190.0f, 0.0f};
+        m_Layer.m_Model->m_Translate = pos;
+    }
+    m_Layer.refresh();
+    m_Prepared = true;
+    return true;
+}
+
+// 0x71009b665c
+void Skip::on() {
+    m_Layer.show();
+    m_Layer.playAnim("Info_System_Key_On", 0, false, false, false);
+    m_Layer.playAnim("Info_System_Key_TypeS", 1, false, false, false);
+    msg::TextWriter* writer = m_Layer.findUI(m_Layer.m_Model, "Txt_Key")->m_TextPane.get()->m_Writer;
+    writer->StartPrint();
+    writer->resetCursor();
+    msg::CalcLabelWidth(writer, "Info_Skip");
+    writer->EndPrint();
+}
+
+// 0x71009b67dc
+void Skip::update() {
+    if (prepare()) {
+        m_Layer.update();
+    }
+}
+
+}  // namespace hud
+}  // namespace ui
+
+// ---------------------------------------------------------------------------------------------
+// johoya: the news sellers
+
+namespace johoya {
+
+// 0x7102607e70
+Data g_Data;
+
+namespace {
+
+static const NewsEntry s_PerfectNews[] = {
+    {"jperfect_code_0000", "jperfect_title_0000", "jperfect_list_0000", "STG0_00"},
+    {"jperfect_code_0001", "jperfect_title_0001", "jperfect_list_0001", "STG4_15"},
+    {"jperfect_code_0002", "jperfect_title_0002", "jperfect_list_0002", "STG6_54"},
+    {"jperfect_code_0003", "jperfect_title_0003", "jperfect_list_0003", "STG0_00"},
+    {"jperfect_code_0004", "jperfect_title_0004", "jperfect_list_0004", "STG3_20"},
+    {"jperfect_code_0005", "jperfect_title_0005", "jperfect_list_0005", "STG3_30"},
+    {"jperfect_code_0006", "jperfect_title_0006", "jperfect_list_0006", "STG3_32"},
+    {"jperfect_code_0007", "jperfect_title_0007", "jperfect_list_0007", "STG4_05"},
+    {"jperfect_code_0008", "jperfect_title_0008", "jperfect_list_0008", "STG4_15"},
+    {"jperfect_code_0009", "jperfect_title_0009", "jperfect_list_0009", "STG5_43"},
+    {"jperfect_code_0010", "jperfect_title_0010", "jperfect_list_0010", "STG5_43"},
+    {"jperfect_code_0011", "jperfect_title_0011", "jperfect_list_0011", "STG6_54"},
+    {"jperfect_code_0012", "jperfect_title_0012", "jperfect_list_0012", "STG5_43"},
+    {"jperfect_code_0013", "jperfect_title_0013", "jperfect_list_0013", "STG6_54"},
+    {"jperfect_code_0014", "jperfect_title_0014", "jperfect_list_0014", "STG4_15"},
+    {"jperfect_code_0015", "jperfect_title_0015", "jperfect_list_0015", "STG7_20"},
+    {nullptr, nullptr, nullptr, nullptr},
+};
+static const NewsEntry s_KetiNews[] = {
+    {"jketi_code_0000", "jketi_title_0000", "jketi_list_0000", "STG0_00"},
+    {"jketi_code_0002", "jketi_title_0002", "jketi_list_0002", "STG0_00"},
+    {"jketi_code_0003", "jketi_title_0003", "jketi_list_0003", "STG0_00"},
+    {"jketi_code_0004", "jketi_title_0004", "jketi_list_0004", "STG0_00"},
+    {"jketi_code_0005", "jketi_title_0005", "jketi_list_0005", "STG1_17"},
+    {"jketi_code_0006", "jketi_title_0006", "jketi_list_0006", "STG1_17"},
+    {"jketi_code_0007", "jketi_title_0007", "jketi_list_0007", "STG2_25"},
+    {"jketi_code_0008", "jketi_title_0008", "jketi_list_0008", "STG2_25"},
+    {"jketi_code_0009", "jketi_title_0009", "jketi_list_0009", "STG2_25"},
+    {"jketi_code_0010", "jketi_title_0010", "jketi_list_0010", "STG2_22"},
+    {"jketi_code_0011", "jketi_title_0011", "jketi_list_0011", "STG2_25"},
+    {"jketi_code_0012", "jketi_title_0012", "jketi_list_0012", "STG3_32"},
+    {"jketi_code_0013", "jketi_title_0013", "jketi_list_0013", "STG3_32"},
+    {"jketi_code_0014", "jketi_title_0014", "jketi_list_0014", "STG3_32"},
+    {"jketi_code_0015", "jketi_title_0015", "jketi_list_0015", "STG3_32"},
+    {"jketi_code_0016", "jketi_title_0016", "jketi_list_0016", "STG3_32"},
+    {"jketi_code_0017", "jketi_title_0017", "jketi_list_0017", "STG4_15"},
+    {"jketi_code_0018", "jketi_title_0018", "jketi_list_0018", "STG4_15"},
+    {"jketi_code_0019", "jketi_title_0019", "jketi_list_0019", "STG4_15"},
+    {"jketi_code_0020", "jketi_title_0020", "jketi_list_0020", "STG4_15"},
+    {"jketi_code_0021", "jketi_title_0021", "jketi_list_0021", "STG4_15"},
+    {"jketi_code_0022", "jketi_title_0022", "jketi_list_0022", "STG5_43"},
+    {"jketi_code_0023", "jketi_title_0023", "jketi_list_0023", "STG5_43"},
+    {"jketi_code_0024", "jketi_title_0024", "jketi_list_0024", "STG5_43"},
+    {"jketi_code_0025", "jketi_title_0025", "jketi_list_0025", "STG5_43"},
+    {"jketi_code_0026", "jketi_title_0026", "jketi_list_0026", "STG5_43"},
+    {"jketi_code_0027", "jketi_title_0027", "jketi_list_0027", "STG6_54"},
+    {"jketi_code_0028", "jketi_title_0028", "jketi_list_0028", "STG6_54"},
+    {"jketi_code_0029", "jketi_title_0029", "jketi_list_0029", "STG6_54"},
+    {"jketi_code_0030", "jketi_title_0030", "jketi_list_0030", "STG6_54"},
+    {"jketi_code_0031", "jketi_title_0031", "jketi_list_0031", "STG6_54"},
+    {"jketi_code_0032", "jketi_title_0032", "jketi_list_0032", "STG7_20"},
+    {"jketi_code_0033", "jketi_title_0033", "jketi_list_0033", "STG7_20"},
+    {"jketi_code_0034", "jketi_title_0034", "jketi_list_0034", "STG7_20"},
+    {"jketi_code_0035", "jketi_title_0035", "jketi_list_0035", "STG7_20"},
+    {"jketi_code_0036", "jketi_title_0036", "jketi_list_0036", "STG7_20"},
+    {"jketi_code_0037", "jketi_title_0037", "jketi_list_0037", "STG8_16"},
+    {"jketi_code_0038", "jketi_title_0038", "jketi_list_0038", "STG8_16"},
+    {nullptr, nullptr, nullptr, nullptr},
+};
+static const NewsEntry s_LuigiNews[] = {
+    {"gor_luigi_talk_0000", "gor_luigi_title_0000", "", "STG1_17"},
+    {"gor_luigi_talk_0001", "gor_luigi_title_0001", "", "STG2_25"},
+    {"gor_luigi_talk_0002", "gor_luigi_title_0002", "", "STG3_32"},
+    {"gor_luigi_talk_0003", "gor_luigi_title_0003", "", "STG4_15_05"},
+    {"gor_luigi_talk_0004", "gor_luigi_title_0004", "", "STG5_43"},
+    {"gor_luigi_talk_0005", "gor_luigi_title_0005", "", "STG6_54"},
+    {"gor_luigi_talk_0006", "gor_luigi_title_0006", "", "STG7_20"},
+    {"gor_luigi_talk_0007", "gor_luigi_title_0007", "", "STG8_END"},
+    {nullptr, nullptr, nullptr, nullptr},
+};
+
+// Counts the news of the table of `meshead` the story has reached, or with `fill` enters them
+// into g_Data's entries; returns their number.
+// 0x71009b6900
+s32 MakeEntries(const char* meshead, bool fill) {
+    as::string v(pouch::g_PouchData->gswEvent);
+    s32 current = GetEventNo(v.c_str());
+    const NewsEntry* news;
+    if (strcmp(meshead, "jperfect_code") == 0) {
+        news = s_PerfectNews;
+    } else if (strcmp(meshead, "jketi_code") == 0) {
+        news = s_KetiNews;
+    } else {
+        news = s_LuigiNews;
+    }
+    if (news->code == nullptr) {
+        return 0;
+    }
+    s32 count = 0;
+    if (!fill) {
+        for (; news->code != nullptr; news++) {
+            s32 no = GetEventNo(news->event);
+            count += no != -1 && no <= current;
+        }
+    } else {
+        s16 index = 0;
+        for (; news->code != nullptr; news++, index++) {
+            s32 no = GetEventNo(news->event);
+            if (no != -1 && no <= current) {
+                Entry& entry = g_Data.m_Entries[count++];
+                entry.m_EventNo = no;
+                entry.m_Title = news->title;
+                entry.m_Kind = 9;
+                entry.m_Cost = 5;
+                entry.m_No = index;
+            }
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+// 0x71009b6820
+void DataAlloc(as::string& meshead) {
+    const char* text = meshead.c_str();
+    s32 i = 0;
+    for (; text[i] != '\0' && i < PREFIX_LENGTH - 1; i++) {
+        g_Data.m_Prefix[i] = text[i];
+    }
+    g_Data.m_Prefix[i] = '\0';
+    g_Data.m_Count = MakeEntries(g_Data.m_Prefix, false);
+    size_t size = g_Data.m_Count * sizeof(Entry) + PREFIX_LENGTH;
+    g_Data.m_Entries = static_cast<Entry*>(g_ScriptAllocator.Allocate(size, 0x20));
+    memset(g_Data.m_Entries, 0, size);
+    g_Data.m_Label = reinterpret_cast<char*>(g_Data.m_Entries + g_Data.m_Count);
+    MakeEntries(g_Data.m_Prefix, true);
+}
+
+// 0x71009b6b40
+u8 GetFlag(const Flags* flags, s16 no) {
+    const Flags& byte = flags[no / 8];
+    switch (no & 7) {
+    case 0:
+        return byte.bit0;
+    case 1:
+        return byte.bit1;
+    case 2:
+        return byte.bit2;
+    case 3:
+        return byte.bit3;
+    case 4:
+        return byte.bit4;
+    case 5:
+        return byte.bit5;
+    case 6:
+        return byte.bit6;
+    default:
+        return byte.bit7;
+    }
+}
+
+// The `labelIndex`th of Keti's news not read yet: its label, title and price.
+// 0x71009b6be0
+bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin) {
+    s32 n = 0;
+    for (s32 i = 0; i < g_Data.m_Count; i++) {
+        const Entry& entry = g_Data.m_Entries[i];
+        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, entry.m_No) == 0) {
+            if (n == labelIndex) {
+                retTitle = s_KetiNews[entry.m_No].title;
+                retLabel = s_KetiNews[entry.m_No].code;
+                retCostCoin = entry.m_Cost;
+                g_Data.m_Index = i;
+                return true;
+            }
+            n++;
+        }
+    }
+    *g_Data.m_Label = '\0';
+    retLabel = g_Data.m_Label;
+    retTitle = g_Data.m_Label;
+    retCostCoin = 0;
+    return false;
+}
+
+// The label ("<prefix>_<no>") of the `labelIndex`th news read before and not told again on this
+// visit.
+// 0x71009b6d90
+as::string GetKetiOldjohoLabel(s32 labelIndex) {
+    s32 n = 0;
+    for (s32 i = 0; i < g_Data.m_Count; i++) {
+        const Entry& entry = g_Data.m_Entries[i];
+        if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, entry.m_No) != 0 && (entry.m_Flags & ENTRY_READ) == 0) {
+            if (n == labelIndex) {
+                sprintf(g_Data.m_Label, "%s_%04d", g_Data.m_Prefix, entry.m_No);
+                g_Data.m_Index = i;
+                return as::string(g_Data.m_Label);
+            }
+            n++;
+        }
+    }
+    *g_Data.m_Label = '\0';
+    return as::string(g_Data.m_Label);
+}
+
+}  // namespace johoya
+
+// ---------------------------------------------------------------------------------------------
+// badgeshop: the badge shops' stock
+
+namespace badgeshop {
+
+// 0x7102607ed8
+Data* g_Data;
+
+namespace {
+
+// The item table index of `item`: 0 for a key of another kind.
+inline s32 ItemIndex(const ItemKey& item) {
+    if (item.type == ITEM_KEY_STRING) {
+        return GetItemIndex(item.id);
+    }
+    if (item.type == ITEM_KEY_INDEX) {
+        return static_cast<s32>(reinterpret_cast<intptr_t>(item.id));
+    }
+    return 0;
+}
+
+// The name of `item`, for a key that holds one.
+inline const char* ItemName(const ItemKey& item) {
+    if (item.type == ITEM_KEY_INDEX || item.type == ITEM_KEY_STRING || item.type == ITEM_KEY_POINTER) {
+        return item.id;
+    }
+    return nullptr;
+}
+
+// One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0).
+inline void IncKind(u8* bits, s32 index) {
+    s32 kind = GetKind(bits, index);
+    SetKind(bits, index, kind < 2 ? kind + 1 : KIND_MAX);
+}
+inline void DecKind(u8* bits, s32 index) {
+    s32 kind = GetKind(bits, index) - 1;
+    SetKind(bits, index, kind < 0 ? 0 : kind);
+}
+
+// Adds one of each item of the shop `shop` to `bits`.
+inline void StockShop(const char* shop, u8* bits) {
+    s32 count;
+    const wld::fld::data::UIShopData* items = FindShop(shop, &count);
+    for (s32 i = 0; i < count; i++) {
+        IncKind(bits, GetItemIndex(items[i].item));
+    }
+}
+
+// The story event `name` has been reached.
+// FIXME: main calls GswEvent::CompareNo with no object; the comparison does not read it.
+inline bool IsEventReached(const char* name) {
+    as::string v(name);
+    pouch::GswEvent event;
+    return static_cast<u32>(event.CompareNo(v.c_str())) < 2;
+}
+
+// The save variable of the Bottakuru's shelf slot `slot` (0 to 3): the index of its goods in
+// his shop, or BOTTAKURU_SOLD.
+const char* const BOTTAKURU_SLOT = "GSW_GOR_BOTAKURU0_%d";
+const s32 BOTTAKURU_SLOTS = 4;
+const s32 BOTTAKURU_SOLD = 0x1f;
+
+// A badge of the Bottakuru's stock with the random rank UpdateBottakuruTable sorts by.
+struct BottakuruPick {
+    s32 item;
+    s32 rank;
+};
+const s32 BOTTAKURU_PICKS = 32;
+
+}  // namespace
+
+// 0x71009b6ee0
+void Init() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    g_Data = reinterpret_cast<Data*>(&pouch->badgeShopWork);
+    pouch->badgeShopWork.badgeBteresaHead = 0;
+    pouch->badgeShopWork.badgeBteresaNext = 0;
+    memset(&pouch->badgeShopWork, 0, offsetof(pouch::BadgeShopWork, badgeTableFlag));
+    pouch->badgeShopWork.badgeTableFlag = 1;
+    StockShop("badge_special_table", g_Data->specialKinds);
+    StockShop("badge_starmaniac_table", g_Data->starmaniacKinds);
+    StockShop("badge_bottakuru_table", g_Data->bottakuruZaiko);
+    UpdateSpecialTable();
+    UpdateBottakuruTable();
+    StockShop("badge_bteresa_table", g_Data->bunnyTeresaKinds);
+}
+
+// 0x71009b7610
+void AddCount(u8* bits, const ItemKey& item, s32 add) {
+    s32 index = ItemIndex(item);
+    s32 kind = GetKind(bits, index) + add;
+    if ((s16)kind > 2) {
+        kind = KIND_MAX;
+    }
+    SetKind(bits, index, (s16)kind < 0 ? 0 : kind);
+}
+
+// 0x71009b7770
+void UpdateSpecialTable() {
+    // The special badges of each stage, once the story is past the stage's end.
+    if (IsEventReached("STG1_16") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR", true);
+        StockShop("badge_special_table_stage_1_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG2_25") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR", true);
+        StockShop("badge_special_table_stage_2_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG3_32") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR", true);
+        StockShop("badge_special_table_stage_3_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG4_15_02") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR", true);
+        StockShop("badge_special_table_stage_4_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG5_33") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR", true);
+        StockShop("badge_special_table_stage_5_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG6_53") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR", true);
+        StockShop("badge_special_table_stage_6_clear", g_Data->specialKinds);
+    }
+    if (IsEventReached("STG7_20") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR", true);
+    }
+    if (IsEventReached("STG8_16") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_8_CLEAR")) {
+        pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_8_CLEAR", true);
+    }
+    // TODO (0x71009b8160-0x71009b92a0, about 4.4 KB): clears five save flags made with
+    // std::to_string(0..4) after a prefix (std::string::insert); looks ITEM_BADGE_MUSIC_CHANGE
+    // and ITEM_BADGE_YATTUKE_ATTACK up in the item table and checks their collected flags
+    // (wld::fld::item::GetCollectedFlag); then draws the bargains at random (math::Randi) from
+    // the special stock into PouchData::badgeShopWork.badgeTableBargain, reading the item table
+    // ("wld::fld::data::s_Data") for their prices.
+}
+
+// The order of two picks by rank.
+// 0x71009b99c0
+static s32 CompareRank(const void* a, const void* b) {
+    const BottakuruPick* left = static_cast<const BottakuruPick*>(a);
+    const BottakuruPick* right = static_cast<const BottakuruPick*>(b);
+    if (left->rank < right->rank) {
+        return -1;
+    }
+    return left->rank > right->rank;
+}
+
+// Puts four of the Bottakuru's badges, drawn at random from his stock, on his shelf.
+// 0x71009b92a0
+void UpdateBottakuruTable() {
+    BottakuruPick picks[BOTTAKURU_PICKS];
+    for (s32 i = 0; i < BOTTAKURU_PICKS; i++) {
+        picks[i].item = 0;
+        picks[i].rank = 200;
+    }
+    s32 count = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        for (s32 n = GetKind(g_Data->bottakuruZaiko, i); n != 0; n--) {
+            picks[count].item = i;
+            picks[count].rank = math::Randi(99);
+            if (count == BOTTAKURU_PICKS - 2) {
+                goto sort;
+            }
+            count++;
+        }
+    }
+sort:
+    qqsort(picks, BOTTAKURU_PICKS, sizeof(BottakuruPick), CompareRank);
+    s32 itemCount;
+    const wld::fld::data::UIShopData* items = FindShop("badge_bottakuru_table", &itemCount);
+    char name[0x40];
+    for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
+        sprintf(name, BOTTAKURU_SLOT, slot);
+        pouch::g_Switch->setGsw(name, BOTTAKURU_SOLD);
+    }
+    if (itemCount == 0) {
+        return;
+    }
+    s32 last = itemCount - 1 > BOTTAKURU_PICKS - 1 ? BOTTAKURU_PICKS - 1 : itemCount - 1;
+    // FIXME: main unrolls the loop over the slots.
+    for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
+        for (s32 i = 0; i <= last; i++) {
+            if (picks[slot].item == GetItemIndex(items[i].item)) {
+                sprintf(name, BOTTAKURU_SLOT, slot);
+                pouch::g_Switch->setGsw(name, i);
+            }
+        }
+    }
+}
+
+// 0x71009b99e0
+void TeresaBadgeItemListInit() {
+    static const struct {
+        const char* item;
+        const char* flag;
+        const char* shop;
+    } cards[] = {
+        {"ITEM_KEY_MINIGAME1CARD", "GSWF_EVT_YUUGI_CARD_SPECIAL", "badge_bteresa_table_card_special"},
+        {"ITEM_KEY_MINIGAME4CARD", "GSWF_EVT_YUUGI_CARD_SILVER", "badge_bteresa_table_card_silver"},
+        {"ITEM_KEY_MINIGAME3CARD", "GSWF_EVT_YUUGI_CARD_GOLD", "badge_bteresa_table_card_gold"},
+        {"ITEM_KEY_MINIGAME2CARD", "GSWF_EVT_YUUGI_CARD_PLATINUM", "badge_bteresa_table_card_platinum"},
+    };
+    // FIXME: main unrolls this loop (four copies).
+    for (s32 i = 0; i < 4; i++) {
+        if (pouch::g_PouchData->checkItem(cards[i].item) != 0 && !pouch::g_Switch->getGswf(cards[i].flag)) {
+            pouch::g_Switch->setGswf(cards[i].flag, true);
+            StockShop(cards[i].shop, g_Data->bunnyTeresaKinds);
+        }
+    }
+}
+
+// 0x71009ba220
+void ThrowInc(const ItemKey& item) {
+    IncKind(g_Data->throwKinds, ItemIndex(item));
+    IncKind(g_Data->specialKinds, ItemIndex(item));
+}
+
+// 0x71009ba4a0
+void ThrowDec(const ItemKey& item) {
+    DecKind(g_Data->throwKinds, ItemIndex(item));
+    DecKind(g_Data->specialKinds, ItemIndex(item));
+}
+
+// 0x71009ba730
+void SpecialInc(const ItemKey& item) { IncKind(g_Data->specialKinds, ItemIndex(item)); }
+
+// 0x71009ba880
+void SpecialDec(const ItemKey& item) { DecKind(g_Data->specialKinds, ItemIndex(item)); }
+
+// 0x71009ba9e0
+void StarmaniacInc(const ItemKey& item) { IncKind(g_Data->starmaniacKinds, ItemIndex(item)); }
+
+// 0x71009bab30
+void StarmaniacDec(const ItemKey& item) { DecKind(g_Data->starmaniacKinds, ItemIndex(item)); }
+
+// 0x71009bac90
+void BottakuruInc(const ItemKey& item) { IncKind(g_Data->bottakuruZaiko, ItemIndex(item)); }
+
+// One less in the Bottakuru's stock; a slot of his shelf that showed the badge is sold.
+// 0x71009bade0
+void BottakuruDec(const ItemKey& item) {
+    DecKind(g_Data->bottakuruZaiko, ItemIndex(item));
+    s32 itemCount;
+    const wld::fld::data::UIShopData* items = FindShop("badge_bottakuru_table", &itemCount);
+    char name[0x40];
+    // FIXME: main unrolls this loop (four copies).
+    for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
+        sprintf(name, BOTTAKURU_SLOT, slot);
+        s32 shelf = pouch::g_Switch->getGsw(name);
+        if (shelf < itemCount && items[shelf].item != nullptr && strcmp(items[shelf].item, ItemName(item)) == 0) {
+            pouch::g_Switch->setGsw(name, BOTTAKURU_SOLD);
+            return;
+        }
+    }
+}
+
+// 0x71009bb220
+void BunnyTeresaInc(const ItemKey& item) { IncKind(g_Data->bunnyTeresaKinds, ItemIndex(item)); }
+
+// 0x71009bb370
+void BunnyTeresaDec(const ItemKey& item) { DecKind(g_Data->bunnyTeresaKinds, ItemIndex(item)); }
+
+// The Bottakuru's shelf slots that hold goods.
+// 0x71009bb4d0
+s32 GetBottakuruKinds() {
+    s32 itemCount = wld::fld::data::GetShopItemCount("badge_bottakuru_table");
+    char name[0x40];
+    s32 kinds = 0;
+    for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
+        sprintf(name, BOTTAKURU_SLOT, slot);
+        if (pouch::g_Switch->getGsw(name) < itemCount) {
+            kinds++;
+        }
+    }
+    return kinds;
+}
+
+// 0x71009bb5b0
+s32 GetSpecialZaikoCount(const ItemKey& item) { return GetKind(g_Data->specialKinds, ItemIndex(item)); }
+
+}  // namespace badgeshop
+
+// ---------------------------------------------------------------------------------------------
+// muj_10: the crowd of sailors and Elmos on the ship
 
 namespace muj_10 {
-// The update of the elmos that set_elmosalpha_func installs (0x71009bb6e0; not decompiled yet,
-// hidden: it is in this file in main).
-HIDDEN void updateElmosAlpha(wld::fld::nannpc::NanNpc* npc);
+// The update of the elmos that set_elmosalpha_func installs, and of the sailors that step back
+// (suifu_stepping_back).
+void updateElmosAlpha(wld::fld::nannpc::NanNpc* npc);
+void updateSteppingBack(wld::fld::nannpc::NanNpc* npc);
 }  // namespace muj_10
 
 // The sailors are the crowd's NPCs 0 to 93, the elmos 94 to 153.
 static const s32 SUIFU_NUM = 94;
 static const s32 ELMOS_END = 154;
+// The sailors suifu_stepping_back moves back.
+static const s32 STEPPING_BACK_START = 50;
+
+// NanNpc::mode of a sailor stepping back: moving, and arrived.
+static const s32 STEP_MOVE = 100;
+static const s32 STEP_DONE = 110;
+
+// A position the natives place things from (the map's base point; 0x7102607ee0).
+static math::Vec3 s_BasePos(45.0f, -2.5f, 0.0f);
+
+// The crowd: the sailors' motions (wait, run), then the elmos'.
+static const wld::fld::nannpc::Entry s_Entries[] = {
+    {"ボロ水夫", "N_WaitA1", 0.0f},  {"ボロ水夫", "N_WaitA1", 2.0f},  {"ボロ水夫", "N_WaitA1", 4.0f},
+    {"ボロ水夫", "N_WaitA1", 6.0f},  {"ボロ水夫", "N_WaitA1", 8.0f},  {"ボロ水夫", "N_WaitA1", 10.0f},
+    {"ボロ水夫", "N_WaitA1", 12.0f}, {"ボロ水夫", "N_WaitA1", 14.0f}, {"ボロ水夫", "N_WaitA1", 16.0f},
+    {"ボロ水夫", "N_WaitA1", 18.0f}, {"ボロ水夫", "N_WaitA1", 20.0f}, {"ボロ水夫", "N_WaitA1", 22.0f},
+    {"ボロ水夫", "N_WaitA1", 24.0f}, {"ボロ水夫", "N_WaitA1", 26.0f}, {"ボロ水夫", "N_WaitA1", 28.0f},
+    {"ボロ水夫", "N_WaitA1", 30.0f}, {"ボロ水夫", "N_WaitA1", 32.0f}, {"ボロ水夫", "N_WaitA1", 34.0f},
+    {"ボロ水夫", "N_WaitA1", 36.0f}, {"ボロ水夫", "N_WaitA1", 38.0f},
+    {"エルモス", "N_WaitB1", 0.0f},  {"エルモス", "N_WaitB1", 2.0f},  {"エルモス", "N_WaitB1", 4.0f},
+    {"エルモス", "N_WaitB1", 6.0f},  {"エルモス", "N_WaitB1", 8.0f},  {"エルモス", "N_WaitB1", 10.0f},
+    {"エルモス", "N_WaitB1", 12.0f}, {"エルモス", "N_WaitB1", 14.0f}, {"エルモス", "N_WaitB1", 16.0f},
+    {"エルモス", "N_WaitB1", 18.0f},
+    {"ボロ水夫", "N_RunA1", 0.0f},   {"ボロ水夫", "N_RunA1", 2.0f},   {"ボロ水夫", "N_RunA1", 4.0f},
+    {"ボロ水夫", "N_RunA1", 6.0f},   {"ボロ水夫", "N_RunA1", 8.0f},   {"ボロ水夫", "N_RunA1", 10.0f},
+    {"ボロ水夫", "N_RunA1", 12.0f},  {"ボロ水夫", "N_RunA1", 14.0f},  {"ボロ水夫", "N_RunA1", 16.0f},
+    {"ボロ水夫", "N_RunA1", 18.0f},
+    {nullptr, nullptr, 0.0f},
+};
+
+// The motion sequences (entries of s_Entries in pairs, ended by -1): the sailors' run and wait,
+// and the elmos' wait (0x7100ef64a0, 0x7100ef64ca, 0x7100ef68f8).
+static const s16 s_SuifuRunAnime[] = {30, 30, 31, 31, 32, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 37, 38, 38, 39, 39, -1};
+static const s16 s_SuifuWaitAnime[] = {
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
+    10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
+    -1,
+};
+static const s16 s_ElmosAnime[] = {20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, -1};
+
+// Where each sailor and elmo stands, in tenths from s_BasePos, and the sailors' directions.
+struct SuifuPlace {
+    s16 x, y, z;
+    s16 dir;
+};
+struct ElmosPlace {
+    s16 x, y, z;
+};
+static const SuifuPlace s_SuifuPlaces[SUIFU_NUM] = {
+    {8, 120, -206, 269}, {-17, 120, -283, 270}, {21, 120, -308, 270}, {33, 120, -308, 270}, {-17, 120, -295, 270}, {-6, 120, -220, 270},
+    {-4, 120, -205, 270}, {0, 120, -193, 270}, {23, 120, -250, 270}, {7, 120, -191, 270}, {43, 120, -215, 270}, {54, 120, -201, 270},
+    {23, 120, -177, 270}, {11, 120, -169, 270}, {6, 120, -154, 270}, {22, 120, -159, 270}, {-7, 120, -262, 270}, {40, 120, -203, 270},
+    {-4, 120, -185, 270}, {0, 120, -275, 270}, {26, 120, -264, 270}, {40, 120, -223, 270}, {34, 120, -169, 270}, {33, 120, -186, 270},
+    {30, 120, -216, 270}, {9, 120, -233, 270}, {14, 120, -219, 270}, {25, 120, -200, 270}, {50, 120, -211, 270}, {33, 120, -259, 270},
+    {10, 120, -295, 270}, {10, 120, -284, 270}, {-1, 120, -307, 270}, {4, 120, -299, 270}, {13, 120, -253, 270}, {20, 120, -292, 270},
+    {13, 120, -253, 270}, {34, 120, -236, 269}, {35, 120, -247, 270}, {31, 120, -241, 270}, {49, 120, -193, 270}, {3, 120, -258, 270},
+    {11, 120, -240, 270}, {1, 120, -264, 270}, {39, 120, -232, 270}, {15, 120, -266, 270}, {25, 120, -286, 270}, {40, 120, -252, 270},
+    {14, 120, -272, 270}, {22, 120, -280, 271}, {-325, 79, -124, 90}, {-306, 79, -116, 90}, {-310, 79, -139, 90}, {-293, 79, -124, 90},
+    {-279, 79, -112, 90}, {-253, 79, -113, 90}, {-224, 79, -122, 90}, {-267, 79, -128, 90}, {-251, 79, -130, 90}, {-257, 79, -203, 90},
+    {-269, 79, -192, 90}, {-281, 79, -184, 90}, {-292, 79, -174, 90}, {-307, 79, -154, 90}, {-294, 79, -151, 90}, {-290, 79, -163, 90},
+    {-294, 79, -135, 90}, {-278, 79, -131, 90}, {-271, 79, -176, 90}, {-255, 79, -102, 90}, {-258, 79, -139, 90}, {-270, 79, -153, 90},
+    {-267, 79, -144, 90}, {-274, 79, -145, 90}, {-274, 79, -163, 90}, {-257, 79, -163, 90}, {-225, 69, -105, 90}, {-207, 69, -115, 90},
+    {-227, 69, -141, 90}, {-237, 69, -180, 90}, {-219, 69, -168, 90}, {-229, 69, -195, 90}, {-234, 69, -215, 90}, {-247, 69, -220, 90},
+    {-250, 69, -192, 90}, {-233, 69, -142, 90}, {-231, 69, -158, 90}, {-215, 69, -152, 90}, {-206, 69, -137, 90}, {-238, 69, -167, 90},
+    {-227, 69, -174, 90}, {-244, 69, -201, 90}, {-205, 69, -125, 90}, {-238, 69, -152, 90},
+};
+static const ElmosPlace s_ElmosPlaces[ELMOS_END - SUIFU_NUM] = {
+    {-128, 167, -132}, {-121, 191, -133}, {-117, 157, -93}, {-112, 145, -78}, {-114, 167, -79}, {-158, 145, -160}, {-153, 144, -192}, {-182, 145, -230},
+    {-190, 145, -254}, {-201, 145, -290}, {-161, 175, -187}, {-191, 179, -291}, {-176, 175, -241}, {-183, 218, -263}, {-212, 219, -275}, {-157, 219, -238},
+    {-150, 218, -193}, {-146, 217, -139}, {-149, 219, -87}, {-145, 218, -109}, {-114, 283, -63}, {-121, 283, -103}, {-151, 240, -172}, {-130, 283, -132},
+    {-158, 283, -221}, {-178, 283, -209}, {-171, 283, -261}, {-181, 283, -288}, {-178, 249, -282}, {-166, 198, -254}, {-171, 252, -263}, {-180, 253, -220},
+    {-183, 196, -220}, {-152, 196, -213}, {-162, 196, -194}, {-156, 213, -167}, {-152, 213, -138}, {-146, 233, -165}, {-136, 233, -112}, {-111, 208, -100},
+    {-106, 209, -126}, {-164, 184, -179}, {-159, 183, -237}, {-178, 184, -286}, {-193, 264, -291}, {-168, 245, -247}, {-147, 238, -206}, {-140, 243, -154},
+    {-129, 243, -87}, {-88, 244, -75}, {-78, 209, -94}, {-87, 251, -137}, {-87, 276, -186}, {-118, 276, -216}, {-124, 253, -261}, {-124, 253, -271},
+    {-132, 252, -275}, {-147, 252, -280}, {-149, 250, -305}, {-126, 257, -242},
+};
+
+// The crowd NPC `index` as the crowd's functions name it.
+static inline wld::fld::nannpc::Id MakeId(s32 index) {
+    wld::fld::nannpc::Id id;
+    id.kind = wld::fld::nannpc::ID_INDEX;
+    id.index = index;
+    return id;
+}
+
+// A random step of the motion sequence `table`.
+static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
+    s32 count = -1;
+    const s16* step = table;
+    do {
+        count++;
+    } while (*step++ != -1);
+    if (count != 0) {
+        npc->animeNum = 1;
+        table += static_cast<s32>(count * math::Randf(1.0f));
+    } else {
+        table = nullptr;
+        npc->animeNum = 0;
+    }
+    npc->animeTable = table;
+}
+
+// Fades an elmo in after a random wait of up to a second, over half a second.
+// 0x71009bb6e0
+void muj_10::updateElmosAlpha(wld::fld::nannpc::NanNpc* npc) {
+    switch (npc->mode) {
+    case 0:
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->subMode = math::Randi(999);
+        npc->mode = 1;
+        // Fall through.
+    case 1:
+        if (npc->subMode <= TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime)) {
+            npc->startTime = pouch::g_PouchData->fieldTime;
+            npc->mode = 2;
+            npc->subMode = 500;
+        }
+        break;
+    case 2: {
+        s32 elapsed = TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime);
+        if (elapsed < npc->subMode) {
+            s32 alpha = IntplValue(0.0f, 255.0f, 0, elapsed, npc->subMode, false);
+            npc->paper->alpha = static_cast<u32>(alpha) / 255.0f;
+        } else {
+            npc->paper->alpha = 1.0f;
+            npc->mode = 3;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+// 0x71009bb840
+void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
+    if (npc->mode != STEP_MOVE) {
+        if (npc->mode != 0) {
+            return;
+        }
+        // Starts running 0.8 back along x at 3 to 4.9 units a second.
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->mode = STEP_MOVE;
+        npc->prevPos = npc->pos;
+        npc->hpos = math::Vec3(npc->pos.get_x() - 0.8f, npc->pos.get_y(), npc->pos.get_z());
+        npc->speed = (math::Randi(19) + 30.0f) * 0.1f;
+        SetRandomAnime(npc, s_SuifuRunAnime);
+    }
+    math::Vec3 delta = npc->hpos - npc->prevPos;
+    f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
+    if (std::isnan(distance)) {
+        distance = 0.0f;
+    }
+    f32 msec = distance * 1000.0f / npc->speed;
+    f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime)));
+    if (msec <= elapsed) {
+        npc->mode = STEP_DONE;
+        npc->pos = npc->hpos;
+        SetRandomAnime(npc, s_SuifuWaitAnime);
+    } else {
+        f32 t = elapsed / msec;
+        npc->pos = math::Vec3(delta.get_x() * t + npc->prevPos.get_x(), npc->prevPos.get_y() + npc->optionY,
+                     delta.get_z() * t + npc->prevPos.get_z());
+    }
+}
 
 // Keeps the sailors' positions as the base of suifu_option_func.
 static void suifu_option_init_func() {
@@ -46,16 +854,54 @@ static void suifu_option_func(f32 ypos) {
     }
 }
 
+// Sets the crowd up: the sailors at their places in their wait motion, the elmos at theirs,
+// invisible until set_elmosalpha_func fades them in.
+// 0x71009bbcd0
+static void nannpc_senin_event_init() {
+    wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, ELMOS_END);
+    wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
+    for (s32 i = 0; i < SUIFU_NUM; i++) {
+        wld::fld::nannpc::AddNpc(MakeId(i));
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        npc->update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(MakeId(i), s_SuifuWaitAnime, -1.0f);
+        const SuifuPlace& place = s_SuifuPlaces[i];
+        npc->pos = math::Vec3(s_BasePos.get_x() + place.x * 0.1f, s_BasePos.get_y() + place.y * 0.1f,
+                     s_BasePos.get_z() + place.z * 0.1f);
+        npc->dir = place.dir;
+        npc->paper->flags |= 4;
+    }
+    for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
+        wld::fld::nannpc::AddNpc(MakeId(i));
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        npc->update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(MakeId(i), s_ElmosAnime, -1.0f);
+        npc->paper->alpha = 0.0f;
+        const ElmosPlace& place = s_ElmosPlaces[i - SUIFU_NUM];
+        npc->pos = math::Vec3(s_BasePos.get_x() + place.x * 0.1f, s_BasePos.get_y() + place.y * 0.1f,
+                     s_BasePos.get_z() + place.z * 0.1f);
+        npc->dir = 270.0f;
+        npc->paper->flags |= 4;
+    }
+}
+
+// 0x71009bbf40
 static void set_elmosalpha_func() {
     for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
         wld::fld::nannpc::g_Work.table[i].update = muj_10::updateElmosAlpha;
     }
 }
 
-
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
-__attribute__((used)) static math::Vec3 s_BasePos(45.0f, -2.5f, 0.0f);
+// The sailors 50 to 93 step back.
+// 0x71009bbf90
+static void suifu_stepping_back() {
+    for (s32 i = STEPPING_BACK_START; i < SUIFU_NUM; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        npc->update = muj_10::updateSteppingBack;
+        npc->mode = 0;
+    }
+    as::Context::current()->done();
+}
 
 // The script API of namespace `muj_10`.
 static as::RegisterGlobalFunction s_suifu_option_init_func("muj_10", asFUNCTION(suifu_option_init_func), "void suifu_option_init_func()");

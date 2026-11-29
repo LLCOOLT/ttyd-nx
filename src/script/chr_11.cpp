@@ -19,12 +19,19 @@
 #include "gfx/model_translucent_renderer.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/shape.h"
+#include "gfx/two_pass_transparent_component.h"
+#include "gfx/virtual_render_component.h"
+#include "math/quat.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "pouch/pouch.h"
 #include "math/matrix.h"
 #include "gfx/util/model.h"
 #include "math/vector.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/color.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/pera_model.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
@@ -90,8 +97,12 @@ static void ForEachModel(ChrHandle handle, const std::function<void(DefaultObj*)
 }
 
 // Sets the colour drawn over the character's current render object, or over all of them.
+// 0x71005c9840 (main keeps the copy for the current object; the one for all of them is inlined
+// into SetAllModel_AlbedoAndEmission).
 void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3& albedo, f32 alpha, f32 emission,
                                    f32 emission_alpha) {
+    // The lambda
+    // 0x71005d14bc
     std::function<void(DefaultObj*)> func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = true;
@@ -107,7 +118,7 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
     if (all_model) {
         wld::chr::ForEachModel(GetObject(handle), func);
     } else if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             func(model);
         }
     }
@@ -115,6 +126,8 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
 
 // Removes that colour again.
 void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
+    // The lambda
+    // 0x71005d1800
     std::function<void(DefaultObj*)> func = [](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = false;
@@ -123,7 +136,7 @@ void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
     if (all_model) {
         wld::chr::ForEachModel(GetObject(handle), func);
     } else if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             func(model);
         }
     }
@@ -131,20 +144,21 @@ void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
 
 // FAKE: natives not decompiled yet, declared for their registration records.
 static void SetMainAlbedoTexture(ChrHandle handle, const as::string& color) {
-    GetObject(GetObject(handle)->m_Model)->replaceTexture("Main_Albedo", color.c_str());
+    GetObject(GetObject(handle)->m_ModelLoads.m_Model)->replaceTexture("Main_Albedo", color.c_str());
     as::Context::current()->done();
 }
 
 static void ReplaceTexture(ChrHandle handle, as::string base_name, as::string sub_name) {
     as::Context::current()->done();
-    GetObject(GetObject(handle)->m_Model)->replaceTexture(base_name.c_str(), sub_name.c_str());
+    GetObject(GetObject(handle)->m_ModelLoads.m_Model)->replaceTexture(base_name.c_str(), sub_name.c_str());
 }
 
 // The locator on the bone called `name` of the character's current render object, created if
 // there is none yet, and enabled; null without a render object or such a bone.
+// 0x71005cd9d0
 static gfx::lct::Locator* FindLocator(const ChrHandle& handle, const as::string& name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::lct::Manager* locators = model->m_Locators;
             s32 boneIndex = locators->findBoneIndex(name.c_str());
             if (boneIndex < 0) {
@@ -164,13 +178,14 @@ static gfx::lct::Locator* FindLocator(const ChrHandle& handle, const as::string&
 // Tells the character's current render object that one of its locators changed.
 static void NotifyLocatorChanged(const ChrHandle& handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_LocatorChanged = true;
         }
     }
 }
 
 // Shows or hides the bone of `locator` and the locator.
+// 0x71005cdae0
 static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locator, bool visible) {
     if (locator == nullptr) {
         return;
@@ -178,7 +193,7 @@ static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locato
     handle->m_StyleFlags |= wld::chr::STYLE_LOCATOR_VISIBILITY;
     DefaultObj* model = nullptr;
     if (Chr* chr = GetObject(handle)) {
-        model = chr->m_Model->getCurrentObj();
+        model = chr->m_ModelLoads.m_Model->getCurrentObj();
     }
     if (model != nullptr) {
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, visible);
@@ -203,7 +218,7 @@ static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locato
 
 static math::Vec3 GetLctPos(ChrHandle handle, const as::string& lct_name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::lct::Manager* locators = model->m_Locators;
             s32 boneIndex = locators->findBoneIndex(lct_name.c_str());
             if (boneIndex >= 0) {
@@ -216,11 +231,35 @@ static math::Vec3 GetLctPos(ChrHandle handle, const as::string& lct_name) {
     return math::Vec3Static::Zero();
 }
 
-HIDDEN math::Vec3 GetLctRot(ChrHandle, const as::string&);
+// The origin returned when a locator is missing.
+static const math::Vec3& ZeroVec() {
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    return s_Zero;
+}
+
+// The rotation of the locator's bone in the world, as Euler angles.
+// 0x71005bee60
+static math::Vec3 GetLctRot(ChrHandle handle, const as::string& lct_name) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            s32 boneIndex = locators->findBoneIndex(lct_name.c_str());
+            if (boneIndex >= 0) {
+                math::Mtx43 mtx;
+                static_cast<nn::util::MatrixRowMajor4x3fType&>(mtx) = locators->m_Skeleton->GetWorldMtxArray()[boneIndex];
+                math::Quat rot = math::Quat::Normalize(math::Quat::FromRotationMatrix(mtx));
+                as::Context::current()->done();
+                return rot.ToEulerianAngle();
+            }
+        }
+    }
+    as::Context::current()->done();
+    return ZeroVec();
+}
 
 static math::Mtx43 GetLctMtx(ChrHandle handle, const as::string& lct_name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::lct::Manager* locators = model->m_Locators;
             s32 boneIndex = locators->findBoneIndex(lct_name.c_str());
             if (boneIndex >= 0) {
@@ -237,7 +276,7 @@ static math::Mtx43 GetLctMtx(ChrHandle handle, const as::string& lct_name) {
 
 static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const math::Mtx43& local) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             s32 boneIndex = model->m_Locators->findBoneIndex(lct_name.c_str());
             if (boneIndex >= 0) {
                 nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
@@ -252,10 +291,11 @@ static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const mat
     as::Context::current()->done();
 }
 
+// 0x71005bf7d0
 static as::string GetLctName(ChrHandle handle, s32 index) {
     const char* name = "";
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const nn::g3d::ResDic* dic = GetResModel(model)->GetSkeleton()->GetBoneDic();
             name = dic != nullptr ? dic->GetKeyString(index) : nullptr;
         }
@@ -264,10 +304,11 @@ static as::string GetLctName(ChrHandle handle, s32 index) {
     return as::string(name);
 }
 
+// 0x71005bf940
 static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
     bool valid = false;
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (model->m_Locators->findBoneIndex(lct_name.c_str()) >= 0) {
                 valid = true;
             }
@@ -280,7 +321,7 @@ static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
 static bool IsLctVisible(ChrHandle handle, const as::string& bone_name, bool recursive) {
     as::Context::current()->done();
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::lct::Manager* locators = model->m_Locators;
             s32 boneIndex = locators->findBoneIndex(bone_name.c_str());
             if (boneIndex >= 0) {
@@ -404,6 +445,7 @@ static void SetLctRotZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     as::Context::current()->done();
 }
 
+// 0x71005c1140
 static void SetLctMatrix(ChrHandle handle, const as::string& bone_name, const math::Mtx43& mtx) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->setWorldMatrix(mtx);
@@ -414,7 +456,7 @@ static void SetLctMatrix(ChrHandle handle, const as::string& bone_name, const ma
 
 static void SetCastShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_CastShadow = enable;
         }
     }
@@ -423,7 +465,7 @@ static void SetCastShadowEnable(ChrHandle handle, bool enable) {
 
 static void SetStencilShadowLength(ChrHandle handle, f32 length) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             for (StencilShadow& shadow : model->m_StencilShadows) {
                 shadow.m_Length = std::min(std::max(length, 0.5f), 1000.0f);
             }
@@ -434,7 +476,7 @@ static void SetStencilShadowLength(ChrHandle handle, f32 length) {
 
 static void SetStencilShadowDarkness(ChrHandle handle, f32 darkness) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             for (StencilShadow& shadow : model->m_StencilShadows) {
                 shadow.m_Darkness = std::min(std::max(darkness, 0.0f), 1.0f);
             }
@@ -445,7 +487,7 @@ static void SetStencilShadowDarkness(ChrHandle handle, f32 darkness) {
 
 static void SetStencilShadowBlur(ChrHandle handle, f32 blur) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             for (StencilShadow& shadow : model->m_StencilShadows) {
                 shadow.m_Blur = std::min(std::max(blur, 0.0f), 1.0f);
             }
@@ -456,7 +498,7 @@ static void SetStencilShadowBlur(ChrHandle handle, f32 blur) {
 
 static void SetStencilShadowRadius(ChrHandle handle, f32 radius) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             for (StencilShadow& shadow : model->m_StencilShadows) {
                 shadow.m_Radius = std::max(radius, 0.0f);
             }
@@ -467,7 +509,7 @@ static void SetStencilShadowRadius(ChrHandle handle, f32 radius) {
 
 static void SetCastSunShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_CastShadow = enable;
         }
     }
@@ -476,7 +518,7 @@ static void SetCastSunShadowEnable(ChrHandle handle, bool enable) {
 
 static void SetCastOmniShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_CastOmniShadow = enable;
         }
     }
@@ -485,7 +527,7 @@ static void SetCastOmniShadowEnable(ChrHandle handle, bool enable) {
 
 static void SetCastStencilShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_CastStencilShadow = enable;
         }
     }
@@ -494,7 +536,7 @@ static void SetCastStencilShadowEnable(ChrHandle handle, bool enable) {
 
 static void SetReceiveStencilShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_ReceiveStencilShadow = enable;
         }
     }
@@ -507,7 +549,7 @@ static void SetForceCalcBounding(ChrHandle handle) {
 
 static void ChangeLayer(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_DisplayType = DefaultObj::DISPLAY_TYPE_LAYER;
         }
     }
@@ -516,7 +558,7 @@ static void ChangeLayer(ChrHandle handle) {
 
 static void ResetChangeLayer(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
         }
     }
@@ -525,7 +567,7 @@ static void ResetChangeLayer(ChrHandle handle) {
 
 static void RenderPassAfter2D(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_RenderPass = DefaultObj::RENDER_PASS_AFTER_2D;
         }
     }
@@ -534,7 +576,7 @@ static void RenderPassAfter2D(ChrHandle handle) {
 
 static void SetDrawType(ChrHandle handle, s32 drawType) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             s32 count = model->m_G3dModel.GetMaterialCount();
             for (s32 i = 0; i < count; i++) {
                 ModelMaterial* material = model->m_Materials[i];
@@ -551,7 +593,7 @@ static void SetDrawType(ChrHandle handle, s32 drawType) {
 
 static void SetDefaultDrawType(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             s32 count = model->m_G3dModel.GetMaterialCount();
             for (s32 i = 0; i < count; i++) {
                 ModelMaterial* material = model->m_Materials[i];
@@ -568,7 +610,7 @@ static void SetDefaultDrawType(ChrHandle handle) {
 
 static void UsePlayerSilhouette(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_PlayerSilhouette = 0xff;
         }
     }
@@ -577,7 +619,7 @@ static void UsePlayerSilhouette(ChrHandle handle) {
 
 static void NoUsePlayerSilhouette(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_PlayerSilhouette = 0;
         }
     }
@@ -586,7 +628,7 @@ static void NoUsePlayerSilhouette(ChrHandle handle) {
 
 static void SetLightCastShadowEnable(ChrHandle handle, const as::string& light_name, bool enable_cast_shadow) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             std::string name = light_name.c_str();
             model->forEachLight([name, enable_cast_shadow](const std::string& light, gfx::LightInfo& info) {
                 if (light == name) {
@@ -600,7 +642,7 @@ static void SetLightCastShadowEnable(ChrHandle handle, const as::string& light_n
 
 static void SetLightApplyBackSurface(ChrHandle handle, const as::string& light_name, bool apply_back_surface) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             std::string name = light_name.c_str();
             model->forEachLight([name, apply_back_surface](const std::string& light, gfx::LightInfo& info) {
                 if (light == name) {
@@ -614,7 +656,7 @@ static void SetLightApplyBackSurface(ChrHandle handle, const as::string& light_n
 
 static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 frame) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const char* name = light_name.c_str();
             if (model->m_LightAnim == nullptr) {
                 for (gfx::models::ModelLight& light : model->m_Lights) {
@@ -636,7 +678,7 @@ static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 fram
 
 static void FadeOutLight(ChrHandle handle, const as::string& light_name, s32 frame) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const char* name = light_name.c_str();
             if (model->m_LightAnim == nullptr) {
                 for (gfx::models::ModelLight& light : model->m_Lights) {
@@ -658,7 +700,7 @@ static void FadeOutLight(ChrHandle handle, const as::string& light_name, s32 fra
 
 static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool visible) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             std::string name = light_name.c_str();
             model->forEachLight([name, visible](const std::string& light, gfx::LightInfo& info) {
                 if (light == name) {
@@ -672,7 +714,9 @@ static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool
 
 static void SetLightVisibleAll(ChrHandle handle, bool visible) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            // The lambda
+            // 0x71005ce5e0
             model->forEachLight([visible](const std::string& light, gfx::LightInfo& info) { info.m_Visible = visible; });
         }
     }
@@ -681,7 +725,7 @@ static void SetLightVisibleAll(ChrHandle handle, bool visible) {
 
 static void SetLightIntensitySubMul(ChrHandle handle, const as::string& light_name, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             std::string name = light_name.c_str();
             model->forEachLight([name, intensity](const std::string& light, gfx::LightInfo& info) {
                 if (light == name) {
@@ -695,7 +739,7 @@ static void SetLightIntensitySubMul(ChrHandle handle, const as::string& light_na
 
 static void SetLightIntensitySubMulAll(ChrHandle handle, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->forEachLight(
                 [intensity](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = intensity; });
         }
@@ -705,7 +749,7 @@ static void SetLightIntensitySubMulAll(ChrHandle handle, f32 intensity) {
 
 static void EnableLightRadiusScale(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->forEachLight([](const std::string& light, gfx::LightInfo& info) { info.m_RadiusScale = true; });
         }
     }
@@ -746,9 +790,10 @@ static void MaskFromAfterUI_Node(ChrHandle handle, const as::string& node_name) 
     as::Context::current()->done();
 }
 
+// 0x71005c41b0
 static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool enable) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
             s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
             s32 count = GetResModel(model)->GetShapeCount();
@@ -764,15 +809,106 @@ static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool
     }
     as::Context::current()->done();
 }
-HIDDEN void EntryVirtualScene(ChrHandle, bool, f32, bool);
-HIDDEN void SetTargetMonitorID(ChrHandle, s32);
-HIDDEN void SetMonitorId(ChrHandle, s32);
-HIDDEN void EnableMonitorFilter(ChrHandle);
-HIDDEN void DisableMonitorFilter(ChrHandle);
-HIDDEN void SetMonitorFilterParams(ChrHandle, math::Vec3, f32, f32);
+// The current render object of the character, or null.
+static DefaultObj* GetCurrentObj(ChrHandle handle) {
+    Chr* chr = GetObject(handle);
+    return chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
+}
+
+// The component of type T of the character's current render object, or null. The natives look
+// it up on a model they have not tested for null.
+template <class T>
+static T* FindCurrentComponent(ChrHandle handle) {
+    DefaultObj* model = GetCurrentObj(handle);
+    auto it = model->m_Components.find(T::KIND);
+    return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
+}
+
+// Moves the character into the virtual scene of a monitor, once: the model gets a
+// VirtualRenderComponent, loses its shadow and reflection and keeps its front to the view.
+// 0x71005c4420
+static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontDit, bool isVisibleFldScene) {
+    DefaultObj* model = GetCurrentObj(handle);
+    auto it = model->m_Components.find(gfx::VirtualRenderComponent::KIND);
+    if (it == model->m_Components.end() || it->second == nullptr) {
+        gfx::VirtualRenderComponent* monitor = new gfx::VirtualRenderComponent();
+        model->m_Components.emplace(gfx::VirtualRenderComponent::KIND, monitor);
+        Chr* chr = handle.operator->();
+        wld::chr::HitShape* hit = chr->m_HitShape;
+        if (hit->isEnabled() && isDisableHit) {
+            hit->enabled = false;
+            chr->setCheckToHitMap(false);
+        }
+        model->m_CastShadow = false;
+        if (gfx::AfterReflectionComponent* reflection = FindCurrentComponent<gfx::AfterReflectionComponent>(handle)) {
+            gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
+            setting->m_Enable = false;
+            if (setting->m_Link != nullptr) {
+                setting->m_Link->m_Target->m_Enable = false;
+            }
+        }
+        if (Chr* fixed = GetObject(handle)) {
+            wld::chr::Direction& direction = fixed->m_Direction;
+            direction.m_FixFrontAngle = fixFrontDit;
+            s32 type = direction.m_PeraType;
+            direction.setPeraType(wld::chr::PeraType_FixFront);
+            direction.m_PrevPeraType = type;
+        }
+        if (isVisibleFldScene) {
+            monitor->m_VisibleFldScene = true;
+        }
+        monitor->m_Model = model;
+        // TODO: main then assigns a std::string to the component's member at 0x8 (its source is
+        // not traced).
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c48b0
+static void SetTargetMonitorID(ChrHandle handle, s32 targetMonitorId) {
+    if (gfx::VirtualRenderComponent* monitor = FindCurrentComponent<gfx::VirtualRenderComponent>(handle)) {
+        monitor->m_TargetMonitorId = targetMonitorId;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c4a40
+static void SetMonitorId(ChrHandle handle, s32 monitorId) {
+    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+        screen->m_MonitorId = monitorId;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c4bd0
+static void EnableMonitorFilter(ChrHandle handle) {
+    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+        screen->m_FilterEnable = true;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c4d60
+static void DisableMonitorFilter(ChrHandle handle) {
+    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+        screen->m_FilterEnable = false;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c4ef0
+static void SetMonitorFilterParams(ChrHandle handle, math::Vec3 color, f32 blend, f32 brightness) {
+    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+        screen->m_FilterColor = color;
+        screen->m_FilterBlend = blend;
+        screen->m_FilterBrightness = brightness;
+    }
+    as::Context::current()->done();
+}
+
 static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PHOTO;
         }
     }
@@ -781,7 +917,7 @@ static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
 
 static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
             clip->m_Mode = 1;
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
@@ -794,17 +930,20 @@ static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// 0x71005c54c0
 static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3 color) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
             clip->m_FillColor = color;
             clip->m_Mode = 2;
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
             nn::util::Vector3fType fill = color;
+            f32 blue = fill._v[2];
+            f32 green = fill._v[1];
             s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
             for (s32 i = 0; i < count; i++) {
-                clip->m_Model->setShapeClipParams(i, fill._v[0], fill._v[1], fill._v[2], 1.0f);
+                clip->m_Model->setShapeClipParams(i, fill._v[0], green, blue, 1.0f);
             }
         }
     }
@@ -813,7 +952,7 @@ static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3
 
 static void ChangeDisplayTypeToDefault(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
             clip->m_Mode = 0;
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
@@ -823,7 +962,7 @@ static void ChangeDisplayTypeToDefault(ChrHandle handle) {
 }
 static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_UpdateOptimizeMode = mode;
         }
     }
@@ -832,7 +971,7 @@ static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
 
 static void SetPlaneClipLessThan(ChrHandle handle, f32 worldY) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::PlaneClipComponent* clip = model->getComponent<gfx::PlaneClipComponent>();
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PLANE_CLIP;
             s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
@@ -846,7 +985,7 @@ static void SetPlaneClipLessThan(ChrHandle handle, f32 worldY) {
 
 static void SetPlaneClipGreaterThan(ChrHandle handle, f32 worldY) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::PlaneClipComponent* clip = model->getComponent<gfx::PlaneClipComponent>();
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_PLANE_CLIP;
             s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
@@ -860,7 +999,7 @@ static void SetPlaneClipGreaterThan(ChrHandle handle, f32 worldY) {
 
 static void DisablePlaneClip(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::PlaneClipComponent* clip = gfx::FindComponent<gfx::PlaneClipComponent>(model)) {
                 clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
             }
@@ -868,7 +1007,24 @@ static void DisablePlaneClip(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
-HIDDEN void EnableModelFade_OriginalOpacity(ChrHandle);
+// Puts every render object of the character in fade type 4 (the fade keeps the
+// model's own opacity), each with its fade component.
+// 0x71005c6340
+static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
+        u32 current = base->m_CurrentObj;
+        for (s32 i = 0; i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()); i++) {
+            chr->m_ModelLoads.m_Model->m_CurrentObj = i;
+            if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+                model->getComponent<gfx::ModelFadeComponent>();
+                model->m_FadeType = 4;
+            }
+        }
+        chr->m_ModelLoads.m_Model->m_CurrentObj = current;
+    }
+    as::Context::current()->done();
+}
 static void SetModelFadeToDefault(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->setModelFadeToDefault();
@@ -890,12 +1046,63 @@ static void StartModelFadeOut(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN bool IsModelFadeOut(ChrHandle);
-HIDDEN void LockModelFade(ChrHandle);
-HIDDEN void UnlockModelFadeOut(ChrHandle);
+// Whether one of the character's render objects is fading out.
+// 0x71005c6a50
+static bool IsModelFadeOut(ChrHandle handle) {
+    bool fading = false;
+    if (Chr* chr = GetObject(handle)) {
+        wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
+        u32 current = base->m_CurrentObj;
+        for (s32 i = 0; i < static_cast<s32>(chr->m_ModelLoads.m_Model->m_Objs.size()); i++) {
+            chr->m_ModelLoads.m_Model->m_CurrentObj = i;
+            DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
+            if (model != nullptr && gfx::FindComponent<gfx::ModelFadeComponent>(model) != nullptr &&
+                model->m_FadeType == 2) {
+                fading = true;
+                break;
+            }
+        }
+        base->m_CurrentObj = current;
+    }
+    as::Context::current()->done();
+    return fading;
+}
+
+// Gives the model its fade component and blocks the fades (type 3), keeping the
+// type it had.
+// 0x71005c6c50
+static void LockModelFade(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            model->getComponent<gfx::ModelFadeComponent>();
+            if (model->m_FadeType != 3) {
+                model->m_PrevFadeType = model->m_FadeType;
+                model->m_FadeType = 3;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Lets the fades run again, from the type the lock kept.
+// 0x71005c6f80
+static void UnlockModelFadeOut(ChrHandle handle) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            model->getComponent<gfx::ModelFadeComponent>();
+            if (model->m_FadeType == 3) {
+                model->m_FadeType = model->m_PrevFadeType;
+                model->m_PrevFadeType = 3;
+            }
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005c72b0
 static void ShadowOffOnModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(model)) {
                 fade->m_OnFadeOutStart = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
                     if (obj != nullptr) {
@@ -926,16 +1133,78 @@ static void SetRealIceDistortionOnMask(ChrHandle handle, f32 distortion) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetLctForProbe(ChrHandle, const as::string&);
-HIDDEN void SetEnableReflectionMap(ChrHandle, bool);
-HIDDEN void GetBoudingBox(ChrHandle, math::Vec3&, math::Vec3&);
+// Samples the model's light probe at the locator `lct_name`.
+// 0x71005c7700
+static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
+    DefaultObj* model = GetCurrentObj(handle);
+    gfx::ProbeTranslateComponent* probe = model->getComponent<gfx::ProbeTranslateComponent>();
+    std::string name(lct_name.c_str());
+    gfx::lct::Manager* locators = probe->m_Model->m_Locators;
+    // TODO: main also releases the locator the component had (a walk of the manager's locator
+    // list for the bone of `name`) before it takes the new one.
+    probe->m_Locator = nullptr;
+    probe->m_Locator = locators->find(name.c_str());
+    as::Context::current()->done();
+}
+
+// Shows or hides the bones of the shapes the reflection map is drawn on.
+// 0x71005c7d00
+static void SetEnableReflectionMap(ChrHandle handle, bool enable) {
+    if (gfx::ReflectionMapComponent* map = FindCurrentComponent<gfx::ReflectionMapComponent>(handle)) {
+        for (std::vector<gfx::ReflectionMapComponent::Entry>::iterator it = map->m_Shapes.begin();
+             it != map->m_Shapes.end(); ++it) {
+            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel());
+            s32 bone = g3d->GetShape(it->m_ShapeIndex)->GetResource()->GetBoneIndex();
+            static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel())->SetBoneVisibility(bone, enable);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The box around the character's current render object, from the submesh boxes
+// of its rigid shapes; `pos` gets the box's maximum and `size` its minimum.
+// 0x71005c7f60
+static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+            u32 count = g3d->GetShapeCount();
+            nn::g3d::Aabb total;
+            if (count != 0) {
+                std::vector<nn::g3d::Aabb> boxes(count);
+                for (u32 i = 0; i < count; i++) {
+                    const nn::g3d::ShapeObj* shape = g3d->GetShape(i);
+                    if (shape->IsRigidBody()) {
+                        const nn::g3d::Aabb* subs = shape->GetSubMeshBoundingArray();
+                        const nn::util::Vector3fType& offset = model->m_Shapes[i]->m_BoundsOffset;
+                        nn::g3d::Aabb& box = boxes[i];
+                        box = subs[0];
+                        box.min._v = vaddq_f32(offset._v, box.min._v);
+                        box.max._v = vaddq_f32(offset._v, box.max._v);
+                        for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
+                            box.Merge(box, subs[j]);
+                        }
+                    }
+                    if (i == 0) {
+                        total = boxes[0];
+                    } else {
+                        total.Merge(total, boxes[i]);
+                    }
+                }
+            }
+            pos = math::Vec3(total.max._v);
+            size = math::Vec3(total.min._v);
+        }
+    }
+    as::Context::current()->done();
+}
 static void SetTranslucentOpacity(ChrHandle handle, f32 opacity) {
-    handle->m_Model->getObj()->setTranslucentOpacity(opacity);
+    handle->m_ModelLoads.m_Model->getObj()->setTranslucentOpacity(opacity);
     as::Context::current()->done();
 }
 
 static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color) {
-    DefaultObj* model = GetObjectUnchecked(handle)->m_Model->getObj();
+    DefaultObj* model = GetObjectUnchecked(handle)->m_ModelLoads.m_Model->getObj();
     if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
         translucent->m_Ctrl->m_BlendColor = color;
     }
@@ -943,7 +1212,7 @@ static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color) 
 }
 
 static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, f32 a) {
-    DefaultObj* model = GetObjectUnchecked(handle)->m_Model->getObj();
+    DefaultObj* model = GetObjectUnchecked(handle)->m_ModelLoads.m_Model->getObj();
     if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
         gfx::ModelTranslucentCtrl* ctrl = translucent->m_Ctrl.get();
         ctrl->m_AlphaBlendColor = color;
@@ -953,21 +1222,21 @@ static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, 
 }
 static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     model->setEmission(name.c_str(), emission);
     as::Context::current()->done();
 }
 
 static void SetOpacity(ChrHandle handle, const as::string& name, f32 opacity) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     model->setOpacity(name.c_str(), opacity);
     as::Context::current()->done();
 }
 
 static void SetBakeFade(ChrHandle handle, const as::string& name, f32 bake_fade) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     model->setBakeFade(name.c_str(), bake_fade);
     as::Context::current()->done();
 }
@@ -979,12 +1248,14 @@ static void SetEmission_AllModel_AllMaterial(ChrHandle handle, f32 emission) {
 
 static void SetFakeHighlight_AnisoSpin(ChrHandle handle, const as::string& name, f32 fake_highlight_rate) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     model->setFakeHighlightAnisoSpin(name.c_str(), fake_highlight_rate);
     as::Context::current()->done();
 }
 
 static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opacity) {
+    // The lambda
+    // 0x71005cf8e4
     ForEachModel(handle, [&name, &handle, &opacity](DefaultObj* model) {
         const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
         s32 boneIndex = 0;
@@ -1006,7 +1277,7 @@ static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opac
             }
             s32 materialIndex = resShape->GetMaterialIndex();
             const nn::g3d::ResModel* res = GetResModel(model);
-            handle->m_Model->getObj()->setOpacity(res->GetMaterial(materialIndex)->GetName(), opacity);
+            handle->m_ModelLoads.m_Model->getObj()->setOpacity(res->GetMaterial(materialIndex)->GetName(), opacity);
         }
     });
     as::Context::current()->done();
@@ -1014,7 +1285,7 @@ static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opac
 
 static void SetParam0f(ChrHandle handle, const as::string& name, f32 param_0f) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     model->setParam0f(name.c_str(), param_0f);
     as::Context::current()->done();
 }
@@ -1042,6 +1313,8 @@ static void SetStainEffectDirtAlpha(ChrHandle handle, f32 alpha) {
 }
 
 static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
+    // The lambda
+    // 0x71005cfb78
     ForEachModel(handle, [level, noise](DefaultObj* model) {
         gfx::HologramComponent* hologram = model->getComponent<gfx::HologramComponent>();
         hologram->m_LevelIndex = level << 1 | noise;
@@ -1083,7 +1356,7 @@ static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
 
 static void SkipFrustumCulling(ChrHandle handle, bool skip) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_SkipFrustumCulling = skip;
         }
     }
@@ -1100,12 +1373,16 @@ static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha
     as::Context::current()->done();
 }
 
+// 0x71005c9b50
 static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission,
                                           f32 emission_alpha) {
-    SetAlbedoAndEmission_Internal(handle, true, albedo, alpha, emission, emission_alpha);
+    // FAKE: inlined here (docs/FAKES.md): main keeps only the copy for the current object out of
+    // line, which the other two natives call without the `all_model` argument.
+    [[clang::always_inline]] SetAlbedoAndEmission_Internal(handle, true, albedo, alpha, emission, emission_alpha);
     as::Context::current()->done();
 }
 
+// 0x71005c9cd0
 static void SetDisableAlbedoAndEmission(ChrHandle handle) {
     SetDisableAlbedoAndEmission_Internal(handle, false);
     as::Context::current()->done();
@@ -1116,22 +1393,24 @@ static void SetDisableAllModel_AlbedoAndEmission(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// 0x71005c9fc0
 static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
         gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_ALBEDO_AND_EMISSION);
     });
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
         color->m_EnableToTargetNode = true;
     }
     as::Context::current()->done();
 }
 
+// 0x71005ca1e0
 static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
         color->m_BlendType = blend_type;
     }
@@ -1139,6 +1418,8 @@ static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
 }
 
 static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_name, bool enable, bool useInverse) {
+    // The lambda
+    // 0x71005d02e8
     ForEachModel(handle, [&node_name, &enable, &useInverse](DefaultObj* model) {
         const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
         s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
@@ -1167,9 +1448,28 @@ static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_na
     as::Context::current()->done();
 }
 
-HIDDEN void SetFixZEnable(ChrHandle, bool);
-HIDDEN void SetEffectGray(ChrHandle, bool, f32);
+// 0x71005ca4c0
+static void SetFixZEnable(ChrHandle handle, bool enable) {
+    if (Chr* chr = GetObject(handle)) {
+        wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_FIX_Z, enable);
+    }
+    as::Context::current()->done();
+}
+
+// The grey effect of the paper models, with its brightness when switched on.
+// 0x71005ca620
+static void SetEffectGray(ChrHandle handle, bool enable, f32 bright) {
+    if (Chr* chr = GetObject(handle)) {
+        wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GRAY, enable);
+        if (enable) {
+            wld::chr::pera_model::SetEffectParam(&GetObject(handle)->m_ModelLoads, bright);
+        }
+    }
+    as::Context::current()->done();
+}
 static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
+    // The lambda
+    // 0x71005d053c
     ForEachModel(handle, [enable](DefaultObj* model) {
         model->m_ReflectionFlags = (model->m_ReflectionFlags & ~DefaultObj::REFLECTION_FLAG_FACE_TARGET) | enable << 4;
         model->m_SkipFrustumCulling = enable;
@@ -1177,10 +1477,21 @@ static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetAfterReflectionEnable(ChrHandle, bool);
+// 0x71005ca970
+static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
+    if (gfx::AfterReflectionComponent* reflection = FindCurrentComponent<gfx::AfterReflectionComponent>(handle)) {
+        gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
+        setting->m_Enable = enable;
+        if (setting->m_Link != nullptr) {
+            setting->m_Link->m_Target->m_Enable = enable;
+        }
+    }
+    as::Context::current()->done();
+}
+// 0x71005caaf0
 static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) {
     if (Chr* chr = handle.get()) {
-        DefaultObj* model = chr->m_Model->getCurrentObj();
+        DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
         if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
             reflection->m_Setting->m_IgnoreCategoryFlag = true;
         }
@@ -1189,7 +1500,7 @@ static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) 
 }
 
 static void ClearAfterReflectionShapeList(ChrHandle handle) {
-    if (DefaultObj* model = handle->m_Model->getCurrentObj()) {
+    if (DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj()) {
         if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
             reflection->m_Shapes.clear();
             reflection->m_AlternateShapes.clear();
@@ -1199,7 +1510,7 @@ static void ClearAfterReflectionShapeList(ChrHandle handle) {
 }
 
 static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_name) {
-    if (DefaultObj* model = handle->m_Model->getCurrentObj()) {
+    if (DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj()) {
         if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
             const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
             s32 boneIndex = 0;
@@ -1221,6 +1532,7 @@ static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_nam
     }
     as::Context::current()->done();
 }
+// 0x71005cb080
 static void SetBadgeColor(ChrHandle handle) {
     wld::chr::color::SetBadgeColor(handle);
     as::Context::current()->done();
@@ -1236,10 +1548,18 @@ static s32 GetBadgeColor() {
     return wld::chr::color::GetBadgeColor();
 }
 
-HIDDEN void SetBadgeGold(ChrHandle);
+// The gold colour of the paper models while the gold super emblem is equipped.
+// 0x71005cb300
+static void SetBadgeGold(ChrHandle handle) {
+    Chr* chr = GetObject(handle);
+    bool gold = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_GOLD") > 0;
+    wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, gold);
+    as::Context::current()->done();
+}
+// 0x71005cb4f0
 static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
                 auto it = decal->m_DecalIndices.find(name);
@@ -1255,7 +1575,7 @@ static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f3
 static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
     f32 intensity = -1.0f;
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
                 auto it = decal->m_DecalIndices.find(name);
@@ -1267,9 +1587,10 @@ static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
     return intensity;
 }
 
+// 0x71005cb9e0
 static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool visible) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
                 auto it = decal->m_DecalIndices.find(name);
@@ -1283,13 +1604,17 @@ static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool
 }
 
 // Registered as returning void; the native returns the decal's hidden flag.
+// 0x71005cbc50
 static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
     bool hidden = false;
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
-                hidden = decal->m_Decals[decal->m_DecalIndices[name]].m_Hidden != 0;
+                // The unchecked lookup of the original: an unknown name reads past the end
+                // (as main does); the map is read through a const reference.
+                const std::map<std::string, s32>& indices = decal->m_DecalIndices;
+                hidden = decal->m_Decals[indices.find(name)->second].m_Hidden != 0;
             }
         }
     }
@@ -1299,7 +1624,7 @@ static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
 
 static void ChangeDecalPass(ChrHandle handle, const as::string& pass_name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 decal->changePass(pass_name.c_str());
             }
@@ -1369,7 +1694,7 @@ static void SetCastPeraShadowEnable(ChrHandle handle, bool enable) {
 
 static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(model)) {
                 shadow->m_Channel = channel;
             }
@@ -1378,9 +1703,10 @@ static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     as::Context::current()->done();
 }
 
+// 0x71005cc6c0
 static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::DarknessEventComponent* event = model->getComponent<gfx::DarknessEventComponent>();
             s32 shapeIndex = gfx::util::FindNodeShapeIndex(model, std::string(node_name.c_str()));
             if (!event->m_MaskTypes.empty()) {
@@ -1391,9 +1717,10 @@ static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_
     as::Context::current()->done();
 }
 
+// 0x71005cca50
 static void SetDarknessFilter_NearFilterReceiver(ChrHandle handle, const as::string& node_name) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::DarknessEventComponent* event = model->getComponent<gfx::DarknessEventComponent>();
             gfx::util::ForEachNodeShapeIndex(model, std::string(node_name.c_str()), [event](DefaultObj* model, s32 shapeIndex) {
                 if (!event->m_MaskTypes.empty()) {
@@ -1407,13 +1734,15 @@ static void SetDarknessFilter_NearFilterReceiver(ChrHandle handle, const as::str
 
 static void SetEventFilterLayer(ChrHandle handle, s32 layer_id) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->getComponent<gfx::EventFilterComponent>()->m_LayerId = layer_id;
         }
     }
     as::Context::current()->done();
 }
 static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
+    // The lambda
+    // 0x71005d0da8
     ForEachModel(handle, [&enable](DefaultObj* model) {
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
@@ -1433,12 +1762,14 @@ static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
 
 static void SetDepthRWType(ChrHandle handle, const as::string& node_name, s32 depthRWType) {
     Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     gfx::util::ForEachNodeShape(model, std::string(node_name.c_str()), [depthRWType](gfx::Shape* shape) { shape->m_DepthRWType = depthRWType; });
     as::Context::current()->done();
 }
 
 static void SetupDarknessEvent(ChrHandle handle) {
+    // The lambda
+    // 0x71005d0ff0
     ForEachModel(handle, [](DefaultObj* model) {
         gfx::util::ForEachNodeShape(model, std::string(), [](gfx::Shape* shape) {
             shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_DARKNESS_HAND;
@@ -1449,11 +1780,33 @@ static void SetupDarknessEvent(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetExEmissionParam(ChrHandle, f32, f32);
-HIDDEN void SetAlphaToTargetShapes(ChrHandle, f32);
+// 0x71005cd560
+static void SetExEmissionParam(ChrHandle handle, f32 colorBlend, f32 emission) {
+    DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
+    auto it = model->m_Components.find(gfx::ExEmissionComponent::KIND);
+    if (it != model->m_Components.end() && it->second != nullptr) {
+        gfx::ExEmissionComponent* ex = static_cast<gfx::ExEmissionComponent*>(it->second);
+        ex->m_Emission = emission;
+        ex->m_ColorBlend = colorBlend;
+        ex->m_Enable = true;
+    }
+    as::Context::current()->done();
+}
+
+// 0x71005cd6d0
+static void SetAlphaToTargetShapes(ChrHandle handle, f32 alpha) {
+    if (Chr* chr = GetObject(handle)) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
+            if (gfx::TwoPassTransparentComponent* two = gfx::FindComponent<gfx::TwoPassTransparentComponent>(model)) {
+                two->setOpacity(alpha);
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->m_SilhouetteVisibilitySource = false;
         }
     }
@@ -1461,7 +1814,7 @@ static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
 
 static void SetSilhouetteVisibilitySource(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_Model->getCurrentObj()) {
+        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             math::Vec3 size(chr->m_HitWidth, chr->m_HitHeight, chr->m_HitDepth);
             model->m_SilhouetteVisibilitySource = true;
             model->m_SilhouetteSize = size;

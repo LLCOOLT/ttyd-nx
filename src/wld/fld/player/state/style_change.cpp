@@ -1,0 +1,177 @@
+// The style change (wld::fld::player::state::StyleChange), and the swing of the characters'
+// "Lct_PrBase" bones (wld::chr::PrBase), which the link placed after it.
+
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "math/interp.h"
+#include "nn/os/os_Tick.h"
+#include "sys/time/manager.h"
+#include "wld/chr/chr.h"
+#include "wld/chr/pr_base.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+// 0x71008df4ac
+StyleChange::~StyleChange() {}
+
+// 0x71008df6a0
+void StyleChange::enter(Player* player) {
+    player->changeMotion(m_StartStyle.c_str());
+    player->changeAnime(m_Anime.c_str(), 0.0f, 0, false, false);
+}
+
+// 0x71008df748
+void StyleChange::update(Player* player) {
+    if (!player->isAnimeEnd(0)) {
+        return;
+    }
+    player->changeMotion(m_EndStyle.c_str());
+    m_OnEnd();
+    player->changeAnime("静止", 0.0f, 0, false, false);
+    player->m_StateManager->change(static_cast<PlayerStateId>(getNextId()));
+}
+
+// 0x71008df8cc
+void StyleChange::postCollision(Player* player) {}
+
+// 0x71008df8d0
+void StyleChange::exit(Player* player) {}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld
+
+namespace wld {
+namespace chr {
+
+// 0x71008df8ec
+void PrBase::entry(Chr* chr) {
+    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getObj();
+    if (model == nullptr) {
+        return;
+    }
+    for (gfx::models::DefaultObj* known : m_Models) {
+        if (known == model) {
+            return;
+        }
+    }
+    m_Models.push_back(model);
+
+    // Every bone "Lct_PrBase<axis>_<target>_<more>..." of the skeleton becomes a Bone.
+    // TODO: the skeleton's bones are read through the model's slot 0x80 (its resource; the bone
+    // count is the u16 at +0x38 of the object at +0x18, the 0x60-byte bones at +0x10, the name of
+    // each at its first word + 2). Not mapped; the loop is written over `names` below.
+    std::vector<const char*> boneNames;
+    for (const char* name : boneNames) {
+        std::string_view bone(name);
+        if (bone.size() < 10 || bone.find("Lct_PrBase") != 0) {
+            continue;
+        }
+        Bone entry;
+        entry.model = model;
+        entry.resBone = name;
+        entry.axis = bone[10] == 'Z' ? 2 : (bone[10] == 'Y' ? 1 : 0);
+        // The parts after the axis, split at '_'.
+        size_t start = bone.find('_', 9);
+        start = start == std::string_view::npos ? 0 : start + 1;
+        while (start < bone.size()) {
+            size_t end = bone.find('_', start);
+            if (end == std::string_view::npos) {
+                end = bone.size();
+            }
+            entry.names.emplace_back(bone.substr(start, end - start));
+            start = end + 1;
+        }
+        gfx::lct::Manager* locators = model->m_Locators;
+        gfx::lct::Locator* locator = locators->find(name);
+        locator->m_IsEnabled = true;
+        locator->update();
+        entry.locator = locator;
+        if (!entry.names.empty()) {
+            entry.target = entry.names[0];
+        }
+        entry.targetLocator = nullptr;
+        entry.baseMtx = math::Mtx43::Identity();
+        entry.ownMtx = math::Mtx43::Identity();
+        m_Bones.push_back(entry);
+    }
+
+    // Each bone's target: the bone whose second name is the target's name.
+    for (Bone& bone : m_Bones) {
+        for (Bone& other : m_Bones) {
+            if (other.names.size() > 1 && other.names[1] == bone.target) {
+                if (&other != &bone) {
+                    bone.targetLocator = other.locator;
+                }
+                break;
+            }
+        }
+    }
+    // The transforms the targets start from.
+    for (Bone& bone : m_Bones) {
+        if (bone.targetLocator != nullptr) {
+            // TODO: both are the 0x40-byte matrices at +0x20 of each locator's skeleton (its
+            // word at 0x98) for its bone index (0x90).
+        }
+    }
+}
+
+// 0x71008e095c
+void PrBase::calc(Chr* chr) {
+    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getObj();
+    s64 delta = nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds / 1000;
+    m_Time += static_cast<f32>(delta) / 16666.666f;
+    f32 power = intplGetValue(m_Curve, 1.0f, 0.0f, m_Time, m_Duration);
+    m_Ended = m_Time > 10.0f;
+    f32 angle = m_Speed * m_Time * (static_cast<f32>(M_PI) / 180.0f);
+    f32 wave = m_UseCos ? std::cos(angle) : std::sin(angle);
+    if (std::fabs(power) < 0.01f) {
+        power = 0.0f;
+    }
+    f32 turnX = power * m_PowerX * wave;
+    f32 turnZ = power * m_PowerZ * wave;
+    for (Bone& bone : m_Bones) {
+        if (bone.model != model || bone.targetLocator != nullptr) {
+            continue;
+        }
+        u8 axis = m_OnlyX ? 2 : bone.axis;
+        gfx::SrtOrderVec3* rotate = bone.locator->m_Rotate;
+        if (axis == 2) {
+            rotate->setX(0.0f);
+            rotate->setY(0.0f);
+            rotate->setZ(turnZ);
+        } else if (axis == 1) {
+            rotate->setX(0.0f);
+            rotate->setY(turnX);
+            rotate->setZ(0.0f);
+        }
+    }
+    for (Bone& bone : m_Bones) {
+        if (bone.model == model) {
+            bone.locator->update();
+        }
+    }
+    for (Bone& bone : m_Bones) {
+        if (bone.model == model && bone.targetLocator != nullptr) {
+            bone.locator->update();
+            bone.targetLocator->update();
+            // TODO: the bone follows its target: the target's matrix now against baseMtx gives
+            // the turn applied over ownMtx (vector table lookups in the draft; about 1.5 KB).
+        }
+    }
+}
+
+}  // namespace chr
+}  // namespace wld

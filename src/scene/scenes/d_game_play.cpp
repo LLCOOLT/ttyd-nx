@@ -16,6 +16,7 @@
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/state_exit_field.h"
 #include "wld/gfx_obj.h"
+#include "wld/cam/manager.h"
 #include "wld/manager.h"
 #include "scene/manager.h"
 #include "snd/data/data.h"
@@ -74,9 +75,9 @@ D_GamePlay::~D_GamePlay() {
     if (!wld::fld::g_Manager->m_GameOverEnd && (world = g_Wld)->m_InGame) {
         snd::se::StopAll(snd::Fade(0.0f));
         pouch::g_PouchData->cameraShake[0] = 2;
-        if (world->m_Field != nullptr) {
-            delete world->m_Field;
-            world->m_Field = nullptr;
+        if (world->m_CamManager != nullptr) {
+            delete world->m_CamManager;
+            world->m_CamManager = nullptr;
         }
         world->m_GfxObj->finalize();
         sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
@@ -107,6 +108,7 @@ static inline bool ScriptsBuilt() {
     return true;
 }
 
+// 0x710064fdb8
 bool D_GamePlay::exec() {
     switch (m_Step) {
     case STEP_INIT:
@@ -119,8 +121,9 @@ bool D_GamePlay::exec() {
         break;
     case STEP_PLAY: {
         wld::fld::Manager* field = wld::fld::g_Manager;
-        if (field->m_ExitRequest || field->m_GameOverEnd || field->m_ReturnTitle ||
-            field->m_ReturnStaffCredit) {
+        if (field->m_ExitRequest || field->m_GameOverEnd) {
+            m_Step = STEP_END;
+        } else if (field->m_ReturnTitle || field->m_ReturnStaffCredit) {
             if (!field->m_ReturnTitle && !field->m_ReturnStaffCredit) {
                 fade::g_Manager->runOrNext(fade::CH_Field, "black_out", 200, math::Vec3());
             }

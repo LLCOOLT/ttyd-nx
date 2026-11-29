@@ -28,6 +28,7 @@ void CtrlBase::setupExit(as::ContextHandle context, LinkNode* link) {
     }
 }
 
+// 0x7100579718
 void ExitByCase(cases::Obj* obj) {
     g_Instance->exit(obj->m_Name, true);
     Manager* manager = g_Instance;

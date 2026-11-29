@@ -1,11 +1,16 @@
 // The explanation window of the action commands (unit wld/btl/ui/ui_help_ac, 0x71007ed4a0).
 
 #include "pouch/pouch.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
 namespace btl {
 namespace ui {
+
+// The BattleWork::m_BattleFlags bit of the action-command master's practice.
+static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 UIHelpAC::~UIHelpAC() {}
 
@@ -46,6 +51,19 @@ void UIHelpAC::update() {
     }
 }
 
+// 0x71007ed93c
+void UIHelpAC::draw() {
+    if ((m_State == HELP_AC_STATE_END || m_State == HELP_AC_STATE_SHOWN) && g_ACHelpMessage != nullptr) {
+        m_Explain->show();
+        m_Explain->setTextLines(g_ACHelpMessage, "Txt_Explan", 0x20010, 1.0f);
+        // The master's practice adds its own line, except in help state 5.
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
+            m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+        }
+    }
+    UIBase::draw();
+}
+
 void UIHelpAC::show() {
     UIBase::show();
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -58,6 +76,27 @@ void UIHelpAC::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
     m_Explain->hide();
+}
+
+// 0x71007edb38
+void UIHelpAC::start() {
+    m_Visible = true;
+    m_Position = math::Vec3();
+    m_Layout->m_Position = math::Vec3();
+    m_Layout->show();
+    m_Layout->hideLocator("Num_Audience");
+    m_Layout->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
+    m_Layout->setAnimeFrame(999.0f, 0);
+    m_Layout->setFollow("Lct_Explain", m_Explain, false);
+    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) || g_ACHelpDisp.m_State == 6 ||
+        g_ACHelpDisp.m_State == 5) {
+        m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
+    } else {
+        m_Explain->changeAnime("Command_Explain_Type_ACmaster", 1, 0, 0.0f);
+    }
+    m_Explain->changeAnime("Command_Explain_In", 0, 0, 0.0f);
+    m_Explain->show();
+    m_State = HELP_AC_STATE_SHOWN;
 }
 
 void UIHelpAC::setup() {

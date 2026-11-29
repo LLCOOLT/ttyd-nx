@@ -19,6 +19,12 @@
 
 class CScriptAny;
 
+namespace collision {
+namespace hit {
+struct RelayPoint;
+}  // namespace hit
+}  // namespace collision
+
 namespace wld {
 namespace fld {
 namespace cases {
@@ -38,6 +44,14 @@ public:
     // The case was disabled, and enabled again.
     virtual void onCancel(Obj* obj);
     virtual void onUncancel(Obj* obj);
+
+    // The contact of `chr` this frame that the case `obj` names by its locator (a hit object
+    // name, or "<name>/<mesh>"), or null (0x710056e994).
+    collision::hit::RelayPoint* _isHit(Obj* obj, chr::Chr* chr);
+    // The access balloon `balloon` of the case `obj`: shown over its locator while `chr` touches
+    // it (when `touch`), or while the player's access names its locator; true when the access
+    // is taken (0x710056f1ac).
+    bool _checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch);
 };
 
 // An owned object of any type: the parameters of a case's check (RTTI
@@ -131,9 +145,19 @@ class Obj : public HandlePtr {
 public:
     // m_Flags bits.
     static const u32 FLAG_ENABLED = 1u << 0;
+    static const u32 FLAG_HIT = 1u << 1;         // met this frame (checkPlayer, checkChr)
     static const u32 FLAG_KEEP = 1u << 2;        // cancel leaves the case alone
     static const u32 FLAG_HAS_OPTION = 1u << 5;  // set with any of the bits of FLAG_OPTION_MASK
-    static const u32 FLAG_OPTION_MASK = 0x7fff0000;
+    // The names of the bits below are provisional.
+    static const u32 FLAG_STAY_HIT = 1u << 7;      // a met case stays met while its check fails
+    static const u32 FLAG_MESH_SIDE = 1u << 8;     // a mesh contact counts from the side only
+    static const u32 FLAG_RESTART = 1u << 9;       // a new hit stops the running function
+    static const u32 FLAG_WAIT_RUN = 1u << 10;     // a new hit waits for the running function
+    static const u32 FLAG_NO_Y_ACCESS = 1u << 12;  // the access takes no Y button (Check_Access)
+    static const u32 FLAG_ANY_STATE = 1u << 13;    // met even when the player is not free
+    static const u32 FLAG_NOT_PLAYER = 1u << 14;   // met by other characters (checkChr)
+    static const u32 FLAG_NEAREST = 1u << 15;      // the nearest wins a draw (Manager::checkPlayer)
+    static const u32 FLAG_OPTION_MASK = 0x7fff0000;  // the system flags set while it runs
 
     Obj();
     ~Obj() override;
@@ -142,6 +166,12 @@ public:
     void reset();
     // Fills the case in from `data` (0x710056e5a4).
     void setup(EntryData& data);
+    // Whether the player, or another character, meets the case now; a met case keeps the
+    // character in m_Player (0x710056d628, 0x710056d794).
+    bool checkPlayer(player::Player* player);
+    bool checkChr(chr::Chr* chr);
+    // Runs the case's function (0x710056d8f4).
+    void run();
 
     // Whether the case is the one called `name` with (`arg` set) or without a script argument.
     bool isSame(const char* name, const void* arg) const {
@@ -173,7 +203,9 @@ public:
     bool m_HasPos;                   // 0x190
     math::Vec3 m_PrevPos;            // 0x1a0
     std::string m_Text;              // 0x1b0
-    u8 pad_1c8[0x1e0 - 0x1c8];
+    u8 pad_1c8[0x1d0 - 0x1c8];
+    // Where the character the case's contact was with stood (Check_HitObjTrigger).
+    math::Vec3 m_HitPos;  // 0x1d0
     bool m_Done;  // 0x1e0
 };
 

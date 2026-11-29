@@ -116,6 +116,50 @@ void UIShot::hide() {
     m_Buttons[2]->hide();
 }
 
+// 0x7100817b08
+void UIShot::start() {
+    if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        for (s32 i = 0; i < SHOT_BUTTON_COUNT; i++) {
+            m_Buttons[i]->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Buttons[i]->setAnimeFrame(0.0f, 0);
+            m_Buttons[i]->setAnimeSpeed(0.0f, 0);
+            m_Buttons[i]->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            m_Buttons[i]->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+            m_Buttons[i]->show();
+        }
+        m_Arrow->show();
+        m_InputBase->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
+        m_InputBase->setAnimeFrame(0.0f, 0);
+        m_InputBase->setAnimeSpeed(0.0f, 0);
+        m_InputBase->show();
+        // The layout is drawn from behind when the partner throwing stands behind Mario.
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        bool back = false;
+        if (party != nullptr && mario != nullptr &&
+            g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]->m_KindId != unit::KIND_ID_MARIO) {
+            back = party->m_Position.get_z() < mario->m_Position.get_z();
+        }
+        if (back) {
+            m_Base->changeAnime("AC_BOMB2_Layout_Back", 0, 0, 0.0f);
+            m_Base->setFollow("Lct_Arrow_Back", m_Arrow, false);
+            m_Base->setFollow("Lct_Key_Back", m_InputBase, false);
+        } else {
+            m_Base->changeAnime("AC_BOMB2_Layout_Front", 0, 0, 0.0f);
+            m_Base->setFollow("Lct_Arrow_Front", m_Arrow, false);
+            m_Base->setFollow("Lct_Key_Front", m_InputBase, false);
+        }
+        m_InputBase->setFollow("Lct_Key_1", m_Buttons[0], false);
+        m_InputBase->setFollow("Lct_Key_2", m_Buttons[1], false);
+        m_InputBase->setFollow("Lct_Key_3", m_Buttons[2], false);
+    }
+    m_State = SHOT_STATE_SHOWN;
+}
+
 void UIShot::setup() {
     if (m_Base->isReady() && m_Arrow->isReady() && m_InputBase->isReady() && m_Buttons[0]->isReady() && m_Buttons[1]->isReady() && m_Buttons[2]->isReady()) {
         m_Base->createLocator("Lct_Arrow_Front");

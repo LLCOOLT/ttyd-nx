@@ -35,6 +35,8 @@ public:
 
     // Fails (false) while the effect is on a bus (0x71001af144).
     bool SetSampleRate(SampleRate rate);
+    // The channel count of `mode` (0x71001af110).
+    static int ConvertChannelModeToInt(ChannelMode mode);
 
     void* pad_08[2];
     bool m_IsActive;

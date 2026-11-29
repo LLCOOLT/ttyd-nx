@@ -2,11 +2,113 @@
 
 #include "wld/btl/ui/ui.h"
 
+#include "sys/time/manager.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
 
 UIACEffect::~UIACEffect() {}
+
+// 0x710083bbd4
+void UIACEffect::entry() {
+    m_State = 0;
+    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+        Effect& effect = m_Effects[i];
+        effect.m_Layer = nullptr;
+        effect.m_State = AC_EFFECT_STATE_NONE;
+        effect.m_Timer = 0.0f;
+        effect.m_Kind = AC_EFFECT_KIND_NONE;
+        effect.m_Layer = new UILayer(m_Manager);
+        addChild(effect.m_Layer);
+        effect.m_Layer->load("prize", "ui/battle", "Effect_AC");
+    }
+    UIBase::entry();
+}
+
+// 0x710083c324
+void UIACEffect::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State != 1) {
+        return;
+    }
+    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+        Effect& effect = m_Effects[i];
+        if (static_cast<u32>(effect.m_Kind) >= AC_EFFECT_KIND_NONE) {
+            continue;
+        }
+        if (effect.m_State == AC_EFFECT_STATE_OUT) {
+            if (effect.m_Layer->isAnimeLooped(1)) {
+                effect.m_Layer->hide();
+                effect.m_State = AC_EFFECT_STATE_NONE;
+                effect.m_Kind = AC_EFFECT_KIND_NONE;
+            }
+        } else if (effect.m_State == AC_EFFECT_STATE_LOOP) {
+            effect.m_Timer -= sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            if (effect.m_Timer <= 0.0f) {
+                effect.m_Layer->changeAnime("Effect_AC_Out", 1, 0, 0.0f);
+                effect.m_State = AC_EFFECT_STATE_OUT;
+            }
+        } else if (effect.m_State == AC_EFFECT_STATE_IN) {
+            if (effect.m_Layer->isAnimeLooped(1)) {
+                effect.m_Layer->changeAnime("Effect_AC_Loop", 1, 0, 0.0f);
+                effect.m_State = AC_EFFECT_STATE_LOOP;
+            }
+        }
+    }
+}
+
+// 0x710083c4a4
+void UIACEffect::draw() { UIBase::draw(); }
+
+// 0x710083c584
+void UIACEffect::playInput(s32 type) {
+    s32 kind;
+    switch (type) {
+    case 0:
+    case 1:
+    case 2:
+        kind = 0;
+        break;
+    case 3:
+        kind = 1;
+        break;
+    case 4:
+        kind = 2;
+        break;
+    case 5:
+        kind = 3;
+        break;
+    case 6:
+        kind = 4;
+        break;
+    default:
+        return;
+    }
+    u8 shown = 0;
+    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+        if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+            shown++;
+        }
+    }
+    m_Depth = 20.0f - shown;
+    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+        Effect& effect = m_Effects[i];
+        if (effect.m_Kind != AC_EFFECT_KIND_NONE) {
+            continue;
+        }
+        effect.m_Kind = kind;
+        effect.m_Layer->changeAnime("Effect_AC_In", 1, 0, 0.0f);
+        effect.m_Timer = 60.0f;
+        effect.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        effect.m_Layer->show();
+        effect.m_State = AC_EFFECT_STATE_IN;
+        return;
+    }
+}
 
 void UIACEffect::release() {
     UIBase::release();

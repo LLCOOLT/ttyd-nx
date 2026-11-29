@@ -11,6 +11,12 @@
 namespace wld {
 namespace chr {
 
+// The offsets of one rotation type (the values of the unit's table map).
+struct WindTable {
+    const math::Vec3* table;
+    s32 size;
+};
+
 class Wind {
 public:
     enum State {
@@ -32,6 +38,9 @@ public:
 
     // Selects the offset table by name ("Chara", ...; 0x71004219b0).
     void setRotType(const char* rotType);
+    // Once a frame (Chr::updateBefore): advances the fade and the phase, then the offset
+    // (0x7100421b38).
+    void update();
 
     // The offset of the current phase, scaled by the fade.
     void updateOffset() {

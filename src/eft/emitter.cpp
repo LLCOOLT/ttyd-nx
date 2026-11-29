@@ -1,14 +1,26 @@
 #include "eft/emitter.h"
 
+#include <math.h>
+#include <stdio.h>
+
+#include <algorithm>
+
+#include <string>
+
 #include "eft/manager.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/manager.h"
+#include "math/random.h"
 #include "math/vector.h"
+#include "nn/g3d/g3d_ResFile.h"
+#include "gfx/anim/anim_set.h"
 
 #include "nn/g3d/g3d_AnimObj.h"
+#include "nn/util/util_MathEst.h"
 
 namespace eft {
 
+// 0x710092dec8
 Emitter::~Emitter() {
     Effect* effect = m_Effect;
     if (effect != nullptr) {
@@ -55,6 +67,7 @@ inline EmitterWork* NewEmitterWork(nn::vfx::Emitter* emitter) {
 
 }  // namespace
 
+// 0x710092eb68
 EffectEmitter::EffectEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId,
                              const char* name, const EffectData* data)
     : Emitter(category, scene, name, data), m_Handle(), m_HasCustomShader(false) {
@@ -429,5 +442,576 @@ void Emitter::setColor0(const float32x4_t* color) {}
 void Emitter::setColor1(const float32x4_t* color) {}
 
 void ModelEmitter::kill() { m_IsKilled = true; }
+
+namespace {
+
+// Multiplies `matrix` by the rotation of `degree` about the X (0), Y (1) or Z (2) axis; nothing
+// for 0. The same as gfx::Srt's rotation orders.
+inline void MulAxisRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f32 degree) {
+    if (degree == 0.0f) {
+        return;
+    }
+    f32 s;
+    f32 c;
+    nn::util::SinCosEst(&s, &c, degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180));
+    float32x4x4_t r;
+    switch (axis) {
+    case 0:
+        r.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
+        r.val[1] = float32x4_t{0.0f, c, s, 0.0f};
+        r.val[2] = float32x4_t{0.0f, -s, c, 0.0f};
+        break;
+    case 1:
+        r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
+        r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
+        r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
+        break;
+    default:
+        r.val[0] = float32x4_t{c, s, 0.0f, 0.0f};
+        r.val[1] = float32x4_t{-s, c, 0.0f, 0.0f};
+        r.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
+        break;
+    }
+    r.val[3] = vdupq_n_f32(0.0f);
+    matrix->_m = nn::util::neon::MatrixMultiply4x3(matrix->_m, r);
+}
+
+}  // namespace
+
+// 0x7100930b34
+void Srt::setTransform(const nn::util::Vector3fType& translate,
+                       const nn::util::Vector3fType& rotate,
+                       const nn::util::Vector3fType& scale) {
+    if (translate._v[0] == 0.0f && translate._v[1] == 0.0f && translate._v[2] == 0.0f &&
+        rotate._v[0] == 0.0f && rotate._v[1] == 0.0f && rotate._v[2] == 0.0f &&
+        scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f) {
+        return;
+    }
+    if (m_Matrix == nullptr) {
+        m_Matrix = createSrtOrder_MulMtx43(static_cast<u8*>(m_BindWork) + MATRIX_OFFSET);
+        m_Matrix->m_Name = "Diff";
+    }
+    nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    MulAxisRotate(&matrix, 2, rotate._v[2]);
+    MulAxisRotate(&matrix, 1, rotate._v[1]);
+    MulAxisRotate(&matrix, 0, rotate._v[0]);
+    if (!(scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f)) {
+        matrix._m.val[0] = vmulq_n_f32(matrix._m.val[0], scale._v[0]);
+        matrix._m.val[1] = vmulq_n_f32(matrix._m.val[1], scale._v[1]);
+        matrix._m.val[2] = vmulq_n_f32(matrix._m.val[2], scale._v[2]);
+    }
+    matrix._m.val[3] = translate._v;
+    m_Matrix->m_Mtx = matrix;
+    *m_Matrix->m_OwnerDirty = true;
+}
+
+
+// The lights an emitter makes: the custom action callbacks of the vfx system (eft::Manager::
+// initialize registers them) keep a point or spot light at each emitter or particle.
+
+// Binds the custom shader of a draw path (0x71001c01b0; nn::vfx library code).
+void BindCustomShader(nn::vfx::RenderStateSetArg& arg);
+
+namespace {
+
+// The parameters of the light an emitter makes, or null.
+inline const EmitterLightParam* GetLightParam(nn::vfx::Emitter* emitter) {
+    return static_cast<const EmitterLightParam*>(emitter->m_pEmitterRes->m_pCustomShader);
+}
+
+// The game's emitter behind a vfx emitter, or null.
+inline Emitter* GetEmitter(nn::vfx::Emitter* emitter) {
+    return static_cast<Emitter*>(emitter->m_pEmitterSet->m_pUserData);
+}
+
+const f32 RAD_TO_DEG = 57.29578f;
+
+}  // namespace
+
+// 0x710092e2c4
+// Makes a point light in the emitter's scene and adds it to the emitter's lights; ids count from 1.
+static EmitterLight CreatePointLight(Emitter* emitter) {
+    EmitterLight light;
+    if (emitter->m_Scene->m_LightGroup != nullptr) {
+        light.m_PointLight = emitter->m_Scene->m_LightGroup->createPointLight();
+    }
+    light.m_Id = ++emitter->m_LightCount;
+    emitter->m_Lights.push_back(light);
+    return light;
+}
+
+// 0x710092e7b4
+static EmitterLight CreateSpotLight(Emitter* emitter) {
+    EmitterLight light;
+    if (emitter->m_Scene->m_LightGroup != nullptr) {
+        light.m_SpotLight = emitter->m_Scene->m_LightGroup->createSpotLight();
+    }
+    light.m_Id = ++emitter->m_LightCount;
+    emitter->m_Lights.push_back(light);
+    return light;
+}
+
+// The kind of custom action parameters that make a light (the point and the spot callbacks both
+// ask for it).
+static const s32 LIGHT_PARAM_TYPE = 100;
+
+// 0x710092b130
+// Makes a point light for `emitter` from `param` and names it `*name` + "." + its id (`name` is
+// changed too); an empty light unless the parameters are a light's and the emitter has a scene.
+// The light has the parameters' radii, colour and intensity, and does not take the probes' light
+// scale or the back surface.
+static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* param, std::string* name) {
+    if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
+        return EmitterLight();
+    }
+    EmitterLight light = CreatePointLight(emitter);
+    std::string suffix = std::to_string(static_cast<s32>(light.m_Id));
+    suffix.insert(0, ".");
+    name->append(suffix);
+    if (light.m_PointLight.isValid()) {
+        gfx::LightInfo* info = light.m_PointLight.m_Light;
+        snprintf(info->m_Name, sizeof(info->m_Name), "%s", name->c_str());
+        info->m_InnerRadius = param->m_InnerRadius;
+        info->m_OuterRadius = param->m_OuterRadius;
+        info->m_Color._v = nn::util::neon::VectorSet(param->m_Color.x, param->m_Color.y, param->m_Color.z, 0.0f);
+        info->m_Intensity = param->m_Intensity;
+        bool castShadow = (param->m_Flags & EmitterLightParam::FLAG_CAST_SHADOW) != 0;
+        info->m_CastShadow = castShadow;
+        info->m_DefaultCastShadow = castShadow;
+        info->m_ScalesWithProbes = false;
+        info->m_ApplyBackSurface = false;
+    }
+    return light;
+}
+
+// 0x710092b690
+// The same for a spot light: the parameters' cone angles, and no shadow flag.
+static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* param, std::string* name) {
+    if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
+        return EmitterLight();
+    }
+    EmitterLight light = CreateSpotLight(emitter);
+    std::string suffix = std::to_string(static_cast<s32>(light.m_Id));
+    suffix.insert(0, ".");
+    name->append(suffix);
+    if (light.m_SpotLight.isValid()) {
+        gfx::LightInfo* info = light.m_SpotLight.m_Light;
+        snprintf(info->m_Name, sizeof(info->m_Name), "%s", name->c_str());
+        info->m_OuterConeAngle = param->m_OuterCone;
+        info->m_InnerConeAngle = param->m_InnerCone;
+        info->m_OuterRadius = param->m_OuterRadius;
+        info->m_InnerRadius = param->m_InnerRadius;
+        info->m_Color._v = nn::util::neon::VectorSet(param->m_Color.x, param->m_Color.y, param->m_Color.z, 0.0f);
+        info->m_Intensity = param->m_Intensity;
+        info->m_ScalesWithProbes = false;
+        info->m_ApplyBackSurface = false;
+    }
+    return light;
+}
+
+// 0x710092bb80
+// Points the spot light along the direction the emitter's matrix `matrix` (four rows) and the
+// euler angles (`x`, `y`, `z`) in degrees give: sets the light's azimuth and altitude and the
+// direction from them.
+// TODO: main works the direction out from the three angles and the matrix's rows (about 0x240
+// bytes of vector maths); the matrix's third row stands in for it here.
+static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix, f32 x, f32 y, f32 z) {
+    float32x4_t direction = matrix[2];
+    f32 horizontal = sqrtf(direction[0] * direction[0] + direction[2] * direction[2]);
+    f32 azimuth = atan2f(direction[0], -direction[2]) * RAD_TO_DEG;
+    if (azimuth < 0.0f) {
+        azimuth += 360.0f;
+    }
+    f32 altitude = atan2f(direction[1], horizontal) * RAD_TO_DEG;
+    light->setDirection(azimuth, altitude);
+}
+
+// 0x7100929ee0
+// Makes the light of a new particle of `vfxEmitter` (a point light, or with `point` false a
+// spot light) under the emitter's name; its id, or 0.
+static u64 CreateParticleLight(nn::vfx::Emitter* vfxEmitter, bool point) {
+    Emitter* emitter = GetEmitter(vfxEmitter);
+    if (emitter == nullptr) {
+        return 0;
+    }
+    const EmitterLightParam* param = GetLightParam(vfxEmitter);
+    if (param == nullptr) {
+        return 0;
+    }
+    std::string name;
+    if (emitter->m_Name != nullptr) {
+        name.append(emitter->m_Name);
+    }
+    std::string lightName(name);
+    if (point) {
+        return AddPointLight(emitter, param, &lightName).m_Id;
+    }
+    return AddSpotLight(emitter, param, &lightName).m_Id;
+}
+
+// The light the callbacks keep for an effect's emitter is named "emt." and the effect's name
+// (or "<noname>"); AddPointLight and AddSpotLight add its id.
+static std::string MakeEmitterLightName(const Emitter* emitter) {
+    std::string name("emt.");
+    if (emitter->m_Effect != nullptr) {
+        name.append(emitter->m_Effect->m_Name[0] != '\0' ? emitter->m_Effect->m_Name : "<noname>");
+    }
+    return name;
+}
+
+// The brightness an effect light follows from the vfx emitter: its two scale values (its fade
+// and the like), each used only when the emitter's data asks for it.
+static f32 EmitterBrightness(nn::vfx::Emitter* vfxEmitter) {
+    const nn::vfx::detail::ResEmitter* data = vfxEmitter->m_pEmitterRes->m_pResEmitter;
+    f32 brightness = data->m_UsesScaleB ? vfxEmitter->m_ScaleB : 1.0f;
+    return data->m_UsesScaleA ? brightness * vfxEmitter->m_ScaleA : brightness;
+}
+
+// Whether an effect light is shown: not while the effects are hidden, and while its emitter is
+// not done.
+static bool IsEmitterLightShown(const Emitter* emitter) {
+    return !g_Manager->m_IsHidden && emitter->m_IsFinished;
+}
+
+// The length of an axis of the vfx emitter's matrix, which is the scale along it.
+static f32 AxisScale(float32x4_t axis) {
+    return sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+}
+
+// 0x7100928f80
+// Every frame, keeps the point light of an effect's emitter (made the first time, id 1) at the
+// emitter: its position is the emitter's, its radii follow the emitter's x scale (flag bit 0), its
+// brightness the emitter's fade values (bit 2), and it is shown with the emitter.
+static void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
+    Emitter* emitter = GetEmitter(arg.pEmitter);
+    if (emitter == nullptr) {
+        return;
+    }
+    const EmitterLightParam* param = GetLightParam(arg.pEmitter);
+    if (param == nullptr) {
+        return;
+    }
+    EmitterLight light;
+    bool found = false;
+    for (const EmitterLight& entry : emitter->m_Lights) {
+        if (entry.m_Id == 1) {
+            light = entry;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        std::string name = MakeEmitterLightName(emitter);
+        light = AddPointLight(emitter, param, &name);
+    }
+    if (!light.m_PointLight.isValid()) {
+        return;
+    }
+    gfx::LightInfo* info = light.m_PointLight.m_Light;
+    float32x4_t position = arg.pEmitter->m_WorldPosition;
+    if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        f32 scale = AxisScale(arg.pEmitter->m_WorldAxes[0]);
+        info->m_InnerRadius = std::max(param->m_InnerRadius * scale, 1.0f);
+        info->m_OuterRadius = std::max(scale * param->m_OuterRadius, 1.0f);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
+        info->m_AnimIntensity = EmitterBrightness(arg.pEmitter);
+    }
+    info->m_Visible = IsEmitterLightShown(emitter);
+    info->m_Position._v = position;
+}
+
+// 0x7100929650
+// The same for the spot light, found by the vfx emitter's name (made the first time and named
+// so); its cone angles follow the emitter's x scale and its radii its z scale, and it is
+// pointed by SetSpotLightTarget.
+static void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
+    Emitter* emitter = GetEmitter(arg.pEmitter);
+    if (emitter == nullptr) {
+        return;
+    }
+    const EmitterLightParam* param = GetLightParam(arg.pEmitter);
+    if (param == nullptr) {
+        return;
+    }
+    gfx::SpotLight light = emitter->findSpotLight(std::string(arg.pEmitter->m_pEmitterResource->name));
+    if (!light.isValid()) {
+        std::string name = MakeEmitterLightName(emitter);
+        EmitterLight made = AddSpotLight(emitter, param, &name);
+        light = made.m_SpotLight;
+        // Named after the vfx emitter, which is how the next frame finds it.
+        std::string foundName(arg.pEmitter->m_pEmitterResource->name);
+        for (EmitterLight& entry : emitter->m_Lights) {
+            if (entry.m_Id == made.m_Id) {
+                entry.m_Name = foundName;
+                break;
+            }
+        }
+    }
+    if (!light.isValid()) {
+        return;
+    }
+    gfx::LightInfo* info = light.m_Light;
+    float32x4_t axes[4] = {arg.pEmitter->m_WorldAxes[0], arg.pEmitter->m_WorldAxes[1],
+                           arg.pEmitter->m_WorldAxes[2], arg.pEmitter->m_WorldPosition};
+    if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        f32 coneScale = AxisScale(axes[0]);
+        info->m_OuterConeAngle = std::max(param->m_OuterCone * coneScale, 1.0f);
+        info->m_InnerConeAngle = std::max(param->m_InnerCone * coneScale, 1.0f);
+        f32 radiusScale = AxisScale(axes[2]);
+        info->m_InnerRadius = std::max(radiusScale * param->m_InnerRadius, 1.0f);
+        info->m_OuterRadius = std::max(radiusScale * param->m_OuterRadius, 1.0f);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
+        info->m_AnimIntensity = EmitterBrightness(arg.pEmitter);
+    }
+    info->m_Visible = IsEmitterLightShown(emitter);
+    info->m_Position._v = axes[3];
+    SetSpotLightTarget(&light, axes, param->m_TargetRotation.x, param->m_TargetRotation.y,
+                       param->m_TargetRotation.z);
+}
+
+// 0x7100929ea0
+static bool OnParticleEmitNone(nn::vfx::ParticleEmitArg& arg) {
+    return false;
+}
+
+// 0x7100929eb0
+static bool OnParticleEmitPointLight(nn::vfx::ParticleEmitArg& arg) {
+    arg.pUserData = reinterpret_cast<void*>(CreateParticleLight(arg.pEmitter, true));
+    return true;
+}
+
+// 0x710092a830
+static bool OnParticleEmitSpotLight(nn::vfx::ParticleEmitArg& arg) {
+    arg.pUserData = reinterpret_cast<void*>(CreateParticleLight(arg.pEmitter, false));
+    return true;
+}
+
+// 0x710092a800
+static bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
+    Emitter* emitter = GetEmitter(arg.pEmitter);
+    if (emitter != nullptr) {
+        emitter->destroyLight(reinterpret_cast<u64>(arg.pUserData));
+    }
+    return true;
+}
+
+// 0x710092a180
+// Keeps a particle's point light at the particle (its position through the vfx calculation
+// routines 0x71001cf9d8 and 0x71001cffa4).
+// TODO: main's 0x67c bytes are drafted from their shape only.
+static bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
+    Emitter* emitter = GetEmitter(arg.pEmitter);
+    if (emitter == nullptr) {
+        return true;
+    }
+    u64 id = reinterpret_cast<u64>(arg.pUserData);
+    for (EmitterLight& light : emitter->m_Lights) {
+        if (light.m_Id == id) {
+            // TODO: the particle's world position and colour into the light.
+            break;
+        }
+    }
+    return true;
+}
+
+// 0x710092a860
+// The same for a spot light, pointed by SetSpotLightTarget.
+// TODO: main's 0x8c4 bytes are drafted from their shape only.
+static bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
+    Emitter* emitter = GetEmitter(arg.pEmitter);
+    if (emitter == nullptr) {
+        return true;
+    }
+    u64 id = reinterpret_cast<u64>(arg.pUserData);
+    for (EmitterLight& light : emitter->m_Lights) {
+        if (light.m_Id == id) {
+            // TODO: the particle's world position, then SetSpotLightTarget.
+            break;
+        }
+    }
+    return true;
+}
+
+// 0x710092bed0
+// The draw paths of the game's shaders: an emitter with custom shader parameters binds them.
+static bool OnDrawPathRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
+    bool hasShader = arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam != nullptr;
+    if (hasShader) {
+        BindCustomShader(arg);
+    }
+    return hasShader;
+}
+
+// 0x710092bf10
+// The custom field of a calculation type 7 emitter: moves its particles by the emitter's work
+// buffer (EmitterWork).
+// TODO: main's 0x410 bytes (the particles wrap around a box) are not drafted.
+static bool OnCustomFieldCalc(nn::vfx::CustomFieldArg& arg) {
+    if (arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam == nullptr || arg.pEmitter->m_pUserData == nullptr) {
+        return false;
+    }
+    return true;
+}
+
+// What eft::Manager::initialize does with the vfx system's callbacks: a light for each emitter
+// (custom actions 1 and 2) or particle (3 and 4; 3 and 4 follow the particle), the shaders of the
+// draw paths and the custom field.
+void SetUpVfxCallbacks(nn::vfx::System* system) {
+    using nn::vfx::CallbackId;
+    using nn::vfx::CallbackSet;
+    CallbackSet pointLightEmitter;
+    pointLightEmitter.m_EmitterPostCalc = OnEmitterPostCalcPointLight;
+    system->SetCallback(nn::vfx::CallbackId_CustomAction1, pointLightEmitter);
+    CallbackSet spotLightEmitter;
+    spotLightEmitter.m_EmitterPostCalc = OnEmitterPostCalcSpotLight;
+    system->SetCallback(nn::vfx::CallbackId_CustomAction2, spotLightEmitter);
+    CallbackSet noLight;
+    noLight.m_ParticleEmit = OnParticleEmitNone;
+    system->SetCallback(nn::vfx::CallbackId_CustomAction3, noLight);
+    CallbackSet pointLightParticle;
+    pointLightParticle.m_ParticleEmit = OnParticleEmitPointLight;
+    pointLightParticle.m_ParticleRemove = OnParticleRemoveLight;
+    pointLightParticle.m_ParticleCalc = OnParticleCalcPointLight;
+    system->SetCallback(nn::vfx::CallbackId_CustomAction4, pointLightParticle);
+    CallbackSet spotLightParticle;
+    spotLightParticle.m_ParticleEmit = OnParticleEmitSpotLight;
+    spotLightParticle.m_ParticleRemove = OnParticleRemoveLight;
+    spotLightParticle.m_ParticleCalc = OnParticleCalcSpotLight;
+    system->SetCallback(nn::vfx::CallbackId_CustomAction5, spotLightParticle);
+    CallbackSet drawPath;
+    drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader2, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader3, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader4, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader5, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader6, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader7, drawPath);
+    CallbackSet customField;
+    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomFieldCalc);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);
+}
+
+// 0x710092e138
+gfx::SpotLight Emitter::findSpotLight(const std::string& name) const {
+    for (const EmitterLight& light : m_Lights) {
+        if (light.m_Name == name) {
+            return light.m_SpotLight;
+        }
+    }
+    return gfx::SpotLight();
+}
+
+// 0x710092e8ac
+void Emitter::destroyLight(u64 id) {
+    std::vector<EmitterLight>::iterator it = m_Lights.begin();
+    for (; it != m_Lights.end(); ++it) {
+        if (it->m_Id == id) {
+            break;
+        }
+    }
+    if (it == m_Lights.end()) {
+        return;
+    }
+    gfx::LightGroup* group = m_Scene->m_LightGroup;
+    if (it->m_PointLight.isValid() && group != nullptr) {
+        group->destroyLight(it->m_PointLight);
+    }
+    if (it->m_SpotLight.isValid() && group != nullptr) {
+        group->destroyLight(it->m_SpotLight);
+    }
+    m_Lights.erase(it);
+}
+
+namespace {
+
+// Whether the resource file has an animation called `name` of any kind: skeletal, material,
+// shape, bone visibility or scene.
+bool HasAnim(const nn::g3d::ResFile* res, const char* name) {
+    return (res->GetSkeletalAnimDic() != nullptr && res->GetSkeletalAnimDic()->FindIndex(name) >= 0) ||
+           (res->GetMaterialAnimDic() != nullptr && res->GetMaterialAnimDic()->FindIndex(name) >= 0) ||
+           (res->GetShapeAnimDic() != nullptr && res->GetShapeAnimDic()->FindIndex(name) >= 0) ||
+           (res->GetBoneVisibilityAnimDic() != nullptr && res->GetBoneVisibilityAnimDic()->FindIndex(name) >= 0) ||
+           (res->GetSceneAnimDic() != nullptr && res->GetSceneAnimDic()->FindIndex(name) >= 0);
+}
+
+// What the model is built from: the usual arguments, then the effect's data and the emitter that
+// shows it.
+struct EffectModelCreateArg : gfx::models::DefaultObj::CreateArg {
+    const EffectData* m_Data;  // 0x28
+    ModelEmitter* m_Emitter;   // 0x30
+};
+
+}  // namespace
+
+// 0x710092f698
+// Creates the model effect `data->m_ModelName` of the resource file `file` as an EffectModelObj
+// in `scene` (the effect's category draws it with the rest of the scene), then plays the effect
+// data's animations, one per channel of the model's animation set, in the order listed. The first
+// animation found clears the channels. With m_RandomStartFrame each starts at the same random
+// whole frame, picked once from the length of the first one played.
+// The transform orders (scale, rotation, translation under the names "スケール（１）",
+// "回転（１）", "座標（１）") are the base Srt's, made in its constructor; the emitter's own clock
+// drives the model's animations.
+// TODO: matches only in outline: main builds the three dictionary lookups inline and the
+// frame size is 0xc0; the model-name lookup, the creation argument and the random-frame
+// pick are written as the calls they are.
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
+                           const EffectData* data)
+    : Emitter(category, scene, name, data), m_IsKilled(false), m_Model(nullptr) {
+    nn::g3d::ResFile* res = nn::g3d::ResFile::ResCast(file->getData());
+    EffectModelCreateArg arg;
+    arg.m_Name = nullptr;
+    arg.m_File = file;
+    arg.m_Option = nullptr;
+    arg.m_Flags = res->GetModelDic() != nullptr ? res->GetModelDic()->FindIndex(data->m_ModelName) : -1;
+    arg.m_MemoryPoolSet = nullptr;
+    arg.m_Data = data;
+    arg.m_Emitter = this;
+    gfx::models::EffectModelObj* model = new (mem::g_Manager->Alloc(sizeof(gfx::models::EffectModelObj), 0x10, 0))
+        gfx::models::EffectModelObj(*scene->m_Manager, scene, arg);
+    model->m_Emitter = this;
+    scene->addModel(model);
+    m_Model = model;
+    model->prepare();
+    // The animations run on this emitter's clock.
+    model->m_AnimSet->m_Timer = reinterpret_cast<const sys::time::Timer*>(&m_Timer);
+
+    bool playedFirst = false;
+    s32 startFrame = -1;
+    for (s32 i = 0; i < data->m_AnimCount; i++) {
+        const char* animName = data->m_AnimNames[i];
+        if (animName == nullptr || !HasAnim(res, animName)) {
+            continue;
+        }
+        if (!playedFirst) {
+            // Empties every channel of the animation set before the first one is played.
+            gfx::ModelAnimSet* animSet = model->m_AnimSet;
+            for (size_t channel = 0; channel < animSet->m_Anims.size() && channel < 16; channel++) {
+                if (animSet->m_Anims[channel] != nullptr) {
+                    animSet->m_Anims[channel]->unbind();
+                    delete animSet->m_Anims[channel];
+                    animSet->m_Anims[channel] = nullptr;
+                }
+            }
+        }
+        model->m_AnimSet->play(animName, i, 0);
+        playedFirst = true;
+        if (data->m_RandomStartFrame) {
+            gfx::ModelAnim* anim = model->m_AnimSet->m_Anims[i];
+            if (startFrame < 0) {
+                f32 end = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
+                std::uniform_int_distribution<s32> dist(0, static_cast<s32>(end) - 1);
+                startFrame = dist(math::g_RandomEngine);
+            }
+            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+                anim->setFrame(static_cast<f32>(startFrame));
+            }
+        }
+    }
+}
 
 }  // namespace eft

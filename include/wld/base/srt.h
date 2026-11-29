@@ -14,6 +14,7 @@ namespace base {
 
 class Srt : public gfx::Srt {
 public:
+    Srt();            // 0x71003c9d08
     ~Srt() override;  // 0x71003ca0b4
 
     gfx::SrtOrderVec3* m_Pos;               // 0x78: 座標

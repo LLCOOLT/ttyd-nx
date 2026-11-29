@@ -36,8 +36,13 @@ public:
     Vec3 getAcceleration(f32 time);
     Vec3 getVelocity(f32 time);
     f32 getDistance() { return m_Distance; }
-    // The length of the curve, summed over `division` chords per node span (0x7100277a90;
-    // not decompiled yet).
+    // The nodes, and their removal (the chr natives' FlattenPath rebuilds a path from them).
+    std::vector<Node>& getNodes() { return *m_Nodes; }
+    void clearNodes() {
+        m_Nodes->clear();
+        m_Distance = 0.0f;
+    }
+    // The length of the curve, summed over `division` chords per node span (0x7100277a90).
     f32 getLength(s32 division);
 
 private:

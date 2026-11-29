@@ -38,6 +38,9 @@ public:
     virtual void Update() = 0;
     virtual void Finalize() {}
 
+    // The manager that made it.
+    Manager* GetOwner() const { return m_Owner; }
+
 protected:
     Manager* m_Owner;
 };

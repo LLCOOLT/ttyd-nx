@@ -12,13 +12,15 @@ class A_Boot : public Scene {
 public:
     // Ends a game still running, resets the pouch and reads the settings (inlined into Create).
     explicit A_Boot(Manager* manager);
-    // Not decompiled yet (0x710031378c).
+    // Waits for the scripts, the start-up data and the sound to load, then asks for A_Logo
+    // (0x710031378c).
     bool exec() override;
 
     // Creates the scene under the scene manager (0x7100313a88).
     static Scene* Create(Manager* manager, const char* name);
 
-    // No save data existed at start-up (exec step 3).
+    // The texture library had no entries when step 3 ran (the name predates the mapping of
+    // exec; the flag makes step 2 load the start-up effect resources).
     bool m_NoSaveData;
     bool pad_69;
 };

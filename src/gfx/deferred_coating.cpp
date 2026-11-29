@@ -1,8 +1,242 @@
 // gfx::DeferredCoating.
+//
+// Lambda numbers: draw's filters and sort functions are $_0-$_5 in main's numbering of what is
+// left ($_0-$_3 are the first two passes'), four lambdas left no code ($_4-$_7), and the
+// constructor's are $_8-$_11, so the constructor comes after draw here. Draft: the third pass is not finished.
 
 #include "gfx/deferred_coating.h"
 
+#include <cstring>
+
+#include "gfx/camera.h"
+#include "gfx/element.h"
+#include "gfx/env_obj.h"
+#include "gfx/extra_materials.h"
+#include "gfx/frame_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/param_archive.h"
+#include "gfx/scene_obj.h"
+#include "gfx/util/state.h"
+#include "sys/time/manager.h"
+
 namespace gfx {
+
+static_assert(offsetof(DeferredCoating, m_Constants) == 0x5a8, "");
+static_assert(offsetof(DeferredCoating, m_Opaque) == 0x6d0, "");
+static_assert(offsetof(DeferredCoating, m_DepthEqual) == 0x770, "");
+static_assert(offsetof(DeferredCoating, m_Time) == 0x7a8, "");
+static_assert(offsetof(DeferredCoating, m_EnvTexture) == 0x858, "");
+
+void DeferredCoating::_resetParams() {
+    m_RainbowScale = 0.3f;
+    m_SpecularPower = 0.04f;
+    m_Intensity = 1.0f;
+    m_Range[0] = 0.0f;
+    m_Range[1] = 1.0f;
+    m_Offset = nn::util::Vector3f::ConstantZero;
+    m_Min._v = vmulq_f32(nn::util::Vector4f::ConstantOne._v, vdupq_n_f32(-10.0f));
+    m_Max._v = vmulq_f32(nn::util::Vector4f::ConstantOne._v, vdupq_n_f32(10.0f));
+    m_Scale = nn::util::Vector4f::ConstantOne;
+    m_EnvTexture.clear();
+}
+
+// 0x71003abcac
+void DeferredCoating::calc() {
+    if (!m_RainbowLut.IsValid()) {
+        m_RainbowLut = m_Manager->m_TextureLibrary->findTexture(0, "Cmn_Lut_Rainbow2");
+    }
+    // The f32 at +0x68 of the time manager: the rate of the timer under the root (to check
+    // against the Timer layout).
+    f32 time = m_Time + sys::time::g_TimeManager->m_Timers[1].m_Rate * 0.0166667f;
+    Constants* constants = m_Constants.map<Constants>();
+    if (time >= 60.0f) {
+        time -= 60.0f;
+    }
+    m_Time = time;
+    if (constants == nullptr) {
+        return;
+    }
+    constants->m_Time = m_Time;
+    constants->m_RainbowScale = m_RainbowScale;
+    constants->m_UsesRainbow = m_UsesRainbow ? 1.0f : 0.0f;
+    constants->m_UsesSpecular = m_UsesSpecular ? 1.0f : 0.0f;
+    constants->m_SpecularPower = m_SpecularPower;
+    constants->m_Intensity = m_Intensity;
+    constants->m_Color[0] = m_Color._v[0];
+    constants->m_Color[1] = m_Color._v[1];
+    constants->m_Color[2] = m_Color._v[2];
+    constants->m_Saturation = m_Saturation * 0.01f;
+    constants->m_UsesFresnel = m_UsesFresnel ? 1.0f : 0.0f;
+    constants->m_Fresnel[0] = m_Fresnel[0];
+    constants->m_Fresnel[1] = m_Fresnel[1];
+    constants->m_FresnelBias = m_FresnelBias;
+    m_Constants.unmap();
+}
+
+// 0x71003abe20
+void DeferredCoating::draw(CommandBuffer& buffer) {
+    element::Manager* elements = m_Scene->m_ElementManager.get();
+    nn::gfx::GpuAddress address;
+
+    // The rainbow coatings of the opaque and translucent collects.
+    s32 count = elements->pickup(
+        [](const element::Element* e) {
+            return (e->m_CollectType & 0x101) != 0 && static_cast<u32>(e->m_ShaderType - 0x11) < 2;
+        },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    if (count > 0 && m_RainbowLut.IsValid()) {
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
+            buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+        }
+        m_Manager->setScreenViewport(buffer);
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        buffer.current().SetBlendState(&m_Opaque);
+        buffer.current().SetDepthStencilState(&m_DepthEqual);
+        m_Constants.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+        {
+            SceneDrawEvent event;
+            event.m_Buffer = &buffer;
+            m_Manager->m_Renderer->sendEvent(12, &event);
+        }
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        materials->m_Buffer.getGpuAddress(&address);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+
+        EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
+        if (m_EnvTexture.empty() || env == nullptr) {
+            buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
+            m_Manager->m_Renderer->clearDrawCache();
+            elements->drawPicked(buffer, 5, 0x10);
+        } else {
+            const char* name = m_EnvTexture.c_str();
+            if (name != nullptr && name[0] != '\0') {
+                nn::gfx::DescriptorSlot slot = env->m_Manager->m_TextureLibrary->findTexture(1, name);
+                if (slot.IsValid()) {
+                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Pixel, slot, env->m_SamplerSlot);
+                    buffer.current().SetTextureAndSampler(0x1c, nn::gfx::ShaderStage_Compute, slot, env->m_SamplerSlot);
+                }
+            }
+            buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
+            m_Manager->m_Renderer->clearDrawCache();
+            elements->drawPicked(buffer, 5, 0x10);
+            env->setTextures(buffer);
+        }
+    }
+
+    // The elements of shader type 0x29.
+    count = elements->pickup(
+        [](const element::Element* e) { return (e->m_CollectType & 1) != 0 && e->m_ShaderType == 0x29; },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    if (count > 0) {
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
+            buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+        }
+        m_Manager->setScreenViewport(buffer);
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        buffer.current().SetBlendState(&m_Opaque);
+        buffer.current().SetDepthStencilState(&m_DepthEqual);
+        m_Constants.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+        {
+            SceneDrawEvent event;
+            event.m_Buffer = &buffer;
+            m_Manager->m_Renderer->sendEvent(12, &event);
+        }
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        materials->m_Buffer.getGpuAddress(&address);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        m_Manager->m_Renderer->clearDrawCache();
+        elements->drawPicked(buffer, 5, 0x25);
+    }
+
+    // The third pass: clears m_Depth, draws into it with m_DepthLessEqual.
+    // TODO: the filter, the rest of the states and the draws after 0x71003ac7e0 are not written.
+    count = elements->pickup([](const element::Element* e) { return false; },
+                             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    if (count > 0) {
+        nn::gfx::DepthStencilView* depth = m_Depth->m_Targets.get();
+        const nn::gfx::ColorTargetView* target;
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            target = frame->m_ColorTargets[0];
+        }
+        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+        buffer.current().SetRenderTargets(1, &target, depth);
+        m_Manager->setScreenViewport(buffer);
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        buffer.current().SetBlendState(&m_Opaque);
+        buffer.current().SetDepthStencilState(&m_DepthLessEqual);
+        m_Constants.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+        m_Manager->m_Renderer->clearDrawCache();
+    }
+}
+
+// 0x71003ab3f0
+DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
+    util::InitializeBlendState(&m_Opaque, 0, 1, 0xf, false);
+    util::InitializeBlendState(&m_Add, 2, 1, 0xf, false);
+    util::InitializeBlendState(&m_Multiply, 3, 1, 0xf, false);
+    util::InitializeBlendState(&m_AddTwoTargets, 2, 2, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int index) {
+        if (index == 1) {
+            info.SetDefault();
+            info.SetBlendEnabled(true);
+        }
+    });
+    util::InitializeDepthStencilState(&m_DepthEqual, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+    });
+    util::InitializeDepthStencilState(&m_DepthLessEqual, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+    });
+    m_Depth = m_Manager->findDepthBuffer("full_d24s8");
+    m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
+    m_Constants.zero();
+    m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
+        info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+    });
+    _resetParams();
+}
+
+// 0x71003aba14 (the deleting destructor is 0x71003abc68)
+DeferredCoating::~DeferredCoating() {
+    m_Sampler.finalize();
+    m_Constants.finalize();
+    util::FinalizeBlendState(&m_Opaque);
+    util::FinalizeBlendState(&m_Add);
+    util::FinalizeBlendState(&m_Multiply);
+    util::FinalizeBlendState(&m_AddTwoTargets);
+    m_DepthEqual.Finalize(&g_Manager->m_Device);
+    m_DepthLessEqual.Finalize(&g_Manager->m_Device);
+}
+
+// 0x71003aca0c
+bool DeferredCoating::onEvent(s32 event, const void* arg) {
+    return false;
+}
+
+// 0x71003aca14
+void DeferredCoating::exchangeParams(ParamArchive& archive) {
+    if (archive.m_IsReading) {
+        _resetParams();
+    }
+}
 
 bool DeferredCoating::destroy() {
     return true;

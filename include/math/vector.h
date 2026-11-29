@@ -101,6 +101,10 @@ public:
 
 class Vec3 : public nn::util::Vector3f {
 public:
+    // The zero vector, kept in a function-local static (0x7100312ee8; a copy of
+    // Vec3Static::Zero's; provisional name).
+    static const Vec3& Zero();
+
     Vec3() { _v = nn::util::neon::VectorZero(); }
     explicit Vec3(const f32* pv) { _v = nn::util::neon::VectorSet(pv[0], pv[1], pv[2]); }
     Vec3(f32 x, f32 y, f32 z) { _v = nn::util::neon::VectorSet(x, y, z); }
@@ -323,6 +327,9 @@ inline f32 Vec2::Angle(const Vec2& v) const {
     f32 cos = Dot(v) / (length * otherLength);
     return nn::util::AcosEst(std::fmin(std::fmax(cos, -1.0f), 1.0f));
 }
+
+// `value` scaled to length 1 into `out`, with w 0; a zero vector stays zero (0x71003132b0).
+void Normalize(const Vec3& value, Vec3* out);
 
 // A scale applied from the left.
 inline Vec2 operator*(f32 f, const Vec2& v) { return v * f; }

@@ -40,6 +40,27 @@ public:
         nn::util::Vector3fType m_Positions[3];
     };
 
+    // What a PrimObj is created from: the vertex count, the line width, the flags copied to the
+    // members of the same names (a PrimMaskObj is made with m_HasMask) and the topology.
+    struct CreateArg {
+        const char* m_Name;        // 0x00
+        s32 m_VertexCount;         // 0x08
+        f32 m_LineWidth;           // 0x0c
+        bool m_IsRainbow;          // 0x10
+        bool m_UsesTexture;        // 0x11
+        bool m_UseSrgb;            // 0x12: the shader's "use_srgb" option
+        bool m_HasMask;            // 0x13
+        s32 m_PrimitiveTopology;   // 0x14
+    };
+
+    // Creates the vertex buffer, the "ui"/"prim" shader and, with m_HasMask, the mask in the
+    // world's scene (0x710094d570).
+    PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg);
+    // Adds a white vertex at `position` to m_Vertices (0x710094e7a0).
+    void addVertex(nn::util::Vector3fType position);
+    // Rebuilds the mask from the vertices (0x710094e940; the name is a
+    // guess from the scissor game, which calls it once its loop is closed).
+    void updateMask();
     ~PrimObj() override;  // 0x710094e120
     // Destroys the mask with the model (0x710094e304).
     bool destroy() override;
@@ -68,13 +89,16 @@ public:
     u8 pad_7a1[0x7a4 - 0x7a1];
     s32 m_PrimitiveTopology;             // 0x7a4
     bool m_UsesTexture;                  // 0x7a8
-    u8 pad_7a9[0x7b0 - 0x7a9];
+    bool m_UseSrgb;                      // 0x7a9
+    u8 pad_7aa[0x7b0 - 0x7aa];
     std::vector<Triangle> m_MaskTriangles;  // 0x7b0
     PrimMaskObj* m_Mask;                 // 0x7c8
 };
 
 class PrimMaskObj : public ModelObj {
 public:
+    // The mask of the owner's triangles in `scene` (inlined into PrimObj's constructor).
+    PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner);
     ~PrimMaskObj() override;  // 0x710094f068
     // Writes the owner's mask triangles to the vertex buffer (0x710094f1e0).
     void calcWorld() override;
@@ -88,7 +112,8 @@ public:
     UniformBuffer m_VertexBuffer;        // 0x640
     std::shared_ptr<Shader> m_Shader;    // 0x6e0
     GpuMemory* m_Memory;                 // 0x6f0
-    u8 pad_6f8[0x700 - 0x6f8];
+    s32 m_VertexCount;                   // 0x6f8: the owner's
+    u8 pad_6fc[0x700 - 0x6fc];
     PrimObj* m_Owner;                    // 0x700
 };
 

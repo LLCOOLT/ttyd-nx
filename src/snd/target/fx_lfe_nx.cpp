@@ -53,5 +53,8 @@ void FxLFENX::SetFilterParam(s32 index, u16 frequency, f32 q, f32 bandwidth, boo
     GetEffect()->SetFilterParam(index, frequency, q, bandwidth, use_bandwidth);
 }
 
+// 0x71000a69a8
+void FxLFENX::SetMuteOthers(bool mute) { GetEffect()->m_IsMuteOthers = mute; }
+
 }  // namespace target
 }  // namespace snd

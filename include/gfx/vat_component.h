@@ -19,9 +19,14 @@ public:
     VatComponent();            // 0x71009ed214
     ~VatComponent() override;  // 0x71009ed328
 
-    // Not decompiled yet: slot 2 (0x71009ed4e8) advances the frame and writes it to every
-    // material, slot 3 (0x71009ed63c) binds the sampler to the "_vp0"/"_vr0" textures, and
-    // 0x71009ed78c attaches the component to a model's shape and reads its frame count.
+    // Advances the frame while playing and writes the speed, the frame count and the frame to
+    // the effect parameters of every shape (0x71009ed4e8).
+    void calc() override;
+    // Binds the sampler to the "_vp0"/"_vr0" textures of the shape's material (0x71009ed63c).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    // Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user
+    // data of its material (0x71009ed78c; name invented).
+    void attach(models::DefaultObj* model, s32 shapeIndex);
 
     models::DefaultObj* m_Model = nullptr;  // 0x20
     util::Sampler m_Sampler;                // 0x28: point sampling, repeating

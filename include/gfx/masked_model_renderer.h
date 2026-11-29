@@ -12,6 +12,7 @@
 
 namespace gfx {
 
+class Camera;
 class SceneObj;
 
 class MaskedModelRenderer : public RenderObj, private UtilMixin {
@@ -25,7 +26,7 @@ public:
     void draw(CommandBuffer& buffer) override;  // 0x710094fab0
 
     SceneObj* m_Scene = nullptr;  // 0x5b0: whose elements are drawn
-    void* m_Target = nullptr;     // 0x5b8
+    Camera* m_Camera = nullptr;   // 0x5b8: whose constants the draws take
     nn::gfx::DepthStencilState m_MaskWrite;  // 0x5c0: writes stencil 1 where the depth test passes
     nn::gfx::DepthStencilState m_MaskTest;   // 0x5dc: draws where the stencil is 1
     nn::gfx::DepthStencilState m_MaskClear;  // 0x5f8: clears the stencil bit

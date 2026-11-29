@@ -9,6 +9,9 @@ namespace target {
 
 class FxCpuI3dl2ReverbNX : public fx::FxCpuI3dl2Reverb {
 public:
+    // (0x710009ab30)
+    FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param,
+                       s32 option);
     ~FxCpuI3dl2ReverbNX() override;
 
     SND_RUNTIME_TYPEINFO(fx::FxCpuI3dl2Reverb)

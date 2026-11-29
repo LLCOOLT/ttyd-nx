@@ -10,8 +10,8 @@ namespace state {
 Main::Main(const char* name, s32 id) : MapState(name, id) {}
 
 void Main::enter(Map* map) {
-    if (map->m_Handle.get() != nullptr) {
-        map->m_ActionScripts.run(1, 0x80);
+    if (map->m_ScriptRes.get() != nullptr) {
+        map->m_ActionScripts.run(MAP_ACTION_MAIN, 0x80);
     }
 }
 

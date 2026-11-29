@@ -6,6 +6,12 @@
 #include "snd/sound_signal_target.h"
 #include "types.h"
 
+namespace gfx {
+namespace models {
+class DefaultObj;
+}
+}  // namespace gfx
+
 namespace fade {
 
 class SoundSignalTarget : public snd::SoundSignalTarget {
@@ -26,7 +32,7 @@ public:
     void updateBones() override;                 // 0x7100868ffc
     void update() override;                      // 0x7100869030
 
-    void* m_Model;  // the gfx model object being faded
+    gfx::models::DefaultObj* m_Model;  // the model being faded
 };
 
 }  // namespace fade

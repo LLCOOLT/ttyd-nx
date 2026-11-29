@@ -2,8 +2,13 @@
 
 #include <algorithm>
 
+#include <cstdio>
+
 #include "gfx/command_buffer.h"
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/util/state.h"
 
 namespace gfx {
 namespace element {
@@ -291,6 +296,7 @@ set:
     buffer.m_Buffers[current].SetBlendState(state);
 }
 
+// 0x71002411f0
 void Manager::applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
                           s32 drawStep, s32 variant) const {
     if (previous == nullptr) {
@@ -335,6 +341,224 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
                 buffer.current().SetDepthStencilState(state);
             }
         }
+    }
+}
+
+}  // namespace element
+}  // namespace gfx
+
+namespace gfx {
+namespace element {
+
+// 0x7100241624
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) Manager::Manager(const InitArg& arg)
+    : m_Capacity(arg.m_Capacity),
+      m_Name(arg.m_Name ? arg.m_Name : ""),
+      m_Elements(),
+      m_Picked(),
+      m_List(nullptr),
+      m_ElementCount(0),
+      m_DrawsAll(false) {
+    m_ViewMode = 0;
+    m_Eye = {};
+    m_DrawStep = 0;
+    m_TaskStateMask = 0;
+    m_TaskShaderType = 0x25;
+    m_TaskStacks[0] = nullptr;
+    m_TaskStacks[1] = nullptr;
+    m_IsRunning = false;
+    m_IsParallel = arg.m_Flag;
+    m_DepthTest = true;
+    m_DepthStencilOverride = nullptr;
+    m_FrontFace = arg.m_FrontFace;
+
+    m_Elements.reset(new Element[m_Capacity]);
+    m_Picked.reserve(m_Capacity);
+    m_ViewProjMtx = nn::util::FloatRowMajor4x4{{{1.0f, 0.0f, 0.0f, 0.0f},
+                                                {0.0f, 1.0f, 0.0f, 0.0f},
+                                                {0.0f, 0.0f, 1.0f, 0.0f},
+                                                {0.0f, 0.0f, 0.0f, 1.0f}}};
+    m_ElementCount = 0;
+
+    // The blend states of each variant, one per blend mode, for the shared frame buffer's targets.
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        for (s32 mode = 0; mode < BLEND_STATE_COUNT; mode++) {
+            std::shared_ptr<FrameBuffer> frameBuffer = g_Manager->m_SharedFrameBuffer;
+            util::InitializeBlendState(&m_BlendStates[variant][mode], mode, frameBuffer->m_ColorCount, 0xf, false);
+        }
+    }
+
+    nn::gfx::RasterizerStateInfo rasterizer = {};
+    rasterizer.SetDefault();
+    rasterizer.SetFillMode(nn::gfx::FillMode_Solid);
+    rasterizer.SetCullMode(nn::gfx::CullMode_Back);
+    rasterizer.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+    rasterizer.SetFrontFace(static_cast<nn::gfx::FrontFace>(m_FrontFace));
+    rasterizer.SetDepthClipEnabled(!arg.m_DisablesDepthClip);
+    rasterizer.SetScissorEnabled(true);
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        m_RasterizerStates[variant].Initialize(&g_Manager->m_Device, rasterizer);
+    }
+
+    nn::gfx::DepthStencilStateInfo depthStencil = {};
+    depthStencil.SetDefault();
+    depthStencil.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+    nn::gfx::StencilStateInfo* faces[] = {&depthStencil.EditFrontStencilStateInfo(),
+                                          &depthStencil.EditBackStencilStateInfo()};
+    for (nn::gfx::StencilStateInfo* face : faces) {
+        face->SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+        face->SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        face->SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        face->SetStencilRef(0);
+    }
+    depthStencil.SetDepthTestEnabled(true);
+    depthStencil.SetDepthWriteEnabled(true);
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        m_DepthStencilStates[variant].Initialize(&g_Manager->m_Device, depthStencil);
+    }
+
+    if (!m_IsParallel) {
+        return;
+    }
+    // Two worker threads, each recording into its own command buffer.
+    char name[0x20];
+    for (s32 i = 0; i < TASK_COUNT; i++) {
+        sprintf(name, "element_%d", i);
+        CommandBuffer::InitArg bufferArg;
+        bufferArg.m_Name = name;
+        bufferArg.m_Type = 1;  // nested: drawPickedParallel calls them
+        bufferArg.m_CommandSize = 0x40000;
+        bufferArg.m_ControlSize = 0x2000;
+        gfx::Manager* manager = g_Manager;
+        CommandBuffer* buffer = new CommandBuffer(manager, bufferArg);
+        manager->addCommandBuffer(buffer);
+        m_TaskBuffers[i] = buffer;
+    }
+    m_IsRunning = true;
+    nn::os::AllocateTlsSlot(&m_TaskSlot, nullptr);
+    for (s32 i = 0; i < TASK_COUNT; i++) {
+        m_TaskArgs[i].m_Index = i;
+        m_TaskArgs[i].m_Manager = this;
+        m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
+        nn::os::CreateThread(&m_Threads[i], drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
+        nn::os::SetThreadCoreMask(&m_Threads[i], i, 1 << i);
+        sprintf(name, "element_%d", i);
+        nn::os::SetThreadName(&m_Threads[i], name);
+    }
+    nn::os::SetThreadCoreMask(nn::os::GetCurrentThread(), 0, 1);
+    nn::os::SetTlsValue(m_TaskSlot, 0);
+    nn::os::InitializeLightEvent(&m_StartEvents[0], false, nn::os::EventClearMode_AutoClear);
+    nn::os::InitializeLightEvent(&m_DoneEvents[0], false, nn::os::EventClearMode_AutoClear);
+    nn::os::InitializeLightEvent(&m_StartEvents[1], false, nn::os::EventClearMode_AutoClear);
+    nn::os::InitializeLightEvent(&m_DoneEvents[1], false, nn::os::EventClearMode_AutoClear);
+    nn::os::StartThread(&m_Threads[0]);
+    nn::os::StartThread(&m_Threads[1]);
+}
+
+// 0x7100241f84
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) Manager::~Manager() {
+    if (m_IsParallel) {
+        m_IsRunning = false;
+        nn::os::SignalLightEvent(&m_StartEvents[0]);
+        nn::os::SignalLightEvent(&m_StartEvents[1]);
+        nn::os::WaitLightEvent(&m_DoneEvents[0]);
+        nn::os::WaitLightEvent(&m_DoneEvents[1]);
+        nn::os::FinalizeLightEvent(&m_StartEvents[0]);
+        nn::os::FinalizeLightEvent(&m_StartEvents[1]);
+        nn::os::FinalizeLightEvent(&m_DoneEvents[0]);
+        nn::os::FinalizeLightEvent(&m_DoneEvents[1]);
+        nn::os::DestroyThread(&m_Threads[0]);
+        nn::os::DestroyThread(&m_Threads[1]);
+        nn::os::FreeTlsSlot(m_TaskSlot);
+        m_TaskBuffers[0]->destroy();
+        m_TaskBuffers[1]->destroy();
+    }
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        for (s32 mode = 0; mode < BLEND_STATE_COUNT; mode++) {
+            util::FinalizeBlendState(&m_BlendStates[variant][mode]);
+        }
+    }
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        m_RasterizerStates[variant].Finalize(&g_Manager->m_Device);
+    }
+    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+        m_DepthStencilStates[variant].Finalize(&g_Manager->m_Device);
+    }
+    m_ElementCount = 0;
+    m_Elements.reset();
+    m_Picked.clear();
+}
+
+// 0x71002436b8
+void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
+    if (!m_IsParallel) {
+        drawPicked(buffer, stateMask, shaderType);
+        return;
+    }
+    m_TaskStateMask = stateMask;
+    m_TaskShaderType = shaderType;
+    // The workers' threads may not use the renderer's draw caches.
+    Renderer* renderer = g_Manager->m_Renderer;
+    renderer->m_UsesDrawCache[0] = false;
+    renderer->m_UsesDrawCache[1] = false;
+    renderer->m_UsesDrawCache[2] = false;
+    nn::os::SignalLightEvent(&m_StartEvents[0]);
+    nn::os::SignalLightEvent(&m_StartEvents[1]);
+    nn::os::WaitLightEvent(&m_DoneEvents[0]);
+    nn::os::WaitLightEvent(&m_DoneEvents[1]);
+    buffer.current().CallCommandBuffer(&m_TaskBuffers[0]->current());
+    buffer.current().CallCommandBuffer(&m_TaskBuffers[1]->current());
+    renderer = g_Manager->m_Renderer;
+    renderer->m_UsesDrawCache[2] = true;
+    renderer->m_UsesDrawCache[0] = true;
+    renderer->m_UsesDrawCache[1] = true;
+    m_TaskStateMask = 0;
+    m_TaskShaderType = 0x25;
+}
+
+// 0x71002437b4
+void Manager::drawTask(void* arg) {
+    TaskArg* task = static_cast<TaskArg*>(arg);
+    Manager* manager = task->m_Manager;
+    s32 index = task->m_Index;
+    nn::os::SetTlsValue(manager->m_TaskSlot, index);
+    while (manager->m_IsRunning) {
+        nn::os::WaitLightEvent(&manager->m_StartEvents[index]);
+        if (!manager->m_IsRunning) {
+            break;
+        }
+        const std::vector<const Element*>& elements =
+            manager->m_List == nullptr ? manager->m_Picked : manager->m_List->m_Elements;
+        s32 taskIndex = static_cast<s32>(nn::os::GetTlsValue(manager->m_TaskSlot));
+        // Each worker draws its half; the second also takes the element an odd count leaves.
+        s32 count = elements.size();
+        s32 half = count / 2;
+        s32 begin = half * taskIndex;
+        s32 end = begin + half;
+        if (taskIndex == 1 && end <= count) {
+            end = count;
+        }
+        CommandBuffer* buffer = manager->m_TaskBuffers[taskIndex];
+        buffer->reset();
+        buffer->current().Begin();
+        const Element* previous = nullptr;
+        for (s32 i = begin; i < end; i++) {
+            const Element* element = elements.at(i);
+            if (manager->m_DrawStep == 1 && !element->m_IsSorted) {
+                continue;
+            }
+            manager->applyStates(*manager->m_TaskBuffers[taskIndex], element, previous, manager->m_TaskStateMask,
+                                 manager->m_DrawStep, taskIndex);
+            element->m_Draw(*manager->m_TaskBuffers[taskIndex],
+                            static_cast<ModelShaderType>(manager->m_TaskShaderType));
+            previous = element;
+        }
+        buffer->current().End();
+        nn::os::SignalLightEvent(&manager->m_DoneEvents[index]);
     }
 }
 

@@ -52,5 +52,239 @@ struct ENTRYUNIT {
 };
 
 }  // namespace data
+
+// The unit kinds' fixed data, which data::SetupTables registers by the kinds' Japanese names.
+namespace unit {
+// The kinds whose data files are not decompiled yet (names invented from the kinds' Japanese names).
+extern data::UNITFIXDATA unit_barrel;  // 0x7102616fb8
+extern data::UNITFIXDATA unit_shudan_chorobon;  // 0x71025ba510
+extern data::UNITFIXDATA unit_batten_leader;  // 0x71025b4198
+extern data::UNITFIXDATA unit_hyper_togezo;  // 0x7100edf8b0
+extern data::UNITFIXDATA unit_tatsujin_kinopio;  // 0x71025e13e0
+extern data::UNITFIXDATA unit_koburon;  // 0x71025e14e0
+extern data::UNITFIXDATA unit_prince_mush;  // 0x7102617340
+extern data::UNITFIXDATA unit_prince_mush_bunshin;  // 0x7102617380
+}  // namespace unit
+namespace unit {
+namespace boss {
+extern data::UNITFIXDATA unit_kanbu1;
+extern data::UNITFIXDATA unit_gesso;
+extern data::UNITFIXDATA unit_gesso_left_arm;
+extern data::UNITFIXDATA unit_gesso_right_arm;
+extern data::UNITFIXDATA unit_vivian1;
+extern data::UNITFIXDATA unit_marilyn1;
+extern data::UNITFIXDATA unit_majolyne1;
+extern data::UNITFIXDATA unit_magnum_battender;
+extern data::UNITFIXDATA unit_rocket_punch;
+extern data::UNITFIXDATA unit_champion;
+extern data::UNITFIXDATA unit_macho_gance;
+extern data::UNITFIXDATA unit_koopa_tou;
+extern data::UNITFIXDATA unit_rampell;
+extern data::UNITFIXDATA unit_cortez;
+extern data::UNITFIXDATA unit_cortez_claw;
+extern data::UNITFIXDATA unit_cortez_rapier;
+extern data::UNITFIXDATA unit_cortez_sword;
+extern data::UNITFIXDATA unit_cortez_saber;
+extern data::UNITFIXDATA unit_gundan_zako_group1;
+extern data::UNITFIXDATA unit_gundan_zako_group2;
+extern data::UNITFIXDATA unit_gundan_zako_group3;
+extern data::UNITFIXDATA unit_kanbu3;
+extern data::UNITFIXDATA unit_moamoa;
+extern data::UNITFIXDATA unit_moamoa_tentacle_a;
+extern data::UNITFIXDATA unit_moamoa_tentacle_b;
+extern data::UNITFIXDATA unit_moamoa_tentacle_c;
+extern data::UNITFIXDATA unit_moamoa_mouth;
+extern data::UNITFIXDATA unit_magnum_battender_mkii;
+extern data::UNITFIXDATA unit_rocket_punch_mkii;
+extern data::UNITFIXDATA unit_rampell_las;
+extern data::UNITFIXDATA unit_marilyn4;
+extern data::UNITFIXDATA unit_majolyne4;
+extern data::UNITFIXDATA unit_koopa;
+extern data::UNITFIXDATA unit_kamec_obaba;
+extern data::UNITFIXDATA unit_bunbaba;
+extern data::UNITFIXDATA unit_batten_satellite;
+extern data::UNITFIXDATA unit_black_peach;
+extern data::UNITFIXDATA unit_shadow_hand_big1_muteki;
+extern data::UNITFIXDATA unit_shadow_hand_big2_muteki;
+extern data::UNITFIXDATA unit_shadow_hand_small_muteki;
+extern data::UNITFIXDATA unit_shadow_queen;
+extern data::UNITFIXDATA unit_shadow_hand_big1;
+extern data::UNITFIXDATA unit_shadow_hand_big2;
+extern data::UNITFIXDATA unit_shadow_hand_small;
+extern data::UNITFIXDATA unit_zonbaba;
+}  // namespace boss
+}  // namespace unit
+namespace unit {
+namespace boss {
+namespace weapon {
+extern data::UNITFIXDATA unit_gonbaba;
+}  // namespace weapon
+}  // namespace boss
+}  // namespace unit
+namespace unit {
+namespace enemy {
+extern data::UNITFIXDATA unit_lecture_frankli;
+extern data::UNITFIXDATA unit_monban;
+extern data::UNITFIXDATA unit_lecture_christine;
+extern data::UNITFIXDATA unit_lecture_frankli_sac;
+extern data::UNITFIXDATA unit_kuriboo;
+extern data::UNITFIXDATA unit_togekuri;
+extern data::UNITFIXDATA unit_patakuri;
+extern data::UNITFIXDATA unit_lecture_frankli_kuriboo;
+extern data::UNITFIXDATA unit_hinnya;
+extern data::UNITFIXDATA unit_kamec;
+extern data::UNITFIXDATA unit_kamec_bunsin;
+extern data::UNITFIXDATA unit_patapata;
+extern data::UNITFIXDATA unit_togenoko;
+extern data::UNITFIXDATA unit_hannya;
+extern data::UNITFIXDATA unit_nokonoko;
+extern data::UNITFIXDATA unit_hammer_bros;
+extern data::UNITFIXDATA unit_sinnosuke;
+extern data::UNITFIXDATA unit_togedaruma;
+extern data::UNITFIXDATA unit_monochrome_sinemon;
+extern data::UNITFIXDATA unit_chorobon;
+extern data::UNITFIXDATA unit_gold_chorobon;
+extern data::UNITFIXDATA unit_act_mario;
+extern data::UNITFIXDATA unit_act_clauda;
+extern data::UNITFIXDATA unit_act_teresa;
+extern data::UNITFIXDATA unit_act_atmic_teresa;
+extern data::UNITFIXDATA unit_act_kinopio;
+extern data::UNITFIXDATA unit_act_kinopiko;
+extern data::UNITFIXDATA unit_red_honenoko;
+extern data::UNITFIXDATA unit_honenoko;
+extern data::UNITFIXDATA unit_monochrome_kurokumorn;
+extern data::UNITFIXDATA unit_monochrome_pakkun;
+extern data::UNITFIXDATA unit_gundan_zako;
+extern data::UNITFIXDATA unit_piders;
+extern data::UNITFIXDATA unit_barriern;
+extern data::UNITFIXDATA unit_barriern_satellite;
+extern data::UNITFIXDATA unit_kurikuri;
+extern data::UNITFIXDATA unit_nokonoko_fighter;
+extern data::UNITFIXDATA unit_patapata_fighter;
+extern data::UNITFIXDATA unit_sambo;
+extern data::UNITFIXDATA unit_togezo;
+extern data::UNITFIXDATA unit_hyper_sinnosuke;
+extern data::UNITFIXDATA unit_bomhei;
+extern data::UNITFIXDATA unit_jyugem;
+extern data::UNITFIXDATA unit_borodo;
+extern data::UNITFIXDATA unit_borodo_king;
+extern data::UNITFIXDATA unit_iron_sinemon;
+extern data::UNITFIXDATA unit_iron_sinemon2;
+extern data::UNITFIXDATA unit_crimson_met;
+extern data::UNITFIXDATA unit_crimson_togemet;
+extern data::UNITFIXDATA unit_crimson_patamet;
+extern data::UNITFIXDATA unit_crimson_patatogemet;
+extern data::UNITFIXDATA unit_ura_noko;
+extern data::UNITFIXDATA unit_ura_pata;
+extern data::UNITFIXDATA unit_green_chorobon;
+extern data::UNITFIXDATA unit_flower_chorobon;
+extern data::UNITFIXDATA unit_kamec_red;
+extern data::UNITFIXDATA unit_kamec_red_bunsin;
+extern data::UNITFIXDATA unit_kamec_white;
+extern data::UNITFIXDATA unit_kamec_white_bunsin;
+extern data::UNITFIXDATA unit_kamec_green;
+extern data::UNITFIXDATA unit_kamec_green_bunsin;
+extern data::UNITFIXDATA unit_dark_keeper;
+extern data::UNITFIXDATA unit_fire_bros;
+extern data::UNITFIXDATA unit_boomerang_bros;
+extern data::UNITFIXDATA unit_burst_wanwan;
+extern data::UNITFIXDATA unit_togenoko_ace;
+extern data::UNITFIXDATA unit_basabasa;
+extern data::UNITFIXDATA unit_hyper_kuriboo;
+extern data::UNITFIXDATA unit_faker_mario_gra;
+extern data::UNITFIXDATA unit_hyper_patakuri;
+extern data::UNITFIXDATA unit_pansy;
+extern data::UNITFIXDATA unit_hyper_togekuri;
+extern data::UNITFIXDATA unit_twinkling_pansy;
+extern data::UNITFIXDATA unit_hyper_sinemon;
+extern data::UNITFIXDATA unit_teresa;
+extern data::UNITFIXDATA unit_faker_mario;
+extern data::UNITFIXDATA unit_gullible_christine;
+extern data::UNITFIXDATA unit_gullible_nokotarou;
+extern data::UNITFIXDATA unit_gullible_clauda;
+extern data::UNITFIXDATA unit_gullible_yoshi;
+extern data::UNITFIXDATA unit_atmic_teresa;
+extern data::UNITFIXDATA unit_met;
+extern data::UNITFIXDATA unit_togemet;
+extern data::UNITFIXDATA unit_hermos;
+extern data::UNITFIXDATA unit_poison_pakkun;
+extern data::UNITFIXDATA unit_bubble;
+extern data::UNITFIXDATA unit_killer_cannon;
+extern data::UNITFIXDATA unit_heavy_bom;
+extern data::UNITFIXDATA unit_killer;
+extern data::UNITFIXDATA unit_patamet;
+extern data::UNITFIXDATA unit_kurokumorn;
+extern data::UNITFIXDATA unit_patatogemet;
+extern data::UNITFIXDATA unit_sambo_mummy;
+extern data::UNITFIXDATA unit_purple_teresa;
+extern data::UNITFIXDATA unit_bllizard;
+extern data::UNITFIXDATA unit_ice_pakkun;
+extern data::UNITFIXDATA unit_sinemon;
+extern data::UNITFIXDATA unit_barriern_z;
+extern data::UNITFIXDATA unit_barriern_satellite_z;
+extern data::UNITFIXDATA unit_gundan_zako_elite;
+extern data::UNITFIXDATA unit_gundan_zako_magician;
+extern data::UNITFIXDATA unit_barriern_custom;
+extern data::UNITFIXDATA unit_barriern_custom_satellite;
+extern data::UNITFIXDATA unit_karon;
+extern data::UNITFIXDATA unit_black_karon;
+extern data::UNITFIXDATA unit_basabasa_chururu;
+extern data::UNITFIXDATA unit_super_killer_cannon;
+extern data::UNITFIXDATA unit_super_killer;
+extern data::UNITFIXDATA unit_phantom;
+extern data::UNITFIXDATA unit_super_mahorn;
+extern data::UNITFIXDATA unit_super_mahorn_bunsin;
+extern data::UNITFIXDATA unit_wanwan;
+extern data::UNITFIXDATA unit_churantalar;
+extern data::UNITFIXDATA unit_pakkun_flower;
+extern data::UNITFIXDATA unit_giant_bomb;
+extern data::UNITFIXDATA unit_dokugassun;
+extern data::UNITFIXDATA unit_hennya;
+extern data::UNITFIXDATA unit_mahorn;
+extern data::UNITFIXDATA unit_mahorn_custom;
+extern data::UNITFIXDATA unit_mahorn_custom_bunsin;
+extern data::UNITFIXDATA unit_hyper_jyugem;
+extern data::UNITFIXDATA unit_yami_kuriboo;
+extern data::UNITFIXDATA unit_yami_patakuri;
+extern data::UNITFIXDATA unit_yami_togekuri;
+extern data::UNITFIXDATA unit_yami_noko;
+extern data::UNITFIXDATA unit_yami_pata;
+extern data::UNITFIXDATA unit_badge_borodo;
+extern data::UNITFIXDATA unit_yamitogedaruma;
+extern data::UNITFIXDATA unit_basabasa_green;
+extern data::UNITFIXDATA unit_board_kuribo;
+}  // namespace enemy
+}  // namespace unit
+namespace unit {
+namespace mapobj {
+extern data::UNITFIXDATA unit_tree;
+extern data::UNITFIXDATA unit_switch;
+}  // namespace mapobj
+}  // namespace unit
+namespace unit {
+namespace mario {
+extern data::UNITFIXDATA unit_mario;
+extern data::UNITFIXDATA unit_koura;
+}  // namespace mario
+}  // namespace unit
+namespace unit {
+namespace npc {
+extern data::UNITFIXDATA unit_christine;
+extern data::UNITFIXDATA unit_bomzou;
+extern data::UNITFIXDATA unit_system;
+extern data::UNITFIXDATA unit_lecture_audience;
+}  // namespace npc
+}  // namespace unit
+namespace unit {
+namespace party {
+extern data::UNITFIXDATA unit_christine;
+extern data::UNITFIXDATA unit_nokotarou;
+extern data::UNITFIXDATA unit_clauda;
+extern data::UNITFIXDATA unit_vivian;
+extern data::UNITFIXDATA unit_yoshi;
+extern data::UNITFIXDATA unit_chuchurina;
+}  // namespace party
+}  // namespace unit
+
 }  // namespace btl
 }  // namespace wld

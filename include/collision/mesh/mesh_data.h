@@ -20,13 +20,27 @@ namespace mesh {
 
 class MeshData {
 public:
-    // Reads the scene from `mesh` and the octree from `tree` (0x71008c63ec). Not decompiled yet.
+    // Reads the scene from `mesh` and the octree from `tree` (0x71008c63ec).
     MeshData(const fs::File& mesh, const fs::File& tree);
+    // Reads the scene from `mesh` alone (inlined in the one-file Create).
+    explicit MeshData(const fs::File& mesh);
     virtual ~MeshData();
+
+    // The mesh of the one file `mesh`, named after it; null when the file is empty
+    // (0x71008c6748; Mobj::init).
+    static std::shared_ptr<MeshData> Create(const fs::File& mesh);
 
     // A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file
     // is empty (0x71008c665c).
     static std::shared_ptr<MeshData> Create(const fs::File& mesh, const fs::File& tree, const char* name);
+    // An empty mesh for a map without collision files (0x710093b0c0).
+    static std::shared_ptr<MeshData> CreateEmpty();
+
+protected:
+    // For a derived mesh that sets the scene and tree itself (collision::hit::CheckNwMesh).
+    MeshData() {}
+
+public:
 
     std::unique_ptr<CCollisionSceneWiiU> m_Scene;
     std::unique_ptr<CTreeWiiU> m_Tree;

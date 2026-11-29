@@ -1,0 +1,599 @@
+// A battle effect (wld::btl::effect::Effect): one eft effect the battle places, names, makes
+// follow a unit, a part, an item or a map object, and animates.
+
+#include "wld/btl/effect.h"
+
+#include <cstring>
+
+#include "eft/effect.h"
+#include "eft/emitter.h"
+#include "eft/manager.h"
+#include "eft/sound_signal.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/effect_model_obj.h"
+#include "pouch/pouch.h"
+#include "wld/base/model.h"
+#include "wld/btl/item/item.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/unit/model.h"
+#include "wld/btl/unit/parts.h"
+
+namespace eft {
+// Sets the draw view flags of every emitter of `effect` (0x710022b070; not decompiled yet).
+void SetDrawViewFlag(Effect* effect, s32 flag);
+}  // namespace eft
+
+namespace wld {
+namespace btl {
+namespace effect {
+
+namespace {
+
+// The animation on channel `ch` of the model the effect shows, or null.
+gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
+    eft::ModelEmitter* emitter = effect->getModelEmitter();
+    if (emitter == nullptr) {
+        return nullptr;
+    }
+    return emitter->m_Model->m_AnimSet->m_Anims[ch];
+}
+
+// The handle of `object`, or an empty one when it is null or has no slot (inlined into the
+// follow setters).
+util::HandleBase HandleOf(HandlePtr* object) {
+    util::HandleBase handle;
+    handle.set(object);
+    return handle;
+}
+
+// A copy of math::Vec3's zero, made once (the empty locator getters return it).
+const math::Vec3& Zero() {
+    static const math::Vec3 s_Zero = math::Vec3::Zero();
+    return s_Zero;
+}
+
+}  // namespace
+
+// 0x71007a9734
+Effect::Effect(Manager* manager) : HandlePtr(HANDLE_TYPE_WORLD) {
+    // TODO: the chr::Param at 0x20 is constructed first (0x710040fb44) and destroyed last by
+    // ~Effect (0x7100410c94); the class does not derive from it here (its members are pads).
+    m_Manager = manager;
+    m_Owner = manager->m_Owner;
+    m_Visible = true;
+    m_IsEnd = false;
+    m_Handle = eft::Handle();
+    std::memset(m_AnimeNames, 0, sizeof(m_AnimeNames) + 3);
+    m_BehindDepth = 0.0f;
+    m_CheckBehind = false;
+    m_NoCheckBehind = false;
+    m_LifeTime = 0.0f;
+    m_FollowEffectOn = false;
+    m_Follow = false;
+    m_FollowPartsLocator = nullptr;
+    m_FollowPartsOn = false;
+    m_FollowPartsPosOnly = false;
+    m_FollowPartsArg3 = false;
+    m_FollowPartsArg4 = true;
+    m_FollowOther0On = false;
+    m_FollowOther1On = false;
+    m_FollowItemLocator = nullptr;
+    m_FollowItemOn = false;
+    m_FollowMobjLocator = nullptr;
+    m_FollowMobjOn = false;
+    m_FollowMobjPosOnly = false;
+    std::strcpy(m_Name, "none");
+    m_FollowPos = math::Vec3::Zero();
+    m_FollowScaleRate = math::Vec3(1.0f, 1.0f, 1.0f);
+    m_MoveStart = math::Vec3::Zero();
+    m_MovePosition = math::Vec3::Zero();
+    m_MoveTarget = math::Vec3::Zero();
+    // TODO: the Param words the constructor sets as well (0x72c: 0.07 twice, the scale at 0x750
+    // to 1, words at 0x734-0x74c, 0xc64-0xc6c, 0xe80-0xe8c and the mode bytes at 0x7d7-0x7e0)
+    // are not mapped.
+}
+
+// 0x71007a9b20
+Effect::~Effect() {
+    eft::Effect* effect = m_Handle.m_Effect;
+    if (effect != nullptr && effect->m_Id == m_Handle.m_Id) {
+        eft::g_Manager->killEffect(effect);
+        m_Handle.m_Effect = nullptr;
+    }
+    // m_FollowMobjLocatorName and m_FollowItemLocatorName are destroyed here, then the handle
+    // slot is freed (HandlePtr) and the Param at 0x20 destroyed.
+}
+
+// 0x71007acb2c
+const EffectType* Effect::getType() {
+    return GetStaticType();
+}
+
+// 0x71007a9c84
+void Effect::checkEnd() {
+    if (m_IsEnd) {
+        return;
+    }
+    // The effect ends with what it follows.
+    if (m_FollowEffectOn && m_FollowEffect.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_Follow && m_FollowUnit.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_FollowPartsOn && m_FollowParts.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_FollowOther0On && m_FollowOther0.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_FollowOther1On && m_FollowOther1.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_FollowItemOn && m_FollowItem.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    if (m_FollowMobjOn && m_FollowMobj.get() == nullptr) {
+        m_IsEnd = true;
+    }
+    // Its time runs out at the field's pace, then the eft effect fades.
+    if (m_LifeTime > 0.0f) {
+        m_LifeTime -= pouch::g_PouchData->fieldTimeStep;
+        if (m_LifeTime <= 0.0f && m_Handle.isValid()) {
+            eft::g_Manager->fadeEffect(m_Handle.m_Effect);
+            m_Handle.m_Effect = nullptr;
+        }
+    }
+    if (!m_Handle.isValid()) {
+        m_IsEnd = true;
+    }
+}
+
+// 0x71007a9f34
+void Effect::kill() {
+    if (m_Handle.isValid()) {
+        eft::g_Manager->fadeEffect(m_Handle.m_Effect);
+        m_Handle.m_Effect = nullptr;
+    }
+}
+
+// 0x71007a9f7c
+void Effect::update() {
+    // TODO: 0x71007a9f7c-0x71007abab4 (6968 bytes, not written): the frame of the effect. It
+    // places the effect on what it follows (the effect, the unit, the part's locator, the item
+    // or the map object, with m_FollowPos and m_FollowScaleRate, by position only or with the
+    // scale and rotation), runs the move of the btl::effect move natives (m_MoveMode), works out
+    // m_IsBehind's partner flag at 0x7e2 from the camera, and hands the position (display units),
+    // rotation, scale and visibility to the eft effect's emitters (eft::Srt::setTransform).
+}
+
+// 0x71007abab4
+void Effect::destroy() {
+    Manager* manager = m_Manager;
+    // FIXME: main compares the manager with the effect before unlinking it.
+    if (static_cast<void*>(manager) != static_cast<void*>(this)) {
+        manager->m_List.erase(manager->m_List.iterator_to(*this));
+    }
+    this->~Effect();
+    manager->m_Alloc.Free(this);
+}
+
+// 0x71007acb80
+bool Effect::isReady() {
+    return true;
+}
+
+eft::ModelEmitter* Effect::getModelEmitter() const {
+    if (!m_Handle.isValid()) {
+        return nullptr;
+    }
+    eft::Effect* effect = m_Handle.m_Effect;
+    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+        eft::Emitter* emitter = effect->getEmitter(i);
+        if (emitter == nullptr) {
+            continue;
+        }
+        eft::ModelEmitter* model = dynamic_cast<eft::ModelEmitter*>(emitter);
+        if (model != nullptr) {
+            return model;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71007abb44
+void Effect::setHold(bool hold) {
+    m_Hold = hold;
+}
+
+// 0x71007abb50
+void Effect::setDefaultRotateOrder() {
+    if (!m_Handle.isValid()) {
+        return;
+    }
+    eft::Effect* effect = m_Handle.m_Effect;
+    for (u32 i = 0; i < (u32)effect->m_EmitterCount; i++) {
+        eft::Emitter* emitter = effect->getEmitter(i);
+        if (emitter != nullptr && emitter->m_Rotate->m_AxisOrder != 3) {
+            emitter->m_Rotate->m_AxisOrder = 3;
+            *emitter->m_Rotate->m_OwnerDirty = true;
+        }
+    }
+    eft::ModelEmitter* model = getModelEmitter();
+    if (model != nullptr && model->m_Rotate->m_AxisOrder != 3) {
+        model->m_Rotate->m_AxisOrder = 3;
+        *model->m_Rotate->m_OwnerDirty = true;
+    }
+}
+
+// 0x71007abc6c
+void Effect::setDisplayTypeLayer() {
+    if (!m_Handle.isValid()) {
+        return;
+    }
+    // The rotation order of setDefaultRotateOrder, then the model's display type.
+    eft::Effect* effect = m_Handle.m_Effect;
+    for (u32 i = 0; i < (u32)effect->m_EmitterCount; i++) {
+        eft::Emitter* emitter = effect->getEmitter(i);
+        if (emitter != nullptr && emitter->m_Rotate->m_AxisOrder != 3) {
+            emitter->m_Rotate->m_AxisOrder = 3;
+            *emitter->m_Rotate->m_OwnerDirty = true;
+        }
+    }
+    eft::ModelEmitter* model = getModelEmitter();
+    if (model != nullptr) {
+        model->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    }
+}
+
+// 0x71007abd70
+void Effect::setDrawViewLayer() {
+    if (m_Handle.isValid()) {
+        eft::SetDrawViewFlag(m_Handle.m_Effect, 0x100);
+    }
+}
+
+// 0x71007abd98
+void Effect::changeAnime(const char* name, s32 ch, bool force) {
+    if (!force && std::strcmp(m_AnimeNames[ch], name) == 0) {
+        return;
+    }
+    std::strcpy(m_AnimeNames[ch], name);
+    eft::ModelEmitter* emitter = getModelEmitter();
+    if (emitter != nullptr) {
+        emitter->m_Model->m_AnimSet->play(name, ch, 0);
+    }
+}
+
+// 0x71007abe9c
+void Effect::deleteAnime(s32 ch) {
+    m_AnimeNames[ch][0] = '\0';
+    eft::ModelEmitter* emitter = getModelEmitter();
+    if (emitter == nullptr) {
+        return;
+    }
+    gfx::ModelAnimSet* set = emitter->m_Model->m_AnimSet;
+    gfx::ModelAnim* anim = set->m_Anims[ch];
+    if (anim == nullptr) {
+        return;
+    }
+    anim->unbind();
+    anim = set->m_Anims[ch];
+    set->m_Anims[ch] = nullptr;
+    delete anim;
+}
+
+// 0x71007abf88
+bool Effect::isAnimeLooped(s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim == nullptr) {
+        return true;
+    }
+    return anim->isEnd();
+}
+
+// 0x71007ac05c
+bool Effect::isAnimeLoopTiming(s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim == nullptr) {
+        return true;
+    }
+    return anim->m_IsLooped;
+}
+
+// 0x71007ac120
+void Effect::setAnimeSpeed(f32 speed, s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim != nullptr) {
+        anim->m_Speed = speed;
+    }
+}
+
+// 0x71007ac1e0
+void Effect::setAnimeFrame(f32 frame, s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+        anim->setFrame(frame);
+    }
+}
+
+// 0x71007ac2c0
+f32 Effect::getAnimeFrame(s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
+        return 0.0f;
+    }
+    return anim->m_FrameCtrl->m_Frame;
+}
+
+// 0x71007ac38c
+f32 Effect::getAnimeEndFrame(s32 ch) {
+    gfx::ModelAnim* anim = GetAnime(this, ch);
+    if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
+        return 0.0f;
+    }
+    return anim->m_FrameCtrl->m_EndFrame;
+}
+
+// 0x71007ac458
+void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
+    if (!m_Handle.isValid()) {
+        return;
+    }
+    // Every model emitter's channel takes the alpha, not only the first one's.
+    eft::Effect* effect = m_Handle.m_Effect;
+    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+        eft::Emitter* emitter = effect->m_Emitters[i];
+        eft::ModelEmitter* model = emitter != nullptr ? dynamic_cast<eft::ModelEmitter*>(emitter) : nullptr;
+        if (model == nullptr) {
+            continue;
+        }
+        gfx::ModelAnimSet* set = model->m_Model->m_AnimSet;
+        if (set->m_Anims[ch] != nullptr) {
+            set->m_Alphas[ch] = alpha;
+        }
+        effect = m_Handle.m_Effect;
+    }
+}
+
+// 0x71007ac534
+void Effect::setFollowUnit(HandlePtr* unit, bool follow, bool arg2, bool arg3) {
+    m_FollowUnit = HandleOf(unit);
+    m_Follow = true;
+    m_FollowScale = follow;
+    m_FollowUnitArg2 = arg2;
+    m_FollowUnitArg3 = arg3;
+}
+
+// 0x71007ac5b4
+void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool posOnly, bool arg3, bool arg4) {
+    if (parts == nullptr) {
+        return;
+    }
+    unit::Model* model = parts->m_Model.get();
+    m_FollowParts = HandleOf(parts);
+    if (model == nullptr) {
+        m_FollowPartsLocator = nullptr;
+    } else {
+        m_FollowPartsLocator = model->m_ModelLoads.m_Model.get()->getObj()->m_Locators->find(locator);
+    }
+    m_FollowPartsPosOnly = posOnly;
+    m_FollowPartsArg3 = arg3;
+    m_FollowPartsOn = true;
+    m_FollowPartsArg4 = arg4;
+}
+
+// 0x71007ac74c
+void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bool posOnly) {
+    if (item == nullptr) {
+        return;
+    }
+    m_FollowItem = HandleOf(item);
+    gfx::models::DefaultObj* obj = item->m_ModelLoads.m_Model.get()->getCurrentObj();
+    if (obj == nullptr) {
+        // Looked up by name once the model is there.
+        m_FollowItemLocatorName.assign(locator);
+    } else {
+        m_FollowItemLocator = obj->m_Locators->find(locator);
+    }
+    m_FollowItemScale = scale;
+    m_FollowItemPosOnly = posOnly;
+    m_FollowItemOn = true;
+}
+
+// 0x71007ac844
+void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bool posOnly) {
+    if (mobj == nullptr) {
+        return;
+    }
+    m_FollowMobj = HandleOf(mobj);
+    gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.get()->getCurrentObj();
+    if (obj == nullptr) {
+        m_FollowMobjLocatorName.assign(locator);
+    } else {
+        m_FollowMobjLocator = obj->m_Locators->find(locator);
+    }
+    m_FollowMobjScale = scale;
+    m_FollowMobjPosOnly = posOnly;
+    m_FollowMobjOn = true;
+}
+
+// 0x71007ac93c
+void Effect::enableSoundSignal() {
+    if (!m_Handle.isValid()) {
+        return;
+    }
+    eft::Effect* effect = m_Handle.m_Effect;
+    if (effect->m_SoundSignalTarget != nullptr) {
+        return;
+    }
+    // TODO: the target is built inline (0x40 bytes: its vtable, the effect, an empty sound
+    // handle, the signal's vtable with -10000 dB and the sound manager's actor handle from
+    // 0x710003a0d4); eft::SoundSignalTarget's constructor is assumed here.
+    eft::SoundSignalTarget* target = new eft::SoundSignalTarget(effect);
+    effect->m_SoundSignalTarget = target;
+    target->m_IsActive = true;
+}
+
+// 0x71007aca1c
+void Effect::disableSoundSignal() {
+    if (!m_Handle.isValid()) {
+        return;
+    }
+    eft::Effect* effect = m_Handle.m_Effect;
+    if (effect->m_SoundSignalTarget != nullptr) {
+        delete effect->m_SoundSignalTarget;
+        effect->m_SoundSignalTarget = nullptr;
+    }
+}
+
+// 0x71007aca64
+void Effect::updateBehind() {
+    if (!m_CheckBehind || !m_Visible || m_IsEnd || m_NoCheckBehind) {
+        return;
+    }
+    eft::Effect* effect = m_Handle.m_Effect;
+    if (effect->m_EmitterCount <= 0 || effect->m_Emitters[0] == nullptr) {
+        return;
+    }
+    // TODO: the depth of the first emitter's position (Emitter + 0x50) in the view of the scene
+    // camera: the dot of its view matrix's z row (0x18, 0x28, 0x38, plus 0x48) with the position;
+    // the camera is the object at 0x18 (0xb8 while + 0x480 is set) of the object at + 0x8 of the
+    // world's systems (0x7100f0bf10), none of which is mapped.
+    f32 depth = 0.0f;
+    if (depth < m_BehindDepth - 5.0f) {
+        if (m_IsBehind) {
+            m_IsBehind = false;
+        }
+    } else if (depth >= m_BehindDepth && !m_IsBehind) {
+        m_IsBehind = true;
+    }
+}
+
+// The empty slots and the stubs of ui::UIModel's interface.
+
+// 0x71007acb88
+const char* Effect::getAnimeName(s32 ch) {
+    return nullptr;
+}
+
+// 0x71007acb90
+void* Effect::createLocator(const char* name) {
+    return nullptr;
+}
+
+// 0x71007acb98
+void* Effect::findLocator(const char* name) {
+    return nullptr;
+}
+
+// 0x71007acba0
+void Effect::showLocator(const char* name) {}
+
+// 0x71007acba4
+void Effect::hideLocator(const char* name) {}
+
+// 0x71007acba8
+bool Effect::isLocatorVisible(const char* name) {
+    return false;
+}
+
+// 0x71007acbb0
+void Effect::showBone(const char* name) {}
+
+// 0x71007acbb4
+void Effect::hideBone(const char* name) {}
+
+// 0x71007acbb8
+bool Effect::isBoneVisible(const char* name) {
+    return false;
+}
+
+// 0x71007acbc0
+math::Vec3 Effect::getLocatorWorldPos(const char* name) {
+    return Zero();
+}
+
+// 0x71007acc44
+math::Vec3 Effect::getLocatorWorldRotate(const char* name) {
+    return Zero();
+}
+
+// 0x71007accc8
+void Effect::setLocatorScale(const char* name, const math::Vec3& scale) {}
+
+// 0x71007acccc
+void Effect::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {}
+
+// 0x71007accd0
+math::Vec3 Effect::getLocatorScale(const char* name) {
+    return Zero();
+}
+
+// 0x71007acd54
+void Effect::setLocatorTranslate(const char* name, const math::Vec3& pos) {}
+
+// 0x71007acd58
+void Effect::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {}
+
+// 0x71007acd5c
+math::Vec3 Effect::getLocatorTranslate(const char* name) {
+    return Zero();
+}
+
+// 0x71007acde0
+void Effect::setLocatorRotate(const char* name, const math::Vec3& rot) {}
+
+// 0x71007acde4
+void Effect::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {}
+
+// 0x71007acde8
+math::Vec3 Effect::getLocatorRotate(const char* name) {
+    // FIXME: main returns at once, without a value; zero stands in.
+    return math::Vec3::Zero();
+}
+
+// 0x71007acdec
+void Effect::enableLocator(const char* name) {}
+
+// 0x71007acdf0
+void Effect::setShaderParam(f32 value, const char* name) {}
+
+// 0x71007acdf4
+void Effect::setShaderParam(const char* name, const math::Vec3& value) {}
+
+// 0x71007acdf8
+void Effect::setBoundingTypeDynamic() {}
+
+// 0x71007acdfc
+void Effect::setBoundingTypeDefault() {}
+
+// 0x71007ace00
+void Effect::setOpaque() {}
+
+// 0x71007ace04
+void Effect::disableShadow() {}
+
+// 0x71007ace08
+void Effect::enableShadow() {}
+
+// 0x71007ace0c
+void Effect::calcAnimNow() {}
+
+// 0x71007ace10
+void Effect::enableUpdateOptimize() {}
+
+// 0x71007ace14
+void Effect::disableUpdateOptimize() {}
+
+// 0x71007ace18
+void Effect::resetUpdateOptimize() {}
+
+// 0x71007ace1c
+void Effect::setSoundSignalAddName(const char* name) {}
+
+}  // namespace effect
+}  // namespace btl
+}  // namespace wld

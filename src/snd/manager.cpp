@@ -1,6 +1,55 @@
 #include "snd/manager.h"
 
+#include <new>
+#include <string.h>
+
+#include "snd/actor.h"
+#include "snd/data/data.h"
+#include "snd/effect_signal.h"
+#include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
+#include "snd/file_manager.h"
+#include "snd/fnd/crc32.h"
+#include "snd/fnd/crc32_list.h"
 #include "snd/fnd/fast_alloc.h"
+#include "snd/fx/fx_base.h"
+#include "snd/fx/fx_compressor.h"
+#include "snd/fx/fx_cpu_delay.h"
+#include "snd/fx/fx_cpu_i3dl2_reverb.h"
+#include "snd/fx/fx_cpu_light_limiter.h"
+#include "snd/fx/fx_cpu_limiter.h"
+#include "snd/fx/fx_cpu_reverb.h"
+#include "snd/fx/fx_delay.h"
+#include "snd/fx/fx_eq.h"
+#include "snd/fx/fx_fft.h"
+#include "snd/fx/fx_final_mix.h"
+#include "snd/fx/fx_i3dl2_reverb.h"
+#include "snd/fx/fx_lfe.h"
+#include "snd/fx/fx_light_limiter.h"
+#include "snd/fx/fx_ms.h"
+#include "snd/fx/fx_ms_ctrl.h"
+#include "snd/fx/fx_mseq.h"
+#include "snd/fx/fx_multi_bridge.h"
+#include "snd/fx/fx_mute.h"
+#include "snd/fx/fx_none.h"
+#include "snd/fx/fx_reverb.h"
+#include "snd/fx/fx_simple_limiter.h"
+#include "snd/fx/fx_speaker.h"
+#include "snd/fx/fx_spectrum.h"
+#include "snd/fx/fx_surround.h"
+#include "snd/fx/fx_vib.h"
+#include "snd/fx/fx_waveform.h"
+#include "snd/group.h"
+#include "snd/listener.h"
+#include "snd/name.h"
+#include "snd/proxy.h"
+#include "snd/slot.h"
+#include "snd/sound_signal.h"
+#include "snd/target/base.h"
+#include "snd/target/base_nx.h"
+#include "snd/voice.h"
+#include "snd/archive.h"
+#include "snd/vibration_group.h"
 
 namespace snd {
 namespace fnd {
@@ -20,4 +69,1525 @@ template class FastAlloc<Listener, 0>;
 template class FastAlloc<Slot, 0>;
 
 }  // namespace fnd
+
+Manager* Manager::s_Instance;
+Manager* Manager::s_Created;
+
+// The data of the slot that every voice without one plays through, made by Initialize and again
+// by RemoveArchive (0x71024f47b0, 0x71024f4818).
+static data::SlotData s_SystemSlotData;
+static data::SlotData s_SystemSlotDataReset;
+
+// The buffers the signal names are printed into (0x71024f42a8-0x71024f46a8).
+static char s_SoundSignalName[0x100];
+static char s_SoundSignalLoopName[0x100];
+static char s_SoundSignalShortName[0x100];
+static char s_EffectSignalShortName[0x100];
+static char s_EffectSignalName[0x100];
+
+// 0x710002db50
+Manager::Manager()
+    : m_Finalized(true), m_Slots(0x8a0), m_Actors(0x8a0), m_ReleasedActors(0x8a0), m_Listeners(0x8a0),
+      m_ReleasedSignals(0x8a0), m_ActiveSignals(0x8a0), m_StoppedSignals(0x8a0),
+      m_ReleasedEffectSignals(0x8a0), m_ActiveEffectSignals(0x8a0), m_StoppedEffectSignals(0x8a0),
+      m_FinalMixFx(0x8a0), m_Group(nullptr), m_Archive(nullptr), m_FileManager(nullptr),
+      m_FileStreamManager(nullptr), m_Effect(nullptr), m_Bus(nullptr), m_VibrationGroup(nullptr),
+      m_EvtManager(nullptr), m_TriggerManager(nullptr), m_ActionManager(nullptr), m_Setting(),
+      m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_UseListenerOffset(false),
+      m_MasterVolume(1.0f) {
+    // FAKE: the fx lists are made with the rest in the original; an array of lists needs their
+    // offset set here.
+    for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
+        for (s32 i = 0; i < FX_LIST_COUNT; i++) {
+            new (&m_Fx[ch][i]) fnd::List<fx::FxBase>(0x8a0);
+        }
+    }
+    ClearHandles();
+    // TODO: the pools are allocated with the counts from the proxy (g_Proxy slot 5 and on): each
+    // takes its buffer and index table from snd::Alloc, fills the indices and sets its flag. The
+    // play-list pool holds 0x7e entries; the proxy's replace flag table (0x7100f09490) is sized
+    // from slot 4 at 0x84 bytes an entry.
+    target::g_Target = target::CreateTarget(this);
+    m_DummySurround.name = "Dummy";
+    m_DummySurround.interiorSize = 1.0f;
+    m_DummySurround.maxVolumeDistance = 1.0f;
+    m_DummySurround.unitDistance = 20.0f;
+    m_DummySurround.fadeTime = 340.0f;
+    memset(m_PlayHistory, 0, sizeof(m_PlayHistory));
+}
+
+// 0x710002f2ec
+Manager::~Manager() {
+    target::DestroyTarget();
+    target::g_Target = nullptr;
+    // The pools and the play-list pool free their storage and finalize their locks as members.
+}
+
+// 0x7100030a40
+Manager* Manager::Create() {
+    Manager* manager = new (Alloc(sizeof(Manager), ALLOC_ALIGNMENT)) Manager();
+    s_Created = manager;
+    return manager;
+}
+
+// 0x7100030a8c
+Manager* Manager::GetInstance() {
+    return s_Created;
+}
+
+// 0x7100030a98
+void Manager::Initialize() {
+    s_SystemSlotData.name = "__SystemSlot";
+    s_SystemSlotData.parent = nullptr;
+    s_SystemSlotData.index = -1;
+    s_SystemSlotData.volume = 1.0f;
+    s_Instance = this;
+    Slot* slot = m_SlotPool.Create(this, static_cast<const data::SlotData*>(&s_SystemSlotData));
+    s_Created->m_Mutex.Lock();
+    m_Slots.PushBack(slot);
+    s_Created->m_Mutex.Unlock();
+    m_SystemSlot = Handle(slot);
+    target::g_Target->Initialize();
+    m_Group = Group::Create(this);
+    m_Group->Initialize();
+    m_Archive = Archive::Create(this);
+    m_Archive->Initialize();
+    m_FileManager = FileManager::Create(this);
+    m_FileManager->Initialize();
+    m_FileStreamManager = FileStreamManager::Create(this);
+    m_Bus = Bus::Create(this);
+    m_Effect = Effect::Create(this);
+    m_VibrationGroup = VibrationGroup::Create(this);
+    m_VibrationGroup->Initialize();
+    m_EvtManager = evt::Manager::Create(this);
+    m_EvtManager->Initialize();
+    m_TriggerManager = evt::TriggerManager::Create(this);
+    m_TriggerManager->Initialize();
+    m_ActionManager = evt::ActionManager::Create(this);
+    m_ActionManager->Initialize();
+    target::g_Target->Start();
+}
+
+// 0x7100030d1c
+bool Manager::IsDisabled() {
+    return static_cast<target::BaseNX*>(target::g_Target)->m_Finalized;
+}
+
+// 0x7100030d30
+void Manager::Finalize() {
+    target::g_Target->UpdateFrameTime();
+    m_FileManager->Finalize();
+    // FIXME: the calls below are named after the functions data/functions.csv puts at the
+    // addresses this function calls; several are finalizers folded with code of the same shape.
+    m_FileStreamManager->Update();
+    m_Bus->Initialize();
+    m_Effect->Update();
+    m_EvtManager->Update();
+    m_ActionManager->ResetExecuted();
+    m_TriggerManager->Collect();
+    m_ActionManager->Update();
+    m_VibrationGroup->Update();
+    m_Archive->Update();
+    m_Group->Finalize();
+    for (SoundSignal* signal = m_ReleasedSignals.Front(); signal != nullptr;) {
+        SoundSignal* next = signal->m_Node.next;
+        signal->Update();
+        signal = next;
+    }
+    s_Created->m_Mutex.Lock();
+    for (SoundSignal* signal = m_StoppedSignals.Front(); signal != nullptr;) {
+        SoundSignal* next = signal->m_Node.next;
+        signal->Release();
+        signal = next;
+    }
+    s_Created->m_Mutex.Unlock();
+    for (EffectSignal* signal = m_ReleasedEffectSignals.Front(); signal != nullptr;) {
+        EffectSignal* next = signal->m_Node.next;
+        signal->Update();
+        signal = next;
+    }
+    s_Created->m_Mutex.Lock();
+    for (EffectSignal* signal = m_StoppedEffectSignals.Front(); signal != nullptr;) {
+        EffectSignal* next = signal->m_Node.next;
+        signal->Release();
+        signal = next;
+    }
+    s_Created->m_Mutex.Unlock();
+    target::g_Target->Update();
+    s_Created->m_Mutex.Lock();
+    // The released actors whose voices are gone are released; the others wait for their slot.
+    Actor* actor = m_ReleasedActors.Front();
+    while (actor != nullptr) {
+        Actor* next = actor->m_Node.next;
+        bool owned = false;
+        for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+            if (slot->IsActiveFrom(actor)) {
+                owned = true;
+                break;
+            }
+        }
+        if (!owned) {
+            actor->Release();
+        }
+        actor = next;
+    }
+    s_Created->m_Mutex.Unlock();
+    s_Created->m_Mutex.Lock();
+    for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+        Slot* next = slot->m_Node.next;
+        slot->ReleaseStoppedVoices();
+        slot = next;
+    }
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x7100030f38
+void Manager::UpdateObjects() {
+    for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
+        for (s32 i = 0; i < FX_LIST_COUNT; i++) {
+            for (fx::FxBase* fx = m_Fx[ch][i].Front(); fx != nullptr;) {
+                fx::FxBase* next = m_Fx[ch][i].GetNode(fx)->next;
+                fx->Update();
+                fx = next;
+            }
+        }
+    }
+    for (fx::FxBase* fx = m_FinalMixFx.Front(); fx != nullptr;) {
+        fx::FxBase* next = m_FinalMixFx.GetNode(fx)->next;
+        fx->Update();
+        fx = next;
+    }
+    for (Listener* listener = m_Listeners.Front(); listener != nullptr;) {
+        Listener* next = listener->m_Node.next;
+        listener->Update();
+        listener = next;
+    }
+    for (Actor* actor = m_Actors.Front(); actor != nullptr;) {
+        Actor* next = actor->m_Node.next;
+        actor->Update();
+        actor = next;
+    }
+    for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+        Slot* next = slot->m_Node.next;
+        slot->Update();
+        slot->UpdateVoices();
+        slot->UpdateVibVoices();
+        slot = next;
+    }
+}
+
+// 0x71000311fc
+void Manager::UpdateSlots() {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+        Slot* next = slot->m_Node.next;
+        slot->UpdateSeqVoices();
+        slot = next;
+    }
+}
+
+// 0x7100031230
+void Manager::UpdateParams(f32 frames) {
+    if (!m_Group->m_Mutex.TryLock()) {
+        return;
+    }
+    for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
+        for (s32 i = 0; i < FX_LIST_COUNT; i++) {
+            for (fx::FxBase* fx = m_Fx[ch][i].Front(); fx != nullptr;) {
+                fx::FxBase* next = m_Fx[ch][i].GetNode(fx)->next;
+                fx->UpdateTime(frames);
+                fx = next;
+            }
+        }
+    }
+    for (fx::FxBase* fx = m_FinalMixFx.Front(); fx != nullptr;) {
+        fx::FxBase* next = m_FinalMixFx.GetNode(fx)->next;
+        fx->UpdateTime(frames);
+        fx = next;
+    }
+    m_TriggerManager->Update(frames);
+    m_ActionManager->UpdateTime(frames);
+    for (Listener* listener = m_Listeners.Front(); listener != nullptr;) {
+        Listener* next = listener->m_Node.next;
+        listener->UpdateParam(frames);
+        listener = next;
+    }
+    for (Actor* actor = m_Actors.Front(); actor != nullptr;) {
+        Actor* next = actor->m_Node.next;
+        actor->UpdateActor(frames);
+        actor = next;
+    }
+    for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+        Slot* next = slot->m_Node.next;
+        slot->UpdateParam(frames);
+        slot->UpdateSeqVoiceParam(frames);
+        slot->UpdateVoiceParam(frames);
+        slot->UpdateVibVoiceParam(frames);
+        slot = next;
+    }
+    m_Group->m_Mutex.Unlock();
+}
+
+// 0x7100031588
+void Manager::Apply() {
+    if (!m_Group->m_Mutex.TryLock()) {
+        return;
+    }
+    for (Listener* listener = m_Listeners.Front(); listener != nullptr;) {
+        Listener* next = listener->m_Node.next;
+        listener->Apply();
+        listener = next;
+    }
+    for (Actor* actor = m_Actors.Front(); actor != nullptr;) {
+        Actor* next = actor->m_Node.next;
+        actor->UpdateTarget();
+        actor = next;
+    }
+    for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+        Slot* next = slot->m_Node.next;
+        slot->RequestUpdateVoices();
+        slot = next;
+    }
+    m_Group->m_Mutex.Unlock();
+}
+
+// Inlined into its callers.
+inline void Manager::CopySetting() {
+    m_Setting = *data::GetSettingData();
+}
+
+// 0x7100031624
+void Manager::AddArchive(const void* info, const char* path, bool content) {
+    s_Created->m_Mutex.Lock();
+    CopySetting();
+    target::g_Target->AddArchive(info, path, content);
+    if (target::g_Target->GetArchiveCount() == 1) {
+        // TODO: the data lists are set up here (0x7100018750, 0x7100018970, 0x7100018d10,
+        // 0x710001a040, 0x710001b6b0, 0x710001bb20, 0x710001c070, 0x710001c650, 0x71000184c0).
+        s32 count = data::GetSlotDataNum();
+        for (s32 i = 0; i < count; i++) {
+            Slot* slot = m_SlotPool.Create(this, data::GetSlotData(i));
+            s_Created->m_Mutex.Lock();
+            m_Slots.PushBack(slot);
+            s_Created->m_Mutex.Unlock();
+        }
+        count = data::GetEventFlagDataNum();
+        for (s32 i = 0; i < count; i++) {
+            m_EvtManager->CreateFlag(data::GetEventFlagData(i));
+        }
+        count = data::GetEventDataNum();
+        for (s32 i = 0; i < count; i++) {
+            const data::EventData* event = data::GetEventData(i);
+            if (event->script != nullptr) {
+                // Each event with a script gets a script of its name, parsed from the data.
+                Handle handle = m_EvtManager->CreateScript(event->name);
+                evt::Script::FromHandlePtr(handle.GetPtr())->Parse(event->script);
+            }
+        }
+    } else {
+        // TODO: the reduced set-up (0x7100019d20, 0x710001afe0, 0x7100018d10, 0x710001a040,
+        // 0x71000184c0).
+    }
+    for (s32 index = 0; index < 2; index++) {
+        s32 type = target::g_Target->IsSubArchive(path);
+        Listener* listener = m_ListenerPool.Create(this, path, type, index);
+        m_Listeners.PushBack(listener);
+        if (target::g_Target->GetArchiveCount() != 1) {
+            Handle follow(index == 0 ? m_Listeners.Front() : m_Listeners.Back());
+            Listener* owner = follow.Get<Listener>();
+            owner->m_Follow = Handle(listener);
+        }
+    }
+    m_Finalized = false;
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x7100031c14
+Handle Manager::GetListenerHandle(s32 index) {
+    s32 which = index != -1 ? index : m_ListenerIndex;
+    Listener* listener;
+    if (which == 1) {
+        listener = m_Listeners.Back();
+    } else if (which == 0) {
+        listener = m_Listeners.Front();
+    } else {
+        return Handle();
+    }
+    return Handle(listener);
+}
+
+// 0x7100031c7c
+void Manager::RemoveArchive(const char* name) {
+    if (m_Finalized) {
+        return;
+    }
+    const char* archive = name != nullptr ? name : "noname";
+    s_Created->m_Mutex.Lock();
+    if (target::g_Target->GetArchiveCount() == 1) {
+        m_Finalized = true;
+        for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+            slot->KillAll();
+        }
+        // TODO: the data lists are cleared here (0x71000187f0, 0x7100018c10, 0x7100019d20,
+        // 0x710001afe0, 0x710001b980, 0x710001be00, 0x710001c3c0, 0x710001caf0).
+    } else {
+        // TODO: the reduced clean-up (0x7100019d20, 0x710001afe0, 0x7100018d10, 0x710001a040,
+        // 0x71000184c0).
+    }
+    while (m_ReleasedSignals.Back() != nullptr) {
+        DestroySoundSignal(m_ReleasedSignals.Back());
+    }
+    while (m_ActiveSignals.Back() != nullptr) {
+        DestroyActiveSoundSignal(m_ActiveSignals.Back());
+    }
+    while (m_StoppedSignals.Back() != nullptr) {
+        DestroyStoppedSoundSignal(m_StoppedSignals.Back());
+    }
+    while (m_ReleasedEffectSignals.Back() != nullptr) {
+        DestroyEffectSignal(m_ReleasedEffectSignals.Back());
+    }
+    while (m_ActiveEffectSignals.Back() != nullptr) {
+        DestroyActiveEffectSignal(m_ActiveEffectSignals.Back());
+    }
+    while (m_StoppedEffectSignals.Back() != nullptr) {
+        DestroyStoppedEffectSignal(m_StoppedEffectSignals.Back());
+    }
+    while (m_Actors.Back() != nullptr) {
+        DestroyActor(m_Actors.Back(), true);
+    }
+    while (m_ReleasedActors.Back() != nullptr) {
+        DestroyReleasedActor(m_ReleasedActors.Back());
+    }
+    for (Listener* listener = m_Listeners.Front(); listener != nullptr;) {
+        Listener* next = listener->m_Node.next;
+        if (strcmp(listener->GetName(), archive) == 0) {
+            ReleaseListener(listener);
+            break;
+        }
+        listener = next;
+    }
+    if (target::g_Target->GetArchiveCount() == 1) {
+        while (m_Slots.Back() != nullptr) {
+            ReleaseSlot(m_Slots.Back());
+        }
+        while (m_Listeners.Back() != nullptr) {
+            ReleaseListener(m_Listeners.Back());
+        }
+        if (!g_Proxy->IsAuxBusEnabled()) {
+            for (s32 bus = 0; bus < 11; bus++) {
+                ReleaseBusFx(bus, 0);
+            }
+        } else {
+            for (s32 ch = 0; ch < g_Proxy->GetFxChannelCount(); ch++) {
+                for (s32 bus = 0; bus < FX_LIST_COUNT; bus++) {
+                    ReleaseFxList(bus, ch);
+                }
+            }
+        }
+        while (m_FinalMixFx.Back() != nullptr) {
+            ReleaseFinalMixFx(m_FinalMixFx.Back());
+        }
+        m_EvtManager->DestroyAllFlags();
+        m_EvtManager->DestroyAllEvents();
+        m_EvtManager->DestroyAllScripts();
+        m_TriggerManager->DestroyAllTriggerSets();
+        m_TriggerManager->DestroyAllTriggers();
+        m_ActionManager->DestroyAllActionSets();
+        m_ActionManager->DestroyAllActions();
+        s_SystemSlotDataReset.name = "__SystemSlot";
+        s_SystemSlotDataReset.parent = nullptr;
+        s_SystemSlotDataReset.index = -1;
+        s_SystemSlotDataReset.volume = 1.0f;
+        Slot* slot = m_SlotPool.Create(this, static_cast<const data::SlotData*>(&s_SystemSlotDataReset));
+        s_Created->m_Mutex.Lock();
+        m_Slots.PushBack(slot);
+        s_Created->m_Mutex.Unlock();
+        m_SystemSlot = Handle(slot);
+    }
+    s_Created->m_Mutex.Unlock();
+    target::g_Target->RemoveArchive(archive);
+}
+
+// 0x71000321f4
+void Manager::KillAllSE() {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        slot->KillAll();
+    }
+}
+
+// 0x7100032228
+void Manager::DestroySoundSignal(SoundSignal* signal) {
+    switch (signal->m_State) {
+    case SIGNAL_ACTIVE:
+        s_Created->m_Mutex.Lock();
+        m_ActiveSignals.Erase(signal);
+        break;
+    case SIGNAL_RELEASED:
+        s_Created->m_Mutex.Lock();
+        m_ReleasedSignals.Erase(signal);
+        break;
+    case SIGNAL_STOPPED:
+        s_Created->m_Mutex.Lock();
+        m_StoppedSignals.Erase(signal);
+        break;
+    default:
+        return;
+    }
+    signal->m_State = SIGNAL_STOPPED;
+    s_Created->m_Mutex.Unlock();
+    m_SoundSignalPool.Destroy(signal);
+}
+
+// 0x7100032418
+void Manager::DestroyActiveSoundSignal(SoundSignal* signal) {
+    s_Created->m_Mutex.Lock();
+    m_ActiveSignals.Erase(signal);
+    signal->m_State = SIGNAL_STOPPED;
+    s_Created->m_Mutex.Unlock();
+    m_SoundSignalPool.Destroy(signal);
+}
+
+// 0x7100032514
+void Manager::DestroyStoppedSoundSignal(SoundSignal* signal) {
+    s_Created->m_Mutex.Lock();
+    m_StoppedSignals.Erase(signal);
+    signal->m_State = SIGNAL_STOPPED;
+    s_Created->m_Mutex.Unlock();
+    m_SoundSignalPool.Destroy(signal);
+}
+
+// 0x7100032610
+void Manager::DestroyEffectSignal(EffectSignal* signal) {
+    fnd::List<EffectSignal>* list = nullptr;
+    if (m_StoppedEffectSignals.Contains(signal)) {
+        list = &m_StoppedEffectSignals;
+    } else if (m_ActiveEffectSignals.Contains(signal)) {
+        list = &m_ActiveEffectSignals;
+    } else if (m_ReleasedEffectSignals.Contains(signal)) {
+        list = &m_ReleasedEffectSignals;
+    } else {
+        return;
+    }
+    s_Created->m_Mutex.Lock();
+    list->Erase(signal);
+    s_Created->m_Mutex.Unlock();
+    m_EffectSignalPool.Destroy(signal);
+}
+
+// 0x7100032830
+void Manager::DestroyActiveEffectSignal(EffectSignal* signal) {
+    s_Created->m_Mutex.Lock();
+    m_ActiveEffectSignals.Erase(signal);
+    s_Created->m_Mutex.Unlock();
+    m_EffectSignalPool.Destroy(signal);
+}
+
+// 0x7100032924
+void Manager::DestroyStoppedEffectSignal(EffectSignal* signal) {
+    s_Created->m_Mutex.Lock();
+    m_StoppedEffectSignals.Erase(signal);
+    s_Created->m_Mutex.Unlock();
+    m_EffectSignalPool.Destroy(signal);
+}
+
+// 0x7100032a18
+void Manager::DestroyActor(Actor* actor, bool now) {
+    if (!now) {
+        actor->Detach();
+        return;
+    }
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        slot->KillAllFrom(actor);
+    }
+    s_Created->m_Mutex.Lock();
+    m_Actors.Erase(actor);
+    s_Created->m_Mutex.Unlock();
+    m_ActorPool.Destroy(actor);
+}
+
+// 0x7100032b44
+void Manager::DestroyReleasedActor(Actor* actor) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        slot->KillAllFrom(actor);
+    }
+    s_Created->m_Mutex.Lock();
+    m_ReleasedActors.Erase(actor);
+    s_Created->m_Mutex.Unlock();
+    m_ActorPool.Destroy(actor);
+}
+
+// 0x7100032c58
+void Manager::ReleaseListener(Listener* listener) {
+    s_Created->m_Mutex.Lock();
+    m_Listeners.Erase(listener);
+    s_Created->m_Mutex.Unlock();
+    m_ListenerPool.Destroy(listener);
+}
+
+// 0x7100032d4c
+void Manager::ReleaseSlot(Slot* slot) {
+    s_Created->m_Mutex.Lock();
+    m_Slots.Erase(slot);
+    s_Created->m_Mutex.Unlock();
+    m_SlotPool.Destroy(slot);
+}
+
+// 0x7100032e44
+void Manager::ReleaseFxList(s32 list, s32 ch) {
+    if (static_cast<u32>(list) >= FX_LIST_COUNT) {
+        return;
+    }
+    while (m_Fx[ch][list].Back() != nullptr) {
+        ReleaseFx(m_Fx[ch][list].Back());
+    }
+}
+
+// 0x71000330c4
+void Manager::ReleaseBusFx(s32 bus, s32 ch) {
+    if (static_cast<u32>(bus) >= FX_LIST_COUNT - 1) {
+        return;
+    }
+    while (m_Fx[ch][bus + 1].Back() != nullptr) {
+        ReleaseFx(m_Fx[ch][bus + 1].Back());
+    }
+}
+
+// 0x7100033314
+void Manager::AddArchiveFromMemory(const char* name, const void* data, size_t size, const char* path) {
+    s_Created->m_Mutex.Lock();
+    CopySetting();
+    target::g_Target->AddAddonArchive(name, data, size, path);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x71000333bc
+void Manager::RenameArchive(const char* name, const char* newName) {
+    s_Created->m_Mutex.Lock();
+    target::g_Target->RemoveAddonArchive(name, newName);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003341c
+void Manager::LoadArchive(const char* name, const char* path, bool content) {
+    m_Archive->Open(path, name, content);
+}
+
+// 0x7100033434
+void Manager::SetMasterVolume(f32 volume) {
+    m_MasterVolume = volume;
+    target::g_Target->SetMasterVolume(volume);
+}
+
+// 0x7100033450
+f32 Manager::GetMasterVolume() const {
+    return m_MasterVolume;
+}
+
+// 0x7100033458
+void Manager::ResetTarget() {
+    // TODO: tail-calls the back end's slot 43 (SetSound3DEngine) with this function's x1-x3,
+    // which its signature lacks (see SetSound3DEngine in manager.h).
+}
+
+// 0x7100033470
+VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, const char* sub_name,
+                               const Handle& actor, const PlayParam& param, const Handle& listener) {
+    return PlayVoice(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), sub_name, actor, param, listener);
+}
+
+// 0x710003350c
+VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
+                               const char* sub_name, const Handle& actor, const PlayParam& param,
+                               const Handle& listener) {
+    // TODO: 1620 bytes. Finds the data (FindData), makes a voice, a sequence voice or a vibration
+    // voice from the pools (0x7100033d58, 0x7100033e54, 0x7100035fa8) with a voice buffer
+    // (0x7100033f50, 0x71000340e8/0x71000345b8), links it to its slot and actor, applies `param`,
+    // records it in the play history and recurses for the sub voice.
+    return VoiceHandle();
+}
+
+// 0x71000340e8
+void data::VoiceBuffer::SetLabels(const VoiceData* data) {
+    // TODO: 1124 bytes. Copies the data's name strings into the buffer's fixed name fields (0x40
+    // bytes each, from 0x0, 0x44, 0x88, 0xc8, 0x108, ...) with the hash after the first two.
+}
+
+// 0x71000345b8
+void data::VoiceBuffer::SetDefaults(const VoiceData* data) {
+    // TODO: 4724 bytes. For each value of the buffer still at its unset mark (< -9999, from 0x1cc
+    // on), takes the data's.
+}
+
+// 0x7100033b60
+void Manager::CheckVoicePools() {
+    s_Created->m_Mutex.Lock();
+    if (m_VoicePool.IsFull() || m_SeqVoicePool.IsFull() || m_VibVoicePool.IsFull()) {
+        s_Created->m_Mutex.Lock();
+        for (Slot* slot = m_Slots.Front(); slot != nullptr;) {
+            Slot* next = slot->m_Node.next;
+            slot->ReleaseStoppedVoices();
+            slot = next;
+        }
+        s_Created->m_Mutex.Unlock();
+    }
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x7100033c54
+u32 Manager::FindData(const char* label, u32 hash) {
+    if (m_MoonMode != 0) {
+        const data::ReplaceData* replace = data::FindReplaceFlagData(label, hash, 1);
+        if (replace != nullptr && replace->names[m_MoonMode - 1] != nullptr) {
+            hash = replace->hashes[m_MoonMode - 1];
+            label = replace->names[m_MoonMode - 1];
+        }
+    }
+    if (m_BadgeBGMMode != 0) {
+        const data::ReplaceData* replace = data::FindReplaceFlagData(label, hash, 0);
+        if (replace != nullptr && replace->names[m_BadgeBGMMode - 1] != nullptr) {
+            hash = replace->hashes[m_BadgeBGMMode - 1];
+            label = replace->names[m_BadgeBGMMode - 1];
+        }
+    }
+    u32 index = data::GetVoiceDataIndex(label, hash);
+    if (index != 0xffffffff) {
+        return index | DATA_VOICE;
+    }
+    index = data::GetSeqVoiceDataIndex(label, hash);
+    if (index != 0xffffffff) {
+        return index | DATA_SEQ_VOICE;
+    }
+    return data::GetVibrationDataIndex(label, hash) | DATA_VIBRATION;
+}
+
+// 0x710003582c
+VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 index, const char* sub_name,
+                                    const Handle& actor, const PlayParam& param) {
+    // TODO: 1416 bytes. As PlayVoice, for data found by index; makes its voices with
+    // 0x7100035db4, 0x7100035eac and 0x7100035fa8.
+    return VoiceHandle();
+}
+
+// 0x71000360a4
+VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const char* flag_name,
+                                   const data::VoiceInfo* info, const Handle& actor, const PlayParam& param,
+                                   const Handle& listener) {
+    // TODO: 2264 bytes. As PlayVoice, for the voice data the sound signals hand over.
+    return VoiceHandle();
+}
+
+// 0x710003697c
+VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
+                                  const char* sub_name, const PlayParam& param) {
+    return PlayVoicePos(owner, x, y, z, name, flag_name, fnd::CalcCrc32(flag_name, 0), sub_name, param);
+}
+
+// 0x7100036a1c
+VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
+                                  u32 flag_hash, const char* sub_name, const PlayParam& param) {
+    // TODO: 1312 bytes. As PlayVoice, with a temporary actor at (x, y, z) (0x7100036f3c,
+    // 0x710003705c, 0x710003717c make the voices).
+    return VoiceHandle();
+}
+
+// 0x710003729c
+VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const char* flag_name, const fnd::Vec3& pos,
+                                  const char* sub_name, const PlayParam& param) {
+    f32 x = pos.x;
+    f32 y = pos.y;
+    f32 z = pos.z;
+    return PlayVoicePos(owner, x, y, z, name, flag_name, fnd::CalcCrc32(flag_name, 0), sub_name, param);
+}
+
+// 0x7100037338
+void Manager::StopVoice(Handle& voice, Fade fade, Handle actor, bool noRelease) {
+    if (!voice.isValid()) {
+        return;
+    }
+    Voice* target = voice.Get<Voice>();
+    target->StopFrom(Fade(fade), actor.Get<Actor>(), noRelease);
+}
+
+// 0x71000373d0
+void Manager::StopAllSE(Fade fade, Handle actor) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        slot->StopAllFrom(Fade(fade), actor.Get<Actor>());
+    }
+}
+
+// 0x7100037448
+void Manager::StopAllSE(Fade fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        slot->StopAll(Fade(fade));
+    }
+    for (SoundSignal* signal = m_ReleasedSignals.Front(); signal != nullptr; signal = signal->m_Node.next) {
+        signal->Stop();
+    }
+    for (EffectSignal* signal = m_ReleasedEffectSignals.Front(); signal != nullptr;
+         signal = signal->m_Node.next) {
+        signal->EnableTrigger();
+    }
+}
+
+// 0x71000374e4
+void Manager::KillVoice(Handle& voice, Handle actor) {
+    if (!voice.isValid()) {
+        return;
+    }
+    voice.Get<Voice>()->KillFrom(actor.Get<Actor>());
+}
+
+// 0x7100037550
+bool Manager::IsActiveVoice(Handle& voice) {
+    if (!voice.isValid()) {
+        return false;
+    }
+    if (voice.Get<Voice>()->IsPrepared()) {
+        return false;
+    }
+    return voice.Get<Voice>()->IsActive();
+}
+
+// 0x71000375c0
+void Manager::ResetSeqVoice(const char* label) {
+    u32 id = FindData(label, fnd::CalcCrc32(label, 0));
+    if ((id & DATA_VOICE) != 0) {
+        data::SeqVoiceInfo* info;
+        const data::SeqVoiceData* voice = data::GetSeqVoiceData(id, &info, false);
+        data::ResetSeqVoiceInfo(voice, info);
+    }
+}
+
+// 0x710003761c
+s32 Manager::CountVoice(const char* name) {
+    s32 count = 0;
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        count += slot->CountVoice(name);
+    }
+    return count;
+}
+
+// 0x7100037684
+Listener* Manager::GetListener(s32 index) {
+    s32 which = index != -1 ? index : m_ListenerIndex;
+    return which != 0 ? m_Listeners.Back() : m_Listeners.Front();
+}
+
+// 0x71000376ac
+void Manager::EnableListener(s32 index) {
+    GetListenerHandle(index).Get<Listener>()->Enable();
+}
+
+// 0x7100037744
+void Manager::DisableListener(s32 index) {
+    GetListenerHandle(index).Get<Listener>()->Disable();
+}
+
+// 0x71000377dc
+void Manager::SetListenerPos(f32 x, f32 y, f32 z, s32 index) {
+    GetListenerHandle(index).Get<Listener>()->SetPos(x, y, z);
+}
+
+// 0x71000378a4
+void Manager::SetListenerFront(f32 x, f32 y, f32 z, s32 index) {
+    GetListenerHandle(index).Get<Listener>()->SetFront(x, y, z);
+}
+
+// 0x7100037964
+void Manager::SetListenerOffset(f32 x, f32 y, f32 z) {
+    m_ListenerOffset.x = x;
+    m_ListenerOffset.y = y;
+    m_ListenerOffset.z = z;
+    m_UseListenerOffset = true;
+}
+
+// 0x710003797c
+bool Manager::IsListenerOffset() const {
+    return m_UseListenerOffset;
+}
+
+// 0x7100037984
+fnd::Vec3 Manager::GetListenerOffset() const {
+    return fnd::Vec3(m_ListenerOffset.x, m_ListenerOffset.y, m_ListenerOffset.z);
+}
+
+// 0x71000379a4
+Handle Manager::GetActorHandle(const char* name, s32 group, s32 index) {
+    if (m_Finalized) {
+        return Handle();
+    }
+    s32 listener = index != -1 ? index : m_ListenerIndex;
+    Actor* actor = m_ActorPool.Create(this, name, group, listener);
+    s_Created->m_Mutex.Lock();
+    m_Actors.PushBack(actor);
+    s_Created->m_Mutex.Unlock();
+    actor->Update();
+    return Handle(actor);
+}
+
+// 0x7100037b74
+void Manager::ReleaseActor(Handle& actor, bool now) {
+    DestroyActor(actor.Get<Actor>(), now);
+}
+
+// 0x7100037bb0
+SlotHandle Manager::GetSlotHandle(const char* name) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        if (strcmp(slot->m_Data.m_Name, name) == 0) {
+            SlotHandle handle;
+            handle.Set(slot);
+            return handle;
+        }
+    }
+    return SlotHandle();
+}
+
+// 0x7100037c2c
+Slot* Manager::FindSlot(const char* name) {
+    Slot* slot = m_Slots.Front();
+    while (slot != nullptr && strcmp(slot->m_Data.m_Name, name) != 0) {
+        slot = slot->m_Node.next;
+    }
+    return slot;
+}
+
+// 0x7100037c70
+VoiceHandle Manager::GetVoiceHandle(const char* name, Handle& actor) {
+    Actor* owner = actor.Get<Actor>();
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Voice* voice = slot->FindVoice(name, owner);
+        if (voice != nullptr) {
+            VoiceHandle handle;
+            handle.Set(voice);
+            return handle;
+        }
+    }
+    return VoiceHandle();
+}
+
+// 0x7100037d08
+VoiceHandle Manager::GetVoiceHandle(const char* name) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Voice* voice = slot->FindVoice(name);
+        if (voice != nullptr) {
+            VoiceHandle handle;
+            handle.Set(voice);
+            return handle;
+        }
+    }
+    return VoiceHandle();
+}
+
+// 0x7100037d84
+void Manager::SetSlotVolume(f32 vol, f32 fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Handle system = m_SystemSlot;
+        if (slot != system.Get<Slot>()) {
+            slot->SetVolume(vol, Fade(fade));
+        }
+    }
+}
+
+// 0x7100037e2c
+void Manager::SetSlotVolumeEx(f32 vol, f32 fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Handle system = m_SystemSlot;
+        if (slot != system.Get<Slot>()) {
+            slot->SetVolumeEx(vol, fade);
+        }
+    }
+}
+
+// 0x7100037ec0
+void Manager::SetSlotVolumeExEx(f32 vol, f32 fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Handle system = m_SystemSlot;
+        if (slot != system.Get<Slot>()) {
+            slot->SetVolumeExEx(vol, fade);
+        }
+    }
+}
+
+// 0x7100037f54
+void Manager::SetSlotLpf(f32 lpf, f32 fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Handle system = m_SystemSlot;
+        if (slot != system.Get<Slot>()) {
+            slot->SetLpf(lpf, fade);
+        }
+    }
+}
+
+// 0x7100037fe8
+void Manager::SetSlotSendAuxA(f32 send, f32 fade) {
+    for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        Handle system = m_SystemSlot;
+        if (slot != system.Get<Slot>()) {
+            slot->SetSendAuxA(send, fade);
+        }
+    }
+}
+
+// 0x7100038124
+void Manager::RegisterFx(fx::FxBase* fx) {
+    s32 ch = fx->GetChannel();
+    s32 list;
+    if (fx->IsAux()) {
+        list = fx->GetAuxBus();
+        if (static_cast<u32>(list) >= FX_LIST_COUNT) {
+            return;
+        }
+    } else {
+        list = fx->GetBus() + 1;
+        if (static_cast<u32>(list) >= FX_LIST_COUNT) {
+            return;
+        }
+    }
+    m_Fx[ch][list].PushBack(fx);
+}
+
+// The effects of one bus: made by the back end, put on bus `bus` channel `ch` and registered.
+// FIXME: the back end's Create functions take (name, type, param[, option]); these functions pass
+// through registers their signatures lack (x2, x3, w6), so 0 stands in for the type and option.
+// The ones below differ only in the back end's function and its parameters.
+
+// 0x710003807c
+Handle Manager::CreateFxReverb(const char* name, const fx::ReverbParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxReverb(name, 0, param);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100038588
+Handle Manager::CreateFxCpuReverb(const char* name, const fx::ReverbParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuReverb(name, 0, param, 0);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100038640
+Handle Manager::CreateFxI3dl2Reverb(const char* name, const fx::I3dl2ReverbParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxI3dl2Reverb(name, 0, param);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x71000386e8
+Handle Manager::CreateFxCpuI3dl2Reverb(const char* name, const fx::I3dl2ReverbParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuI3dl2Reverb(name, 0, param, 0);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x71000387a0
+Handle Manager::CreateFxDelay(const char* name, const fx::DelayParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxDelay(name, 0, param);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100038848
+Handle Manager::CreateFxCpuDelay(const char* name, const fx::DelayParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuDelay(name, 0, param, 0);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100038900
+Handle Manager::CreateFxCpuLimiter(const char* name, const fx::LimiterParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuLimiter(name, 0, param, 0);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x71000389b8
+Handle Manager::CreateFxLightLimiter(const char* name, const fx::LightLimiterParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxLightLimiter(name, 0, param);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100038a60
+Handle Manager::CreateFxCompressor(const char* name, const fx::CompressorParam* param, s32 bus, s32 ch) {
+    fx::FxBase* fx = target::g_Target->CreateFxCompressor(name, 0, param);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    fx->SetBus(bus, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// The effects that read other effects (by handle) or take only a bus; `detached` makes one that
+// is not put on the bus nor registered.
+
+// 0x7100038b08
+Handle Manager::CreateFxEffectCompressor(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch,
+                                         bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, source, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038bf0
+Handle Manager::CreateFxFFT(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, source, sidechain, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038cec
+Handle Manager::CreateFxMSCtrl(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMSCtrl(name, source, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038dd4
+Handle Manager::CreateFxEQ(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxEQ(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038e8c
+Handle Manager::CreateFxMS(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMS(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038f44
+Handle Manager::CreateFxMSEQ(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMSEQ(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100038ffc
+Handle Manager::CreateFxSpectrum(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxSpectrum(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x71000390b4
+Handle Manager::CreateFxMute(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMute(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x710003916c
+Handle Manager::CreateFxNone(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxNone(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039224
+Handle Manager::CreateFxWaveform(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxWaveform(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x71000392dc
+Handle Manager::CreateFxSpeaker(const char* name, s32 bus, s32 ch, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxSpeaker(name, 0, 0);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039394
+Handle Manager::CreateFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
+    fx->SetBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039444
+Handle Manager::CreateAuxFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
+    fx->SetAuxBus(bus, ch);
+    if (!detached) {
+        target::g_Target->AppendSubMixEffect(bus, fx, ch);
+        RegisterFx(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x71000394f4
+Handle Manager::AddFx(Handle& handle, s32 bus, s32 ch) {
+    fx::FxBase* fx = handle.Get<fx::FxBase>();
+    fx->SetBus(bus, ch);
+    target::g_Target->AppendEffect(bus, fx, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100039594
+Handle Manager::AddAuxFx(Handle& handle, s32 bus, s32 ch) {
+    fx::FxBase* fx = handle.Get<fx::FxBase>();
+    fx->SetAuxBus(bus, ch);
+    target::g_Target->AppendSubMixEffect(bus, fx, ch);
+    RegisterFx(fx);
+    return Handle(fx);
+}
+
+// 0x7100039634
+void Manager::ReleaseFx(fx::FxBase* fx) {
+    // TODO: 1656 bytes. Disables the effect, waits until the back end can remove it (printing
+    // "#SoundLibrary warning : Effect remove time out from bus : %s\n" when it times out), takes
+    // it off its bus, unlinks it from its effect list and gives it back to the back end.
+}
+
+// 0x7100039cac
+Handle Manager::CreateFinalMixFx(const char* name, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxFinalMix(name, 0, 0);
+    if (!detached) {
+        target::g_Target->AppendFinalMixEffect(fx);
+        m_FinalMixFx.PushBack(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039d94
+Handle Manager::CreateFinalMixSimpleLimiter(const char* name, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxSimpleLimiter(name, 0, 0);
+    if (!detached) {
+        target::g_Target->AppendFinalMixEffect(fx);
+        m_FinalMixFx.PushBack(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039e7c
+Handle Manager::CreateFinalMixMultiBridge(const char* name, s32 count, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
+    if (!detached) {
+        target::g_Target->AppendFinalMixEffect(fx);
+        m_FinalMixFx.PushBack(fx);
+    }
+    return Handle(fx);
+}
+
+// 0x7100039f60
+void Manager::ReleaseFinalMixFx(fx::FxBase* fx) {
+    // TODO: 372 bytes. As ReleaseFx, for the final mix ("#SoundLibrary warning : Effect remove
+    // time out from FinalMix : %s\n").
+}
+
+// 0x710003a0d4
+Handle Manager::CreateSoundSignal(const char* name, s32 group, s32 index) {
+    if (m_Finalized) {
+        return Handle();
+    }
+    SoundSignal* signal = m_SoundSignalPool.Create(this, name, group, index);
+    s_Created->m_Mutex.Lock();
+    m_ActiveSignals.PushBack(signal);
+    signal->m_State = SIGNAL_ACTIVE;
+    s_Created->m_Mutex.Unlock();
+    signal->Update();
+    return Handle(signal);
+}
+
+// 0x710003a2a0
+void Manager::ReleaseSoundSignal(Handle& signal) {
+    DestroySoundSignal(signal.Get<SoundSignal>());
+}
+
+// 0x710003a2d4
+Handle Manager::CreateEffectSignal(const Handle& target, const char* name, bool loop) {
+    if (m_Finalized) {
+        return Handle();
+    }
+    EffectSignal* signal = m_EffectSignalPool.Create(this, target, name, loop);
+    s_Created->m_Mutex.Lock();
+    m_ActiveEffectSignals.PushBack(signal);
+    s_Created->m_Mutex.Unlock();
+    signal->Update();
+    return Handle(signal);
+}
+
+// 0x710003a498
+void Manager::ReleaseEffectSignal(Handle& signal) {
+    DestroyEffectSignal(signal.Get<EffectSignal>());
+}
+
+// 0x710003a4cc
+u32 Manager::FindData(const char* label) {
+    return FindData(label, fnd::CalcCrc32(label, 0));
+}
+
+// 0x710003a504
+u32 Manager::FindSoundSignalData(const char* label) {
+    return data::GetSoundSignalDataIndex(label, fnd::CalcCrc32(label, 0)) | DATA_SIGNAL;
+}
+
+// 0x710003a53c
+u32 Manager::FindEffectSignalData(const char* label) {
+    return data::GetEffectSignalDataIndex(label, fnd::CalcCrc32(label, 0)) | DATA_SIGNAL;
+}
+
+// 0x710003a574
+const char* Manager::MakeSoundSignalName(const char* type, const char* name, s32 index) {
+    if (index >= 0) {
+        Sprintf(s_SoundSignalName, sizeof(s_SoundSignalName), "SSE_%s_%s_%d", type, name, index);
+        return s_SoundSignalName;
+    }
+    Sprintf(s_SoundSignalName, sizeof(s_SoundSignalName), "SSE_%s_%s", type, name);
+    return s_SoundSignalName;
+}
+
+// 0x710003a5d4
+const char* Manager::MakeSoundSignalLoopName(const char* type, const char* name, s32 index) {
+    if (index >= 0) {
+        Sprintf(s_SoundSignalLoopName, sizeof(s_SoundSignalLoopName), "SSEL_%s_%s_%d", type, name, index);
+        return s_SoundSignalLoopName;
+    }
+    Sprintf(s_SoundSignalLoopName, sizeof(s_SoundSignalLoopName), "SSEL_%s_%s", type, name);
+    return s_SoundSignalLoopName;
+}
+
+// 0x710003a634
+const char* Manager::MakeSoundSignalName(const char* name) {
+    Sprintf(s_SoundSignalShortName, sizeof(s_SoundSignalShortName), "SSE_%s", name);
+    return s_SoundSignalShortName;
+}
+
+// 0x710003a670
+const char* Manager::MakeEffectSignalName(const char* name) {
+    Sprintf(s_EffectSignalShortName, sizeof(s_EffectSignalShortName), "SSE_%s", name);
+    return s_EffectSignalShortName;
+}
+
+// 0x710003a6ac
+const char* Manager::MakeEffectSignalName(const char* type, const char* name, s32 index) {
+    if (index >= 0) {
+        Sprintf(s_EffectSignalName, sizeof(s_EffectSignalName), "SSE_%s_%s_%d", type, name, index);
+        return s_EffectSignalName;
+    }
+    Sprintf(s_EffectSignalName, sizeof(s_EffectSignalName), "SSE_%s_%s", type, name);
+    return s_EffectSignalName;
+}
+
+// 0x710003a70c
+void Manager::SetDummySurround(const data::SurroundData& data) {
+    s_Created->m_PlayMutex.Lock();
+    m_DummySurround = data;
+    s_Created->m_PlayMutex.Unlock();
+}
+
+// 0x710003a76c
+data::SurroundData Manager::GetDummySurround() {
+    s_Created->m_PlayMutex.Lock();
+    data::SurroundData data = m_DummySurround;
+    s_Created->m_PlayMutex.Unlock();
+    return data;
+}
+
+// 0x710003a7cc
+f32 Manager::GetListenerScale() {
+    s_Created->m_PlayMutex.Lock();
+    f32 scale = m_ListenerParams[m_ListenerIndex].scale;
+    s_Created->m_PlayMutex.Unlock();
+    return scale;
+}
+
+// 0x710003a83c
+void Manager::SetListenerParam(const ListenerParam& param, s32 index) {
+    s_Created->m_PlayMutex.Lock();
+    s32 which = index != -1 ? index : m_ListenerIndex;
+    m_ListenerParams[which] = param;
+    s_Created->m_PlayMutex.Unlock();
+}
+
+// 0x710003a89c
+const char* Manager::ReplaceName(const char* name, s32 type) {
+    s32 mode = (&m_BadgeBGMMode)[type];
+    if (mode != 0) {
+        const data::ReplaceFlagData* replace = data::FindReplaceFlagData(name, type);
+        if (replace != nullptr && replace->names[mode - 1] != nullptr) {
+            return replace->names[mode - 1];
+        }
+    }
+    return name;
+}
+
+// 0x710003a8ec
+void Manager::ReleaseActor(Actor* actor) {
+    s_Created->m_Mutex.Lock();
+    m_Actors.Erase(actor);
+    m_ReleasedActors.PushBack(actor);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003a9d4
+void Manager::StopSoundSignal(SoundSignal* signal) {
+    if (signal->m_State == SIGNAL_RELEASED) {
+        s_Created->m_Mutex.Lock();
+        m_ReleasedSignals.Erase(signal);
+    } else if (signal->m_State == SIGNAL_ACTIVE) {
+        s_Created->m_Mutex.Lock();
+        m_ActiveSignals.Erase(signal);
+    } else {
+        return;
+    }
+    m_StoppedSignals.PushBack(signal);
+    signal->m_State = SIGNAL_STOPPED;
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003ab48
+void Manager::ReleaseSoundSignal(SoundSignal* signal) {
+    if (signal->m_State == SIGNAL_ACTIVE) {
+        s_Created->m_Mutex.Lock();
+        m_ActiveSignals.Erase(signal);
+    } else if (signal->m_State == SIGNAL_NONE) {
+        s_Created->m_Mutex.Lock();
+    } else {
+        return;
+    }
+    m_ReleasedSignals.PushBack(signal);
+    signal->m_State = SIGNAL_RELEASED;
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003ac68
+void Manager::ActivateSoundSignal(SoundSignal* signal) {
+    if (signal->m_State == SIGNAL_RELEASED) {
+        s_Created->m_Mutex.Lock();
+        m_ReleasedSignals.Erase(signal);
+    } else if (signal->m_State == SIGNAL_NONE) {
+        s_Created->m_Mutex.Lock();
+    } else {
+        return;
+    }
+    m_ActiveSignals.PushBack(signal);
+    signal->m_State = SIGNAL_ACTIVE;
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003ad88
+void Manager::StopEffectSignal(EffectSignal* signal) {
+    fnd::List<EffectSignal>* list;
+    if (m_ReleasedEffectSignals.Contains(signal)) {
+        list = &m_ReleasedEffectSignals;
+    } else if (m_ActiveEffectSignals.Contains(signal)) {
+        list = &m_ActiveEffectSignals;
+    } else {
+        return;
+    }
+    s_Created->m_Mutex.Lock();
+    list->Erase(signal);
+    m_StoppedEffectSignals.PushBack(signal);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003af14
+void Manager::ActivateEffectSignal(EffectSignal* signal) {
+    if (!m_ReleasedEffectSignals.Contains(signal)) {
+        return;
+    }
+    s_Created->m_Mutex.Lock();
+    m_ReleasedEffectSignals.Erase(signal);
+    m_ActiveEffectSignals.PushBack(signal);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003b028
+void Manager::ReleaseEffectSignal(EffectSignal* signal) {
+    if (!m_ActiveEffectSignals.Contains(signal)) {
+        return;
+    }
+    s_Created->m_Mutex.Lock();
+    m_ActiveEffectSignals.Erase(signal);
+    m_ReleasedEffectSignals.PushBack(signal);
+    s_Created->m_Mutex.Unlock();
+}
+
+// 0x710003b13c
+void Manager::CalcListenerParam(Listener* listener, Voice* voice) {
+    // TODO: 1028 bytes. Measures the voice's position against the listener's (with the offset of
+    // m_ListenerParams and the dummy surround's distances) and sets its distance volume and filter.
+}
+
+// 0x710003b540
+void Manager::UpdatePlayHistory() {}
+
+// 0x710003b544
+void Manager::AddPlayHistory(const char* name, bool start, bool loop, bool stop) {
+    if (!g_Proxy->IsPlayHistoryEnabled()) {
+        return;
+    }
+    PlayList* last = m_PlayHistory[PLAY_HISTORY_COUNT - 1];
+    if (last != nullptr) {
+        m_PlayListPool.Free(last);
+    }
+    memmove(&m_PlayHistory[1], &m_PlayHistory[0], sizeof(m_PlayHistory) - sizeof(m_PlayHistory[0]));
+    m_PlayHistory[0] = m_PlayListPool.Create(name, start, loop, stop);
+}
+
 }  // namespace snd

@@ -15,6 +15,7 @@ using math::Vec4;
 
 // Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last).
 static void ConstructMtx43(Mtx43* self) { new (self) Mtx43(); }
+// 0x71002dfce0
 static void ConstructMtx43FromArray(const f32& pv, Mtx43* self) { new (self) Mtx43(&pv); }
 
 static void ConstructMtx43FromElements(f32 m00, f32 m01, f32 m02, f32 m10, f32 m11, f32 m12, f32 m20, f32 m21,
@@ -73,12 +74,14 @@ namespace math {
 
 void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
 
+// 0x71002dfe34
 bool Mtx43::Inverse() {
     f32 determinant;
     _m = nn::util::neon::MatrixInverse4x3(&determinant, _m);
     return determinant != 0.0f;
 }
 
+// 0x71002dff94
 bool Mtx43::InverseTranspose() {
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, _m);
@@ -86,6 +89,7 @@ bool Mtx43::InverseTranspose() {
     return determinant != 0.0f;
 }
 
+// 0x71002e03b0
 Mtx43 Mtx43::MakeRotation(const Quat& value) { return Mtx43(nn::util::neon::MatrixFromQuaternion(value._v)); }
 
 Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
@@ -96,12 +100,14 @@ Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
 
 void Mtx44::Transpose() { _m = nn::util::neon::MatrixTranspose4x4(_m); }
 
+// 0x71002e07a4
 bool Mtx44::Inverse() {
     f32 determinant;
     _m = nn::util::neon::MatrixInverse4x4(&determinant, _m);
     return determinant != 0.0f;
 }
 
+// 0x71002e0970
 bool Mtx44::InverseTranspose() {
     f32 determinant;
     _m = nn::util::neon::MatrixTranspose4x4(nn::util::neon::MatrixInverse4x4(&determinant, _m));
@@ -110,6 +116,7 @@ bool Mtx44::InverseTranspose() {
 
 Mtx44 Mtx44::MakeTranspose(const Mtx44& value) { return Mtx44(nn::util::neon::MatrixTranspose4x4(value._m)); }
 
+// 0x71002e0dd0
 Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
     return Mtx44((nearClip + nearClip) / width, 0.0f, 0.0f, 0.0f,  //
@@ -118,6 +125,7 @@ Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 far
                  0.0f, 0.0f, (-nearClip * farClip) / depth, 0.0f);
 }
 
+// 0x71002e0e50
 Mtx44 Mtx44::PerspectiveOffCenterRightHanded(f32 left, f32 right, f32 bottom, f32 top, f32 nearClip, f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);
     f32 rcpHeight = 1.0f / (top - bottom);
@@ -128,6 +136,7 @@ Mtx44 Mtx44::PerspectiveOffCenterRightHanded(f32 left, f32 right, f32 bottom, f3
                  0.0f, 0.0f, nearClip * farClip * rcpDepth, 0.0f);
 }
 
+// 0x71002e0ed0
 Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
     return Mtx44(2.0f / width, 0.0f, 0.0f, 0.0f,  //
@@ -136,6 +145,7 @@ Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 fa
                  0.0f, 0.0f, -nearClip / depth, 1.0f);
 }
 
+// 0x71002e0f40
 Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f32 top, f32 nearClip,
                                                f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);

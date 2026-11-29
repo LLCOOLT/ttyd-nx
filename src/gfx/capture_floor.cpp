@@ -2,14 +2,43 @@
 
 #include "gfx/capture_floor.h"
 
+#include <math.h>
+#include <string.h>
+
+#include <memory>
+#include <string>
+
+#include "as/string.h"
+#include "fs/elf_file.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
+#include "gfx/texture.h"
+#include "gfx/env_obj.h"
+#include "gfx/model_obj.h"
+#include "math/interp.h"
+#include "mem/manager.h"
+#include "nn/g3d/g3d_Bounding.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/gfx/gfx_Nvn.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/mobj.h"
+#include "wld/cam/manager.h"
+#include "wld/res/res.h"
 
 namespace gfx {
 
 static_assert(offsetof(CaptureFloor, m_Colors) == 0x5c0, "");
 static_assert(offsetof(CaptureFloor, m_ThirdColors) == 0x950, "");
 
-// Incomplete: the members set up after the textures are not mapped yet (the function stays U).
+// 0x7100949e00
 CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         m_Colors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
@@ -39,6 +68,419 @@ CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
 
 CaptureFloor::~CaptureFloor() {
     m_Finalizer.finalize();
+}
+
+// The time-of-day nodes of the train's map models, by GSW_RSH_TIME_ZONE.
+static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
+
+// Hides the train map's nodes `zone` does not show (inlined into applyTrainEnvironment).
+static void HideTrainNode(const char* name) {
+    std::string node = name;
+    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    if (gmap != nullptr) {
+        gmap->hideNode(node.c_str(), true);
+    }
+}
+
+// 0x710094b150
+// Shows the train's time of day (GSW_RSH_TIME_ZONE: noon, evening, night, or from STG6_46 to
+// just before STG6_48 the moamoa scene) by hiding the other nodes. Off rsh_00 there is no
+// moamoa node and the moamoa zone shows noon.
+static void applyTrainEnvironment() {
+    s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+    std::string map = pouch::g_PouchData->mapName;
+    {
+        pouch::GswEvent event;
+        if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
+            pouch::GswEvent again;
+            if (again.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
+                zone = 3;
+            }
+        }
+    }
+    static const s32 ZONE_COUNT = 4;
+    if (zone < 0 || zone >= ZONE_COUNT) {
+        return;
+    }
+    if (map.size() == 6 && map.compare(0, std::string::npos, "rsh_00", 6) == 0) {
+        for (s32 i = 0; i < ZONE_COUNT; i++) {
+            if (i != zone) {
+                HideTrainNode(s_TrainTimeNodes[i]);
+            }
+        }
+    } else {
+        s32 shown = zone == 3 ? 0 : zone;
+        for (s32 i = 0; i < ZONE_COUNT - 1; i++) {
+            if (i != shown) {
+                HideTrainNode(s_TrainTimeNodes[i]);
+            }
+        }
+    }
+}
+
+// Plays the train map's animation `name` (inlined into calc).
+static void ChangeTrainAnime(const char* name) {
+    std::string anime = name;
+    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    if (gmap != nullptr) {
+        gmap->changeAnime(anime.c_str(), 0.0f, 0, true, false);
+    }
+}
+
+// The animation of the train's maps for the time of day; `moamoa` is the map's moamoa scene.
+static const char* TrainTimeAnime(s32 zone, bool moamoa, const char* moamoaAnime) {
+    if (zone == 1) {
+        return "C2_evening";
+    }
+    if (zone != 0) {
+        return "C3_night";
+    }
+    return moamoa ? moamoaAnime : "C1_noon";
+}
+
+// 0x710094a690
+// The capture steps: 1 points the camera down at the current floor, 2 waits for the camera to
+// get there, 3 lets draw copy the frame, 4 brings the camera back and moves on to the next floor.
+void CaptureFloor::calc() {
+    wld::cam::Manager* camera = wld::cam::GetManager();
+    if (m_State < 1 || m_State > 4) {
+        return;
+    }
+    s32 next = 4;
+    switch (m_State) {
+    case 1: {
+        // Look straight down at the floor from high enough for a 160 degree view to cover it.
+        f32 size = m_FloorSize._v[2];
+        f32 halfView = tanf(nn::util::DegreeToRadian(160.0f) * 0.5f);
+        s32 frameHeight = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height;
+        s32 textureHeight = m_Colors[0].m_Height;
+
+        const nn::util::Vector3fType& position = m_FloorPositions[m_BufferIndex];
+        const nn::util::Vector3fType& rotation = m_FloorRotations[m_BufferIndex];
+        f32 sx, cx, sy, cy, sz, cz;
+        nn::util::SinCosEst(&sx, &cx, rotation._v[0]);
+        nn::util::SinCosEst(&sy, &cy, rotation._v[1]);
+        nn::util::SinCosEst(&sz, &cz, rotation._v[2]);
+        // The floor's -Z axis: the up of the view.
+        f32 upX = -(sz * sx + sy * cz * cx);
+        f32 upY = cz * sx - sy * sz * cx;
+        f32 upZ = -(cy * cx);
+
+        camera->pushState(0.0f, 1.0f, ::math::MOVE_TYPE_SIN);
+        wld::cam::MainCamera* state = camera->current();
+        if (state->m_UseRoad) {
+            state->m_UseRoad = false;
+        }
+        gfx::cam::View* view = camera->current()->m_View;
+        f32 height = (size * 0.5f / halfView) * (static_cast<f32>(frameHeight) / static_cast<f32>(textureHeight));
+        view->m_Eye._v = nn::util::neon::VectorSet(position._v[0] + 0.0f + upX * -0.05f,
+                                                   position._v[1] + height + upY * -0.05f,
+                                                   position._v[2] + 0.0f + upZ * -0.05f,
+                                                   position._v[3] + 0.0f + 0.0f * -0.05f);
+        camera->current()->m_View->m_At._v = position._v;
+        camera->current()->m_View->m_Up._v = nn::util::neon::VectorSet(upX, upY, upZ, 0.0f);
+        camera->current()->m_Projection->m_FovyDeg = 160.0f;
+
+        // The train's maps: the time of day of the models, and the moamoa scene.
+        const std::string& map = pouch::g_PouchData->mapName;
+        if (strcmp(map.c_str(), "rsh_00") == 0) {
+            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+            if (zone == 0) {
+                ChangeTrainAnime("C1_noon");
+                pouch::GswEvent event;
+                if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
+                    pouch::GswEvent progress;
+                    if (static_cast<u32>(progress.CompareNo(as::string("STG6_46").c_str())) <= 1) {
+                        ChangeTrainAnime("C5_moamoa");
+                    }
+                }
+            } else {
+                ChangeTrainAnime(TrainTimeAnime(zone, false, nullptr));
+            }
+            applyTrainEnvironment();
+        }
+        if (strcmp(pouch::g_PouchData->mapName.c_str(), "rsh_02") == 0) {
+            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+            bool moamoa = false;
+            if (zone == 0) {
+                pouch::GswEvent event;
+                moamoa = event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1));
+            }
+            ChangeTrainAnime(TrainTimeAnime(zone, moamoa, "C4_moamoa"));
+            applyTrainEnvironment();
+        }
+        if (strcmp(pouch::g_PouchData->mapName.c_str(), "rsh_07") == 0) {
+            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+            if (zone != 1) {
+                if (zone == 0) {
+                    ChangeTrainAnime("C1_noon");
+                    HideTrainNode("Evt_night");
+                } else {
+                    ChangeTrainAnime("C3_night");
+                    HideTrainNode("Evt_noon");
+                }
+            }
+        }
+        next = 2;
+        break;
+    }
+    case 2:
+        if (camera->m_ChangeCount < camera->m_ChangeFrames) {
+            return;
+        }
+        next = 3;
+        break;
+    case 4:
+        camera->popState(0.0f, 1.0f, ::math::MOVE_TYPE_SIN);
+        m_BufferIndex++;
+        next = m_BufferIndex < m_FloorCount ? 1 : 0;
+        break;
+    }
+    m_State = next;
+}
+
+// Copies the middle of colour `source` of `frame` the size of `target` into `target` (inlined
+// into draw).
+static void CopyFrameCenter(CommandBuffer& buffer, FrameBuffer* frame, s32 source, const util::TextureSet& target) {
+    nn::gfx::TextureSubresource subresource;
+    subresource.SetDefault();
+    nn::gfx::TextureCopyRegion region;
+    region.SetDefault();
+    region.SetOffsetU((frame->m_Width - target.m_Width) >> 1);
+    region.SetOffsetV((frame->m_Height - target.m_Height) >> 1);
+    region.SetWidth(target.m_Width);
+    region.SetHeight(target.m_Height);
+    buffer.current().CopyImage(target.m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+                               frame->m_Colors[source]->m_Texture.get(), region);
+}
+
+// 0x710094b920
+// Once the floor is drawn (state 3), copies the G-buffer's colours into the current pair.
+void CaptureFloor::draw(CommandBuffer& buffer) {
+    if (m_State != 3) {
+        return;
+    }
+    s32 index = m_BufferIndex;
+    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 0, m_Colors[index]);
+    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 2, m_Masks[index]);
+    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 2, m_ThirdColors[index]);
+}
+
+// One map object of the map's placement data ("wld::fld::data::s_disposMobj", 0x158 bytes; only
+// what findFloorMobjs reads is mapped).
+struct DisposMobj {
+    u8 pad_0[0x8];
+    const char* m_Name;  // 0x08: of the map object
+    const char* m_Kind;  // 0x10: the model kind, e.g. "クルリン床通常"
+    f32 m_Position[3];   // 0x18
+    f32 m_Rotation[3];   // 0x24: in degrees
+    u8 pad_30[0x158 - 0x30];
+};
+
+// 0x710094bdc4
+void CaptureFloor::findFloorMobjs() {
+    m_FloorCount = 0;
+    m_BufferIndex = 0;
+    wld::res::ResElf* res = wld::fld::g_Manager->m_AobjElf.get();
+    if (res == nullptr) {
+        return;
+    }
+    fs::ElfFile* elf = res->m_File;
+    if (elf != nullptr) {
+        const s32* countSymbol = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposMobj_num"));
+        s32 count = countSymbol != nullptr ? *countSymbol : 0;
+        const f32 degreeToRadian = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+        for (s32 i = 0; i < count; i++) {
+            const DisposMobj* entries = static_cast<const DisposMobj*>(elf->getSymbol("wld::fld::data::s_disposMobj"));
+            const DisposMobj* entry = entries != nullptr ? &entries[i] : nullptr;
+            if (strcmp(entry->m_Kind, "クルリン床通常") != 0 && strcmp(entry->m_Kind, "クルリン床金属") != 0) {
+                continue;
+            }
+            m_FloorPositions[m_FloorCount]._v =
+                float32x4_t{entry->m_Position[0], entry->m_Position[1], entry->m_Position[2], 0.0f};
+            m_FloorRotations[m_FloorCount]._v =
+                float32x4_t{degreeToRadian * entry->m_Rotation[0], degreeToRadian * entry->m_Rotation[1],
+                            degreeToRadian * entry->m_Rotation[2], 0.0f};
+            if (m_FloorCount == 0) {
+                wld::fld::mobj::MobjHandle handle = wld::fld::mobj::GetHandle(entry->m_Name, wld::fld::mobj::MobjHandle());
+                wld::fld::mobj::Mobj* mobj = handle.get();
+                if (mobj != nullptr) {
+                    // The box around the submeshes of every shape of the model.
+                    const nn::g3d::ModelObj* model =
+                        static_cast<const nn::g3d::ModelObj*>(mobj->m_ModelLoads.m_Model->getObj()->getG3dModel());
+                    nn::g3d::Aabb box;
+                    for (s32 shapeIndex = 0; shapeIndex < model->GetShapeCount(); shapeIndex++) {
+                        const nn::g3d::ShapeObj* shape = model->GetShape(shapeIndex);
+                        const nn::g3d::Aabb* bounds = shape->GetSubMeshBoundingArray();
+                        if (shapeIndex == 0) {
+                            box = bounds[0];
+                        }
+                        for (s32 j = 0; j < shape->GetResource()->GetSubMeshCount(); j++) {
+                            box.Merge(box, bounds[j]);
+                        }
+                    }
+                    m_FloorSize._v = box.max._v - box.min._v;
+                }
+            }
+            s32 found = m_FloorCount++;
+            if (found > 0) {
+                break;
+            }
+        }
+    }
+    if (m_FloorCount != 0) {
+        m_State = 1;
+    }
+}
+
+// The NVN texture of `set`.
+static const NVNtexture* NvnTexture(const util::TextureSet& set) {
+    return set.m_Texture->m_Texture->ToData()->pNvnTexture;
+}
+
+// Reads the texels of `set` into a new buffer of `pixelSize` bytes a pixel.
+static u8* ReadTexels(const util::TextureSet& set, const NVNcopyRegion& region, s32 size) {
+    u8* texels = static_cast<u8*>(::mem::g_Manager->Alloc(size, 0x10, 0));
+    memset(texels, 0, size);
+    nvnTextureInvalidateTexels(NvnTexture(set), nullptr, &region);
+    nvnTextureReadTexels(NvnTexture(set), nullptr, &region, texels);
+    return texels;
+}
+
+// Writes `texels` back into `set`.
+static void WriteTexels(const util::TextureSet& set, const NVNcopyRegion& region, const u8* texels) {
+    nvnTextureWriteTexels(NvnTexture(set), nullptr, &region, texels);
+    nvnTextureFlushTexels(NvnTexture(set), nullptr, &region);
+}
+
+static void FreeTexels(u8* texels) {
+    if (texels != nullptr) {
+        ::mem::g_Manager->Free(texels);
+    }
+}
+
+// The region of the whole of `set`.
+static NVNcopyRegion WholeRegion(const util::TextureSet& set) {
+    NVNcopyRegion region;
+    region.xoffset = 0;
+    region.yoffset = 0;
+    region.zoffset = 0;
+    region.width = set.m_Width;
+    region.height = set.m_Height;
+    region.depth = 1;
+    return region;
+}
+
+// 0x710094c0d4
+// Fills the textures from the captured ones: the masks' second channel is inverted, and each
+// second colour gets the colour's alpha, then the inverted third colour's blue split at the
+// environment's high-luminance level (below it scaled into green, above it into blue). Then binds
+// the colours, masks and second colours to the samplers _a0, _d0 and _m0 of the floors' materials
+// (Mt_FloorKururin, Mt_FloorKururinMetal).
+void CaptureFloor::initializeTextures() {
+    s32 level = 0;
+    EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
+    if (env != nullptr && env->m_HighLuminanceIntensity != 0.0f) {
+        level = env->m_HighLuminanceBufferLevel;
+    }
+
+    for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        NVNcopyRegion region = WholeRegion(m_Masks[i]);
+        s32 size = m_Masks[i].m_Width * m_Masks[i].m_Height * 2;
+        u8* texels = ReadTexels(m_Masks[i], region, size);
+        for (s32 j = 1; j < m_Masks[i].m_Width * m_Masks[i].m_Height * 2; j += 2) {
+            texels[j] = ~texels[j];
+        }
+        WriteTexels(m_Masks[i], region, texels);
+        FreeTexels(texels);
+    }
+
+    s32 below = 0xff - level;
+    for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        NVNcopyRegion region = WholeRegion(m_SecondColors[i]);
+        s32 size = m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4;
+        u8* third = ReadTexels(m_ThirdColors[i], region, size);
+        u8* color = ReadTexels(m_Colors[i], region, m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4);
+        s32 outSize = m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4;
+        u8* out = static_cast<u8*>(::mem::g_Manager->Alloc(outSize, 0x10, 0));
+        memset(out, 0, outSize);
+        for (u32 j = 0; j < static_cast<u32>(m_SecondColors[i].m_Width * m_SecondColors[i].m_Height * 4); j += 4) {
+            out[j + 0] = color[j + 3];
+            u8 value = ~third[j + 2];
+            out[j + 3] = 0xff;
+            if (level >= 0xff) {
+                out[j + 1] = value;
+            } else {
+                s32 low = below != 0 ? value * 0xff / below : 0;
+                out[j + 1] = low > 0xfe ? 0xff : low;
+            }
+            if (level >= 1) {
+                s32 high = level != 0 ? (value - below) * 0xff / level : 0;
+                out[j + 2] = high < 0 ? 0 : high;
+            } else {
+                out[j + 2] = 0;
+            }
+        }
+        WriteTexels(m_SecondColors[i], region, out);
+        FreeTexels(out);
+        FreeTexels(color);
+        FreeTexels(third);
+    }
+
+    // Bind the textures to the floors' materials, the first floor's pair to the first floor.
+    wld::res::ResElf* res = wld::fld::g_Manager->m_AobjElf.get();
+    if (res == nullptr || res->m_File == nullptr) {
+        return;
+    }
+    fs::ElfFile* elf = res->m_File;
+    const s32* countSymbol = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposMobj_num"));
+    if (countSymbol == nullptr) {
+        return;
+    }
+    s32 count = *countSymbol;
+    s32 floor = 0;
+    for (s32 i = 0; i < count; i++) {
+        const DisposMobj* entries = static_cast<const DisposMobj*>(elf->getSymbol("wld::fld::data::s_disposMobj"));
+        const DisposMobj* entry = entries != nullptr ? &entries[i] : nullptr;
+        if (strcmp(entry->m_Kind, "クルリン床通常") != 0 && strcmp(entry->m_Kind, "クルリン床金属") != 0) {
+            continue;
+        }
+        wld::fld::mobj::MobjHandle handle = wld::fld::mobj::GetHandle(entry->m_Name, wld::fld::mobj::MobjHandle());
+        wld::fld::mobj::Mobj* mobj = handle.get();
+        if (mobj == nullptr) {
+            continue;
+        }
+        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(mobj->m_ModelLoads.m_Model->getObj()->getG3dModel());
+        for (s32 m = 0; m < model->GetMaterialCount(); m++) {
+            nn::g3d::MaterialObj* material = model->GetMaterial(m);
+            const nn::g3d::ResMaterial* resource = material->GetResource();
+            const char* name = resource->GetName();
+            if (strcmp(name, "Mt_FloorKururin") != 0 && strcmp(name, "Mt_FloorKururinMetal") != 0) {
+                continue;
+            }
+            for (s32 sampler = 0; sampler < resource->GetSamplerCount(); sampler++) {
+                const char* samplerName = resource->GetSamplerName(sampler);
+                const util::TextureSet* set;
+                if (strcmp(samplerName, "_a0") == 0) {
+                    set = &m_Colors[floor];
+                } else if (strcmp(samplerName, "_d0") == 0) {
+                    set = &m_Masks[floor];
+                } else if (strcmp(samplerName, "_m0") == 0) {
+                    set = &m_SecondColors[floor];
+                } else {
+                    continue;
+                }
+                nn::g3d::TextureRef ref;
+                ref.pTextureView = set->m_Texture->m_Views.get();
+                ref.descriptorSlot = set->m_TextureSlot;
+                material->SetTexture(sampler, ref);
+            }
+        }
+        if (floor > 0) {
+            return;
+        }
+        floor++;
+    }
 }
 
 bool CaptureFloor::destroy() {

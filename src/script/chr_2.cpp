@@ -83,11 +83,13 @@ static void SetAccessRangePlus(ChrHandle handle, f32 plus) {
     as::Context::current()->done();
 }
 
+// 0x710058a8f0
 static void EnableAccessRange(ChrHandle handle) {
     handle->m_HitShape->findPart("access")->enabled = true;
     as::Context::current()->done();
 }
 
+// 0x710058a9e0
 static void DisableAccessRange(ChrHandle handle) {
     handle->m_HitShape->findPart("access")->enabled = false;
     as::Context::current()->done();

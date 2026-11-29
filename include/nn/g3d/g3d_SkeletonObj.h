@@ -5,6 +5,9 @@
 #include <cstring>
 #include <string_view>
 
+#include "nn/gfx/gfx_Device.h"
+#include "nn/gfx/gfx_State.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
@@ -62,6 +65,8 @@ public:
 // trie. Entry 0 is the root; entry i + 1 is the i-th name.
 class ResDic {
 public:
+    // The number of names.
+    int GetCount() const { return m_Count; }
     // The i-th name (a length-prefixed string; the characters follow the 16-bit length).
     const char* GetKeyString(int index) const { return m_Entries[index + 1].pKey->chars; }
 
@@ -119,11 +124,33 @@ public:
 
     // The parent bone, or InvalidIndex for the root.
     int GetParentIndex() const { return m_ParentIndex; }
+    // The bone's own index in its skeleton.
+    int GetIndex() const { return m_Index; }
+    // The user data called `name`, or null (0x710026c0b0).
+    const class ResUserData* FindUserData(const char* name) const;
+    // The same lookup written out, as main inlines it into some callers: no check of the data array
+    // (name invented).
+    const class ResUserData* FindUserDataInline(const char* name) const;
+    const char* GetName() const { return m_pName->chars; }
 
 private:
-    u8 pad_0[0x2a];
+    const util::BinString* m_pName;             // 0x00
+    const class ResUserData* m_pUserDataArray;  // 0x08
+    const ResDic* m_pUserDataDic;               // 0x10
+    u8 pad_18[0x28 - 0x18];
+    u16 m_Index;        // 0x28
     u16 m_ParentIndex;  // 0x2a
-    u8 pad_2c[0x60 - 0x2c];
+    u8 pad_2c[0x34 - 0x2c];
+    u32 m_Flag;                    // 0x34: the transform flags (rotation mode, identity bits)
+    nn::util::Float3 m_Scale;      // 0x38
+    nn::util::Float4 m_Rotate;     // 0x44: Euler angles in x, y and z (or a quaternion)
+    nn::util::Float3 m_Translate;  // 0x54
+
+public:
+    u32 GetFlag() const { return m_Flag; }
+    const nn::util::Float3& GetScale() const { return m_Scale; }
+    const nn::util::Float4& GetRotate() const { return m_Rotate; }
+    const nn::util::Float3& GetTranslate() const { return m_Translate; }
 };
 
 // A skeleton resource.
@@ -141,6 +168,20 @@ private:
     u8 pad_0[0x8];
     const ResDic* m_pBoneDic;  // 0x8
     ResBone* m_pBoneArray;     // 0x10
+    const s16* m_pMtxToBoneTable;      // 0x18: the bone of each matrix, the smooth ones first
+    const float* m_pInvModelMtxArray;  // 0x20: the inverse bind matrix of each smooth matrix, 12 floats (3 vectors) each
+    u8 pad_28[0x38 - 0x28];
+    u16 m_BoneCount;  // 0x38
+    u16 m_SmoothMtxCount;  // 0x3a
+    u16 m_RigidMtxCount;   // 0x3c
+
+public:
+    int GetBoneCount() const { return m_BoneCount; }
+    int GetSmoothMtxCount() const { return m_SmoothMtxCount; }
+    int GetRigidMtxCount() const { return m_RigidMtxCount; }
+    const s16* GetMtxToBoneTable() const { return m_pMtxToBoneTable; }
+    // The three vectors of the inverse bind matrix of smooth matrix `mtxIndex`.
+    const float* GetInvModelMtx(int mtxIndex) const { return m_pInvModelMtxArray + mtxIndex * 12; }
 };
 
 // The local transform of a bone (0x60 bytes).
@@ -159,18 +200,41 @@ class SkeletonObj {
 public:
     const ResSkeleton* GetResource() const { return m_pRes; }
     LocalMtx* GetLocalMtxArray() const { return m_pLocalMtxArray; }
+    const ResBone* GetBoneArray() const { return m_pBoneArray; }
     const nn::util::MatrixRowMajor4x3fType* GetWorldMtxArray() const { return m_pWorldMtxArray; }
 
 private:
     const ResSkeleton* m_pRes;  // 0x0
-    u8 pad_8[0x18 - 0x8];
+    u8 m_Flag;  // 0x8: BLOCK_BUFFER_VALID once the matrix palette buffers are set up
+    u8 pad_9[0x10 - 0x9];
+    const ResBone* m_pBoneArray;  // 0x10: the bones' resources (their bind pose)
     LocalMtx* m_pLocalMtxArray;  // 0x18
     nn::util::MatrixRowMajor4x3fType* m_pWorldMtxArray;  // 0x20
-    u8 pad_28[0x50 - 0x28];
+    u8 pad_28[0x40 - 0x28];
+    nn::gfx::Buffer* m_pMtxBlockArray;  // 0x40: the matrix palette, one buffer per calculation buffer
+    size_t m_MtxBlockSize;               // 0x48
+
     u16 m_BoneCount;  // 0x50
+    u16 m_CallbackBone;  // 0x52: the first bone the world callback runs for (0xffff: none)
+    u8 pad_54[0x58 - 0x54];
+    ICalculateWorldCallback* m_pCallback;  // 0x58
 
 public:
     int GetBoneCount() const { return m_BoneCount; }
+    static const u8 BLOCK_BUFFER_VALID = 0x1;
+    bool IsBlockBufferValid() const { return (m_Flag & BLOCK_BUFFER_VALID) != 0; }
+    // The matrix palette of calculation buffer `bufferIndex`, or null without one.
+    const nn::gfx::Buffer* GetMtxBlock(int bufferIndex) const {
+        return m_pMtxBlockArray != nullptr ? &m_pMtxBlockArray[bufferIndex] : nullptr;
+    }
+    size_t GetMtxBlockSize() const { return m_MtxBlockSize; }
+    // The size of the GPU buffers of the skeleton (0x71001fbaf4).
+    size_t CalculateBlockBufferSize(nn::gfx::Device* device) const;
+    // Puts every bone back in its bind pose (0x71001fb648).
+    void ClearLocalMtx();
+    ICalculateWorldCallback* GetCalculateWorldCallback() const { return m_pCallback; }
+    void SetCalculateWorldCallback(ICalculateWorldCallback* callback) { m_pCallback = callback; }
+    void SetCallbackBoneIndex(int boneIndex) { m_CallbackBone = static_cast<u16>(boneIndex); }
 };
 
 }  // namespace g3d

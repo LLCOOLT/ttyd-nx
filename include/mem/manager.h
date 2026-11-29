@@ -16,7 +16,13 @@ const s32 HEAP_COUNT = 6;
 
 class Manager {
 public:
-    // Allocates from heap `heap` (0x7100313618). Not decompiled yet.
+    // Initialises the root allocator over the whole address space and carves the sub-heaps with
+    // a size (s_HeapInfos) out of it (0x71003134a8); nninitStartup calls it.
+    void Initialize();
+    // Finalises the sub-heaps that have a buffer, then the root (0x7100313598).
+    void Finalize();
+
+    // Allocates from heap `heap`; the first failed allocation is recorded (0x7100313618).
     void* Alloc(size_t size, size_t alignment, s32 heap);
 
     nn::mem::StandardAllocator* GetAllocator(s32 heap) {
@@ -40,7 +46,21 @@ private:
     nn::os::MemoryInfo m_MemoryInfo;
     nn::mem::StandardAllocator m_Root;
     Heap m_Heaps[HEAP_COUNT];
-    // 0x260 onward: the record of the first failed allocation. Not mapped yet.
+    // The record of the first failed allocation: the heap's name, the size of its buffer (or the
+    // memory left, for the root), and its free and allocatable sizes at the time.
+    bool m_HasFailed;  // 0x260
+    const char* m_FailedHeapName;
+    size_t m_FailedHeapSize;
+    size_t m_FailedFreeSize;
+    size_t m_FailedAllocatableSize;
+};
+
+// A sub-heap: its name, a kind (1 for "File" only) and its size; 0 leaves the heap without a
+// buffer, so it allocates from the root (0x7100ec0320).
+struct HeapInfo {
+    const char* name;
+    s32 kind;
+    size_t size;
 };
 
 // The manager in use (0x71025250a8).

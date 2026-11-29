@@ -4,6 +4,8 @@
 // data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
 // adrp/add, as from this file.
 
+#include <string>
+
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
 #include "as/register.h"
@@ -14,6 +16,18 @@
 #include "ui/layer.h"
 #include "wld/fld/item/item.h"
 #include "ui/manager.h"
+#include "ui/hud/items.h"
+#include "msg/manager.h"
+#include "nn/util/util_CharacterEncoding.h"
+#include "pouch/switch.h"
+#include "snd/fnd/string_find.h"
+#include "snd/snd.h"
+#include "sys/proc/proc.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
+#include <cstring>
+#include <functional>
+#include <string>
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -25,14 +39,34 @@ using shop::TradeGoodsInfo;
 namespace shop {
 
 // FAKE: hidden declarations with `direct` stand-ins, as for the natives (not decompiled yet).
-// Shows or hides the price of the goods (Unit_Price; 0x7100683f10).
-HIDDEN void DispUnitPrice(bool show);
+// Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9).
+// 0x7100683f10
+void DispUnitPrice(bool show) {
+    if (!show) {
+        for (s32 i = 0; i < 10; i++) {
+            std::string name = std::to_string(i).insert(0, "Unit_Price");
+            ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
+            if (layer != nullptr) {
+                layer->refresh();
+            }
+        }
+    } else {
+        for (s32 i = 0; i < 10; i++) {
+            std::string name = std::to_string(i).insert(0, "Unit_Price");
+            ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
+            if (layer != nullptr) {
+                layer->show();
+            }
+        }
+    }
+}
 // Update the shop's three info panels: the goods and its stock (Lct_Info_Shop_01; 0x7100682810),
 // the items carried (Lct_Info_Shop_02; 0x7100681250) and the deposit (Lct_Info_Shop_03;
 // 0x7100683c10).
-HIDDEN void UpdateShopInfo1();
-HIDDEN void UpdateShopInfo2();
+void UpdateShopInfo1();
+void UpdateShopInfo2();
 HIDDEN void UpdateShopInfo3();
+
 
 }  // namespace shop
 
@@ -98,6 +132,127 @@ void TradeGoodsInfo::Release() {
 }
 
 }  // namespace shop
+
+namespace shop {
+
+// The items-carried panel (Lct_Info_Shop_02): the items carried and the room for more (20
+// slots with the key item ITEM_KEY_POUCH, 15 without).
+// 0x7100681250
+void UpdateShopInfo2() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 have = 0;
+    for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
+        if (pouch->haveItems[i] != pouch::ITEM_NULL) {
+            have++;
+        }
+    }
+    pouch = pouch::g_PouchData;
+    s32 slots = pouch->checkItem("ITEM_KEY_POUCH") != 0 ? 20 : 15;
+    s32 free = 0;
+    for (s32 i = 0; i < slots; i++) {
+        if (pouch->haveItems[i] == pouch::ITEM_NULL) {
+            free++;
+        }
+    }
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr) {
+        // TODO: the title is expanded by hand (msg::SetTextStyle on the pane Txt_Title) rather
+        // than through setPartText.
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Title", "Shop_Info_01");
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top", "Shop_Info_Num_Top", have, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", have, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", free + have, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", free + have, 0, 0, 0);
+        layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Type_Item", 1, false, false, false);
+    }
+}
+
+// The deposit panel (Lct_Info_Shop_03): the items kept at the shop and the room for them (the
+// 32 keep slots).
+// 0x7100683c10
+void UpdateShopInfo3() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 kept = 0;
+    for (s32 i = 0; i < pouch::KEEP_ITEM_COUNT; i++) {
+        if (pouch->keepItems[i] != pouch::ITEM_NULL) {
+            kept++;
+        }
+    }
+    pouch = pouch::g_PouchData;
+    s32 free = 0;
+    for (s32 i = 0; i < pouch::KEEP_ITEM_COUNT; i++) {
+        if (pouch->keepItems[i] == pouch::ITEM_NULL) {
+            free++;
+        }
+    }
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr && !layer->m_Parts.empty()) {
+        // TODO: the title is expanded by hand (msg::CalcLabelWidth on a copy of the pane
+        // Txt_Title's writer) rather than through setPartText.
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Title", "Shop_Info_03");
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top", "Shop_Info_Num_Top", kept, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", kept, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", free + kept, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", free + kept, 0, 0, 0);
+        layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Type_Deposit", 1, false, false, false);
+    }
+}
+
+// The goods panel (Lct_Info_Shop_01): the shop points ("Info_Shop_Type_Point") and whether the
+// goods the cursor is on is in stock ("Info_Shop_Stock_Present" or "_None").
+// 0x7100682810
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void UpdateShopInfo1() {
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer == nullptr) {
+        return;
+    }
+    // TODO (1172 bytes): the texts of "Lct_Info_Shop_01/Txt_Title", "/Txt_Num" and
+    // "/Txt_Num_Sdw" (the shop points).
+    layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Point", 0, false, false, false);
+    bool inStock = shop::g_ShopWork.m_CurrentGoods >= 0 &&
+                   !shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_SoldOut;
+    layer->playPartAnim("Lct_Info_Shop_01", inStock ? "Info_Shop_Stock_Present" : "Info_Shop_Stock_None", 1, false,
+                        false, false);
+}
+
+}  // namespace shop
+
+// Sets up the shop: its map objects `objList`, the goods (the list "goodsList" of the shop's
+// data), the shopkeeper, the trade goods and the house's map object; Mri07Setup's (`mri07`) has
+// its own goods lists.
+// 0x710067bc60
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
+                const as::string& tradeList, const as::string& houseMobjId, bool mri07) {
+    // FAKE: as in UIEndLayout (the original passes 1 from Mri07Setup).
+    asm volatile("" : : "r"(mri07));
+    // TODO (7236 bytes): not drafted. It clears g_ShopWork, keeps `shopper` (AddRef), copies the
+    // ObjInfo handles of `objList` into m_Objs, reads the goods and trade goods lists into
+    // m_Goods and m_TradeGoods (growing the vectors; TradeGoods elements are 0x28 bytes),
+    // enters each goods' item "shp%d" on its map object and starts the main event. Where the
+    // hook below is handed to the layout is not traced yet.
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    std::function<void()> onBuilt = [layer]() {
+        // 0x7100684240
+        if (layer->m_Model != nullptr) {
+            float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
+            layer->m_Model->m_Translate = pos;
+        }
+        layer->refresh();
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+        shop::UpdateShopInfo1();
+        shop::UpdateShopInfo2();
+        shop::UpdateShopInfo3();
+    };
+    (void)onBuilt;
+    as::Context::current()->done();
+}
 
 static ShopperInfo* CreateShopperInfo() {
     ShopperInfo* info = new ShopperInfo();
@@ -198,7 +353,23 @@ static as::string GetShopperName() {
     return shop::g_ShopWork.m_Shopper->m_Name;
 }
 
-HIDDEN void GetValue(as::string& namemsglabel, as::string& item_no, s32& sell_price);
+// The data of the item called `id` (through the item table's index).
+static const wld::fld::item::ItemData* FindItemData(const char* id) {
+    u32 hash = snd::fnd::CalcCrc32(id, 0);
+    return (*wld::fld::data::g_ItemFind.Search(wld::fld::data::g_ItemFind.m_Sorted,
+                                               wld::fld::data::g_ItemFind.m_Count, hash, id, 0))
+        ->m_Data;
+}
+
+// The name label, id and price of the goods the cursor is on.
+// 0x710067dbd0
+static void GetValue(as::string& namemsglabel, as::string& item_no, s32& sell_price) {
+    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
+    namemsglabel = FindItemData(goods.m_ItemNo.c_str())->labelName;
+    item_no = goods.m_ItemNo;
+    sell_price = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_SellPrice;
+    as::Context::current()->done();
+}
 
 static as::string GetShopMessage(s32 kind) {
     as::Context::current()->done();
@@ -225,11 +396,55 @@ static as::string GetBuyEventFunc() {
     return shop::g_ShopWork.m_Shopper->m_BuyEvt;
 }
 
-HIDDEN s32 FindShopPoint(as::string& item_id);
+// The shop points the reward `item_id` takes, or -1.
+// 0x710067e130
+static s32 FindShopPoint(as::string& item_id) {
+    as::Context::current()->done();
+    for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++) {
+        if (item->m_ItemId == item_id) {
+            return item->m_Point;
+        }
+    }
+    return -1;
+}
 
-HIDDEN bool CheckShopPoint(as::string& item_id, as::string& item_name);
+// The first reward the shop points reach that is not taken yet: its id and name label; false
+// (and both empty) when there is none.
+// 0x710067e2b0
+static bool CheckShopPoint(as::string& item_id, as::string& item_name) {
+    as::Context::current()->done();
+    std::string id;
+    std::string name;
+    bool found = false;
+    s32 i = 0;
+    for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++, i++) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        if (item->m_Point <= pouch->shopPoint && ((pouch->shopPointExchanged >> i) & 1) == 0) {
+            id.assign(item->m_ItemId.c_str());
+            name.assign(FindItemData(item->m_ItemId.c_str())->labelName);
+            found = true;
+            break;
+        }
+    }
+    item_id = id.c_str();
+    item_name = name.c_str();
+    return found;
+}
 
-HIDDEN void ShopPointItem(s32 point, as::string& item_id, as::string& item_name);
+// The id and name label of the reward for `point` shop points (both empty when none).
+// 0x710067e500
+static void ShopPointItem(s32 point, as::string& item_id, as::string& item_name) {
+    item_id = "";
+    item_name = "";
+    for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++) {
+        if (item->m_Point == point) {
+            item_id = item->m_ItemId;
+            item_name = FindItemData(item->m_ItemId.c_str())->labelName;
+            break;
+        }
+    }
+    as::Context::current()->done();
+}
 
 static void ExchangeShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -249,7 +464,33 @@ static s32 GetShopPoint() {
     return pouch->shopPoint;
 }
 
-HIDDEN void AddShopPoint(s32 point, s64 time_mri_07, s64 time_usu_01, s64 time_rsh_03);
+// The time limit of the time-service mails, in milliseconds: buying within it doubles the points.
+static const s64 TIME_SERVICE_MSEC = 900000;
+
+// Adds `point` shop points (at most SHOP_POINT_MAX), doubled in a shop whose time-service mail
+// was read and whose time (time_mri_07, time_usu_01, time_rsh_03) is under the limit.
+// 0x710067e860
+static void AddShopPoint(s32 point, s64 time_mri_07, s64 time_usu_01, s64 time_rsh_03) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "mri_07") == 0) {
+        bool service = pouch::g_Switch->getGswf("GSWF_EVT_MAIL_TIMESERVICE_MRI_07");
+        point <<= (service && time_mri_07 < TIME_SERVICE_MSEC);
+    }
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "usu_01") == 0) {
+        bool service = pouch::g_Switch->getGswf("GSWF_EVT_MAIL_TIMESERVICE_USU_01");
+        point <<= (service && time_usu_01 < TIME_SERVICE_MSEC);
+    }
+    if (std::strncmp(pouch::g_PouchData->mapName.c_str(), "rsh_03", 6) == 0) {
+        bool service = pouch::g_Switch->getGswf("GSWF_EVT_MAIL_TIMESERVICE_RSH_03");
+        point <<= (service && time_rsh_03 < TIME_SERVICE_MSEC);
+    }
+    s16 total = pouch->shopPoint + static_cast<s16>(point);
+    if (total >= 300) {
+        total = 300;
+    }
+    pouch->shopPoint = total;
+    as::Context::current()->done();
+}
 
 static void ResetShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -258,22 +499,299 @@ static void ResetShopPoint() {
     as::Context::current()->done();
 }
 
-HIDDEN void ArrangeDatabase();
+// Gives the item table the trade prices of the shop's trade goods, keeping the table's own in
+// m_OriginalTradePrice for RestoreDatabase.
+// 0x710067eb90
+static void ArrangeDatabase() {
+    std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
+    for (shop::TradeGoods* trade = goods.data(); trade != goods.data() + goods.size(); trade++) {
+        if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
+            continue;
+        }
+        s32 price = trade->m_TradePrice;
+        trade->m_OriginalTradePrice = FindItemData(trade->m_ItemNo.c_str())->tradePrice;
+        const_cast<wld::fld::item::ItemData*>(FindItemData(trade->m_ItemNo.c_str()))->tradePrice = price;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void RestoreDatabase();
+// Puts the item table's own trade prices back.
+// 0x710067ed20
+static void RestoreDatabase() {
+    std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
+    for (shop::TradeGoods* trade = goods.data(); trade != goods.data() + goods.size(); trade++) {
+        if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
+            continue;
+        }
+        s32 price = trade->m_OriginalTradePrice;
+        const_cast<wld::fld::item::ItemData*>(FindItemData(trade->m_ItemNo.c_str()))->tradePrice = price;
+    }
+    as::Context::current()->done();
+}
 
-HIDDEN void GetNamePrice(const as::string& item_id, as::string& namemsglabel, s32& sell_price, s32& trade_price, s32& need_bp);
+// The name label, prices and BP of the item `item_id`.
+// 0x710067ee70
+static void GetNamePrice(const as::string& item_id, as::string& namemsglabel, s32& sell_price, s32& trade_price,
+                         s32& need_bp) {
+    namemsglabel = FindItemData(item_id.c_str())->labelName;
+    sell_price = FindItemData(item_id.c_str())->price;
+    trade_price = FindItemData(item_id.c_str())->tradePrice;
+    need_bp = FindItemData(item_id.c_str())->needBp;
+    as::Context::current()->done();
+}
 
-HIDDEN void GetNamePricestarBp(const as::string& item_id, as::string& namemsglabel, s32& trade_price, s32& batch_point);
+// The name label, star piece price and BP of the item `item_id`.
+// 0x710067f060
+static void GetNamePricestarBp(const as::string& item_id, as::string& namemsglabel, s32& trade_price,
+                               s32& batch_point) {
+    namemsglabel = FindItemData(item_id.c_str())->labelName;
+    trade_price = FindItemData(item_id.c_str())->starPiecePrice;
+    batch_point = FindItemData(item_id.c_str())->needBp;
+    as::Context::current()->done();
+}
 
-HIDDEN void Close();
+// What Close keeps in m_NativeWork: the step it is at.
+static const s32 CLOSE_START = 0;
+static const s32 CLOSE_WAIT = 1;
 
-HIDDEN void ShopList();
+// Closes the shop: when its goods "shp0" is there, marks the shop closing and waits 30 frames
+// of the field clock (the frames left kept in m_NativeWork2).
+// 0x710067f210
+static void Close() {
+    as::Variable& step = as::Context::current()->m_NativeWork;
+    step.setInt(step.refInt());
+    as::Variable& timer = as::Context::current()->m_NativeWork2;
+    timer.setFloat(timer.refFloat());
+    if (as::Context::running()->isFirstCall()) {
+        if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() == nullptr) {
+            as::Context::current()->done();
+            return;
+        }
+        step.refInt() = CLOSE_START;
+        timer.refFloat() = 30.0f;
+    }
+    if (step.refInt() == CLOSE_WAIT) {
+        timer.refFloat() -= pouch::g_PouchData->fieldTimeStep;
+        if (!(timer.refFloat() > 0.0f)) {
+            as::Context::current()->done();
+            return;
+        }
+    } else if (step.refInt() == CLOSE_START) {
+        shop::g_ShopWork.m_Closing = true;
+        step.refInt() = CLOSE_WAIT;
+    }
+    as::Context::running()->wait();
+}
 
-// FAKE: the layout switches behind UIStart/UIEnd (0x7100681570 and 0x71006819b0; their `usu` flag
-// is what separates UIStart from UIStart_usu); not decompiled yet.
-HIDDEN void UIStartLayout(bool usu);
-HIDDEN void UIEndLayout(bool usu);
+static void SetupShopPointWindow(ui::Layer* layer);
+
+// Opens (on the first call) and then holds the shop point window "Wdw_ShopPoint" until the
+// decide button, then closes it.
+// 0x710067f570
+static void ShopList() {
+    if (as::Context::running()->isFirstCall()) {
+        ui::Layer* layer = ui::g_Manager->findBind("Wdw_ShopPoint");
+        if (layer == nullptr) {
+            // TODO: binds a new layer "Wdw_ShopPoint" under the node "root" of the scene
+            // "fldScene2d" and gives it the hook $_2 (set up when it is built).
+            std::function<void()> onBuilt = [layer]() {
+                // 0x71006834dc
+                SetupShopPointWindow(layer);
+            };
+        } else {
+            SetupShopPointWindow(layer);
+        }
+        // The context's exit hook $_3 closes the window if the script is stopped.
+        std::function<void()> onExit = []() {
+            // 0x71006835b8
+            ui::Layer* window = ui::g_Manager->findBind("Wdw_ShopPoint");
+            window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
+            snd::se::Play("SE_SYS_Window_ShopGift_Close", "", snd::Fade(0.0f), 0.0f, 1.0f);
+        };
+        // TODO: stores onExit as the context's abort handler (Context + 0xa30).
+        snd::se::Play("SE_SYS_Window_ShopGift_Open", "", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    // The window stays until the cancel button (bit 9 of the buttons pressed).
+    if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0) {
+        as::Context::running()->wait();
+        return;
+    }
+    ui::g_Manager->findBind("Wdw_ShopPoint")->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
+    snd::se::Play("SE_SYS_Window_ShopGift_Close", "", snd::Fade(0.0f), 0.0f, 1.0f);
+    as::Context::current()->done();
+}
+
+// The goods' price units: each goods "shp%d" shown on its map object's locator (the process
+// "ItemLctMain").
+// 0x710067f9d0
+static void ItemLctMain() {
+    // TODO (440 bytes): for each object of the shop, finds its item "shp%d"; while the item is
+    // shown, places it at the locator of its map object (the house's when the shop has one) given
+    // by the goods' ObjIndex.
+}
+
+// The shop's process while its layout is open (the process "ShopMain").
+// 0x710067fb90
+static void ShopMain() {
+    // TODO (4144 bytes): not drafted. As badgeshop's ShopMain for the goods "shp%d" and their
+    // balloons "BB_shp%d": the name window, "ActionBalloon_buy"/"ActionBalloon_access", the
+    // SE_SYS_Shop_Info_* sounds, and on the A button the buy event ("void shop::buy_evt()",
+    // "void gor_01::evt_PopSoldout()" in gor_01, "void mri_07::custom_shop::buy_evt()" in mri_07)
+    // in "evt_shop"; it updates the info panels (UpdateShopInfo2) and the price units.
+}
+
+namespace shop {
+
+static void SetPriceText(ui::Layer* layer, s32 price);
+
+// Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "shp<i>".
+// 0x7100680bc0
+static void name_disp_all() {
+    // TODO (1672 bytes): as badgeshop's name_disp_all for the goods "shp%d" of g_ShopWork:
+    // binds the unit to the scene "fldScene3d" with the hook $_1 when it is not there yet, then
+    // plays "Unit_Price_In" and writes the price (SetPriceText).
+    std::function<void()> follow = []() {
+        // 0x71006839fc
+        // TODO: keeps the unit over its item while the item is shown.
+    };
+}
+
+}  // namespace shop
+
+// Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
+// for a shop with goods on map objects (`usu` false), "ItemLctMain".
+// 0x7100681570
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void UIStartLayout(bool usu) {
+    // TODO (472 bytes): shows "Shop_Normal" as badgeshop's UIStart does, then name_disp_all.
+    shop::name_disp_all();
+    sys::proc::g_Manager->CreateFunctionChild("ShopMain", 0, ShopMain);
+    if (!usu) {
+        sys::proc::g_Manager->CreateFunctionChild("ItemLctMain", 0x27, ItemLctMain);
+    }
+}
+
+// Ends the shop's layout and its processes.
+// 0x71006819b0
+void UIEndLayout(bool usu) {
+    // FAKE: `usu` stays live, or the link-time optimiser drops it from the callers (the original
+    // passes 1 from UIEnd_usu).
+    asm volatile("" : : "r"(usu));
+    // TODO (1164 bytes): hides the price units "Unit_Price0".. ("Unit_Price_Out") and the
+    // layout as badgeshop's UIEnd does, then releases "ShopMain" and "ItemLctMain".
+    if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
+        sys::proc::g_Manager->release(proc);
+    }
+    if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ItemLctMain")) {
+        sys::proc::g_Manager->release(proc);
+    }
+}
+
+// The name window: the name of the goods the cursor is on.
+// 0x7100682360
+static void NameWinDisp(shop::WinEntry* win) {
+    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
+    const char* name = FindItemData(goods.m_ItemNo.c_str())->labelName;
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr) {
+        layer->setText("Txt_Name", "Shop_01", name, nullptr, nullptr, nullptr);
+    }
+}
+
+// The list window: the page keys move its first row by two (as badgeshop's).
+// 0x7100682420
+static void ListWinMain(shop::WinEntry* win) {
+    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+        return;
+    }
+    if (win->help.empty()) {
+        win->count = 1;
+        return;
+    }
+    if (win->count <= 2) {
+        return;
+    }
+    u32 trigger = pouch::g_PouchData->stickTrigger;
+    s32 cursor;
+    if ((trigger & 0x100000) != 0) {
+        cursor = win->cursor > 1 ? win->cursor - 2 : 0;
+    } else if ((trigger & 0x200000) != 0) {
+        cursor = win->cursor + 2;
+        if (static_cast<s32>((win->count + 1u) / 2 - 1) <= (win->cursor + 1) / 2) {
+            return;
+        }
+    } else {
+        return;
+    }
+    win->cursor = cursor;
+}
+
+// The help text, as UTF-8 (0x7102604890).
+extern char g_HelpText[0xa00];
+
+// The list window's display: the help of the goods, and the explanation window with its BP.
+// 0x71006824c0
+static void ListWinDisp(shop::WinEntry* win) {
+    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
+    const wld::fld::item::ItemData* data = FindItemData(goods.m_ItemNo.c_str());
+    if (data->contentsLabel == nullptr) {
+        g_HelpText[0] = '\0';
+    } else {
+        u16 text[0x400];
+        msg::g_Manager->copyLabelText(text, 0x800, data->contentsLabel, false, false, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
+    }
+    win->help.assign(g_HelpText);
+    ui::hud::Explain* explain = ui::g_Manager->m_Explain;
+    if (explain != nullptr && !explain->m_Ending) {
+        explain->m_NeedBp = static_cast<u32>(data->kind - 13) < 6 ? data->needBp : -1;
+        explain->m_ShowHands = true;
+        explain->m_ShowShine = false;
+        explain->setTexts(data, data->contentsLabel, "", "");
+        explain->updateTexts();
+    }
+}
+
+// The point window: the shop points shown run to the pouch's (as badgeshop's).
+// 0x7100682640
+static void PointWinDisp(shop::WinEntry* win) {
+    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    // TODO: three guarded copies of nn::util::MatrixRowMajor4x4f::ConstantIdentity into a
+    // function-local static, unused here.
+    s32 diff = pouch->shopPoint - shop::g_ShopWork.m_PointShown;
+    if (diff != 0) {
+        s32 step = shop::g_ShopWork.m_PointShown < pouch->shopPoint ? 1 : -1;
+        if (static_cast<u32>(diff + 9) > 18) {
+            step = diff / 10;
+        }
+        shop::g_ShopWork.m_PointShown += step;
+    }
+}
+
+// Fills the shop point window: the rewards (Unit_ShopPoint_Done, _Yet, _Default by whether
+// they are taken or reached), their names ("Txt_Name") and points ("Txt_Point"), the windows
+// "Wdw_ShopPoint_01"/"_02", then plays "Wdw_ShopPoint_In".
+// 0x7100682cb0
+static void SetupShopPointWindow(ui::Layer* layer) {
+    // TODO (1904 bytes): the rewards' rows.
+    layer->playAnim("Wdw_ShopPoint_In", 0, false, false, false);
+}
+
+namespace shop {
+
+// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer` (as
+// badgeshop's).
+// 0x7100683670
+static void SetPriceText(ui::Layer* layer, s32 price) {
+    // TODO (660 bytes): msg::pm2::ExpandText of "Shop_00" with `price`, then the text drawn into
+    // the pane "Txt_Price" with the style "Shop_00".
+}
+
+}  // namespace shop
 
 // Runs `layout` for the item "shp0" if it is there, then ends the native.
 static void UIStart() {

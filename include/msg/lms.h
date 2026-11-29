@@ -152,6 +152,8 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version);
 LMS_MessageBinary* LMS_InitMessage(const void* file);
 // The size in bytes of text `index`, up to its terminator (0x7100287b80); -1 if there is none.
 s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index);
+// The index of the text with this label: -1 not found, -2 no labels (inlined into every caller).
+s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label);
 // The text with this label (0x7100287cb0), or null.
 const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label);
 // The style index of the text with this label (0x7100287df0): -1 not found, -2 no labels,

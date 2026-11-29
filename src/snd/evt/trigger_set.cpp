@@ -1,0 +1,282 @@
+#include "snd/evt/trigger.h"
+
+#include "nn/util/util_MathEst.h"
+#include "snd/fnd/math.h"
+
+namespace snd {
+namespace evt {
+
+// 0x710009593c
+TriggerSet::TriggerSet(TriggerManager* manager, const char* name)
+    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_Released(false), m_Id(0),
+      m_TriggerCount(0) {}
+
+// 0x7100095a0c
+TriggerSet::~TriggerSet() {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        m_Manager->DestroyTrigger(m_Triggers[i]);
+    }
+}
+
+// 0x7100095c5c
+void TriggerSet::Collect() {}
+
+// 0x7100095c60
+void TriggerSet::Update(f32 frames) {}
+
+// 0x7100095c64
+void TriggerSet::Release() { m_Manager->ReleaseTriggerSet(this); }
+
+// 0x7100095c70
+void TriggerSet::SetData(const data::TriggerSetData* data) {
+    m_Data = data;
+    for (s32 i = 0; i < data::TriggerSetData::TRIGGER_COUNT; i++) {
+        if (m_Data->triggers[i].trigger != nullptr) {
+            m_Triggers[m_TriggerCount++] = m_Manager->CreateTrigger(m_Data->triggers[i].trigger);
+        }
+    }
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            Handle self;
+            self.Set(this);
+            trigger->SetTriggerSet(self);
+        }
+    }
+}
+
+// 0x7100095f60
+void TriggerSet::SetId(s32 id) {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetId(id);
+        }
+    }
+}
+
+// 0x7100095fd0
+void TriggerSet::SetVibVoice(const Handle& voice) {
+    if (m_Data == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetVibVoice(voice);
+        }
+    }
+}
+
+// 0x7100096048
+void TriggerSet::SetSeqVoice(const Handle& voice) {
+    if (m_Data == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetSeqVoice(voice);
+        }
+    }
+}
+
+// 0x71000960c0
+void TriggerSet::AttachActionSet(Handle& handle) {
+    ActionSet* set = handle.Get<ActionSet>();
+    if (set == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger == nullptr) {
+            continue;
+        }
+        for (s32 j = 0; j < set->m_ActionCount; j++) {
+            trigger->AttachAction(set->m_Actions[j]);
+        }
+    }
+}
+
+// 0x7100096188
+void TriggerSet::SetPos(f32 x, f32 y, f32 z) {
+    fnd::Vec3 pos(x, y, z);
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetPos(pos);
+        }
+    }
+}
+
+// 0x7100096214
+void TriggerSet::SetPos(const fnd::Vec3& pos) {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetPos(pos);
+        }
+    }
+}
+
+// 0x7100096284
+void TriggerSet::SetHeight(f32 min, f32 max) {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetHeight(min, max);
+        }
+    }
+}
+
+// 0x7100096304
+void TriggerSet::SetRange(f32 range) {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetRange(range);
+        }
+    }
+}
+
+// 0x710009637c
+void TriggerSet::SetString(const char* str) {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->SetString(str);
+        }
+    }
+}
+
+// 0x71000963ec
+void TriggerSet::FireOnRelease() {
+    for (s32 i = 0; i < m_TriggerCount; i++) {
+        Trigger* trigger = m_Triggers[i].Get<Trigger>();
+        if (trigger != nullptr) {
+            trigger->FireOnRelease();
+        }
+    }
+}
+
+}  // namespace evt
+
+namespace fnd {
+
+namespace {
+
+// The ratio of atan(t) in degrees to 45 t, for t = i / 90 (0x7100ceb020).
+const f32 ATAN_SCALE[91] = {
+    1.0f,        1.27318704f, 1.27303004f, 1.27276802f, 1.27240205f, 1.27193201f, 1.27135801f, 1.27068102f,
+    1.26990199f, 1.26902103f, 1.26803803f, 1.26695597f, 1.26577401f, 1.26449394f, 1.263116f,   1.26164305f,
+    1.26007497f, 1.25841296f, 1.25665903f, 1.25481498f, 1.25288105f, 1.25085902f, 1.248752f,   1.24655998f,
+    1.24428499f, 1.24192905f, 1.23949397f, 1.23698103f, 1.234393f,   1.23173106f, 1.22899699f, 1.226192f,
+    1.22332001f, 1.22038198f, 1.21737897f, 1.21431506f, 1.21118903f, 1.20800602f, 1.20476604f, 1.20147097f,
+    1.19812405f, 1.19472694f, 1.19128096f, 1.18778706f, 1.18425f,    1.18066895f, 1.17704701f, 1.17338598f,
+    1.16968703f, 1.16595197f, 1.162184f,   1.15838397f, 1.15455306f, 1.15069306f, 1.146806f,   1.14289296f,
+    1.13895702f, 1.13499796f, 1.13101804f, 1.12701905f, 1.12300205f, 1.11896896f, 1.11492002f, 1.11085796f,
+    1.10678303f, 1.10269701f, 1.09860098f, 1.09449601f, 1.09038401f, 1.08626604f, 1.082142f,   1.07801402f,
+    1.07388306f, 1.06974995f, 1.06561601f, 1.06148195f, 1.05734801f, 1.05321598f, 1.04908705f, 1.04496002f,
+    1.040838f,   1.03672099f, 1.03261006f, 1.02850401f, 1.02440596f, 1.020316f,   1.01623404f, 1.01215994f,
+    1.00809705f, 1.00404298f, 1.0f,
+};
+
+inline s32 Round(f32 value) {
+    if (value < 0.0f) {
+        return -static_cast<s32>(0.5f - value);
+    }
+    return static_cast<s32>(value + 0.5f);
+}
+
+// The angle of (dx, dz) in degrees, 0 towards -z and growing towards +x, from the table.
+inline f32 AngleOf(f32 dx, f32 dz) {
+    f32 ax = dx < 0.0f ? -dx : dx;
+    f32 az = dz < 0.0f ? -dz : dz;
+    if (ax <= az) {
+        if (dz == 0.0f) {
+            return 0.0f;
+        }
+        f32 angle = ax / az * 45.0f;
+        angle *= ATAN_SCALE[Round(angle + angle)];
+        if (dz < 0.0f) {
+            return dx >= 0.0f ? angle : 360.0f - angle;
+        }
+        return dx >= 0.0f ? 180.0f - angle : 180.0f + angle;
+    }
+    f32 angle = az / ax * 45.0f;
+    angle *= ATAN_SCALE[Round(angle + angle)];
+    if (dx >= 0.0f) {
+        return dz < 0.0f ? 90.0f - angle : 90.0f + angle;
+    }
+    return dz >= 0.0f ? 270.0f - angle : 270.0f + angle;
+}
+
+inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
+
+}  // namespace
+
+// 0x7100097150
+f32 Distance(f32 x0, f32 z0, f32 x1, f32 z1) {
+    f32 dx = x1 - x0;
+    f32 dz = z1 - z0;
+    return sqrtf(dx * dx + dz * dz);
+}
+
+// 0x7100097180
+f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
+    f32 dx = x1 - x0;
+    f32 dy = y1 - y0;
+    f32 dz = z1 - z0;
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+// 0x71000971c0
+f32 Distance(const Vec3& a, const Vec3& b) {
+    f32 dx = b.x - a.x;
+    f32 dy = b.y - a.y;
+    f32 dz = b.z - a.z;
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+// 0x7100097210
+f32 NormalizeAngle(f32 angle) {
+    if (angle < 0.0f) {
+        do {
+            angle += 360.0f;
+        } while (angle < 0.0f);
+    } else if (angle != 0.0f) {
+        while (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+    }
+    return angle;
+}
+
+// 0x7100097270
+f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
+
+// 0x7100097380
+f32 Angle(const Vec3& a, const Vec3& b) { return AngleOf(b.x - a.x, b.z - a.z); }
+
+// 0x71000974a0
+void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
+    f32 sin;
+    f32 cos;
+    nn::util::SinCosEst(&sin, &cos, ToRadians(angle));
+    *x += sin * distance;
+    *z -= cos * distance;
+}
+
+// 0x7100097630
+void Rotate(f32 angle, f32* x, f32* z) {
+    f32 sin;
+    f32 cos;
+    nn::util::SinCosEst(&sin, &cos, ToRadians(angle));
+    f32 old_x = *x;
+    f32 old_z = *z;
+    *x = old_x * cos - sin * old_z;
+    *z = sin * old_x + old_z * cos;
+}
+
+}  // namespace fnd
+}  // namespace snd

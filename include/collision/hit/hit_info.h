@@ -1,18 +1,110 @@
 #pragma once
 
-// A hit record of a collision object (RTTI: collision::hit::HitInfoUnit, 0x28 bytes); each object
-// keeps a pool of them (util::FastAllocMini<HitInfoUnit, 0>). Not mapped yet.
+// A hit record of a collision object (RTTI: collision::hit::HitInfoUnit, 0x28 bytes): which of the
+// object's shapes touched which other shape, the state of the contact and what the hit test found
+// (a util::DynamicTuple: a ResultAreaHit, a ResultMeshHit, ...). Each object keeps a pool of them
+// (util::FastAllocMini<HitInfoUnit, 0>) with the list of those in use (HitInfoList). The names
+// HitInfo and HitInfoList are invented (NAME_PROVENANCE.md); HitInfo comes from the
+// std::function<bool(const HitInfo&)> the field's queries pass.
 
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "collision/dynamic_tuple.h"
 #include "collision/fast_alloc.h"
 #include "types.h"
 
 namespace collision {
 namespace hit {
 
-class HitInfoUnit {
-public:
-    u8 pad_00[0x28];
+struct ShapeObj;
+
+// The states a contact goes through each frame (HitInfoList::update).
+enum HitState {
+    HIT_STATE_NONE = 0,
+    HIT_STATE_ENTER = 1,
+    HIT_STATE_STAY = 2,
+    HIT_STATE_LEAVE = 3,
+    HIT_STATE_DEAD = 4,  // removed by update
 };
+
+// What ResultAreaHit::m_Type and getType tell apart.
+enum HitType {
+    HIT_TYPE_SHAPE = 1,  // no result of its own
+    HIT_TYPE_MESH = 2,   // a ResultMeshHit
+};
+
+class HitInfo {
+public:
+    HitInfo() : m_Self(nullptr), m_Other(nullptr), m_State(HIT_STATE_NONE), m_Group(0), m_Result(), m_Updated(false) {}
+    HitInfo(const HitInfo& other)
+        : m_Self(other.m_Self), m_Other(other.m_Other), m_State(other.m_State), m_Group(other.m_Group),
+          m_Result(other.m_Result != nullptr ? other.m_Result->Clone() : nullptr), m_Updated(false) {}
+
+    // The same two shapes in the same group with an equal result (or both without one).
+    bool IsSame(const HitInfo& other) const {
+        if (m_Self != other.m_Self || m_Other != other.m_Other || m_Group != other.m_Group) {
+            return false;
+        }
+        if (m_Result == nullptr || other.m_Result == nullptr) {
+            return m_Result == nullptr && other.m_Result == nullptr;
+        }
+        return m_Result->GetTypeList().name() == other.m_Result->GetTypeList().name() &&
+               m_Result->Equals(other.m_Result.get());
+    }
+
+    // The result of type T, or null.
+    template <class T>
+    const T* GetResult() const {
+        if (m_Result == nullptr) {
+            return nullptr;
+        }
+        return static_cast<const T*>(m_Result->Get(typeid(T)));
+    }
+
+    // The name of the mesh part hit, or "" (0x7100221910).
+    const std::string& getMeshName() const;
+    // ResultAreaHit::m_Type, or HIT_TYPE_MESH / HIT_TYPE_SHAPE (0x71002219ac).
+    s32 getType() const;
+    // The name of the area, of the own shape when it is in group 0x200, or of the other shape's
+    // object; "" when there is none (0x7100221a24).
+    const std::string& getName() const;
+
+    ShapeObj* m_Self;   // 0x00
+    ShapeObj* m_Other;  // 0x08
+    s32 m_State;        // 0x10: HitState
+    u32 m_Group;        // 0x14
+    std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x18
+    bool m_Updated;     // 0x20: entered again this frame
+};
+
+class HitInfoUnit : public HitInfo {
+public:
+    HitInfoUnit(const HitInfo& info) : HitInfo(info) {}
+};
+static_assert(sizeof(HitInfoUnit) == 0x28, "HitInfoUnit layout");
+
+// The pool of an object's hit records and the records in use (ObjRoot::m_HitInfos).
+class HitInfoList {
+public:
+    static const u32 UNIT_MAX = 0xc0;
+
+    HitInfoList() { m_Alloc.Initialize(UNIT_MAX, 0x20); }
+    ~HitInfoList();  // 0x7100221af0
+
+    // Adds `info`, or marks the record of the same contact as entered again (0x7100221c50).
+    void entry(const HitInfo& info);
+    // Moves every record on to its next state and removes the dead ones (0x7100221f60).
+    void update();
+    // The first record `pred` accepts, or null (0x7100222110).
+    const HitInfo* find(std::function<bool(const HitInfo&)> pred) const;
+
+    util::FastAllocMini<HitInfoUnit, 0> m_Alloc;  // 0x00
+    std::vector<HitInfoUnit*> m_Units;           // 0x28
+};
+static_assert(sizeof(HitInfoList) == 0x40, "HitInfoList layout");
 
 }  // namespace hit
 }  // namespace collision

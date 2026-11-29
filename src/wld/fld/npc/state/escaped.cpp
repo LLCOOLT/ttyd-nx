@@ -23,7 +23,7 @@ void Escaped::update(Npc* npc) {
     }
     NpcStateId next;
     if (npc->m_DeleteOnEscaped && g_Manager->m_DeleteEscaped) {
-        npc->m_Model->m_Visible = false;
+        npc->m_ModelLoads.m_Model->m_Visible = false;
         next = NPC_STATE_ZOMBIE;
     } else {
         npc->m_StatusFlags &= ~(NPC_STATUS_ESCAPED | NPC_STATUS_DRAW);

@@ -81,6 +81,7 @@ static void DestructChrHandle(ChrHandle* self) {
 static void ConstructPlayerHandle(PlayerHandle* self) {
     new (self) PlayerHandle();
 }
+// 0x71005833a0
 static void ConstructPlayerHandleFromChr(const ChrHandle& h, PlayerHandle* self) {
     new (self) PlayerHandle(h);
 }
@@ -93,6 +94,7 @@ static void DestructPlayerHandle(PlayerHandle* self) {
 static void ConstructNpcHandle(NpcHandle* self) {
     new (self) NpcHandle();
 }
+// 0x7100583700
 static void ConstructNpcHandleFromChr(const ChrHandle& h, NpcHandle* self) {
     new (self) NpcHandle(h);
 }
@@ -105,6 +107,7 @@ static void DestructNpcHandle(NpcHandle* self) {
 static void ConstructPartyHandle(PartyHandle* self) {
     new (self) PartyHandle();
 }
+// 0x7100583a60
 static void ConstructPartyHandleFromChr(const ChrHandle& h, PartyHandle* self) {
     new (self) PartyHandle(h);
 }
@@ -129,6 +132,7 @@ static void DestructItemHandle(ItemHandle* self) {
 static void ConstructGmapHandle(GmapHandle* self) {
     new (self) GmapHandle();
 }
+// 0x7100584050
 static void ConstructGmapHandleFromChr(const ChrHandle& h, GmapHandle* self) {
     new (self) GmapHandle(h);
 }
@@ -355,6 +359,7 @@ static const s32 PullDir_Side = 0;
 static const s32 PullDir_Down = 1;
 static const s32 PullDir_Up = 2;
 
+// 0x7100585ab0
 static void EnableWind(ChrHandle handle, f32 fadeMsec) {
     wld::chr::Wind* wind = handle.get()->getWind();
     if (!wind->m_Enabled) {
@@ -418,12 +423,14 @@ static bool IsMobj(ChrHandle handle) {
     return mobj != nullptr;
 }
 
+// 0x71005865d0
 static bool IsPlayer(ChrHandle handle) {
     bool isPlayer = wld::chr::DynamicCast<Player>(handle.get()) != nullptr;
     as::Context::current()->done();
     return isPlayer;
 }
 
+// 0x7100586780
 static bool IsNpc(ChrHandle handle) {
     bool isNpc = wld::chr::DynamicCast<Npc>(handle.get()) != nullptr;
     as::Context::current()->done();

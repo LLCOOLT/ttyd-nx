@@ -2,4 +2,205 @@
 
 #include "wld/btl/map/map.h"
 
+#include <cstdio>
+#include <cstring>
+
+#include "collision/hit/shape_obj_manager.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "wld/base/model.h"
+#include "wld/btl/map/state.h"
+#include "wld/manager.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_script.h"
+
 template class wld::base::StateManager<wld::btl::map::Map, wld::btl::map::MapStateId>;
+
+namespace wld {
+namespace btl {
+namespace map {
+
+namespace {
+
+// The locator of the model's group `name`: the one on the bone if there is one, else one made
+// for it; null when the model has no such bone or no render object.
+// FAKE: always_inline (docs/FAKES.md): main inlines it into both showGrp and hideGrp.
+__attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map, const char* name) {
+    gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj();
+    if (obj != nullptr) {
+        gfx::lct::Locator* locator = obj->m_Locators->findLocator(name);
+        if (locator != nullptr) {
+            return locator;
+        }
+    }
+    obj = map->m_ModelLoads.m_Model->getCurrentObj();
+    if (obj == nullptr) {
+        return nullptr;
+    }
+    if (obj->m_Locators->findBoneIndex(name) < 0) {
+        return nullptr;
+    }
+    return map->m_ModelLoads.m_Model->getObj()->m_Locators->find(name);
+}
+
+}  // namespace
+
+// The members after the state manager start empty.
+// FIXME: the constructor also stores -1 to the eight bytes at 0x10a2, past m_IsSub: members
+// of the map not in the class yet.
+// 0x71007a8210
+Map::Map(Manager* manager, void* group)
+    : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_Group(group), m_StateManager(this), m_InitDone(false), m_IsSub(false) {}
+
+// 0x71007a8358 (the deleting destructor 0x71007a8718 follows it)
+Map::~Map() {
+    if (m_ScriptRes.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
+    }
+    // m_ModelName, m_ActionFuncs, m_ScriptRes and m_StateManager are destroyed here, then
+    // MapBase.
+}
+
+// 0x71007a875c
+void Map::updateVisibility() {
+    if (!m_UpdateEnabled) {
+        return;
+    }
+    Chr::updateVisibility();
+    m_ActionScripts.releaseEnded(1);
+    m_StateManager.update();
+}
+
+// 0x71007a87b4
+void Map::updateBefore() {
+    if (m_UpdateEnabled) {
+        Chr::updateBefore();
+    }
+}
+
+// 0x71007a87c4
+void Map::updateChildren() {
+    if (m_UpdateEnabled) {
+        Chr::updateChildren();
+    }
+}
+
+// 0x71007a87d4
+void Map::init(const char* name, const char* modelName, bool isSub) {
+    m_IsSub = isSub;
+    std::strcpy(m_Name, name);
+    m_ModelName.assign(modelName);
+    m_Direction.setPeraType(0);
+    // FIXME: the shape is handed to the collision's shape manager as an object root.
+    if (m_HitShape != nullptr) {
+        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+    }
+    m_HitShape = nullptr;
+    m_HitObject = nullptr;
+    m_StateManager.change(MAP_STATE_INIT);
+    m_UpdateEnabled = true;
+}
+
+// 0x71007a88b8
+void Map::load() {
+    if (m_ModelName == "") {
+        return;
+    }
+    res::PushCategory(1);
+    loadBattle(m_Name, "map/battle", m_ModelName.c_str(), nullptr);
+    m_ModelLoads.resizeCh(2);
+    m_BlendCh = 1;
+    m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
+    res::g_ResManager->popCategory();
+}
+
+// 0x71007a8a44
+void Map::show() {
+    m_Visible = true;
+}
+
+// 0x71007a8a50
+void Map::hide() {
+    m_Visible = false;
+}
+
+// 0x71007a8a58
+void Map::loadScript() {
+    if (m_ModelName == "") {
+        return;
+    }
+    res::PushCategory(1);
+    char path[0x80];
+    std::sprintf(path, "contents:/script/wld/btl/map/btl_map_%s.bin", m_ModelName.c_str());
+    m_ScriptRes = res::g_ResManager->load<res::ResScript>(path);
+    res::g_ResManager->popCategory();
+}
+
+// 0x71007a8bbc
+void Map::setupScript() {
+    if (m_ScriptRes.get() == nullptr) {
+        return;
+    }
+    setupActions(m_ScriptRes.getAs<res::ResScript>()->getScript());
+}
+
+// 0x71007a8cb8
+void Map::setupActions(const as::ScriptHandle& script) {
+    // Each function takes its own copy of the script's handle.
+    m_ActionFuncs[MAP_ACTION_INIT].set("init", "init", as::ScriptHandle(script.get()), true, false, nullptr);
+    m_ActionFuncs[MAP_ACTION_MAIN].set("main", "main", as::ScriptHandle(script.get()), true, false, nullptr);
+    // The action table is the map's two functions (as Gmap::init's).
+    m_ActionScripts.m_Owner.set(this);
+    m_ActionScripts.m_Funcs = m_ActionFuncs;
+    m_ActionScripts.m_Num = MAP_ACTION_NUM;
+    m_ActionScripts.m_Last = nullptr;
+    m_ActionScripts.m_LastType = 0;
+    m_ActionScripts.m_Stopped = as::ContextHandle();
+    m_ActionScripts.m_Current = as::ContextHandle();
+    for (u32 i = 0; i < MAP_ACTION_NUM; i++) {
+        m_ActionFuncs[i].m_Context = as::ContextHandle();
+        m_ActionFuncs[i].m_Started = false;
+    }
+    for (u32 i = MAP_ACTION_NUM; i < m_ActionScripts.m_Num; i++) {
+        m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
+        m_ActionScripts.m_Funcs[i].m_Started = false;
+    }
+    for (u32 i = 0; i < 16; i++) {
+        m_ActionScripts.m_RunWords[i] = 0;
+    }
+}
+
+// 0x71007a8f3c
+void Map::showGrp(const char* name) {
+    gfx::lct::Locator* locator = FindGrpLocator(this, name);
+    if (locator == nullptr) {
+        return;
+    }
+    if (!locator->m_IsVisible) {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
+        locator->m_IsVisible = true;
+    }
+}
+
+// 0x71007a90a4
+void Map::hideGrp(const char* name) {
+    gfx::lct::Locator* locator = FindGrpLocator(this, name);
+    if (locator == nullptr) {
+        return;
+    }
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_IsVisible = false;
+}
+
+// 0x71007a9200
+void* Map::getDefaultParam() {
+    return const_cast<chr::ChrType*>(GetStaticType());
+}
+
+}  // namespace map
+}  // namespace btl
+}  // namespace wld

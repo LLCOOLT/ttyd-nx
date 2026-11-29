@@ -1,0 +1,176 @@
+// gfx::LasStarPlaneComponent.
+
+#include "gfx/las_star_plane_component.h"
+
+#include <cfloat>
+#include <cstring>
+#include <string>
+
+#include "gfx/anim/anim_set.h"
+#include "gfx/manager.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+
+namespace gfx {
+
+static_assert(offsetof(LasStarPlaneComponent, m_Uniforms) == 0x38, "");
+static_assert(offsetof(LasStarPlaneComponent, m_Sampler) == 0x540, "");
+static_assert(sizeof(LasStarPlaneComponent::Constants) == 0x414, "");
+
+// 0x71009f1fd4
+LasStarPlaneComponent::LasStarPlaneComponent() : m_MinEmission(FLT_MAX), m_MaxEmission(-FLT_MAX) {
+    m_SamplerSlot = nn::gfx::DescriptorSlot();
+    nn::gfx::SamplerInfo info = {};
+    info.SetDefault();
+    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
+        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+    };
+    if (setup) {
+        setup(info);
+    }
+    m_Sampler.Initialize(&g_Manager->m_Device, info);
+    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+}
+
+// 0x71009f21c0
+LasStarPlaneComponent::~LasStarPlaneComponent() {
+    m_Sampler.Finalize(&g_Manager->m_Device);
+    for (s32 i = 0; i < m_UniformCount; i++) {
+        m_Uniforms[i].finalize();
+    }
+}
+
+// 0x71009f23a0
+void LasStarPlaneComponent::calc() {
+    anim::Anim* anim = m_Model->m_AnimSet != nullptr ? m_Model->m_AnimSet->m_Anims[0] : nullptr;
+    bool playsC1 = anim != nullptr && std::string(anim->m_Name) == "C1";
+    m_IsActive = m_IsReady && playsC1;
+    if (!m_IsActive) {
+        Constants* constants = m_Uniforms[0].map<Constants>();
+        constants->m_IsEnabled = 0.0f;
+        m_Uniforms[0].unmap();
+        return;
+    }
+    m_FrameCount = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame + 1.0f : 1.0f;
+    f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
+    for (s32 shapeIndex : m_Shapes) {
+        UniformBuffer& uniform = m_Uniforms[m_Planes[shapeIndex].m_UniformIndex];
+        Constants* constants = uniform.map<Constants>();
+        for (s32 i = 0; i < FRAME_COUNT / 4; i++) {
+            for (s32 j = 0; j < 4; j++) {
+                constants->m_Emission[i * 4 + j] = m_Planes[shapeIndex].m_Emission[i * 4 + j];
+            }
+        }
+        constants->m_IsEnabled = 1.0f;
+        constants->m_Frame = frame;
+        constants->m_FrameCount = m_FrameCount;
+        constants->m_MinEmission = m_MinEmission;
+        constants->m_MaxEmission = m_MaxEmission;
+        uniform.unmap();
+        m_Model->setShapeEffectParams(shapeIndex, 0.0f, 0.0f, 0.0f);
+    }
+}
+
+// 0x71009f2a14
+void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (variant != 0) {
+        return;
+    }
+    s32 uniformIndex = 0;
+    if (m_IsActive) {
+        std::map<s32, Plane>::iterator it = m_Planes.find(shapeIndex);
+        if (it == m_Planes.end() || !it->second.m_Texture.IsValid()) {
+            return;
+        }
+        uniformIndex = it->second.m_UniformIndex;
+        buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, it->second.m_Texture, m_SamplerSlot);
+    }
+    nn::gfx::GpuAddress address;
+    m_Uniforms[uniformIndex].getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+}
+
+// 0x71009f2b34
+void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
+    m_Model = model;
+    m_IsReady = true;
+    ModelAnimSet* animSet = model->m_AnimSet;
+    animSet->play("C1", 0, 0);
+    anim::Anim* anim = animSet->m_Anims[0];
+    if (anim == nullptr) {
+        m_IsReady = false;
+    }
+    std::string textureName = "Cmn_las_StarTileA1_FM";
+    nn::gfx::DescriptorSlot texture = g_Manager->m_TextureLibrary->findTexture(0, textureName.c_str());
+    if (!texture.IsValid()) {
+        m_IsReady = false;
+    }
+    if (m_Shapes.empty()) {
+        m_IsReady = false;
+    }
+    if (!m_IsReady) {
+        // One cleared buffer, so that beginShape has constants to bind.
+        m_Uniforms[0].initialize(m_Model->m_BufferMemory, sizeof(Constants));
+        m_Uniforms[0].zero();
+        m_UniformCount = 1;
+        return;
+    }
+
+    m_UniformCount = m_Shapes.size();
+    for (s32 i = 0; i < m_UniformCount; i++) {
+        m_Uniforms[i].initialize(m_Model->m_BufferMemory, sizeof(Constants));
+        m_Uniforms[i].zero();
+    }
+    m_IsReady = true;
+    s32 uniformIndex = 0;
+    for (s32 shapeIndex : m_Shapes) {
+        if (uniformIndex >= PLANE_COUNT) {
+            break;
+        }
+        Plane plane;
+        m_Planes[shapeIndex] = plane;
+        m_Planes[shapeIndex].m_Texture = nn::gfx::DescriptorSlot();
+        m_Planes[shapeIndex].m_UniformIndex = -1;
+        for (s32 i = 0; i < FRAME_COUNT; i++) {
+            m_Planes[shapeIndex].m_Emission[i] = -1.0f;
+        }
+        m_Planes[shapeIndex].m_UniformIndex = uniformIndex++;
+        m_Planes[shapeIndex].m_Texture = texture;
+    }
+
+    // Samples the materials' emission at every frame of the animation.
+    s32 endFrame = anim->m_FrameCtrl != nullptr ? static_cast<s32>(anim->m_FrameCtrl->m_EndFrame) : 0;
+    m_FrameCount = endFrame + 1;
+    for (s32 frame = 0; frame < m_FrameCount; frame++) {
+        if (anim->m_FrameCtrl != nullptr) {
+            anim->setFrame(frame);
+        }
+        anim->calc();
+        anim->applyModelAnims();
+        for (size_t i = 0; i < m_Shapes.size(); i++) {
+            s32 shapeIndex = m_Shapes[i];
+            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+            s32 materialIndex = g3dModel->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+            nn::g3d::MaterialObj* material =
+                static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(materialIndex);
+            s32 param = material->FindShaderParamIndex("emission");
+            if (param < 0) {
+                continue;
+            }
+            f32 emission = *static_cast<const f32*>(material->GetShaderParam(param));
+            m_Planes[shapeIndex].m_Emission[frame] = emission;
+            m_MaxEmission = emission > m_MaxEmission ? emission : m_MaxEmission;
+            m_MinEmission = emission < m_MinEmission ? emission : m_MinEmission;
+        }
+    }
+}
+
+// 0x71009f365c
+void LasStarPlaneComponent::addShape(s32 shapeIndex) {
+    m_Shapes.push_back(shapeIndex);
+}
+
+}  // namespace gfx

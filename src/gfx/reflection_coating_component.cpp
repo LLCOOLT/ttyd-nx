@@ -2,6 +2,17 @@
 
 #include "gfx/reflection_coating_component.h"
 
+#include <string>
+
+#include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/reflection_obj.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+
 namespace gfx {
 
 ReflectionCoatingComponent::ReflectionCoatingComponent() {
@@ -12,6 +23,64 @@ ReflectionCoatingComponent::ReflectionCoatingComponent() {
 
 ReflectionCoatingComponent::~ReflectionCoatingComponent() {
     m_Sampler.finalize();
+}
+
+// 0x7100a7f7fc
+void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shapeIndex, s32 subIndex) {
+    if (m_Model == nullptr) {
+        m_Model = model;
+    }
+    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+    u16 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    const nn::g3d::ResUserData* data = model->m_Materials[materialIndex]->m_Res->FindUserData("Coating");
+
+    // The values are "key=value" strings; "DM" names the texture.
+    nn::gfx::DescriptorSlot texture;
+    for (s32 i = 0; i < data->GetCount(); i++) {
+        std::string entry(data->GetString()[i]->chars);
+        std::string key;
+        std::string value;
+        std::string* part = &key;
+        for (char c : entry) {
+            if (c == '=') {
+                part = &value;
+            } else {
+                part->push_back(c);
+            }
+        }
+        if (key.size() == 2 && key.compare(0, std::string::npos, "DM", 2) == 0) {
+            texture = g_Manager->m_TextureLibrary->findTexture(0, value.c_str());
+        }
+    }
+
+    Coating coating;
+    coating.m_ShapeIndex = shapeIndex;
+    coating.m_SubIndex = subIndex;
+    coating.m_TextureSlot = texture;
+    m_Coatings.push_back(coating);
+}
+
+// 0x7100a7fca4
+void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+                                            s32 shapeIndex) {
+    if (type != COATING_SHADER_TYPE) {
+        return;
+    }
+    // Nothing is bound while the reflection's map does not use the detail texture.
+    ReflectionObj* reflection = g_Manager->m_Renderer->find<ReflectionObj>("ReflectionObj");
+    if (reflection != nullptr && !reflection->m_RmapUsesDetailTex) {
+        return;
+    }
+    for (const Coating& coating : m_Coatings) {
+        if (coating.m_ShapeIndex == shapeIndex) {
+            if (!coating.m_TextureSlot.IsValid()) {
+                return;
+            }
+            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, coating.m_TextureSlot,
+                                                  m_Sampler.m_Slot);
+            return;
+        }
+    }
 }
 
 }  // namespace gfx

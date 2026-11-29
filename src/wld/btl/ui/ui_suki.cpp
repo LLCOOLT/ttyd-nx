@@ -2,6 +2,12 @@
 
 #include "wld/btl/ui/ui_suki.h"
 
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -85,6 +91,124 @@ void UISuki::setup() {
         m_Keys[i].m_Check->hide();
     }
     m_Ready = true;
+}
+
+namespace {
+
+// The locators of a plate's buttons (0x7100d35584).
+const char* const s_KeyLocators[SUKI_PLATE_LOCATOR_COUNT] = {
+    "Lct_Key_1", "Lct_Key_2", "Lct_Key_3", "Lct_Key_4", "Lct_Key_5", "Lct_Key_6", "Lct_Key_7",
+};
+
+// Brings the plate in, showing round `round`.
+inline void OpenSukiPlate(UILayer* base, UISukiPlate& plate, s32 round) {
+    base->setFollow("Lct_SpSkill7_In", plate.m_Layer, false);
+    base->changeAnime("AC_Layout_SpSkill7_In", 1, 1, 0.0f);
+    plate.m_Layer->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
+    plate.m_Layer->setAnimeSpeed(0.0f, 0);
+    plate.m_Layer->setAnimeFrame(static_cast<f32>(round), 0);
+    plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    plate.m_Layer->show();
+}
+
+}  // namespace
+
+// 0x710082f208
+void UISuki::draw() {
+    if (m_State == SUKI_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        s32 step = ac->m_SukiStep;
+        if (static_cast<u32>(step - 1) < 6 && ac->m_SukiStarStoneStep == 4) {
+            if (step == 5) {
+                m_DispStep = 5;
+            } else {
+                UISukiPlate& plate = m_Plates[m_Plate];
+                if (step == 4) {
+                    if (m_DispStep != 4) {
+                        m_DispStep = 4;
+                        m_Base->clearFollow(m_Plates[0].m_Layer);
+                        m_Base->clearFollow(m_Plates[1].m_Layer);
+                        m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
+                        m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
+                        m_Base->deleteAnime(1);
+                    }
+                } else if (step == 2 && m_DispStep != 2) {
+                    m_DispStep = 2;
+                    s32 round = ac->m_SukiResult;
+                    if (round == 0) {
+                        OpenSukiPlate(m_Base, plate, round);
+                    } else {
+                        // The last round's plate goes out and the other comes in.
+                        m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
+                        m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
+                        s32 next = (m_Plate + 1) % SUKI_PLATE_MAX;
+                        if (round < 5) {
+                            m_Plate = next;
+                            OpenSukiPlate(m_Base, m_Plates[next], round);
+                        } else {
+                            m_Base->clearFollow(m_Plates[next].m_Layer);
+                            m_Plates[next].m_Layer->hide();
+                        }
+                    }
+                }
+            }
+        }
+        if (static_cast<u32>(ac->m_SukiStep - 1) < 6) {
+            for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
+                UISukiKey& key = m_Keys[m_Plate * SUKI_PLATE_LOCATOR_COUNT + i];
+                ACWork::SukiKey& input = ac->m_SukiKeys[i];
+                if (static_cast<u32>(input.m_State - 1) < 2) {
+                    m_Plates[m_Plate].m_Layer->setFollow(s_KeyLocators[i], key.m_Button, false);
+                    key.m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                    switch (input.m_Key) {
+                    case BTLPAD_A:
+                        key.m_Button->setAnimeFrame(0.0f, 0);
+                        break;
+                    case BTLPAD_B:
+                        key.m_Button->setAnimeFrame(1.0f, 0);
+                        break;
+                    case BTLPAD_X:
+                        key.m_Button->setAnimeFrame(2.0f, 0);
+                        break;
+                    case BTLPAD_Y:
+                        key.m_Button->setAnimeFrame(3.0f, 0);
+                        break;
+                    }
+                    key.m_Button->setAnimeSpeed(0.0f, 0);
+                    key.m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Light", 1, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                    key.m_Button->setFollow("Lct_Check", key.m_Check, false);
+                    key.m_Button->show();
+                } else if (input.m_State == 3) {
+                    key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                }
+                if (i > ac->m_SukiInput) {
+                    key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+                    key.m_Check->hide();
+                } else if (i < ac->m_SukiInput) {
+                    if (m_DispStep == 5 && !key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                    key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
+                    key.m_Check->show();
+                } else if (static_cast<u32>(ac->m_SukiStep - 3) > 1) {
+                    key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+                    key.m_Check->hide();
+                } else {
+                    // The button the round failed on.
+                    if (!key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
+                    key.m_Check->show();
+                }
+            }
+        }
+    }
+    UIBase::draw();
 }
 
 const UIType* UISuki::getType() {

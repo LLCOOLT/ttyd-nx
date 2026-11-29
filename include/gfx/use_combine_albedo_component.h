@@ -4,6 +4,7 @@
 // gfx::CombineAlbedoScene combined. Member names are invented (NAME_PROVENANCE.md).
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gfx/model_component.h"
@@ -19,7 +20,21 @@ public:
         std::string m_Names[2];  // 0x08
     };
 
+    static const u16 KIND = 0x30;
+
     ~UseCombineAlbedoComponent() override;  // 0x7100a841f4
+    // Binds the component to `model` and adds the shape `shapeIndex` combining the albedo
+    // `name` (0x7100a84934; DefaultObj::_createComponents, from the material's options).
+    void addShape(models::DefaultObj* model, s32 shapeIndex, std::string_view name,
+                  std::string_view sub);
+    // Replaces the first `from` in each shape's first name by `to` (0x7100a84c2c;
+    // wld::chr::SlitModelCtrl::useDotTexture).
+    void replaceName(const std::string& from, const std::string& to);
+    // Follows the combined albedo named by each shape (0x7100a8440c; partly drafted).
+    void calc() override;
+    // Binds the combined texture of the shape's name at slot 7 of the pixel stage
+    // (0x7100a846dc).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10

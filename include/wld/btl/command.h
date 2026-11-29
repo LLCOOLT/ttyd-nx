@@ -3,6 +3,9 @@
 // The battle command menu (no RTTI): the work object behind BattleWork::m_Command that the
 // btl::seq and btl::command natives read. Members are named after those natives.
 
+#include <string>
+
+#include "as/handle.h"
 #include "types.h"
 
 namespace wld {
@@ -10,6 +13,23 @@ namespace btl {
 namespace data {
 struct WEAPON;
 }  // namespace data
+namespace unit {
+class BTLUNIT;
+struct UnitWork;
+}  // namespace unit
+
+// The steps of BattleWork::m_SeqMove (CommandWork::seqMove) and m_SeqAct (seqAct), as GameCube
+// TTYD numbers them.
+const s32 BTLSEQ_MOVE_START = 0x5000000;
+const s32 BTLSEQ_MOVE_SELECT_UNIT = 0x5000008;
+const s32 BTLSEQ_MOVE_ACT = 0x5000009;
+const s32 BTLSEQ_MOVE_PHASE_END_CHECK = 0x500000a;
+const s32 BTLSEQ_ACT_START = 0x6000000;
+// BattleWork::m_SeqEnd when the battle ends, and when the countdown ran out.
+const s32 BTLSEQ_END_START = 0x7000000;
+const s32 BTLSEQ_END_TIME_UP = 0x7000004;
+// BattleWork::m_SeqStage once the battle ends (GameCube TTYD's BATTLE_STAGE_END).
+const s32 BATTLE_STAGE_END = 3;
 
 // CommandWork::m_ActKind beyond the ACTCLASS_* menus: the menu of the classes itself.
 const s32 ACTKIND_SPECIAL = 15;
@@ -43,30 +63,95 @@ const u32 COMMAND_FLAG_RING_LIST = 0x20;
 // A list shown with the key assignment (closeSubListAndKeyAssign clears it).
 const u32 COMMAND_FLAG_KEY_ASSIGN_LIST = 0x1000;
 const u32 COMMAND_FLAG_SELECT_TARGET = 0x10000;
+// Set with each menu opened (openRing, openWeaponList; meaning not traced).
+const u32 COMMAND_FLAG_OPENED = 0x1000000;
+// The tattle list is open (commandInput sets it, mainMonosiriList clears it).
+const u32 COMMAND_FLAG_MONOSIRI_LIST = 0x4000000;
 
-// A partner the command menu can switch to.
+// A partner the command menu can switch to (makePartyTable fills them).
 struct CommandParty {
+    // The partner's UNITKIND_PARTY_* name.
+    std::string m_Kind;
+    // Off for the partner out now, one away, or one with no HP left.
+    bool m_Enable;  // 0x18
+    u8 pad_19[0x20 - 0x19];
+    // The message of its name, its icon and its help, and the two numbers the command list's
+    // buttons show: the HP (the pouch's, or the unit's for the partner out now) and the max HP.
+    const char* m_Name;  // 0x20
+    const char* m_Icon;  // 0x28
+    const char* m_Help;  // 0x30
+    s32 m_Cost;          // 0x38
+    s32 m_Count;         // 0x3c
+};
+
+// An entry of the Double and Triple Dip menu (CommandWork::m_MultiItems; makeMultiItemTable).
+struct CommandMultiItem {
     bool m_Enable;
-    u8 pad_1[0x40 - 0x1];
+    // The message of its name ("btl_cmd_act_item" for the single item), its help and its icon.
+    char m_Name[0x48 - 0x1];
+    const char* m_Help;  // 0x48
+    const char* m_Icon;  // 0x50
+    // How many items the turn uses (1 to 3), the FP the badge costs (the command list's number),
+    // and 1 when the FP or the badge's cost keeps it off.
+    s32 m_Kind;     // 0x58
+    s32 m_Cost;     // 0x5c
+    s32 m_Disable;  // 0x60
+    u8 pad_64[0x68 - 0x64];
 };
 
 // An entry of the ring menu (CommandWork::m_Ring).
 struct CommandRingItem {
     // The ACTCLASS_* it stands for.
     s32 m_Kind;
-    u8 pad_4[0x58 - 0x4];
+    bool m_Enable;
+    // The button's layout ("Battle_Btn_Main_01" and on).
+    char m_Layout[0x48 - 0x5];
+    const char* m_Icon;  // 0x48: ICON_ID_*
+    // Why the entry is disabled (0: it is not; 3: the stage or a lecture keeps it off).
+    s32 m_Disable;  // 0x50
+    u8 pad_54[0x58 - 0x54];
 };
 
 // An entry of the list of weapons the open menu offers (CommandWork::m_Weapons).
 struct CommandWeapon {
     data::WEAPON* m_Weapon;
-    u8 pad_8[0xa0 - 0x8];
+    // Whether the entry can be chosen, the message of its name and its icon (the partners'
+    // MakeWeaponTable fill them from the weapon).
+    bool m_Enable;            // 0x08
+    char m_Name[0x50 - 0x9];  // 0x09
+    const char* m_Icon;       // 0x50
+    // The item's slot in the pouch (btl::unit ConsumeItem removes it from there).
+    s32 m_ItemIndex;  // 0x58
+    // The item the entry uses, for the item menus (btl::command GetWeaponItemId, GetFlyItem,
+    // GetConsumeItem).
+    char m_ItemId[0x9c - 0x5c];  // 0x5c
+    // Why the entry is off (updateSelectWeaponTable: 0 when it is on, 1 or 2 when the FP, the
+    // star power or the targets are short, 3 to 5 when it has no event).
+    s32 m_Disable;  // 0x9c
+};
+
+// An entry of the tattle list (CommandWork::m_MonosiriList; makeMonosiriTable; btl::command
+// GetMonosiriListId).
+struct CommandMonosiri {
+    // Whether the unit was tattled already (0 and 6 in m_Disable when not).
+    bool m_Enable;
+    u8 pad_1[0x4 - 0x1];
+    s32 m_Disable;            // 0x04
+    char m_Name[0x48 - 0x8];  // 0x08: the unit's name message
+    // The unit's BTLUNIT::m_Id, 0 when it was not tattled.
+    s32 m_Id;  // 0x48
+    u8 pad_4c[0x50 - 0x4c];
+    // The help the command list shows for it, and its icon (ICON_ID_BATTLE_MONOSIRI_OPEN or
+    // _UNKNOWN).
+    const char* m_Help;  // 0x50
+    const char* m_Icon;  // 0x58
 };
 
 // The selection in a menu: the entry the cursor is on and how many there are.
 struct CommandCursor {
     s32 m_Index;
-    u8 pad_4[0x8 - 0x4];
+    // The first entry shown (a list scrolls; openRing clears it with m_Index).
+    s32 m_Top;
     s32 m_Num;
 };
 
@@ -74,8 +159,25 @@ struct CommandCursor {
 struct CommandOperation {
     s32 m_Kind;
     bool m_Enable;
-    u8 pad_5[0x68 - 0x5];
+    u8 pad_5[0x8 - 0x5];
+    // Why the entry is off (0 when it is on; 3 when the unit cannot do it now).
+    s32 m_Disable;  // 0x08
+    // The message of its name, its icon, its help and the FP it costs (the command list's
+    // buttons).
+    char m_Name[0x50 - 0xc];  // 0x0c
+    const char* m_Icon;       // 0x50
+    const char* m_Help;       // 0x58
+    s32 m_Cost;               // 0x60
+    u8 pad_64[0x68 - 0x64];
 };
+
+// CommandOperation::m_Kind is a seq::ACT_OPERATION_*; m_Disable when the unit cannot do it now.
+const s32 OPERATION_DISABLE_NOW = 3;
+
+// CommandWork::m_State values the ring tests: in them the moved button shows the tattle text
+// (meaning partly guessed).
+const s32 COMMAND_STATE_MONOSIRI_LIST = 31;
+const s32 COMMAND_STATE_MONOSIRI_SELECT = 33;
 
 class CommandWork {
 public:
@@ -102,6 +204,96 @@ public:
     void cancelOperationList();
     void cancelRingList();
 
+    // The levels of the battle's sequence below the turn, run each frame (after GameCube TTYD's
+    // btlseqPhase, btlseqMove and btlseqAct): the phases of a turn (0x71006c3290), the moves of
+    // the units in a phase (0x71006c32fc) and the act of the unit moving (0x71006c418c).
+    void seqPhase();
+    void seqMove();
+    void seqAct();
+    // Whether no unit in the order can still act this phase, only the units of kind 1 when
+    // `kindOneOnly` (0x71006c3f5c; GameCube TTYD's BattlePhaseEndCheck).
+    bool isPhaseEnd(bool kindOneOnly);
+    // Opens the ring menu of the unit acting (0x71006cacb0).
+    void openRing(s32 mode);
+    // Fill m_Ring with the classes of the unit acting (0x71006c5b1c), or with the ones the action
+    // command master mode allows (0x71006c7b94).
+    void makeActClassTable();
+    void makeACMasterActClassTable();
+    // Fills m_Weapons with the weapons of class `kind` (ACTCLASS_*) and returns how many there
+    // are (0x71006c6408); works out again which of them can be used (0x71006c7f98).
+    s32 makeSelectWeaponTable(s32 kind);
+    void updateSelectWeaponTable(s32 kind);
+    // How many targets `weapon` of `unit` has; -1 when the unit cannot pay for it (0x71006c79fc).
+    s32 checkWeaponTargetNum(unit::BTLUNIT* unit, data::WEAPON* weapon);
+    // Samples the targets of the weapon at `index` of class `kind` into g_WeaponTargetWork
+    // (0x71006c98fc).
+    s32 selectWeaponDecide(s32 kind, s32 index);
+    // Fill the operation menu (0x71006c8298), the partners to change to (0x71006c8918, their
+    // number), the items of a Double or Triple Dip (0x71006cc3dc) and the units to tattle
+    // (0x71006ca62c).
+    void makeOperationTable();
+    s32 makePartyTable();
+    void makeMultiItemTable();
+    void makeMonosiriTable();
+    // Sets the attack event of the command chosen in `command` on `unit` (0x71006c9a8c; GameCube
+    // TTYD's _btlcmd_SetAttackEvent). FIXME: main reads only `command` (seqAct passes this).
+    void setAttackEvent(unit::BTLUNIT* unit, CommandWork* command);
+    // The frames of the ring (0x71006cadd4), the partner change's list (0x71006cbcf8), the
+    // multi-item list (0x71006cc9b4), a list over the ring (0x71006ccf64) and the operation list
+    // (0x71006cdd7c); true (1) once the menu's state moved on.
+    s32 mainRing();
+    bool mainSubList();
+    s32 mainRingList();
+    bool mainSubListOverRing();
+    bool mainOperationList(s32 kind);
+    // The frame of the tattle list (COMMAND_STATE_MONOSIRI_SELECT, 0x7100abdf58; name
+    // invented); true once the menu's state moved on.
+    bool mainMonosiriList();
+    // Opens the list of the weapons of class `kind` (0x71006cdc50).
+    void openWeaponList(s32 kind, s32 mode);
+    // The target selection starts: the unit acting takes its fighting pose (0x71006cd548), and
+    // its second one (0x71006cd714).
+    void startTargetSelect();
+    void changeFightingPose2();
+    // Waits for the menu's script event to end (0x71006cd9ec); true once it has.
+    bool waitCommandEvent();
+
+    // After GameCube TTYD's btlseqPhaseFirstProcess, BattleWaitAllActiveEvtEnd,
+    // BattleWaitAllActiveEvtEnd_NoBgSetEndWait (waitAllActiveEvtEndEx with `party` false) and
+    // BattleCheckConcluded (the native CheckConcluded), and the start and the frame of the
+    // command input.
+    void phaseFirstProcess();                          // 0x71006baa8c
+    bool waitAllActiveEvtEnd(bool all);                // 0x71006baf10
+    bool waitAllActiveEvtEndEx(bool all, bool party);  // 0x71006bb288
+    bool checkConcluded(bool all);                     // 0x71006bb524
+    // Whether the partner can change places with Mario now (0x71006b5ef4; the native
+    // CheckChangePositionEnable; name invented).
+    bool checkChangePositionEnable();
+    void startCommandInput();                          // 0x71006b2fac
+    bool commandInput();                               // 0x71006b3194
+    bool isCommandEventEnd();                          // 0x71006b5584
+    // What the confused `unit` does: the name of an event, or a weapon whose attack event it runs
+    // (0x71006b5798; the name is a guess).
+    unit::UnitWork chooseConfuseAct(unit::BTLUNIT* unit);
+    // Closes the ring, the lists and the target names, and stops the menu's event (0x71006b5404).
+    void endCommandInput();
+    // The set-up of the battle, its first strike and its end (GameCube TTYD's _btlseqInit,
+    // _btlseqFirstAct and _btlseqEnd; 0x71006ba4b8, 0x71006bb750, 0x71006b60a8).
+    void seqInit();
+    void seqFirstAct();
+    void seqEnd();
+    // Updates the units' pinch and danger and the pinch sound's timer (0x71006ba654; the
+    // sequence calls it every frame, `first` at the set-up).
+    void checkPinchStatus(bool first);
+    // The battle's sequence each frame by BattleWork::m_SeqStage (GameCube TTYD's
+    // BattleSequenceManager, 0x71006ba418), and its turn (0x71006bd2ec, GameCube TTYD's
+    // btlseqTurn; drafted in src/wld/btl/seq.cpp).
+    void seqMain();
+    void seqTurn();
+    // The start of a turn: the turn count goes up and the turn's rules are judged (0x71006ba810;
+    // name invented).
+    void startTurn();
+
     // The menu step the command selection is in.
     s32 m_State;
     // COMMAND_FLAG_*
@@ -109,9 +301,10 @@ public:
     CommandRingItem m_Ring[6];
     CommandWeapon m_Weapons[21];
     CommandOperation m_Operations[7];
-    u8 pad_1210[0x1228 - 0x1210];
-    CommandParty m_ChangeParty[8];
-    u8 pad_1428[0x1cc8 - 0x1428];
+    CommandParty m_ChangeParty[8];        // 0x1210
+    CommandMultiItem m_MultiItems[3];     // 0x1410
+    // The tattle list, by the cursor of ACTKIND_SPECIAL (the units of the battle, up to 20).
+    CommandMonosiri m_MonosiriList[20];  // 0x1548
     // The cursors of the menus (COMMAND_CURSOR_*).
     union {
         CommandCursor m_Cursors[COMMAND_CURSOR_MAX];
@@ -129,11 +322,59 @@ public:
     };
     // The ACTCLASS_* menu open (ACTKIND_SELECT_ACT_CLASS: the menu of the classes).
     s32 m_ActKind;
-    u8 pad_1d68[0x1de8 - 0x1d68];
+    u8 pad_1d68[0x1d6c - 0x1d68];
+    // The m_Kind of the operation chosen (mainSubListOverRing).
+    s32 m_OperationKind;  // 0x1d6c
+    // The UNITKIND_PARTY_* of the partner chosen in the partner change's list (mainSubList).
+    std::string m_ChangePartyKind;  // 0x1d70
+    // The m_Kind of the multi-item entry chosen (mainRingList).
+    s32 m_MultiItemKind;  // 0x1d88
+    // The m_Id of the tattle list's entry chosen (mainMonosiriList).
+    s32 m_MonosiriId;  // 0x1d8c
+    // The menu's script event (waitCommandEvent): ended, started, and the context running it.
+    bool m_EventEnded;  // 0x1d90
+    u8 pad_1d91[0x1d94 - 0x1d91];
+    // The cursor kept for the menu's return (DisableRestoreCommandCursor clears it, and
+    // m_EventStarted, unless a multi-item use is under way).
+    s32 m_RestoreCursor;  // 0x1d94
+    s32 m_EventStarted;  // 0x1d98
+    // Set while the ring menu stands still, cleared while it turns or opens (UIRingCommand).
+    bool m_RingTurning;  // 0x1d9c
+    u8 pad_1d9d[0x1da0 - 0x1d9d];
+    // Cleared when the ring opens (openRing; meaning not traced).
+    s32 m_RingWork;   // 0x1da0
+    bool m_RingFlag;  // 0x1da4
+    u8 pad_1da5[0x1da8 - 0x1da5];
+    // Why the command chosen cannot be used, 1 to 6 (the btl_msg_cmderror_* messages the native
+    // _get_msg returns); 0 for none.
+    s32 m_CmdError;  // 0x1da8
+    u8 pad_1dac[0x1db0 - 0x1dac];
+    as::ContextHandle m_Event;  // 0x1db0
+    u8 pad_1dc8[0x1ddc - 0x1dc8];
+    // The star points the battle gives and the boss bonus, which the result shows
+    // (ui::UIResultStarPoint).
+    s32 m_ResultStarPoint;  // 0x1ddc
+    s32 m_ResultBonus;      // 0x1de0
+    u8 pad_1de4[0x1de8 - 0x1de4];
     s32 m_LvupStatusCursor;
     u8 pad_1dec[0x1e08 - 0x1dec];
     u32 m_LvupDispFlags;
-    u8 pad_1e0c[0x1f10 - 0x1e0c];
+    u8 pad_1e0c[0x1e58 - 0x1e0c];
+    // The three stat objects of the level-up selection (layout provisional; only the flag
+    // _lvup_select_obj_lvup_param_disp sets is mapped).
+    struct LvupObject {
+        u8 pad_0[0x10];
+        s32 m_ParamDisp;  // 0x10: the object shows its level-up value
+        u8 pad_14[0x50 - 0x14];
+    };
+    LvupObject m_LvupObjects[3];  // 0x1e58
+    u8 pad_1f48[0x1f50 - 0x1f48];
+    // The time the status display waits after an act (seqAct).
+    f32 m_ActWaitTime;  // 0x1f50
+    // The frames the command input waits before the partner change is taken (the define data
+    // BTL_CMD_CHANGE_TIME_MARIO or _PARTY), and whether a change was asked for.
+    f32 m_ChangeTime;  // 0x1f54
+    bool m_ChangeRequested;  // 0x1f58
 };
 
 }  // namespace btl

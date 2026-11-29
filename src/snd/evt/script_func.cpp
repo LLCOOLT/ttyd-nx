@@ -2,8 +2,167 @@
 
 #include <string.h>
 
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "snd/target/base.h"
+
 namespace snd {
 namespace evt {
+
+namespace {
+
+// A float argument of a step: at or below Script::LOCAL_BASE it names a local variable.
+inline f32 GetFloatArg(Script* script, f32 arg) {
+    if (arg <= static_cast<f32>(Script::LOCAL_BASE)) {
+        return static_cast<f32>(script->GetLocal(static_cast<s32>(static_cast<f32>(Script::LOCAL_BASE) - arg)));
+    }
+    return arg;
+}
+
+}  // namespace
+
+// 0x7100092838
+void ScriptFuncPlay::SetName(const char* name) {
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    }
+}
+
+// 0x7100092848
+ScriptFuncBase::Result ScriptFuncPlay::Execute(bool first) {
+    if (m_Name[0] == '\0') {
+        return RESULT_NEXT;
+    }
+    f32 volume = GetFloatArg(m_Script, m_Volume);
+    f32 fade = GetFloatArg(m_Script, m_Fade);
+    VoiceHandle voice;
+    if (m_Script->m_Actor.isValid()) {
+        voice = se::Play("", m_Name, m_Script->m_Actor, Fade(fade), 0.0f, volume / 100.0f);
+    } else {
+        voice = se::Play("", m_Name, Fade(fade), 0.0f, volume / 100.0f);
+    }
+    m_Script->m_Voice = voice;
+    return RESULT_NEXT;
+}
+
+// 0x71000929e8
+void ScriptFuncBgmPlay::SetName(const char* name) {
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    }
+}
+
+// 0x71000929f8
+ScriptFuncBase::Result ScriptFuncBgmPlay::Execute(bool first) {
+    if (m_Name[0] != '\0') {
+        f32 volume = GetFloatArg(m_Script, m_Volume);
+        f32 fade = GetFloatArg(m_Script, m_Fade);
+        bgm::Play(m_Name, fade, 0.0f, volume / 100.0f, 0);
+    }
+    return RESULT_NEXT;
+}
+
+// 0x7100092ab8
+ScriptFuncBase::Result ScriptFuncBgmStop::Execute(bool first) {
+    bgm::Stop(GetFloatArg(m_Script, m_Fade));
+    return RESULT_NEXT;
+}
+
+// 0x7100092b08
+ScriptFuncBase::Result ScriptFuncBgmPause::Execute(bool first) {
+    bgm::Pause(GetFloatArg(m_Script, m_Fade));
+    return RESULT_NEXT;
+}
+
+// 0x7100092b58
+ScriptFuncBase::Result ScriptFuncBgmResume::Execute(bool first) {
+    bgm::ResumePause(GetFloatArg(m_Script, m_Fade));
+    return RESULT_NEXT;
+}
+
+// 0x7100092ba8
+ScriptFuncBase::Result ScriptFuncBgmSilent::Execute(bool first) {
+    f32 rate = GetFloatArg(m_Script, m_Rate);
+    f32 fade = GetFloatArg(m_Script, m_Fade);
+    bgm::Silent(rate / 100.0f, fade);
+    return RESULT_NEXT;
+}
+
+// 0x7100092c50
+void ScriptFuncSlotVol::SetName(const char* name) {
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    }
+}
+
+// 0x7100092c60
+ScriptFuncBase::Result ScriptFuncSlotVol::Execute(bool first) {
+    if (m_Name[0] != '\0') {
+        f32 volume = GetFloatArg(m_Script, m_Volume);
+        f32 fade = GetFloatArg(m_Script, m_Fade);
+        slot::SetVolume(m_Name, volume / 100.0f, fade);
+    }
+    return RESULT_NEXT;
+}
+
+// 0x7100092d18
+void ScriptFuncSlotLpf::SetName(const char* name) {
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    }
+}
+
+// 0x7100092d28
+ScriptFuncBase::Result ScriptFuncSlotLpf::Execute(bool first) {
+    if (m_Name[0] != '\0') {
+        f32 rate = GetFloatArg(m_Script, m_Rate);
+        f32 fade = GetFloatArg(m_Script, m_Fade);
+        slot::SetLPF(m_Name, rate / 100.0f, fade);
+    }
+    return RESULT_NEXT;
+}
+
+// 0x7100092de0
+void ScriptFuncEvent::SetName(const char* name) {
+    if (name != nullptr) {
+        strcpy(m_Name, name);
+    }
+}
+
+// 0x7100092df0
+ScriptFuncBase::Result ScriptFuncEvent::Execute(bool first) {
+    if (m_Name[0] != '\0') {
+        evt::Run(m_Name);
+    }
+    return RESULT_NEXT;
+}
+
+// 0x7100092e1c
+void ScriptFuncWait::SetTime(s32 arg) {
+    m_Arg = arg;
+    m_Time = static_cast<f32>(m_Script->GetVar(arg));
+}
+
+// 0x7100092e4c
+ScriptFuncBase::Result ScriptFuncWait::Execute(bool first) {
+    if (first) {
+        m_Time = static_cast<f32>(m_Script->GetVar(m_Arg));
+    }
+    m_Time -= g_Target->GetFrameCount();
+    return m_Time <= 0.0f ? RESULT_NEXT : RESULT_WAIT;
+}
+
+// 0x7100092eac
+void ScriptFuncLoop::SetCount(s32 arg) {
+    m_Arg = arg;
+    m_Count = m_Script->GetVar(arg);
+}
+
+// 0x7100093070
+void ScriptFuncIf::SetLhs(s32 lhs) { m_Lhs = lhs; }
+
+// 0x7100093078
+void ScriptFuncIf::SetRhs(s32 rhs) { m_Rhs = rhs; }
 
 ScriptFuncBase::Result ScriptFuncLoop::Execute(bool first) {
     if (first && !m_Script->PopLoop()) {

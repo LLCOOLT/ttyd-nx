@@ -5,6 +5,7 @@
 // reads them through. The symbol names are from the data file; the struct and member names are
 // invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <string.h>
 
 #include <string>
@@ -36,7 +37,13 @@ struct EffectData {
     u8 pad_14[0x18 - 0x14];
     // The model a model effect shows.
     const char* m_ModelName;  // 0x18
-    u8 pad_20[0x48 - 0x20];
+    // The animations a model effect plays, one per channel of the model's animation set (the
+    // first m_AnimCount entries are used).
+    const char* m_AnimNames[4];  // 0x20
+    u8 m_AnimCount;              // 0x40
+    // Each animation starts at a random whole frame (one pick shared by the channels).
+    bool m_RandomStartFrame;  // 0x41
+    u8 pad_42[0x48 - 0x42];
     // Whether the effect needs resource file `index`.
     bool needsResource(s32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
 
@@ -56,6 +63,10 @@ struct EffectData {
     f32 m_CullDepth;  // 0x94
 };
 
+static_assert(offsetof(EffectData, m_AnimCount) == 0x40, "");
+static_assert(offsetof(EffectData, m_Resources) == 0x48, "");
+static_assert(sizeof(EffectData) == 0x98, "");
+
 // The entry used for a label the table does not have (0x7100eee9c8).
 extern EffectData g_DefaultEffectData;
 
@@ -64,6 +75,11 @@ class DataTable {
 public:
     // Reads the tables from the data file once it is ready; true when it did (0x7100928da0).
     bool load();
+    // Releases the data file (0x7100928ccc).
+    ~DataTable();
+    // The entry called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or
+    // null (0x7100927e84; wld::chr::Chr::playMaterialEffect).
+    const EffectData* findCached(const char* name, bool orDefault);
 
     // The entry called `name`, or `notFound` (a binary search: the table is sorted by name).
     const EffectData* search(const char* name, const EffectData* notFound) const;

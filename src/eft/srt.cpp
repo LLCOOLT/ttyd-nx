@@ -1,5 +1,6 @@
 #include "eft/srt.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "eft/effect.h"
@@ -29,7 +30,7 @@ void SrtBind::bind(const wld::chr::ChrHandle& chr, const char* bone) {
         strcpy(m_BoneName, bone);
         m_BoneIndex = -1;
         if (m_Chr.get() != nullptr) {
-            gfx::models::DefaultObj* obj = m_Chr->m_Model->getCurrentObj();
+            gfx::models::DefaultObj* obj = m_Chr->m_ModelLoads.m_Model->getCurrentObj();
             if (obj != nullptr) {
                 m_BoneIndex = obj->m_Locators->findBoneIndex(m_BoneName);
             }
@@ -72,7 +73,7 @@ bool SrtBind::update() {
         if (chr == nullptr) {
             return lose();
         }
-        obj = chr->m_Model->getCurrentObj();
+        obj = chr->m_ModelLoads.m_Model->getCurrentObj();
         gfx::Handle<gfx::ModelObj> old;
         old = m_Model;
         m_Model.set(obj);
@@ -131,6 +132,82 @@ bool SrtBind::update() {
     }
     m_HasMatrix = true;
     return true;
+}
+
+namespace {
+
+// The length of a matrix row (the scale along that axis).
+inline f32 RowLength(float32x4_t row) {
+    return sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+}
+
+// A row scaled to unit length; a zero row stays zero.
+inline float32x4_t RowNormalize(float32x4_t row) {
+    f32 lengthSquared = row[0] * row[0] + row[1] * row[1] + row[2] * row[2];
+    f32 inverse = lengthSquared == 0.0f ? 0.0f : 1.0f / sqrtf(lengthSquared);
+    return float32x4_t{row[0] * inverse, row[1] * inverse, row[2] * inverse, 0.0f};
+}
+
+}  // namespace
+
+// Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0
+// the translation, bit 1 the rotation, bit 2 the scale.
+// 0x7100931da8
+void SrtBind::apply() {
+    if (!m_IsBound) {
+        return;
+    }
+    u32 flags = m_BindFlags;
+    *m_OwnerDirty = true;
+    if ((m_BindFlags & 7) == 0) {
+        return;
+    }
+    const float32x4x4_t& bone = m_BoneMatrix._m;
+    float32x4x4_t bind;
+    if ((flags & 7) == 7) {
+        bind = bone;
+    } else {
+        float32x4_t zero = vdupq_n_f32(0.0f);
+        switch (flags & 7) {
+        case 1:  // translation
+            bind.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
+            bind.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
+            bind.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
+            bind.val[3] = bone.val[3];
+            break;
+        case 2:  // rotation
+            bind.val[0] = RowNormalize(bone.val[0]);
+            bind.val[1] = RowNormalize(bone.val[1]);
+            bind.val[2] = RowNormalize(bone.val[2]);
+            bind.val[3] = zero;
+            break;
+        case 3:  // rotation and translation
+            bind.val[0] = RowNormalize(bone.val[0]);
+            bind.val[1] = RowNormalize(bone.val[1]);
+            bind.val[2] = RowNormalize(bone.val[2]);
+            bind.val[3] = bone.val[3];
+            break;
+        case 4:  // scale
+            bind.val[0] = float32x4_t{RowLength(bone.val[0]), 0.0f, 0.0f, 0.0f};
+            bind.val[1] = float32x4_t{0.0f, RowLength(bone.val[1]), 0.0f, 0.0f};
+            bind.val[2] = float32x4_t{0.0f, 0.0f, RowLength(bone.val[2]), 0.0f};
+            bind.val[3] = zero;
+            break;
+        case 5:  // scale and translation
+            bind.val[0] = float32x4_t{RowLength(bone.val[0]), 0.0f, 0.0f, 0.0f};
+            bind.val[1] = float32x4_t{0.0f, RowLength(bone.val[1]), 0.0f, 0.0f};
+            bind.val[2] = float32x4_t{0.0f, 0.0f, RowLength(bone.val[2]), 0.0f};
+            bind.val[3] = bone.val[3];
+            break;
+        default:  // 6: scale and rotation
+            bind.val[0] = bone.val[0];
+            bind.val[1] = bone.val[1];
+            bind.val[2] = bone.val[2];
+            bind.val[3] = zero;
+            break;
+        }
+    }
+    m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, bind);
 }
 
 SrtBind::~SrtBind() {}

@@ -1,8 +1,8 @@
 #pragma once
 
 // gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four
-// Gerstner waves (RTTI name). Each shape gets its own uniform buffer, and its materials' "WaveHeightFog"
-// and "WaveMeshFog" user values. Member names are invented (NAME_PROVENANCE.md).
+// Gerstner waves (RTTI name). Each shape gets its own uniform buffer, and its bone's
+// "WaveHeightFog" and "WaveMeshFog" user values. Member names are invented (NAME_PROVENANCE.md).
 
 #include <vector>
 
@@ -15,39 +15,74 @@ namespace gfx {
 
 class GerstnerWaveComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0x31;
     static const s32 WAVE_COUNT = 4;
+    // The size of a shape's constants.
+    static const size_t CONSTANTS_SIZE = 0xa4;
 
-    // One wave, as the shader takes it (slot 2 copies the seven values into each shape's
-    // uniform block).
-    struct Wave {
-        f32 m_Params[4];    // 0x00: not traced further
-        f32 m_Direction[2]; // 0x10
-        f32 m_Weight;       // 0x18
+    // A direction of the water's surface.
+    struct Direction {
+        f32 m_X;
+        f32 m_Y;
     };
 
-    // A shape that moves with the waves (added by 0x71009554cc).
+    // One wave, as the map's "wave<n>" parameters give it ("amp", "freq", "steep", "speed",
+    // "dir_x", "dir_y", "noise").
+    struct Wave {
+        f32 m_Amplitude;       // 0x00: amp
+        f32 m_Frequency;       // 0x04: freq
+        f32 m_Steepness;       // 0x08: steep
+        f32 m_Speed;           // 0x0c: speed
+        Direction m_Direction; // 0x10: dir_x, dir_y
+        f32 m_Weight;          // 0x18: noise
+    };
+
+    // A shape that moves with the waves (added by addShape).
     struct Shape {
         s32 m_ShapeIndex;          // 0x00
         UniformBuffer* m_Uniform;  // 0x08: owned
-        f32 m_HeightFog[7];        // 0x10: the "WaveHeightFog" values
-        u8 pad_2c[0x30 - 0x2c];
-        f32 m_MeshFog[5];          // 0x30: the "WaveMeshFog" values
-        u8 pad_44[0x50 - 0x44];
+        // "WaveHeightFog" (7 values): values 4-6 and 3, then the colour (values 0-2).
+        f32 m_HeightFog[4];        // 0x10
+        f32 m_HeightFogColor[4];   // 0x20
+        // "WaveMeshFog" (5 values): values 3 and 4, then the colour (values 0-2).
+        f32 m_MeshFog[2];          // 0x30
+        u8 pad_38[0x40 - 0x38];
+        f32 m_MeshFogColor[4];     // 0x40
+    };
+
+    // A shape's constants (CONSTANTS_SIZE bytes).
+    struct Constants {
+        struct PaddedWave {
+            Wave m_Wave;
+            u8 pad_1c[0x20 - 0x1c];
+        };
+        PaddedWave m_Waves[WAVE_COUNT];  // 0x00
+        f32 m_HeightFog[4];              // 0x80: end / range, -1 / range, value 6, 0
+        f32 m_HeightFogColor[4];         // 0x90
+        s32 m_WaveCount;                 // 0xa0
     };
 
     GerstnerWaveComponent();            // 0x7100955204
     ~GerstnerWaveComponent() override;  // 0x7100955348
 
-    // Not decompiled yet: 0x71009554cc adds a shape, slot 2 (0x7100955c10) writes the waves into
-    // each shape's uniform buffer, slot 3 (0x7100955e4c) binds them.
+    // Adds shape `shapeIndex` of `model` (the model the component is first given) with the fog
+    // values of the shape's bone, and reads the waves from the map's parameters (0x71009554cc).
+    void addShape(models::DefaultObj* model, s32 shapeIndex);
+    // Writes the waves and the fogs into each shape's constants and its draw's parameters
+    // (slot 2, 0x7100955c10).
+    void calc() override;
+    // Binds the shape's constants and the scene's depth for the draws of type 9 (slot 3,
+    // 0x7100955e4c).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     s32 m_WaveCount = WAVE_COUNT;           // 0x10
     Wave m_Waves[WAVE_COUNT] = {
-        {{0.1f, 0.5f, 0.1f, 1.5f}, {0.35f, 0.31f}, 1.0f},
-        {{0.11f, 0.6f, 0.2f, 2.0f}, {0.08f, 0.6f}, 1.0f},
-        {{0.12f, 0.7f, 0.3f, 2.5f}, {-0.95f, -0.74f}, 1.0f},
-        {{0.13f, 0.8f, 0.4f, 3.0f}, {0.7f, -0.5f}, 1.0f},
+        {0.1f, 0.5f, 0.1f, 1.5f, {0.35f, 0.31f}, 1.0f},
+        {0.11f, 0.6f, 0.2f, 2.0f, {0.08f, 0.6f}, 1.0f},
+        {0.12f, 0.7f, 0.3f, 2.5f, {-0.95f, -0.74f}, 1.0f},
+        {0.13f, 0.8f, 0.4f, 3.0f, {0.7f, -0.5f}, 1.0f},
     };  // 0x14
     std::vector<Shape> m_Shapes;  // 0x88
     util::Sampler m_Sampler;      // 0xa0

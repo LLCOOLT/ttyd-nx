@@ -7,6 +7,9 @@
 
 namespace wld {
 namespace btl {
+namespace data {
+struct UNITDATA;
+}  // namespace data
 namespace ui {
 
 class UIMonosiriView : public UIBase {
@@ -21,6 +24,10 @@ public:
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+    void draw() override;
+    // Opens the picture and notes of the unit kind `data` (0x71007ee8a0; the name invented after
+    // the Tattle natives that call it).
+    void open(const data::UNITDATA* data);
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -30,7 +37,12 @@ public:
     UILayer* m_Base;  // 0x1f0: AC_Layout
     UILayer* m_Photo;  // 0x1f8: List_Enemy_Thumb
     UILayer* m_Memo;  // 0x200: List_Enemy_Status
-    u8 pad_208[0x810 - 0x208];
+    // The texts of the HP, of the attack and defence, and of the place.
+    char16_t m_HpText[0x100];     // 0x208
+    char16_t m_PowerText[0x100];  // 0x408
+    char16_t m_PlaceText[0x100];  // 0x608
+    // The unit kind shown.
+    const data::UNITDATA* m_Data;  // 0x808
     // MONOSIRI_VIEW_STATE_*
     s32 m_State;  // 0x810
 };

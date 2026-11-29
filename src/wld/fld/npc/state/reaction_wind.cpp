@@ -1,6 +1,9 @@
 // An NPC's ReactionWind state (wld::fld::npc::state::ReactionWind).
 
+#include "wld/fld/npc/npc.h"
 #include "wld/fld/npc/state.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
@@ -12,6 +15,18 @@ ReactionWind::ReactionWind(const char* name, s32 id) : State(name, id) {}
 void ReactionWind::enter(Npc* npc) {}
 
 void ReactionWind::update(Npc* npc) {}
+
+// 0x7100868d74
+void ReactionWind::postCollision(Npc* npc) {
+    player::Player* mario = player::GetMario();
+    if (!npc->m_IsEnemy || npc->m_StateLocked || !mario->canAct()) {
+        return;
+    }
+    u32 drawFlags = npc->m_DrawFlags;
+    if ((drawFlags & 0x10000000) == 0 && (npc->m_ReactionFlags & drawFlags) != 0) {
+        npc->startReaction(drawFlags, nullptr);
+    }
+}
 
 void ReactionWind::exit(Npc* npc) {}
 

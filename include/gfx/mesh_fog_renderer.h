@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+class Camera;
 class SceneObj;
 
 class MeshFogRenderer : public RenderObj, private UtilMixin {
@@ -26,9 +27,9 @@ public:
     void draw(CommandBuffer& buffer) override;  // 0x7100946894
 
     SceneObj* m_Scene = nullptr;           // 0x5b0: whose fog meshes are drawn
-    void* m_Target = nullptr;              // 0x5b8
+    Camera* m_Camera = nullptr;            // 0x5b8: the view the fog meshes are drawn from
     util::Sampler m_Sampler;               // 0x5c0
-    nn::gfx::BlendState m_Blend;           // 0x640
+    nn::gfx::BlendState m_Blend;           // 0x640: alpha blending
     nn::gfx::DepthStencilState m_DepthTest;  // 0x668: tested, not written
 };
 

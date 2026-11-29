@@ -14,6 +14,7 @@ bool Quat::Normalize() {
 
 f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::VectorDot(_v, q._v), 0); }
 
+// 0x7100284b8c
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     f64 ysqr = get_y() * get_y();
     f64 t0 = 2.0 * (get_w() * get_x() + get_y() * get_z());
@@ -28,6 +29,7 @@ void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     yaw = std::atan2(t3, t4);
 }
 
+// 0x7100284c7c
 Vec3 Quat::ToEulerianAngle() const {
     f32 yaw;
     f32 pitch;
@@ -36,6 +38,7 @@ Vec3 Quat::ToEulerianAngle() const {
     return Vec3(roll, pitch, yaw);
 }
 
+// 0x7100284d7c
 Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
     f32 dot = vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0);
     f32 sign = 1.0f;
@@ -58,6 +61,7 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
     return Quat(vfmaq_n_f32(vmulq_n_f32(a._v, scale0), b._v, scale1));
 }
 
+// 0x71002861b4
 Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
     f32 sr, cr, sp, cp, sy, cy;
     nn::util::SinCosEst(&sr, &cr, roll * 0.5f);
@@ -65,6 +69,38 @@ Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
     nn::util::SinCosEst(&sy, &cy, yaw * 0.5f);
     return Quat(sp * cy * cr + cp * sy * sr, cp * sy * cr - sp * cy * sr, cp * cy * sr - sp * sy * cr,
                 cp * cy * cr + sp * sy * sr);
+}
+
+// 0x710028523c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
+    Quat outer = Slerp(a, d, t);
+    Quat inner = Slerp(b, c, t);
+    return Slerp(outer, inner, 2.0f * t * (1.0f - t));
+}
+
+// 0x71002838f8
+Vec3 Quat::ToAxisAngle() const {
+    Vec3 axis(get_x(), get_y(), get_z());
+    f32 sinHalf = axis.Length();
+    if (sinHalf <= 0.0f) {
+        return Vec3(0.0f, 0.0f, 0.0f);
+    }
+    f32 angle = 2.0f * nn::util::Atan2Est(sinHalf, get_w());
+    return axis * (angle / sinHalf);
+}
+
+// 0x71002864b0
+void Quat::SetRotationArc(const Vec3& from, const Vec3& to) {
+    Vec3 cross = from.Cross(to);
+    f32 twiceCos = (from.Dot(to) + 1.0f) * 2.0f;
+    f32 s = std::sqrt(twiceCos);
+    if (twiceCos <= nn::util::detail::FloatUlp) {
+        Set(1.0f, 0.0f, 0.0f, 0.0f);
+        return;
+    }
+    Set(cross.get_x() / s, cross.get_y() / s, cross.get_z() / s, s * 0.5f);
 }
 
 }  // namespace math

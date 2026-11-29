@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gfx/element.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
 #include "gfx/texture.h"
@@ -48,20 +49,23 @@ public:
         f32 m_AttenFactor[3] = {1.0f, 1.0f, 0.0f};  // 0x1c
     };
 
-    // What calc keeps for a model (the map's nodes are freed by 0x71009d2a84); only the vectors
-    // are mapped.
-    struct Group {
-        u8 pad_00[0x38];
-        std::vector<void*> m_Layers[LAYER_COUNT];  // 0x38
-    };
+    // The lights of the scene constants: the front and back light, then the added ones.
+    static const s32 SCENE_LIGHT_COUNT = LIGHT_COUNT + ADD_LIGHT_COUNT;
 
-    // The constants every layer is drawn with (slot 11); the fields are not mapped.
+    // The constants every layer is drawn with (slot 11), as calc writes them.
     struct SceneConstants {
-        u8 pad_00[0xd8];
+        f32 m_AlbedoMulColor[3];                      // 0x00: linear
+        f32 m_AlphaTestThreshold;                     // 0x0c
+        f32 m_LightColors[SCENE_LIGHT_COUNT][4];      // 0x10: colour, intensity (0 when off)
+        f32 m_LightDirections[SCENE_LIGHT_COUNT][4];  // 0x50: -z, +z, -y, +y
+        f32 m_LightAttens[SCENE_LIGHT_COUNT][4];      // 0x90: the attenuation factors, 0
+        f32 m_MaxLayerAlpha;                          // 0xd0
+        f32 m_LayerAlphaScale;                        // 0xd4
     };
-    // The constants a layer is lit with (slot 12); the fields are not mapped.
+    // The constants a layer is lit with (slot 12): where each light of the scene constants sits,
+    // the middle of a face of the layer's bounds moved by the light's offset.
     struct LayerConstants {
-        u8 pad_00[0x40];
+        f32 m_LightPositions[SCENE_LIGHT_COUNT][4];  // 0x00: w is 1
     };
 
     explicit TracingPaperObj(Manager& manager);  // 0x71009cef28
@@ -99,7 +103,9 @@ public:
     // Builds the sampler and the pipeline states (inlined into the constructor).
     void _initializeState();
 
-    std::map<const ModelObj*, Group> m_Groups;           // 0x630: filled by calc, not traced
+    // The bounds of each tracing paper group (TracingPaperComponent::m_Layer), gathered by calc
+    // (the nodes are freed by 0x71009d2a84).
+    std::map<s32, models::CalcViewArg> m_Groups;         // 0x630
     SceneObj* m_Scene = nullptr;                         // 0x648: whose models calc looks through
     void* m_Spare = nullptr;                             // 0x650: zeroed by the constructor, not used
     ColorBuffer* m_LayerBuffer = nullptr;                // 0x658: "full_r8g8b8a8"

@@ -2,7 +2,13 @@
 
 #include "global/c_b_shape_data.h"
 
+#include <algorithm>
+#include <cmath>
+#include <string.h>
+
+#include "fs/crc32.h"
 #include "global/c_collision_scene.h"
+#include "global/c_tree_wii_u.h"
 
 CBShapeData* CBShapeDataWiiU::GetDefault() {
     static CBShapeDataWiiU s_Default;
@@ -27,6 +33,151 @@ ConvexHull::~ConvexHull() {
     m_Points = nullptr;
 }
 
+// Replaces the three angles in the first row of `rows` with the matrix of the rotations about x,
+// then y, then z.
+static inline void BuildRotation(nn::util::Vector3fType* rows) {
+    math::Vec3 angles(rows[0]._v);
+    math::Mtx43 rotateX;
+    rotateX.SetRotate(math::Vec3(angles.get_x(), 0.0f, 0.0f));
+    math::Mtx43 rotateY;
+    rotateY.SetRotate(math::Vec3(0.0f, angles.get_y(), 0.0f));
+    math::Mtx43 rotateZ;
+    rotateZ.SetRotate(math::Vec3(0.0f, 0.0f, angles.get_z()));
+    math::Mtx43 rotation = rotateX * rotateY * rotateZ;
+    for (s32 i = 0; i < 4; i++) {
+        rows[i]._v = rotation._m.val[i];
+    }
+}
+
+// 0x7100208958
+// Draft (unbuilt): written from the disassembly.
+void CBShapeDataWiiU::Load(void* stream) {
+    CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
+
+    // The axis-aligned boxes.
+    reader->Read(&m_Aabbs.m_Count);
+    u32 count = m_Aabbs.m_Count;
+    if (count != 0) {
+        m_Aabbs.Allocate(count);
+        for (u32 i = 0; i < count; i++) {
+            Aabb& aabb = m_Aabbs.m_Items[i];
+            aabb.m_Flags = (u8)reader->ReadU32();
+            nn::util::Vector3fType center = reader->ReadVec3();
+            nn::util::VectorStore(&aabb.m_Center, center);
+            aabb.m_Extent = reader->ReadVec3();
+            reader->Read(&aabb.m_Radius);
+        }
+    }
+
+    // The oriented boxes.
+    reader->Read(&m_Obbs.m_Count);
+    count = m_Obbs.m_Count;
+    if (count != 0) {
+        m_Obbs.Allocate(count);
+        for (u32 i = 0; i < count; i++) {
+            Obb& obb = m_Obbs.m_Items[i];
+            obb.m_Flags = (u8)reader->ReadU32();
+            obb.m_Center = reader->ReadVec3();
+            obb.m_Extent = reader->ReadVec3();
+            obb.m_HalfSize = reader->ReadVec3();
+            obb.m_Axes[0] = reader->ReadVec3();
+            obb.m_Axes[1] = reader->ReadVec3();
+            obb.m_Axes[2] = reader->ReadVec3();
+            obb.m_Translate = reader->ReadVec3();
+        }
+        for (u32 i = 0; i < m_Obbs.m_Count; i++) {
+            BuildRotation(m_Obbs.m_Items[i].m_Axes);
+        }
+    }
+
+    // The convex hulls.
+    reader->Read(&m_Hulls.m_Count);
+    count = m_Hulls.m_Count;
+    if (count != 0) {
+        m_Hulls.Allocate(count);
+        for (u32 i = 0; i < m_Hulls.m_Count; i++) {
+            ConvexHull& hull = m_Hulls.m_Items[i];
+            u32 kind = reader->ReadU32();
+            hull.m_Kind = 0;
+            if (kind == 1 || kind == 2) {
+                hull.m_Kind = kind;
+            }
+            reader->Read(&hull.m_PlaneCount);
+            reader->Read(&hull.m_Flags);
+            hull.m_Center = reader->ReadVec3();
+            hull.m_Extent = reader->ReadVec3();
+
+            u32 planeCount = hull.m_PlaneCount;
+            nn::util::Vector3fType* planes = new nn::util::Vector3fType[planeCount];
+            if (planeCount != 0) {
+                memset(planes, 0, planeCount * sizeof(nn::util::Vector3fType));
+            }
+            hull.m_Planes = planes;
+            nn::util::Vector3fType* points = new nn::util::Vector3fType[planeCount];
+            if (planeCount != 0) {
+                memset(points, 0, planeCount * sizeof(nn::util::Vector3fType));
+            }
+            hull.m_Points = points;
+            for (u32 j = 0; j < hull.m_PlaneCount; j++) {
+                planes[j] = reader->ReadVec3();
+            }
+            for (u32 j = 0; j < hull.m_PlaneCount; j++) {
+                points[j] = reader->ReadVec3();
+            }
+
+            for (s32 row = 0; row < 4; row++) {
+                hull.m_Rotation[row] = reader->ReadVec3();
+            }
+            BuildRotation(hull.m_Rotation);
+            if (hull.m_Kind == 1) {
+                reader->Read(&hull.m_Option);
+            }
+        }
+    }
+
+    // The per-shape arrays: a format version, then 16 bytes the loader skips.
+    u32 version = reader->ReadU32();
+    reader->Skip(0x10);
+    s32 total = m_Aabbs.m_Count + m_Obbs.m_Count + m_Hulls.m_Count;
+    if (total > 0) {
+        m_NameOffsets = new u32[total];
+        for (s32 i = 0; i < total; i++) {
+            reader->Read(&m_NameOffsets[i]);
+        }
+        m_Attributes = new u64[total];
+        if (version == 1) {
+            for (s32 i = 0; i < total; i++) {
+                reader->Read(&m_Attributes[i]);
+            }
+        } else {
+            // The older files keep 32-bit attributes.
+            u32* attributes = new u32[total];
+            for (s32 i = 0; i < total; i++) {
+                reader->Read(&attributes[i]);
+            }
+            for (s32 i = 0; i < total; i++) {
+                m_Attributes[i] = attributes[i];
+            }
+            delete[] attributes;
+        }
+        m_Groups = new u16[total];
+        for (s32 i = 0; i < total; i++) {
+            reader->Read(&m_Groups[i]);
+        }
+    }
+
+    // The pool of names.
+    reader->Read(&m_NamePoolSize);
+    u32 size = m_NamePoolSize;
+    if (size != 0) {
+        m_NamePool = new char[size];
+        for (u32 i = 0; i < size; i++) {
+            reader->Read(&m_NamePool[i]);
+        }
+    }
+}
+
+// 0x710020c430
 void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disable, bool withGroup) {
     u16* group;
     s32 index = scene->m_Parts.Find(name);
@@ -184,4 +335,491 @@ std::string CCollisionScene::GetShapeName(const ShapeRef& ref) const {
         break;
     }
     return name;
+}
+
+// 0x710020c8d0
+// Draft (unbuilt): written from the disassembly of 0x710020c8d0.
+u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, u32 max) {
+    const CBShapeData& data = scene->m_ShapeData;
+    u32 found = 0;
+
+    u32 count = data.CountAabbs();
+    for (u64 i = 0; i < count; i++) {
+        CBShapeData::Shape shape = data.GetAabb(i);
+        if (*shape.m_Mark != 0xff) {
+            continue;
+        }
+        const CBShapeData::Aabb* aabb = shape.m_Aabb;
+        f32 dx = aabb->m_Center.x - pos.get_x();
+        f32 dy = aabb->m_Center.y - pos.get_y();
+        f32 dz = aabb->m_Center.z - pos.get_z();
+        if (dx * dx + dy * dy + dz * dz < aabb->m_Radius * aabb->m_Radius) {
+            if (found >= max) {
+                return max;
+            }
+            ShapeHit& hit = hits[found++];
+            hit.m_Kind = CCollisionScene::SHAPE_AABB;
+            hit.m_Index = i;
+            hit.m_Attribute = *shape.m_Attribute;
+            hit.m_Depth = -1.0f;
+        }
+    }
+
+    count = data.CountObbs();
+    for (u64 i = 0; i < count; i++) {
+        CBShapeData::Shape shape = data.GetObb(i);
+        if (*shape.m_Mark != 0xff) {
+            continue;
+        }
+        const CBShapeData::Obb* obb = shape.m_Obb;
+        // The point in the box's space.
+        float32x4_t offset = vsubq_f32(pos._v, obb->m_Center._v);
+        float32x4x4_t axes;
+        nn::util::neon::MatrixTranspose4x3(&axes, obb->m_Axes[0]._v, obb->m_Axes[1]._v, obb->m_Axes[2]._v);
+        float32x4_t local = nn::util::neon::VectorTransform(offset, axes);
+        float32x4_t half = obb->m_HalfSize._v;
+        f32 z = vgetq_lane_f32(local, 2);
+        f32 x = vgetq_lane_f32(local, 0);
+        f32 y = vgetq_lane_f32(local, 1);
+        if (z > vgetq_lane_f32(half, 2) || z < -vgetq_lane_f32(half, 2) ||
+            x > vgetq_lane_f32(half, 0) || x < -vgetq_lane_f32(half, 0) ||
+            y > vgetq_lane_f32(half, 1) || y < -vgetq_lane_f32(half, 1)) {
+            continue;
+        }
+        if (found >= max) {
+            return max;
+        }
+        ShapeHit& hit = hits[found++];
+        hit.m_Kind = CCollisionScene::SHAPE_OBB;
+        hit.m_Index = i;
+        hit.m_Attribute = *shape.m_Attribute;
+        hit.m_Depth = -1.0f;
+        // The height of the point above the bottom of the box.
+        hit.m_Depth = pos.get_y() - (vgetq_lane_f32(obb->m_Center._v, 1) - vgetq_lane_f32(obb->m_HalfSize._v, 1));
+    }
+
+    count = data.CountHulls();
+    for (u64 i = 0; i < count; i++) {
+        CBShapeData::Shape shape = data.GetHull(i);
+        if (*shape.m_Mark != 0xff) {
+            continue;
+        }
+        const ConvexHull* hull = shape.m_Hull;
+        const nn::util::Vector3fType* normals = static_cast<const nn::util::Vector3fType*>(hull->m_Planes);
+        const nn::util::Vector3fType* points = static_cast<const nn::util::Vector3fType*>(hull->m_Points);
+        // The point is in the hull when it is behind every plane.
+        u64 plane;
+        for (plane = 0; plane < hull->m_PlaneCount; plane++) {
+            float32x4_t offset = vsetq_lane_f32(0.0f, vsubq_f32(pos._v, points[plane]._v), 3);
+            float32x4_t product = vmulq_f32(normals[plane]._v, offset);
+            float32x2_t sum = vadd_f32(vget_high_f32(product), vget_low_f32(product));
+            if (vget_lane_f32(vpadd_f32(sum, sum), 0) > 0.0f) {
+                break;
+            }
+        }
+        if (plane < hull->m_PlaneCount) {
+            continue;
+        }
+        if (found >= max) {
+            return max;
+        }
+        ShapeHit& hit = hits[found++];
+        hit.m_Kind = CCollisionScene::SHAPE_HULL;
+        hit.m_Index = i;
+        hit.m_Attribute = *shape.m_Attribute;
+        hit.m_Depth = -1.0f;
+    }
+    return found;
+}
+
+// The face filters of the segment checks (CheckSegmentFiltered): true skips the face.
+// 0x710020a690
+bool IsNotFloorFace(const math::Vec3& normal) {
+    return normal.get_y() <= g_CollisionParam.m_FloorNormalY;
+}
+
+// 0x710020a6b0
+bool IsUpwardFace(const math::Vec3& normal) {
+    return normal.get_y() > 0.0f;
+}
+
+// 0x710020a6c0
+bool IsNotWallFace(const math::Vec3& normal) {
+    return normal.get_y() > g_CollisionParam.m_FloorNormalY || normal.get_y() < -g_CollisionParam.m_FloorNormalY;
+}
+
+// 0x710020a6f0
+bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result, void* work,
+                      const CCollisionScene* scene, bool twoSided, u64 exclude, u64 mask,
+                      const SegmentHitInfo* ignore, FaceFilter filter) {
+    math::Vec3 delta = end - start;
+    f32 lengthSquared = delta.LengthSquared();
+    if (lengthSquared == 0.0f) {
+        return false;
+    }
+    math::Vec3 dir = delta;
+    dir.Normalize();
+    // The box of the segment.
+    math::Vec3 boxMin(std::min(start.get_x(), end.get_x()), std::min(start.get_y(), end.get_y()),
+                      std::min(start.get_z(), end.get_z()));
+    math::Vec3 boxMax(std::max(start.get_x(), end.get_x()), std::max(start.get_y(), end.get_y()),
+                      std::max(start.get_z(), end.get_z()));
+
+    // The meshes to test: those the face lists give for the box, or all of them.
+    std::vector<u32> meshes;
+    bool all = true;
+    if (scene->m_FaceLists != nullptr) {
+        // TODO: 0x710021db28 (CCollisionScene's face-list lookup of boxMin-boxMax) fills `meshes`.
+        all = meshes.empty();
+    }
+    u32 count = all ? scene->GetMeshCount() : meshes.size();
+    f32 length = std::sqrt(lengthSquared);
+
+    f32 nearest = 1e11f;
+    const CMeshWiiU* hitMesh = nullptr;
+    const CMeshT::Face* hitFace = nullptr;
+    for (u32 i = 0; i < count; i++) {
+        u32 index = all ? i : meshes[i];
+        const CMeshWiiU* mesh = scene->GetMesh(index);
+        if (mesh->m_Disabled || (mesh->m_Attribute & exclude) != 0 ||
+            (mask != 0 && (mesh->m_Attribute & mask) == 0)) {
+            continue;
+        }
+        // TODO: the bounding-sphere test of m_Origin against the segment's middle and `length`.
+        // The segment in the mesh's space.
+        math::Vec3 localStart = start;
+        math::Vec3 localDelta = delta;
+        if (mesh->m_IsTransformed || mesh->m_IsScaled) {
+            math::Mtx43 normalMtx;
+            mesh->GetNormalMatrix(&normalMtx);
+            localStart = normalMtx.Transform(start);
+            localDelta = normalMtx.TransformNormal(delta);
+        }
+        math::Vec3 localEnd = localStart + localDelta;
+        if (std::min(localStart.get_x(), localEnd.get_x()) > mesh->m_Max.get_x() ||
+            std::max(localStart.get_x(), localEnd.get_x()) < mesh->m_Min.get_x() ||
+            std::min(localStart.get_y(), localEnd.get_y()) > mesh->m_Max.get_y() ||
+            std::max(localStart.get_y(), localEnd.get_y()) < mesh->m_Min.get_y() ||
+            std::min(localStart.get_z(), localEnd.get_z()) > mesh->m_Max.get_z() ||
+            std::max(localStart.get_z(), localEnd.get_z()) < mesh->m_Min.get_z()) {
+            continue;
+        }
+        for (u32 f = 0; f < mesh->m_FaceCount; f++) {
+            if (ignore != nullptr && ignore->m_Mesh >= 0 && index == (u16)ignore->m_Mesh && f == ignore->m_Face) {
+                continue;
+            }
+            const CMeshT::Face& face = mesh->m_Faces[f];
+            math::Vec3 normal(face.m_Normal);
+            u32 a = face.m_Indices[0];
+            u32 b = face.m_Indices[1];
+            u32 c = face.m_Indices[2];
+            bool back = localDelta.Dot(normal) < 0.0f;
+            if (!twoSided && (mesh->m_Attribute >> 5 & 1) == 0) {
+                if (back) {
+                    continue;
+                }
+            } else if (back) {
+                // Test the face from its other side.
+                normal = -normal;
+                b = face.m_Indices[2];
+                c = face.m_Indices[1];
+            }
+            if (filter != nullptr && !mesh->m_IsNonUniform && !mesh->m_IsTransformed && filter(normal)) {
+                continue;
+            }
+            math::Vec3 va(mesh->m_Vertices[a].m_Pos);
+            math::Vec3 vb(mesh->m_Vertices[b].m_Pos);
+            math::Vec3 vc(mesh->m_Vertices[c].m_Pos);
+            f32 t;
+            if (IntersectSegmentTriangle(localStart, -localDelta, va, vb, vc, &t) && t < nearest && t > 0.0f) {
+                nearest = t;
+                hitMesh = mesh;
+                hitFace = &face;
+            }
+        }
+    }
+    if (hitFace == nullptr) {
+        return false;
+    }
+    // TODO: the rest of the result (the mesh's attribute and group, the normal turned by the
+    // mesh's normal matrix, CalcTriangleNormal for scaled meshes, FindTreeLeaf for the face's
+    // tree node), as the second half of 0x710020a6f0 writes it.
+    result->m_Time = nearest;
+    result->m_Pos._v = (start + delta * nearest)._v;
+    return true;
+}
+
+// 0x710020b7b0
+bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a,
+                              const math::Vec3& b, const math::Vec3& c, f32* t) {
+    math::Vec3 ab = b - a;
+    math::Vec3 ac = c - a;
+    math::Vec3 normal = ab.Cross(ac);
+    f32 denom = delta.Dot(normal);
+    if (denom <= 0.0f) {
+        return false;
+    }
+    math::Vec3 toStart = start - a;
+    *t = normal.Dot(toStart);
+    if (*t < 0.0f || *t > denom) {
+        return false;
+    }
+    math::Vec3 e = delta.Cross(toStart);
+    f32 v = ac.Dot(e);
+    if (v < 0.0f || v > denom) {
+        return false;
+    }
+    f32 w = ab.Dot(e);
+    if (w > 0.0f || v - w > denom) {
+        return false;
+    }
+    *t = (1.0f / denom) * *t;
+    return true;
+}
+
+// The normal of a degenerate triangle (0x7100c372c0; the value is a guess, see HitCapsule).
+static const math::Vec3 s_DefaultNormal(0.0f, 1.0f, 0.0f);
+
+// 0x710020b930
+void CalcTriangleNormal(math::Vec3* out, const math::Vec3& a, const math::Vec3& b, const math::Vec3& c) {
+    math::Vec3 normal = (b - a).Cross(c - a);
+    if (!normal.Normalize()) {
+        normal = s_DefaultNormal;
+    }
+    *out = normal;
+}
+
+// 0x710020ba00
+bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
+                        const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask) {
+    math::Vec3 delta = end - start;
+    if (delta.LengthSquared() == 0.0f || faces->m_Count == 0) {
+        return false;
+    }
+    math::Vec3 back = start - end;
+    f32 nearest = 1e11f;
+    const CFaceHitQuery::Face* hit = nullptr;
+    for (s32 i = 0; i != (s32)faces->m_Count; i++) {
+        const CFaceHitQuery::Face& face = faces->m_Faces[i];
+        math::Vec3 normal(face.m_Normal._v);
+        // A normal x of 2 marks a face that was taken out.
+        if (normal.get_x() == 2.0f) {
+            continue;
+        }
+        u64 attribute = face.m_Info.m_Attribute;
+        if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
+            continue;
+        }
+        if (!twoSided && (attribute >> 5 & 1) == 0 && delta.Dot(normal) > 0.0f) {
+            continue;
+        }
+        if ((s16)face.m_Info.m_Word10 == -1 && filter != nullptr && filter(normal)) {
+            continue;
+        }
+        math::Vec3 a(face.m_Vertices[0]._v);
+        math::Vec3 b(face.m_Vertices[1]._v);
+        math::Vec3 c(face.m_Vertices[2]._v);
+        f32 t;
+        if (IntersectSegmentTriangle(start, back, a, b, c, &t) && t < nearest && t > 0.0f) {
+            nearest = t;
+            hit = &face;
+        }
+    }
+    if (hit == nullptr) {
+        return false;
+    }
+    result->m_Time = nearest;
+    result->m_Normal = hit->m_Normal;
+    result->m_Pos._v = (start + (end - start) * nearest)._v;
+    result->m_Info = hit->m_Info;
+    return true;
+}
+
+// The segment-triangle test of the next unit (0x710021ba60; not decompiled yet): `start` may be
+// moved, `t` gets the fraction.
+bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util::Vector3fType& a,
+                        const nn::util::Vector3fType& b, const nn::util::Vector3fType& c,
+                        const nn::util::Vector3fType& normal, f32* t);
+
+// 0x710020bd70
+bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
+                     const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
+    f32 nearest = 1e11f;
+    const CFaceHitQuery::Face* hit = nullptr;
+    math::Vec3 hitStart;
+    for (s32 index = *indices; index != -1; index = *++indices) {
+        const CFaceHitQuery::Face& face = faces->m_Faces[index];
+        u64 attribute = face.m_Info.m_Attribute;
+        if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
+            continue;
+        }
+        math::Vec3 from = start;
+        f32 t;
+        if (HitSegmentTriangle(&from, end, face.m_Vertices[0], face.m_Vertices[1], face.m_Vertices[2],
+                               face.m_Normal, &t) &&
+            t < nearest && t > 0.0f) {
+            nearest = t;
+            hit = &face;
+            hitStart = from;
+        }
+    }
+    if (hit == nullptr) {
+        return false;
+    }
+    result->m_Time = nearest;
+    result->m_Normal = hit->m_Normal;
+    result->m_Pos._v = (hitStart + (end - hitStart) * nearest)._v;
+    // The start the test returned is kept after the point.
+    memcpy(result->m_Work, &hitStart, sizeof(result->m_Work));
+    result->m_Info = hit->m_Info;
+    return true;
+}
+
+// The empty string the name lookups return for data without names (0x7100ccbfe2).
+static const char s_NoName[] = "";
+
+// 0x710020d8d0
+const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts) const {
+    u16 group = node.m_Group;
+    if (node.m_Kind == KIND_MESH) {
+        s32 mesh = FindMeshGroup(group);
+        if (mesh >= 0) {
+            return GetMesh(mesh)->m_Name;
+        }
+        if (!withParts) {
+            return nullptr;
+        }
+    } else if (node.m_Kind != KIND_PART) {
+        const CBShapeData& data = m_ShapeData;
+        if (data.m_Groups == nullptr) {
+            return nullptr;
+        }
+        s32 index;
+        if ((index = data.FindAabbGroup(group)) >= 0) {
+        } else if ((index = data.FindObbGroup(group)) >= 0) {
+            index += data.m_Aabbs.m_Count;
+        } else if ((index = data.FindHullGroup(group)) >= 0) {
+            index += data.m_Aabbs.m_Count + data.m_Obbs.m_Count;
+        } else {
+            return nullptr;
+        }
+        if ((u32)index >= data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count) {
+            return nullptr;
+        }
+        return data.m_NamePool + data.m_NameOffsets[index];
+    }
+    s32 part = m_Parts.FindGroup(group);
+    if (part < 0) {
+        return nullptr;
+    }
+    if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
+        return s_NoName;
+    }
+    if ((u32)part >= m_Parts.m_Count) {
+        part = m_Parts.m_Count - 1;
+    }
+    return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+}
+
+// 0x710020dac0
+bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSceneWiiU* scene) {
+    if (group == nullptr || name == nullptr) {
+        return false;
+    }
+    u32 groupHash = crc32(0, group, strlen(group));
+    u32 nameHash = crc32(0, name, strlen(name));
+    u32 count = scene->m_GroupNodeCount;
+    if (count == 0) {
+        return false;
+    }
+    // One CRC-32 per group node, of its name, at the start of the Wii U scene's vector at 0x370.
+    const u32* hashes = reinterpret_cast<const u32*>(scene->m_Buffer.data());
+    s32 first = -1;
+    for (u32 i = 0; i < count; i++) {
+        const char* nodeName;
+        if (hashes[i] == groupHash && (nodeName = scene->GetGroupName(scene->m_GroupNodes[i], true)) != nullptr &&
+            strcmp(nodeName, group) == 0) {
+            first = i;
+            break;
+        }
+    }
+    s32 last = -1;
+    for (u32 i = 0; i < count; i++) {
+        const char* nodeName;
+        if (hashes[i] == nameHash && (nodeName = scene->GetGroupName(scene->m_GroupNodes[i], true)) != nullptr &&
+            strcmp(nodeName, name) == 0) {
+            last = i;
+            break;
+        }
+    }
+    if (first < 0 || first >= (s32)count || last < 0 || last >= (s32)count) {
+        return false;
+    }
+    if (first == last) {
+        return true;
+    }
+    if (scene->m_GroupNodes[first].m_MemberCount == 0 || last < first) {
+        return false;
+    }
+    // Walk the members of `first` depth first, keeping the members still to see per level.
+    s32 pending[0x30];
+    s32 depth = 0;
+    pending[0] = 1;
+    bool inside = false;
+    for (u32 node = first;; node++) {
+        while (depth >= 0 && pending[depth] <= 0) {
+            depth--;
+        }
+        if (depth < 0) {
+            return inside;
+        }
+        pending[depth]--;
+        u32 members = scene->m_GroupNodes[node].m_MemberCount;
+        if (members != 0) {
+            pending[++depth] = members;
+        }
+        inside = (u32)last <= node;
+        if ((u32)last == node) {
+            return inside;
+        }
+    }
+}
+
+// 0x710020dd20
+void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** leaf) {
+    if (*leaf != nullptr) {
+        return;
+    }
+    bool hasChild = false;
+    for (u32 i = 0; i < CTreeNode::CHILD_MAX; i++) {
+        CTreeNode* child = node->m_Children[i];
+        if (child == nullptr) {
+            continue;
+        }
+        f32 size = child->m_Size;
+        const math::Vec3& center = child->m_Center;
+        bool inX = !(x < center.get_x() - size || x > center.get_x() + size);
+        bool inY = !(y < center.get_y() - size || y > center.get_y() + size);
+        bool inZ = !(z < center.get_z() - size || z > center.get_z() + size);
+        bool inside;
+        if (plane == 0) {
+            inside = inX && inZ;
+        } else if (plane == 1) {
+            inside = inX && inY;
+        } else if (plane == 2) {
+            inside = inZ && inY;
+        } else {
+            inside = inX && inY && inZ;
+        }
+        if (inside) {
+            FindTreeLeaf(x, y, z, plane, child, leaf);
+            if (*leaf != nullptr) {
+                return;
+            }
+        }
+        hasChild = true;
+    }
+    if (!hasChild) {
+        *leaf = node;
+    }
 }

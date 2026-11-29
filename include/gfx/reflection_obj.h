@@ -35,13 +35,19 @@ public:
 
     void draw(CommandBuffer& buffer) override;  // 0x71009c2c74
     void exchangeParams(ParamArchive& archive) override;  // 0x71009c7014
+    bool destroy() override;                              // 0x71009bf828
+    void calc() override;                                 // 0x71009bf924
+    bool onEvent(s32 event, const void* arg) override;    // 0x71009c6d5c
+
+    // Draws the filter shader over the screen into the stencil (0x71009c6200; name invented).
+    void _drawStencilFilter(CommandBuffer& buffer);
 
     // Gives the debug parameters their default values (0x71009bf000).
     void resetParams();
 
-    // Draws the reflection coating of the shapes that have it into `color` (0x71009c5e3c); false
-    // when there is nothing to draw.
-    bool _drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* depth);
+    // Draws the reflection coating of the shapes that have it into `color` and `color2`
+    // (0x71009c5e3c); false when there is nothing to draw.
+    bool _drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* color2);
     // The reflections of the shapes that reflect for real (0x71009c63dc).
     bool _drawRealReflection(CommandBuffer& buffer);
     // The depth of the shapes drawn into the plane reflection (inlined into draw).
@@ -56,27 +62,54 @@ public:
     bool isRealTargetEnabled() const { return m_IsModelReflectionEnabled && m_IsRealTargetEnabled; }
 
     SceneObj* m_Scene;  // 0x630: the scene whose elements are reflected
-    u8 pad_638[0x640 - 0x638];
+    Camera* m_Camera;   // 0x638: the scene's camera, which calc mirrors for the real target
     std::array<std::shared_ptr<Shader>, 8> m_PhaseShaders;  // 0x640: "reflection" with "phase" 0 to 7
     // The variations of the "reflection" shaders, by their options ("with_force", ...;
     // "single_depth", ...; "apply_sun_shading", ...).
     std::vector<std::shared_ptr<Shader>> m_ForceShaders;    // 0x6c0
     std::vector<std::shared_ptr<Shader>> m_DepthShaders;    // 0x6d8
     std::vector<std::shared_ptr<Shader>> m_ShadingShaders;  // 0x6f0
-    u8 pad_708[0x710 - 0x708];
+    s32 m_UnusedIndex;      // 0x708: set to -1 with m_FaceTargetIndex by calc; nothing reads it
+    s32 m_FaceTargetIndex;  // 0x70c: negative while no face target is drawn
     std::shared_ptr<Shader> m_FilterShaders[2];  // 0x710: "filter"
     // The compute shaders ("exclude_alpha0" 1 and 0) that fill the mips of the real reflections.
     std::shared_ptr<Shader> m_RealMipShader;       // 0x730
     std::shared_ptr<Shader> m_RealPlaneMipShader;  // 0x740
-    u8 pad_750[0x768 - 0x750];
+    // Debug switches (cleared by the constructor; nothing sets them). Draw leaves out:
+    bool m_SkipsTrace;                 // 0x750: the ray trace
+    u8 pad_751;
+    bool m_SkipsResolve;               // 0x752: the resolve and the IBL drawn before it
+    u8 pad_753;
+    bool m_SkipsSsrResolve;            // 0x754: the resolve's traced-colour pass
+    bool m_SkipsIblResolve;            // 0x755: the IBL passes
+    u8 pad_756;
+    bool m_SkipsStencilMarks;          // 0x757: the stencil marks and their copy at the traced size
+    bool m_SkipsStencilClear;          // 0x758: the clear of the scene's stencil
+    bool m_SkipsCoating;               // 0x759: draw leaves the reflection coating out
+    bool m_SkipsReflectionMapTargets;  // 0x75a: calc ignores the reflection-map shapes' targets
+    bool m_SkipsFaceMarks;             // 0x75b: draw's marks of the reflecting faces and the normal mask
+    bool m_SkipsSpecialMaskMarks;      // 0x75c: draw's marks of the special-mask shapes
+    bool m_SkipsBlur;                  // 0x75d: draw's blur (and the edge fill after it)
+    bool m_SkipsSecondDepth;           // 0x75e: draw's second depth of the long rays
+    bool m_BlendsAdditive;             // 0x75f: the IBL resolve with m_Blends[1] instead of [0]
+    bool m_CoatingPlanesAsImages;      // 0x760: calc gives coating planes to the rays as images
+    bool m_ForcesOnlyIbl;              // 0x761: draw only the IBL resolve, as with "onlyIBL"
+    u8 pad_762[0x768 - 0x762];
     util::TextureSet m_Textures[4];  // 0x768
-    std::unique_ptr<FrameBuffer> m_RealFrame;  // 0x9c8: "ReflectionRealTarget"
+    // The face target (512 x 64, colour with 4 mips) and its camera ("ReflectionFaceTarget").
+    std::unique_ptr<FrameBuffer> m_RealFrame;  // 0x9c8
     Camera* m_RealCamera;            // 0x9d0
-    Camera* m_RealPlaneCamera;       // 0x9d8
-    u8 pad_9e0[0x9e8 - 0x9e0];
+    Camera* m_RealPlaneCamera;       // 0x9d8: the real target's camera ("ReflectionRealTarget")
+    // The manager's "full_d24s8": the depth of the plane-reflection shapes, the second depth the
+    // long rays march against, and the stencil the traced passes test.
+    DepthBuffer* m_PlaneDepth;       // 0x9e0
+    // The real target: the manager's "full_r10g10b10a2" and "full_d24s8" (the same buffer as
+    // m_PlaneDepth).
     ColorBuffer* m_RealPlaneColor;   // 0x9e8
     DepthBuffer* m_RealPlaneDepth;   // 0x9f0
-    std::unique_ptr<FrameBuffer> m_RealPlaneFrame;  // 0x9f8: holds m_RealPlaneColor and m_RealPlaneDepth
+    // The plane depth (depth only; half the screen, at most 800 x 450), seen from
+    // m_PlaneDepthCamera.
+    std::unique_ptr<FrameBuffer> m_RealPlaneFrame;  // 0x9f8
     nn::gfx::BlendState m_Blends[4];  // 0xa00
     // The depth-stencil states of the passes (0xaa0); the constructor's lambdas $_13-$_32 and
     // $_36 describe them.
@@ -89,7 +122,17 @@ public:
     u8 pad_d94[0xd98 - 0xd94];
     nn::gfx::BlendState m_EqualBlend;                // 0xd98
     nn::gfx::DepthStencilState m_EqualDepth;         // 0xdc0: depth test equal, no writes
-    u8 pad_ddc[0xdf8 - 0xddc];
+    // Counts calc takes from the scene for draw and the constants.
+    s32 m_CoatingShapeCount;  // 0xddc: shapes with a reflection_cube/plane coating
+    // The reflection-map shapes (ReflectionMapComponent) the rays use: images (the "SSR_Image"
+    // targets) and the two kinds that stop a ray ("SSR_Stop", "SSR_End"; order not checked).
+    // They pick the "use_rmap_image" and "use_rmap_stop" variants of "ssr_raytrace".
+    s32 m_RmapImageCount;     // 0xde0
+    s32 m_RmapStopCounts[2];  // 0xde4
+    s32 m_ReflectionFaceShapeCount;  // 0xdec: the reflection-map shapes with the ReflectionFace target
+    bool m_HasCubeBase;       // 0xdf0: a shown reflection-map shape is a Cube with the Base target
+    u8 pad_df1[0xdf4 - 0xdf1];
+    s32 m_FaceShapeCount;     // 0xdf4: shapes drawn into the face target
     UniformBuffer m_UniformBuffers[3];  // 0xdf8
     util::Sampler m_PointSampler;       // 0xfd8
     util::Sampler m_LinearSampler;      // 0x1058: linear with linear mips
@@ -98,14 +141,27 @@ public:
     // ("ssr/new/bufferDiv", ...) that exchangeParams gives them.
     s32 m_BufferDiv;                // 0x1158
     s32 m_BufferDivY;               // 0x115c
-    u8 pad_1160[0x1178 - 0x1160];
+    // The size of the buffers the rays are traced in: the screen divided by m_BufferDiv and
+    // m_BufferDivY (rounded up), set with the constants.
+    f32 m_BufferScale[2];           // 0x1160: buffer size / screen size
+    s32 m_BufferWidth;              // 0x1168
+    s32 m_BufferHeight;             // 0x116c
+    f32 m_BufferWidthF;             // 0x1170: draw's viewport for the traced passes
+    f32 m_BufferHeightF;            // 0x1174
     bool m_SkipsSunSpecular;        // 0x1178
     bool m_SkipsSunSpecularSsr;     // 0x1179
     bool m_UsesPrevOtherReflection; // 0x117a
     bool m_IsOnlyIbl;               // 0x117b
     bool m_SkipsArPixel;            // 0x117c: draw also picks the elements collected as 0x100
     bool m_UsesFillEdge;            // 0x117d
-    u8 pad_117e[0x118c - 0x117e];
+    bool m_UsesStencilCheck;        // 0x117e: the "stencil_check" variant of "ssr_raytrace" (on)
+    u8 pad_117f;
+    s32 m_ShaderDebugValue;         // 0x1180: copied to the constants; no shader reads it
+    bool m_UnusedSwitch;            // 0x1184: cleared by resetParams; nothing reads it
+    // Draw leaves the second depth of the long rays out (the G-buffer depth serves both).
+    bool m_SkipsLongRangeDepth;     // 0x1185
+    u8 pad_1186[0x1188 - 0x1186];
+    f32 m_UnusedScale;              // 0x1188: 1 from the constructor; nothing reads it
     f32 m_ColorRange;               // 0x118c
     f32 m_RayMaxLength;             // 0x1190
     f32 m_RayStepLength;            // 0x1194
@@ -143,7 +199,7 @@ public:
     f32 m_LengthFadeLong;           // 0x1208
     f32 m_ScreenFadeRange;          // 0x120c
     f32 m_ClearColorAlpha;          // 0x1210
-    u8 pad_1214;
+    bool m_UsesSingleDepth;         // 0x1214: the "single_depth" variant of "ssr_raytrace"
     bool m_CorrectsScreenEnd;       // 0x1215
     u8 pad_1216[0x1218 - 0x1216];
     f32 m_BaseBlurMin;              // 0x1218
@@ -151,7 +207,7 @@ public:
     f32 m_IncBlurPer1cm;            // 0x1220
     f32 m_BlurSizeMax;              // 0x1224
     s32 m_BlurSampleCountMax;       // 0x1228
-    u8 pad_122c;
+    bool m_SwapsBlurPasses;         // 0x122c: draw runs the second blur direction first
     bool m_IsBlurEx;                // 0x122d
     bool m_UsesChara;               // 0x122e: "ar/chara_use"
     u8 pad_122f;
@@ -188,19 +244,20 @@ public:
     s32 m_RealTargetResolutionLevel;  // 0x12d4
     s32 m_RealPlaneWidth;      // 0x12d8: the part of the plane buffers drawn into
     s32 m_RealPlaneHeight;     // 0x12dc
-    u8 pad_12e0[0x12e8 - 0x12e0];
+    f32 m_RealTargetConstants[2];   // 0x12e0: 1 and 0, given to the shaders with the real target
     bool m_IsPlaneDepthEnabled;     // 0x12e8
     u8 pad_12e9[0x12ec - 0x12e9];
     f32 m_PlaneDepthYBase;          // 0x12ec
     f32 m_PlaneDepthYRange;         // 0x12f0
-    u8 pad_12f4[0x1300 - 0x12f4];
+    u8 pad_12f4[0x12f8 - 0x12f4];
+    Camera* m_PlaneDepthCamera;     // 0x12f8: destroy takes it off the manager's cameras
     f32 m_RayZThreshold;            // 0x1300
-    u8 pad_1304[0x1308 - 0x1304];
+    f32 m_RayZRange;                // 0x1304: 0.3; the fade above m_RayZThreshold, narrowed as it grows
     f32 m_NormalYThreshold;         // 0x1308
     bool m_IsNormalYAbs;            // 0x130c
     bool m_MasksByDetail;           // 0x130d
     bool m_IsSsrEnabled;       // 0x130e: with m_IsForwardEnabled, draw also picks special mask bit 0
-    u8 pad_130f;
+    bool m_UnusedEnable;       // 0x130f: set by the constructor; nothing reads it
     bool m_IsDeferredEnabled;  // 0x1310: "isActiveDefferd"; draw does nothing without it
     bool m_IsForwardEnabled;   // 0x1311
     bool m_IsModelReflectionEnabled;  // 0x1312

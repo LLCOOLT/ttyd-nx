@@ -6,6 +6,9 @@
 
 #include <stddef.h>
 
+#include <array>
+#include <deque>
+#include <memory>
 #include <vector>
 
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -19,8 +22,28 @@ namespace gfx {
 // u64.
 enum ModelShaderType : u64;
 
-// A block of GPU memory carved from a memory pool.
+class Manager;
+
+// A block of GPU memory carved from a memory pool (0x1a0 bytes).
 struct GpuMemory {
+    // What a block is created from.
+    struct InitArg {
+        const char* m_Name;  // 0x00: "<noname>" when null
+        // FIXME: one member under two names.
+        union {
+            s32 m_Property;      // 0x08: the pool's nn::gfx::MemoryPoolProperty bits
+            s32 m_PoolProperty;
+        };
+        size_t m_Size;       // 0x10
+    };
+    // gfx::Manager::initialize creates "Pool_Uncached", "Pool_Cached" and "Pool_Invisible".
+
+    // Allocates the memory (rounded up to the pool granularity) from heap 3 and makes the pool
+    // over it (0x710024a1bc).
+    GpuMemory(Manager* manager, const InitArg& arg);
+    // Finalizes the pool and frees the memory (0x710024a5f4).
+    ~GpuMemory();
+
     // Removes the memory from the manager's list and frees it (0x710024a7fc).
     void destroy();
 
@@ -31,13 +54,22 @@ struct GpuMemory {
         return offset;
     }
 
-    u8 pad_00[0x30];
+    Manager* m_Manager;               // 0x00
+    char m_Name[0x20];                // 0x08
+    s32 m_Property;                   // 0x28
     size_t m_Size;                    // 0x30
     nn::gfx::MemoryPool m_Pool;       // 0x38
-    ptrdiff_t m_Offset;               // 0x160: the end of what has been taken from the pool
+    std::unique_ptr<u8[]> m_Memory;   // 0x158: from heap 3
+    ptrdiff_t m_Offset = 0;           // 0x160: the end of what has been taken from the pool
+    // The offsets gfx::Manager::pushMemoryOffsets saved, popped by popMemoryOffsets (emptied by
+    // the destructor).
+    std::deque<ptrdiff_t> m_SavedOffsets;  // 0x168
+    // Set for the manager's three memories at the end of wld::GfxObj::initialize, after the
+    // world's render objects took their memory; its reader is not traced (provisional name).
+    bool m_IsSetUp;                        // 0x198
+    u8 pad_199[0x1a0 - 0x199];
 };
-
-class Manager;
+static_assert(sizeof(GpuMemory) == 0x1a0, "GpuMemory size");
 
 class CommandBuffer {
 public:
@@ -48,11 +80,29 @@ public:
         // The blocks of command and control memory; the buffer records into the first ones
         // (~CommandBuffer frees both lists).
         std::vector<GpuMemory*> m_Commands;  // 0x00
-        std::vector<void*> m_Controls;       // 0x18
+        std::vector<std::unique_ptr<u8[]>> m_Controls;  // 0x18: from heap 3
+        // The index of the command and of the control block in use (the out-of-memory
+        // callbacks move to the next, making it when there is none).
         u64 m_Used[2];         // 0x30
     };
 
+    // What a command buffer is created from.
+    struct InitArg {
+        const char* m_Name;   // 0x00: "<noname>" when null
+        s32 m_Type;           // 0x08: nn::gfx::CommandBufferType
+        size_t m_CommandSize;  // 0x10: of each block of command memory
+        size_t m_ControlSize;  // 0x18: of each block of control memory
+    };
+
+    // Makes both buffers, each with one block of command memory ("CmdBuf_<name><index>") and one
+    // of control memory (0x7100248ed0).
+    CommandBuffer(Manager* manager, const InitArg& arg);
     ~CommandBuffer();  // 0x7100249aec
+
+    // The nn::gfx out-of-memory callbacks: they give the buffer the next block of its memory
+    // (0x71002496e0, 0x7100249900).
+    static void outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
+    static void outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
     NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
@@ -69,13 +119,16 @@ public:
     void destroy();
 
     Manager* m_Manager;         // 0x00
-    u8 pad_08[0x38 - 0x08];
+    char m_Name[0x20];          // 0x08
+    s32 m_Type;                 // 0x28
+    size_t m_CommandSize;       // 0x30
     size_t m_ControlSize;       // 0x38
     s32 m_Current;              // 0x40
     u8 pad_44[0x48 - 0x44];
     nn::gfx::CommandBuffer m_Buffers[BUFFER_COUNT];  // 0x48
     NVNcommandBuffer* m_NvnBuffers[BUFFER_COUNT];     // 0x208: the NVN objects behind them
-    Memory m_Memory[BUFFER_COUNT];  // 0x218
+    // std::array: the destructor calls its out-of-line destructor (0x7100249c30).
+    std::array<Memory, BUFFER_COUNT> m_Memory;  // 0x218
 };
 
 }  // namespace gfx

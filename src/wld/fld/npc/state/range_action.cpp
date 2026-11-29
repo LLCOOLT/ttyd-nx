@@ -30,6 +30,29 @@ void RangeAction::update(Npc* npc) {
     npc->m_Dir = math::AngleABf(from, to);
 }
 
+// 0x7100547550
+void RangeAction::postCollision(Npc* npc) {
+    player::Player* mario = player::GetMario();
+    u32 reaction = npc->m_ReactionFlags & npc->m_DrawFlags;
+    if (reaction != 0) {
+        m_Locked = false;
+        npc->startReaction(reaction, nullptr);
+        return;
+    }
+    if (!npc->m_Direction.isPeraEnd()) {
+        return;
+    }
+    if (IsAccessedByPlayer(npc, mario)) {
+        m_Count = 0;
+        return;
+    }
+    if (m_Count++ > 2) {
+        m_Locked = false;
+        npc->popActionPrev(true, true, true, true);
+        npc->changeState(NPC_STATE_NORMAL, false);
+    }
+}
+
 void RangeAction::exit(Npc* npc) {
     npc->runRangeActionLeave();
     npc->resumeMainAction();

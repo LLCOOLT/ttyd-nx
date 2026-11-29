@@ -15,6 +15,9 @@ class AuroraSheetComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x1e;
 
+    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
+    // vtable stays its own unit's.
+    AuroraSheetComponent();
     ~AuroraSheetComponent() override;  // 0x71009cec3c
     // Writes the settings to the clip and effect parameters of every "aurora_sheet" shape
     // (0x71009cecf8).

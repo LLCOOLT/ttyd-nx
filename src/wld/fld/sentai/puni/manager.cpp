@@ -1,0 +1,366 @@
+// The puni squad manager (wld::fld::sentai::puni::Manager): the lines the characters of the puni
+// system walk in, and their moves against the map.
+
+#include "wld/fld/sentai/puni/manager.h"
+
+#include <cmath>
+#include <cstring>
+#include <list>
+
+#include "math/angle.h"
+#include "math/quat.h"
+#include "math/vector.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/map/mri.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/system.h"
+
+namespace {
+
+// What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
+// sign bit of the attribute), water (the material 'c') or anything else.
+inline s32 GetHitKind(const CollisionResult& result) {
+    u32 attribute = static_cast<u32>(result.m_Attribute);
+    if (attribute & 8) {
+        return mri::PUNI_HIT_FLOOR;
+    }
+    if (static_cast<char>(result.m_Word28) == 'c') {
+        return mri::PUNI_HIT_WATER;
+    }
+    return static_cast<s32>(attribute) < 0 ? mri::PUNI_HIT_UPDRAFT : mri::PUNI_HIT_OTHER;
+}
+
+// The distance between two points.
+inline f32 Distance(const math::Vec3& a, const math::Vec3& b) {
+    f32 d = (a - b).Length();
+    return std::isnan(d) ? 0.0f : d;
+}
+
+}  // namespace
+
+namespace wld {
+namespace fld {
+namespace sentai {
+namespace puni {
+
+// 0x7100a2df6c
+// 0x7100a2e000 (the deleting destructor)
+Manager::~Manager() {}
+
+// Links every character into the line tree from the first (Mario's) down: each character gets
+// the nearest leader as its first follower, and the characters of the first two places a second
+// one, until no leader is left (0x7100a2e0b4; provisional name).
+// 0x7100a2e0b4
+void Manager::buildLines() {
+    if (m_Leaders.empty()) {
+        return;
+    }
+    std::list<mri::Puni*> queue;
+    queue.push_back(mri::g_Punis);
+    for (std::list<mri::Puni*>::iterator it = queue.begin(); it != queue.end(); ++it) {
+        mri::Puni* puni = *it;
+        if (puni->m_Follower == nullptr) {
+            puni->m_Follower = takeNearest(puni);
+        }
+        if (puni->m_Target == nullptr && puni->m_Order < 2) {
+            puni->m_Target = takeNearest(puni);
+        }
+        if (puni->m_Follower != nullptr) {
+            queue.push_back(puni->m_Follower);
+        }
+        if (puni->m_Target != nullptr) {
+            queue.push_back(puni->m_Target);
+        }
+        if (m_Leaders.empty()) {
+            return;
+        }
+    }
+    m_Leaders.clear();
+}
+
+// Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there
+// is none (0x7100a2e2f4; provisional name). A character without a leader on a map with
+// g_PuniFallCheckB first takes the nearest one it can see, then one of the trees it touches.
+// 0x7100a2e2f4
+mri::Puni* Manager::takeNearest(mri::Puni* puni) {
+    s32 order = puni->m_Order;
+    f32 nearest = 10000.0f;
+    mri::Puni* found = nullptr;
+    if (puni->m_Leader == nullptr && mri::g_PuniFallCheckB) {
+        for (std::list<mri::Puni*>::iterator it = m_Leaders.begin(); it != m_Leaders.end(); ++it) {
+            mri::Puni* leader = *it;
+            f32 distance = Distance(puni->m_Pos, leader->m_Pos);
+            if (distance < nearest) {
+                math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
+                CollisionSegment segment(start, start + (leader->m_Pos - puni->m_Pos));
+                CollisionResult result;
+                if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+                    found = leader;
+                    nearest = distance;
+                }
+            }
+        }
+        if (found == nullptr) {
+            found = findLevel(puni, puni->m_SavedFollower);
+            if (found == nullptr) {
+                found = findLevel(puni, puni->m_SavedTarget);
+            }
+        }
+    }
+    if (found == nullptr) {
+        for (std::list<mri::Puni*>::iterator it = m_Leaders.begin(); it != m_Leaders.end(); ++it) {
+            f32 distance = Distance(puni->m_Pos, (*it)->m_Pos);
+            if (distance < nearest) {
+                found = *it;
+                nearest = distance;
+            }
+        }
+        if (found == nullptr) {
+            return nullptr;
+        }
+    }
+    found->m_Leader = puni;
+    found->m_Order = order + 1;
+    found->m_Side = puni->m_Side;
+    m_Leaders.remove(found);
+    return found;
+}
+
+// The first character without a leader in the tree under `other` (its m_SavedFollower and
+// m_SavedTarget) that stands within 5 of the height of `puni`; null for none (0x7100a2e810;
+// provisional name).
+// 0x7100a2e810
+mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
+    if (other == nullptr || other->m_Leader != nullptr) {
+        return nullptr;
+    }
+    if (std::fabs(puni->m_Pos.get_y() - other->m_Pos.get_y()) < 5.0f) {
+        return other;
+    }
+    mri::Puni* found = findLevel(puni, other->m_SavedFollower);
+    if (found == nullptr) {
+        found = findLevel(puni, other->m_SavedTarget);
+    }
+    return found;
+}
+
+// What the segment from `pos` along `dir` hits (PUNI_HIT_*, PUNI_HIT_NONE for nothing); the
+// result goes to `result` (0x7100a2e764; provisional name).
+// 0x7100a2e764
+s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionResult* result) {
+    CollisionSegment segment(pos, pos + dir);
+    if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return mri::PUNI_HIT_NONE;
+    }
+    return GetHitKind(*result);
+}
+
+// Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide
+// along what it hits (0x7100a2e884).
+// 0x7100a2e884
+void Manager::move(mri::Puni* puni, s32 mode) {
+    math::Vec3 velocity = puni->m_Velocity;
+    if (!puni->m_Dash && mode != 0) {
+        f32 speed = Distance(velocity, math::Vec3::Zero());
+        if (puni->m_Speed < speed) {
+            velocity.Normalize();
+            velocity = velocity * puni->m_Speed;
+        }
+        puni->m_Velocity = velocity;
+    }
+    f32 timeScale = pouch::g_PouchData->fieldTimeStep;
+    if (timeScale > 2.0f) {
+        timeScale = 2.0f;
+    }
+    puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
+    puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+    math::Vec3 dir = velocity;
+    dir.Normalize();
+    if (puni->m_Rolling) {
+        puni->m_Rolling = false;
+        puni->m_Pos = puni->m_Pos + velocity;
+        return;
+    }
+    if (std::sqrt(velocity.get_x() * velocity.get_x() + velocity.get_z() * velocity.get_z() + 0.0f) < 0.1f &&
+        puni->m_Mode == 2) {
+        puni->m_HitKind[0] = mri::PUNI_HIT_OTHER;
+        puni->m_Velocity = math::Vec3::Zero();
+        return;
+    }
+    // TODO: the rest (about 3.7 KB): the walls of STG2_20 and STG2_22 (pouch::GswEvent::CompareNo)
+    // and the quads of 0x7102608f30/0x7102608f70 (isInQuad); then the segment of the move tested
+    // at the character's two sides (checkHit with the sides turned by RotateEuler), the slide
+    // along the wall hit and the step down to the floor for modes 1 and 2.
+    (void)timeScale;
+    (void)dir;
+}
+
+// Whether the point `pos` moved by `delta` stays out of the quad `quad` (four x-z corners): the
+// moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
+// 0x7100a2f8f0
+bool Manager::isOutsideQuad(const math::Vec2& pos, const math::Vec2& delta, const math::Vec2* quad) {
+    f32 x = pos.x;
+    f32 z = pos.y;
+    f32 nx = x + delta.x;
+    f32 nz = z + delta.y;
+    for (s32 i = 0; i < 4; i++) {
+        const math::Vec2& a = quad[i];
+        const math::Vec2& b = quad[(i + 1) % 4];
+        f32 before = (z - a.y) * (b.x - a.x) - (b.y - a.y) * (x - a.x);
+        f32 after = (nz - a.y) * (b.x - a.x) - (b.y - a.y) * (nx - a.x);
+        if (before >= 0.0f && after < 0.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// `v` turned by the euler angles `rot` (radians), through the quaternion of the angles
+// (0x7100a2fa30; provisional name).
+// 0x7100a2fa30
+math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
+    f64 cz = cos(rot.get_z() * 0.5);
+    f64 sz = sin(rot.get_z() * 0.5);
+    f64 cx = cos(rot.get_x() * 0.5);
+    f64 sx = sin(rot.get_x() * 0.5);
+    f64 cy = cos(rot.get_y() * 0.5);
+    f64 sy = sin(rot.get_y() * 0.5);
+    math::Quat q(static_cast<f32>(cz * sx * cy - sz * cx * sy), static_cast<f32>(sz * sx * cy + cz * cx * sy),
+                 static_cast<f32>(sz * cx * cy - cz * sx * sy), static_cast<f32>(cz * cx * cy + sz * sx * sy));
+    math::Quat conjugate = q;
+    conjugate.Conjugate();
+    math::Quat r = q * math::Quat(v.get_x(), v.get_y(), v.get_z(), 0.0f) * conjugate;
+    return math::Vec3(r.get_x(), r.get_y(), r.get_z());
+}
+
+// Drops `puni` from `pos` by its velocity onto what is below (0x7100a2fc2c): up to four steps of
+// 0.6 to the side search both sides for a floor; Puni::m_HitKind gets what each side landed on.
+// 0x7100a2fc2c
+void Manager::fall(mri::Puni* puni, const math::Vec3& pos) {
+    puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
+    puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+    if (!(puni->m_Flags & 0x1000)) {
+        return;
+    }
+    math::Vec3 start = pos;
+    CollisionResult result;
+    for (u32 n = 5; n > 1; n--) {
+        f32 step;
+        CollisionSegment left(start, start + puni->m_Velocity + math::Vec3(-0.6f, 0.0f, 0.0f));
+        puni->m_HitKind[0] = g_CollisionScene->checkSegment(&result, left, nullptr, COLLISION_MASK_FLOOR)
+                                 ? GetHitKind(result)
+                                 : mri::PUNI_HIT_NONE;
+        CollisionSegment right(start, start + puni->m_Velocity + math::Vec3(0.6f, 0.0f, 0.0f));
+        if (g_CollisionScene->checkSegment(&result, right, nullptr, COLLISION_MASK_FLOOR)) {
+            puni->m_HitKind[1] = GetHitKind(result);
+            if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE) {
+                break;
+            }
+            if (puni->m_HitKind[1] == mri::PUNI_HIT_UPDRAFT) {
+                if (!mri::g_PuniFallCheckA || puni->m_Pos.get_y() < -10.0f) {
+                    break;
+                }
+            }
+            CollisionSegment down(start, start + puni->m_Velocity);
+            if (g_CollisionScene->checkSegment(&result, down, nullptr, COLLISION_MASK_FLOOR)) {
+                puni->m_HitKind[0] = GetHitKind(result);
+                break;
+            }
+            step = -0.6f;
+        } else {
+            puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+            if (puni->m_HitKind[0] == mri::PUNI_HIT_NONE) {
+                break;
+            }
+            if (puni->m_HitKind[0] == mri::PUNI_HIT_UPDRAFT) {
+                if (!mri::g_PuniFallCheckA || puni->m_Pos.get_y() < -10.0f) {
+                    break;
+                }
+            }
+            if (!mri::g_PuniFallCheckA) {
+                CollisionSegment down(start, start + puni->m_Velocity);
+                if (g_CollisionScene->checkSegment(&result, down, nullptr, COLLISION_MASK_FLOOR)) {
+                    puni->m_HitKind[1] = GetHitKind(result);
+                    break;
+                }
+            }
+            step = 0.6f;
+        }
+        start.set_x(start.get_x() + step);
+        puni->m_Pos.set_x(puni->m_Pos.get_x() + step);
+    }
+    math::Vec3 next = puni->m_Pos + puni->m_Velocity;
+    if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE || puni->m_HitKind[1] != mri::PUNI_HIT_NONE) {
+        next.set_y(result.m_Pos.get_y());
+    }
+    puni->m_Pos = next;
+    if (mri::g_PuniFallCheckB && next.get_y() < -1.8f) {
+        // FIXME: main puts y back to the constant at 0x7100c36200.
+        puni->m_Pos.set_y(-1.8f);
+    }
+}
+
+// Turns `puni` to face the way it moves, slows it to its speed and moves it (0x7100a3003c). On a
+// map with g_PuniTurnByCameraA or B, while Mario plays "puni_win", it faces by the camera.
+// 0x7100a3003c
+void Manager::turn(mri::Puni* puni) {
+    f32 speed = Distance(math::Vec3::Zero(), puni->m_Velocity);
+    if (speed == 0.0f) {
+        return;
+    }
+    if (speed > 0.1f) {
+        bool left;
+        f32 leftDir = 90.0f;
+        f32 rightDir = 270.0f;
+        if (!mri::g_PuniTurnByCameraA && !mri::g_PuniTurnByCameraB) {
+            left = puni->m_Velocity.get_x() < 0.0f;
+        } else {
+            player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+            player::StopWait* stop = mario->m_StopWait;
+            if (stop->isStop() && strcmp(stop->name.c_str(), "puni_win") == 0) {
+                math::Vec3 dir(puni->m_Velocity.get_x(), 0.0f, puni->m_Velocity.get_z());
+                f32 angle = math::CorrectDeg(math::AngleABf(math::Vec3::Zero(), dir) - wld::GetCamDir());
+                left = angle < 180.0f;
+                leftDir = 270.0f;
+                rightDir = 90.0f;
+            } else {
+                left = puni->m_Velocity.get_x() < 0.0f;
+            }
+        }
+        puni->m_Dir = left ? leftDir : rightDir;
+    }
+    if (!puni->m_Dash && puni->m_Speed < speed) {
+        f32 rate = puni->m_Speed / speed;
+        puni->m_Velocity = puni->m_Velocity * rate;
+    }
+    move(puni, 1);
+    if (puni->m_HitKind[0] == mri::PUNI_HIT_NONE && puni->m_HitKind[1] == mri::PUNI_HIT_NONE) {
+        puni->m_Flags &= ~0x400000;
+        puni->m_Velocity = puni->m_Velocity * 0.6f;
+    } else {
+        puni->m_Flags |= 0x400000;
+    }
+}
+
+// 0x7100a3026c
+s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance) {
+    CollisionSegment segment(pos, pos + dir * distance);
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return mri::PUNI_HIT_NONE;
+    }
+    *hit = result.m_Pos;
+    u32 attribute = static_cast<u32>(result.m_Attribute);
+    if (attribute & 8) {
+        return mri::PUNI_HIT_FLOOR;
+    }
+    return static_cast<s32>(attribute) < 0 ? mri::PUNI_HIT_UPDRAFT : mri::PUNI_HIT_OTHER;
+}
+
+}  // namespace puni
+}  // namespace sentai
+}  // namespace fld
+}  // namespace wld

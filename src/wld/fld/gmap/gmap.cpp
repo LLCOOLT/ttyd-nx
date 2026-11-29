@@ -1,11 +1,321 @@
 // The field's map as a character: wld::fld::gmap::Gmap (0x7100513b1c-0x710051555c).
 
 #include "wld/fld/gmap/gmap.h"
+
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+#include "as/manager.h"
+#include "as/string.h"
+#include "fs/manager.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "global/c_collision_scene.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "pouch/gsw_event.h"
+#include "wld/base/model.h"
+#include "wld/fld/gmap/manager.h"
 #include "wld/fld/gmap/state.h"
+#include "wld/fld/manager.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_script.h"
 
 namespace wld {
 namespace fld {
 namespace gmap {
+
+namespace {
+
+// The shared data of the map's "mesh" part: the map's collision scene.
+struct MeshPartData {
+    u8 pad_0[0x8];
+    CCollisionScene* m_Scene;  // 0x08
+};
+
+// The collision scene of the map's "mesh" part, or null.
+CCollisionScene* GetMeshScene(chr::HitShape* shape) {
+    chr::HitShape::Part* part = shape->findPart("mesh");
+    if (part->shape != nullptr) {
+        part->shape->sizeRead = true;
+    }
+    // FIXME: HitShape::Part maps 0x30 as the sphere's radius; a mesh part holds its PartDesc there.
+    const chr::HitShape::PartDesc& desc = *reinterpret_cast<const chr::HitShape::PartDesc*>(&part->radius);
+    std::shared_ptr<void> data = desc.data.lock();
+    if (data == nullptr) {
+        return nullptr;
+    }
+    return static_cast<MeshPartData*>(data.get())->m_Scene;
+}
+
+// The g3d model of the render object shown now.
+nn::g3d::ModelObj* GetG3dModel(gfx::models::DefaultObj* obj) {
+    return static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+}
+
+// The locator on the node called `name` of `obj`, made when there is none (its animation part
+// is then run again).
+gfx::lct::Locator* FindNodeLocator(gfx::models::DefaultObj* obj, const char* name) {
+    gfx::lct::Manager* locators = obj->m_Locators;
+    s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
+    if (bone < 0) {
+        return nullptr;
+    }
+    gfx::lct::Locator* locator = locators->findLocator(bone);
+    if (locator == nullptr) {
+        locator = locators->find(name);
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+    }
+    return locator;
+}
+
+}  // namespace
+
+// 0x7100513b1c
+Gmap::Gmap(Manager* manager) : MapBase(reinterpret_cast<chr::Owner*>(manager)) {
+    m_BlendColor = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};
+    m_BlendColor2 = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};
+    m_Data = nullptr;
+    m_StateManager = nullptr;
+    m_Preparing = false;
+    m_ExitActionRun = false;
+    setWorkCount(0x10);
+    m_StateManager = new GmapStateManager(this);
+}
+
+// 0x7100513ccc (the deleting destructor 0x7100513f20 follows it)
+Gmap::~Gmap() {
+    delete m_StateManager;
+    m_StateManager = nullptr;
+    if (m_ScriptRes.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
+    }
+    // m_ActionFuncs, m_ScriptRes and m_NodeLinks are destroyed here, then MapBase.
+}
+
+// 0x7100513f64
+void Gmap::updateVisibility() {
+    if (m_UpdateEnabled) {
+        Chr::updateVisibility();
+    }
+    m_ActionScripts.releaseEnded(1);
+    m_StateManager->update();
+}
+
+// 0x7100514044
+void Gmap::init(const char* name, const MapData* data) {
+    if (m_UpdateEnabled) {
+        return;
+    }
+    std::strcpy(m_Name, name);
+    m_Data = data;
+    // The Glitzville map has two variants, picked by the story's progress.
+    const char* variant = nullptr;
+    if (std::strcmp(data->m_MapId, "tou_03") == 0) {
+        as::string event("STG3_31");
+        variant = pouch::GswEvent().CompareNo(event.c_str()) != 0 ? "01" : "02";
+    }
+    load(name, data->m_Directory, data->m_ModelName, variant, nullptr);
+    if (m_Data->m_Anime != nullptr) {
+        changeAnime(m_Data->m_Anime, 0.0f, 0, false, false);
+    }
+    m_SystemFlag = 0x10;
+
+    // The map's script, or the dummy map script when it has none, and the action table of its
+    // functions (the viewer loads none).
+    if (!fld::g_Manager->m_ViewerMode) {
+        char path[0x100];
+        std::sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_Data->m_ScriptName);
+        if (!fs::g_Manager->exists(path)) {
+            std::strcpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin");
+        }
+        m_ScriptRes = res::g_ResManager->load<res::ResScript>(path);
+        as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
+        // Each function takes its own copy of the script's handle; "exit" only when the script
+        // has it (looked up even without a script).
+        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", as::ScriptHandle(script.get()), true, false,
+                                               nullptr);
+        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", as::ScriptHandle(script.get()), true, false, nullptr);
+        if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
+            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", as::ScriptHandle(script.get()), true, false, nullptr);
+        }
+
+        // The action table is the map's three functions, none running.
+        m_ActionScripts.m_Owner.set(this);
+        m_ActionScripts.m_Funcs = m_ActionFuncs;
+        m_ActionScripts.m_Num = GMAP_ACTION_NUM;
+        m_ActionScripts.m_Last = nullptr;
+        m_ActionScripts.m_LastType = 0;
+        m_ActionScripts.m_Stopped = as::ContextHandle();
+        m_ActionScripts.m_Current = as::ContextHandle();
+        for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
+            m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
+            m_ActionScripts.m_Funcs[i].m_Started = false;
+        }
+        for (u32& word : m_ActionScripts.m_RunWords) {
+            word = 0;
+        }
+    }
+
+    // The links of the model's nodes: each bone's parent, its first child and the next child of
+    // its parent, in the order of the skeleton.
+    const nn::g3d::ResSkeleton* skeleton =
+        static_cast<const nn::g3d::ResModel*>(m_ModelLoads.m_Model.get()->getObj()->getResFile())->GetSkeleton();
+    u32 count = skeleton->GetBoneCount();
+    m_NodeLinks.resize(count);
+    for (u32 i = 0; i < count; i++) {
+        m_NodeLinks[i].parent = -1;
+        m_NodeLinks[i].next = -1;
+        m_NodeLinks[i].child = -1;
+    }
+    for (u32 i = 0; i < count; i++) {
+        const nn::g3d::ResBone* bone = skeleton->GetBone(i);
+        if (bone->GetParentIndex() == nn::g3d::ResBone::InvalidIndex) {
+            continue;
+        }
+        m_NodeLinks[bone->GetIndex()].parent = bone->GetParentIndex();
+        s32* link = &m_NodeLinks[bone->GetParentIndex()].child;
+        while (*link >= 0) {
+            link = &m_NodeLinks[*link].next;
+        }
+        *link = bone->GetIndex();
+    }
+    m_StateReady = true;
+    m_UpdateEnabled = true;
+}
+
+// 0x7100514894
+as::ScriptHandle Gmap::getScript() {
+    return m_ScriptRes.getAs<res::ResScript>()->getScript();
+}
+
+// 0x7100514940
+void Gmap::hideNode(const char* name, bool copyToChildren) {
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
+    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+    if (bone >= 0) {
+        GetG3dModel(obj)->SetBoneVisibility(bone, false);
+        if (copyToChildren && m_NodeLinks[bone].child >= 0) {
+            hideNodeTree(m_NodeLinks[bone].child, true);
+        }
+    }
+    m_StyleFlags |= chr::STYLE_LOCATOR_VISIBILITY;
+}
+
+// 0x7100514a30
+void Gmap::hideNodeTree(s32 index, bool withSiblings) {
+    while (true) {
+        GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, false);
+        if (!withSiblings) {
+            return;
+        }
+        if (m_NodeLinks[index].child >= 0) {
+            hideNodeTree(m_NodeLinks[index].child, true);
+        }
+        index = m_NodeLinks[index].next;
+        if (index < 0) {
+            return;
+        }
+    }
+}
+
+// 0x7100514b28
+void Gmap::showNode(const char* name, bool copyToChildren) {
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
+    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+    if (bone >= 0) {
+        GetG3dModel(obj)->SetBoneVisibility(bone, true);
+        if (copyToChildren && m_NodeLinks[bone].child >= 0) {
+            showNodeTree(m_NodeLinks[bone].child, true);
+        }
+    }
+    m_StyleFlags |= chr::STYLE_LOCATOR_VISIBILITY;
+}
+
+// 0x7100514c18
+void Gmap::showNodeTree(s32 index, bool withSiblings) {
+    while (true) {
+        GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, true);
+        if (!withSiblings) {
+            return;
+        }
+        if (m_NodeLinks[index].child >= 0) {
+            showNodeTree(m_NodeLinks[index].child, true);
+        }
+        index = m_NodeLinks[index].next;
+        if (index < 0) {
+            return;
+        }
+    }
+}
+
+// 0x7100514d10
+bool Gmap::isHideNode(const char* name) {
+    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
+    if (locator == nullptr) {
+        return true;
+    }
+    nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
+        static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
+    return !model->IsBoneVisible(locator->m_BoneIndex) || !locator->m_HidesByScale;
+}
+
+// 0x7100514e20
+bool Gmap::isShowNode(const char* name) {
+    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
+    if (locator == nullptr) {
+        return false;
+    }
+    nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
+        static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
+    return model->IsBoneVisible(locator->m_BoneIndex) && locator->m_HidesByScale;
+}
+
+// 0x7100514f28
+math::Vec3 Gmap::getNodeWorldPos(const char* name) {
+    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
+    if (locator == nullptr) {
+        return math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    return math::Vec3(locator->m_WorldPos.x, locator->m_WorldPos.y, locator->m_WorldPos.z);
+}
+
+// 0x710051501c
+nn::util::MatrixRowMajor4x3fType Gmap::getNodeWorldMtx(const char* name) {
+    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
+    if (locator == nullptr) {
+        // TODO: the identity from the function-local static (guard 0x710251c9..).
+        return nn::util::MatrixRowMajor4x3fType();
+    }
+    return locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+}
+
+// 0x71005151b0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Gmap::setDisableMeshCollision(const char* mesh, bool ignore, bool copyToChildren) {
+    SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), ignore, copyToChildren);
+}
+
+// 0x710051527c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Gmap::enableMeshCollision(const char* mesh, bool copyToChildren) {
+    SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), false, copyToChildren);
+}
+
+// 0x710051533c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Gmap::disableMeshCollision(const char* mesh, bool copyToChildren) {
+    SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), true, copyToChildren);
+}
+
+// 0x71005154ac
+chr::ChrHandle GmapHandle::toChrHandle() const {
+    return chr::ChrHandle(get());
+}
 
 void Gmap::updateBefore() {
     if (m_UpdateEnabled) {

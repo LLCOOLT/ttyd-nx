@@ -5,12 +5,16 @@
 
 #include <string.h>
 
+#include "collision/fast_alloc.h"
 #include "types.h"
 #include "util/handle.h"
 #include "wld/fld/cases/obj.h"
 
 namespace wld {
 namespace fld {
+namespace player {
+class Player;
+}  // namespace player
 namespace cases {
 
 class Manager {
@@ -40,14 +44,33 @@ public:
         return nullptr;
     }
 
-    u8 pad_8[0x30 - 0x8];
+    // Makes the `num` cases, all of them unused (the field's setup, with 0x100; 0x710056c96c).
+    void initialize(u32 num);
+    // Checks every case in use against `player`, and runs the one met with the lowest count
+    // (the nearest of those with FLAG_NEAREST at a draw) or all of them when none has
+    // FLAG_HAS_OPTION; while a case's function runs, waits for its end (0x710056c0cc).
+    void checkPlayer(player::Player* player);
+
+    // The cases' slots.
+    util::FastAllocLite<Obj, 0> m_ObjAlloc;  // 0x8
     // Every case, the ones in use and the unused ones (m_FreeCount of them).
     Obj* m_Objs[OBJ_NUM];    // 0x30
     Obj* m_Active[OBJ_NUM];  // 0x830
     Obj* m_Free[OBJ_NUM];    // 0x1030
-    u8 pad_1830[0x2038 - 0x1830];
+    // The cases checkPlayer found met this frame.
+    Obj* m_Hits[OBJ_NUM];  // 0x1830
+    // The case whose function runs; no other case runs until its context ends.
+    Obj* m_Current;  // 0x2030
     u32 m_FreeCount;  // 0x2038
+    // While set, sys::SetSystemFlag leaves m_IsSystemBusy alone (provisional names).
+    bool m_KeepsSystemBusy;  // 0x203c
+    // Whether one of the system flags that stop the field's events is set (STOP, EVENT, BERO,
+    // ITEMGET, MENU, DEBUG_PAUSE or BTL).
+    bool m_IsSystemBusy;  // 0x203d
 };
+
+// The event cases' manager, while a field exists (0x710257a1b8; the field's finalize deletes it).
+extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace cases
 }  // namespace fld

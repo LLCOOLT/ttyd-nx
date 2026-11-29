@@ -1,0 +1,262 @@
+// The sounds of the map's graphics objects (unit snd/gobj): grass, wheat and flowers sound when
+// Mario or his partner walk through them, when the hammer crushes them and when they grow back.
+
+#include "snd/gobj.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "gfx/models/batch_obj.h"
+#include "nn/util/util_Vector.h"
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/fnd/vec3.h"
+#include "snd/snd.h"
+#include "sys/time/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
+
+namespace snd {
+
+// Nothing else is going on in the field: no battle, no talk, no battle starting and no game over.
+static inline bool IsFieldQuiet() {
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    return !field->m_InBattle && static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) < 1 &&
+           !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
+}
+
+// The distance from `a` to `b` on the XZ plane.
+static inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
+    f32 dx = a.get_x() - b.get_x();
+    f32 dz = a.get_z() - b.get_z();
+    f32 distance = sqrtf(dz * dz + dx * dx + 0.0f);
+    return isnan(distance) ? 0.0f : distance;
+}
+
+// The batched model of a group entry.
+// FIXME: gfx::GobjManager::ModelEntry types it as a DefaultObj.
+static inline gfx::models::BatchObj* GetBatch(gfx::GobjManager::ModelEntry* model) {
+    return reinterpret_cast<gfx::models::BatchObj*>(model->m_Model);
+}
+
+// Where instance `index` of `batch` is in the world.
+static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 index) {
+    gfx::models::BatchObj::Instance& instance = batch->m_Instances[index];
+    float32x4x4_t bone = batch->m_Source != nullptr
+                             ? batch->m_Source->getShapeMatrix(batch->m_Groups[instance.m_Group].m_Shape)._m
+                             : nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
+    return math::Vec3(nn::util::neon::VectorTransform(instance.m_Matrix._m.val[3], bone));
+}
+
+// Plays the sound `format` names for `entry` ("SE_<name>_Touch") at `pos`, in the sound group of
+// its kind.
+static inline void PlayEntrySound(const Gobj::Entry& entry, const char* format, const math::Vec3& pos) {
+    char name[0x100];
+    const char* group;
+    if (entry.m_Kind == Gobj::KIND_WHEAT) {
+        group = "wheat";
+    } else if (entry.m_Kind == Gobj::KIND_GRASS) {
+        group = "grass";
+    } else {
+        group = "flower";
+    }
+    sprintf(name, format, entry.m_Name);
+    se::PlayPos(group, name, fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()), Fade(0.0f), 0.0f, 1.0f);
+}
+
+// The cell at (`x`, `z`), or null outside the grid.
+inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
+    s32 column = static_cast<s32>(z / 20.0f) + m_Columns / 2;
+    if (column < 0 || column >= m_Columns) {
+        return nullptr;
+    }
+    s32 row = static_cast<s32>(x / 20.0f) + m_Rows / 2;
+    if (row < 0 || row >= m_Rows) {
+        return nullptr;
+    }
+    s32 index = column + row * m_Columns;
+    if (index < 0 || index >= m_CellCount) {
+        return nullptr;
+    }
+    if (static_cast<u32>(index) >= m_Cells.size() || m_Cells.data() == nullptr) {
+        return nullptr;
+    }
+    return &m_Cells[index];
+}
+
+// 0x7100838e3c
+Gobj::~Gobj() {
+    if (m_Enabled) {
+        m_Enabled = false;
+    }
+}
+
+// 0x710083904c
+void Gobj::Update() {
+    for (std::vector<Entry*>::iterator it = m_Crushed.begin(); it != m_Crushed.end();) {
+        Entry* entry = *it;
+        if (entry->m_Time > 0.0f) {
+            entry->m_Time -= sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            ++it;
+            continue;
+        }
+        gfx::GobjManager::ModelEntry* model = entry->m_Model;
+        gfx::GobjGroup* data = model->m_Owner->m_Groups[model->m_GroupIndex].m_Data;
+        s32 slot;
+        if (data == nullptr || (slot = model->m_StateSlots[entry->m_Instance]) < 0 || !entry->m_Crushed ||
+            data->m_InstanceStates[slot] != gfx::GobjGroup::INSTANCE_STATE_GROWN) {
+            ++it;
+            continue;
+        }
+        // Grown back.
+        entry->m_Crushed = false;
+        if (IsFieldQuiet()) {
+            PlayEntrySound(**it, "SE_%s_Return", (*it)->m_Position);
+        }
+        it = m_Crushed.erase(it);
+    }
+}
+
+// 0x7100839328
+void Gobj::Prepare() {
+    Clear();
+    for (s32 x = -CELL_RANGE; x < CELL_RANGE; x += CELL_SIZE) {
+        m_Columns = 0;
+        for (s32 z = -CELL_RANGE; z < CELL_RANGE; z += CELL_SIZE) {
+            Cell cell;
+            cell.m_Min = math::Vec3(static_cast<f32>(x), 0.0f, static_cast<f32>(z));
+            cell.m_Max = math::Vec3(static_cast<f32>(x + CELL_SIZE), 0.0f, static_cast<f32>(z + CELL_SIZE));
+            m_Cells.push_back(cell);
+            m_Columns++;
+            m_CellCount++;
+        }
+        m_Rows++;
+    }
+
+    gfx::GobjManager* gobj = gfx::g_Manager->m_GobjManager;
+    for (gfx::GobjManager::ModelEntry& model : gobj->m_Models) {
+        gfx::GobjManager::Group& group = model.m_Owner->m_Groups[model.m_GroupIndex];
+        gfx::GobjGroup* data = group.m_Data;
+        if (data == nullptr) {
+            continue;
+        }
+        const char* name = group.m_Name;
+        s32 kind;
+        if (strstr(name, "Grass") != nullptr) {
+            kind = KIND_GRASS;
+        } else if (strstr(name, "Wheat") != nullptr) {
+            kind = KIND_WHEAT;
+        } else {
+            kind = KIND_FLOWER;
+        }
+        // One radius for every instance: the shape's, or half the bounding box's diagonal.
+        f32 radius;
+        if (!data->m_HasBoundingBox) {
+            radius = data->m_Shape->m_Radius;
+        } else {
+            f32 dx = data->m_BoundingMax.get_x() - data->m_BoundingMin.get_x();
+            f32 dz = data->m_BoundingMax.get_z() - data->m_BoundingMin.get_z();
+            radius = sqrtf(dz * dz + dx * dx + 0.0f);
+            if (isnan(radius)) {
+                radius = 0.0f;
+            }
+            radius *= 0.5f;
+        }
+        gfx::models::BatchObj* batch = GetBatch(&model);
+        for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
+            math::Vec3 pos = GetInstancePosition(batch, i);
+            Cell* cell = getCell(pos.get_x(), pos.get_z());
+            if (cell == nullptr) {
+                continue;
+            }
+            Entry entry;
+            entry.m_Position = pos;
+            entry.m_Radius = radius;
+            entry.m_Model = &model;
+            entry.m_Instance = i;
+            entry.m_Kind = kind;
+            entry.m_Crushed = false;
+            entry.m_Time = 0.0f;
+            entry.m_Name = name;
+            cell->m_Entries.push_back(entry);
+        }
+    }
+    m_Mario.m_Reset = true;
+    m_Party.m_Reset = true;
+}
+
+// 0x7100839c54
+void Gobj::Clear() {
+    m_Cells.clear();
+    m_Cells.shrink_to_fit();
+    m_Crushed.clear();
+    m_Crushed.shrink_to_fit();
+    m_Rows = 0;
+    m_Columns = 0;
+    m_CellCount = 0;
+}
+
+// 0x7100839e98
+void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
+    if (model->m_Owner->m_Groups[model->m_GroupIndex].m_Data == nullptr || !IsFieldQuiet()) {
+        return;
+    }
+    math::Vec3 pos = GetInstancePosition(GetBatch(model), instance);
+    Cell* cell = getCell(pos.get_x(), pos.get_z());
+    if (cell == nullptr) {
+        return;
+    }
+    for (Entry& entry : cell->m_Entries) {
+        if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
+            PlayEntrySound(entry, "SE_%s_Crush", pos);
+            if (entry.m_Crushed) {
+                return;
+            }
+            entry.m_Time = 0.0f;
+            entry.m_Crushed = true;
+            m_Crushed.push_back(&entry);
+            return;
+        }
+    }
+}
+
+// 0x710083a354
+void Gobj::Touch(Walker& walker, const math::Vec3& pos) {
+    if (walker.m_Reset) {
+        walker.m_Position = pos;
+        walker.m_Reset = false;
+        walker.m_Time = 0.0f;
+        return;
+    }
+    math::Vec3 last = walker.m_Position;
+    walker.m_Position = pos;
+    f32 moved = DistanceXZ(last, pos);
+    if (moved < 0.2f) {
+        // Standing still.
+        walker.m_Time = 0.0f;
+        return;
+    }
+    if (moved >= 1.0f) {
+        // Too far for a step: start over from the next position.
+        walker.m_Reset = true;
+        return;
+    }
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    walker.m_Time += field->m_Timer->m_Rate;
+    if (walker.m_Time < 6.0f || !IsFieldQuiet()) {
+        return;
+    }
+    Cell* cell = getCell(pos.get_x(), pos.get_z());
+    if (cell == nullptr) {
+        return;
+    }
+    for (Entry& entry : cell->m_Entries) {
+        if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius) {
+            PlayEntrySound(entry, "SE_%s_Touch", entry.m_Position);
+            return;
+        }
+    }
+}
+
+}  // namespace snd

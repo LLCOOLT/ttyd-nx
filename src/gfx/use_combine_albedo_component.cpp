@@ -2,8 +2,98 @@
 
 #include "gfx/use_combine_albedo_component.h"
 
+#include "gfx/chara_env_obj.h"
+#include "gfx/combine_albedo_scene.h"
+#include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/model_obj.h"
+#include "gfx/models/default_obj.h"
+
 namespace gfx {
 
 UseCombineAlbedoComponent::~UseCombineAlbedoComponent() {}
+
+// The core of the visible model of `scene` whose CombineAlbedoComponent is called `name`, or
+// null (inlined into calc and beginShape).
+static inline CombineAlbedoCore* FindCore(const CombineAlbedoScene* scene, const std::string& name) {
+    for (ModelObj* model : scene->m_Models) {
+        if (model->isHidden()) {
+            continue;
+        }
+        const CombineAlbedoComponent* component = FindComponent<CombineAlbedoComponent>(model);
+        if (component != nullptr && component->m_Name == name) {
+            return component->m_Core.get();
+        }
+    }
+    return nullptr;
+}
+
+// 0x7100a8440c
+void UseCombineAlbedoComponent::calc() {
+    if (m_Model->isHidden()) {
+        return;
+    }
+    CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
+    if (scene == nullptr) {
+        return;
+    }
+    for (Shape& shape : m_Shapes) {
+        CombineAlbedoCore* core = FindCore(scene, shape.m_Names[0]);
+        if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
+            continue;
+        }
+        // TODO: the rest of 0x7100a8440c (720 bytes): the core's draw requests are taken from the
+        // shape's second name.
+    }
+}
+
+// 0x7100a846dc
+void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+                                           s32 shapeIndex) {
+    CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
+    if (scene == nullptr) {
+        return;
+    }
+    for (Shape& shape : m_Shapes) {
+        if (shape.m_ShapeIndex != shapeIndex) {
+            continue;
+        }
+        CombineAlbedoCore* core = FindCore(scene, shape.m_Names[0]);
+        if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
+            return;
+        }
+        CharaEnvObj* env = g_Manager->m_Renderer->find<CharaEnvObj>("CharaEnv");
+        if (env == nullptr) {
+            return;
+        }
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Result,
+                                              env->m_RainbowSampler.m_Slot);
+        return;
+    }
+}
+
+// 0x7100a84934
+void UseCombineAlbedoComponent::addShape(models::DefaultObj* model, s32 shapeIndex, std::string_view name,
+                                         std::string_view sub) {
+    m_Model = model;
+    Shape shape;
+    shape.m_ShapeIndex = shapeIndex;
+    shape.m_Names[0].assign(name.data(), name.size());
+    shape.m_Names[1].assign(sub.data(), sub.size());
+    m_Shapes.push_back(shape);
+}
+
+// 0x7100a84c2c
+void UseCombineAlbedoComponent::replaceName(const std::string& from, const std::string& to) {
+    for (Shape& shape : m_Shapes) {
+        std::string& name = shape.m_Names[0];
+        size_t at = name.find(from);
+        if (at == std::string::npos) {
+            continue;
+        }
+        name.erase(at, from.size());
+        name.insert(at, to);
+    }
+}
 
 }  // namespace gfx

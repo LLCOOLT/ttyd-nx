@@ -1,6 +1,7 @@
 // The battle unit data file party/clauda: fixed data for the battle data module.
 
 #include "wld/btl/command.h"
+#include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
@@ -8,9 +9,20 @@ namespace btl {
 namespace unit {
 namespace party {
 
+// The partner's moves (0x7100edf930).
+const char* partyClauda_weapons[] = {
+    "PARTY_WEAPON_PWD_NORMAL",
+    "PARTY_WEAPON_PWD_LV1",
+    "PARTY_WEAPON_PWD_LV2",
+    "PARTY_WEAPON_PWD_LV3_KUMO",
+};
+
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num` (0x7100714650).
-__attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num);
+// them in `*num`.
+// 0x7100714650
+__attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
+    MakePartyWeaponTable(work, num, partyClauda_weapons[0], partyClauda_weapons[1], partyClauda_weapons[2], partyClauda_weapons[3]);
+}
 
 data::BATTLEDATA clauda_data_table[] = {
     {5, "clauda_appeal_event"},

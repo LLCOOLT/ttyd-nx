@@ -4,27 +4,105 @@
 // fields the decompiled element filters read are mapped; the names are invented
 // (NAME_PROVENANCE.md).
 
+#include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_State.h"
+#include "nn/util/util_IntrusiveList.h"
+#include "nn/util/util_Vector.h"
 #include "types.h"
 
 namespace gfx {
 
+namespace models {
+class DefaultObj;
+}
+
+// Something that draws a shape in place of its own draw (DefaultObj::drawShape calls slot 4 of
+// each; Shape's destructor deletes them). Not mapped further.
+class ShapeDrawer {
+public:
+    virtual ~ShapeDrawer();
+    virtual void unknownSlot2();
+    virtual void unknownSlot3();
+    // Draws the shape into `buffer` (slot 4).
+    virtual void draw(class CommandBuffer& buffer);
+
+    u8 pad_8[0x10 - 0x8];
+    nn::util::IntrusiveListNode m_Node;  // 0x10
+};
+
+using ShapeDrawerList = nn::util::IntrusiveList<ShapeDrawer, nn::util::IntrusiveListMemberNodeTraits<ShapeDrawer, &ShapeDrawer::m_Node>>;
+
 class Shape {
 public:
+    // What a shape is built from (the model's setup builds it on the stack; only the first
+    // fields are known).
+    // DefaultObj's constructor fills it: m_ShapeObj with the shape's material's
+    // nn::g3d::ResShaderAssign, m_Material with the shading model of the material's main shader.
+    struct CreateArg {
+        s32 m_Index;             // 0x00: the shape's index in the model
+        u8 pad_4[0x8 - 0x4];
+        const void* m_Model;     // 0x08: the nn::g3d::ResModel
+        const void* m_Res;       // 0x10
+        const void* m_ShapeObj;  // 0x18
+        const void* m_Material;  // 0x20
+    };
+
+    // Builds the shape of `model` (0x7100273484; written in part).
+    Shape(models::DefaultObj* model, const CreateArg& arg);
+    // Deletes the drawers and finalizes the vertex state (0x7100274904).
+    ~Shape();
+
     // A m_SpecialMask bit: the shape is drawn by the model's DepthWriteTranslucentComponent.
     static const u32 SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT = 0x200;
 
     // What the shape belongs to; the forward scenes order the shapes of one owner by their
     // element flags (provisional name, the type is not traced).
     const void* m_Model;  // 0x000
-    u8 pad_008[0x689 - 0x008];
+    const void* m_Res;       // 0x008: CreateArg::m_Res
+    const void* m_ShapeObj;  // 0x010
+    const void* m_Material;  // 0x018
+    u8 pad_020[0x120 - 0x020];
+    // The shape's vertex buffers, bound before each draw.
+    size_t m_VertexBufferSizes[16];                   // 0x120
+    ptrdiff_t m_VertexStrides[16];                     // 0x1a0
+    // The addresses of the vertex buffers (an address is 8 bytes here; the registers of the
+    // original pass the GpuAddress as 16).
+    u64 m_VertexBufferAddresses[16];  // 0x220
+    nn::gfx::GpuAddress vertexBufferAddress(s32 index) const {
+        nn::gfx::GpuAddress address;
+        address.ToData()->value = m_VertexBufferAddresses[index];
+        return address;
+    }
+    s32 m_VertexBufferCount;  // 0x2a0 (written as 1 by the constructor)
+    u8 pad_2a4[0x2a8 - 0x2a4];
+    nn::gfx::VertexState m_VertexState;  // 0x2a8
+    u8 pad_2c8[0x678 - 0x2c8];
+    ShapeDrawerList m_Drawers;  // 0x678
+    u8 pad_688[0x689 - 0x688];
     // Cleared to hide the shape (HouseDoorFilter shows and hides a map's shapes with it).
     bool m_Visible;  // 0x689
-    u8 pad_68a[0x69a - 0x68a];
+    u8 pad_68a[0x68c - 0x68a];
+    // The kind of pass the shape draws in, as gfx::grass::GrassModel::drawShapes tests it
+    // (bits 1, 7, 8 and 9 for the shadow pass, 2-7 and 9-11 not for the main pass; provisional
+    // name).
+    u32 m_DrawPass;  // 0x68c
+    u8 pad_690[0x694 - 0x690];
+    // Negative for a shape that casts no pera shadow (gfx::PeraShadowComponent; provisional name).
+    s32 m_ShadowBoneIndex;  // 0x694
+    // The second value of the bone's "ShadowSettings" is 1: a "StaticShadow" shape of a model
+    // that keeps its static shadows (DefaultObj::m_IsOpaque) still casts into the cascades
+    // (provisional name).
+    bool m_CastsDynamicShadow;  // 0x698
+    // Drawn as translucent (cleared for every shape by wld::btl::ui::UIModel::setOpaque).
+    bool m_StaticShadow;  // 0x699
     // gfx::DepthShadowObj's filters: the shape casts no depth shadow (unless the object draws
     // hidden shapes too), or casts it in the second pass.
     bool m_HidesDepthShadow;     // 0x69a
     bool m_CastsLateDepthShadow;  // 0x69b
-    u8 pad_69c[0x6a0 - 0x69c];
+    // The bone's "OmniShadowSettings" is 1 (DefaultObj::collect then leaves out the omni-shadow
+    // render flag of the shape; provisional name).
+    bool m_OmniShadowSetting;  // 0x69c
+    u8 pad_69d[0x6a0 - 0x69d];
     // The pass the shape is drawn in (RENDER_CATEGORY_*; set by the chr decal, masked-offscreen
     // and darkness natives).
     s32 m_RenderCategory;  // 0x6a0
@@ -34,16 +112,46 @@ public:
     // 0x7100252670); gfx::ReflectionObj's filters test bits 0-3, 7 and 8, and
     // DefaultObj::setDepthWriteTranslucentOpacity sets SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT.
     u32 m_SpecialMask;           // 0x6a8
-    u8 pad_6ac[0x6b0 - 0x6ac];
+    // The shape takes shader type 0x12 in a scene of draw step 2 (DefaultObj::resolveShaderType).
+    bool m_UsesSceneShader;  // 0x6ac
+    u8 pad_6ad[0x6b0 - 0x6ad];
     s32 m_PlaneReflectionCount;  // 0x6b0: positive for a shape drawn into the plane reflection
     // The layer gfx::TracingPaperObj draws the shape in, -1 for none (provisional name).
     s32 m_TracingPaperGroup;     // 0x6b4
-    u8 pad_6b8[0x6e0 - 0x6b8];
+    // A bone of the shape's bone chain has "PivotSort": the shape's elements are sorted by that
+    // bone's position (m_PivotSortBone, -1 without one).
+    bool m_HasPivotSort;   // 0x6b8
+    u8 pad_6b9[0x6bc - 0x6b9];
+    s32 m_PivotSortBone;   // 0x6bc
+    // The "SubPriority" user data of the shape's bone chain: the elements' draw priority among
+    // equals (element::ElementArg::m_SortOffset).
+    s32 m_SubPriority;     // 0x6c0
+    u8 pad_6c4[0x6d0 - 0x6c4];
+    // Where the shape's submesh boxes sit from the model (chr::GetBoudingBox adds it to them).
+    nn::util::Vector3fType m_BoundsOffset;  // 0x6d0
     s32 m_DepthRWType;           // 0x6e0 (chr::SetDepthRWType)
 
     // m_RenderCategory values.
     static const s32 RENDER_CATEGORY_NONE = 0;
     static const s32 RENDER_CATEGORY_DECAL = 5;               // chr::SetOpacityToDecal
+    // Categories set by the constructor from the "SpecialMask", "Coating", "ReflectionMap" and
+    // "DecalShield" user data, which DefaultObj::_createComponents gives a component (names
+    // after the user data strings).
+    static const s32 RENDER_CATEGORY_ANISO_COATING = 0x11;     // "Coating" "aniso"
+    static const s32 RENDER_CATEGORY_SPARKLY_COATING = 0x12;
+    static const s32 RENDER_CATEGORY_HIGHLIGHT_COATING = 0x13;
+    static const s32 RENDER_CATEGORY_REFLECTION_MAP = 0x16;    // "ReflectionMap"
+    static const s32 RENDER_CATEGORY_TWO_PASS_TRANSPARENT = 0x17;  // "TwoPassTransparent"
+    static const s32 RENDER_CATEGORY_MESH_FOG = 0x26;          // "MeshFog"
+    static const s32 RENDER_CATEGORY_AURORA_COATING = 0x29;    // "Coating" "aurora"
+    static const s32 RENDER_CATEGORY_DECAL_SHIELD = 0x2d;      // "DecalShield"
+    // m_SpecialMask bits the constructor sets from the same user data.
+    static const u32 SPECIAL_MASK_SSR_FACE = 0x1;               // "SsrFace"
+    static const u32 SPECIAL_MASK_REFLECTION_FACE = 0x2;        // "ReflectionFace"
+    static const u32 SPECIAL_MASK_COATING_CUBE = 0x4;           // "Coating" "reflection_cube"
+    static const u32 SPECIAL_MASK_COATING_PLANE = 0x8;          // "Coating" "reflection_plane"
+    static const u32 SPECIAL_MASK_AFTER_REFLECTION = 0x800;     // "AfterReflection"
+    static const u32 SPECIAL_MASK_DISABLE_AFTER_REFLECTION = 0x1000;  // "DisableAfterReflection"
     static const s32 RENDER_CATEGORY_MASKED_OFFSCREEN = 0x2b;  // chr::SetMaskedOffscreenEnable
     static const s32 RENDER_CATEGORY_DARKNESS_HAND = 0x2c;    // chr::SetupDarknessEvent
     // m_SpecialMask bits the chr natives set.
@@ -52,3 +160,15 @@ public:
 };
 
 }  // namespace gfx
+
+static_assert(offsetof(gfx::Shape, m_VertexState) == 0x2a8, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_Drawers) == 0x678, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_Visible) == 0x689, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_HidesDepthShadow) == 0x69a, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_RenderCategory) == 0x6a0, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_BoundsOffset) == 0x6d0, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_CastsDynamicShadow) == 0x698, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_OmniShadowSetting) == 0x69c, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_PivotSortBone) == 0x6bc, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_SubPriority) == 0x6c0, "Shape layout");
+static_assert(offsetof(gfx::Shape, m_DepthRWType) == 0x6e0, "Shape layout");

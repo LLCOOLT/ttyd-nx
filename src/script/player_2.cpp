@@ -1,10 +1,19 @@
 // The script namespace `player`: Mario's paper modes (plane, slit, roll, ship), their lecture and
 // minigame restrictions, and the ability results.
 
+#include <cmath>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
+#include "collision/dbg/debug_flag.h"
 #include "eft/manager.h"
+#include "gfx/lct/locator.h"
+#include "math/angle.h"
+#include "snd/data/data.h"
+#include "snd/gogo_s.h"
+#include "snd/snd.h"
+#include "snd/voice.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/state.h"
 
@@ -104,13 +113,13 @@ static void SetLectureModeForKaitenHammer() {
 static s32 GetRollModeChargeLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return mario->m_StateManager->m_RollCharge / 360.0f;
+    return mario->m_StateManager->m_RollSpin.turned / 360.0f;
 }
 
 static s32 GetRollModeChargeRawLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return mario->m_StateManager->m_RollCharge;
+    return mario->m_StateManager->m_RollSpin.turned;
 }
 
 static void SetLectureModeForRollMode() {
@@ -333,25 +342,57 @@ static bool IsRollModeAll() {
     return mario->isPeraType(wld::chr::PERA_ROLL) || mario->isState(STATE_ROLL_MODE_START) ||
            mario->isState(STATE_ROLL_MODE_END);
 }
-HIDDEN f32 GetPlaneModeRotate();
-HIDDEN void FixPlaneModeRotate(f32);
 static state::PlaneMode* GetPlaneModeState(Player* player) {
     return static_cast<state::PlaneMode*>(player->m_StateManager->m_States[STATE_PLANE_MODE].get());
+}
+// The plane's rotation: the first value of the block PlaneMode::m_SubWork points to.
+static f32 GetPlaneModeRotate() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    return GetPlaneModeState(mario)->m_SubWork->rotate;
+}
+// 0x71008e9660
+static void FixPlaneModeRotate(f32 rotate) {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    state::PlaneMode* plane = GetPlaneModeState(mario);
+    plane->m_KeepSpeed = true;
+    plane->m_FixedRotate = rotate;
 }
 static void UnfixPlaneModeRotate() {
     Player* mario = GetMario();
     as::Context::current()->done();
     state::PlaneMode* plane = GetPlaneModeState(mario);
     plane->m_KeepSpeed = false;
-    plane->m_Unused98 = 0;
+    plane->m_FixedRotate = 0.0f;
 }
+// 0x71008e9830
 static void SetPlaneModeStop(bool stop) {
     Player* mario = GetMario();
     as::Context::current()->done();
     GetPlaneModeState(mario)->m_KeepPos = stop;
 }
-HIDDEN void StartPlaneModeLoopSound();
-HIDDEN void StopPlaneModeLoopSound();
+// 0x71008e9910
+static void StartPlaneModeLoopSound() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    state::PlaneMode* plane = GetPlaneModeState(mario);
+    if (!plane->m_Se.isValid()) {
+        plane->m_Se = mario->playSE("SE_MAR_PaperPlane_lp", 1.0f,
+                                    snd::data::GetDefineData("SND_FADE_FAST")->value.f);
+    }
+}
+// 0x71008e9a30
+static void StopPlaneModeLoopSound() {
+    Player* mario = GetMario();
+    as::Context::current()->done();
+    state::PlaneMode* plane = GetPlaneModeState(mario);
+    if (plane->m_Se.isValid()) {
+        f32 fade = snd::data::GetDefineData("SND_FADE_FAST")->value.f;
+        plane->m_Se.Get<snd::Voice>()->Stop(snd::Fade(fade), false);
+        plane->m_Se.clear();
+    }
+}
 static void StartShipModeLoopSound() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -414,7 +455,15 @@ static void EraseEffectForShipModeGame() {
         mario->m_ShipEffectShown = false;
     }
 }
-HIDDEN void DisablePaperModeBgmControl();
+// The paper modes leave the music alone; its filter and volume go back at once.
+// 0x71008ebf10
+static void DisablePaperModeBgmControl() {
+    GetMario()->m_DisablePaperModeBgmControl = true;
+    snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, 0.0f);
+    snd::slot::SetVolume("BGM", 1.0f, 0.0f);
+    snd::slot::SetLPFEx("AMB_Master", 0.0f, 0.0f);
+    as::Context::current()->done();
+}
 static void EnablePaperModeBgmControl() {
     GetMario()->m_DisablePaperModeBgmControl = false;
     as::Context::current()->done();
@@ -482,3 +531,199 @@ static as::RegisterGlobalFunction s_SetLockerModeForOpenOnly("player", asFUNCTIO
 static as::RegisterGlobalFunction s_UnetLockerMode("player", asFUNCTION(UnetLockerMode), "void UnetLockerMode(void)");
 static as::RegisterGlobalFunction s_DisablePaperModeBgmControl("player", asFUNCTION(DisablePaperModeBgmControl), "void DisablePaperModeBgmControl(void)");
 static as::RegisterGlobalFunction s_EnablePaperModeBgmControl("player", asFUNCTION(EnablePaperModeBgmControl), "void EnablePaperModeBgmControl(void)");
+
+// The roll mode's turning (wld::fld::player::RollWork), which the link placed in this file.
+
+namespace wld {
+namespace fld {
+namespace player {
+
+// `angle` in [0, 360).
+static f32 WrapAngle(f32 angle) {
+    return std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f) + 0.0f;
+}
+
+// `angle` in [0, 360) moved by a turn to within half a turn of `base`.
+static f32 NearAngle(f32 angle, f32 base) {
+    if (std::fabs(angle - base) >= 180.0f) {
+        angle += angle < base ? 360.0f : -360.0f;
+    }
+    return angle;
+}
+
+// The direction changed by more than a quarter turn: the roll faces the other side.
+static void TakeDir(RollWork* roll, Player* player) {
+    f32 prev = WrapAngle(roll->dir);
+    f32 next = NearAngle(WrapAngle(player->m_Dir), prev);
+    if (std::fabs(next - prev) > 90.0f) {
+        roll->dirLeft = !roll->dirLeft;
+    }
+    roll->dir = player->m_Dir;
+    roll->baseAngle = 180.0f - player->m_Dir;
+    roll->baseAnglePrev = 180.0f - player->m_Dir;
+}
+
+// 0x71008e3fd8
+void RollWork::reset(Player* player) {
+    speed = 0.0f;
+    accel = 0.0f;
+    turn = player->m_MoveSpeed;
+    TakeDir(this, player);
+    f32 camera = player->getCameraAngle();
+    f32 side = dirLeft ? -180.0f : 0.0f;
+    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + side);
+    unused2c = 0.0f;
+    unused30 = 0.0f;
+    unused34 = 0.0f;
+    rollAngle = roll + 0.0f;
+    viewAngle = camera + roll + 0.0f;
+    sideAngle = 90.0f - viewAngle;
+}
+
+// 0x71008e41b0
+void RollWork::setDir(Player* player, f32 offset) {
+    TakeDir(this, player);
+    f32 camera = player->getCameraAngle();
+    f32 side = dirLeft ? -180.0f : 0.0f;
+    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + side) + 0.0f + offset;
+    rollAngle = roll;
+    viewAngle = camera + roll;
+    sideAngle = 90.0f - viewAngle;
+}
+
+// 0x71008e4384
+void RollWork::move(Player* player) {
+    updateSpeed(player);
+    f32 run = turn / 10.0f;
+    f32 angle = WrapAngle(180.0f - baseAngle);
+    math::Vec3 step(0.0f, 0.0f, 0.0f);
+    math::MoveDir(step, run, angle);
+    player->m_Dir = angle;
+    player->m_MoveSpeed = run;
+    player->m_Position = player->m_Position + step;
+    dir = angle;
+    updateLct(player);
+    player->m_Rot.set_y(0.0f);
+    // The rolling sound every quarter turn and the dust every turn, on the ground.
+    if (std::fabs(unused2c) > 90.0f) {
+        unused2c = 0.0f;
+        if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
+            player->playSE("SE_MAR_PaperRoll_Move", 1.0f, 0.0f);
+        }
+    }
+    if (std::fabs(unused30) > 360.0f) {
+        unused30 = 0.0f;
+        if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
+            player->entryFootstepEffect("Eff_MAR_FLD_Walk");
+        }
+    }
+}
+
+// 0x71008e44bc
+void RollWork::updateSpeed(Player* player) {
+    // TODO: 10056 bytes, not drafted. From the draft: the stick's direction against the camera
+    // (math::AngleABf) and its level give the target speed and acceleration
+    // (GetRollSpeedParams); the speed eases to it (intplGetValue) and turns the angles: baseAngle
+    // follows the stick by the turn rate, rollAngle and viewAngle by the speed, lctAngleX and
+    // lctAngleZ lean the "Roll_Lct" joint into the turn; unused2c and unused30 add up the turning
+    // for the sound and the dust (move).
+    (void)player;
+}
+
+// 0x71008e6c04
+void RollWork::updateLct(Player* player) {
+    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
+        State* state = player->m_StateManager->m_Current;
+        if (state == nullptr || state->m_Id != STATE_ROLL_MODE_END) {
+            player->m_HitObj->slopeTime = sideAngle - 90.0f;
+        }
+        bool rolling = false;
+        if (player->m_Pera->m_Type == chr::PERA_ROLL) {
+            rolling = state == nullptr ||
+                      (static_cast<u32>(state->m_Id) & ~1u) != STATE_ROLL_MODE_START;
+        }
+        player->m_HitObj->slopeSet = rolling;
+    }
+    gfx::lct::Locator* lct = FindLocator(player, "Roll_Lct");
+    if (lct != nullptr) {
+        lct->m_IsEnabled = true;
+        lct->m_Rotate->setX(-lctAngleX);
+        lct->m_Rotate->setZ(-lctAngleZ);
+    }
+    gfx::lct::Locator* exportLct = FindLocator(player, "Export");
+    if (exportLct != nullptr) {
+        exportLct->m_IsEnabled = true;
+        exportLct->m_Rotate->setY(sideAngle);
+    }
+}
+
+// 0x71008e6d64
+void RollWork::follow(Player* player) {
+    // The direction of the frame's move, or the player's own when it hardly moved.
+    math::Vec3 moved = player->m_Position - player->m_SetPosPrev;
+    f32 length = moved.Length() * 10.0f;
+    f32 angle = player->m_Dir;
+    if (length > 0.1f) {
+        angle = math::AngleABf(0.0f, 0.0f, moved.get_x(), moved.get_z());
+    }
+    (void)angle;
+    // TODO: the rest of the 1364 bytes: as setDir from `angle`, the roll angle eased toward the
+    // camera's (math::AngleABf of the camera) and lctAngleZ cleared, then updateLct.
+    lctAngleZ = 0.0f;
+    updateLct(player);
+}
+
+// 0x71008e72b8
+bool RollWork::isLeft(Player* player) {
+    f32 camera = WrapAngle(player->getCameraAngle() + 180.0f);
+    f32 dir = NearAngle(WrapAngle(player->m_Dir), camera);
+    return dir - camera > 0.0f;
+}
+
+// The angle `angle` in (-180, 180].
+static f32 SignedAngle(f32 angle) {
+    f32 wrapped = WrapAngle(angle);
+    if (std::fabs(wrapped) >= 180.0f) {
+        wrapped += wrapped < 0.0f ? 360.0f : -360.0f;
+    }
+    return wrapped;
+}
+
+// 0x71008e73d4
+void RollWork::updateEnd(Player* player) {
+    lctAngleX = SignedAngle(lctAngleX) * 0.3f;
+    lctAngleZ = SignedAngle(lctAngleZ) * 0.3f;
+    f32 side = WrapAngle(sideAngle);
+    sideAngle = side;
+    sideAngle = side + SignedAngle(side) * -0.2f;
+    updateLct(player);
+}
+
+// 0x71008e7574
+void RollWork::finish(Player* player) {
+    gfx::lct::Locator* lct = FindLocator(player, "Roll_Lct");
+    if (lct != nullptr) {
+        lct->m_Rotate->setX(0.0f);
+        lct->m_Rotate->setZ(0.0f);
+        lct->m_IsEnabled = false;
+    }
+    gfx::lct::Locator* exportLct = FindLocator(player, "Export");
+    if (exportLct != nullptr) {
+        exportLct->m_Rotate->setY(0.0f);
+        exportLct->m_IsEnabled = false;
+    }
+}
+
+// 0x71008e763c
+void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
+    // TODO: 1648 bytes, not drafted: the roll's top speed and acceleration from the stick's level,
+    // the moon (IsMoonGravity) and the Slow Go badge (pouch::PouchData::isSlowGo), eased by
+    // intplGetValue.
+    (void)player;
+    *speed = 0.0f;
+    *accel = 0.0f;
+}
+
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

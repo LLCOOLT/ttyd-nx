@@ -195,7 +195,9 @@ struct UnitStatus {
     s32 m_KoTurn;
     s32 m_MajinaiPowerUpTurn;
     s32 m_MajinaiDefenseUpTurn;
-    u8 pad_80[0x88 - 0x80];
+    // A KIND_ID_* (4 Mario, 6 the partner): the status effects pick the vibration by it.
+    s32 m_KindId;  // 0x80
+    u8 pad_84[0x88 - 0x84];
 };
 
 }  // namespace unit

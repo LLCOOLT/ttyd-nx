@@ -188,6 +188,29 @@ void UIMonosiriTarget::hide() {
     }
 }
 
+// 0x71007e8808
+void UIMonosiriTarget::start() {
+    if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+        m_Button->setAnimeFrame(0.0f, 0);
+        m_Button->setAnimeSpeed(0.0f, 0);
+        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+        m_Aim->changeAnime("AC_KURS2_Aimicon_Default", 0, 0, 0.0f);
+        m_Aim->changeAnime("AC_KURS2_Aimicon_Glow_Off", 3, 0, 0.0f);
+        m_Point->changeAnime("AC_KURS2_Cursor_Glow_Off", 3, 0, 0.0f);
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        m_Aim->setFollow("Lct_Key", m_ButtonBase, false);
+        m_ButtonBase->setFollow("Lct_Key", m_Button, false);
+        m_Button->setFollow("Lct_Check", m_Check, false);
+    }
+    m_EndTimer = 0.0f;
+    m_Pressed = false;
+    m_ResultShown = false;
+    m_State = MONOSIRI_TARGET_STATE_SHOWN;
+}
+
 void UIMonosiriTarget::setup() {
     if (m_Button->isReady() && m_ButtonBase->isReady() && m_Aim->isReady() && m_Point->isReady() && m_Check->isReady()) {
         m_Aim->createLocator("Lct_Key");

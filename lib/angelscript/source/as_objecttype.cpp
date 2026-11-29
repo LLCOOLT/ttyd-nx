@@ -626,6 +626,7 @@ asCObjectProperty *asCObjectType::AddPropertyToClass(const asCString &propName, 
 }
 
 // internal
+// 0x71000dea5c
 void asCObjectType::ReleaseAllProperties()
 {
 	for( asUINT n = 0; n < properties.GetLength(); n++ )

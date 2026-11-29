@@ -1,13 +1,29 @@
 // The script namespace `mobj`: map objects (entry, colours, positions, item locators, checks).
 
+#include <cstring>
+#include <string>
+#include <vector>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/hit_info.h"
+#include "collision/object/obj_root.h"
+#include "math/angle.h"
 #include "math/vector.h"
 #include "dbg/mobj_key.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "wld/base/model.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 using wld::fld::mobj::Mobj;
 using wld::fld::mobj::MobjHandle;
@@ -49,19 +65,38 @@ static math::Vec3 GetItemLct(MobjHandle handle, s32 index) {
     return handle->getItemLct(index);
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN MobjHandle Entry(const as::string&, const as::string&, const math::Vec3&, const math::Vec3&);
+// 0x710060acf0
+static MobjHandle Entry(const as::string& name, const as::string& kind, const math::Vec3& pos, const math::Vec3& rot) {
+    as::Context::current()->done();
+    wld::fld::mobj::EntryParam param = {};
+    param.index = -1;
+    param.name = name.c_str();
+    param.kind = kind.c_str();
+    param.pos[0] = pos.get_x();
+    param.pos[1] = pos.get_y();
+    param.pos[2] = pos.get_z();
+    param.rot[0] = rot.get_x();
+    param.rot[1] = rot.get_y();
+    param.rot[2] = rot.get_z();
+    param.isAobj = std::strstr(kind.c_str(), "Aobj") != nullptr;
+    wld::fld::mobj::Manager* manager = wld::fld::g_Manager->m_MobjManager;
+    Mobj* mobj = new (manager->m_MobjAlloc.Alloc()) Mobj(manager);
+    mobj->init(param);
+    manager->m_ChrList.push_back(*mobj);
+    return MobjHandle(mobj);
+}
+// 0x710060af10
 static void SetColor(MobjHandle handle, s32 color) {
     as::Context::current()->done();
     if (color > TexColorORANGE) {
         return;
     }
-    handle->m_Model->replaceTexture("Main_Albedo", s_ColorTextures[color]);
+    handle->m_ModelLoads.m_Model->replaceTexture("Main_Albedo", s_ColorTextures[color]);
 }
 static void SetUniqueColor(MobjHandle handle, as::string color_id) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
-    wld::base::Model* model = static_cast<wld::base::Model*>(mobj->m_Model.get());
+    wld::base::Model* model = static_cast<wld::base::Model*>(mobj->m_ModelLoads.m_Model.get());
     model->replaceTexture("Main_Albedo", color_id.c_str());
 }
 static math::Vec3 GetOriginalPos(MobjHandle handle) {
@@ -72,6 +107,7 @@ static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
     handle->setPos(vec.get_x(), vec.get_y(), vec.get_z());
     as::Context::current()->done();
 }
+// 0x710060b3c0
 static void SetReactionPlayable(MobjHandle handle, bool is_reaction_playable) {
     handle->m_ReactionPlayable = is_reaction_playable;
     as::Context::current()->done();
@@ -83,10 +119,68 @@ static void LockHole(MobjHandle handle) {
     }
     as::Context::current()->done();
 }
-HIDDEN bool CheckInRight(wld::fld::mobj::MobjHandle, wld::chr::ChrHandle);
-HIDDEN bool CheckInFront(wld::fld::mobj::MobjHandle, wld::chr::ChrHandle);
-HIDDEN bool CheckInFront(wld::fld::mobj::MobjHandle, math::Vec3);
-HIDDEN void WaitIsReady(MobjHandle);
+// The axis of `mobj` `angle` degrees round from the camera when it turns as paper (pera types 1
+// to 3), its model's world matrix row `row` when it does not turn (0, 5), else none.
+static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
+    s32 type = mobj->m_Direction.m_PeraType;
+    if (static_cast<u32>(type - 1) < 3) {
+        f32 x = 0.0f;
+        f32 z = 0.0f;
+        math::MoveDir(x, z, 1.0f, mobj->m_ModelLoads.m_Model->getCameraAngle() + angle);
+        return math::Vec3(x, 0.0f, z);
+    }
+    if (type == 0 || type == 5) {
+        const float32x4_t& axis = mobj->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m.val[row];
+        return math::Vec3(axis[0], axis[1], axis[2]);
+    }
+    return math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
+// 0x710060b600
+static bool CheckInRight(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
+    Mobj* mobj = mobj_handle.get();
+    math::Vec3 base = mobj->m_Position;
+    math::Vec3 target = target_handle->m_Position;
+    math::Vec3 right = GetMobjAxis(mobj, 90.0f, 0);
+    as::Context::current()->done();
+    return math::Vec3Static::Dot(target - base, right) >= 0.0f;
+}
+
+// 0x710060b820
+static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
+    Mobj* mobj = mobj_handle.get();
+    math::Vec3 base = mobj->m_Position;
+    math::Vec3 target = target_handle->m_Position;
+    math::Vec3 front = GetMobjAxis(mobj, 180.0f, 2);
+    as::Context::current()->done();
+    return math::Vec3Static::Dot(target - base, front) >= 0.0f;
+}
+
+// 0x710060ba40
+static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, math::Vec3 target_pos) {
+    Mobj* mobj = mobj_handle.get();
+    math::Vec3 base = mobj->m_Position;
+    math::Vec3 front = GetMobjAxis(mobj, 180.0f, 2);
+    as::Context::current()->done();
+    return math::Vec3Static::Dot(target_pos - base, front) >= 0.0f;
+}
+
+// 0x710060bc30
+static void WaitIsReady(MobjHandle handle) {
+    // Every map object first, then the one asked for.
+    for (wld::chr::Chr& chr : wld::fld::mobj::g_Manager->m_ChrList) {
+        if (!chr.m_StateReady) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    Mobj* mobj = handle.get();
+    if (mobj != nullptr && !mobj->m_StateReady) {
+        as::Context::current()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
 static bool CheckFlag(MobjHandle handle) {
     as::Context::current()->done();
     return dbg::mobj::GetFlag(handle->m_Dispos);
@@ -111,11 +205,65 @@ static void ResetSwitch(MobjHandle handle) {
     dbg::mobj::SetSwitch(handle->m_Dispos, 0);
     as::Context::current()->done();
 }
-HIDDEN bool IsNextSetOnceItem(MobjHandle);
+// The item lot `name` of the field data, or null (as item::GetItemLotCount finds it).
+static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
+    const wld::fld::item::ItemLotData* lot = static_cast<const wld::fld::item::ItemLotData*>(
+        g_Wld->m_FldData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    if (lot != nullptr) {
+        for (; lot->name != nullptr; lot++) {
+            if (std::strcmp(lot->name, name) == 0) {
+                return lot;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// 0x710060c360
+static bool IsNextSetOnceItem(MobjHandle handle) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
+    if (dispos == nullptr || dispos->itemSetId == nullptr) {
+        return false;
+    }
+    // FIXME: the dispos record holds MobjItemSet entries from itemSetId on.
+    const wld::fld::mobj::MobjItemSet* set =
+        mobj->getItemSet(reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(&dispos->itemSetId));
+    if (set == nullptr || set->id == nullptr) {
+        return false;
+    }
+    const wld::fld::item::ItemLotData* lot = FindItemLot(set->id);
+    if (lot == nullptr) {
+        return false;
+    }
+    // The entry the lot gives first: index 0, or the first one with weight.
+    s32 pick = -1;
+    if (lot->totalWeight < 1) {
+        if (lot->fixedNum > 0) {
+            pick = 0;
+        }
+    } else {
+        for (u32 i = 0; i < lot->entryNum; i++) {
+            if (static_cast<s32>(i) < lot->fixedNum ? i == 0 : lot->entries[i].weight > 0) {
+                pick = i;
+                break;
+            }
+        }
+    }
+    if (pick < 0 || lot->entries[pick].itemId == nullptr) {
+        return false;
+    }
+    s32 kind = wld::fld::item::GetData(lot->entries[pick].itemId)->kind;
+    return static_cast<u32>(kind - 1) < 4;
+}
 static bool IsDisposItemSet(MobjHandle handle) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey* dispos = handle->m_Dispos;
-    return dispos != nullptr && dispos->itemSetId != nullptr;
+    if (dispos != nullptr && dispos->itemSetId != nullptr) {
+        return true;
+    }
+    return false;
 }
 static s32 GetItemLctCount(MobjHandle handle) {
     as::Context::current()->done();
@@ -125,9 +273,56 @@ static as::string GetItemLctName(MobjHandle handle, s32 index) {
     as::Context::current()->done();
     return handle->m_ItemLctNames.at(index);
 }
-HIDDEN bool CheckItemAppearLct(MobjHandle);
-HIDDEN math::Vec3 GetItemAppearLct(MobjHandle);
-HIDDEN as::string GetItemSetID(MobjHandle, s32);
+// The bone of the item appear locator in the skeleton of `mobj`'s render object (the one its
+// locator manager follows), or -1.
+static inline s32 FindItemAppearBone(Mobj* mobj, const nn::g3d::SkeletonObj*& skeleton) {
+    skeleton = mobj->m_ModelLoads.m_Model->getObj()->m_Locators->m_Skeleton;
+    return gfx::lct::FindBoneIndex(skeleton, mobj->m_Dispos->itemAppearLct);
+}
+
+// 0x710060c930
+static bool CheckItemAppearLct(MobjHandle handle) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    const nn::g3d::SkeletonObj* skeleton;
+    s32 bone = FindItemAppearBone(mobj, skeleton);
+    if (bone < 0 || bone >= skeleton->GetBoneCount()) {
+        return false;
+    }
+    return skeleton->GetWorldMtxArray() != nullptr;
+}
+
+// 0x710060ca70
+static math::Vec3 GetItemAppearLct(MobjHandle handle) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    const nn::g3d::SkeletonObj* skeleton;
+    s32 bone = FindItemAppearBone(mobj, skeleton);
+    if (bone < 0 || bone >= skeleton->GetBoneCount() || skeleton->GetWorldMtxArray() == nullptr) {
+        // No locator: the map object's own position.
+        return mobj->m_Position;
+    }
+    // The translation of the bone's world matrix.
+    return math::Vec3(skeleton->GetWorldMtxArray()[bone]._m.val[3]);
+}
+
+// 0x710060cbe0
+static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
+    Mobj* mobj = handle.get();
+    // The dispos record's item set, else the kind's.
+    const wld::fld::mobj::MobjItemSet* sets = nullptr;
+    if (mobj->m_Dispos != nullptr && mobj->m_Dispos->itemSetId != nullptr) {
+        sets = reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(&mobj->m_Dispos->itemSetId);
+    } else if (mobj->m_Data != nullptr && mobj->m_Data->itemSets[0].id != nullptr) {
+        sets = mobj->m_Data->itemSets;
+    }
+    const wld::fld::mobj::MobjItemSet* set = sets != nullptr ? mobj->getItemSet(sets) : nullptr;
+    as::Context::current()->done();
+    if (set != nullptr && set[tableNo].id != nullptr) {
+        return as::string(set[tableNo].id);
+    }
+    return as::string("");
+}
 static void IncItemSetEntryCount(MobjHandle handle) {
     as::Context::current()->done();
     handle->incItemSetEntryCount();
@@ -226,7 +421,7 @@ static void resetSwitchAction(MobjHandle handle) {
 }
 static void Delete(MobjHandle handle, bool direct) {
     if (Mobj* mobj = handle.get()) {
-        mobj->m_Model->m_Visible = false;
+        mobj->m_ModelLoads.m_Model->m_Visible = false;
         mobj = handle.get();
         if (direct) {
             mobj->m_StatusFlags |= wld::chr::STATUS_REMOVABLE;
@@ -239,7 +434,7 @@ static void Delete(MobjHandle handle, bool direct) {
 }
 static bool IsNearHide(wld::fld::mobj::MobjHandle handle) {
     if (Mobj* mobj = handle.get()) {
-        return mobj->m_Model->getObj()->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
+        return mobj->m_ModelLoads.m_Model->getObj()->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
     }
     as::Context::current()->done();
     return false;
@@ -254,8 +449,27 @@ static as::string GetCallBack(MobjHandle handle, s32 no) {
     as::Context::current()->done();
     return func;
 }
-HIDDEN void SetReserveScriptFunc(wld::fld::mobj::MobjHandle, s32, as::string);
-HIDDEN as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle, s32);
+// 0x710060e3e0
+static void SetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no, as::string name) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    std::string func(name.c_str());
+    if (static_cast<u8>(no) < 5) {
+        mobj->m_ReserveScriptFuncs[static_cast<u8>(no)] = func;
+    }
+}
+
+// 0x710060e5d0
+static as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no) {
+    as::string name("");
+    if (Mobj* mobj = handle.get()) {
+        std::string func = static_cast<u8>(no) < 5 ? mobj->m_ReserveScriptFuncs[static_cast<u8>(no)] : std::string();
+        name = func.c_str();
+    }
+    as::Context::current()->done();
+    return name;
+}
+// 0x710060e760
 static void SetResult(MobjHandle handle, bool result) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_Works[0]->refBool() = result;
@@ -280,14 +494,48 @@ static void EnableShapeHitMaskPlayerOnly(MobjHandle handle) {
     }
     as::Context::current()->done();
 }
-HIDDEN void SetDisableAccessFromPartyAbility(bool);
-HIDDEN bool FloorKururin_Check(wld::fld::mobj::MobjHandle);
-HIDDEN void SetMultimapTexture(wld::fld::mobj::MobjHandle, const as::string&);
-HIDDEN void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle, const as::string&, const as::string&);
+// 0x710060ecd0
+static void SetDisableAccessFromPartyAbility(bool disable) {
+    as::Context::current()->done();
+    wld::fld::mobj::g_Manager->m_AccessFromPartyDisabled = disable;
+}
+
+// 0x710060ed90
+static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    // Whether something stands on the map object: a contact of its shapes at the foot.
+    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(mobj->m_HitShape);
+    std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
+    for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
+        const collision::result::ResultHitPlace* place = (*it)->GetResult<collision::result::ResultHitPlace>();
+        if (place != nullptr && place->m_Place == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 0x710060eed0
+static void SetMultimapTexture(wld::fld::mobj::MobjHandle handle, const as::string& textureName) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        mobj->setMultimapTexture(as::string(textureName.c_str()));
+    }
+}
+
+// 0x710060f0a0
+static void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle handle, const as::string& materialName,
+                                     const as::string& textureName) {
+    as::Context::current()->done();
+    if (Mobj* mobj = handle.get()) {
+        mobj->setMultimapTextureDirect(as::string(materialName.c_str()), as::string(textureName.c_str()));
+    }
+}
 static void SetVisibilityAnimToScaleFlag(MobjHandle handle, bool enable) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
-        mobj->m_Model->getObj()->m_VisibilityAnimToScale = enable;
+        mobj->m_ModelLoads.m_Model->getObj()->m_VisibilityAnimToScale = enable;
     }
 }
 static void SetKouraHitReaction(MobjHandle handle, bool enable) {
@@ -303,7 +551,40 @@ static bool IsKouraHitReaction(MobjHandle handle) {
     }
     return false;
 }
-HIDDEN bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle);
+// 0x7100610380
+static bool IsActionName(const std::string& name) {
+    return name == "action";
+}
+
+// 0x710060f660
+static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
+    as::Context::current()->done();
+    Mobj* mobj = handle.get();
+    if (mobj == nullptr || mobj->m_Data == nullptr) {
+        return false;
+    }
+    const wld::fld::mobj::MobjData* data = mobj->m_Data;
+    if (data->script == nullptr || data->funcAction == nullptr) {
+        return false;
+    }
+    // The kinds whose action the partner's slap sets off.
+    if (std::string(data->script) == "default/mobj_default_reactionOnly") {
+        return std::string(data->funcAction).find("action") != std::string::npos;
+    }
+    if (std::string(data->script) == "default/mobj_default_rsh" && std::string(data->funcAction) == "action") {
+        return true;
+    }
+    if (std::string(data->script) == "mobj_BarrelBomb" && std::string(data->funcAction) == "action") {
+        return true;
+    }
+    if (std::string(data->script) == "mobj_CloudWind" && std::string(data->funcAction) == "action") {
+        return true;
+    }
+    if (std::string(data->script) == "mobj_Locker" && IsActionName(std::string(data->funcAction))) {
+        return true;
+    }
+    return false;
+}
 static void SetReactionNoCheckPlayer(MobjHandle handle, bool v) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {

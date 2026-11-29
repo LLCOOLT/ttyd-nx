@@ -12,6 +12,19 @@
 namespace snd {
 namespace target {
 
+// 0x710009db1c
+FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 option)
+    : fx::FxFFT(owner, name, eq, type, option), m_Links() {
+    m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
+    m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxFFT), 0x20)) nn::atk::FxFFT());
+    m_Target->m_Aux->SetAudioFrameCount(option);
+    m_Target->m_Aux->SetChannelCount(type);
+    m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
+    m_Work = BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
+    NN_ABORT_UNLESS_NOT_NULL(m_Work);
+    m_Target->m_Aux->SetEnabled(true);
+}
+
 FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
     : fx::FxFFT(owner, name, eq, eq2, type, option), m_Links() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -36,6 +49,7 @@ FxFFTNX::~FxFFTNX() {
 
 void FxFFTNX::Update() {}
 
+// 0x710009e1e4
 void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
     if (link->m_Thresholds[0] == nullptr || link->m_Gains[0] == nullptr) {
         return;
@@ -126,6 +140,7 @@ static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
     }
 }
 
+// 0x710009ea64
 void FxFFTNX::Apply() {
     FxEQNX* eq = m_EQ.DynamicCast<FxEQNX>();
     if (eq == nullptr) {

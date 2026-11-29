@@ -11,6 +11,17 @@ namespace mobj {
 class MobjBase : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<MobjBase, chr::Chr>(); }
+
+    // Inlined into the field's and the battle's map object constructors (no model data).
+    MobjBase(chr::Owner* owner, void* data) : chr::Chr(owner, data) {}
+
+    // The base updates run only while m_UpdateEnabled is set (0x71005135dc, 0x71005135ec,
+    // 0x71005135fc).
+    void updateChildren() override;
+    void updateMove() override;
+    void updateHit() override;
+    // Names the object and loads the model `modelId` once (Mobj::init; 0x710051360c).
+    void setupModel(const char* name, const char* group, const char* modelId);
 };
 
 }  // namespace mobj

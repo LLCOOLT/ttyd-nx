@@ -1,0 +1,301 @@
+#pragma once
+
+// The work objects of the collision object's walk through the map (src/wld/chr/hit_obj.cpp).
+// None has RTTI or a name in the binary: the names are invented after what the walk does with
+// them, and only the members the drafts use are mapped.
+
+#include <vector>
+
+#include "global/c_collision_scene.h"
+#include "global/c_tree_wii_u.h"
+#include "math/vector.h"
+#include "types.h"
+
+namespace wld {
+namespace chr {
+
+struct HitObj;
+
+// The faces of HitObj::faces one pass of the walk looks at (0xc28 bytes on the stack).
+struct HitFaceSelection {
+    // The faces that are not of `exclude`, not of a switched-off part, and stand upright
+    // enough to be walls (with `slopeCheck`, between CollisionParam's wall slopes; 0x71009022a4).
+    void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck);
+    // The faces that are not of `exclude` and lie flat enough to be floors, with `meshesOnly`
+    // only those of the model's meshes (0x7100902470).
+    void selectFloors(HitObj* obj, const CCollisionScene* scene, u64 exclude, u64 mask, bool meshesOnly);
+
+    // An empty selection of every kind of face (how the walk sets one up before a select).
+    void clear() {
+        m_Obj = nullptr;
+        m_Count = 0;
+        m_FaceMax = 0;
+        m_HasWater = false;
+        m_WaterOnly = false;
+        m_SceneOnly = false;
+    }
+
+    HitObj* m_Obj;      // 0x00
+    s32 m_Count;        // 0x08
+    u8 pad_0c[0x10 - 0x0c];
+    // HitObj's face list (faces and faceMax), the list the indices point into.
+    CFaceHitQuery::Face* m_Faces;  // 0x10
+    u32 m_FaceMax;      // 0x18: HitObj::faceMax
+    u8 pad_1c[0x20 - 0x1c];
+    // Indices into HitObj::faces, -1 after the last.
+    s32 m_Indices[0x301];  // 0x20
+    bool m_HasWater;    // 0xc24: a face of the water kinds was selected
+    bool m_WaterOnly;   // 0xc25: only faces of the water kinds
+    bool m_SceneOnly;   // 0xc26: only faces of the scene's own mesh
+    u8 pad_c27;
+};
+
+// One face a sphere or capsule test hit (0x50 bytes).
+struct HitFaceHit {
+    const CFaceHitQuery::Face* m_Face;  // 0x00
+    f32 m_Time;            // 0x08: of the move, 0 to 1
+    // The direction of the hit across (degrees, as math::CalcDir), set by SortFaceHits.
+    f32 m_Angle;           // 0x0c
+    math::Vec3 m_Pos;      // 0x10
+    math::Vec3 m_Offset;   // 0x20: m_Pos from the sphere's start
+    math::Vec3 m_Normal;   // 0x30: the face's
+    union {
+        u64 m_Work[2];     // 0x40: the test's (CapsuleTriangleHit::m_Work)
+        nn::util::Vector3fType m_PushOut;  // 0x40: the same read as CapsuleTriangleHit::m_Push
+    };
+};
+static_assert(sizeof(HitFaceHit) == 0x50, "HitFaceHit layout");
+
+// A hit as SortFaceHits orders them: its index in HitFaceHitList::m_Hits and whether it was met
+// on an edge of its face rather than straight against it (8 bytes; name invented).
+struct SortedFaceHit {
+    s32 m_Index;
+    bool m_Edge;
+};
+
+// A sweep of a sphere, or of an upright capsule, through the selected faces and what it met
+// (0x98 bytes on the stack; name invented). The sphere's centre is the start; the capsule
+// reaches `m_Height` above it.
+struct HitFaceHitList {
+    HitFaceHitList() : m_Radius(0.0f), m_Height(0.0f), m_MinY(-99999.0f), m_Exclude(0), m_Settle(false),
+                       m_FacingOnly(false), m_FirstTime(-1.0f), m_First(0), m_Inside(false), m_SizeX(0.0f),
+                       m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
+
+    // Adds `hit`, keeping the first (0x71009006a8).
+    void add(const HitFaceHit& hit);
+
+    f32 m_Radius;   // 0x00
+    f32 m_Height;   // 0x04: the capsule's length above the sphere's centre, 0 for a sphere
+    // The centre is kept no lower than this (the floor found under the object, -99999 for
+    // none); the capsule is shortened by what that lifts it.
+    f32 m_MinY;     // 0x08
+    u8 pad_0c[0x10 - 0x0c];
+    u64 m_Exclude;  // 0x10: the faces of these kinds are not tested
+    // Set for the settling sweeps of PushOutOfWalls (read by SortFaceHits).
+    bool m_Settle;      // 0x18
+    // Only faces turned toward m_Dir (in x and z) are tested.
+    bool m_FacingOnly;  // 0x19
+    u8 pad_1a[0x20 - 0x1a];
+    math::Vec3 m_Dir;   // 0x20
+    // The hits, in storage for 0x900 of them (reserved before the sweep).
+    std::vector<HitFaceHit, MemAllocator<HitFaceHit>> m_Hits;  // 0x30
+    f32 m_FirstTime;      // 0x48: -1 while empty
+    s32 m_First;          // 0x4c: the index of the first hit
+    math::Vec3 m_FirstPos;     // 0x50
+    math::Vec3 m_FirstNormal;  // 0x60
+    // What SortFaceHits worked out to move the shape by to leave the faces it met.
+    math::Vec3 m_Push;    // 0x70
+    bool m_Inside;        // 0x80: the shape starts inside a face (SortFaceHits)
+    // The object's size across (x and z) and the angle (degrees) of the ellipse it makes when
+    // CollisionParam's debug ellipse test is on (HitObj::size, slopeTime and slopeSet).
+    f32 m_SizeX;          // 0x84
+    f32 m_SizeZ;          // 0x88
+    f32 m_Angle;          // 0x8c
+    bool m_Ellipse;       // 0x90
+};
+static_assert(offsetof(HitFaceHitList, m_Hits) == 0x30, "HitFaceHitList layout");
+static_assert(offsetof(HitFaceHitList, m_Push) == 0x70, "HitFaceHitList layout");
+static_assert(offsetof(HitFaceHitList, m_SizeX) == 0x84, "HitFaceHitList layout");
+static_assert(offsetof(HitFaceHitList, m_Ellipse) == 0x90, "HitFaceHitList layout");
+
+// The wall or ceiling SweepProbes met over the body and its rise (0x30 bytes; name invented).
+struct CeilingHit {
+    // How much lower than the top of the body and the rise the capsule is clear (0 or negative).
+    f32 m_Depth;  // 0x00
+    u8 pad_04[0x08 - 0x04];
+    CFaceHitQuery::FaceInfo m_Info;  // 0x08: of the face met by the last sweep that met one
+    math::Vec3 m_Normal;  // 0x20
+};
+static_assert(sizeof(CeilingHit) == 0x30, "CeilingHit layout");
+static_assert(offsetof(CeilingHit, m_Info) == 0x08, "CeilingHit layout");
+static_assert(offsetof(CeilingHit, m_Normal) == 0x20, "CeilingHit layout");
+
+// A segment test of the walls (CheckWallSegments; name invented).
+struct WallSegmentHit {
+    bool m_SceneOnly;  // 0x00: only the walls of the scene's own mesh
+    u8 pad_01[0x10 - 0x01];
+    CFaceHitQuery m_Query;  // 0x10: the wall met
+};
+static_assert(offsetof(WallSegmentHit, m_Query) == 0x10, "WallSegmentHit layout");
+
+// What the face gathering keeps of the faces' bounds (the sink of 0x7100905a78).
+struct HitFaceBounds {
+    // Notes whether the face's box lies above, below or outside the move's box (0x71009070b0).
+    void testBox(const math::Vec3& min, const math::Vec3& max);
+    // Whether the face of normal `normal` and kinds `attribute`, its box tested by testBox, is
+    // left out of the face list (m_LeftOut): never the water kinds; outside the body's box
+    // across with the box's centre behind it (`behind`), by its slope; above the move's box,
+    // facing up more than CollisionParam::m_UpperFaceNormalY; below it, too steep to stand on
+    // (0x710090717c).
+    void checkFace(const math::Vec3& normal, u64 attribute, bool behind, bool grounded);
+
+    // The move's box (its heights tell above and below) and the body's swept box (across).
+    math::Vec3 m_BoxMin;  // 0x00
+    math::Vec3 m_BoxMax;  // 0x10
+    math::Vec3 m_Min;  // 0x20
+    math::Vec3 m_Max;  // 0x30
+    bool m_Above;      // 0x40: a face's box reaches above the move's
+    bool m_Below;      // 0x41
+    bool m_Outside;    // 0x42: a face's box lies outside the move's, across
+    bool m_LeftOut;    // 0x43: the face checked last is left out of the list (checkFace)
+};
+
+// The face a segment test met: the first 0x50 bytes of a CFaceHitQuery (name invented).
+struct FaceHit {
+    CFaceHitQuery::FaceInfo m_Info;   // 0x00
+    f32 m_Time;                       // 0x18: of the segment, 0 to 1
+    nn::util::Vector3fType m_Normal;  // 0x20
+    nn::util::Vector3fType m_Pos;     // 0x30
+    u64 m_Work[2];                    // 0x40
+};
+static_assert(sizeof(FaceHit) == 0x50, "FaceHit layout");
+
+// The ground HitObj::resolveGround found (0x20 bytes; name invented).
+struct GroundHit {
+    math::Vec3 m_Pos;   // 0x00: where the highest probe met the floor
+    f32 m_Time;         // 0x10
+    u64 m_Attribute;    // 0x18: the floor's collision kinds
+};
+static_assert(sizeof(GroundHit) == 0x20, "GroundHit layout");
+
+// The ceiling HitObj::checkHeadBump found (0x70 bytes; name invented).
+struct HeadBumpHit {
+    math::Vec3 m_Pos;   // 0x00
+    f32 m_Time;         // 0x10
+    u8 pad_14[0x20 - 0x14];
+    FaceHit m_Hit;      // 0x20
+};
+static_assert(sizeof(HeadBumpHit) == 0x70, "HeadBumpHit layout");
+
+// A ring of 16 ground rays around a centre, in 8 opposite pairs 22.5 degrees apart: the ground
+// test of a character whose probes stand on nothing (0x80 bytes and more on the stack; name
+// invented).
+struct GroundRing {
+    // Tries the pairs; a pair counts when both rays meet a floor no more than half the step
+    // height apart, and the pair whose lower floor is the highest is kept (in the ground contact
+    // and the first probe too). True when one counts (0x71009031e8).
+    bool check();
+
+    f32 m_Radius;               // 0x00
+    HitObj* m_Obj;              // 0x08
+    CFaceList m_Faces;          // 0x10: the object's face list
+    const s32* m_Indices;       // 0x20: the floors of it, -1 after the last
+    u8 pad_28[0x30 - 0x28];
+    math::Vec3 m_Center;        // 0x30
+    f32 m_Up;                   // 0x40: where the rays start above the centre
+    f32 m_Length;               // 0x44: how far down they go
+    bool m_Found;               // 0x48
+    CFaceHitQuery::FaceInfo m_Info;  // 0x50: of the floor kept
+    f32 m_Time;                 // 0x68
+    math::Vec3 m_Normal;        // 0x70
+    math::Vec3 m_Pos;           // 0x80
+    u64 m_Work[2];              // 0x90
+};
+static_assert(offsetof(GroundRing, m_Center) == 0x30, "GroundRing layout");
+static_assert(offsetof(GroundRing, m_Info) == 0x50, "GroundRing layout");
+static_assert(offsetof(GroundRing, m_Work) == 0x90, "GroundRing layout");
+
+// What the face gathering of a move works from and counts (0xa0 bytes on the stack; name
+// invented).
+struct HitFaceCollect {
+    math::Vec3 m_QueryCenter;  // 0x00: the box the octree and the faces' boxes are tested with
+    math::Vec3 m_QueryHalf;    // 0x10
+    math::Vec3 m_BoxCenter;    // 0x20: the move's box
+    math::Vec3 m_BoxHalf;      // 0x30
+    math::Vec3 m_BodyMin;      // 0x40: the body's feet and top at both ends of the move
+    math::Vec3 m_BodyMax;      // 0x50
+    const CTreeWiiU* m_Tree;   // 0x60
+    const CCollisionSceneWiiU* m_Scene;  // 0x68
+    HitObj* m_Obj;             // 0x70
+    // A model mesh whose faces are not gathered (CollectModelFaces).
+    const CMeshWiiU* m_SkipMesh;  // 0x78
+    u64 m_Exclude;             // 0x80: faces of these kinds are left out
+    u64 m_Mask;                // 0x88: when not 0, only faces of these kinds
+    bool m_UseBounds;          // 0x90: HitFaceBounds tests each face
+    u8 pad_91[0x93 - 0x91];
+    bool m_NoBoxTest;          // 0x93: the triangle is not tested against the box
+    bool m_SlopeTest;          // 0x94: only slopes between CollisionParam's slope angles
+    u8 pad_95[0x98 - 0x95];
+    u32 m_Count;               // 0x98: the faces found (written while there is room)
+    u32 m_LeftOut;             // 0x9c: the faces HitFaceBounds left out
+};
+static_assert(sizeof(HitFaceCollect) == 0xa0, "HitFaceCollect layout");
+static_assert(offsetof(HitFaceCollect, m_SkipMesh) == 0x78, "HitFaceCollect layout");
+
+// The passes of the walk (src/wld/chr/hit_obj.cpp).
+// Sweeps the sphere (or the capsule) of `list` from `center` against the selected faces, those
+// of `only` alone when it is not 0; on the ground the slopes are kept between CollisionParam's
+// slope angles, in the air only their lower bound counts (0x71008fe298).
+void SweepSphereFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center, bool grounded,
+                      const HitFaceSelection* selection, u64 only);
+void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& velocity,
+                     const HitFaceSelection* selection);                                    // 0x71008fed98
+// Works out the list's push out of the faces it met (m_Push) and whether it is wedged in or
+// surrounded (m_Inside); `skipSideTest` leaves out the test of hits on both sides of `velocity`
+// (0x71008fef40).
+void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSideTest);
+// The segment from `start` to `end` against the walls of `obj`'s face list, in two legs: across
+// then down when it goes down, up then across otherwise; the legs that rise are not tested
+// (0x71008fe08c).
+bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
+                       const math::Vec3& start, const math::Vec3& end, u64 exclude);
+// How far the body capsule over `from` (radius 0.45 x minRadius, from the step height up twice
+// the half height plus `rise`) is clear of the walls and ceilings of `selection`: false when it
+// is clear, else the clear height found in four halvings (0x710090264c).
+bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude,
+                 const HitFaceSelection* selection, const math::Vec3& from);
+// The kinds of wall test PushOutOfWalls makes (four-character codes).
+const u32 WALL_PASS_STEP = 0x73746570;   // 'step': a small sphere from 0.45 to the step height
+const u32 WALL_PASS_FRONT = 0x66726e74;  // 'frnt': the body, from the step height up
+bool PushOutOfWalls(f32 dy, f32 fall, f32 floorY, HitObj* obj, const math::Vec3& moveDir,
+                    const math::Vec3* prevPos, const HitFaceSelection* selection, const u64& exclude,
+                    math::Vec3* push, bool* blocked, u32 pass);                            // 0x7100903fb0
+void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, math::Vec3* shrunkSize, HitObj* obj,
+                  const CCollisionSceneWiiU* scene, u64* passExclude, u64* ceilingExclude, u64* groundExclude,
+                  bool* slopeWall, HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
+                  u64 slopeWallAttribute, const math::Vec3& from, const math::Vec3& flatMove,
+                  const math::Vec3& moveDir, bool moved);                                   // 0x7100904c90
+void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionSceneWiiU* scene,
+                 const HitFaceSelection* walls, bool* pushed, u64 passExclude, u64 ceilingExclude,
+                 u64 groundExclude, bool waterOnly, const math::Vec3& from, bool moved);    // 0x71009056c0
+// The faces of the scene's mesh and of the model's meshes the move's box meets
+// (CollisionWorld::collectFaces uses them too).
+void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* bounds);  // 0x7100905a78
+void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* bounds);  // 0x71009060c8
+// The deepest node below `node` with no child of at least `size` on the way to the point
+// (x, y, z), looking at the axes of `plane` (0: x and z, 1: x and y, 2: y and z, else all
+// three); left null when a child that large misses the point (0x7100907410).
+void FindTreeNode(f32 size, f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** found);
+
+// Fills `face` with the triangle a, b, c and its normal (0x7100907368).
+void SetFaceTriangle(CFaceHitQuery::Face* face, const math::Vec3& normal, const math::Vec3& a,
+                     const math::Vec3& b, const math::Vec3& c);
+// Whether the box of half size `halfSize` at `center` meets the triangle a, b, c of normal
+// `normal` (0x7100907130).
+bool TestBoxTriangle(const math::Vec3& center, const math::Vec3& a, const math::Vec3& b,
+                     const math::Vec3& c, const math::Vec3& halfSize, f32* normal);
+// The slope of the face normal `normal` in degrees, 0 for a flat floor (0x7100907590).
+f32 GetSlopeAngle(const math::Vec3& normal);
+
+}  // namespace chr
+}  // namespace wld

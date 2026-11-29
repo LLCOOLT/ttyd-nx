@@ -12,6 +12,11 @@ namespace gfx {
 
 class GobjInfluencerComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0xc;
+    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
+    // vtable stays its own unit's.
+    GobjInfluencerComponent();
     ~GobjInfluencerComponent() override;  // 0x71003a99e0
     // Hands the position of each visible bone of m_Bones, with its radius, to the grass
     // (0x71003a9b04; not written yet).

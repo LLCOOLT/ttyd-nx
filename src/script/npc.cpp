@@ -1,6 +1,10 @@
 // The script namespace `npc`: field NPCs and enemies (their setup records, state, actions,
 // prowling and view).
 
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <list>
 #include <new>
 
 #include "../add_on/scriptarray/scriptarray.h"
@@ -9,14 +13,28 @@
 #include "as/register.h"
 #include "as/script.h"
 #include "as/string.h"
+#include "fs/elf_file.h"
+#include "math/angle.h"
+#include "math/matrix.h"
 #include "math/random.h"
+#include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
 #include "sys/system.h"
+#include "wld/fld/data.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/npc/dispos_data.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/player/manager.h"
+#include "wld/res/manager.h"
+#include "wld/res/res.h"
+#include "wld/res/res_script.h"
 
 using wld::fld::npc::DisposData;
+using wld::fld::npc::DisposNpc;
+using wld::fld::npc::EntryData;
 using wld::fld::npc::Npc;
 using wld::fld::npc::NpcHandle;
 
@@ -665,6 +683,7 @@ static void GetViewParam(NpcHandle handle, f32& angle, f32& dist) {
     as::Context::current()->done();
 }
 
+// 0x7100624500
 static void GetProwlParam(NpcHandle handle, math::Vec3& center, math::Vec3& size, f32& rot) {
     Npc* npc = handle.operator->();
     const wld::fld::npc::NpcArea& area = npc->m_ProwlArea;
@@ -674,6 +693,7 @@ static void GetProwlParam(NpcHandle handle, math::Vec3& center, math::Vec3& size
     as::Context::current()->done();
 }
 
+// 0x7100624640
 static void GetTraceParam(NpcHandle handle, math::Vec3& center, math::Vec3& size, f32& rot) {
     Npc* npc = handle.operator->();
     const wld::fld::npc::NpcArea& area = npc->m_TraceArea;
@@ -865,6 +885,7 @@ static f32 GetProwlInterval(NpcHandle handle) {
     return npc->m_Prowl != nullptr ? npc->m_ProwlInterval : 0.0f;
 }
 
+// 0x7100629dc0
 static void SetProwlAreaPos(NpcHandle handle, math::Vec3 v) {
     nn::util::VectorStore(&handle->m_ProwlArea.center, v);
     as::Context::current()->done();
@@ -1075,10 +1096,44 @@ static bool IsAliveNoDefeat(NpcHandle handle) {
     return !npc->m_StateManager.isDefeated();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN void RunMain(NpcHandle);
-HIDDEN void SwitchMain(NpcHandle, const as::string&);
-HIDDEN void SwitchMainNoExecute(NpcHandle, const as::string&);
+// 0x710061ddd0
+static void RunMain(NpcHandle handle) {
+    as::Context::current()->done();
+    handle.get()->changeState(wld::fld::npc::NPC_STATE_NORMAL, false);
+    Npc* npc = handle.get();
+    if (npc->m_StateReady) {
+        npc->m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
+        npc->m_ActionScripts.run(wld::fld::npc::ACTION_TYPE_MAIN, npc->m_ActionStopMode);
+    }
+}
+
+// Points the main action at the function `func_name` of the running script.
+static inline void SetMainFunc(Npc* npc, const as::string& func_name) {
+    wld::chr::ScriptFunc& main = npc->m_Actions[wld::fld::npc::ACTION_TYPE_MAIN];
+    const char* name = func_name.c_str();
+    as::ScriptHandle script = CurrentScript();
+    main.m_FuncName = name;
+    if (script.get() != nullptr) {
+        main.m_Script = script;
+    }
+}
+
+// 0x710061e1a0
+static void SwitchMain(NpcHandle handle, const as::string& func_name) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    SetMainFunc(npc, func_name);
+    if (npc->m_StateReady) {
+        npc->m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
+        npc->m_ActionScripts.run(wld::fld::npc::ACTION_TYPE_MAIN, npc->m_ActionStopMode);
+    }
+}
+
+// 0x710061e3c0
+static void SwitchMainNoExecute(NpcHandle handle, const as::string& func_name) {
+    as::Context::current()->done();
+    SetMainFunc(handle.get(), func_name);
+}
 static void SetEnableCollision_BoundWeapon(NpcHandle handle) {
     handle->m_HitCheckFlags |= wld::chr::CHECK_FLG_COLLISION_BOUND;
     handle->m_HitCheckFlags |= wld::chr::CHECK_FLG_COLLISION_WEAPON;
@@ -1095,9 +1150,64 @@ static bool CheckOutsideTrace(NpcHandle handle) {
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
     return !wld::fld::npc::IsInsideArea(npc->m_TraceArea, mario);
 }
-HIDDEN void SetProwlParam(NpcHandle, math::Vec3, math::Vec3, f32);
-HIDDEN void SetTraceParam(NpcHandle, math::Vec3, math::Vec3, f32);
-HIDDEN void ResetViewParam(NpcHandle);
+// 0x7100624a60
+static void SetProwlParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, f32 rot) {
+    Npc* npc = handle.get();
+    wld::fld::npc::NpcArea& area = npc->m_ProwlArea;
+    area.rot = rot;
+    area.center.x = center.get_x();
+    area.center.y = center.get_y();
+    area.center.z = center.get_z();
+    area.size.x = size.get_x();
+    area.size.y = size.get_y();
+    area.size.z = size.get_z();
+    // The corners of the area, turned about the y axis.
+    // FIXME: the turn is read as an integer from 0x1058 (m_ProwlStep), not from area.rot.
+    math::Mtx43 mtx = math::Mtx43::Identity();
+    f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
+                 static_cast<f32>(npc->m_ProwlStep);
+    mtx.SetRotate(math::Vec3(0.0f, radian, 0.0f));
+    math::Vec3 axisX = mtx.get_axis_x();
+    math::Vec3 axisZ = mtx.get_axis_z();
+    math::Vec3 right = axisX * size.get_x();
+    math::Vec3 left = axisX * -size.get_x();
+    math::Vec3 front = axisZ * size.get_z();
+    npc->m_ProwlPoints[0] = center + (left - front);
+    npc->m_ProwlPoints[1] = center + (right - front);
+    npc->m_ProwlPoints[2] = center + (right + front);
+    npc->m_ProwlPoints[3] = center + (left + front);
+    as::Context::current()->done();
+}
+
+// 0x7100624ce0
+static void SetTraceParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, f32 rot) {
+    Npc* npc = handle.get();
+    wld::fld::npc::NpcArea& area = npc->m_TraceArea;
+    area.center.x = center.get_x();
+    area.center.y = center.get_y();
+    area.center.z = center.get_z();
+    area.size.x = size.get_x();
+    area.size.y = size.get_y();
+    area.size.z = size.get_z();
+    area.rot = rot;
+    as::Context::current()->done();
+}
+
+// 0x7100624de0
+static void ResetViewParam(NpcHandle handle) {
+    Npc* npc = handle.get();
+    const wld::fld::npc::NpcData* data = npc->m_Data;
+    const f32* angle = npc->m_DisposViewAngle == 0.0f ? &data->viewAngle : &npc->m_DisposViewAngle;
+    const f32* dist = npc->m_DisposViewDist == 0.0f ? &data->viewDist : &npc->m_DisposViewDist;
+    npc->m_ViewAngle = *angle;
+    const f32* top = npc->m_DisposViewTop == 0.0f ? &data->viewTop : &npc->m_DisposViewTop;
+    npc->m_ViewDist = *dist;
+    const f32* bottom =
+        npc->m_DisposViewBottom == 0.0f ? &data->viewBottom : &npc->m_DisposViewBottom;
+    npc->m_ViewTop = *top;
+    npc->m_ViewBottom = *bottom;
+    as::Context::current()->done();
+}
 // Copies an area field by field.
 static inline void CopyArea(wld::fld::npc::NpcArea& dst, const wld::fld::npc::NpcArea& src) {
     dst.center.x = src.center.x;
@@ -1122,15 +1232,223 @@ static void ResetTraceParam(NpcHandle handle) {
     as::Context::current()->done();
 }
 
-HIDDEN void SetRangeActionFunc(NpcHandle, as::string, as::string);
-HIDDEN NpcHandle Entry(as::string&, bool);
-HIDDEN NpcHandle Entry(as::string&, bool, const math::Vec3&);
-HIDDEN NpcHandle Entry(as::string&, bool, const math::Vec3&, f32);
-HIDDEN NpcHandle EntryGenerate(DisposData&);
-HIDDEN NpcHandle EntryGenerate(DisposData&, const math::Vec3&);
-HIDDEN NpcHandle EntryGenerate(DisposData&, const math::Vec3&, f32);
-HIDDEN NpcHandle EntryChild(const as::string&, const as::string&, NpcHandle);
-HIDDEN NpcHandle EntryNoChild(const as::string&, const as::string&, NpcHandle);
+// 0x71006254f0
+static void SetRangeActionFunc(NpcHandle handle, as::string enter_func, as::string leave_func) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    std::string enter(enter_func.c_str());
+    std::string leave(leave_func.c_str());
+    npc->m_RangeActionEnterFunc = enter;
+    npc->m_RangeActionLeaveFunc = leave;
+}
+
+// The record of the map's "wld::fld::data::s_disposNpc" table called `dispos_id`, or null.
+static inline const DisposNpc* FindDispos(const char* dispos_id) {
+    wld::res::ResElf* elf = wld::fld::g_Manager->m_NpcElf.get();
+    fs::ElfFile* file = elf != nullptr ? elf->m_File : nullptr;
+    const DisposNpc* record =
+        static_cast<const DisposNpc*>(file->getSymbol("wld::fld::data::s_disposNpc"));
+    if (record == nullptr) {
+        return nullptr;
+    }
+    for (; record->name != nullptr; record++) {
+        if (std::strcmp(record->name, dispos_id) == 0) {
+            return record;
+        }
+    }
+    return nullptr;
+}
+
+// Enters the NPC of the record `dispos_id`, at `pos` and turned to `dir` when they are forced.
+static inline NpcHandle EntryRecord(const as::string& dispos_id, bool force_invisible, bool force_pos,
+                                    const math::Vec3& pos, bool force_dir, f32 dir) {
+    const DisposNpc* record = FindDispos(dispos_id.c_str());
+    if (record == nullptr) {
+        return NpcHandle();
+    }
+    EntryData data;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.fromDispos = false;
+    data.dispos = record;
+    data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
+    data.name = record->name;
+    if (force_pos) {
+        data.forcePos = true;
+        data.pos.x = pos.get_x();
+        data.pos.y = pos.get_y();
+        data.pos.z = pos.get_z();
+    }
+    if (force_dir) {
+        data.forceDir = true;
+        data.dir = dir;
+    }
+    data.fromDispos = true;
+    data.forceInvisible = force_invisible;
+    return wld::fld::g_Manager->m_NpcManager->entry(&data);
+}
+
+// 0x7100625a50
+static NpcHandle Entry(as::string& dispos_id, bool force_invisible) {
+    as::Context::current()->done();
+    return EntryRecord(dispos_id, force_invisible, false, math::Vec3::Zero(), false, 0.0f);
+}
+
+// 0x7100625c40
+static NpcHandle Entry(as::string& dispos_id, bool force_invisible, const math::Vec3& force_pos) {
+    as::Context::current()->done();
+    return EntryRecord(dispos_id, force_invisible, true, force_pos, false, 0.0f);
+}
+
+// 0x7100625e00
+static NpcHandle Entry(as::string& dispos_id, bool force_invisible, const math::Vec3& force_pos,
+                       f32 force_dir) {
+    as::Context::current()->done();
+    return EntryRecord(dispos_id, force_invisible, true, force_pos, true, force_dir);
+}
+
+// Enters an NPC from a script's DisposData: the data becomes a dispos record of the map.
+// 0x710062d170
+static void EntryDispos(NpcHandle& out, DisposData& dispos, bool force_pos, const math::Vec3& pos,
+                        bool force_dir, f32 dir) {
+    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    dispos.dataName = gmap->m_Data->m_MapId;
+    DisposNpc record;
+    std::memset(&record.notPlaced, 0, sizeof(record) - offsetof(DisposNpc, notPlaced));
+    record.dataName = dispos.dataName.c_str_or_null();
+    record.name = dispos.name.c_str_or_null();
+    record.npcId = dispos.npcId.c_str_or_null();
+    record.pos = dispos.pos;
+    record.rot = dispos.rot;
+    record.invisible = dispos.invisible;
+    record.enemy = dispos.enemy;
+    record.btlSetId = dispos.btlSetId.c_str_or_null();
+    record.modelName = dispos.modelName.c_str_or_null();
+    record.viewAngle = dispos.viewAngle;
+    record.viewDist = dispos.viewDist;
+    record.viewTop = dispos.viewTop;
+    record.viewBottom = dispos.viewBottom;
+    record.prowlArea.center = dispos.prowlCenter;
+    record.prowlArea.size = dispos.prowlSize;
+    record.prowlArea.rot = dispos.prowlRot;
+    record.prowlType = dispos.prowlType;
+    record.traceArea.center = dispos.traceCenter;
+    record.traceArea.size = dispos.traceSize;
+    record.traceArea.rot = dispos.traceRot;
+    // TODO: the members at DisposData 0x90, 0x94, 0xa8 and 0xec-0x104 are copied too (to the
+    // record's 0xa4, 0xa8, 0xbc and 0xfc-0x114); they are not mapped yet.
+    record.funcInit = dispos.funcInit.c_str_or_null();
+    record.funcEntry = dispos.funcEntry.c_str_or_null();
+    record.funcMain = dispos.funcMain.c_str_or_null();
+    record.funcTalk = dispos.funcTalk.c_str_or_null();
+    record.funcAction = dispos.funcAction.c_str_or_null();
+    record.funcExit = dispos.funcExit.c_str_or_null();
+    record.funcEscape = dispos.funcEscape.c_str_or_null();
+
+    EntryData data;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.forceInvisible = false;
+    data.fromDispos = false;
+    data.dispos = &record;
+    data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
+    data.name = record.name;
+    data.fromDispos = true;
+    if (force_pos) {
+        data.forcePos = true;
+        data.pos.x = pos.get_x();
+        data.pos.y = pos.get_y();
+        data.pos.z = pos.get_z();
+    }
+    if (force_dir) {
+        data.forceDir = true;
+        data.dir = dir;
+    }
+    out = wld::fld::g_Manager->m_NpcManager->entry(&data);
+}
+
+// 0x7100625fe0
+static NpcHandle EntryGenerate(DisposData& dispos) {
+    as::Context::current()->done();
+    NpcHandle handle;
+    EntryDispos(handle, dispos, false, math::Vec3::Zero(), false, 0.0f);
+    return handle;
+}
+
+// 0x7100626100
+static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos) {
+    as::Context::current()->done();
+    NpcHandle handle;
+    EntryDispos(handle, dispos, true, force_pos, false, 0.0f);
+    return handle;
+}
+
+// 0x71006261e0
+static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos, f32 force_dir) {
+    as::Context::current()->done();
+    NpcHandle handle;
+    EntryDispos(handle, dispos, true, force_pos, true, force_dir);
+    return handle;
+}
+
+// The parent's dispos record under another id and name (EntryChild, EntryNoChild).
+static inline void CopyDispos(DisposNpc& record, Npc* parent, const as::string& id,
+                              const as::string& name) {
+    record = *reinterpret_cast<const DisposNpc*>(&parent->m_StateManager);
+    record.npcId = id.c_str();
+    record.name = name.c_str();
+}
+
+// 0x71006262c0
+static NpcHandle EntryChild(const as::string& id, const as::string& name, NpcHandle parent) {
+    DisposNpc record;
+    CopyDispos(record, parent.get(), id, name);
+    record.funcInit = nullptr;
+    record.funcEntry = nullptr;
+    record.funcMain = nullptr;
+    record.funcTalk = nullptr;
+    record.funcAction = nullptr;
+    record.funcExit = nullptr;
+    record.funcEscape = nullptr;
+    EntryData data;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.forceInvisible = false;
+    data.fromDispos = false;
+    data.dispos = &record;
+    data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
+    data.name = name.c_str();
+    data.fromDispos = true;
+    NpcHandle child = wld::fld::g_Manager->m_NpcManager->entry(&data);
+    parent.get()->addChild(child.get());
+    return child;
+}
+
+// 0x7100626470
+static NpcHandle EntryNoChild(const as::string& id, const as::string& name, NpcHandle parent) {
+    DisposNpc record;
+    CopyDispos(record, parent.get(), id, name);
+    record.funcInit = nullptr;
+    record.funcEntry = nullptr;
+    record.funcMain = nullptr;
+    record.funcTalk = nullptr;
+    record.funcAction = nullptr;
+    record.funcExit = nullptr;
+    record.funcEscape = nullptr;
+    // FIXME: NpcEntry is the start of the dispos record (Npc::m_StateManager).
+    reinterpret_cast<wld::fld::npc::NpcEntry*>(&record)->setDefeat(false);
+    EntryData data;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.forceInvisible = false;
+    data.fromDispos = false;
+    data.dispos = &record;
+    data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
+    data.name = name.c_str();
+    data.fromDispos = true;
+    return wld::fld::g_Manager->m_NpcManager->entry(&data);
+}
+// 0x7100626680
 static void WaitIsReady(NpcHandle handle) {
     bool ready = handle.get()->m_StateReady;
     as::Context* context = as::Context::current();
@@ -1141,13 +1459,45 @@ static void WaitIsReady(NpcHandle handle) {
     }
 }
 
-HIDDEN void Delete(NpcHandle, bool);
+// 0x7100626770
+static void Delete(NpcHandle handle, bool direct) {
+    if (handle.get() != nullptr) {
+        handle.get()->hide();
+        handle.get()->m_ModelLoads.m_Model.get()->m_Visible = false;
+        Npc* npc = handle.get();
+        if (!direct) {
+            npc->changeState(wld::fld::npc::NPC_STATE_ZOMBIE, true);
+        } else {
+            npc->m_StatusFlags |= wld::chr::STATUS_REMOVABLE;
+            if (handle.get()->m_Parent != nullptr) {
+                handle.get()->m_Parent->removeChild(handle.get());
+            }
+            handle.get()->m_ExistState = wld::chr::EXIST_STATE_REMOVED;
+        }
+    }
+    as::Context::current()->done();
+}
 static NpcHandle GetParent(NpcHandle handle) {
     as::Context::current()->done();
     return NpcHandle(handle->m_Parent);
 }
 
-HIDDEN void ResetRotNecessary(NpcHandle);
+// Turns the NPC back to its dispos direction and waits for the paper turn to end.
+// 0x7100626d30
+static void ResetRotNecessary(NpcHandle handle) {
+    bool first = as::Context::running()->isFirstCall();
+    Npc* npc = handle.get();
+    if (first) {
+        npc->m_Dir = npc->m_DisposRot;
+        as::Context::running()->wait();
+        return;
+    }
+    if (npc->m_Direction.isPeraEnd()) {
+        as::Context::current()->done();
+    } else {
+        as::Context::current()->wait();
+    }
+}
 static void ForceFind(NpcHandle handle) {
     if (sys::GetActiveSystemFlags() == 0) {
         handle->m_FindManually = true;
@@ -1187,6 +1537,7 @@ static bool IsRunningAction(NpcHandle handle) {
     return handle->m_ActionScripts.isBusy();
 }
 
+// 0x71006275d0
 static bool IsPausedAction(NpcHandle handle) {
     as::Context::current()->done();
     wld::chr::ActionScripts& actions = handle.get()->m_ActionScripts;
@@ -1221,10 +1572,58 @@ static bool IsPausedMain(NpcHandle handle) {
     return IsHeld(main);
 }
 
-HIDDEN void ChangeStateLost(NpcHandle);
-HIDDEN void ChangeStateEventWait(NpcHandle, bool);
-HIDDEN void ChangeStateEventWaitAll(bool);
-HIDDEN void ChangeStateReactionWind(NpcHandle);
+// 0x7100627bc0
+static void ChangeStateLost(NpcHandle handle) {
+    handle.get()->changeState(wld::fld::npc::NPC_STATE_LOST_PLAYER, false);
+    handle.get()->runAction(wld::fld::npc::ACTION_TYPE_LOST);
+    as::Context::current()->done();
+}
+
+// 0x7100627da0
+static void ChangeStateEventWait(NpcHandle handle, bool manual_mode) {
+    if (handle.get()->m_IsEnemy) {
+        handle.get()->m_ActionScripts.reset();
+        handle.get()->m_EventWaitKeep = manual_mode;
+        handle.get()->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100627f80
+static void ChangeStateEventWaitAll(bool manual_mode) {
+    std::list<Npc*> npcs;
+    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_NpcManager->m_ChrList) {
+        npcs.push_back(wld::chr::DynamicCast<Npc>(&chr));
+    }
+    for (Npc* npc : npcs) {
+        if (npc->m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc->m_StateReady || npc->m_Dead) {
+            continue;
+        }
+        if (!npc->m_Undead && npc->m_ExitReason != 0) {
+            continue;
+        }
+        if (!npc->isVisible() || !npc->m_IsEnemy || npc->m_DisableEventWait || npc->m_StateLocked) {
+            continue;
+        }
+        wld::base::State<Npc>* state = npc->m_StateMachine->m_Current;
+        if (state != nullptr && (state->m_Id == wld::fld::npc::NPC_STATE_REACTION ||
+                                 state->m_Id == wld::fld::npc::NPC_STATE_REACTION_WIND)) {
+            continue;
+        }
+        npc->m_EventWaitKeep = manual_mode;
+        npc->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100628320
+static void ChangeStateReactionWind(NpcHandle handle) {
+    Npc* npc = handle.get();
+    if (!npc->isState(wld::fld::npc::NPC_STATE_REACTION_WIND)) {
+        npc->changeState(wld::fld::npc::NPC_STATE_REACTION_WIND, false);
+    }
+    as::Context::current()->done();
+}
 static void ClearActionPrev(NpcHandle handle) {
     Npc* npc = handle.get();
     npc->m_PrevAnime = "";
@@ -1233,18 +1632,39 @@ static void ClearActionPrev(NpcHandle handle) {
     as::Context::current()->done();
 }
 
+// 0x7100628c70
 static void PushActionPrev(NpcHandle handle) {
     handle.get()->pushActionPrev();
     as::Context::current()->done();
 }
 
+// 0x7100628fa0
 static void PeriodActionPrevAnim(NpcHandle handle) {
     handle.get()->periodActionPrevAnim(nullptr);
     as::Context::current()->done();
 }
 
-HIDDEN void PlayEncountAnim(NpcHandle);
-HIDDEN void EntryDefeatedEffect(NpcHandle);
+// 0x71006293d0
+static void PlayEncountAnim(NpcHandle handle) {
+    if (!handle.get()->m_EncountAnimDisabled) {
+        handle.get()->changeAnime("静止", 0.0f, 0, false, false);
+        wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
+        // TODO: sets 1.0f at 0x2f8 of the object reached from the model's current object (the
+        // table at 0x100 indexed by 0xf8), its 0x7a0 and that one's 0x18; not mapped yet.
+        (void)model;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100629820
+static void EntryDefeatedEffect(NpcHandle handle) {
+    const char* effect = handle.get()->m_Data->defeatedEffect;
+    if (effect != nullptr) {
+        handle.get()->entryEffect(effect, math::Vec3::Zero());
+    }
+    as::Context::current()->done();
+}
+// 0x71006299b0
 static bool IsNoProwl(NpcHandle handle) {
     as::Context::current()->done();
     Npc* npc = handle.operator->();
@@ -1267,9 +1687,116 @@ static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
     return dist(math::g_RandomEngine) + 1000.0f;
 }
 
-HIDDEN math::Vec3 GetProwlPoint(NpcHandle, s32);
-HIDDEN void AutoProwl(NpcHandle);
-HIDDEN math::Vec3 GetProwlPos(NpcHandle);
+// The walk core of the chr Walk* natives (src/script/chr_3.cpp).
+void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos,
+              math::Vec3 dir, bool height, bool alwaysWalk, const char* walkAnime,
+              const char* runAnime, f32 msec, f32 dist);
+
+// An angle in degrees brought into [0, 360).
+static inline f32 NormalizeDegree(f32 degree) {
+    return std::fmod(std::fmod(degree, 360.0f) + 360.0f, 360.0f) + 0.0f;
+}
+
+// Turns the NPC to face along `vec` (on the xz plane); the model follows unless it turns its own
+// way, a 3D one facing the other side.
+// 0x710062d3a0
+static void SetDirToVec(Npc* npc, math::Vec3 vec) {
+    f32 x = vec.get_x();
+    f32 z = vec.get_z();
+    f32 radian = 0.0f;
+    if (z != 0.0f || x != 0.0f) {
+        radian = nn::util::Atan2Est(x, -z);
+    }
+    f32 dir = NormalizeDegree(radian * (nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi));
+    npc->m_Dir = dir;
+    s32 peraType = npc->m_Direction.m_PeraType;
+    if (peraType == wld::chr::PeraType_Nothing) {
+        npc->m_Rot.set_y(dir);
+    } else if (peraType == wld::chr::PeraType_3D) {
+        npc->m_Rot.set_y(NormalizeDegree(dir + 180.0f));
+    }
+}
+
+// The prowl point `index`, wrapped into the PROWL_POINT_MAX points.
+static inline const math::Vec3& ProwlPoint(Npc* npc, s32 index) {
+    while (index < 0) {
+        index += wld::fld::npc::PROWL_POINT_MAX;
+    }
+    while (index >= wld::fld::npc::PROWL_POINT_MAX) {
+        index -= wld::fld::npc::PROWL_POINT_MAX;
+    }
+    return npc->m_ProwlPoints[index];
+}
+
+// 0x710062a040
+static math::Vec3 GetProwlPoint(NpcHandle handle, s32 idx) {
+    as::Context::current()->done();
+    return ProwlPoint(handle.get(), idx);
+}
+
+// Where the NPC prowls to next: the next point of a line, or a random place of the area (turned
+// by its rot). The NPC is turned to it; `dist` is how far it is.
+static inline bool NextProwlPos(Npc* npc, const wld::fld::npc::NpcArea& area, math::Vec3& pos,
+                                f32& dist) {
+    math::Vec3 diff;
+    if (npc->m_ProwlType == PROWL_TYPE_LINE) {
+        npc->nextProwlPoint();
+        pos = ProwlPoint(npc, npc->m_ProwlOrder);
+        diff = pos - npc->m_Position;
+    } else if (npc->m_ProwlType == PROWL_TYPE_AREA) {
+        std::uniform_real_distribution<f32> distX(-area.size.x, area.size.x);
+        f32 x = distX(math::g_RandomEngine);
+        std::uniform_real_distribution<f32> distZ(-area.size.z, area.size.z);
+        f32 z = distZ(math::g_RandomEngine);
+        f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * -area.rot;
+        f32 sin = std::sin(radian);
+        f32 cos = std::cos(radian);
+        pos = math::Vec3(area.center.x + (cos * x - sin * z), npc->m_Position.get_y(),
+                         area.center.z + sin * x + cos * z);
+        diff = pos - npc->m_Position;
+    } else {
+        return false;
+    }
+    dist = diff.Length();
+    diff.Normalize();
+    SetDirToVec(npc, diff);
+    return true;
+}
+
+// Walks the NPC to its next prowl position.
+// 0x710062a190
+static void AutoProwl(NpcHandle handle) {
+    wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+    math::Vec3 dir = math::Vec3::Zero();
+    math::Vec3 pos = math::Vec3::Zero();
+    Npc* npc = handle.get();
+    if (!npc->m_ProwlDisabled) {
+        bool floating = npc->m_Floating;
+        if (npc->isVisible()) {
+            f32 dist = 0.0f;
+            if (as::Context::running()->isFirstCall()) {
+                NextProwlPos(handle.get(), area, pos, dist);
+                handle.get()->m_UrouroMoving = true;
+            }
+            WalkMain(wld::chr::ChrHandle(handle.get()), pos, nullptr, dir, floating, false, nullptr,
+                     nullptr, 0.0f, dist);
+            return;
+        }
+    }
+    as::Context::current()->done();
+}
+
+// 0x710062a800
+static math::Vec3 GetProwlPos(NpcHandle handle) {
+    wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+    math::Vec3 pos = math::Vec3::Zero();
+    Npc* npc = handle.get();
+    as::Context::current()->done();
+    f32 dist;
+    NextProwlPos(npc, area, pos, dist);
+    return pos;
+}
+// 0x710062adf0
 static bool IsOutsideProwl(NpcHandle handle) {
     as::Context::current()->done();
     wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
@@ -1281,13 +1808,118 @@ static bool IsOutsideTrace(NpcHandle handle) {
     Npc* npc = handle.operator->();
     return !wld::fld::npc::IsInsideArea(npc->m_TraceArea, npc);
 }
-HIDDEN void ReturnTraceWalk(NpcHandle, bool);
-HIDDEN bool IsEnterBattleLeader(NpcHandle);
-HIDDEN void SetFearNpcList(NpcHandle, const CScriptArray&);
-HIDDEN void SetFearHarikoList(NpcHandle, const CScriptArray&);
-HIDDEN as::ScriptHandle GetScript(NpcHandle);
-HIDDEN void LoadModel(const as::string&);
-HIDDEN bool IsLoadedModel();
+// The hit groups ReturnTraceWalk takes the NPC out of while it walks back.
+static const u32 TRACE_WALK_HIT_GROUPS = 0x8002;
+
+// Walks the NPC back along its trace record, one recorded position after the other, until it
+// reaches the first (or, with `in_prowl_end`, its prowl area).
+// 0x710062b2e0
+static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
+    Npc* npc = handle.get();
+    if (npc->m_TracePoints.empty()) {
+        if (npc->m_TraceHitOff) {
+            wld::chr::HitShape* shape = npc->m_HitShape;
+            shape->setCollideMask(shape->collideMask | TRACE_WALK_HIT_GROUPS);
+        }
+        as::Context::current()->done();
+        return;
+    }
+    f32 speed = npc->m_MoveSpeed;
+    if (as::Context::running()->isFirstCall()) {
+        Npc* walker = handle.get();
+        if (!walker->m_FixAnime) {
+            f32 animeSpeed = speed < 0.0f ? walker->m_MoveSpeed : speed;
+            walker->changeAnime(animeSpeed >= walker->m_RunSpeed ? "走り" : "歩き", 0.0f, 0, false,
+                                false);
+        }
+        if (handle.get()->m_TraceHitOff) {
+            wld::chr::HitShape* shape = handle.get()->m_HitShape;
+            shape->setCollideMask(shape->collideMask & ~TRACE_WALK_HIT_GROUPS);
+        }
+    }
+    math::Vec3 target = npc->m_TracePoints.back();
+    math::Vec3 pos = handle.get()->m_Position;
+    math::Vec3 diff(target.get_x() - pos.get_x(), 0.0f, target.get_z() - pos.get_z());
+    f32 length = diff.Length();
+    math::Vec3 dir = diff;
+    dir.Normalize();
+    if (length != 0.0f) {
+        // The step of this frame; the target is taken off once it is reached.
+        f32 step = speed * handle.get()->m_Owner->m_Clock->m_Frames;
+        if (step >= length) {
+            pos.set_x(target.get_x());
+            pos.set_z(target.get_z());
+            npc->m_TracePoints.pop_back();
+        } else {
+            pos.set_x(pos.get_x() + dir.get_x() * step);
+            pos.set_z(pos.get_z() + dir.get_z() * step);
+        }
+    } else {
+        npc->m_TracePoints.pop_back();
+    }
+    if (in_prowl_end && !handle.get()->m_TraceProwlContinue) {
+        wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+        if (wld::fld::npc::IsInsideArea(area, handle.get())) {
+            npc->m_TracePoints.clear();
+        }
+    }
+    // TODO: the step above is a draft; the original's test of the reached target and its
+    // ordering against the prowl-area check differ (0x710062b5c0-0x710062b7a0).
+    Npc* walker = handle.get();
+    walker->m_Position.set_x(pos.get_x());
+    walker->m_Position.set_z(pos.get_z());
+    handle.get()->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
+    handle.get()->m_NoHitMapSide = true;
+    as::Context::current()->wait();
+}
+// Whether the NPC is the one whose battle was started.
+// 0x710062ba30
+static bool IsEnterBattleLeader(NpcHandle handle) {
+    as::Context::current()->done();
+    Npc* npc = handle.get();
+    return npc == wld::fld::npc::g_Manager->m_BattleNpc.get();
+}
+
+// 0x710062c020
+static void SetFearNpcList(NpcHandle handle, const CScriptArray& npc_list) {
+    as::Context::current()->done();
+    for (u32 i = 0; i < npc_list.GetSize(); i++) {
+        const as::string* name = static_cast<const as::string*>(npc_list.At(i));
+        handle.get()->m_FearNpcList.push_back(std::string(name->c_str()));
+    }
+}
+
+// 0x710062c240
+static void SetFearHarikoList(NpcHandle handle, const CScriptArray& hariko_list) {
+    as::Context::current()->done();
+    for (u32 i = 0; i < hariko_list.GetSize(); i++) {
+        const as::string* name = static_cast<const as::string*>(hariko_list.At(i));
+        handle.get()->m_FearHarikoList.push_back(std::string(name->c_str()));
+    }
+}
+
+// 0x710062c620
+static as::ScriptHandle GetScript(NpcHandle handle) {
+    as::Context::current()->done();
+    wld::res::ResScript* res = handle.get()->m_Script.getAs<wld::res::ResScript>();
+    return as::ScriptHandle(res->m_Script.get());
+}
+
+// Loads the model files of the NPC kind the record `dispos_id` places.
+// 0x710062ce90
+static void LoadModel(const as::string& dispos_id) {
+    const DisposNpc* record = FindDispos(dispos_id.c_str());
+    if (record != nullptr) {
+        wld::fld::LoadNpcModel(wld::fld::data::FindNpcData(record->npcId));
+    }
+    as::Context::current()->done();
+}
+
+// 0x710062d0b0
+static bool IsLoadedModel() {
+    as::Context::current()->done();
+    return wld::res::g_ResManager->isLoaded();
+}
 
 static as::RegisterGlobalProperty s_ACTION_TALK("npc", "const as_s32 ACTION_TALK", &ACTION_TALK);
 static as::RegisterGlobalProperty s_ACTION_SEARCH("npc", "const as_s32 ACTION_SEARCH", &ACTION_SEARCH);

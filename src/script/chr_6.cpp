@@ -41,7 +41,7 @@ static void SystemShow(ChrHandle handle) {
 
 static bool IsShow(ChrHandle handle) {
     as::Context::current()->done();
-    return handle->m_Model->m_Visible;
+    return handle->m_ModelLoads.m_Model->m_Visible;
 }
 
 static void GetAdvancedShowParam(ChrHandle handle, bool& visible, bool& houseOut) {

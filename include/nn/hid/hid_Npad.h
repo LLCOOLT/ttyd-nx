@@ -1,0 +1,52 @@
+#pragma once
+
+// The Npad (controller) part of the NintendoSDK's nn::hid (imports).
+
+#include <stdint.h>
+
+namespace nn {
+namespace hid {
+
+typedef uint32_t NpadIdType;
+// NpadStyleFullKey (bit 0), NpadStyleHandheld (bit 1), NpadStyleJoyDual (bit 2), ...
+typedef uint32_t NpadStyleSet;
+
+const NpadIdType NpadId_No1 = 0;
+const NpadIdType NpadId_Handheld = 0x20;
+
+struct AnalogStickState {
+    int32_t x;
+    int32_t y;
+};
+
+// The attributes of a state: connected (bit 0); for two Joy-Con, the left (bit 2) and the right
+// (bit 4) one.
+enum NpadAttribute {
+    NpadAttribute_IsConnected = 0x1,
+    NpadAttribute_IsLeftConnected = 0x4,
+    NpadAttribute_IsRightConnected = 0x10,
+};
+
+struct NpadState {
+    int64_t samplingNumber;
+    uint64_t buttons;
+    AnalogStickState analogStickL;
+    AnalogStickState analogStickR;
+    uint32_t attributes;
+};
+
+struct NpadFullKeyState : NpadState {};
+struct NpadHandheldState : NpadState {};
+struct NpadJoyDualState : NpadState {};
+
+void InitializeNpad();
+void SetSupportedNpadIdType(const NpadIdType* ids, int count);
+void SetSupportedNpadStyleSet(NpadStyleSet styles);
+void SetNpadJoyHoldType(int holdType);
+NpadStyleSet GetNpadStyleSet(const NpadIdType& id);
+void GetNpadState(NpadFullKeyState* outValue, const NpadIdType& id);
+void GetNpadState(NpadHandheldState* outValue, const NpadIdType& id);
+void GetNpadState(NpadJoyDualState* outValue, const NpadIdType& id);
+
+}  // namespace hid
+}  // namespace nn

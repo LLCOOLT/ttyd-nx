@@ -4,6 +4,7 @@
 // list at 0xf20 (constructor 0x7100401b68). Only the members the script natives use are mapped;
 // offsets in comments are from the NPC.
 
+#include <stddef.h>
 #include <string>
 #include <vector>
 
@@ -17,10 +18,57 @@
 #include "wld/chr/script_func.h"
 #include "wld/fld/handles.h"
 #include "wld/handle.h"
+#include "wld/res/res.h"
+
+namespace wld {
+namespace btl {
+namespace data {
+// A record of the battle group table ("wld::btl::data::btlgrp_tbl", 0x80 bytes): its name, and
+// the name of its setup in "wld::btl::data::btlsetup_tbl" at 0x10. Not mapped further.
+struct BattleGroupData {
+    // One unit of the group (0x40 bytes): its kind's name (tou_main's evt_tou_get_fighter_tribe).
+    struct Unit {
+        const char* kindName;
+        u8 pad_8[0x40 - 0x8];
+    };
+
+    const char* name;
+    u8 pad_8[0x10 - 0x8];
+    const char* setupName;
+    u8 pad_18[0x24 - 0x18];
+    s32 unitNum;        // 0x24: the number of units (evt_tou_get_fighter_num)
+    const Unit* units;  // 0x28
+    u8 pad_30[0x80 - 0x30];
+};
+}  // namespace data
+}  // namespace btl
+}  // namespace wld
 
 namespace wld {
 namespace fld {
 namespace npc {
+
+class Manager;
+struct DisposData;
+
+// What npc::Manager's entry (0x710054a100) makes an NPC from: the npc::Entry natives fill it.
+struct EntryData {
+    const char* name;      // 0x00: the dispos record's id
+    void* script;          // 0x08: the owner's script (0x71005157dc)
+    // The position and direction to place the NPC at instead of the record's (npc::Entry,
+    // EntryGenerate).
+    bool forcePos;               // 0x10
+    nn::util::Float3 pos;        // 0x14
+    bool forceDir;               // 0x20
+    f32 dir;                     // 0x24
+    bool forceInvisible;   // 0x28
+    bool fromDispos;       // 0x29
+    // The record's NPC was defeated (fld::Manager::disposMap passes NpcEntry::isDefeated).
+    bool defeated;         // 0x2a
+    u8 pad_2b[0x30 - 0x2b];
+    const void* dispos;    // 0x30: the "wld::fld::data::s_disposNpc" record (0x180 bytes)
+};
+static_assert(offsetof(EntryData, defeated) == 0x2a && offsetof(EntryData, dispos) == 0x30, "EntryData layout");
 
 // The number of action types (the script's ActionType_Init ... ActionType_Encount).
 const s32 ACTION_TYPE_NUM = 19;
@@ -118,9 +166,21 @@ const s32 PROWL_POINT_MAX = 4;
 // The setup record of an NPC kind (the object at 0x10f8; the class is not mapped).
 struct NpcData {
     const char* id;  // 0x00: what the NPC is known by (Npc::getId)
-    u8 pad_8[0x38 - 0x8];
+    // The model record ("wld::fld::data::s_modelNpc") and its texture variant, or null
+    // (fld::LoadNpcModel; provisional names).
+    const char* model;    // 0x08
+    const char* texture;  // 0x10
+    u8 pad_18[0x20 - 0x18];
+    // The kind's script, "contents:/script/wld/fld/npc/<script>.bin" (fld::Manager::
+    // loadScripts), or null.
+    const char* script;  // 0x20
+    u8 pad_28[0x38 - 0x28];
     f32 chaseSpeed;  // ResetChaseSpeed
-    u8 pad_3c[0x4c - 0x3c];
+    // The view the NPC kind has where its dispos record gives none (npc::ResetViewParam).
+    f32 viewAngle;   // 0x3c
+    f32 viewDist;    // 0x40
+    f32 viewTop;     // 0x44
+    f32 viewBottom;  // 0x48
     bool floating;   // InitFloating
     u8 pad_4d[0x58 - 0x4d];
     s32 attackPower;  // GetAttackPower
@@ -134,6 +194,9 @@ struct NpcData {
     const char* deadSE;    // 0x90 (GetDeadSE)
     const char* togeSE;    // 0x98 (GetTogeSE)
     void* keyControl;      // 0xa0 (Npc::getKeyControl)
+    u8 pad_a8[0xe0 - 0xa8];
+    const char* defeatedEffect;  // 0xe0 (npc::EntryDefeatedEffect)
+    u8 pad_e8[0x108 - 0xe8];
 };
 
 // An area an NPC prowls or traces in (npc::GetProwlParam, GetTraceParam).
@@ -143,9 +206,81 @@ struct NpcArea {
     f32 rot;
 };
 
+// A "wld::fld::data::s_disposNpc" record (0x180 bytes): where and how one NPC is placed. The NPC
+// keeps a copy at 0x1100 (Npc::m_StateManager and the members after it). npc::EntryGenerate builds
+// one from a DisposData.
+struct DisposNpc {
+    const char* dataName;   // 0x00: the map's id (NpcEntry::m_EntryFlagPrefix)
+    const char* name;       // 0x08: what Entry looks the record up by
+    const char* npcId;      // 0x10
+    nn::util::Float3 pos;   // 0x18
+    f32 rot;                // 0x24
+    // fld::Manager::disposMap leaves the record out (and loadScripts stops at it).
+    bool notPlaced;         // 0x28
+    bool invisible;         // 0x29
+    bool enemy;             // 0x2a
+    u8 pad_2b[0x30 - 0x2b];
+    const char* btlSetId;   // 0x30
+    const char* modelName;  // 0x38
+    u8 pad_40[0xac - 0x40];
+    f32 viewAngle;   // 0xac
+    f32 viewDist;    // 0xb0
+    f32 viewTop;     // 0xb4
+    f32 viewBottom;  // 0xb8
+    u8 pad_bc[0xc0 - 0xbc];
+    NpcArea prowlArea;  // 0xc0
+    s32 prowlType;      // 0xdc
+    NpcArea traceArea;  // 0xe0
+    u8 pad_fc[0x100 - 0xfc];
+    const char* traceActionType;  // 0x100
+    u8 pad_108[0x128 - 0x108];
+    // The action functions (DisposData::funcInit ... funcEscape).
+    const char* funcInit;    // 0x128
+    const char* funcEntry;   // 0x130
+    const char* funcMain;    // 0x138
+    const char* funcTalk;    // 0x140
+    const char* funcAction;  // 0x148
+    const char* funcExit;    // 0x150
+    const char* funcEscape;  // 0x158
+    u8 pad_160[0x180 - 0x160];
+};
+static_assert(sizeof(DisposNpc) == 0x180 && offsetof(DisposNpc, notPlaced) == 0x28, "DisposNpc layout");
+
 // Whether a character stands inside an area: the box of half-extents size around center, turned
 // by rot degrees about the y axis (an area of size 0 holds no one).
 bool IsInsideArea(NpcArea area, const chr::Chr* chr);  // 0x7100502d98
+// Draws the area's box in the debug build (0x7100502f84; Npc::updateHit).
+void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area);
+
+// What an NPC sees (Npc 0x2340, built on the stack by the find tests): a fan of `angle` degrees
+// and `dist` around its direction, between `bottom` and `top` above it when either is set.
+struct NpcView {
+    f32 angle;    // 0x0
+    f32 dist;     // 0x4
+    f32 top;      // 0x8
+    f32 bottom;   // 0xc
+    // Turn the fan by the character's direction (Param::m_Dir) rather than its model's angle.
+    bool useDir;  // 0x10
+};
+
+// How far `target` lies from the way `npc` faces, in degrees from 0 to 180 (0x7100502580).
+f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir);
+// Whether `npc` sees `target` (0x71005024cc).
+bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target);
+// Draws the view's fan in the debug build (0x71005029dc; Npc::updateHit).
+void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc);
+
+class Npc;
+// Whether two NPCs belong to the same battle set (m_BattleSetId; 0x7100548d70).
+bool IsSameBattleSet(Npc* a, Npc* b);
+// Whether `player` stands in the way of `npc` (its collision touches him; 0x710054b730).
+bool IsBlocked(const Npc* npc, const player::Player* player);
+// Whether `player` touches the NPC's "access" hit (0x710054b870).
+bool IsAccessedByPlayer(const Npc* npc, const player::Player* player);
+// Whether an enemy finds `player` in its search area and view (0x710054b9c0), and whether it has
+// lost him (0x710054bb70).
+bool IsFindPlayer(const Npc* npc, const player::Player* player);
+bool IsLostPlayer(const Npc* npc, const player::Player* player);
 
 // The NPC's entry record (at 0x1100): what the pre-entry and defeat flags are named after.
 class NpcEntry {
@@ -164,6 +299,9 @@ inline bool IsHeld(const as::Context* context) {
     return (context->m_FrameRunCtrl & runCtrl) != 0 || (context->m_HeldRunCtrl & runCtrl) != 0 ||
            (context->m_Flags & 0xf) != 0;
 }
+
+// Npc::m_EncountFlags: the first-strike badges never skip the NPC's battle.
+const u32 NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP = 0x10000000;
 
 class Npc : public chr::Chr, public nn::util::IntrusiveListBaseNode<Npc> {
 public:
@@ -229,13 +367,9 @@ public:
         }
     }
 
-    // Pauses the script of the main action while it runs, and lets it go on again.
-    void pauseMainAction() {
-        as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
-        if (main != nullptr && main->m_State == as::Context::STATE_RUNNING) {
-            main->m_PauseCount++;
-        }
-    }
+    // Pauses the script of the main action while it runs (0x710040c0a0), and lets it go on
+    // again (resumeMainAction, 0x710040c0f4).
+    void pauseMainAction();
     // Lets the main action go on where it was paused (its pause count drops by one) or held:
     // true then, false when the main action does not run or runs freely.
     bool keepMainAction() {
@@ -269,13 +403,7 @@ public:
             }
         }
     }
-    void resumeMainAction() {
-        as::Context* main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
-        if (main != nullptr && main->m_State == as::Context::STATE_RUNNING &&
-            main->m_PauseCount != 0) {
-            main->m_PauseCount--;
-        }
-    }
+    void resumeMainAction();
 
     // Whether the state machine is in the state `id`.
     bool isState(NpcStateId id) const {
@@ -304,6 +432,29 @@ public:
     // Takes `child` out of the children (0x710040cf54).
     void removeChild(Npc* child);
     void setBattleSetIdDirect(std::string battleSetId);  // 0x71004078e8
+
+    // Draft declarations.
+    Npc(Manager* manager);                    // 0x7100401b68
+    void updateVisibility() override;         // 0x7100402be4 (slot 3)
+    void updateMove() override;               // 0x7100403524 (slot 5)
+    void updateHit() override;                // 0x71004039ac (slot 6)
+    void setHitSize(const math::Vec3& size) override;  // 0x710040cbcc (slot 46)
+    void setSeparateHammerHit(bool enable) override;   // 0x710040ca74 (slot 47)
+    // Sets the NPC up from its entry record: data, model, scripts and actions (0x710040461c).
+    void entry(const EntryData* data);
+    // Picks one of the battle sets listed for a "/" battle set id by weight (0x7100407204).
+    void selectBattleSet();
+    // Applies a battle group and its setup (0x71004079f8).
+    void setBattleGroup(const btl::data::BattleGroupData* group);
+    // The debug text of what pushActionPrev kept; exists tells whether it kept anything
+    // (0x7100409770).
+    void getActionPrevInfo(bool* exists, std::string* info);
+    // Points the action type at its default function "npc_default_*" (0x710040b84c).
+    void switchDefault(s32 type);
+    // Advances to the next prowl point (0x710040c564).
+    void nextProwlPoint();
+    // Makes child a child of this NPC (0x710040ce1c).
+    void addChild(Npc* child);
 
     // Defined in src/wld/fld/npc/npc.cpp; the game has no out-of-line copies.
     void setEnemyItem(bool set);
@@ -343,40 +494,67 @@ public:
     bool m_InitActionRun;         // 0xf7d: the DisposPrepare state has run the init action
     u8 pad_f7e;
     bool m_ViewLine;              // 0xf7f
-    u8 pad_f80[0xf84 - 0xf80];
+    u8 pad_f80[0xf82 - 0xf80];
+    bool m_BattleStarted;         // 0xf82: cleared by npc::Manager::entryBattle (provisional name)
+    // The EventWait state does not go back to Normal by itself while set (provisional name).
+    bool m_EventWaitKeep;         // 0xf83
     bool m_RangeAction;           // 0xf84
     bool m_BlockDisabled;         // 0xf85
-    u8 pad_f86[0xf88 - 0xf86];
+    // Set by Talking's enter when the talk starts; the next Talkable update and postCollision
+    // skip once and clear it (provisional name).
+    bool m_TalkStarted;           // 0xf86
+    u8 pad_f87;
     std::string m_AnimeOnTalk;    // 0xf88 (npc::SetAnimeOnTalk)
     std::string m_DamageAnim;     // 0xfa0 (npc::SetDamageAnim)
-    u8 pad_fb8[0xfe8 - 0xfb8];
+    // The functions run as the player enters and leaves the range (npc::SetRangeActionFunc).
+    std::string m_RangeActionEnterFunc;  // 0xfb8
+    std::string m_RangeActionLeaveFunc;  // 0xfd0
     std::string m_StumpSE;        // 0xfe8 (npc::SetStumpSE)
     f32 m_FloorOffset;            // 0x1000
-    u8 pad_1004[0x1050 - 0x1004];
+    u8 pad_1004[0x1010 - 0x1004];
+    // The corners of the prowl area (npc::SetProwlParam, GetProwlPoint).
+    math::Vec3 m_ProwlPoints[PROWL_POINT_MAX];  // 0x1010
     s32 m_ProwlType;              // 0x1050
     s32 m_ProwlOrder;             // 0x1054
-    u8 pad_1058[0x105c - 0x1058];
+    s32 m_ProwlStep;  // 0x1058: the step from one prowl point to the next (nextProwlPoint)
     bool m_ProwlOrderSet;  // 0x105c (npc::SetProwlOrder)
     u8 pad_105d[0x1060 - 0x105d];
     f32 m_ProwlInterval;          // 0x1060
     bool m_TraceRecord;           // 0x1064
     bool m_TraceProwlContinue;    // 0x1065
     bool m_NoHitMapSide;  // 0x1066: no collision with the map's sides (isCheckToHitMapSide)
-    u8 pad_1067[0x1080 - 0x1067];
+    u8 pad_1067;
+    // The positions recorded by the trace record, walked back from the last (npc::ReturnTraceWalk).
+    std::vector<math::Vec3> m_TracePoints;  // 0x1068
     s32 m_PrevStateId;     // 0x1080: the state left by the last changeState
     s32 m_ReservedStateId;  // 0x1084: a change requested before the states ran (m_StateReady)
     Npc* m_Parent;                 // 0x1088: the NPC whose child this one is, or null
     std::vector<Npc*> m_Children;  // 0x1090 (exitChild)
-    u8 pad_10a8[0x10f0 - 0x10a8];
+    u8 pad_10a8[0x10c0 - 0x10a8];
+    // The NPCs and hariko the NPC fears, by name (npc::SetFearNpcList, SetFearHarikoList).
+    std::vector<std::string> m_FearNpcList;     // 0x10c0
+    std::vector<std::string> m_FearHarikoList;  // 0x10d8
     bool m_IsChild;  // 0x10f0 (npc::IsChild)
     u8 pad_10f1[0x10f8 - 0x10f1];
     NpcData* m_Data;              // 0x10f8
     NpcEntry m_StateManager;  // 0x1100
     // 0x1110: the prowl route's name, or null (the middle of the pre-entry flag's name).
     const char* m_Prowl;
-    u8 pad_1118[0x1129 - 0x1118];
+    nn::util::Float3 m_DisposPos;  // 0x1118: where the dispos record places the NPC
+    f32 m_DisposRot;               // 0x1124 (npc::ResetRotNecessary)
+    u8 pad_1128;
     bool m_DisposHidden;  // 0x1129: placed hidden (npc::SetAlive shows the NPC again when clear)
-    u8 pad_112a[0x11c0 - 0x112a];
+    u8 pad_112a[0x11a8 - 0x112a];
+    // The walk back along the trace takes the NPC's hit shape out of the 0x8002 groups (the
+    // dispos record's 0xa8; npc::ReturnTraceWalk).
+    bool m_TraceHitOff;  // 0x11a8
+    u8 pad_11a9[0x11ac - 0x11a9];
+    // The view of the dispos record; 0 takes the NPC kind's (npc::ResetViewParam).
+    f32 m_DisposViewAngle;   // 0x11ac
+    f32 m_DisposViewDist;    // 0x11b0
+    f32 m_DisposViewTop;     // 0x11b4
+    f32 m_DisposViewBottom;  // 0x11b8
+    u8 pad_11bc[0x11c0 - 0x11bc];
     // The prowl and trace areas and the prowl type the NPC was placed with (npc::ResetProwlParam,
     // ResetTraceParam).
     NpcArea m_DisposProwlArea;  // 0x11c0
@@ -386,8 +564,19 @@ public:
     const char* m_TraceActionType;  // 0x1200 (npc::GetTraceActionType)
     u8 pad_1208[0x1388 - 0x1208];
     std::string m_BattleSetId;    // 0x1388 (npc::GetBattleSetID)
-    u8 pad_13a0[0x1800 - 0x13a0];
-    s32 m_ActionType;             // 0x1800: the action whose script runs (ActionType_*), or -1
+    u8 pad_13a0[0x13e8 - 0x13a0];
+    // NPC_ENCOUNT_* flags (only NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP is known).
+    u32 m_EncountFlags;  // 0x13e8
+    u8 pad_13ec[0x17e8 - 0x13ec];
+    // The battle rule the NPC's battle is fought by and its two parameters (btl::SetBattleRule).
+    s32 m_BattleRuleType;    // 0x17e8
+    s32 m_BattleRuleParam0;  // 0x17ec
+    s32 m_BattleRuleParam1;  // 0x17f0
+    u8 pad_17f4[0x17fc - 0x17f4];
+    // The level from which Mario's first-strike badges (ITEM_BADGE_YATTUKE_*) win the battle at
+    // once (btl::CallBattle).
+    s32 m_FirstStrikeLevel;  // 0x17fc
+    s32 m_ActionType;            // 0x1800: the action whose script runs (ActionType_*), or -1
     bool m_AdditionalEntry;       // 0x1804
     u8 pad_1805[0x1808 - 0x1805];
     // The script function of each action type (the script's ActionType_*), 0x1808.
@@ -395,7 +584,7 @@ public:
     u8 pad_2058[0x22a8 - 0x2058];
     s32 m_ActionStopMode;         // 0x22a8: how the running actions are stopped for a new one
     s32 m_ExitReason;             // 0x22ac
-    u8 pad_22b0[0x22b4 - 0x22b0];
+    s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs, else 0
     s32 m_TalkablePhase;          // 0x22b4: 0 on entering Talkable, then 1 and 2 as its update follows the player
     u8 pad_22b8[0x22c0 - 0x22b8];
     f32 m_WalkMoveSpeed;          // 0x22c0
@@ -408,7 +597,8 @@ public:
     u8 pad_22da[0x22f0 - 0x22da];
     // The state machine (RTTI wld::fld::npc::NpcStateManager), 0x22f0.
     base::StateManager<Npc, NpcStateId>* m_StateMachine;
-    u8 pad_22f8[0x2330 - 0x22f8];
+    res::ResHandle m_Script;  // 0x22f8: the NPC's script (entry)
+    u8 pad_script_end[0x2330 - 0x22f8 - sizeof(res::ResHandle)];
     bool m_FindDisabled;          // 0x2330
     bool m_FindPaused;            // 0x2331
     bool m_ProwlDisabled;         // 0x2332
@@ -421,7 +611,15 @@ public:
     s32 m_ChaseWaitFrames;        // 0x233c: a countdown of the find and return states
     f32 m_ViewAngle;              // 0x2340
     f32 m_ViewDist;               // 0x2344
-    void* m_ViewTarget;           // 0x2348
+    // FIXME: the view's top and bottom (NpcView, npc::ResetViewParam); SetViewParam clears both
+    // with the one pointer store of m_ViewTarget.
+    union {
+        void* m_ViewTarget;  // 0x2348
+        struct {
+            f32 m_ViewTop;     // 0x2348
+            f32 m_ViewBottom;  // 0x234c
+        };
+    };
     bool m_ViewUseDir;            // 0x2350
     u8 pad_2351[0x2354 - 0x2351];
     NpcArea m_ProwlArea;          // 0x2354 (npc::GetProwlParam)

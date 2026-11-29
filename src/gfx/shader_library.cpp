@@ -1,0 +1,59 @@
+// gfx::ShaderLibrary: the game's shader archives, by name.
+
+#include <cstring>
+
+#include "fs/manager.h"
+#include "gfx/manager.h"
+#include "nn/util/util_StringUtil.h"
+#include "nn/util/util_FormatString.h"
+#include "fs/memory.h"
+
+namespace gfx {
+
+// The archives under contents:/shaders/.
+static const char* const s_ArchiveNames[] = {
+    "basic",  "base",      "base_ex",      "chara",        "forward",
+    "shadow", "lighting",  "reflection",   "posteft",      "tonemap",
+    "aa",     "decal",     "filter",       "ui",           "font",
+    "grass",  "final",     "housedoor",    "aurora_sheet", "layerd_tracing_paper",
+    "virtual", "wave",     "ext",          "vat",          "tessellation",
+    "change_layer", "receive_shadow",
+};
+
+// Builds the programs of every shading model of `archive`.
+static void SetupPrograms(nn::g3d::ResShaderArchive* archive, nn::gfx::Device* device) {
+    for (s32 i = 0; i < archive->GetShadingModelCount(); i++) {
+        nn::g3d::ResShadingModel* model = archive->GetShadingModel(i);
+        for (s32 j = 0; j < model->GetShaderProgramCount(); j++) {
+            model->GetShaderProgram(j)->Update(device);
+        }
+    }
+}
+
+// 0x710024c2c8
+void ShaderLibrary::load(const char* name) {
+    for (const char* archiveName : s_ArchiveNames) {
+        if (name != nullptr && strcmp(archiveName, name) != 0) {
+            continue;
+        }
+        char path[0x100];
+        nn::util::SNPrintf(path, sizeof(path), "contents:/shaders/%s.bfsha", archiveName);
+        fs::GfxFile* file = fs::g_Manager->openNow<fs::GfxFile>(path, &fs::g_Memory);
+        nn::g3d::ResShaderArchive* archive = nn::g3d::ResShaderFile::ResCast(file->getData())->GetResShaderArchive();
+        archive->Setup(&g_Manager->m_Device, nullptr);
+        nn::g3d::ResShaderArchive*& slot = m_Archives[archiveName];
+        slot = archive;
+        archive->SetUserPtr(file);
+        if (name != nullptr) {
+            break;
+        }
+    }
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    for (auto& [archiveName, archive] : m_Archives) {
+        if (name == nullptr || archiveName == name) {
+            SetupPrograms(archive, device);
+        }
+    }
+}
+
+}  // namespace gfx

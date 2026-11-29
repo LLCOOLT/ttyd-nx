@@ -179,6 +179,9 @@ struct PouchData::NextFadeInfo {
 };
 
 struct PouchData::YuugijouWork {
+    // Clears the records (0x71002a7650).
+    void init();
+
     template <class Archive>
     void serialize(Archive& archive) {
         using save::data::NameValue;

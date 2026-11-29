@@ -5,6 +5,7 @@
 namespace wld {
 namespace cam {
 
+// 0x71003d6ac0
 bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*, bool)>& func, bool startWith,
                             bool exclusive) const {
     CRCurve* curve = m_Curves;
@@ -25,6 +26,7 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
     return count != 0;
 }
 
+// 0x71003d6d00
 bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, bool)>& func, bool startWith,
                                 bool exclusive) const {
     size_t length = startWith ? strlen(name) : 0;
@@ -35,7 +37,7 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
         if (match) {
             func(i, false);
             count++;
-            if (!(exclusive | startWith)) {
+            if (!(startWith | exclusive)) {
                 break;
             }
         } else if (exclusive) {

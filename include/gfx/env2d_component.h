@@ -12,10 +12,16 @@ namespace gfx {
 
 class Env2dComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0x3e;
+    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
+    // vtable stays its own unit's.
+    Env2dComponent();
     ~Env2dComponent() override;  // 0x71009f3b1c
-    // Slots 3 and 4 (0x71009f3b8c, 0x71009f3cec) bind the slot of the shape being drawn with
-    // shader type 0 or 0x12; they take the shape index, a parameter ModelComponent's slots do not
-    // declare yet, so they are not written here.
+    // For variants 0 and 0x12, binds the constants and textures of the Env2dObj slot of the shape
+    // being drawn (0x71009f3b8c), and the first slot's again after it (0x71009f3cec).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     // Gives shape `shapeIndex` the Env2dObj slot `slot`, unless it has one (0x71009f3e1c).
     void addShape(s32 shapeIndex, s32 slot);

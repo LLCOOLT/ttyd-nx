@@ -1,7 +1,16 @@
-// gfx::LightBase, the script's handle to a light (see include/gfx/light_base.h). Only the test the
-// gfx natives inline is decompiled so far.
+// gfx::LightBase, the script's handle to a light, and gfx::LightGroup, which owns the lights of a
+// scene (see include/gfx/light_base.h).
 
 #include "gfx/light_base.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "fs/manager.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/models/default_obj.h"
+#include "nn/util/util_MathEst.h"
 
 namespace gfx {
 
@@ -16,6 +25,128 @@ LightBase::~LightBase() {
 bool LightBase::isValid() const {
     std::shared_ptr<LightData> data = m_Data.lock();
     return data != nullptr;
+}
+
+// 0x7100375230
+nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude) {
+    f32 sinAzimuth, cosAzimuth;
+    nn::util::SinCosEst(&sinAzimuth, &cosAzimuth, nn::util::DegreeToRadian(azimuth));
+    f32 sinAltitude, cosAltitude;
+    nn::util::SinCosEst(&sinAltitude, &cosAltitude, nn::util::DegreeToRadian(altitude));
+    f32 lengthSquared;
+    nn::util::Vector3fType direction;
+    direction._v = nn::util::neon::VectorNormalize(
+        &lengthSquared,
+        nn::util::neon::VectorSetLanes(-sinAzimuth * cosAltitude, -sinAltitude, cosAzimuth * cosAltitude));
+    return direction;
+}
+
+// 0x710037545c
+void LightBase::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
+    if (!isValid()) {
+        return;
+    }
+    m_Light->m_Position._v = mtx._m.val[3];
+
+    // The light points along the matrix's z axis.
+    float32x4_t axis = nn::util::neon::VectorTransformNormal(nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f), mtx._m);
+    f32 x = vgetq_lane_f32(axis, 0);
+    f32 y = vgetq_lane_f32(axis, 1);
+    f32 z = vgetq_lane_f32(axis, 2);
+    f32 horizontal = std::sqrt(x * x + z * z);
+    long double altitudeRad = std::atan2(static_cast<long double>(y), static_cast<long double>(horizontal));
+    f32 azimuth = static_cast<f32>(std::atan2(static_cast<long double>(x), static_cast<long double>(-z)) * 180.0L /
+                                   nn::util::FloatPi);
+    if (azimuth < 0.0f) {
+        azimuth += 360.0f;
+    }
+    f32 altitude = static_cast<f32>(altitudeRad * 180.0L / nn::util::FloatPi);
+    setDirection(azimuth, altitude);
+
+    if (m_Light->m_UsesMatrix != 0) {
+        m_Light->m_Matrix = mtx;
+    }
+}
+
+// 0x71003756a4
+LightGroup::LightGroup(const char* name) : m_NextLightId(0), m_IsEnabled(true), pad_58(0) {
+    // A bounded copy that still walks the whole of `name`.
+    size_t i = 0;
+    for (; i < sizeof(m_Name) - 1 && name[i] != '\0'; i++) {
+        m_Name[i] = name[i];
+    }
+    m_Name[i] = '\0';
+    while (name[i] != '\0') {
+        i++;
+    }
+}
+
+// 0x71003759c0
+LightGroup::~LightGroup() {
+    clear();
+}
+
+namespace {
+
+// A new light of `type` with the defaults (LightInfo::LightInfo).
+std::shared_ptr<LightInfo> MakeLightInfo(s32 type) {
+    std::shared_ptr<LightInfo> info = std::make_shared<LightInfo>();
+    info->m_Type = type;
+    return info;
+}
+
+}  // namespace
+
+// 0x7100375b10
+PointLight LightGroup::createPointLight() {
+    std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_POINT);
+    std::string name = std::string("light") + std::to_string(m_NextLightId++);
+    info->setName(name.c_str());
+    m_Lights.push_back(info);
+    PointLight light;
+    light.m_Data = info;
+    light.m_Light = info.get();
+    return light;
+}
+
+// 0x7100375f98
+SpotLight LightGroup::createSpotLight() {
+    std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_SPOT);
+    std::string name = std::string("light") + std::to_string(m_NextLightId++);
+    info->setName(name.c_str());
+    m_Lights.push_back(info);
+    SpotLight light;
+    light.m_Data = info;
+    light.m_Light = info.get();
+    return light;
+}
+
+// 0x7100376254
+void LightGroup::destroyLight(const LightBase& light) {
+    LightInfo* target = light.m_Light;
+    m_Lights.erase(std::remove_if(m_Lights.begin(), m_Lights.end(),
+                                  [target](const std::shared_ptr<LightInfo>& info) { return info.get() == target; }),
+                   m_Lights.end());
+}
+
+// 0x710037640c
+void LightGroup::addLightAnim(models::DefaultObj* model, LightSetting* setting) {
+    m_LightAnims.push_back(std::make_pair(model, setting));
+    model->createLights(*setting);
+}
+
+// 0x7100376534
+void LightGroup::removeLightAnim(models::DefaultObj* model) {
+    LightAnimSet* anims = model->m_LightAnim;
+    fs::File* file = anims->m_File;
+    model->m_LightAnim = nullptr;
+    delete anims;
+    m_LightAnims.erase(std::remove_if(m_LightAnims.begin(), m_LightAnims.end(),
+                                      [model](const std::pair<models::DefaultObj*, LightSetting*>& entry) {
+                                          return entry.first == model;
+                                      }),
+                       m_LightAnims.end());
+    file->m_Manager->release(file);
 }
 
 }  // namespace gfx

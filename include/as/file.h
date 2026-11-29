@@ -4,6 +4,8 @@
 // manager loaded for it. Its code is at 0x71003bce40 (not decompiled yet; the method names are
 // invented, see NAME_PROVENANCE.md).
 
+#include <string.h>
+
 #include "types.h"
 
 namespace fs {
@@ -14,6 +16,8 @@ namespace as {
 
 class File {
 public:
+    // The file `path`, not loaded yet (inline where the manager makes a script).
+    explicit File(const char* path) : m_Path(), m_File(nullptr) { strcpy(m_Path, path); }
     virtual ~File();  // 0x71003bce40
 
     // Does nothing (0x71003bcfb4).

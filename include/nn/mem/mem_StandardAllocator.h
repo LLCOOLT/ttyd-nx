@@ -19,10 +19,15 @@ public:
     }
 
     void Initialize(void* address, size_t size);
+    void Initialize(void* address, size_t size, bool enableThreadCache);
     void Finalize();
     void* Allocate(size_t size);
     void* Allocate(size_t size, size_t alignment);
     void Free(void* address);
+    void* Reallocate(void* address, size_t newSize);
+    size_t GetSizeOf(const void* address) const;
+    size_t GetTotalFreeSize() const;
+    size_t GetAllocatableSize() const;
 
 private:
     bool m_Initialized;

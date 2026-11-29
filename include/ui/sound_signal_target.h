@@ -27,8 +27,8 @@ public:
     snd::fnd::Vec3 getBonePosition(const char* bone) override;  // 0x71003bb968
     void updateBones() override;                  // 0x71003bba7c
     void update() override;                       // 0x71003bbab4
-    snd::SoundSignalEffectEmitter* createEffectEmitter(const char* name) override;  // 0x71003bb48c
-    void destroyEffectEmitter(snd::SoundSignalEffectEmitter* emitter) override;     // 0x71003bb494
+    // createEffectEmitter and destroyEffectEmitter are snd::SoundSignalTarget's inline defaults
+    // (their copies are 0x71003bb48c and 0x71003bb494).
 
     BindModel* m_Model;
 };

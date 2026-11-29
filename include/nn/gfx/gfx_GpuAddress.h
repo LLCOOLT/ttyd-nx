@@ -21,6 +21,14 @@ class GpuAddress {
 public:
     GpuAddress() : m_Value(0), m_Reserved(0) {}
 
+    // The address's data, as the SDK's ToData() gives it.
+    struct DataType {
+        u64 value;
+        u64 reserved;
+    };
+    DataType* ToData() { return reinterpret_cast<DataType*>(this); }
+    const DataType* ToData() const { return reinterpret_cast<const DataType*>(this); }
+
 private:
     u64 m_Value;
     u64 m_Reserved;

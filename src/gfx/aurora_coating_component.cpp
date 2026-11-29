@@ -2,11 +2,19 @@
 
 #include "gfx/aurora_coating_component.h"
 
+#include <cstdlib>
+#include <cstring>
+
+#include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/param_archive.h"
+#include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "scene/startup_data.h"
 
 namespace gfx {
 
+// 0x71009ec9cc
 AuroraCoatingComponent::AuroraCoatingComponent() : m_Model(nullptr), m_Shapes(1) {
     m_Shader = std::make_shared<Shader>("aurora_sheet", "aurora_coating");
 }
@@ -52,6 +60,84 @@ void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 variant, Mode
     if (m_Shapes[shapeIndex] && variant == 0) {
         m_Shader->m_Program->Load(&buffer.current());
     }
+}
+
+// 0x71009ecd84
+void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeIndex) {
+    m_Model = model;
+    m_Shapes.resize(static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount());
+    const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
+    s32 materialIndex = res->GetShape(shapeIndex)->GetMaterialIndex();
+    const nn::g3d::ResMaterial* material =
+        static_cast<const nn::g3d::ResModel*>(m_Model->getResFile())->GetMaterial(materialIndex);
+    const nn::g3d::ResShaderAssign* assign = material->GetShaderAssign();
+    // The settings are the material's user data.
+    if (const nn::g3d::ResUserData* data = material->FindUserData("LoopTime")) {
+        m_EffectX = data->GetFloat()[0];
+    }
+    if (const nn::g3d::ResUserData* data = material->FindUserData("AutoChange")) {
+        m_EffectY = data->GetInt()[0] > 0;
+    }
+    if (const nn::g3d::ResUserData* data = material->FindUserData("AnimationTimeScale")) {
+        m_EffectZ = data->GetFloat()[0];
+    }
+    if (const nn::g3d::ResUserData* data = material->FindUserData("ColorRange")) {
+        m_ClipX = data->GetFloat()[0];
+    }
+    // The shader takes the material's options.
+    for (s32 i = 0; i < assign->GetShaderOptionCount(); i++) {
+        m_Shader->addOption(assign->GetShaderOptionName(i), std::atoi(assign->GetShaderOptionValue(i)));
+    }
+    m_Shader->selectProgram();
+}
+
+// 0x71009ecf0c
+bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool tryOther) {
+    if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_EFFECT, id, length)) {
+        return false;
+    }
+    if (immediate) {
+        std::memset(pad_0, 0, sizeof(pad_0));
+        m_MetalIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+        m_NonMetalBeautyLightingRatio = 100;
+        m_NonMetalExposureOnUnlit = 0.0f;
+        m_MetalIBLToGray = 0;
+        m_ReduceSceneEV = false;
+        m_Id.clear();
+    }
+    // TODO: main keeps the kind, the archive, the property and the name in one block at the bottom of the
+    // frame, with the property ref above it; here the ref comes out below (frame size is right, 8 bytes over).
+    struct {
+        s32 kind;
+        ParamArchive archive;
+        fs::ArchiveProperties::Property* property;
+        std::string name;
+    } scope = {scene::StartupData::KIND_EFFECT, {nullptr, nullptr, false}, nullptr, std::string()};
+    ParamArchive& archive = scope.archive;
+    {
+        scene::StartupData::PropertyRef effect =
+            scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
+        scope.property = effect.m_Property;
+        scope.name = effect.m_Name;
+        if (scope.property != nullptr) {
+            archive.m_Property = scope.property;
+            archive.m_Table = nullptr;
+            archive.m_IsReading = immediate;
+        }
+    }
+    if (scope.property != nullptr) {
+        archive.pushPrefix("0");
+        archive.exchange("metalIBLIntensity", &m_MetalIBLIntensity, m_MetalIBLIntensity);
+        archive.exchange("nonMetalBeautyLightingRatio", &m_NonMetalBeautyLightingRatio, m_NonMetalBeautyLightingRatio);
+        archive.exchange("nonMetalExposureOnUnlit", &m_NonMetalExposureOnUnlit, m_NonMetalExposureOnUnlit);
+        archive.exchange("metalIBLToGray", &m_MetalIBLToGray, m_MetalIBLToGray);
+        archive.exchange("reduceSceneEV", &m_ReduceSceneEV, m_ReduceSceneEV);
+        archive.popPrefix();
+        if (immediate) {
+            m_Id = scope.name;
+        }
+    }
+    return true;
 }
 
 }  // namespace gfx

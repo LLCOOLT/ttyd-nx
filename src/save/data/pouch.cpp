@@ -6,7 +6,13 @@
 #include <functional>
 #include <string>
 
+#include "as/string.h"
+#include "nn/nlib/MemoryStream.h"
+#include "nn/time/time_Api.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "save/data/archive.h"
+#include "save/data/config.h"
 #include "save/manager.h"
 
 namespace save {
@@ -32,6 +38,7 @@ std::string MakeFileName(const char* path, s32 slot) {
 
 }  // namespace
 
+// 0x71009f87ec
 void Pouch::initSlot() {
     {
         std::string path(g_Manager->m_Paths->m_BasePath);
@@ -80,6 +87,7 @@ void Pouch::removeTask() {
     }
 }
 
+// 0x71009f9fb8
 const char* Pouch::copy(s32 slot, s32 fromSlot) {
     static std::string s_FromPath;
     static std::string s_ToPath;
@@ -139,3 +147,172 @@ X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32) X(s
 }
 template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
 template void save::data::JsonWriter::writeRoot<pouch::PouchData>(pouch::PouchData&);
+
+// The functions that read or write the pouch through the save archives (pouch/serialize.h).
+namespace save {
+namespace data {
+
+namespace {
+
+// Writes the pouch as JSON into `buffer`; the size written, 0 when the writer failed.
+inline size_t WritePouch(u8* buffer) {
+    nn::nlib::MemoryOutputStream stream(buffer, Pouch::BUFFER_SIZE);
+    JsonWriter writer;
+    writer.m_Generator = new JsonWriter::Generator();
+    nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
+    writer.m_Generator->Init(settings);
+    writer.m_Generator->Open(&stream);
+    writer.writeRoot(*pouch::g_PouchData);
+    if (writer.m_Generator->GetErrorValue() != 0) {
+        return 0;
+    }
+    return stream.Pos();
+}
+
+// Reads the pouch out of the JSON in `buffer`; returns the document's version.
+inline s32 ReadPouch(const u8* buffer) {
+    nn::nlib::MemoryInputStream stream(buffer, Pouch::BUFFER_SIZE);
+    JsonReader reader(&stream);
+    reader & NameValue<pouch::PouchData>(std::string(), *pouch::g_PouchData);
+    return reader.version();
+}
+
+}  // namespace
+
+// 0x71009f8cb4
+const char* Pouch::save(s32 slot, const char* path) {
+    m_IsMissing = false;
+    s32 saveSlot;
+    if ((slot & ~1) == SLOT_TEMP) {
+        saveSlot = m_Slot;
+    } else {
+        m_Slot = slot;
+        saveSlot = slot;
+    }
+    if (slot != SLOT_CURRENT) {
+        m_WriteSlot = slot;
+    }
+    pouch::PouchData* data = pouch::g_PouchData;
+    data->saveSlot = saveSlot;
+
+    // The time of the save.
+    nn::time::PosixTime now;
+    nn::time::StandardUserSystemClock::GetCurrentTime(&now);
+    nn::time::CalendarTime calendar;
+    nn::time::CalendarAdditionalInfo info;
+    nn::time::ToCalendarTime(&calendar, &info, now);
+    data->year = calendar.year;
+    data->month = calendar.month;
+    data->day = calendar.day;
+    data->hour = calendar.hour;
+    data->minute = calendar.minute;
+    data->second = calendar.second;
+    g_Manager->m_Paths->setPath(path);
+
+    if (slot != SLOT_TEMP) {
+        // The settings remember the furthest story progress and who has joined.
+        bool changed;
+        {
+            as::string event(std::string(data->configGswEvent).c_str());
+            changed = pouch::GswEvent().CompareNo(event.c_str()) == 1;
+        }
+        if (changed) {
+            as::string current(pouch::g_PouchData->gswEvent);
+            data->configGswEvent = current.c_str();
+        }
+        if (!data->configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
+            changed = true;
+            data->configJoinChuchurina = true;
+        }
+        if (!data->configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
+            changed = true;
+            data->configJoinYoshi = true;
+        }
+        if (pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
+            changed = true;
+            data->configYoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
+        }
+        if (data->configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
+            data->configLuigiStory = 1;
+            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config, nullptr), false);
+        } else if (data->loadSlot != data->saveSlot || changed) {
+            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config, nullptr), false);
+        }
+    }
+    g_Manager->m_Storage->post(std::bind(&Pouch::writeTask, this), false);
+    return g_Manager->m_Paths->m_Path;
+}
+
+// 0x71009f90c0
+void Pouch::writeTask() {
+    std::string path = MakeFileName(g_Manager->m_Paths->m_Path, m_WriteSlot);
+    u8* buffer = m_WriteSlot != SLOT_TEMP ? m_Buffer : m_TempBuffer;
+    size_t size = WritePouch(buffer);
+    if (size == 0 || m_IsMissing) {
+        return;
+    }
+    if (m_WriteSlot == SLOT_TEMP) {
+        m_HasTemp = true;
+        return;
+    }
+    m_IsLoaded = true;
+    g_Manager->m_Storage->open(path.c_str(), nn::fs::OpenMode_Write | nn::fs::OpenMode_AllowAppend);
+    g_Manager->m_Storage->write(buffer, size);
+    g_Manager->m_Storage->close();
+}
+
+// 0x71009f9ab8
+void Pouch::copyTask() {
+    const char* toPath = g_Manager->m_Paths->m_Path;
+    u8* buffer = new u8[BUFFER_SIZE]();
+    std::string fromPath = g_Manager->m_Paths->m_CopyPath;
+    size_t size = 0;
+    Storage* storage = g_Manager->m_Storage;
+    storage->mount();
+    storage->m_Result = nn::fs::OpenFile(&storage->m_File, fromPath.c_str(), nn::fs::OpenMode_Read);
+    g_Manager->m_Storage->read(buffer, BUFFER_SIZE, &size);
+    g_Manager->m_Storage->close();
+    if (size != 0) {
+        // The copy is the pouch read back and written again, keeping the title sequence.
+        nn::nlib::MemoryInputStream stream(buffer, BUFFER_SIZE);
+        JsonReader reader(&stream);
+        s32 titleSeq = pouch::g_PouchData->titleSeq;
+        // FIXME: initGame's arguments are not traced.
+        pouch::g_PouchData->initGame(nullptr, false);
+        pouch::g_PouchData->titleSeq = titleSeq;
+        reader & NameValue<pouch::PouchData>(std::string(), *pouch::g_PouchData);
+        if (reader.version() == 0) {
+            size_t written = WritePouch(buffer);
+            if (written != 0) {
+                std::string file = MakeFileName(toPath, m_Slot);
+                g_Manager->m_Storage->open(file.c_str(), nn::fs::OpenMode_Write | nn::fs::OpenMode_AllowAppend);
+                g_Manager->m_Storage->write(buffer, written);
+                g_Manager->m_Storage->close();
+            }
+        }
+    }
+    delete[] buffer;
+}
+
+// 0x71009fa4a4
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Pouch::revert() {
+    if (m_IsMissing || !m_IsLoaded) {
+        return;
+    }
+    if (ReadPouch(m_Buffer) == 0) {
+        pouch::g_PouchData->upgrade();
+    }
+}
+
+// 0x71009fa634
+void Pouch::revertTemp() {
+    if (!m_HasTemp) {
+        return;
+    }
+    ReadPouch(m_TempBuffer);
+}
+
+}  // namespace data
+}  // namespace save

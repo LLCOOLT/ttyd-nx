@@ -13,6 +13,10 @@
 
 namespace snd {
 
+namespace data {
+struct SurroundData;
+}  // namespace data
+
 // Whether the sound data has the label `label` (0x71000277f0).
 bool IsExistLabel(const char* label);
 // Handles to the voice and the mixer slot called `name` (0x7100026d30, 0x7100026d50).
@@ -20,6 +24,32 @@ VoiceHandle GetVoiceHandle(const char* name);
 SlotHandle GetSlotHandle(const char* name);
 // The position of the listener (0x7100026c30).
 fnd::Vec3 GetListenerPos(Handle& handle);
+// The listener in use (Manager::m_ListenerIndex): released from and held to its position
+// (0x7100026b10, 0x7100026b30), placed (0x7100026b50), turned to `angle` degrees (0x7100026b70),
+// its angle (0x7100026bd0) and both at once (0x7100026c90); SwitchListener uses the other one
+// (0x7100026d10).
+void ResumeListener();
+void HoldListener();
+void SetListenerPos(f32 x, f32 y, f32 z);
+void SetListenerAngle(f32 angle);
+f32 GetListenerAngle();
+void SetListener(f32 x, f32 y, f32 z, f32 angle);
+void SwitchListener();
+// Where the player is (0x7100026d00), the centre of the surround set-up and the set-up itself
+// (0x7100027650, 0x7100027690).
+void SetPlayerPos(f32 x, f32 y, f32 z);
+void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle);
+void SetSurround(const data::SurroundData* data);
+// A handle to the actor `name` (0x7100027510); gives one back (0x7100027530).
+ActorHandle GetActorHandle(const char* name, s32 index);
+void ReleaseActor(Handle& actor);
+// The sound triggers (0x71000276b0, 0x71000276d0) and sound actions
+// (0x7100027730-0x7100027770).
+Handle CreateSoundTrigger(const char* name);
+void DestroySoundTrigger(Handle& handle);
+Handle CreateSoundAction(const char* name);
+void DestroySoundAction(Handle& handle);
+void StopAllSoundAction(f32 fade);
 // Leaving the field: the sound effects and the rest fade out separately (0x7100088a10,
 // 0x7100088a30).
 void ExitFieldSE(f32 fade);
@@ -51,6 +81,25 @@ void StartSkipPoint();
 void PauseSkipPoint();
 void ResumeSkipPoint();
 void DoneSkip(f32 fade);
+// The field's sound effects around a battle: paused at an encounter (0x7100088a90), resumed
+// after it (0x7100088ab0).
+void PauseFieldSE(f32 fade);
+void ResumeFieldSE(f32 fade);
+// Entering the field does nothing (0x7100088ad0); the field's groups of the environment sounds,
+// the environment music and the wind (0x7100088ae0); leaving the field's set-up (0x7100088b50);
+// stopping everything (0x7100088b60).
+void EnterField();
+void PrepareField();
+void ResetField();
+void Reset();
+// The listener: its position (0x7100026b50) and direction in degrees (0x7100026b70); switches to
+// the other of the two listeners (0x7100026d10); the listener of the sound signals
+// (0x7100027650); the surround of the vibration (0x7100027690).
+void SetListenerPos(f32 x, f32 y, f32 z);
+void SetListenerDir(f32 dir);
+void SwitchListener();
+void SetSubListener(f32 x, f32 y, f32 z, f32 dir);
+void SetVibrationSurround(const data::SurroundData* data);
 // The define data as numbers, 0 if there is none (0x7100027600, 0x7100027630).
 f32 GetDefineFloat(const char* name);
 s32 GetDefineInt(const char* name);
@@ -76,6 +125,9 @@ extern s32 SND_FADE_CHANGEMAP;
 extern s32 SND_FADE_BATTLE_IN;
 extern s32 SND_FADE_BATTLE_OUT;
 extern f32 SND_VOLUME_UROURO_FOOTSTEP;
+// How much the player's silhouette muffles the voices that take it (0x7100eca84c; 0.5 until
+// snd::SetupThread reads the define data).
+extern f32 SND_SILHOUETTE_LPF_RATE;
 // The pitch of one note for the event scripts.
 const s32 EVT_SND_PITCH_NOTE = 50;
 
@@ -147,6 +199,11 @@ f32 GetPlayTime(s32 ch);
 // The flag name of the music playing, or null.
 const char* GetCurrentBGM();
 void PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol);
+// Whether the top music is paused (0x7100075eb0); the mute volume of the current music and the
+// extra volume of the timer's (0x7100076320, 0x7100076540).
+bool IsPaused();
+void SetMuteVolume(f32 vol, f32 fade);
+void SetVolumeExTimer(f32 vol, f32 fade);
 void StopTimer(f32 fade);
 bool IsActiveTimer();
 void SetVolumeTimer(f32 vol, f32 fade);
@@ -180,6 +237,8 @@ void SetEventValue(const char* flag_name, s32 val);
 s32 GetEventValue(const char* flag_name);
 // Starts the event `event`; the handle names its script (0x71000277d0).
 EventHandle Run(const char* event);
+// Puts the parameters of every action set back over `fade` (0x7100027770).
+void ResetParams(f32 fade);
 
 }  // namespace evt
 
@@ -202,8 +261,13 @@ VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly,
                     u32 flags = 0x10001, s32 id = 0);
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
+// The variant with the position as a vector (0x7100025ed0).
+VoiceHandle PreparePos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly,
+                       f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
 void Start(Handle& handle);
 void Stop(Handle& handle, Fade fade);
+// Stops the voice called `name` (0x7100026030).
+void Stop(const char* name, Fade fade);
 // Stops without the voice's release phase.
 void StopNoRelease(Handle& handle, Fade fade);
 void Kill(Handle& handle);
@@ -257,6 +321,10 @@ void SetSendAuxA(const char* name, f32 send, f32 fade);
 // The same for every slot but the master's: volume, low-pass and aux A send (0x71000274c0,
 // 0x71000274f0, 0x7100027500).
 void SetVolumeAll(f32 vol, f32 fade);
+// The second and third volume stages of every slot but the master's (0x71000274d0, 0x71000274e0).
+// The second and third volume stages of every slot (0x71000274d0, 0x71000274e0).
+void SetVolumeExAll(f32 vol, f32 fade);
+void SetVolumeExExAll(f32 vol, f32 fade);
 void SetLPFAll(f32 lpf, f32 fade);
 void SetSendAuxAAll(f32 send, f32 fade);
 
@@ -289,6 +357,10 @@ const s32 PARAM_RETURN_GAIN = 11;
 void Change(const char* id, s32 mode);
 // Sets parameter `param` of effect bus `bus` (0x71000275a0).
 void SetParam(s32 bus, s32 param, f32 value, f32 fade);
+// Sets the effect's env level, Effect::m_EnvLevel (0x71000275c0).
+void SetEnvLevel(f32 level);
+// Sets Effect::m_UserParam (0x71000275c0).
+void SetUserParam(s32 param);
 
 }  // namespace effect
 
@@ -354,6 +426,13 @@ void Stop(f32 fade);
 void Resume();
 
 }  // namespace wind
+
+// Makes the sound trigger set called `name` (0x71000276b0) and takes it back (0x71000276d0);
+// the same for the sound action set called `name` (0x7100027730, 0x7100027750).
+Handle CreateSoundTrigger(const char* name);
+void ReleaseSoundTrigger(Handle& trigger);
+Handle CreateSoundAction(const char* name);
+void ReleaseSoundAction(Handle& action);
 
 // Passes the string `str` to the sound trigger `trigger` (0x71000276f0).
 void SoundTriggerSetString(Handle& trigger, const char* str);

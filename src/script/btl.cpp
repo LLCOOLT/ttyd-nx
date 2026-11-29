@@ -1,7 +1,13 @@
 // The script namespace `btl`: natives that read and change the battle in progress
 // (wld::btl::BattleWork).
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <new>
+#include <random>
+#include <string>
+#include <vector>
 
 #include "as/context.h"
 #include "as/register.h"
@@ -12,9 +18,29 @@
 #include "snd/gogo_s.h"
 #include "snd/snd.h"
 #include "snd/voice.h"
+#include "math/random.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/handle.h"
+#include "wld/btl/item/item.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/unit/model.h"
+#include "wld/chr/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/btl/constants.h"
+#include "wld/btl/unit/unit_fix_data.h"
 
 using namespace wld::btl;
 using wld::btl::unit::BTLUNIT;
@@ -506,39 +532,320 @@ static void DisableBattleNoInterrupt() {
     as::Context::current()->done();
 }
 
-// FAKE: the script constructors and destructors of the handle types, not decompiled yet;
-// hidden declarations with `direct` stand-ins as for the natives below.
-__attribute__((visibility("hidden"))) void ConstructItemHandle(item::ItemHandle* self);
-__attribute__((visibility("hidden"))) void CopyConstructItemHandle(const item::ItemHandle& other, item::ItemHandle* self);
-__attribute__((visibility("hidden"))) void ConstructItemHandle(const as::string& name, item::ItemHandle* self);
-__attribute__((visibility("hidden"))) void DestructItemHandle(item::ItemHandle* self);
-__attribute__((visibility("hidden"))) void ConstructMobjHandle(mobj::MobjHandle* self);
-__attribute__((visibility("hidden"))) void CopyConstructMobjHandle(const mobj::MobjHandle& other, mobj::MobjHandle* self);
-__attribute__((visibility("hidden"))) void ConstructMobjHandle(const as::string& name, mobj::MobjHandle* self);
-__attribute__((visibility("hidden"))) void DestructMobjHandle(mobj::MobjHandle* self);
-__attribute__((visibility("hidden"))) void ConstructEffectHandle(effect::EffectHandle* self);
-__attribute__((visibility("hidden"))) void CopyConstructEffectHandle(const effect::EffectHandle& other, effect::EffectHandle* self);
-__attribute__((visibility("hidden"))) void ConstructEffectHandle(const as::string& name, effect::EffectHandle* self);
-__attribute__((visibility("hidden"))) void DestructEffectHandle(effect::EffectHandle* self);
-__attribute__((visibility("hidden"))) void ConstructModelHandle(unit::ModelHandle* self);
-__attribute__((visibility("hidden"))) void CopyConstructModelHandle(const unit::ModelHandle& other, unit::ModelHandle* self);
-__attribute__((visibility("hidden"))) void ConstructModelHandle(const as::string& name, unit::ModelHandle* self);
-__attribute__((visibility("hidden"))) void DestructModelHandle(unit::ModelHandle* self);
-__attribute__((visibility("hidden"))) void ConstructUIHandle(wld::btl::ui::UIHandle* self);
-__attribute__((visibility("hidden"))) void CopyConstructUIHandle(const wld::btl::ui::UIHandle& other, wld::btl::ui::UIHandle* self);
-__attribute__((visibility("hidden"))) void DestructUIHandle(wld::btl::ui::UIHandle* self);
+// The script constructors and destructors of the battle's handle types.
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SetBattleRule(npc::Handle, s32, s32, s32);
-__attribute__((visibility("hidden"))) void Start(npc::Handle, bool, bool);
-__attribute__((visibility("hidden"))) void StartEx(npc::Handle, bool, s32, s32, s32, bool);
-__attribute__((visibility("hidden"))) void Wait(party::Handle&);
-__attribute__((visibility("hidden"))) bool IsBattleNow();
-__attribute__((visibility("hidden"))) bool CallBattle(npc::Handle, s32, s32, s32);
-__attribute__((visibility("hidden"))) void ExitCallBattle(npc::Handle);
-__attribute__((visibility("hidden"))) void Drop(npc::Handle);
+namespace wld {
+namespace btl {
+inline item::ItemHandle::ItemHandle(item::Item* object) : Handle<item::Item>(object) {}
+inline mobj::MobjHandle::MobjHandle(mobj::Mobj* object) : Handle<mobj::Mobj>(object) {}
+inline effect::EffectHandle::EffectHandle(effect::Effect* object) : Handle<effect::Effect>(object) {}
+}  // namespace btl
+}  // namespace wld
+
+// The set-up object of class T called `name` among the characters of `manager` that are not
+// being removed, or null (the name constructors of ItemHandle and MobjHandle).
+template <class T>
+static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
+    for (wld::chr::Chr& chr : manager->m_ChrList) {
+        T* object = wld::chr::DynamicCast<T>(&chr);
+        if (object->m_ExistState != wld::chr::EXIST_STATE_REMOVED && object->m_StateReady &&
+            std::strcmp(object->m_Name, name) == 0) {
+            return object;
+        }
+    }
+    return nullptr;
+}
+
+// 0x7100659c00
+static void ConstructItemHandle(item::ItemHandle* self) {
+    new (self) item::ItemHandle();
+}
+
+// 0x7100659c20
+static void CopyConstructItemHandle(const item::ItemHandle& other, item::ItemHandle* self) {
+    new (self) item::ItemHandle(other);
+}
+
+// 0x7100659c80
+static void ConstructItemHandle(const as::string& name, item::ItemHandle* self) {
+    item::Item* found = FindNamedChr<item::Item>(g_BattleWork->m_ItemManager, name.c_str());
+    new (self) item::ItemHandle(found);
+}
+
+// 0x7100659d90
+static void DestructItemHandle(item::ItemHandle* self) {
+    self->~ItemHandle();
+}
+
+// 0x7100659dc0
+static void ConstructMobjHandle(mobj::MobjHandle* self) {
+    new (self) mobj::MobjHandle();
+}
+
+// 0x7100659de0
+static void CopyConstructMobjHandle(const mobj::MobjHandle& other, mobj::MobjHandle* self) {
+    new (self) mobj::MobjHandle(other);
+}
+
+// 0x7100659e40
+static void ConstructMobjHandle(const as::string& name, mobj::MobjHandle* self) {
+    mobj::Mobj* found = FindNamedChr<mobj::Mobj>(g_BattleWork->m_MobjManager, name.c_str());
+    new (self) mobj::MobjHandle(found);
+}
+
+// 0x7100659f50
+static void DestructMobjHandle(mobj::MobjHandle* self) {
+    self->~MobjHandle();
+}
+
+// 0x7100659f80
+static void ConstructEffectHandle(effect::EffectHandle* self) {
+    new (self) effect::EffectHandle();
+}
+
+// 0x7100659fa0
+static void CopyConstructEffectHandle(const effect::EffectHandle& other, effect::EffectHandle* self) {
+    new (self) effect::EffectHandle(other);
+}
+
+// 0x710065a000
+static void ConstructEffectHandle(const as::string& name, effect::EffectHandle* self) {
+    const char* id = name.c_str();
+    // TODO: EffectManager::find is inline in main (see effect.h).
+    effect::Effect* found = g_BattleWork->m_EffectManager->find(id);
+    new (self) effect::EffectHandle(found);
+}
+
+// 0x710065a170
+static void DestructEffectHandle(effect::EffectHandle* self) {
+    self->~EffectHandle();
+}
+
+// 0x710065a1a0
+static void ConstructModelHandle(unit::ModelHandle* self) {
+    new (self) unit::ModelHandle();
+}
+
+// 0x710065a1c0
+static void CopyConstructModelHandle(const unit::ModelHandle& other, unit::ModelHandle* self) {
+    new (self) unit::ModelHandle(other);
+}
+
+// 0x710065a220
+static void ConstructModelHandle(const as::string& name, unit::ModelHandle* self) {
+    unit::ModelManager* manager = g_BattleWork->m_UnitModelManager;
+    unit::Model* found = manager->find(name.c_str());
+    new (self) unit::ModelHandle(found);
+}
+
+// 0x710065a2d0
+static void DestructModelHandle(unit::ModelHandle* self) {
+    self->~ModelHandle();
+}
+
+// 0x710065a2dc
+wld::btl::unit::ModelHandle& wld::btl::unit::ModelHandle::operator=(const ModelHandle& other) {
+    m_Serial = other.m_Serial;
+    m_Index = other.m_Index;
+    m_Type = other.m_Type;
+    m_Object = other.m_Object;
+    return *this;
+}
+
+// 0x710065a300
+static void ConstructUIHandle(wld::btl::ui::UIHandle* self) {
+    new (self) wld::btl::ui::UIHandle();
+}
+
+// 0x710065a320
+static void CopyConstructUIHandle(const wld::btl::ui::UIHandle& other, wld::btl::ui::UIHandle* self) {
+    new (self) wld::btl::ui::UIHandle(other);
+}
+
+// 0x710065a370
+static void DestructUIHandle(wld::btl::ui::UIHandle* self) {
+    self->~UIHandle();
+}
+
+using wld::fld::npc::Npc;
+using wld::fld::npc::NpcHandle;
+using wld::fld::party::PartyHandle;
+
+// Runs the battle script event `name` with the function `func` (0x7100725f40; not decompiled).
+as::ContextHandle RunBattleEvent(const char* name, const char* func, s32 arg);
+
+// 0x710065a3a0
+static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
+    Npc* npc = handle.operator->();
+    npc->m_BattleRuleType = type;
+    npc->m_BattleRuleParam0 = param0;
+    npc->m_BattleRuleParam1 = param1;
+    as::Context::current()->done();
+}
+
+// The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC.
+static void SetBattleNpc(const NpcHandle& handle) {
+    wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
+    Npc* npc = handle.operator->();
+    npcs->m_BattleNpc = NpcHandle(npc);
+    npc->m_BattleStarted = true;
+    pouch::g_PouchData->encountHandle = NpcHandle(npc);
+}
+
+// 0x710065a540
+static void Start(NpcHandle handle, bool is_dead, bool disable_majina_coin_up) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 mode = is_dead ? 0 : 2;
+    pouch->majinaiCoinUpDisabled = disable_majina_coin_up;
+    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    SetBattleNpc(handle);
+    pouch->battleResult = 0;
+    field->m_BattleStarting = true;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x710065a770
+static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack_mode, s32 attack_flag,
+                    bool disable_majina_coin_up) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 mode = is_dead ? 0 : 2;
+    pouch->majinaiCoinUpDisabled = disable_majina_coin_up;
+    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
+    if (encount_type != 0) {
+        wld::fld::g_Manager->m_NpcManager->m_BattleEncountType = encount_type;
+    }
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    if (attack_mode != 0) {
+        field->m_NpcManager->m_BattleAttackMode = attack_mode;
+    }
+    if (attack_flag != 0) {
+        field->m_NpcManager->m_BattleAttackFlag = attack_flag;
+    }
+    SetBattleNpc(handle);
+    pouch->battleResult = 0;
+    field->m_BattleStarting = true;
+    as::Context::current()->end(as::NATIVE_SUSPEND);
+}
+
+// 0x710065a9e0
+static void Wait(PartyHandle& handle) {
+    if (wld::fld::g_Manager->isBattle()) {
+        as::Context::running()->wait();
+        return;
+    }
+    handle = PartyHandle(wld::fld::g_Manager->m_PartyManager->m_Following);
+    as::Context::current()->done();
+}
+
+// 0x710065ab90
+static bool IsBattleNow() {
+    as::Context::current()->done();
+    return wld::fld::g_Manager->isBattle();
+}
+
+// Whether `encount_type` is one of the encounters a first-strike badge wins at once (the
+// jumps, hammers and the like that start the battle on Mario's side).
+static bool IsFirstStrikeEncount(s32 encount_type) {
+    switch (encount_type) {
+    case 0x1000:
+    case 0x2000:
+    case 0x4000:
+    case 0x8000:
+    case 0x20000:
+    case 0x40000:
+    case 0x80000:
+    case 0x200000:
+    case 0x400000:
+    case 0x800000:
+    case 0x1000000:
+    case 0x2000000:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// 0x710065ac90
+static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 encount_flag) {
+    bool won = false;
+    Npc* npc = handle.operator->();
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if ((npc->m_EncountFlags & wld::fld::npc::NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) == 0 &&
+        pouch->level >= npc->m_FirstStrikeLevel &&
+        ((pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK") != 0 && IsFirstStrikeEncount(encount_type)) ||
+         (pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") != 0 && IsFirstStrikeEncount(encount_type)))) {
+        won = true;
+    } else {
+        Npc* target = handle.get();
+        std::vector<NpcHandle>& entries = wld::fld::npc::g_Manager->m_BattleEntries;
+        s32 count = static_cast<s32>(entries.size());
+        s32 i;
+        for (i = 0; i < std::max(count, 0); i++) {
+            if (entries.at(i).get() == target) {
+                break;
+            }
+        }
+        if (i >= count) {
+            wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), encount_type, attack_type, encount_flag);
+            SetBattleNpc(handle);
+        }
+    }
+    as::Context::current()->done();
+    return won;
+}
+
+// 0x710065b210
+static void ExitCallBattle(NpcHandle handle) {
+    handle.operator->()->changeStateExit(3);
+    as::Context::current()->done();
+}
+
+// 0x710065b2f0
+// The drops of the battle with `handle`'s NPC. After a won battle under the coin-up charm, the
+// charm's event runs first (m_NativeWork counts the steps, m_NativeWork2 holds the event).
+static void Drop(NpcHandle handle) {
+    as::Context* context = as::Context::current();
+    s32& step = context->m_NativeWork.refInt();
+    as::ContextHandle& event = context->m_NativeWork2.refHandle();
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (!as::Context::running()->isFirstCall()) {
+        if (step == 0) {
+            step = pouch->battleResult == 1 && pouch->majinaiUsed == 4 ? 1 : 10;
+        }
+        if (step == 2) {
+            as::Context* running = event.get();
+            if (running != nullptr && running->m_State == 1) {
+                as::Context::running()->wait();
+                return;
+            }
+            pouch->majinaiCount--;
+            pouch->majinaiLeft = -1;
+            pouch->majinaiUsed = 0;
+            step = 10;
+        } else {
+            if (step == 1) {
+                pouch->majinaiCount--;
+                pouch->majinaiLeft = -1;
+                pouch->majinaiUsed = 0;
+                if (pouch->majinaiCount == 0) {
+                    g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
+                }
+                event = RunBattleEvent("marioAttackEvent_MajinaiCoinUp", "marioAttackEvent_MajinaiCoinUp", 0);
+                step++;
+            }
+            if (step != 10) {
+                as::Context::running()->wait();
+                return;
+            }
+        }
+    } else {
+        step = 10;
+    }
+    g_BattleWork->drop(handle);
+    as::Context::current()->done();
+}
+
 static s32 GetMarioLv() {
     as::Context::current()->done();
     return pouch::g_PouchData->level;
@@ -642,26 +949,405 @@ static void InterruptStop(s32 kind) {
     as::Context::current()->done();
 }
 
-__attribute__((visibility("hidden"))) void InviteApInfoReport();
-__attribute__((visibility("hidden"))) void GetFirstAttackTarget(s32&, s32&);
-__attribute__((visibility("hidden"))) void GetItemRecoverParam(const as::string&, s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) s32 DrawLots(s32, s32, s32, s32, s32, s32, s32, s32);
-__attribute__((visibility("hidden"))) void UpdateBadgeParty(s32);
-__attribute__((visibility("hidden"))) s32 CheckSpace(f32, f32, f32, f32, f32, f32, s32);
-__attribute__((visibility("hidden"))) s32 SpawnUnit(const as::string&, s32);
-__attribute__((visibility("hidden"))) bool PadCHeckTrigger(s32, s32);
-__attribute__((visibility("hidden"))) bool PadCHeckNow(s32, s32);
-__attribute__((visibility("hidden"))) s32 _get_escape_rate();
-__attribute__((visibility("hidden"))) void MissEscape();
-__attribute__((visibility("hidden"))) void SuccessEscape();
-__attribute__((visibility("hidden"))) void MajinaiPowerupDone();
-__attribute__((visibility("hidden"))) void MajinaiDefenseupDone();
-__attribute__((visibility("hidden"))) bool GetItem(const as::string&);
-__attribute__((visibility("hidden"))) as::string GetBattleSetStageID();
-__attribute__((visibility("hidden"))) void DropCoin(s32, f32, f32, f32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&, f32, f32, f32);
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, const as::string&);
-__attribute__((visibility("hidden"))) snd::VoiceHandle PlaySE(s32, s32, const as::string&);
+namespace wld {
+namespace btl {
+namespace unit {
+// Enters the unit of `entry` into the battle (0x710071690c; not decompiled).
+BTLUNIT* BtlUnitEntry(const data::ENTRYUNIT* entry);
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
+// 0x710065c8e0
+static void InviteApInfoReport() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    audience->inviteApInfoReport(&audience->m_ApInfoReport);
+    audience->m_ApInfoReport = AudienceApInfoReport();
+    as::Context::current()->done();
+}
+
+// 0x710065c9c0
+static void GetFirstAttackTarget(s32& unit_id, s32& parts_id) {
+    unit_id = -1;
+    parts_id = -1;
+    BTLUNIT* attacker;
+    BTLUNIT* target;
+    GetFirstAttackUnit(&attacker, &target);
+    if (target != nullptr) {
+        unit_id = target->m_Id;
+        s32 id = -1;
+        for (unit::UNITPARTS* parts = target->m_Parts; parts != nullptr; parts = parts->m_Next) {
+            if (parts->m_Attribute & unit::PARTSATTR_Body) {
+                id = parts->getId();
+                break;
+            }
+        }
+        parts_id = id;
+    }
+    as::Context::current()->done();
+}
+
+// 0x710065cae0
+static void GetItemRecoverParam(const as::string& item, s32& hp, s32& fp, s32& sp) {
+    const char* id = item.c_str();
+    u32 hash = snd::fnd::CalcCrc32(id, 0);
+    const wld::fld::item::ItemData* data =
+        (*wld::fld::data::g_ItemFind.Search(wld::fld::data::g_ItemFind.m_Sorted, wld::fld::data::g_ItemFind.m_Count,
+                                            hash, id, 0))
+            ->m_Data;
+    hp = data->hpGain;
+    fp = data->fpGain;
+    sp = data->spGain;
+    as::Context::current()->done();
+}
+
+// 0x710065d030
+// The index of one of the lots p0 to p6, drawn by weight (a negative weight leaves its lot out).
+static s32 DrawLots(s32 num, s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6) {
+    s32* lots = static_cast<s32*>(g_BattleAllocator.Allocate(num * sizeof(s32), 0x20));
+    s32 count = 0;
+    s32 total = 0;
+    const s32 weights[] = {p0, p1, p2, p3, p4, p5, p6};
+    for (s32 weight : weights) {
+        if (weight >= 0) {
+            lots[count++] = weight;
+            total += weight;
+        }
+    }
+    s32 lot = 0;
+    if (total != 0) {
+        std::uniform_int_distribution<s32> dist(0, total - 1);
+        lot = dist(math::g_RandomEngine);
+    }
+    s32 result = 0;
+    s32 sum = 0;
+    for (s32 i = 0; i < num; i++) {
+        sum += lots[i];
+        if (lot < sum) {
+            result = i;
+            break;
+        }
+    }
+    if (lots != nullptr) {
+        g_BattleAllocator.Free(lots);
+    }
+    as::Context::current()->done();
+    return result;
+}
+
+// 0x710065d300
+static void UpdateBadgeParty(s32 id) {
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->equipItems(5, "ITEM_NULL", false);
+        unit->unequipItem(4, "ITEM_NONE");
+    }
+    as::Context::current()->done();
+}
+
+// Whether `pos` (truncated to whole units) is nearer than `range` to `value`.
+static inline bool IsNear(f32 pos, f32 value, f32 range) {
+    return std::fabs(static_cast<f32>(static_cast<s32>(pos)) - value) < range;
+}
+
+// 0x710065dc60
+// The first enemy unit within the given distances of (x, y, z), or -1; a zero distance leaves
+// its axis out.
+static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
+    (void)unused;
+    s32 found = -1;
+    if (rx != 0.0f) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
+                continue;
+            }
+            const math::Vec3& pos = unit->m_Position;
+            if ((ry != 0.0f && IsNear(pos.get_y(), y, ry)) || (rz != 0.0f && IsNear(pos.get_z(), z, rz)) ||
+                IsNear(pos.get_x(), x, rx)) {
+                found = i;
+                break;
+            }
+        }
+    } else if (ry != 0.0f) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
+                continue;
+            }
+            const math::Vec3& pos = unit->m_Position;
+            if ((rz != 0.0f && IsNear(pos.get_z(), z, rz)) || IsNear(pos.get_y(), y, ry)) {
+                found = i;
+                break;
+            }
+        }
+    } else if (rz != 0.0f) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->m_Units[i];
+            if (unit != nullptr && unit->m_Belong == unit::BTL_BELONG_MONSTER &&
+                IsNear(unit->m_Position.get_z(), z, rz)) {
+                found = i;
+                break;
+            }
+        }
+    }
+    as::Context::current()->done();
+    return found;
+}
+
+// 0x710065deb0
+// Enters the unit `kind` (an entry of data::g_EntryUnitTable); with bit 1 of `flags` it moves
+// first in the phase order, with bit 0 last. The unit's index, or -1.
+static s32 SpawnUnit(const as::string& kind, s32 flags) {
+    const data::ENTRYUNIT* entry = data::g_EntryUnitTable.Find(kind.c_str());
+    BTLUNIT* unit = unit::BtlUnitEntry(entry);
+    if (unit != nullptr) {
+        if (flags & 2) {
+            unit->m_MultiItemState = 0;
+            // Pushes the unit in at the front of the order.
+            s32 id = unit->m_Id;
+            if (id != -1) {
+                for (s32 i = 0; i < UNIT_MAX; i++) {
+                    s32 next = g_BattleWork->m_UnitOrder[i];
+                    g_BattleWork->m_UnitOrder[i] = id;
+                    if (next == -1) {
+                        break;
+                    }
+                    id = next;
+                }
+            }
+        } else if (flags & 1) {
+            unit->m_MultiItemState = 0;
+            // Pushes the unit in at the back of the order.
+            s32 id = unit->m_Id;
+            if (id != -1) {
+                for (s32 i = UNIT_MAX - 1; i >= 0; i--) {
+                    s32 next = g_BattleWork->m_UnitOrder[i];
+                    g_BattleWork->m_UnitOrder[i] = id;
+                    if (next == -1) {
+                        break;
+                    }
+                    id = next;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+    return unit != nullptr ? unit->m_Id : -1;
+}
+
+// 0x710065e130
+static bool PadCHeckTrigger(s32 pad, s32 key) {
+    u32 keys = g_BtlPads[pad].m_Trigger[0];
+    as::Context::current()->done();
+    return (keys & key) != 0;
+}
+
+// 0x710065e200
+static bool PadCHeckNow(s32 pad, s32 key) {
+    u32 keys = g_BtlPads[pad].m_Hold[0];
+    as::Context::current()->done();
+    return (keys & key) != 0;
+}
+
+// The unit data of the battle group's first unit, whose escape rate the escape natives use.
+static inline const data::UNITDATA* GetEscapeUnitData() {
+    const char* kind = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Units->m_Kind;
+    u32 hash = snd::fnd::CalcCrc32(kind, 0);
+    const data::UNITFIXDATA* fix =
+        (*data::g_UnitFixDataTable.Search(data::g_UnitFixDataTable.m_Sorted, data::g_UnitFixDataTable.m_Count, hash,
+                                          kind, 0))
+            ->m_Data;
+    const char* param = fix->m_BasicParam;
+    hash = snd::fnd::CalcCrc32(param, 0);
+    return (*data::g_UnitDataTable.Search(data::g_UnitDataTable.m_Sorted, data::g_UnitDataTable.m_Count, hash, param,
+                                          0))
+        ->m_Data;
+}
+
+// 0x710065e940
+// The escape rate, halved for each escape in a row (pouch::PouchData::escapeRate below 0).
+static s32 _get_escape_rate() {
+    s32 rate = GetEscapeUnitData()->m_EscapeRate;
+    if (rate < 100) {
+        for (s32 i = pouch::g_PouchData->escapeRate; i < 0; i++) {
+            rate /= 2;
+        }
+    }
+    as::Context::current()->done();
+    return rate;
+}
+
+// 0x710065eb10
+static void MissEscape() {
+    if (GetEscapeUnitData()->m_EscapeRate < 100) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        s16 rate = pouch->escapeRate + 1;
+        pouch->escapeRate = rate < 0 ? rate : 0;
+    }
+    as::Context::current()->done();
+}
+
+// 0x710065ec80
+static void SuccessEscape() {
+    if (GetEscapeUnitData()->m_EscapeRate < 100) {
+        f32 max = sac::GetParam("ESCAPE_RATE_HALF_MAX_COUNT");
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        pouch->escapeRate--;
+        if (pouch->escapeRate < -static_cast<s32>(max)) {
+            pouch->escapeRate = -static_cast<s32>(max);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of
+// the charm is gone (MajinaiPowerupDone, MajinaiDefenseupDone).
+static inline void MajinaiDone(const char* weapon) {
+    g_BattleWork->m_MajinaiDone = 1;
+    BTLUNIT* system = nullptr;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && unit->m_Kind == "UNITKIND_NPC_SYSTEM") {
+            system = unit;
+            break;
+        }
+    }
+    BTLUNIT** it = g_BattleWork->m_Units;
+    while (*it == nullptr || (*it)->m_KindId != unit::KIND_ID_MARIO || (*it)->m_Belong != unit::BTL_BELONG_PLAYER) {
+        it++;
+    }
+    BTLUNIT* mario = *it;
+    unit::UNITPARTS* parts = mario->getBodyParts();
+    BattleCheckDamage(system, mario, parts, data::g_WeaponTable.Find(weapon), 0x100);
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    pouch->majinaiCount--;
+    pouch->majinaiLeft = -1;
+    pouch->majinaiUsed = 0;
+    if (pouch->majinaiCount == 0) {
+        g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
+    }
+    as::Context::current()->done();
+}
+
+// 0x710065f8b0
+static void MajinaiPowerupDone() {
+    MajinaiDone("OTHER_WEAPON_MAJINAI_POWERUP");
+}
+
+// 0x710065fb30
+static void MajinaiDefenseupDone() {
+    MajinaiDone("OTHER_WEAPON_MAJINAI_DEFENSEUP");
+}
+
+// 0x7100660530
+static bool GetItem(const as::string& id) {
+    as::Context::current()->done();
+    bool got = pouch::g_PouchData->getItem(id.c_str());
+    if (got) {
+        wld::fld::item::SetCollected(as::string(id.c_str()));
+    }
+    return got;
+}
+
+// 0x7100661180
+static as::string GetBattleSetStageID() {
+    BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
+    as::Context::current()->done();
+    return as::string(as::string(data::g_DisposArea.c_str()) + as::string("-") +
+                      as::string(set->m_BgSetAttack->m_StageName));
+}
+
+// 0x7100661360
+// Drops `coin` coins around (x, y, z) as field items, one each call; the coins that no longer
+// fit among the field's items go into the pouch at once. m_NativeWork counts the coins dropped,
+// m_NativeWork2 is the angle of the next and m_NativeWorks[0] the room left.
+static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
+    as::Context* context = as::Context::current();
+    s32& dropped = context->m_NativeWork.refInt();
+    f32& angle = context->m_NativeWork2.refFloat();
+    s32& room = context->m_NativeWorks[0].refInt();
+    if (as::Context::running()->isFirstCall()) {
+        dropped = 0;
+        angle = 0.0f;
+        room = coin;
+        // TODO: the room is 100 minus the field items that count against it: main gathers the
+        // item manager's live items (DynamicCast<item::Item>) in a std::list and counts those
+        // whose byte at 0xfbc is clear and whose virtual slot 16 returns true (neither mapped).
+        s32 counted = 0;
+        room = 100 - counted;
+    }
+    f32 step = 360.0f / coin;
+    wld::fld::item::SetupParam param = {};
+    param.name = "dropitem";
+    param.itemId = room > 0 ? "ITEM_USE_COIN" : "ITEM_IMM_COIN";
+    param.pos = math::Vec3(x, y, z);
+    param.dir = angle;
+    // TODO: the float at 0x34 is 0.1 (not mapped).
+    param.speed = 1.0f;
+    param.entryKind = 3;
+    param.vanishState = 1;
+    param.dropKind = 1;
+    param.entryCount = 1;
+    wld::fld::g_Manager->m_ItemManager->entry(&param);
+    s32 left = room;
+    dropped++;
+    room--;
+    angle += step;
+    if (left <= 0) {
+        // The rest go into the pouch.
+        s32 rest = coin - dropped;
+        dropped = coin;
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        if (pouch->coin == 9999 && rest > 0) {
+            // TODO: sets the byte at 0x71026047fa (its owner is not known).
+        }
+        s16 total = pouch->coin + rest;
+        if (total < 0) {
+            total = 0;
+        }
+        pouch->coin = total > 9999 ? 9999 : total;
+    }
+    if (dropped < coin) {
+        as::Context::running()->wait();
+        return;
+    }
+    as::Context::current()->done();
+}
+
+// 0x7100661b10
+static snd::VoiceHandle PlaySE(s32 id, const as::string& flag, f32 x, f32 y, f32 z) {
+    snd::VoiceHandle handle;
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        std::string name = unit::GetSoundSignalName(unit, flag.c_str());
+        handle = snd::se::PlayPos("", name.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100661d40
+static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
+    snd::VoiceHandle handle;
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        handle = unit->getBodyParts()->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
+    }
+    as::Context::current()->done();
+    return handle;
+}
+
+// 0x7100661f20
+static snd::VoiceHandle PlaySE(s32 id, s32 parts_id, const as::string& flag) {
+    snd::VoiceHandle handle;
+    BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        handle = unit->getParts(parts_id)->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
+    }
+    as::Context::current()->done();
+    return handle;
+}
 
 static as::RegisterNamespace s_Namespace("btl");
 static as::RegisterGlobalProperty s_ENCOUNTTYPE_NULL("btl", "const as_s32 ENCOUNTTYPE_NULL", &wld::btl::ENCOUNTTYPE_NULL);

@@ -13,6 +13,7 @@
 #include "eft/sound_signal.h"
 
 #include "fs/elf_file.h"
+#include "fs/manager.h"
 #include "gfx/lct/locator.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -21,6 +22,29 @@
 #include "wld/chr/handle.h"
 
 namespace eft {
+
+// 0x7100928ccc
+DataTable::~DataTable() {
+    if (m_File != nullptr) {
+        m_File->m_Manager->release(m_File);
+    }
+}
+
+// 0x7100927e84
+const EffectData* DataTable::findCached(const char* name, bool orDefault) {
+    const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
+    if (m_Data == nullptr || name == nullptr || name[0] == '\0') {
+        return notFound;
+    }
+    std::string key(name);
+    std::unordered_map<std::string, const EffectData*>::iterator it = m_Cache.find(key);
+    if (it != m_Cache.end()) {
+        return it->second;
+    }
+    const EffectData* data = search(name, notFound);
+    m_Cache[key] = data;
+    return data;
+}
 
 bool DataTable::load() {
     if (m_Data != nullptr || !m_File->isFlag(fs::File::FLAG_READY)) {
@@ -84,6 +108,7 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos,
 
 }  // namespace
 
+// 0x710092c9e0
 void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
                         const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
     new (this) Effect;
@@ -122,7 +147,7 @@ inline const float32x4_t* FindBonePosition(gfx::models::DefaultObj* obj, const c
 inline const float32x4_t* ChrBonePosition(wld::chr::Chr* object, const char* bone) {
     if (bone != nullptr && bone[0] != 0) {
         const nn::g3d::SkeletonObj* skeleton =
-            static_cast<nn::g3d::ModelObj*>(object->m_Model->getObj()->getG3dModel())
+            static_cast<nn::g3d::ModelObj*>(object->m_ModelLoads.m_Model->getObj()->getG3dModel())
                 ->GetSkeleton();
         s32 index = gfx::lct::FindBoneIndex(skeleton, bone);
         if (index >= 0) {
@@ -204,7 +229,7 @@ void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
     m_GroupId = "";
     // The plain handle lookup, cast afterwards: the tests for an empty handle and slot stay.
     wld::chr::Chr* object = static_cast<wld::chr::Chr*>(chr.util::HandleBase::get());
-    gfx::SceneObj* scene = object->m_Model->getObj()->m_Scene;
+    gfx::SceneObj* scene = object->m_ModelLoads.m_Model->getObj()->m_Scene;
     Emitter* emitter = createEmitter(scene);
     if (bindFlags != 0) {
         PlaceEmitter(emitter, offset, scale);

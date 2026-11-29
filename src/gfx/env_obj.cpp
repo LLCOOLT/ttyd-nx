@@ -1,14 +1,739 @@
-// gfx::EnvObj.
+// gfx::EnvObj: the environment (sun and effect lights, ambient and image-based lighting,
+// exposure, clear colour, probe and shadow controls) that every scene's shaders read from
+// constant buffer slot 0.
+//
+// Per frame: Renderer::calc runs EnvObj::calc (take the renderer's lights) and then apply
+// (write the constants). The deferred lighting (TileBasedObj) and the forward shaders then read
+// Constants; draw binds them with the IBL cubes before the scenes.
 
 #include "gfx/env_obj.h"
 
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+
+#include "fs/archive_property_file.h"
+#include "gfx/lct/locator.h"
+#include "gfx/light_base.h"
 #include "gfx/manager.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/param_archive.h"
+#include "gfx/reflection_obj.h"
+#include "gfx/scene_obj.h"
+#include "gfx/extra_materials.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
+
+namespace {
+
+// What sendEvent passes with event 13: the texture slot to bind, as a float (TileBasedObj::drawEx
+// sends 12), and the command buffer (provisional layout; the scenes' event 12 has the buffer at
+// the same place).
+struct TextureSlotEvent {
+    f32 m_Slot;
+    u8 pad_4[0x30 - 0x4];
+    CommandBuffer* m_Buffer;  // 0x30
+};
+
+// The textures an IBL slot falls back on when its name is not found.
+const char* const sDefaultIblNames[EnvObj::IBL_COUNT] = {
+    "Env0_Specular-CC",
+    "Env0_Diffuse-CC",
+    "nok_01_Specular-CC",
+};
+
+// The extra material slots apply gives "sceneParams" to (clamped: xyz to 0-100, w to 0-1).
+const s32 SCENE_PARAMS_MATERIALS[2] = {9, 10};
+
+// The bindless handle of `texture` read with `sampler`.
+inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& texture,
+                         const nn::gfx::DescriptorSlot& sampler) {
+    return nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), texture.GetIndex(), sampler.GetIndex());
+}
+
+// One sRGB channel to linear.
+inline f32 SrgbToLinear(f32 value) {
+    if (value > 0.04045f) {
+        return powf((value + 0.055f) / 1.055f, 2.4f);
+    }
+    return value / 12.92f;
+}
+
+// The slot of the IBL texture `name`, invalid for an empty name.
+inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std::string& name) {
+    if (name.empty() && name == "") {
+        return nn::gfx::DescriptorSlot();
+    }
+    return library->findTexture(1, name.c_str());
+}
+
+// Reads or writes the text `name` of the archive through `text` (64 characters; the original
+// has this inlined at each of its four keys).
+void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40]) {
+    if (fs::ArchiveProperties::Property* property = archive.m_Property) {
+        fs::ArchiveProperties::Value* value = property->get(name, true, false);
+        if (!archive.m_IsReading) {
+            value->set("%s", text);
+        } else if (value->m_Text != nullptr) {
+            strncpy(text, value->m_Text.get(), sizeof(text));
+            text[sizeof(text) - 1] = '\0';
+        } else {
+            std::memset(text, 0, sizeof(text));
+        }
+    } else if (ParamTable* table = archive.m_Table) {
+        if (!archive.m_IsReading) {
+            table->setString(name, text);
+            return;
+        }
+        u32 hash = table->getHash(name);
+        for (s32 i = 0; i < ParamTable::STRING_ENTRY_COUNT; i++) {
+            if (table->m_StringEntries[i].m_Hash == hash) {
+                strncpy(text, table->m_StringEntries[i].m_Value, sizeof(text));
+                text[sizeof(text) - 1] = '\0';
+                return;
+            }
+        }
+        std::memset(text, 0, sizeof(text));
+    }
+}
+
+}  // namespace
+
+// 0x710032aa74
+// The constants' buffers (zeroed), the sun's and the effect light's defaults handed to the
+// renderer's lights (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes
+// and the light cookie.
+EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
+    m_SceneParams._v = nn::util::neon::VectorZero();
+
+    m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
+
+    // The sun: white from azimuth 135, altitude 50, with a 0.1 grey ambient and neutral IBL
+    // multipliers.
+    const nn::util::Vector3fType white = {{1.0f, 1.0f, 1.0f, 0.0f}};
+    const nn::util::Vector3fType ambient = {{0.1f, 0.1f, 0.1f, 0.0f}};
+    m_GlobalLightAzimuth = 135.0f;
+    m_GlobalLightAltitude = 50.0f;
+    m_GlobalLightColor = white;
+    m_GlobalLightSpecAmbient = white;
+    m_GlobalLightSpecAmbientMetal = white;
+    m_GlobalLightDiffIblIntensity = white;
+    m_GlobalLightAmbient = ambient;
+    m_GlobalLightDirection = CalcLightDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
+    m_DirtyCount = 2;
+    Renderer* renderer = m_Manager->m_Renderer;
+    renderer->m_GlobalLight.setDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
+    if (renderer->m_GlobalLight.isValid()) {
+        renderer->m_GlobalLight.m_Light->m_Color = m_GlobalLightColor;
+    }
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_DiffuseAmbientLight.isValid()) {
+        renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
+    }
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_SpecularIblMultiplier.isValid()) {
+        renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
+    }
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_SpecularIblMetalMultiplier.isValid()) {
+        renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
+    }
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_DiffuseIblMultiplier.isValid()) {
+        renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
+    }
+
+    // The effects' light: white from azimuth 180 on the horizon, with the same ambient.
+    m_EffectLightAzimuth = 180.0f;
+    m_EffectLightAltitude = 0.0f;
+    m_EffectLightColor = white;
+    m_EffectLightAmbient = ambient;
+    m_EffectLightDirection = CalcLightDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
+    m_DirtyCount = 2;
+    renderer = m_Manager->m_Renderer;
+    renderer->m_EffectLight.setDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
+    if (renderer->m_EffectLight.isValid()) {
+        renderer->m_EffectLight.m_Light->m_Color = m_EffectLightColor;
+    }
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_EffectDiffuseAmbientLight.isValid()) {
+        renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
+    }
+
+    m_Uniform.zero();
+    m_DirtyCount = 2;
+
+    // The IBL cubes' sampler (the defaults).
+    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {};
+    nn::gfx::SamplerInfo info = {};
+    info.SetDefault();
+    if (setup) {
+        setup(info);
+    }
+    m_Sampler.Initialize(&g_Manager->m_Device, info);
+    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+
+    m_Reserved950 = nn::util::Vector4f::ConstantZero;
+    for (s32 i = 0; i < IBL_COUNT; i++) {
+        setIblTexture("", i);
+    }
+    TextureLibrary* library = m_Manager->m_TextureLibrary;
+    m_LightCookieName = "";
+    nn::gfx::DescriptorSlot cookie = library->findTexture(0, "");
+    const char* texture = "";
+    if (!cookie.IsValid()) {
+        texture = "Cmn_Dummy_LightCookie";
+        cookie = library->findTexture(0, texture);
+    }
+    m_LightCookieTexture = texture;
+    m_Reserved980 = -0.5f;
+    m_LightCookieSlot = cookie;
+    m_AppliedExposureBias = 0.0f;
+    m_GlobalExposureBias = 0.0f;
+    m_FixedReflectance = 0.04f;
+    m_FixedGlossiness = 1.0f;
+    m_Reserved710 = -1.0f;
+}
+
+// 0x710032b65c
+EnvObj::~EnvObj() {
+    m_Sampler.Finalize(&g_Manager->m_Device);
+    m_Uniform.finalize();
+}
+
+// 0x710032b334
+void EnvObj::setIblTexture(const char* name, s32 index) {
+    TextureLibrary* library = m_Manager->m_TextureLibrary;
+    std::string& texture = m_IblNames[index];
+    texture = name;
+    if (texture.empty()) {
+        if (index == 1) {
+            // The diffuse texture of the specular one.
+            std::string diffuse = m_IblNames[0].c_str();
+            size_t pos = diffuse.find("Specular-CC");
+            if (pos != std::string::npos) {
+                diffuse.replace(pos, 11, "Diffuse-CC");
+            }
+            texture = diffuse;
+        } else {
+            texture = m_IblNames[0].c_str();
+        }
+    }
+    nn::gfx::DescriptorSlot slot = library->findTexture(1, texture.c_str());
+    if (!slot.IsValid()) {
+        slot = library->findTexture(1, sDefaultIblNames[index]);
+    }
+    m_IblSlots[index] = slot;
+    if (!m_PreDfgSlot.IsValid()) {
+        m_PreDfgSlot = library->findTexture(1, "PreDFG");
+    }
+}
+
+// 0x710032b900
+// TODO: 36 bytes larger than main; the light reads are not yet in main's order.
+void EnvObj::calc() {
+    f32 time = m_Time + m_Timer->m_Rate * 0.0167f;
+    m_Time = time > 86400.0f ? time - 86400.0f : time;
+    if (m_ScreenWidth != m_Manager->m_Width || m_ScreenHeight != m_Manager->m_Height) {
+        m_ScreenWidth = m_Manager->m_Width;
+        m_ScreenHeight = m_Manager->m_Height;
+        m_DirtyCount = 2;
+    }
+    // The sun: the manual light ("Sun Directional Light") when the render parameters ask for
+    // it, else the baked sun of the probes ("Bake Sun Info") scaled by the bake intensity.
+    Renderer* renderer = m_Manager->m_Renderer;
+    {
+        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
+        m_GlobalLightAltitude = sun->m_Altitude;
+        m_GlobalLightAzimuth = sun->m_Azimuth;
+        m_GlobalLightDirection = CalcLightDirection(sun->m_Azimuth, sun->m_Altitude);
+        m_DirtyCount = 2;
+    }
+    {
+        renderer = m_Manager->m_Renderer;
+        const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
+        nn::util::Vector4fType scale = renderer->m_ManualSunEnable ?static_cast<const nn::util::Vector4fType&>(nn::util::Vector4f::ConstantOne)
+                                                                   : renderer->m_SunColorScale;
+        nn::util::VectorSet(&m_GlobalLightColor, sun->m_Color._v[0] * scale._v[0], sun->m_Color._v[1] * scale._v[1],
+                            sun->m_Color._v[2] * scale._v[2]);
+    }
+    renderer = m_Manager->m_Renderer;
+    {
+        const LightData* light = renderer->m_EffectLight.m_Light;
+        m_EffectLightAltitude = light->m_Altitude;
+        m_EffectLightAzimuth = light->m_Azimuth;
+        m_EffectLightDirection = CalcLightDirection(light->m_Azimuth, light->m_Altitude);
+        m_DirtyCount = 2;
+        m_EffectLightColor = renderer->m_EffectLight.m_Light->m_Color;
+    }
+    m_GlobalLightAmbient = m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Light->m_Color;
+    m_EffectLightAmbient = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color;
+    m_GlobalLightSpecAmbient = m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Light->m_Color;
+    m_GlobalLightSpecAmbientMetal = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color;
+    m_GlobalLightDiffIblIntensity = m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Light->m_Color;
+}
+
+// 0x710032bad4
+// TODO: written from main's control flow (5.2 KB) but not matched: main copies the probe
+// manager's shared pointer for each read, and keeps the identity matrix and the capture point in
+// stack slots across the ReflectionMap loop.
+void EnvObj::apply() {
+    // The probe grid: where the probe textures are sampled. The shader gets it in (x, z, y)
+    // order.
+    nn::util::Float3 gridOffset = {0.0f, 0.0f, 0.0f};
+    nn::util::Float3 gridScale = {0.0f, 0.0f, 0.0f};
+    nn::util::Float3 gridHalfTexel = {0.5f, 0.5f, 0.5f};
+    f32 probeShadow = 0.0f;
+    {
+        std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+        if (probes->m_Header != nullptr) {
+            const GridLightProbe::Header* header = probes->getSunHeader();
+            f32 originX = header->m_Origin[0] + probes->m_BaseOffset._v[0];
+            f32 originY = header->m_Origin[1] + probes->m_BaseOffset._v[1];
+            f32 originZ = header->m_Origin[2] + probes->m_BaseOffset._v[2];
+            bool hasTextures = probes->m_Header != nullptr && probes->m_Textures != nullptr;
+            gridOffset = {-originX, -originZ, -originY};
+            header = probes->getSunHeader();
+            if (hasTextures) {
+                // From world position to texture coordinates over the whole grid.
+                gridScale = {1.0f / (header->m_Spacing[0] * header->m_CountX),
+                             1.0f / (header->m_Spacing[2] * header->m_CountZ),
+                             1.0f / (header->m_Spacing[1] * header->m_CountY)};
+                gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
+            } else {
+                gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
+            }
+            // The probes carry a baked shadow of the sun ("shadowLight").
+            probeShadow = probes->findTexture("shadowLight").IsValid() ? 1.0f : 0.0f;
+        }
+    }
+
+    Renderer* renderer = g_Manager->m_Renderer;
+    f32 indirectIntensity = renderer->m_IndirectIntensity;
+    f32 indirectSaturation = renderer->m_IndirectSaturation;
+    f32 probeShadowIntensity = renderer->m_ProbeShadowIntensity;
+    m_AppliedExposureBias = m_GlobalExposureBias;
+
+    // "sceneParams" also drive two extra material slots (the lit neon).
+    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+    for (s32 slot : SCENE_PARAMS_MATERIALS) {
+        ExtraMaterials::Entry& entry = materials->m_Entries[slot];
+        entry.m_HasColor = true;
+        nn::util::VectorSet(&entry.m_Color, std::fmin(std::fmax(m_SceneParamX, 0.0f), 100.0f),
+                            std::fmin(std::fmax(m_SceneParamY, 0.0f), 100.0f),
+                            std::fmin(std::fmax(m_LitNeonZDist, 0.0f), 100.0f));
+        entry.m_Value = std::fmin(std::fmax(m_LitNeonZWidth, 0.0f), 1.0f);
+    }
+
+    // A visible cube-type ReflectionMap shape of the reflection scene replaces the IBL cubes
+    // with its own and gives the shader its capture point (parallax correction); the last one
+    // found wins.
+    nn::util::MatrixRowMajor4x3fType captureMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    nn::util::MatrixRowMajor4x3fType captureInverse = captureMatrix;
+    float32x4_t capturePoint = nn::util::Vector4f::ConstantZero._v;
+    capturePoint = vsetq_lane_f32(-1.0f, capturePoint, 3);
+    TextureLibrary* library = m_Manager->m_TextureLibrary;
+    for (s32 i = 0; i < IBL_COUNT; i++) {
+        m_CaptureIblNames[i] = "";
+        m_CaptureIblSlots[i] = FindIblTexture(library, m_CaptureIblNames[i]);
+    }
+    if (ReflectionObj* reflection = m_Manager->m_Renderer->find<ReflectionObj>("ReflectionObj")) {
+        SceneObj* scene = reflection->m_Scene;
+        scene->waitUpdateTask();
+        for (ModelObj* model : scene->m_Models) {
+            if ((model->m_HideFlags & 7) != 0) {
+                continue;
+            }
+            ReflectionMapComponent* component = FindComponent<ReflectionMapComponent>(model);
+            if (component == nullptr) {
+                continue;
+            }
+            for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
+                if ((shape.m_Targets & 1) == 0 || shape.m_IsCulled) {
+                    continue;
+                }
+                const nn::g3d::ModelObj* g3d = static_cast<const nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
+                const nn::g3d::ResShape* res = g3d->GetShape(shape.m_ShapeIndex)->GetResource();
+                if (!g3d->IsMatVisible(res->GetMaterialIndex()) || !g3d->IsBoneVisible(res->GetBoneIndex()) ||
+                    !component->m_Model->m_Locators->isBoneVisible(res->GetBoneIndex(), true)) {
+                    continue;
+                }
+                if (shape.m_Type != 0) {
+                    continue;
+                }
+                captureMatrix = component->m_Model->getShapeMatrix(shape.m_ShapeIndex);
+                capturePoint = component->getCapturePoint(shape);
+                for (s32 i = 0; i < IBL_COUNT; i++) {
+                    m_CaptureIblNames[i] = shape.m_TextureNames[i].c_str();
+                    m_CaptureIblSlots[i] = FindIblTexture(m_Manager->m_TextureLibrary, m_CaptureIblNames[i]);
+                }
+                f32 determinant;
+                captureInverse._m = nn::util::neon::MatrixInverse4x3(&determinant, captureMatrix._m);
+            }
+        }
+    }
+
+    m_DirtyCount = 2;
+    Constants* constants = m_Uniform.map<Constants>();
+    renderer = m_Manager->m_Renderer;
+
+    // The cubes the forward shaders sample without texture bindings.
+    u64 dummy = renderer->m_DummyTextureSlot.IsValid()
+                    ? TextureHandle(m_Manager, renderer->m_DummyTextureSlot, m_SamplerSlot)
+                    : 0;
+    constants->m_SpecularIblHandle = dummy;
+    constants->m_MetalIblHandle = dummy;
+    const nn::gfx::DescriptorSlot& specular = m_CaptureIblSlots[0].IsValid() ? m_CaptureIblSlots[0] : m_IblSlots[0];
+    if (specular.IsValid()) {
+        constants->m_SpecularIblHandle = TextureHandle(m_Manager, specular, m_SamplerSlot);
+    }
+    const nn::gfx::DescriptorSlot& metal = m_CaptureIblSlots[2].IsValid() ? m_CaptureIblSlots[2] : m_IblSlots[2];
+    if (metal.IsValid()) {
+        constants->m_MetalIblHandle = TextureHandle(m_Manager, metal, m_SamplerSlot);
+    }
+
+    // The sun, the ambient and the IBL terms.
+    nn::util::VectorStore(&constants->m_SunDirection, m_GlobalLightDirection);
+    nn::util::Vector3fType sunColor;
+    nn::util::VectorMultiply(&sunColor, m_GlobalLightColor, nn::util::FloatPi);
+    nn::util::VectorStore(&constants->m_SunColor, sunColor);
+    constants->m_IndirectIntensity = indirectIntensity;
+    constants->m_IndirectSaturation = indirectSaturation;
+    nn::util::VectorStore(&constants->m_Ambient, m_GlobalLightAmbient);
+    nn::util::Vector3fType ibl;
+    nn::util::VectorMultiply(&ibl, m_GlobalLightSpecAmbient, m_SpecIblExposure);
+    nn::util::VectorStore(&constants->m_SpecularIbl, ibl);
+    nn::util::VectorMultiply(&ibl, m_GlobalLightSpecAmbientMetal, m_MetalIblExposure);
+    nn::util::VectorStore(&constants->m_MetalIbl, ibl);
+    nn::util::VectorMultiply(&ibl, m_GlobalLightDiffIblIntensity, m_DiffIblExposure);
+    nn::util::VectorStore(&constants->m_DiffuseIbl, ibl);
+    constants->m_CharaProbeShadowIntensity = renderer->m_PeraCharaProbeShadowIntensity;
+    constants->m_CharaEmission = renderer->m_PeraCharaEmission;
+    constants->m_Reserved8c = m_Reserved980;
+    constants->m_MetalIblAlpha = renderer->m_SpecAmbientMetalAlpha;
+    constants->m_DiffuseIblAlpha = renderer->m_DiffIblAlpha;
+    nn::util::VectorStore(&constants->m_Reserved40, m_Reserved950);
+    constants->m_TimeOfDay = m_Time;
+    probeShadow *= probeShadowIntensity;
+    constants->m_ProbeShadowIntensity = renderer->m_ProbeShadowIntensityAsBright ? -probeShadow : probeShadow;
+    constants->m_ProbeShadowEnhanceLow = renderer->m_ProbeShadowEnhanceLow;
+    constants->m_ProbeShadowEnhanceHigh = renderer->m_ProbeShadowEnhanceHigh;
+    constants->m_ProbeGridOffset = gridOffset;
+    constants->m_ProbeGridScale = gridScale;
+    constants->m_ProbeGridHalfTexel = gridHalfTexel;
+
+    // The effect light (lighting of the effects).
+    nn::util::VectorStore(&constants->m_EffectLightDirection, m_EffectLightDirection);
+    nn::util::Vector3fType effectColor;
+    nn::util::VectorMultiply(&effectColor, m_EffectLightColor, nn::util::FloatPi);
+    nn::util::VectorStore(&constants->m_EffectLightColor, effectColor);
+    nn::util::VectorStore(&constants->m_EffectLightAmbient, m_EffectLightAmbient);
+
+    constants->m_ScreenSize = {static_cast<f32>(m_ScreenWidth), static_cast<f32>(m_ScreenHeight),
+                               1.0f / m_ScreenWidth, 1.0f / m_ScreenHeight};
+
+    // Exposure: 2 to the power of the bias, in the shader's units.
+    f32 exposure = exp2f(m_AppliedExposureBias);
+    constants->m_Exposure = {exposure, 1.0f, 0.0f, 1.0f};
+    nn::util::VectorStore(&constants->m_SceneParams, m_SceneParams);
+    constants->m_IblRotation = {m_IblRotateH, m_IblRotateV, m_IblRotateHMetal, m_IblRotateVMetal};
+
+    // The clear (sky) colour is given in sRGB; the lighting output is pre-exposure, so it is
+    // divided by the exposure here.
+    const nn::util::Vector3fType& clear = m_Manager->m_ClearColor;
+    f32 invExposure = 1.0f / exposure;
+    constants->m_ClearColor = {SrgbToLinear(clear._v[0]) * invExposure, SrgbToLinear(clear._v[1]) * invExposure,
+                               SrgbToLinear(clear._v[2]) * invExposure};
+    constants->m_ClearAlpha = m_Reserved6fc;
+
+    constants->m_AoMixAlbedo = m_AoMixAlbedo;
+    if (m_UsesFixedReflectance) {
+        constants->m_FixedReflectance = m_FixedReflectance;
+        constants->m_FixedGlossiness = m_FixedGlossiness;
+    } else {
+        constants->m_FixedReflectance = -1.0f;
+        constants->m_FixedGlossiness = -1.0f;
+    }
+    constants->m_Reserved1dc = m_Reserved710;
+    constants->m_EdgeColorCorrectionNear = m_EdgeColorCorrectionNear;
+    constants->m_UsesDistanceEdgeColorCorrection = m_UsesDistanceEdgeColorCorrection ? 1.0f : 0.0f;
+    for (s32 i = 0; i < 3; i++) {
+        constants->m_CaptureMatrix[i] = {captureMatrix._m.val[0][i], captureMatrix._m.val[1][i],
+                                         captureMatrix._m.val[2][i], captureMatrix._m.val[3][i]};
+        constants->m_CaptureInverseMatrix[i] = {captureInverse._m.val[0][i], captureInverse._m.val[1][i],
+                                                captureInverse._m.val[2][i], captureInverse._m.val[3][i]};
+    }
+    vst1q_f32(&constants->m_CapturePoint.x, capturePoint);
+    constants->m_UsesAngleEdgeColorCorrection = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
+
+    // Shadow and high-luminance (emission) controls.
+    constants->m_DynamicShadowMulBakeShadowRatio = m_DynamicShadowMulBakeShadowRatio;
+    constants->m_ShadowCorrectBrightScale = m_ShadowCorrectBrightScale;
+    constants->m_ShadowCorrectBrightBegin = m_ShadowCorrectBrightBegin;
+    constants->m_HighLuminanceIntensity = m_HighLuminanceIntensity;
+    f32 level = m_HighLuminanceIntensity != 0.0f ? m_HighLuminanceBufferLevel / 255.0f : 0.0f;
+    constants->m_HighLuminanceLevel = level;
+    constants->m_HighLuminanceInvRange = level >= 1.0f ? 1.0f : 1.0f / (1.0f - level);
+    constants->m_HighLuminanceInvLevel = level != 0.0f ? 1.0f / level : 1.0f;
+    constants->m_DynamicShadowForDiffIbl = m_DynamicShadowForDiffIbl;
+    constants->m_DynamicShadowForDiffIblExponent = m_DynamicShadowForDiffIblExponent;
+    m_Uniform.unmap();
+
+    m_DirtyCount = m_DirtyCount > 0 ? m_DirtyCount - 1 : 0;
+}
+
+// 0x710032cf38
+void EnvObj::draw(CommandBuffer& buffer) {
+    nn::gfx::GpuAddress address;
+    m_Uniform.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, address, 0x1e0);
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, address, 0x1e0);
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, address, 0x1e0);
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, 0x1e0);
+    setTextures(buffer);
+    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_SamplerSlot);
+}
+
+// 0x710032d058
+// TODO: same size as main; the ReflectionMap capture's slots (m_CaptureIblSlots) replace each
+// cube in main, the draft only tests the first.
+void EnvObj::setTextures(CommandBuffer& buffer) {
+    nn::gfx::DescriptorSlot slot = m_IblSlots[0];
+    if (m_CaptureIblSlots[0].IsValid()) {
+        slot = m_CaptureIblSlots[0];
+    }
+    buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(13, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+    slot = m_IblSlots[1];
+    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(30, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+    slot = m_IblSlots[2];
+    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_SamplerSlot);
+}
 
 bool EnvObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
+}
+
+// 0x710032d238
+bool EnvObj::onEvent(s32 event, const void* arg) {
+    switch (event) {
+    case 8:
+        setIblTexture(m_IblNames[0].c_str(), 0);
+        setIblTexture(m_IblNames[1].c_str(), 1);
+        setIblTexture(m_IblNames[2].c_str(), 2);
+        return true;
+    case 13: {
+        const TextureSlotEvent* bind = static_cast<const TextureSlotEvent*>(arg);
+        s32 slot = static_cast<s32>(bind->m_Slot);
+        nn::gfx::CommandBuffer& current = bind->m_Buffer->current();
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, m_LightCookieSlot, m_SamplerSlot);
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, m_LightCookieSlot, m_SamplerSlot);
+        return true;
+    }
+    case 9:
+        setIblTexture("", 0);
+        setIblTexture("", 1);
+        setIblTexture("", 2);
+        return true;
+    }
+    return false;
+}
+
+// 0x710032d378
+// TODO: written from main's control flow (5.3 KB), not matched. The four text keys are inlined
+// in main (ExchangeText here); the renderer light writes go through the lights' weak pointers.
+//
+// The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun
+// Directional Light", "Effect Directional Light" and the ambient and IBL multipliers), which
+// calc reads back every frame. The probe settings go to the renderer too.
+void EnvObj::exchangeParams(ParamArchive& archive) {
+    Renderer* renderer = m_Manager->m_Renderer;
+    const LightData* sun = renderer->m_GlobalLight.m_Light;
+    const LightData* effect = renderer->m_EffectLight.m_Light;
+    f32 azimuth = sun->m_Azimuth;
+    f32 altitude = sun->m_Altitude;
+    nn::util::Vector3fType sunColor = sun->m_Color;
+    f32 effectAzimuth = effect->m_Azimuth;
+    f32 effectAltitude = effect->m_Altitude;
+    nn::util::Vector3fType effectColor = effect->m_Color;
+    f32 indirectIntensity = renderer->m_IndirectIntensity;
+    f32 indirectSaturation = renderer->m_IndirectSaturation;
+    f32 probeShadowIntensity = renderer->m_ProbeShadowIntensity;
+    bool probeShadowAsBright = renderer->m_ProbeShadowIntensityAsBright;
+    f32 probeShadowLow = renderer->m_ProbeShadowEnhanceLow;
+    f32 probeShadowHigh = renderer->m_ProbeShadowEnhanceHigh;
+    bool sunShadowEnable = renderer->m_EnablesDepthShadow;
+    nn::util::Vector3fType clearColor = m_Manager->m_ClearColor;
+    if (archive.m_IsReading) {
+        // The defaults of a set that leaves a key out.
+        azimuth = 135.0f;
+        altitude = 50.0f;
+        sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+        effectAzimuth = 180.0f;
+        effectAltitude = 0.0f;
+        effectColor = sunColor;
+        indirectIntensity = 1.0f;
+        indirectSaturation = 0.0f;
+        probeShadowIntensity = 1.0f;
+        probeShadowAsBright = false;
+        probeShadowLow = 0.0f;
+        probeShadowHigh = 0.0f;
+        sunShadowEnable = true;
+        m_HighLuminanceIntensity = 0.0f;
+        m_HighLuminanceBufferLevel = 128;
+        m_DynamicShadowForDiffIbl = 0.0f;
+        m_DynamicShadowForDiffIblExponent = 1.0f;
+        m_AoMixAlbedo = 0.5f;
+        m_DynamicShadowMulBakeShadowRatio = 0.0f;
+        m_GlobalLightAmbient._v = nn::util::neon::VectorZero();
+        m_GlobalLightSpecAmbient = sunColor;
+        m_GlobalLightSpecAmbientMetal = sunColor;
+        m_GlobalLightDiffIblIntensity = sunColor;
+        m_EffectLightAmbient._v = nn::util::neon::VectorZero();
+        m_SceneParams = nn::util::Vector4f::ConstantZero;
+        m_GlobalExposureBias = 0.0f;
+        // TODO: the default clear colour (0x7100c35290) is not read yet.
+    }
+
+    archive.pushPrefix("env");
+    archive.exchange("azimuth", &azimuth, azimuth);
+    archive.exchange("altitude", &altitude, altitude);
+    archive.exchange("globalLightColor", &sunColor, sunColor);
+    archive.exchange("globalLightAmbient", &m_GlobalLightAmbient, m_GlobalLightAmbient);
+    archive.exchange("globalLightSpecAmbient", &m_GlobalLightSpecAmbient, m_GlobalLightSpecAmbient);
+    archive.exchange("globalLightSpecAmbient_metal", &m_GlobalLightSpecAmbientMetal, m_GlobalLightSpecAmbientMetal);
+    archive.exchange("globalLightDiffIblIntensity", &m_GlobalLightDiffIblIntensity, m_GlobalLightDiffIblIntensity);
+    archive.exchange("effectLight_azimuth", &effectAzimuth, effectAzimuth);
+    archive.exchange("effectLight_altitude", &effectAltitude, effectAltitude);
+    archive.exchange("effectLightColor", &effectColor, effectColor);
+    archive.exchange("effectLightAmbient", &m_EffectLightAmbient, m_EffectLightAmbient);
+    archive.exchange("specIblExposure", &m_SpecIblExposure, m_SpecIblExposure);
+    archive.exchange("specIblExposure_metal", &m_MetalIblExposure, m_MetalIblExposure);
+    archive.exchange("diffIblExposure", &m_DiffIblExposure, m_DiffIblExposure);
+    archive.exchange("iblRotateH", &m_IblRotateH, m_IblRotateH);
+    archive.exchange("iblRotateV", &m_IblRotateV, m_IblRotateV);
+    archive.exchange("iblRotateH_metal", &m_IblRotateHMetal, m_IblRotateHMetal);
+    archive.exchange("iblRotateV_metal", &m_IblRotateVMetal, m_IblRotateVMetal);
+    archive.exchange("dynamicShadowForDiffIbl", &m_DynamicShadowForDiffIbl, m_DynamicShadowForDiffIbl);
+    archive.exchange("dynamicShadowForDiffIblExponent", &m_DynamicShadowForDiffIblExponent,
+                     m_DynamicShadowForDiffIblExponent);
+    archive.exchange("indirectIntensity", &indirectIntensity, indirectIntensity);
+    archive.exchange("indirectSaturation", &indirectSaturation, indirectSaturation);
+    archive.exchange("probeShadowIntensity", &probeShadowIntensity, probeShadowIntensity);
+    archive.exchange("probeShadowIntensityAsBright", &probeShadowAsBright, probeShadowAsBright);
+    archive.exchange("probeShadow_EnhanceLow", &probeShadowLow, probeShadowLow);
+    archive.exchange("probeShadow_EnhanceHigh", &probeShadowHigh, probeShadowHigh);
+    archive.exchange("sunShadowEnable", &sunShadowEnable, sunShadowEnable);
+    archive.exchange("dynamicShadowMulBakeShadowRatio", &m_DynamicShadowMulBakeShadowRatio,
+                     m_DynamicShadowMulBakeShadowRatio);
+    archive.exchange("shadowCorrect_BrightScale", &m_ShadowCorrectBrightScale, m_ShadowCorrectBrightScale);
+    archive.exchange("shadowCorrect_BrightBegin", &m_ShadowCorrectBrightBegin, m_ShadowCorrectBrightBegin);
+    archive.exchange("highLuminance_Intensity", &m_HighLuminanceIntensity, m_HighLuminanceIntensity);
+    archive.exchange("highLuminance_BufferLevel", &m_HighLuminanceBufferLevel, m_HighLuminanceBufferLevel);
+    archive.exchange("aoMixAlbedo", &m_AoMixAlbedo, m_AoMixAlbedo);
+    archive.exchange("clearColor", &clearColor, clearColor);
+    if (archive.m_IsReading) {
+        m_Manager->m_ClearColor = clearColor;
+    }
+    // The IBL cubes, by name.
+    static const char* const IBL_KEYS[IBL_COUNT] = {"ibl", "ibl_diffuse", "ibl_metal"};
+    for (s32 i = 0; i < IBL_COUNT; i++) {
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s", m_IblNames[i].c_str());
+        ExchangeText(archive, IBL_KEYS[i], name);
+        if (archive.m_IsReading) {
+            setIblTexture(name, i);
+        }
+    }
+    archive.pushPrefix("exposure");
+    archive.exchange("bias", &m_GlobalExposureBias, m_GlobalExposureBias);
+    archive.popPrefix();
+    archive.exchange("sceneParams", &m_SceneParams, m_SceneParams);
+    archive.pushPrefix("edgeColorCorrection");
+    archive.exchange("edgeColorCorrectionNear", &m_EdgeColorCorrectionNear, m_EdgeColorCorrectionNear);
+    archive.exchange("useDistanceEdgeColorCorrection", &m_UsesDistanceEdgeColorCorrection,
+                     m_UsesDistanceEdgeColorCorrection);
+    archive.exchange("useAngleEdgeColorCorrection", &m_UsesAngleEdgeColorCorrection, m_UsesAngleEdgeColorCorrection);
+    archive.popPrefix();
+    archive.popPrefix();
+    // The light cookie the lamps project.
+    archive.pushPrefix("light");
+    {
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s", m_LightCookieName.c_str());
+        ExchangeText(archive, "cookie0", name);
+        if (archive.m_IsReading) {
+            TextureLibrary* library = m_Manager->m_TextureLibrary;
+            m_LightCookieName = name;
+            const char* texture = name;
+            nn::gfx::DescriptorSlot slot = library->findTexture(0, texture);
+            if (!slot.IsValid()) {
+                texture = "Cmn_Dummy_LightCookie";
+                slot = library->findTexture(0, texture);
+            }
+            m_LightCookieTexture = texture;
+            m_LightCookieSlot = slot;
+        }
+    }
+    archive.popPrefix();
+    if (!archive.m_IsReading) {
+        return;
+    }
+
+    // Hand the read values on.
+    m_AppliedExposureBias = m_GlobalExposureBias;
+    renderer = m_Manager->m_Renderer;
+    renderer->m_IndirectIntensity = indirectIntensity;
+    renderer->m_IndirectSaturation = indirectSaturation;
+    renderer->m_ProbeShadowIntensity = probeShadowIntensity;
+    renderer->m_ProbeShadowIntensityAsBright = probeShadowAsBright;
+    renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
+    renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
+    renderer->m_EnablesDepthShadow = sunShadowEnable;
+    renderer->m_GlobalLight.setDirection(azimuth, altitude);
+    if (renderer->m_GlobalLight.isValid()) {
+        renderer->m_GlobalLight.m_Light->m_Color = sunColor;
+    }
+    m_GlobalLightAzimuth = azimuth;
+    m_GlobalLightAltitude = altitude;
+    m_GlobalLightDirection = CalcLightDirection(azimuth, altitude);
+    m_DirtyCount = 2;
+    m_GlobalLightColor = sunColor;
+    renderer = m_Manager->m_Renderer;
+    if (renderer->m_DiffuseAmbientLight.isValid()) {
+        renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
+    }
+    if (renderer->m_SpecularIblMultiplier.isValid()) {
+        renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
+    }
+    if (renderer->m_SpecularIblMetalMultiplier.isValid()) {
+        renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
+    }
+    if (renderer->m_DiffuseIblMultiplier.isValid()) {
+        renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
+    }
+    renderer->m_EffectLight.setDirection(effectAzimuth, effectAltitude);
+    if (renderer->m_EffectLight.isValid()) {
+        renderer->m_EffectLight.m_Light->m_Color = effectColor;
+    }
+    m_EffectLightAzimuth = effectAzimuth;
+    m_EffectLightAltitude = effectAltitude;
+    m_EffectLightDirection = CalcLightDirection(effectAzimuth, effectAltitude);
+    m_DirtyCount = 2;
+    m_EffectLightColor = effectColor;
+    if (renderer->m_EffectDiffuseAmbientLight.isValid()) {
+        renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
+    }
+    m_DirtyCount = 2;
 }
 
 }  // namespace gfx

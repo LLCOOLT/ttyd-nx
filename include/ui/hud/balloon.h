@@ -39,6 +39,9 @@ public:
     // Puts the balloon over `player`, moved by `offset` and kept between the screen heights `top`
     // and `bottom` (0x71006a1420).
     void updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom);
+    // Shows the balloon of button `button` with message `label` over `player` (0x71006a094c;
+    // the last parameter is not identified).
+    void open(const char* button, const char* label, wld::fld::player::Player* player, const math::Vec3* offset);
 
     fs::File* m_File;                  // 0x60
     gfx::models::DefaultObj* m_Model;  // 0x68

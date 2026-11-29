@@ -1,21 +1,84 @@
 // The script namespace `sunlight`.
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "eft/effect.h"
+#include "eft/emitter.h"
+#include "eft/manager.h"
+#include "gfx/camera.h"
+#include "gfx/srt.h"
 #include "math/vector.h"
 #include "script/game.h"
+#include "wld/base/model.h"
+#include "wld/chr/chr.h"
+#include "wld/chr/handle.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
+namespace sunlight {
 
-namespace sunlight_native {
-HIDDEN void Setup();
-}  // namespace sunlight_native
+// An order of a character's transform that keeps the emitters of the effect `m_Id` between the
+// camera and the character: `m_Dist` along the camera's sight from its eye, moved by `m_Offset`,
+// and no lower than `m_LimitZ` (RTTI sunlight::SunlightObj, 0x70 bytes).
+class SunlightObj : public gfx::SrtOrder {
+public:
+    explicit SunlightObj(gfx::Srt* owner) : gfx::SrtOrder(owner) {}
+    // The deleting destructor is 0x7100aa65ec.
+    // 0x7100aa65c0
+    ~SunlightObj() override {}
+    void apply() override;
 
-using namespace sunlight_native;
+    as::string m_Id;      // 0x40: the effect's name
+    f32 m_Dist;           // 0x58
+    f32 m_LimitZ;         // 0x5c
+    math::Vec3 m_Offset;  // 0x60
+};
+
+// 0x7100aa6650
+void SunlightObj::apply() {
+    const char* name = m_Id.c_str();
+    for (auto& category : eft::g_Manager->m_Categories) {
+        for (eft::Effect& effect : category->m_Effects) {
+            if (effect.m_Name[0] == '\0' || std::strcmp(effect.m_Name, name) != 0) {
+                continue;
+            }
+            gfx::cam::View* view = g_Wld->m_GfxObj->getCamera3d()->m_View;
+            math::Vec3 eye(view->m_Eye);
+            math::Vec3 dir(view->m_At);
+            dir -= eye;
+            dir.Normalize();
+            math::Vec3 pos = m_Offset + (eye + dir * m_Dist);
+            if (pos.get_z() < m_LimitZ) {
+                pos.set_z(m_LimitZ);
+            }
+            for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
+                if (static_cast<s32>(i) < effect.m_EmitterCount && effect.m_Emitters[i] != nullptr) {
+                    effect.m_Emitters[i]->m_Translate->set(pos);
+                }
+            }
+            *m_OwnerDirty = true;
+            return;
+        }
+    }
+}
+
+}  // namespace sunlight
+
+// Binds the sunlight effect `id` to the transform of `handle`'s model.
+// 0x7100aa63b0
+static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
+    wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.operator->();
+    sunlight::SunlightObj* order = new sunlight::SunlightObj(&model->m_Srt);
+    model->m_Srt.m_Orders.push_back(*order);
+    order->m_Id = id;
+    order->m_Dist = dist;
+    order->m_LimitZ = limit_z;
+    order->m_Offset = offset;
+    as::Context::current()->done();
+}
 
 
 // The script API of namespace `sunlight`.

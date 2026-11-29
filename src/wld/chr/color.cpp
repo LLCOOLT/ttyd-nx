@@ -1,0 +1,158 @@
+// wld::chr::color: the badge colours of Mario's paper model.
+
+#include "wld/chr/color.h"
+
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <string_view>
+
+#include "fs/manager.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_ResFile.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "pouch/pouch.h"
+#include "wld/base/model.h"
+#include "wld/chr/chr.h"
+
+namespace wld {
+namespace chr {
+namespace color {
+
+// 0x710095c500
+void SetBadgeColor(ChrHandle handle) {
+    SetBadgeColor(handle, GetBadgeColor());
+}
+
+// 0x710095c710
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void SetBadgeColor(ChrHandle handle, s32 color) {
+    Chr* chr = handle.get();
+    if (chr == nullptr) {
+        return;
+    }
+    // 0x710095ca5c
+    chr->notifyEvent([color](ModelLoads& loads) {
+        // FIXME: ModelLoads is not mapped; m_Set and m_Model are the names of its FIXME (0x0, 0x90).
+        base::Model* model = loads.m_Model.get();
+        s32 count = model->m_Objs.size();
+        for (s32 i = 0; i < count; i++) {
+            std::string_view name = model->m_Objs[i]->obj->m_G3dFile->GetName();
+            if (name.size() <= 2 || (name.compare(0, 3, "MAR") != 0 && name != "ShadowHide_MAR")) {
+                continue;
+            }
+            const char* texture;
+            if (color == 1) {
+                texture = "MAR.L";
+            } else if (color == 2) {
+                texture = "MAR.W";
+            } else if (color == 3) {
+                texture = "MAR.WL";
+            } else {
+                loads.resetTexture(i);
+                continue;
+            }
+            char path[0x80] = {};
+            std::snprintf(path, sizeof(path), "contents:/%s/%s.bntx", "character/pera", texture);
+            if (fs::g_Manager->exists(path)) {
+                loads.m_Set->requestTexture(i, path, true);
+            }
+        }
+        loads.m_Set->applyTextures(loads.m_Model.get());
+    });
+    Chr* target = handle.get();
+    target->changeAnime(target->m_ModelLoads.m_AnimeNames[0].c_str(), 0.0f, 0, true, true);
+    // TODO: slot 9 is called with a {data, type} pair whose type is OnSetBadgeColor (see
+    // Party::onUpdateEnd); the base declares no argument.
+    handle.get()->onUpdateEnd();
+}
+
+// 0x710095c850
+s32 GetBadgeColor() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if (pouch->isLWEmblemEquipped()) {
+        return 3;
+    }
+    if (pouch->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_L") > 0) {
+        return 1;
+    }
+    return pouch->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0 ? 2 : 0;
+}
+
+namespace {
+
+// The texture `name` of the model's own texture files, else of the texture archive embedded in
+// its g3d file as "<file name>.bntx"; an empty reference when neither has it.
+nn::g3d::TextureRef FindGoldTexture(gfx::models::DefaultObj* obj, const char* name) {
+    nn::g3d::TextureRef ref = {nullptr, nn::gfx::DescriptorSlot()};
+    // FIXME: main also tests the two words after m_TextureFiles (0x720, 0x728).
+    if (obj->m_TextureFiles[0] != nullptr || obj->m_TextureFiles[1] != nullptr) {
+        ref = obj->findTexture(name);
+        if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+            return ref;
+        }
+    }
+    nn::g3d::ResFile* file = obj->m_G3dFile;
+    char archive[0x40];
+    std::snprintf(archive, sizeof(archive), "%s.bntx", file->GetName());
+    // FIXME: main looks the archive up in the file's external file dictionary inline.
+    nn::g3d::ResExternalFile* external = file->FindExternalFile(archive);
+    if (external == nullptr) {
+        return ref;
+    }
+    nn::gfx::ResTextureFile* textures = nn::gfx::ResTextureFile::ResCast(external->pData);
+    s32 index = textures->FindTextureIndex(name);
+    if (index >= 0) {
+        nn::gfx::ResTexture* texture = textures->GetResTexture(index);
+        ref.pTextureView = texture->GetTextureView();
+        ref.descriptorSlot = texture->GetUserDescriptorSlot();
+    }
+    return ref;
+}
+
+}  // namespace
+
+// Gives the paper model's plane, ship and transform objects the "_gold" textures while the gold
+// emblem badge is equipped. Only inlined copies exist (the state that starts the ship mode).
+void SetGoldTexture(ChrHandle handle) {
+    Chr* chr = handle.get();
+    if (chr == nullptr) {
+        return;
+    }
+    // FIXME: the function's $_0 is not identified.
+    // 0x710095cd98
+    chr->notifyEvent([](ModelLoads& loads) {
+        base::Model* model = loads.m_Model.get();
+        s32 count = model->m_Objs.size();
+        for (s32 i = 0; i < count; i++) {
+            gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
+            const char* name = obj->m_G3dFile->GetName();
+            if (std::strncmp(name, "MAR_Transform", 13) != 0 && std::strncmp(name, "MAR_Plane", 9) != 0 &&
+                std::strncmp(name, "MAR_Ship", 8) != 0) {
+                continue;
+            }
+            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+            s32 materialCount = g3d->GetMaterialCount();
+            for (s32 m = 0; m < materialCount; m++) {
+                nn::g3d::MaterialObj* material = g3d->GetMaterial(m);
+                s32 textureCount = material->GetResource()->GetTextureCount();
+                for (s32 t = 0; t < textureCount; t++) {
+                    std::string texture = material->GetResource()->GetTextureName(t);
+                    if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_GOLD") > 0) {
+                        texture.append("_gold");
+                    }
+                    nn::g3d::TextureRef ref = FindGoldTexture(obj, texture.c_str());
+                    if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                        material->SetTexture(t, ref);
+                    }
+                }
+            }
+        }
+    });
+}
+
+}  // namespace color
+}  // namespace chr
+}  // namespace wld

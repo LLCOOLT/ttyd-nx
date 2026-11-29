@@ -4,6 +4,8 @@
 // draw-path callbacks the game sets are declared. Names follow the runtime's public API.
 
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/util/util_MathTypes.h"
 #include "types.h"
 
 namespace nn {
@@ -38,8 +40,222 @@ struct RenderStateSetArg {
 
 typedef void (*DrawPathRenderStateSetCallback)(RenderStateSetArg& arg);
 
+// What the custom action callbacks of an emitter are given (only what eft's light callbacks read
+// is laid out).
+struct EmitterPostCalcArg {
+    Emitter* pEmitter;  // 0x00
+};
+struct ParticleEmitArg {
+    void* pUserData;    // 0x00: the particle's user data, set by the callback
+    u8 pad_08[0x10 - 0x08];
+    Emitter* pEmitter;  // 0x10
+};
+struct ParticleRemoveArg {
+    void* pUserData;    // 0x00
+    u8 pad_08[0x10 - 0x08];
+    Emitter* pEmitter;  // 0x10
+};
+struct ParticleCalcArg {
+    void* pUserData;    // 0x00
+    u8 pad_08[0x10 - 0x08];
+    Emitter* pEmitter;  // 0x10
+    u8 pad_18[0x20 - 0x18];
+    void* pParticle;    // 0x20: what the particle position routines read
+};
+// What the custom field callback is given.
+struct CustomFieldArg {
+    void* pParticle;    // 0x00
+    Emitter* pEmitter;  // 0x08
+};
+
+// The callbacks of one custom action or custom shader slot (0x58 bytes, eleven pointers). The game
+// sets the ones it uses and leaves the rest null; only those are named. Slot 0 holds a function
+// that returns true (0x71001c01a0) in every set.
+typedef bool (*ParticleEmitCallback)(ParticleEmitArg& arg);
+typedef bool (*ParticleRemoveCallback)(ParticleRemoveArg& arg);
+typedef bool (*ParticleCalcCallback)(ParticleCalcArg& arg);
+typedef void (*EmitterPostCalcCallback)(EmitterPostCalcArg& arg);
+typedef bool (*RenderStateSetCallback)(RenderStateSetArg& arg);
+typedef bool (*CustomFieldCalcCallback)(CustomFieldArg& arg);
+bool CallbackReturnsTrue(void* arg);  // 0x71001c01a0
+
+struct CallbackSet {
+    // All empty but slot 0, which is CallbackReturnsTrue.
+    CallbackSet() : m_Default(reinterpret_cast<void*>(CallbackReturnsTrue)), m_Slot1(nullptr), m_Slot2(nullptr),
+                    m_Slot3(nullptr), m_EmitterPostCalc(nullptr), m_Slot5(nullptr), m_Slot6(nullptr),
+                    m_ParticleEmit(nullptr), m_ParticleRemove(nullptr), m_ParticleCalc(nullptr),
+                    m_RenderStateSetOrCustomField(nullptr) {}
+
+    void* m_Default;                          // 0x00
+    void* m_Slot1;                            // 0x08
+    void* m_Slot2;                            // 0x10
+    void* m_Slot3;                            // 0x18
+    EmitterPostCalcCallback m_EmitterPostCalc;  // 0x20
+    void* m_Slot5;                            // 0x28
+    void* m_Slot6;                            // 0x30
+    ParticleEmitCallback m_ParticleEmit;      // 0x38
+    ParticleRemoveCallback m_ParticleRemove;  // 0x40
+    ParticleCalcCallback m_ParticleCalc;      // 0x48
+    // The render state callback of a custom shader slot, or the custom field callback of the last.
+    void* m_RenderStateSetOrCustomField;      // 0x50
+};
+
+// The callback slots the game fills: the custom actions use 0-4, the custom shaders 9-15.
+enum CallbackId {
+    CallbackId_CustomAction1 = 0,
+    CallbackId_CustomAction2 = 1,
+    CallbackId_CustomAction3 = 2,
+    CallbackId_CustomAction4 = 3,
+    CallbackId_CustomAction5 = 4,
+    CallbackId_CustomShader2 = 9,
+    CallbackId_CustomShader3 = 10,
+    CallbackId_CustomShader4 = 11,
+    CallbackId_CustomShader5 = 12,
+    CallbackId_CustomShader6 = 13,
+    CallbackId_CustomShader7 = 14,
+    CallbackId_CustomShader8 = 15,
+    CallbackId_Max = 16,
+};
+
+// What the system is created with (0x58 bytes at eft::Manager +0x8). The setters are inline in the
+// SDK; the member names follow them.
+class Heap;
+
+class Config {
+public:
+    Config()
+        : m_pGfxDevice(nullptr),
+          m_pSystemHeap(nullptr),
+          m_pDynamicHeap(nullptr),
+          m_EmitterCount(0x40),
+          m_EmitterSetCount(0x20),
+          m_ResourceCount(0x20),
+          m_StripeCount(0x20),
+          m_SuperStripeCount(8),
+          m_GpuBufferAlignment(0x10000),
+          m_ProcessingCount(0),
+          m_DoubleBufferSize(0x400),
+          m_GroupCount(1),
+          m_IsEnableDoubleBuffer(true),
+          m_IsEnableComputeShaderBatchProcess(false),
+          m_GpuBufferSize(0x100000) {
+        pad_44[0] = 0;
+        pad_4c[0] = 0;
+        pad_4e[0] = 0;
+    }
+    virtual ~Config() {}
+
+    void SetGfxDevice(nn::gfx::Device* device) { m_pGfxDevice = device; }
+    void SetEffectHeap(Heap* heap) { m_pSystemHeap = heap; }
+    void SetEffectDynamicHeap(Heap* heap) { m_pDynamicHeap = heap; }
+    void SetEmitterCount(s32 count) { m_EmitterCount = count; }
+    void SetEmitterSetCount(s32 count) { m_EmitterSetCount = count; }
+    void SetResourceCount(s32 count) { m_ResourceCount = count; }
+    void SetStripeCount(s32 count) { m_StripeCount = count; }
+    void SetSuperStripeCount(s32 count) { m_SuperStripeCount = count; }
+    void SetGpuBufferSize(size_t size) { m_GpuBufferSize = size; }
+    void SetEnableComputeShaderBatchProcess(bool enable) { m_IsEnableComputeShaderBatchProcess = enable; }
+
+    nn::gfx::Device* m_pGfxDevice;  // 0x08
+    Heap* m_pSystemHeap;            // 0x10
+    Heap* m_pDynamicHeap;           // 0x18
+    s32 m_EmitterCount;             // 0x20
+    s32 m_EmitterSetCount;          // 0x24
+    s32 m_ResourceCount;            // 0x28
+    s32 m_StripeCount;              // 0x2c
+    s32 m_SuperStripeCount;         // 0x30
+    u8 pad_34[0x38 - 0x34];
+    s32 m_GpuBufferAlignment;       // 0x38
+    s32 m_ProcessingCount;          // 0x3c
+    s32 m_DoubleBufferSize;         // 0x40
+    u8 pad_44[0x48 - 0x44];         // a byte at 0x44, cleared
+    s32 m_GroupCount;               // 0x48
+    u8 pad_4c[1];                   // cleared
+    bool m_IsEnableDoubleBuffer;    // 0x4d
+    u8 pad_4e[1];                   // cleared
+    bool m_IsEnableComputeShaderBatchProcess;  // 0x4f
+    size_t m_GpuBufferSize;         // 0x50
+};
+
+// The camera the system draws with (built on the stack by eft::Manager::setCamera).
+struct ViewParam {
+    // The view, projection and view-projection matrices, the eye and the near and far planes
+    void Set(const nn::util::MatrixRowMajor4x3fType& viewMatrix, const nn::util::MatrixRowMajor4x4fType& projMatrix,
+             const nn::util::Vector3fType& eyePos, f32 nearZ, f32 farZ);
+    u8 storage[0x130];
+};
+
+// What the emitter culling callback is given.
+struct EmitterCalcLodArg {
+    Emitter* pEmitter;  // 0x00
+};
+
+typedef bool (*EmitterCalcLodCallback)(void* arg);
+typedef bool (*RegisterTextureViewSlot)(nn::gfx::DescriptorSlot* slot,
+                                        const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, void* userData);
+typedef bool (*RegisterSamplerSlot)(nn::gfx::DescriptorSlot* slot, const nn::gfx::Sampler& sampler, void* userData);
+typedef void (*UnregisterTextureViewSlot)(nn::gfx::DescriptorSlot* slot,
+                                          const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, void* userData);
+
+// A resource (.ptcl) entered into the system. Only what the game calls is declared.
+class Resource {
+public:
+    // Hands the views of the resource's textures to `callback` for descriptor slots, or takes them
+    // back (0x71001d4958, 0x71001d4c64).
+    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
+    void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);
+};
+
 class System {
 public:
+    // The system's lifetime and frame (L units; names follow the SDK API).
+    explicit System(const Config& config);  // 0x71001dd970
+    virtual ~System();
+    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001e0408
+    void RegisterSamplerToDescriptorPool(RegisterSamplerSlot callback, void* userData);          // 0x71001e0414
+    void SetEmitterCalcLodCallback(EmitterCalcLodCallback callback) { m_EmitterCalcLodCallback = callback; }
+    void BeginFrame();                                                   // 0x71001df034
+    void Calculate(s32 groupId, f32 frameRate, bool swapBuffer);         // 0x71001df534
+    void EndFrame();                                                     // 0x71001dfccc
+    void SetViewParam(s32 processingIndex, const ViewParam* viewParam);  // 0x71001df598
+    void Draw(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, s32 groupId, DrawPathFlag flag,
+              bool doComputeShaderProcess, bool doDraw, void* pUserParam);  // 0x71001df63c
+    void DrawPrepare(s32 processingIndex, s32 groupId, DrawPathFlag flag);  // 0x71001df8ec
+    void DrawEmitters(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, bool doDraw,
+                      void* pUserParam);  // 0x71001dfa14
+    // Whether an emitter of group `groupId` draws in, uses a custom shader in, or runs a custom
+    // action in a draw path of `flag` (inline in the SDK: a scan of the per-thread flags).
+    bool IsHasRenderingEmitter(s32 groupId, DrawPathFlag flag) const;
+    bool IsHasCustomShaderEmitter(s32 groupId, DrawPathFlag flag) const;
+    bool IsHasCustomActionEmitter(s32 groupId, DrawPathFlag flag) const;
+
+    // Sets the callbacks of slot `id`.
+    void SetCallback(CallbackId id, const CallbackSet& callbacks) {
+        m_CallbackSets[id] = callbacks;
+        m_IsCallbackSet[id] = true;
+    }
+
+    // The layout between is not mapped: only these members are named.
+    u8 pad_08[0x35 - 0x08];
+    bool m_HasStreamOutEmitter;  // 0x35
+    u8 pad_36[0x7a8 - 0x36];
+    s64 m_CustomShaderUserParam;  // 0x7a8 (of the first processing block)
+    s64 m_CustomActionUserParam;  // 0x7b0
+    u8 pad_7b8[0x8c8 - 0x7b8];
+    bool m_IsCallbackSet[CallbackId_Max];  // 0x8c8
+    u8 pad_8d8[0x8e0 - 0x8d8];
+    CallbackSet m_CallbackSets[CallbackId_Max];  // 0x8e0
+    u8 pad_e60[0x11f8 - 0xe60];
+    EmitterCalcLodCallback m_EmitterCalcLodCallback;  // 0x11f8
+    u8 pad_1200[0x1708 - 0x1200];
+
+    // Enters the resource binary `binary` as resource `resourceId` (0x71001de9c8) and takes it out
+    // again (0x71001de94c).
+    bool EntryResource(Heap* heap, void* binary, s32 resourceId, bool delayCompile, Resource* residentResource);
+    void ClearResource(Heap* heap, s32 resourceId);
+    // Resource `resourceId`, or null while it is not set up (inline in the SDK: the resource array
+    // at 0x98 and the resource's flag at 0x09).
+    Resource* GetResource(s32 resourceId) const;
     // The id of the emitter set called `name` in resource `resourceId`, or -1 (0x71001dfd24).
     s32 SearchEmitterSetId(const char* name, s32 resourceId) const;
     // Creates emitter set `emitterSetId` of resource `resourceId` in group `groupId` and points
@@ -53,6 +269,9 @@ public:
     // `flag`, then invalidates the shader memory (0x71001dfe98; the name is ours, not the SDK's).
     void DispatchStreamOutEmitters(nn::gfx::CommandBuffer* pCommandBuffer, void* pUserParam, DrawPathFlag flag);
 };
+
+static_assert(sizeof(CallbackSet) == 0x58, "");
+static_assert(sizeof(System) == 0x1708, "");
 
 }  // namespace vfx
 }  // namespace nn

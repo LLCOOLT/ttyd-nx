@@ -70,6 +70,33 @@ public:
         m_Changed = true;
     }
 
+    // The same, returning whether it changed; with `force` also away from a locked state or to
+    // the current one again. Out of line in the player's states (Player's instance 0x7100516a30).
+    bool change(Id id, bool force) {
+        m_Request = -1;
+        State<T>* current = m_Current;
+        if (current != nullptr) {
+            if ((current->m_Locked && !force) || (current->m_Id == id && !force)) {
+                return false;
+            }
+            m_Request = id;
+            current->exit(m_Owner);
+            m_Prev = m_Current;
+        }
+        m_Current = m_States[id].get();
+        m_Current->enter(m_Owner);
+        m_Changed = true;
+        return true;
+    }
+
+    // Runs the current state's update.
+    void update() {
+        m_Changed = false;
+        if (m_Current != nullptr) {
+            m_Current->update(m_Owner);
+        }
+    }
+
     // Runs the current state's postCollision.
     void postCollision() {
         m_Changed = false;

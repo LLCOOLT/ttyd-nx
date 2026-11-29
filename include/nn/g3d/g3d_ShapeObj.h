@@ -5,6 +5,8 @@
 // inlined accessors.
 
 #include "nn/g3d/g3d_Bounding.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "types.h"
 
 namespace nn {
@@ -15,33 +17,59 @@ namespace g3d {
 class ResMesh {
 public:
     int GetSubMeshCount() const { return m_SubMeshCount; }
+    // Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times
+    // (0x71001f0b20).
+    void Draw(nn::gfx::CommandBuffer* commandBuffer, int submeshIndex, int submeshCount, int instanceCount) const;
+
+    // The number of indices of the mesh.
+    u32 GetIndexCount() const { return m_IndexCount; }
 
 private:
-    u8 pad_0[0x34];
+    u8 pad_0[0x2c];
+    u32 m_IndexCount;    // 0x2c
+    u8 pad_30[0x34 - 0x30];
     u16 m_SubMeshCount;  // 0x34
 };
 
 // A shape resource (0x60 bytes).
 class ResShape {
 public:
+    const char* GetName() const { return m_pName->chars; }
     int GetMaterialIndex() const { return m_MaterialIndex; }
     // The bone the shape follows.
     int GetBoneIndex() const { return m_BoneIndex; }
 
     // The number of submeshes of the first mesh (each has a bounding box).
     int GetSubMeshCount() const { return m_pMeshArray->GetSubMeshCount(); }
+    // Level of detail `meshIndex` (0x38 bytes each).
+    const ResMesh* GetMesh(int meshIndex) const { return &m_pMeshArray[meshIndex]; }
     // The number of bones that skin each vertex; 0 for a rigid shape.
     int GetVtxSkinCount() const { return m_VtxSkinCount; }
+    // The number of meshes (levels of detail).
+    int GetMeshCount() const { return m_MeshCount; }
 
 private:
-    u8 pad_0[0x18];
+    u8 pad_0[0x8];
+    const nn::util::BinString* m_pName;  // 0x08
+    u8 pad_10[0x18 - 0x10];
     const ResMesh* m_pMeshArray;  // 0x18
     u8 pad_20[0x52 - 0x20];
     u16 m_MaterialIndex;  // 0x52
     u16 m_BoneIndex;      // 0x54
     u8 pad_56[0x5a - 0x56];
     u8 m_VtxSkinCount;  // 0x5a
-    u8 pad_5b[0x60 - 0x5b];
+    u8 m_MeshCount;     // 0x5b
+    u8 pad_5c[0x60 - 0x5c];
+};
+
+class ViewVolume;
+
+// A run of submeshes of a shape (0x14 bytes; the fields are not mapped). Its first value is 0 and
+// its second -1 when a walk starts.
+struct SubMeshRange {
+    s32 m_Start = 0;   // 0x00
+    s32 m_Count = -1;  // 0x04
+    u8 pad_8[0x14 - 0x8] = {};
 };
 
 // A shape instance of a model (0x70 bytes).
@@ -55,10 +83,30 @@ public:
     const Sphere* GetBounding() const { return m_pBounding; }
     // The bounding boxes of the submeshes of the first mesh.
     const Aabb* GetSubMeshBoundingArray() const { return m_pSubMeshBounding; }
+    // The submesh count of the shape's first mesh.
+    int GetSubMeshCount() const { return m_pRes->GetSubMeshCount(); }
+    static const u8 BLOCK_BUFFER_VALID = 0x1;
+    bool IsBlockBufferValid() const { return (m_Flag & BLOCK_BUFFER_VALID) != 0; }
+    // The shape block of calculation buffer `bufferIndex`, or null without one.
+    const nn::gfx::Buffer* GetShapeBlock(int bufferIndex) const {
+        return m_pShapeBlockArray != nullptr ? &m_pShapeBlockArray[bufferIndex] : nullptr;
+    }
+    // Moves `range` to the next run of submeshes of level `lodLevel` that `volume` sees; false at
+    // the end (0x71001f5d88; the SDK's name is not known, this one is provisional).
+    bool MakeSubMeshRange(SubMeshRange* range, const ViewVolume& volume, int lodLevel) const;
+    // Works out the bounding sphere of the shape from the skeleton's world matrices (0x71001f54e0;
+    // the SDK's name is not known, this one is provisional).
+    void CalculateBounding(const SkeletonObj* skeleton, int lodLevel);
+    // The same for the bounding boxes of the submeshes of level `lodLevel` (0x71001f5aec; provisional
+    // name).
+    void CalculateSubMeshBounding(const SkeletonObj* skeleton, int lodLevel);
 
 private:
     const ResShape* m_pRes;  // 0x0
-    u8 pad_8[0x38 - 0x8];
+    u8 m_Flag;  // 0x8: BLOCK_BUFFER_VALID once the shape block buffers are set up
+    u8 pad_9[0x20 - 0x9];
+    nn::gfx::Buffer* m_pShapeBlockArray;  // 0x20: one per calculation buffer
+    u8 pad_28[0x38 - 0x28];
     Sphere* m_pBounding;        // 0x38
     Aabb* m_pSubMeshBounding;   // 0x40
     u8 pad_48[0x70 - 0x48];

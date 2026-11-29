@@ -14,6 +14,15 @@ void Damage::postCollision(Npc* npc) {}
 
 void Damage::exit(Npc* npc) {}
 
+// 0x7100544c88
+void Damage::enter(Npc* npc) {
+    npc->m_ActionScripts.run(2, 1);
+    npc->m_DamageEventStarted = true;
+    // TODO: 0x9cc = 1; m_DamageEvent takes the context handle at m_ActionScripts + 0x128 (the
+    // context the run started; unmapped), and the character handle at 0x9e8 (unmapped) the
+    // handle at 0x258 (the character that hit the NPC; unmapped).
+}
+
 void Damage::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;

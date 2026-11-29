@@ -1,8 +1,4 @@
 // The script namespace `save`: saving the game.
-//
-// FAKE: SaveByGameover is not decompiled yet: it is only declared, with hidden visibility
-// (HIDDEN), and data/lto_symbols.txt gives it a stand-in: the registration record takes its
-// address with adrp/add, as from this file.
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
@@ -10,10 +6,10 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "save/data/pouch.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
 #include "save/manager.h"
 #include "script/game.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 // Saves the game in the current slot; the call ends when the save thread is done.
 static void Save() {
@@ -29,7 +25,82 @@ static void Save() {
     }
 }
 
-HIDDEN void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert);
+// The steps of SaveByGameover, kept in the native's work variable.
+enum SaveByGameoverStep {
+    SAVE_BY_GAMEOVER_WAIT_TEMP = 0,  // the pouch is being kept in the temporary slot
+    SAVE_BY_GAMEOVER_SAVE = 1,       // save the last slot read, with the flags carried over
+    SAVE_BY_GAMEOVER_RESTORE = 2,    // take the pouch back from the temporary slot
+    SAVE_BY_GAMEOVER_DONE = 3,
+};
+
+// Whether the save thread has a free slot for each step.
+static inline bool IsStorageIdle() { return save::g_Manager->m_Storage->m_Tasks->isIdle(); }
+
+// Saves the slot last read after a game over, keeping the flags named in `gsFlags` and `gfFlags`
+// from the current game; with `revert` the pouch of the moment is kept in the temporary slot and
+// taken back afterwards. The play time is kept.
+// 0x710093ca20
+void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
+    as::Context* context = as::Context::current();
+    s32& step = context->m_NativeWork.refInt();
+    s64& playTime = reinterpret_cast<s64&>(context->m_NativeWork2.refPointer());
+    save::data::Pouch* pouch = save::g_Manager->m_Pouch;
+    if (as::Context::running()->isFirstCall()) {
+        playTime = pouch::g_PouchData->playTime;
+        if (revert) {
+            pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+            step = SAVE_BY_GAMEOVER_WAIT_TEMP;
+            if (!IsStorageIdle()) {
+                as::Context::running()->wait();
+                return;
+            }
+        }
+        step = SAVE_BY_GAMEOVER_SAVE;
+    }
+    switch (step) {
+    case SAVE_BY_GAMEOVER_WAIT_TEMP:
+        if (!IsStorageIdle()) {
+            break;
+        }
+        step = SAVE_BY_GAMEOVER_SAVE;
+        // fallthrough
+    case SAVE_BY_GAMEOVER_SAVE:
+        if (pouch->m_IsLoaded) {
+            pouch::g_Switch->keepGlobal(gsFlags, gfFlags);
+            pouch->revert();
+            pouch::g_Switch->restoreGlobal();
+            pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
+            step++;
+        } else {
+            step = SAVE_BY_GAMEOVER_RESTORE;
+        }
+        break;
+    case SAVE_BY_GAMEOVER_RESTORE:
+        if (!IsStorageIdle()) {
+            break;
+        }
+        if (revert) {
+            pouch->revertTemp();
+        } else if (pouch->m_HasTemp) {
+            pouch::g_Switch->keepGlobal(gsFlags, gfFlags);
+            pouch->revertTemp();
+            pouch::g_Switch->restoreGlobal();
+            pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+        }
+        step++;
+        break;
+    case SAVE_BY_GAMEOVER_DONE:
+        if (!IsStorageIdle()) {
+            break;
+        }
+        pouch::g_PouchData->playTime = playTime;
+        as::Context::current()->done();
+        return;
+    default:
+        break;
+    }
+    as::Context::running()->wait();
+}
 
 // Takes the pouch back to what the last save read.
 static void Revert() {

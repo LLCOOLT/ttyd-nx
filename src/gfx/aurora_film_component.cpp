@@ -9,6 +9,7 @@ namespace gfx {
 
 AuroraFilmComponent::~AuroraFilmComponent() {}
 
+// 0x71009d517c
 void AuroraFilmComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -20,6 +21,7 @@ void AuroraFilmComponent::calc() {
     }
 }
 
+// 0x71009d53a8
 void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
     if (type != 9 || m_Constants == nullptr) {
         return;

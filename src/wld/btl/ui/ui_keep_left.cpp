@@ -166,12 +166,76 @@ void UIKeepLeft::drawAC() {
     }
 }
 
+// 0x71007e6afc
 void UIKeepLeft::draw() {
     drawAC();
     UIBase::draw();
 }
 
 void UIKeepLeft::show() {}
+
+// The locators of the lights and the star for each length of the row (0x7100ee2eb0).
+static const char* const s_PointLocators3[] = {
+    "Lct_Smalllight_3_1", "Lct_Smalllight_3_2", "Lct_Smalllight_3_3", "Lct_Redstar_3",
+};
+static const char* const s_PointLocators4[] = {
+    "Lct_Smalllight_4_1", "Lct_Smalllight_4_2", "Lct_Smalllight_4_3", "Lct_Smalllight_4_4", "Lct_Redstar_4",
+};
+static const char* const s_PointLocators6[] = {
+    "Lct_Smalllight_6_1", "Lct_Smalllight_6_2", "Lct_Smalllight_6_3", "Lct_Smalllight_6_4",
+    "Lct_Smalllight_6_5", "Lct_Smalllight_6_6", "Lct_Redstar_6",
+};
+static const char* const s_PointLocators9[] = {
+    "Lct_Smalllight_9_1", "Lct_Smalllight_9_2", "Lct_Smalllight_9_3", "Lct_Smalllight_9_4",
+    "Lct_Smalllight_9_5", "Lct_Smalllight_9_6", "Lct_Smalllight_9_7", "Lct_Smalllight_9_8",
+    "Lct_Smalllight_9_9", "Lct_Redstar_9",
+};
+
+// 0x71007e7104
+void UIKeepLeft::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+        return;
+    }
+    m_Position = math::Vec3();
+    m_Base->m_Position = math::Vec3();
+    m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+    m_Base->show();
+    m_Hammer->changeAnime("AC_Hammer_Type", 0, 0, 0.0f);
+    m_Hammer->setAnimeSpeed(0.0f, 0);
+    // The hammer's frame and the row of lights follow the length of the command.
+    s32 count = ac->m_Params[0];
+    const char* const* locators;
+    switch (count) {
+    case 5:
+        m_Hammer->setAnimeFrame(1.0f, 0);
+        locators = s_PointLocators4;
+        break;
+    case 7:
+        m_Hammer->setAnimeFrame(2.0f, 0);
+        locators = s_PointLocators6;
+        break;
+    case 10:
+        m_Hammer->setAnimeFrame(3.0f, 0);
+        locators = s_PointLocators9;
+        break;
+    default:
+        m_Hammer->setAnimeFrame(0.0f, 0);
+        locators = s_PointLocators3;
+        break;
+    }
+    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+    m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+    m_Check->hide();
+    m_Base->setFollow("Lct_Hammer", m_Hammer, false);
+    m_Hammer->setFollow("Lct_Stick", m_Stick, false);
+    for (s32 i = 0; i < count - 1; i++) {
+        m_Hammer->setFollow(locators[i], m_Points[i].m_Layer, false);
+    }
+    m_Hammer->setFollow(locators[count - 1], m_Star, false);
+    m_Star->setFollow("Export", m_Check, false);
+    m_State = KEEP_LEFT_STATE_SHOWN;
+}
 
 void UIKeepLeft::hide() {
     m_Base->clearFollowAll();

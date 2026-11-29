@@ -1,17 +1,71 @@
-// The script namespace `btl::unit::boss`: natives for boss battle units. None of them is decompiled yet; this
-// file holds the namespace's registration records.
+// The script namespace `btl::unit::boss`: natives for boss battle units (the Shadow Queen's
+// hands, the Smorg, the X-Naut horde, the fake Mario, the Shadow Sirens and the Magnus von
+// Grapple satellites) and the namespace's registration records.
+
+#include <cstring>
+#include <string>
 
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/sac/sac.h"
+#include "wld/btl/stage.h"
 #include "wld/btl/unit/boss/boss.h"
 #include "wld/btl/unit/boss/constants.h"
+#include "wld/btl/unit/boss/moamoa.h"
+#include "wld/btl/unit/boss/zakogun.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/enemy/enemy.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/fld/nannpc.h"
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void shadow_queen_1000();
+using namespace wld;
+using namespace wld::btl;
+using namespace wld::btl::unit;
+using namespace wld::btl::unit::boss;
+
+// FIXME: the swarm of small hands and its work are file-local to
+// src/wld/btl/unit/boss/black_peach.cpp (QueenHand, QueenHandWork, s_QueenHand at 0x71025b4840);
+// queen_hand_small_1000hand_set_offset_evt needs them from a shared header.
+struct QueenHandWork;
+
+namespace wld {
+namespace btl {
+namespace unit {
+namespace boss {
+
+// The crowd entries the swarm of small hands is set up from (0x71025b4380; defined in
+// src/wld/btl/unit/boss/black_peach.cpp).
+extern fld::nannpc::Entry g_QueenHandEntries[15];
+
+}  // namespace boss
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
+
+// 0x7100807dd0
+static void shadow_queen_1000() {
+    // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
+    fld::nannpc::Entry* entry = g_QueenHandEntries;
+    for (s32 frame = 0; frame <= 0x30; frame += 8) {
+        entry->chr = "c_s_hand";
+        entry->anime = "N_Small_WaitA1";
+        entry->frame = static_cast<f32>(frame);
+        entry++;
+    }
+    for (s32 frame = 0; frame <= 0x30; frame += 8) {
+        entry->frame = static_cast<f32>(frame);
+        entry->chr = "c_s_hand";
+        entry->anime = "N_Small_StopA1";
+        entry++;
+    }
+    entry->chr = nullptr;
+    fld::nannpc::SetupWithCount(100, g_QueenHandEntries, QueenHandInit, QueenHandMain, nullptr);
+    as::Context::current()->done();
+}
 static void queen_kankyaku_delete_evt() {
     wld::btl::unit::boss::QueenKankyakuDeleteEvt();
     as::Context::current()->done();
@@ -43,7 +97,13 @@ static void queen_hand_small_dead_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-__attribute__((visibility("hidden"))) void queen_hand_small_1000hand_set_offset_evt(f32, f32, f32);
+// 0x7100808330
+static void queen_hand_small_1000hand_set_offset_evt(f32 x, f32 y, f32 z) {
+    // TODO: adds (x, y, z) to the position of each hand of the swarm's work (s_QueenHand at
+    // 0x71025b4840, QueenHandWork::num hands); the work is file-local to black_peach.cpp and
+    // needs a shared header.
+    as::Context::current()->done();
+}
 static void queen_hp_drain_1_evt() {
     s32 result = wld::btl::unit::boss::QueenHpDrain1Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -53,7 +113,19 @@ static void queen_hp_drain_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-__attribute__((visibility("hidden"))) void queen_hp_drain_2_evt();
+// 0x7100808550
+static void queen_hp_drain_2_evt() {
+    as::Context* context = as::Context::current();
+    bool isFirstCall = context->isFirstCall();
+    // The native's work variable holds the count (an int, kept between calls).
+    s32 result = QueenHpDrain2Evt(isFirstCall, &context->m_NativeWork.refInt());
+    context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->end(as::NATIVE_SUSPEND);
+}
 static void queen_hp_drain_3_evt() {
     s32 result = wld::btl::unit::boss::QueenHpDrain3Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -126,9 +198,27 @@ static void peach_hand1000_dark_drag_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-__attribute__((visibility("hidden"))) void evt_moamoa();
-__attribute__((visibility("hidden"))) void moamoa_set_bodyScale();
-__attribute__((visibility("hidden"))) void evt_moamoa_mainUnitIdClear();
+// 0x7100809030
+static void evt_moamoa() {
+    MoamoaOn(as::Context::current()->m_BattleUnitId);
+    as::Context::current()->done();
+}
+// 0x7100809120
+static void moamoa_set_bodyScale() {
+    s32 result = MoamoaSetBodyScale(as::Context::current()->m_BattleUnitId);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// 0x7100809230
+static void evt_moamoa_mainUnitIdClear() {
+    moamoa_work->bodyWork.m_Type = UNITWORK_INT;
+    moamoa_work->bodyWork.m_Value.i = -1;
+    as::Context::current()->done();
+}
 static void moamoa_guruguru() {
     wld::btl::unit::boss::MoamoaGuruguru();
     as::Context::current()->done();
@@ -150,7 +240,18 @@ static void moamoa2_on() {
     wld::btl::unit::boss::Moamoa2On();
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void zakogun_entry();
+// The horde's crowd entries (0x7100ede770).
+static const fld::nannpc::Entry s_ZakogunEntries[] = {
+    // TODO: the entries of the table at 0x7100ede770 ("c_zako_n", ...).
+    {"c_zako_n", nullptr, 0.0f},
+    {nullptr, nullptr, 0.0f},
+};
+
+// 0x7100809660
+static void zakogun_entry() {
+    fld::nannpc::SetupWithCount(ZAKOGUN_MAX, s_ZakogunEntries, ZakogunExtInit, ZakogunExtMain, nullptr);
+    as::Context::current()->done();
+}
 static void zakogun_ext_init1() {
     wld::btl::unit::boss::ZakogunExtInit1();
     as::Context::current()->done();
@@ -199,19 +300,118 @@ static void zakogun_escape2() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void zakogun_escape3();
-__attribute__((visibility("hidden"))) void zakogun_damage_pose();
+// 0x7100809e00
+static void zakogun_escape3() {
+    // Every member of the third formation leaves; done once all have gone.
+    if (as::Context::current()->isFirstCall()) {
+        for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+            ZakoGun* zako = &zakogun[i];
+            zako->state = 90;
+            zako->poseBase = 0x16;
+            zako->poseNum = 10;
+            zako->poseDiv = 1;
+            zako->poseCount = 0;
+        }
+    }
+    s32 gone = 0;
+    for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+        if (zakogun[i].state == -1) {
+            gone++;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (gone != ZAKOGUN_GROUP3_NUM) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// 0x7100809f90
+static void zakogun_damage_pose() {
+    // The members show their damage pose: the second formation's three frames, the first's one.
+    if (as::Context::current()->isFirstCall() && zakogun != nullptr) {
+        for (s32 i = 0; i < ZAKOGUN_MAX; i++) {
+            ZakoGun* zako = &zakogun[i];
+            if (zakogun_work->flag == 2) {
+                ZakogunSetPose(zako, 0x21, 3, 3);
+            } else if (zakogun_work->flag == 1) {
+                s32 prev = zako->poseBase;
+                if (zako->posePrev == 0x2d || prev != 0x2d) {
+                    zako->poseBase = 0x2d;
+                    zako->posePrev = prev;
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
+}
 static void zakogun_start_sukima(s32 arg) {
     wld::btl::unit::boss::ZakogunStartSukima(arg);
     as::Context::current()->done();
 }
-__attribute__((visibility("hidden"))) void zakogun_damage_pose_cancel();
-__attribute__((visibility("hidden"))) void zakogun_end_sukima();
-__attribute__((visibility("hidden"))) void zakogun_dead1();
-__attribute__((visibility("hidden"))) void zakogun_dead2();
-__attribute__((visibility("hidden"))) void zakogun_dead3();
-__attribute__((visibility("hidden"))) void zakogun_set_target_id(s32);
-__attribute__((visibility("hidden"))) void zakogun_attack1();
+// 0x710080a200
+static void zakogun_damage_pose_cancel() {
+    ZakogunDamagePoseCancel(as::Context::current()->isFirstCall());
+    as::Context::current()->done();
+}
+// 0x710080a300
+static void zakogun_end_sukima() {
+    // The soldiers not dead (80-89) take their place in line again.
+    for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
+        ZakoGun* zako = &zakogun[i];
+        if (static_cast<u8>(zako->state - 80) > 9) {
+            zako->state = 20;
+        }
+    }
+    as::Context::current()->done();
+}
+// 0x710080a450
+static void zakogun_dead1() {
+    for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
+        zakogun[i].state = 80;
+    }
+    as::Context::current()->done();
+}
+// 0x710080a530
+static void zakogun_dead2() {
+    for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++) {
+        zakogun[i].state = 80;
+    }
+    as::Context::current()->done();
+}
+// 0x710080a660
+static void zakogun_dead3() {
+    for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+        zakogun[i].state = 80;
+    }
+    as::Context::current()->done();
+}
+// 0x710080a750
+static void zakogun_set_target_id(s32 id) {
+    zakogun_work->targetId = BattleTransID(as::Context::current(), id);
+    as::Context::current()->done();
+}
+// 0x710080a860
+static void zakogun_attack1() {
+    // The first formation attacks; done once all six are back in line (20).
+    if (as::Context::current()->isFirstCall()) {
+        for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
+            zakogun[i].state = 30;
+        }
+    }
+    s32 back = 0;
+    for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
+        if (zakogun[i].state == 20) {
+            back++;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (back != ZAKOGUN_GROUP1_NUM) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void zakogun_attack2() {
     s32 result = wld::btl::unit::boss::ZakogunAttack2(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -230,9 +430,81 @@ static void zakogun_attack2_yusuri() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void shake_ceil();
-__attribute__((visibility("hidden"))) s32 zakogun_get_kanbu_id_evtcmd();
-__attribute__((visibility("hidden"))) void zakogun_attack3_1();
+// 0x710080ac50
+static void shake_ceil() {
+    bool isFirstCall = as::Context::current()->isFirstCall();
+    // The ceiling is the stage object "if_body".
+    StageObject* ceil = nullptr;
+    StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
+    for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
+        if (objects[i].m_Id != 0 && std::strcmp(objects[i].m_FixData->m_Name, "if_body") == 0) {
+            ceil = &objects[i];
+            break;
+        }
+    }
+    ZakoGunWork* work = zakogun_work;
+    if (isFirstCall) {
+        work->timer2 = 0.0f;
+        work->start = math::Vec3(0.0f, 130.0f, 0.0f);
+        work->end = math::Vec3(0.0f, 135.0f, 0.0f);
+    }
+    // It shakes between 130 and 135 for 17 frames, then rests at 130.
+    ceil->m_Position.set_y(IntplValue(work->start.get_y(), work->end.get_y(), 4,
+                                      static_cast<s32>(work->timer2), 9, false));
+    work->timer2 += pouch::g_PouchData->fieldTimeStep;
+    if (work->timer2 > 17.0f) {
+        ceil->m_Position.set_y(130.0f);
+    }
+    as::Context* context = as::Context::current();
+    if (work->timer2 <= 17.0f) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// The index of the unit of UNITKIND_ENEMY_KANBU3 (the last one), or -1.
+static inline s32 FindKanbu3() {
+    s32 found = -1;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_KANBU3") {
+            found = i;
+        }
+    }
+    return found;
+}
+
+// 0x710080ae80
+static s32 zakogun_get_kanbu_id_evtcmd() {
+    as::Context::current()->done();
+    return FindKanbu3();
+}
+// 0x710080afc0
+static void zakogun_attack3_1() {
+    // The third formation gathers into the ball; done once all are in it (40).
+    if (as::Context::current()->isFirstCall()) {
+        ZakoGunWork* work = zakogun_work;
+        work->radius = 25.0f;
+        work->angle = 0.0f;
+        work->count = 0;
+        work->pos = math::Vec3(0.0f, 55.0f, 0.0f);
+        for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+            zakogun[i].state = 20;
+        }
+    }
+    s32 gathered = 0;
+    for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+        if (zakogun[i].state == 40) {
+            gathered++;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (gathered != ZAKOGUN_GROUP3_NUM) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 static void zakogun_attack3_2() {
     s32 result = wld::btl::unit::boss::ZakogunAttack32(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -242,14 +514,129 @@ static void zakogun_attack3_2() {
     }
     context->done();
 }
-__attribute__((visibility("hidden"))) void zakogun_attack3_3();
-__attribute__((visibility("hidden"))) void zakogun_kanbu_on_ball();
-__attribute__((visibility("hidden"))) void _gullible_party_init();
-__attribute__((visibility("hidden"))) void _load_param(s32, s32);
-__attribute__((visibility("hidden"))) void _save_param(s32, s32);
-__attribute__((visibility("hidden"))) void majo3_sort(s32, s32, s32, s32&, s32&, s32&);
-__attribute__((visibility("hidden"))) void battenSatelliteToInside(s32, s32);
-__attribute__((visibility("hidden"))) void battenSatelliteToOutside(s32, s32);
+// 0x710080b290
+static void zakogun_attack3_3() {
+    // The ball breaks apart; done once every member is back (15).
+    if (as::Context::current()->isFirstCall()) {
+        for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+            zakogun[i].state = 50;
+        }
+    }
+    s32 back = 0;
+    for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
+        if (zakogun[i].state == 15) {
+            back++;
+        }
+    }
+    as::Context* context = as::Context::current();
+    if (back != ZAKOGUN_GROUP3_NUM) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// 0x710080b410
+static void zakogun_kanbu_on_ball() {
+    // The X-Naut leader stands 45 above the ball.
+    BTLUNIT* kanbu = g_BattleWork->m_Units[FindKanbu3()];
+    const math::Vec3& ball = zakogun_work->pos;
+    kanbu->m_Position = math::Vec3(ball.get_x(), ball.get_y() + 45.0f, ball.get_z());
+    as::Context::current()->done();
+}
+// The partners the fake Mario copies (enemy::FakerParam's order): Goombella, Koops, Flurrie
+// and Yoshi.
+static const s32 s_GulliblePartyIds[4] = {1, 2, 5, 4};
+
+// 0x710080b5a0
+static void _gullible_party_init() {
+    u32 id = as::Context::current()->m_BattleUnitId;
+    BTLUNIT* unit = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
+    enemy::FakerParam* params = static_cast<enemy::FakerParam*>(g_BattleAllocator.Allocate(sizeof(enemy::FakerParam) * 4, 0x20));
+    unit->m_KindWork = params;
+    // Each starts as the partner is now in the pouch: full HP and the party's FP.
+    for (s32 i = 0; i < 4; i++) {
+        enemy::FakerParam& param = params[i];
+        std::memset(&param, 0, sizeof(param));
+        param.m_Size = 1.0f;
+        param.m_Hp = pouch::g_PouchData->party[s_GulliblePartyIds[i]].maxHp;
+        param.m_MaxHp = param.m_Hp;
+        param.m_Fp = pouch::g_PouchData->maxFp;
+        param.m_MaxFp = param.m_Fp;
+    }
+    as::Context::current()->done();
+}
+// 0x710080b850
+static void _load_param(s32 data_unit_id, s32 id) {
+    as::Context* context = as::Context::current();
+    u32 dataUnit = BattleTransID(context, data_unit_id);
+    u32 party = BattleTransID(context, id);
+    enemy::FakerMarioLoadParam(dataUnit, party);
+    as::Context::current()->done();
+}
+// 0x710080b990
+static void _save_param(s32 data_unit_id, s32 id) {
+    as::Context* context = as::Context::current();
+    u32 dataUnit = BattleTransID(context, data_unit_id);
+    u32 party = BattleTransID(context, id);
+    enemy::FakerMarioSaveParam(dataUnit, party);
+    as::Context::current()->done();
+}
+// 0x710080bad0
+static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) {
+    // Orders the three Shadow Sirens' ids by their HP, the most first.
+    s32 hi = hp0;
+    s32 hiId = id0;
+    s32 lo = hp1;
+    s32 loId = id1;
+    if (hp0 < hp1) {
+        hi = hp1;
+        hiId = id1;
+        lo = hp0;
+        loId = id0;
+    }
+    s32 mid;
+    s32 midId;
+    s32 lastId;
+    if (hp2 <= lo) {
+        mid = lo;
+        midId = loId;
+        lastId = id2;
+    } else {
+        mid = hp2;
+        midId = id2;
+        lastId = loId;
+    }
+    if (mid <= hi) {
+        id0 = hiId;
+        id1 = midId;
+    } else {
+        id0 = midId;
+        id1 = hiId;
+    }
+    id2 = lastId;
+    as::Context::current()->done();
+}
+// 0x710080bbe0
+static void battenSatelliteToInside(s32 unitId, s32 num) {
+    (void)num;
+    s32 result = BattenSatelliteToInside(as::Context::current()->isFirstCall(), unitId);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
+// 0x710080bd20
+static void battenSatelliteToOutside(s32 unitId, s32 num) {
+    s32 result = BattenSatelliteToOutside(as::Context::current()->isFirstCall(), unitId, num);
+    as::Context* context = as::Context::current();
+    if (result == 0) {
+        context->wait();
+        return;
+    }
+    context->done();
+}
 
 static as::RegisterNamespace s_Namespace("btl::unit::boss");
 static as::RegisterGlobalFunction s_shadow_queen_1000("btl::unit::boss", asFUNCTION(shadow_queen_1000), "void shadow_queen_1000()");

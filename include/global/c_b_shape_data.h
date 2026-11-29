@@ -11,19 +11,37 @@
 #include <string>
 #include <vector>
 
+#include "nn/util/util_MathTypes.h"
+#include "nn/util/util_Vector.h"
 #include "types.h"
 
 // A convex volume given by planes (0x90 bytes, 16-byte aligned: arrays of hulls carry the 16-byte
 // cookie).
 class alignas(16) ConvexHull {
 public:
+    // Clears everything but the matrix (inline in CBShapeDataWiiU::Load's new[]).
+    ConvexHull()
+        : m_Flags(0), m_PlaneCount(0), m_Kind(0), m_Option(0), m_Center(), m_Extent(),
+          m_Planes(nullptr), m_Points(nullptr) {}
     virtual ~ConvexHull();  // 0x710020a564
 
-    u8 pad_08[0x40 - 0x08];
+    // The low byte of the file's word for the hull.
+    u8 m_Flags;        // 0x08
+    u8 pad_09[0x0c - 0x09];
+    u32 m_PlaneCount;  // 0x0c
+    // 1 or 2 as read from the file; any other value reads as 0.
+    u32 m_Kind;        // 0x10
+    // A word the file has only for kind 1 hulls (after the matrix).
+    u32 m_Option;      // 0x14
+    u8 pad_18[0x20 - 0x18];
+    nn::util::Vector3fType m_Center;  // 0x20
+    nn::util::Vector3fType m_Extent;  // 0x30
     // Two arrays of 16 bytes per plane, both made by the loader from the plane count.
     void* m_Planes;  // 0x40
     void* m_Points;  // 0x48
-    u8 pad_50[0x90 - 0x50];
+    // The hull's rotation: the file gives three angles in the first row, and the loader
+    // replaces them with the matrix of those rotations (x, then y, then z).
+    nn::util::Vector3fType m_Rotation[4];  // 0x50
 };
 static_assert(sizeof(ConvexHull) == 0x90, "ConvexHull layout");
 
@@ -31,17 +49,51 @@ class CBShapeData {
 public:
     // A box with its matrix, built from three rotations when it is read (0x80 bytes).
     struct Obb {
-        u8 pad_00[0x80];
+        Obb() : m_Center(), m_Extent(), m_HalfSize() {}
+
+        // The low byte of the file's word for the box.
+        u8 m_Flags;                         // 0x00
+        u8 pad_01[0x10 - 0x01];
+        nn::util::Vector3fType m_Center;    // 0x10
+        nn::util::Vector3fType m_Extent;    // 0x20
+        nn::util::Vector3fType m_HalfSize;  // 0x30
+        // The box's axes, one per row (a 4x3 matrix). The file gives three angles in the first
+        // row; the loader replaces them with the matrix of those rotations (x, then y, then z).
+        nn::util::Vector3fType m_Axes[3];   // 0x40
+        nn::util::Vector3fType m_Translate; // 0x70
     };
     // A box without rotation (0x40 bytes).
     struct Aabb {
-        u8 pad_00[0x40];
+        Aabb() : m_Center(), m_Extent() {}
+
+        // The low byte of the file's word for the box.
+        u8 m_Flags;                 // 0x00
+        u8 pad_01[0x10 - 0x01];
+        nn::util::Float3 m_Center;  // 0x10
+        u8 pad_1c[0x20 - 0x1c];
+        nn::util::Vector3fType m_Extent;  // 0x20
+        // The point query (FindShapesAt) tests the distance to the centre against this.
+        f32 m_Radius;               // 0x30
+        u8 pad_34[0x40 - 0x34];
     };
 
     // A counted array of shapes with a byte per shape that the loader sets to 0xff.
     template <typename T>
     struct List {
         List() : m_Count(0), m_Items(nullptr), m_Marks(nullptr) {}
+
+        // Makes `count` shapes, all switched on, unless the list already has its arrays.
+        void Allocate(u32 count) {
+            if (m_Items != nullptr) {
+                return;
+            }
+            m_Items = new T[count];
+            m_Marks = new u8[count];
+            for (u32 i = 0; i < count; i++) {
+                m_Marks[i] = 0xff;
+            }
+            m_Count = count;
+        }
 
         void Free() {
             delete[] m_Items;

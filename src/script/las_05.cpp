@@ -6,7 +6,18 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "snd/snd.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
+#include "math/matrix.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+
+#include <cmath>
+#include <string_view>
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
@@ -20,9 +31,40 @@ struct Senkaron {
     bool m_AttackStart;  // senkaronAttackStart
     bool m_ToEscape;     // senkaronToEscape
     bool m_MesPushing;   // senkaronFlagOnMesPushing, senkaronFlagOffMesPushing
-    u8 pad_3[0x8 - 0x3];
+    u8 pad_3[0x4 - 0x3];
+    u32 m_Frame;      // 0x04: the crowd's frames (updateSenkaron spreads its work over 20)
     u32 m_PushFlags;  // senkaronGetMarioPushedFlag: any but bit 2
+    u8 pad_c[0x10 - 0xc];
+    u32 m_Word10;     // 0x10: cleared by initSenkaron (not traced further)
 };
+static_assert(sizeof(Senkaron) == 0x14, "Senkaron layout");
+
+// The state of one Karon of the crowd (0x1c bytes).
+struct Karon {
+    // FIXME: one member under two names (initSenkaron clears it as a bool).
+    union {
+        bool m_Active;  // 0x00
+        u8 m_State;     // 0x00: KARON_STATE_*
+    };
+    u8 pad_1[0x4 - 0x1];
+    s32 m_Cell;        // 0x04: its 4x4 square of the base (29 a row), for the crowding test
+    f32 m_Wait;        // 0x08: frames before it starts, 1 to 200
+    f32 m_VelX;        // 0x0c
+    f32 m_Gravity;     // 0x10: the fall speed, -0.3 at first
+    f32 m_VelZ;        // 0x14
+    u32 m_Flags;       // 0x18: KARON_FLAG_*
+};
+const u8 KARON_STATE_DROP = 0;     // waiting, then dropping onto the base
+const u8 KARON_STATE_CHASE = 1;    // walking after Mario
+const u8 KARON_STATE_FLY = 'a';    // knocked flying
+const u8 KARON_STATE_LEAVE = 'b';  // running off
+const u8 KARON_STATE_GONE = 'c';
+const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
+const u32 KARON_FLAG_CROWDED = 2;   // another Karon of its square is nearer Mario
+static_assert(sizeof(Karon) == 0x1c, "Karon layout");
+
+// The Karons' states (0x7102610e40), one for each NPC of the crowd (at most 1000).
+extern __attribute__((visibility("hidden"))) Karon* g_Karons;
 
 // 0x7102610e38. Hidden: the event that allocates it, not decompiled yet, is in this file in main.
 extern __attribute__((visibility("hidden"))) Senkaron* g_Senkaron;
@@ -35,9 +77,9 @@ extern HIDDEN f32 g_HammerHitY;
 extern HIDDEN s32 g_IntoBasePoint;
 extern HIDDEN s32 g_HammerHitCnt;
 
-// The crowd's set-up and update (0x7100a74670, 0x7100a74970; not decompiled yet).
-HIDDEN void initSenkaron();
-HIDDEN void updateSenkaron();
+// The crowd's set-up (0x7100a74670) and update (0x7100a74970; partly drafted, 6.5 KB).
+void initSenkaron();
+void updateSenkaron();
 
 // The sound of a Karon the hammer sends flying at `pos`, louder the more it has hit
 // (0x7100a76300; called by updateSenkaron).
@@ -82,6 +124,193 @@ void las_05::PlayFlyOffSe(const math::Vec3& pos) {
     } else {
         snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_6", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                          snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+}
+
+// A random number from 0 to 1 in steps of 1/32767.
+static inline f32 RandUnit() { return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f; }
+
+// 0x7100a74670
+void las_05::initSenkaron() {
+    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
+    wld::fld::nannpc::MassNpc* npc = work.table;
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
+    g_Karons = static_cast<Karon*>(g_ScriptAllocator.Allocate(sizeof(Karon) * 1000, 0x20));
+    for (s32 i = wld::fld::nannpc::GetMassWork().num; i > 0; i--, npc++) {
+        u32 index = i - 1;
+        npc->flags = 3;
+        npc->dir = RandUnit() * 360.0f + 0.0f;
+        static const math::Mtx44 s_Identity = math::Mtx44::Identity();
+        npc->mtx = s_Identity;
+        // Scattered over the base, facing Mario.
+        npc->pos = math::Vec3(RandUnit() * 114.0f - 3.0f, 25.0f, npc->pos.get_z());
+        npc->pos = math::Vec3(npc->pos.get_x(), npc->pos.get_y(), RandUnit() * 56.0f - 27.0f);
+        npc->dir = mario->m_Position.get_x() <= npc->pos.get_x() ? 90.0f : 270.0f;
+        g_Karons[index].m_Active = false;
+        g_Karons[index].m_Wait = RandUnit() * 199.0f + 1.0f;
+        g_Karons[index].m_Gravity = -0.3f;
+    }
+    g_Senkaron->m_Frame = 0;
+    g_Senkaron->m_AttackStart = false;
+    g_Senkaron->m_ToEscape = false;
+    g_Senkaron->m_Word10 = 0;
+}
+
+// Mario's hammer hits with the shape `name` (its impact or its spin): the shape is out.
+static inline bool IsHammerShape(wld::fld::player::Player* mario, std::string_view name) {
+    collision::hit::ShapeObj* shape = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape(name);
+    // TODO: also the two flags of the shape's owner at 0x108 and 0x10c (an ObjRoot, not mapped),
+    // checked when it has one.
+    return shape->m_Enabled && shape->m_Active;
+}
+
+// The last Karon of each of the groups whose squares are worked out one a frame
+// (0x7100d50760; FIXME: indexed by the frame modulo 20, only the first 12 were read).
+static const s32 s_GroupEnds[20] = {25, 52, 79, 107, 136, 166, 197, 229, 263, 298, 335, 374};
+
+// Whether the first hammer hit of the frame has sounded (0x7102610e48).
+static bool s_HitSounded;
+
+// The crowd's frame: the Karons drop onto the base, chase Mario (one group a frame marks those
+// crowded out by a nearer one of their square), are knocked flying by the hammer, the spin and
+// the wind, and run off once the event lets them.
+// 0x7100a74970
+void las_05::updateSenkaron() {
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    Senkaron* senkaron = g_Senkaron;
+    senkaron->m_PushFlags = 0;
+    s_HitSounded = false;
+    if (IsHammerShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
+        const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
+        g_HammerHitX = head.get_x();
+        g_HammerHitY = head.get_y();
+        g_HammerHitZ = head.get_z();
+    } else {
+        g_HammerHitX = mario->m_Position.get_x();
+        g_HammerHitZ = mario->m_Position.get_z();
+        g_HammerHitY = 0.0f;
+    }
+    g_IntoBasePoint = 0;
+    g_HammerHitCnt = 0;
+
+    // This frame's group: each Karon's square, then of two chasing Karons of one square the one
+    // farther from Mario is crowded out (the first, when they are about as far).
+    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
+    u32 group = senkaron->m_Frame % 20;
+    s32 first = group == 0 ? 0 : s_GroupEnds[group - 1] + 1;
+    s32 end = s_GroupEnds[group];
+    for (s32 i = first; i < end; i++) {
+        const math::Vec3& pos = work.table[i].pos;
+        g_Karons[i].m_Flags &= ~KARON_FLAG_CROWDED;
+        g_Karons[i].m_Cell = static_cast<s32>((pos.get_x() + 3.0f) * 0.25f) +
+                             static_cast<s32>((pos.get_z() + 27.0f) * 0.25f) * 29;
+    }
+    for (s32 i = first; i < end; i++) {
+        wld::fld::player::Player* target = wld::fld::g_Manager->m_PlayerManager->find("mario");
+        if (g_Karons[i].m_State != KARON_STATE_CHASE) {
+            continue;
+        }
+        const math::Vec3& a = work.table[i].pos;
+        for (s32 j = i + 1; j < wld::fld::nannpc::GetMassWork().num; j++) {
+            if (g_Karons[j].m_State != KARON_STATE_CHASE || g_Karons[j].m_Cell != g_Karons[i].m_Cell) {
+                continue;
+            }
+            const math::Vec3& b = work.table[j].pos;
+            f32 ax = a.get_x() - target->m_Position.get_x();
+            f32 az = a.get_z() - target->m_Position.get_z();
+            f32 bx = b.get_x() - target->m_Position.get_x();
+            f32 bz = b.get_z() - target->m_Position.get_z();
+            if (ax * ax + az * az <= bx * bx + bz * bz) {
+                g_Karons[j].m_Flags |= KARON_FLAG_CROWDED;
+            } else if (std::fabs(std::fabs(a.get_x() - b.get_x()) - std::fabs(a.get_z() - b.get_z())) < 2.0f) {
+                g_Karons[i].m_Flags |= KARON_FLAG_CROWDED;
+            }
+        }
+    }
+    senkaron->m_Frame++;
+
+    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    for (s32 n = wld::fld::nannpc::GetMassWork().num - 1; n >= 0; n--) {
+        Karon& karon = g_Karons[n];
+        wld::fld::nannpc::MassNpc* pose = &table[n];
+        switch (karon.m_State) {
+        case KARON_STATE_DROP:
+            pose->texId = n % 12;
+            pose->flags &= ~1;
+            if (karon.m_Wait <= 0.0f) {
+                pose->flags |= 1;
+                f32 y = pose->pos.get_y();
+                pose->pos.set_y(y + karon.m_Gravity);
+                karon.m_Gravity += pouch::g_PouchData->fieldTimeStep * -0.03f;
+                if (pose->pos.get_y() <= 22.0f && y > 22.0f) {
+                    snd::se::PlayPos("", "SE_EVT_las_KRNG_Drop",
+                                     snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(), pose->pos.get_z()),
+                                     snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                if (pose->pos.get_y() < 0.0f) {
+                    karon.m_State = KARON_STATE_CHASE;
+                    karon.m_Wait = 0.0f;
+                    karon.m_Flags &= ~KARON_FLAG_BACKWARD;
+                }
+            } else if (senkaron->m_ToEscape) {
+                karon.m_State = KARON_STATE_GONE;
+            } else if (senkaron->m_AttackStart) {
+                karon.m_Wait -= pouch::g_PouchData->fieldTimeStep;
+            }
+            break;
+
+        case KARON_STATE_CHASE: {
+            f32 hx = g_HammerHitX - pose->pos.get_x();
+            f32 hz = g_HammerHitZ - pose->pos.get_z();
+            // Within 5.4 of the hammer (or Mario).
+            if (hz * hz + hx * hx + 0.0f < 29.160002f) {
+                g_IntoBasePoint++;
+            }
+            pose->texId = n % 12;
+            if (senkaron->m_ToEscape || senkaron->m_MesPushing) {
+                // TODO: the escape: as gon_03's, the Karon turns away and runs off.
+                break;
+            }
+            // Knocked flying by the hammer's impact or its spin within 8 of it, or blown by the
+            // wind of the field object at manager 0x28 -> 0x68 in its state 5 ("wind_hit"; a push
+            // of 0.1 away from it and SE_EVT_las_KRNG_Damage_FlyOff_CLDA).
+            f32 push = 0.0f;
+            bool hit = false;
+            f32 dx = pose->pos.get_x() - mario->m_Position.get_x();
+            f32 dz = pose->pos.get_z() - mario->m_Position.get_z();
+            if (IsHammerShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
+                const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
+                f32 ix = head.get_x() - pose->pos.get_x();
+                f32 iz = head.get_z() - pose->pos.get_z();
+                hit = std::sqrt(ix * ix + iz * iz) < 8.0f;
+            }
+            if (!hit && IsHammerShape(mario, "hammer_kaiten")) {
+                f32 kx = mario->m_Position.get_x() - pose->pos.get_x();
+                f32 kz = mario->m_Position.get_z() - pose->pos.get_z();
+                hit = std::sqrt(kx * kx + kz * kz) < 8.0f;
+            }
+            // TODO: the wind of the field object (see above) sets `push` and `hit`.
+            if (hit) {
+                g_HammerHitCnt++;
+                f32 dist = std::sqrt(dx * dx + dz * dz);
+                karon.m_VelX = push + ((dx * 3.0f) / dist) * 0.1f;
+                // TODO: from 0x7100a75a5c: the rest of the knock-off (its rise and side speed from
+                // the random engine), then the chase itself (pushing Mario sets m_PushFlags, the
+                // walk at him kept on the base, crowded Karons holding back).
+                karon.m_State = KARON_STATE_FLY;
+                if (!s_HitSounded) {
+                    s_HitSounded = true;
+                    PlayFlyOffSe(pose->pos);
+                }
+            }
+            break;
+        }
+
+        default:
+            // TODO: KARON_STATE_FLY, KARON_STATE_LEAVE and KARON_STATE_GONE (as gon_03's).
+            break;
+        }
     }
 }
 

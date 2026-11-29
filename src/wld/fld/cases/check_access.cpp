@@ -1,0 +1,65 @@
+// The check of the cases the access natives set up: wld::fld::cases::Check_Access (the player
+// talks to a character; its access balloon shows over it).
+
+#include <string.h>
+
+#include <string_view>
+
+#include "collision/hit/relay_point.h"
+#include "script/game.h"
+#include "wld/chr/chr.h"
+#include "wld/chr/handle.h"
+#include "wld/fld/player/manager.h"
+
+namespace wld {
+namespace fld {
+namespace cases {
+
+// 0x710056fa04
+void Check_Access::onEntry(Obj* obj) {
+    if ((obj->m_TypeMask & 0x1004) != 0) {
+        ShowBalloon(obj);
+    }
+}
+
+// 0x710056fa20
+void Check_Access::ShowBalloon(Obj* obj) {
+    chr::ChrHandle handle = chr::GetFieldHandle(obj->m_Locate, chr::ChrHandle());
+    chr::Chr* chr = handle.get();
+    if (chr == nullptr) {
+        return;
+    }
+    Param* param = obj->m_Param.m_Ptr != nullptr ? obj->m_Param.get<Param>() : nullptr;
+    handle.get()->setAccessBalloonType(param->m_BalloonType, 0);
+}
+
+// A talk through the player's partner's "access" contact (group 13) takes the balloon at once;
+// otherwise the access is offered while the player touches the character.
+// 0x710056fb00
+bool Check_Access::check(Obj* obj, chr::Chr* chr) {
+    Param* param = obj->m_Param.get<Param>();
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, 0, obj->m_Locate);
+    if (point != nullptr && (point->m_Flags & 0x22) != 0 &&
+        player::g_Manager->m_Param->canAccess(param->m_BalloonType)) {
+        return true;
+    }
+    _checkAccess(obj, chr, param->m_BalloonType, (obj->m_TypeMask & 0x1000) == 0);
+    return player::g_Manager->m_Param->isActionBalloon(std::string_view(obj->m_Locate, strlen(obj->m_Locate)));
+}
+
+// 0x710056fc78
+void Check_Access::onCancel(Obj* obj) {
+    player::CancelAccess(std::string_view(obj->m_Name, strlen(obj->m_Name)),
+                         std::string_view(obj->m_Locate, strlen(obj->m_Locate)));
+}
+
+// 0x710056fcc8
+void Check_Access::onUncancel(Obj* obj) {
+    if ((obj->m_TypeMask & 0x1004) != 0) {
+        ShowBalloon(obj);
+    }
+}
+
+}  // namespace cases
+}  // namespace fld
+}  // namespace wld

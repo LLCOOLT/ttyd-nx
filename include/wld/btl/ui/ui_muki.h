@@ -8,6 +8,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The target points of the base (Lct_TargetPoint_1 to _9) and the panels.
+const s32 MUKI_TARGET_POINT_MAX = 9;
+
 class UIMuki : public UIBase {
 public:
     ~UIMuki() override;
@@ -16,10 +19,16 @@ public:
     void entry() override;
     void release() override;
     void update() override;
+    // The counts of the two gauges, the panels on their target points and the cursor.
+    void draw() override;
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
+    // Opens the display when the game starts (0x710082cc14), and sends the panels out when it
+    // ends (0x710082d1fc).
+    void start();
+    void end();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -30,7 +39,13 @@ public:
     UILayer* m_Panels[9];  // 0x1f8: AC_SpSkill4_TargetStar
     UILayer* m_Cursor;  // 0x240: AC_SpSkill4_Cursor
     UILayer* m_Button;  // 0x248: AC_Parts_Key
-    u8 pad_250[0x6e4 - 0x250];
+    // The texts of the attack and defence counts.
+    char16_t m_AttackText[0x100];   // 0x250
+    char16_t m_DefenseText[0x100];  // 0x450
+    // Where the base's nine target points are on the screen (draw reads them each frame).
+    math::Vec3 m_TargetPoints[MUKI_TARGET_POINT_MAX];  // 0x650
+    // The frames the press glow has left.
+    f32 m_PressTimer;  // 0x6e0
     // MUKI_STATE_*
     s32 m_State;  // 0x6e4
 };

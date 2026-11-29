@@ -1,6 +1,16 @@
-// The battle unit data file party/yoshi: fixed data for the battle data module.
+// The battle unit data file party/yoshi: fixed data for the battle data module, and the wobbling
+// jump of Yoshi's Ground Pound.
 
+#include <cmath>
+
+#include "as/context.h"
+#include "math/math.h"
+#include "pouch/pouch.h"
+#include "wld/angle.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/command.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
 namespace wld {
@@ -8,9 +18,121 @@ namespace btl {
 namespace unit {
 namespace party {
 
+// The partner's moves (0x7100edf998).
+const char* partyYoshi_weapons[] = {
+    "PARTY_WEAPON_PYS_NORMAL",
+    "PARTY_WEAPON_PYS_LV1_SHOT",
+    "PARTY_WEAPON_PYS_LV2_MINIMINI",
+    "PARTY_WEAPON_PYS_LV3",
+};
+
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num` (0x71007162f0).
-__attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num);
+// them in `*num`.
+// 0x71007162f0
+__attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
+    MakePartyWeaponTable(work, num, partyYoshi_weapons[0], partyYoshi_weapons[1], partyYoshi_weapons[2], partyYoshi_weapons[3]);
+}
+
+// The unit work slot of Yoshi's that scales the pitch of his steps (75 +- 25 with the wobble).
+const s32 YOSHI_WORK_STEP_PITCH_SCALE = 5;
+// The frames of the wobbling jump.
+const s32 YOSHI_YOROYORO_JUMP_FRAMES = 180;
+
+// The unit's wobbling move to (x, y, z): from where it is, over 180 frames, at the speed that
+// covers the distance along X; a speed above 0 in `*speed` is kept as the unit's move speed
+// first. The speed and the frames back in `*speed` and `*moveCount`; 2 (the GameCube release's
+// btl_yoshi_yoroyoro_jump_calc_param).
+// 0x7100715ab0
+s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount) {
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
+    if (*speed > 0.0f) {
+        unit->m_MoveSpeed = *speed;
+    }
+    if (unit->m_MoveSpeed <= 0.0f) {
+        unit->m_MoveSpeed = 1.0f;
+    }
+    SetPositionKeep(unit->m_MoveTargetPosition, x, y, z);
+    f32 px = unit->m_Position.get_x();
+    f32 py = unit->m_Position.get_y();
+    f32 pz = unit->m_Position.get_z();
+    SetPositionKeep(unit->m_MoveStartPosition, px, py, pz);
+    SetPositionKeep(unit->m_MovePosition, px, py, pz);
+    unit->m_MoveAngle = AngleABf(px, pz, x, z);
+    f32 dx = x - px;
+    f32 dz = z - pz;
+    unit->m_MoveDistance = std::sqrt(dx * dx + dz * dz);
+    if (dx > 0.0f) {
+        unit->m_MoveDirection = 1;
+    } else if (dx < 0.0f) {
+        unit->m_MoveDirection = -1;
+    }
+    f32 distance = std::fabs(dx);
+    unit->m_MoveDistance = distance;
+    unit->m_MoveFrame = YOSHI_YOROYORO_JUMP_FRAMES;
+    unit->m_MoveTotalFrame = YOSHI_YOROYORO_JUMP_FRAMES;
+    unit->m_JumpSpeed = 0.0f;
+    unit->m_MoveSpeed = distance / 180.0f;
+    *speed = distance / 180.0f;
+    *moveCount = unit->m_MoveFrame;
+    return 2;
+}
+
+// One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z
+// step towards the target at the move speed, the height eases from the start to the target with a
+// sine wobble of 10 on top, and the step pitch follows the wobble. The native keeps a frame count
+// (20 at the start) in the context's second work variable and the sweat effect in the next one.
+// 0 while it moves, 2 once the frames are over (the unit put at the target).
+// TODO: the sweat drop the GameCube release starts every 21 frames is not in this draft; the frame
+// count here is the field clock's 20-frame wrap the draft reads, not traced further.
+// 0x7100715df0
+s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount) {
+    as::Context* context = as::Context::current();
+    as::Variable& timer = context->m_NativeWork2;
+    as::Variable& sweat = context->m_NativeWorks[0];
+    BTLUNIT* unit = g_BattleWork->getUnit(id);
+    if (isFirstCall) {
+        unit->m_MoveMode = MOVEMODE_MOVE;
+        timer.setVariable(as::Variable(20.0f));
+        sweat.setVariable(as::Variable(static_cast<void*>(nullptr)));
+    }
+    f32 step = unit->m_MoveSpeed;
+    f32 cx = unit->m_MovePosition.get_x();
+    f32 tx = unit->m_MoveTargetPosition.get_x();
+    if (cx != tx) {
+        if (std::fabs(tx - cx) >= step) {
+            tx = cx + step * unit->m_MoveDirection;
+        }
+        unit->m_MovePosition.set_x(tx);
+    }
+    f32 cz = unit->m_MovePosition.get_z();
+    f32 tz = unit->m_MoveTargetPosition.get_z();
+    if (cz != tz) {
+        if (std::fabs(tz - cz) >= step) {
+            tz = tz - unit->m_MoveStartPosition.get_z() > 0.0f ? cz + step : cz - step;
+        }
+        unit->m_MovePosition.set_z(tz);
+    }
+    f32 total = unit->m_MoveTotalFrame;
+    f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
+    f32 sy = unit->m_MoveStartPosition.get_y();
+    unit->m_MovePosition.set_y(unit->m_JumpSpeed + sy +
+                               (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);
+    unit->m_JumpSpeed = math::SinDeg(phase + 180.0f) * 10.0f;
+    unit->m_UnitWork[YOSHI_WORK_STEP_PITCH_SCALE] = UnitWork(static_cast<s32>(math::SinDeg(phase) * -25.0f + 75.0f));
+    unit->m_Position = unit->m_MovePosition;
+    f32 frame = pouch::g_PouchData->fieldTimeStep + timer.getFloat();
+    if (frame > 20.0f) {
+        frame = 0.0f;
+    }
+    timer.setVariable(as::Variable(frame));
+    unit->m_MoveFrame = frame;
+    if (frame > 0.0f) {
+        return 0;
+    }
+    unit->m_MoveFrame = 0.0f;
+    unit->m_Position = unit->m_MoveTargetPosition;
+    return 2;
+}
 
 data::BATTLEDATA yoshi_data_table[] = {
     {5, "yoshi_appeal_event"},

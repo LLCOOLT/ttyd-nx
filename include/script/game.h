@@ -7,14 +7,17 @@
 
 #include <arm_neon.h>
 #include <string.h>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "as/handle.h"
 #include "as/string.h"
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "nn/mem/mem_StandardAllocator.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/settings/settings_Language.h"
 #include "sys/time/manager.h"
 #include "types.h"
@@ -23,6 +26,7 @@
 
 // The field and its characters: include/wld/fld, include/wld/chr.
 #include "wld/fld/cases/manager.h"
+#include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 
@@ -132,15 +136,28 @@ struct Buttons {
 // The input manager (RTTI hid::Manager; 0x4a0 bytes, constructed at start-up by 0x7100311c18).
 class Manager {
 public:
+    // Builds the pads, reads which controllers are connected and the operation mode
+    // (0x7100311c18). The manager is itself a hid::BasePad (its vtable at 0), with a hid::JoyPad
+    // at 0x1b0 and a hid::DebugPad at 0x2e0; this view does not map them.
+    Manager();
+    // Updates the three pads and copies the joy pad's buttons and sticks to m_PadHold onward;
+    // then follows the controllers being connected and the operation mode (0x7100311ed4).
+    void main();
+
     u8 pad_0[0x8];
     Buttons m_Hold;     // held this frame
     Buttons m_Repeat;   // held, with key repeat
     Buttons m_Trigger;  // pressed this frame
     Buttons m_Release;  // released this frame
-    u8 pad_18[0x2c1 - 0x18];
+    u8 pad_18[0x2b8 - 0x18];
+    // The controller vibration (snd::TargetVibration makes its players on its motors).
+    class JoyVibration* m_JoyVibration;  // 0x2b8
+    u8 pad_2c0[0x2c1 - 0x2c0];
     // maps: the console is in handheld mode.
     bool m_IsHandheld;
-    u8 pad_2c2[0x3f0 - 0x2c2];
+    // A Pro Controller (full key) is in use: the menus show its button pictures.
+    bool m_IsFullKey;  // 0x2c2
+    u8 pad_2c3[0x3f0 - 0x2c3];
     // maps: the buttons the script's hid natives test (PAD_*): held, repeating, just pressed and
     // just released, in the same bit order as Buttons.
     u32 m_PadHold;
@@ -149,6 +166,13 @@ public:
     u32 m_PadRelease;
     // maps: the left stick's x and y, then the right stick's.
     float32x4_t m_Sticks;
+    u8 pad_410[0x418 - 0x410];
+    // The lock of m_ResumeCount (the notification thread counts a resume under it).
+    nn::os::ReaderWriterLock m_ResumeLock;  // 0x418
+    s32 m_ResumeCount;                      // 0x448: set to 1 on a resume notification
+    u8 pad_44c[0x490 - 0x44c];
+    // Set when the console is docked (sys::NotificationMessage).
+    bool m_IsConsoleMode;  // 0x490
 };
 
 // 0x7102525058.
@@ -435,6 +459,9 @@ public:
     // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).
     void getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
     bool getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
+    // Places the player and the partners at the link they enter by (fld::Manager::disposMap;
+    // 0x7100561918).
+    void disposPlayer();
     // Makes the link called `name` of the map `map` the one the player enters by (0x7100560da8).
     // Without such a link the player arrives at no link; a name "*x,y,z,angle" gives the place.
     void setEnterLink(const char* map, const char* name);
@@ -654,28 +681,7 @@ inline const char* LinkNode::getExitFunc() {
 
 }  // namespace maplink
 
-// The field's collision (RTTI wld::fld::col::Manager): the map's named bounding shapes. Only what
-// the natives use is mapped.
-namespace col {
-
-class Manager {
-public:
-    // The bounding shape called `name` (gmap::IsExistBoundingShape, GetBoundingShapePos,
-    // GetBoundingShapeSize, IsContainBoundingBox, SetBoundingShapePos, AddBoundingBox,
-    // SetEnabledBoundingShape; 0x71003db250, 0x71003db6d4, 0x71003dbd1c, 0x71003dc3c8,
-    // 0x71003ddd0c, 0x71003de3e4, 0x71003deec8).
-    bool isExistBoundingShape(const std::string& name);
-    math::Vec3 getBoundingShapePos(const std::string& name);
-    math::Vec3 getBoundingShapeSize(const std::string& name);
-    bool isContainBoundingBox(const std::string& name, const math::Vec3& pos, f32 expand);
-    bool setBoundingShapePos(const std::string& name, const math::Vec3& pos);
-    bool addBoundingBox(const std::string& name, const math::Vec3& center, const math::Vec3& bounds,
-                        const math::Mtx43& rotmtx, const std::string& group = "",
-                        const std::string& attribute = "");
-    void setEnabledBoundingShape(std::string_view name, bool enabled);
-};
-
-}  // namespace col
+// The field's collision (wld::fld::col::Manager) is in wld/fld/col/manager.h.
 
 namespace maplink {
 
@@ -687,13 +693,18 @@ namespace maplink {
 // The collision test of a segment against the field's collision (0x7100212f34, beside the
 // CCollisionScene code). Only what the natives use is mapped.
 struct CollisionResult {
-    void* m_Object = nullptr;
+    const void* m_Object = nullptr;
     f32 m_Distance = __FLT_MAX__;
     u8 pad_c[0x10 - 0xc];
-    void* m_Shape = nullptr;
-    u8 pad_18[0x30 - 0x18];
-    u16 m_Material = 0xfffe;
-    u8 pad_32[0x40 - 0x32];
+    const char* m_Shape = nullptr;  // 0x10: the name of the part or mesh hit
+    u8 pad_18[0x20 - 0x18];
+    u64 m_Attribute;             // 0x20
+    u32 m_Word28;                // 0x28
+    u32 m_Face;                  // 0x2c
+    u16 m_Material = 0xfffe;     // 0x30: the mesh hit (SegmentHit::m_Mesh)
+    u8 pad_32[0x38 - 0x32];
+    f32 m_HitDistance;           // 0x38
+    u8 pad_3c[0x40 - 0x3c];
     math::Vec3 m_Normal;
     math::Vec3 m_Pos;
     math::Vec3 m_Contact;
@@ -713,12 +724,36 @@ struct CollisionSegment {
 // A non-virtual wrapper around the field's collision; the name is invented (NAME_PROVENANCE.md),
 // the class has no RTTI.
 class CollisionMap;  // global/c_collision_scene.h
+struct FaceHitList;  // global/c_collision_scene.h
+struct FaceHitListDeleter;
 class CollisionWorld {
 public:
     // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
     bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
     // The same against the floor kinds (0x7100212e6c).
     bool checkFloor(const CollisionSegment& segment, CollisionResult* result);
+    // Drops the map's collision data (0x710021203c).
+    void unload();
+    // The same as checkSegment without a mask (0x7100213068).
+    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore);
+    // The frame task of the collision (empty; "g_Collision->main", 0x71002122b8).
+    void main();
+    // Refills the map's safety zones around `pos` (0x7100213524; script SearchSafetyZone).
+    bool searchSafetyZone(const math::Vec3& pos, const math::Vec3& dir, f32 width, f32 height, f32 depth,
+                          u64 mask, u32 flags);
+    // The shape test of the shapes `a` and `b` (holders with their std::type_info at 0x08) on the
+    // data `dataA` and `dataB`; with `pos`, the test that also gives the hit position (0x710021400c).
+    bool checkShapes(const void* a, const void* b, const void* dataA, const void* dataB, math::Vec3* pos);
+    // The collision step of the frame for the characters `chrs` (0x71002142a4).
+    void update(const std::vector<wld::chr::Chr*>& chrs);
+    // Tests `segment` against the scene's mesh (with `filter` null) or the faces of `*filter`,
+    // and keeps the hit in `result` when it is nearer than what `result` holds (0x710021f3d8).
+    bool checkSegmentScene(const CollisionSegment& segment, CollisionResult* result, const u64* filter,
+                           const void* ignore, u64 mask, u64 exclude);
+    // The faces of kinds `mask` the segment from `start` to `end` meets, at most `max`; null when
+    // there are none (0x710021f664).
+    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
+                                                                   u64 mask, u32 max);
 
     CollisionMap* m_Scene;  // 0x00
 };
@@ -767,12 +802,8 @@ extern asIScriptEngine* g_ScriptEngine;
 }  // namespace as
 
 // ---- chr natives: classes of other areas that the character natives use -----------------------
-#include "snd/name.h"
-#include "snd/param.h"
-namespace snd {
-// A sound actor: what voices play from (RTTI class name; laid out as snd::SoundSignal).
-class Actor : public Obj, public Param, public HandlePtr {};
-}  // namespace snd
+// A sound actor: what voices play from.
+#include "snd/actor.h"
 
 // ---- cases: the checks of the field's event cases (wld::fld::cases::Check_*) -----------------
 // A check holds no state: the cases natives share one instance of each (instance()).
@@ -795,10 +826,18 @@ class Check_HitObjTrigger : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        u16 m_Flags;
+        // Cleared as one halfword by the constructor.
+        union {
+            u16 m_Flags;
+            struct {
+                bool m_Touching;  // 0x0: touched last frame
+                bool m_Pending;   // 0x1: the touch waits for the case to run (cleared by run)
+            };
+        };
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100571640
+    void run(Obj* obj, chr::Chr* chr) override;    // 0x71005717e4
     static Check_HitObjTrigger* instance() {
         static Check_HitObjTrigger s_Instance;
         return &s_Instance;
@@ -815,7 +854,8 @@ public:
         u8 m_Side;     // 0x2
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71008b7088
+    void run(Obj* obj, chr::Chr* chr) override;    // 0x71008b7b5c
     static Check_CrossObjCenterX* instance() {
         static Check_CrossObjCenterX s_Instance;
         return &s_Instance;
@@ -827,10 +867,18 @@ class Check_HitObjRelease : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        u16 m_Flags;
+        // Cleared as one halfword by the constructor.
+        union {
+            u16 m_Flags;
+            struct {
+                bool m_Touching;  // 0x0: touched last frame
+                bool m_Pending;   // 0x1: the release waits for the case to run (cleared by run)
+            };
+        };
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x710057146c
+    void run(Obj* obj, chr::Chr* chr) override;    // 0x71005715d4
     static Check_HitObjRelease* instance() {
         static Check_HitObjRelease s_Instance;
         return &s_Instance;
@@ -843,7 +891,7 @@ public:
     struct Work {
         explicit Work(f32 msec) : m_Elapsed(0) { m_Msec = msec; }
         f32 m_Msec;
-        u32 m_Elapsed;
+        f32 m_Elapsed;  // the milliseconds pushed so far (check adds the frame's)
     };
 
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -873,17 +921,34 @@ public:
     }
 };
 
+// The areas of the area checks (names provisional; what sets them is not known): a box turned
+// by a matrix, given by its half sizes, its centre and the matrix's rows, and a sphere.
+struct AreaBox {
+    f32 m_HalfSize[3];
+    u8 pad_c[0x10 - 0xc];
+    const math::Vec3* m_Center;  // 0x10
+    const f32 (*m_Rows)[4];      // 0x18: three rows of a 3x4 matrix, the translation last
+};
+struct AreaSphere {
+    math::Vec3 m_Center;
+    f32 m_Radius;  // 0x10
+};
+
 // A character enters the area of a hit object.
 class Check_HitObjAreaIn : public ObjCheck {
 public:
+    // FIXME: the layout was a math::Vec3, a character and the flag; the checks (0x7100570c84,
+    // 0x71005710a8) read a pointer at 0, the box at 8, the sphere at 0x10 and the flag at 0x18.
     struct Param {
-        Param() : m_PrevPos(), m_Chr(nullptr), m_Inside(false) {}
-        math::Vec3 m_PrevPos;
-        chr::Chr* m_Chr;
-        bool m_Inside;
+        Param() : m_Hit(nullptr), m_Box(nullptr), m_Sphere(nullptr), m_Inside(false) {}
+        void* m_Hit;                 // 0x00: cleared when the case is set up
+        const AreaBox* m_Box;        // 0x08
+        const AreaSphere* m_Sphere;  // 0x10
+        bool m_Inside;               // 0x18: inside last frame
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    void onEntry(Obj* obj) override;               // 0x7100570c0c
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100570c84
     static Check_HitObjAreaIn* instance() {
         static Check_HitObjAreaIn s_Instance;
         return &s_Instance;
@@ -893,14 +958,17 @@ public:
 // A character leaves the area of a hit object.
 class Check_HitObjAreaOut : public ObjCheck {
 public:
+    // The same layout as Check_HitObjAreaIn::Param (see its FIXME).
     struct Param {
-        Param() : m_PrevPos(), m_Chr(nullptr), m_Inside(false) {}
-        math::Vec3 m_PrevPos;
-        chr::Chr* m_Chr;
+        Param() : m_Hit(nullptr), m_Box(nullptr), m_Sphere(nullptr), m_Inside(false) {}
+        void* m_Hit;
+        const AreaBox* m_Box;
+        const AreaSphere* m_Sphere;
         bool m_Inside;
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    void onEntry(Obj* obj) override;               // 0x7100571030
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71005710a8
     static Check_HitObjAreaOut* instance() {
         static Check_HitObjAreaOut s_Instance;
         return &s_Instance;
@@ -944,7 +1012,8 @@ public:
         bool m_Done;  // 0x5a
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;
+    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100571c94
+    void run(Obj* obj, chr::Chr* chr) override;    // 0x7100571eb8
     static Check_VariableIsTrue* instance() {
         static Check_VariableIsTrue s_Instance;
         return &s_Instance;
@@ -959,10 +1028,12 @@ public:
         s32 m_BalloonType;  // the balloon shown (script chr::BalloonType_*)
     };
 
-    void onEntry(Obj* obj) override;
-    bool check(Obj* obj, chr::Chr* chr) override;
-    void onCancel(Obj* obj) override;
-    void onUncancel(Obj* obj) override;
+    void onEntry(Obj* obj) override;                 // 0x710056fa04
+    bool check(Obj* obj, chr::Chr* chr) override;    // 0x710056fb00
+    void onCancel(Obj* obj) override;                // 0x710056fc78
+    void onUncancel(Obj* obj) override;              // 0x710056fcc8
+    // Shows the balloon of `obj` over the character its locator names (0x710056fa20).
+    static void ShowBalloon(Obj* obj);
     static Check_Access* instance() {
         static Check_Access s_Instance;
         return &s_Instance;
@@ -989,19 +1060,48 @@ const s32 COUNTER_STAR_PIECE = 2;
 struct CounterWork {
     s32 entry;
     s32 value;
-    u8 pad_8[4];
+    u32 frame;  // 0x8: the value moves on odd frames (CounterDisp)
     s32 kind;  // COUNTER_*
 };
 
 // One counter window of the HUD (0x68 bytes).
+struct CounterDesc;
 struct CounterEntry {
     u32 flags;  // COUNTER_ENTRY_*
     s32 state;  // COUNTER_STATE_*
     s32 timer;
-    u8 pad_c[0x68 - 0xc];
+    s32 alpha;      // 0x0c: 0-255
+    f32 scale;      // 0x10
+    f32 offset;     // 0x14: the slide of the opening and closing
+    s32 rect[4];    // 0x18: x, y, width and height (from the desc)
+    const CounterDesc* desc;  // 0x28
+    void* param0;   // 0x30: the window's work (CounterWork for a counter)
+    u8 pad_38[0x40 - 0x38];
+    std::string text;  // 0x40: cleared when the window opens; the help text of a help window
+    union {
+        u64 param;  // 0x58: cleared when the window opens (GC WinMgrEntry param)
+        struct {
+            s32 scroll;  // 0x58: the first help line shown (two at a time)
+            s32 lines;   // 0x5c: the help text's lines
+        };
+    };
+    u8 pad_60[0x68 - 0x60];
 };
+// What kind of window an entry is (GC WinMgrDesc; 0x7100ef2d00 for the counters).
+struct CounterDesc {
+    s32 openStyle;  // 0x00: 0 slides, 1 fades, 2 appears at once
+    u8 pad_4[0xc - 0x4];
+    s32 rect[4];    // 0x0c: copied to CounterEntry::rect
+    u8 pad_1c[0x20 - 0x1c];
+    void (*main)(CounterEntry* entry);  // 0x20
+    void (*disp)(CounterEntry* entry);  // 0x28
+};
+const s32 COUNTER_ENTRY_COUNT = 32;
 const u32 COUNTER_ENTRY_ACTIVE = 0x1;
+const u32 COUNTER_ENTRY_SHOWN = 0x2;
+const u32 COUNTER_ENTRY_ANIMATING = 0x4;
 const u32 COUNTER_ENTRY_CLOSING = 0x8;
+const s32 COUNTER_STATE_OPEN = 1;
 const s32 COUNTER_STATE_CLOSE = 2;
 
 // The HUD's counter windows (0x7102604888). Hidden: main reaches it directly from the natives.
@@ -1017,6 +1117,17 @@ void InitTeresaBadgeItemList();
 // (0x7100970980).
 bool RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
 SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool arg3, bool restoreCursor);
+// Opens the item select window over `items` (indices into the item table, -1 ends the list),
+// with `addItem` listed first when not empty (0x7100970770).
+void OpenItemSelectWindow(const s32* items, std::string addItem);
+// Opens the item select window of kind `type`, with `addItem` listed first when not empty, and
+// gives its work (0x7100970860).
+void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem);
+// Runs the select window of kind `type`, opening it first when `create`; true once a row is
+// chosen, given in `index` and its label in `label` (0x7100970b10).
+bool RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor);
+// The same for a window SelectIndex_Create opened (0x7100970de0).
+bool RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label);
 
 }  // namespace hud
 }  // namespace ui

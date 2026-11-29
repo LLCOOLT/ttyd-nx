@@ -1,5 +1,250 @@
 // The model of a battle unit's part (wld::btl::unit::Model).
 
 #include "wld/btl/unit/model.h"
+#include "wld/manager.h"
+
+#include <string.h>
+
+#include <string>
+
+#include "collision/hit/shape_obj_manager.h"
+#include "gfx/charge_component.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/util/model.h"
+#include "snd/fade.h"
+#include "snd/manager.h"
+#include "snd/snd.h"
+#include "wld/base/model.h"
+#include "wld/btl/stage.h"
+#include "wld/chr/color.h"
+#include "wld/chr/handle.h"
+#include "wld/chr/pera_model.h"
+#include "snd/sound_signal.h"
 
 template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;
+
+namespace wld {
+namespace btl {
+namespace unit {
+
+namespace {
+
+// The current render object of the model's model (the callers know there is one).
+inline gfx::models::DefaultObj* GetObj(Model* model) {
+    return model->m_ModelLoads.m_Model.get()->getCurrentObj();
+}
+
+// The suffixes of a footstep's sound by the stage's ground, for a model under and over y -2.5
+// (0x7100ee1a88, 0x7100ee1aa8).
+// TODO: the eight names of each table.
+extern const char* const s_FootstepSuffixLow[];
+extern const char* const s_FootstepSuffixHigh[];
+
+}  // namespace
+
+// 0x71007a06a0
+Model::~Model() {}
+
+// 0x71007a08d8
+void Model::updateVisibility() {
+    // TODO: the character's byte at 0xc79 (not mapped) is cleared, and set once the ride applied.
+    if (m_Ridden) {
+        // A model ridden by another turns as its model's back face says.
+        // TODO: the back-face flag of the model's paper model (not mapped); false here.
+        applyDir(false, false);
+        updateRide();
+    }
+    Chr::updateVisibility();
+    m_StateManager.update();
+    // The bones that are animated give their world positions to m_BoneWorldPos.
+    for (s32 i = 0; i < m_BoneNum; i++) {
+        math::Vec3* positions = *m_BoneWorldPos;
+        gfx::lct::Manager* locators = GetObj(this)->m_Locators;
+        if (locators->isBoneVisible(i, false)) {
+            const nn::util::Float3& pos = locators->findLocator(i)->m_WorldPos;
+            positions[i] = math::Vec3(pos.x, pos.y, pos.z);
+        }
+    }
+}
+
+// 0x71007a0a6c
+void Model::updateBefore() {
+    // TODO: while m_FootstepEnabled, a footstep the model's sound signal reported (its pending
+    // flag 1) plays as "<name><ground suffix>" (s_FootstepSuffixLow below y -2.5, else
+    // s_FootstepSuffixHigh, by the stage's ground type), or "<name>_Plain" when there is no such
+    // sound, on the "FS" player with flags 0x10001; the signal's pending flag, name and bone are
+    // cleared. The signal's members are not mapped.
+    Chr::updateBefore();
+}
+
+// 0x71007a0c1c
+void Model::init(const char* name, const char* modelId) {
+    strcpy(m_Name, name);
+    m_ModelData = FindModelBattle(modelId);
+    // Yoshi's model files of the "YOSB" body take the colour of the Yoshi's name the player
+    // chose (the pouch's Yoshi colour, three names each: the body, "_Back" and "_Dot").
+    if (strcmp(modelId, "c_yoshi") == 0) {
+        // TODO: the files' names are replaced from the table 0x7100ed6518 (3 names per colour,
+        // indexed by the pouch's byte at 0x47ba).
+    }
+    // TODO: the load runs inside the allocation scope of the object 0x7100f0c7b8 points at, as in
+    // Mobj::init.
+    // FIXME: ModelLoads::setup takes the chr view of the record (chr::ModelData).
+    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
+                       nullptr);
+    m_Direction.setPeraType(m_ModelData->m_Files->m_Kind == 1 ? 5 : 1);
+    if (!m_SoundActor.isValid()) {
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+    }
+    m_HitWidth = m_ModelData->m_HitWidth;
+    m_HitHeight = m_ModelData->m_HitHeight;
+    m_HitDepth = m_ModelData->m_HitDepth;
+    m_RenderWidth = m_ModelData->m_RenderWidth;
+    m_RenderHeight = m_ModelData->m_RenderHeight;
+    m_RenderDepth = m_ModelData->m_RenderDepth;
+    // FIXME: the shape is handed to the collision's shape manager as an object root.
+    if (m_HitShape != nullptr) {
+        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+    }
+    m_HitShape = nullptr;
+    m_HitObject = nullptr;
+    m_RotOrder = 3;
+    onPosSet();
+    m_UpdateEnabled = true;
+    m_StateManager.change(MODEL_STATE_INIT);
+}
+
+// 0x71007a0f78
+void Model::setup() {
+    m_ModelLoads.m_ModelKind = m_ModelData->m_Files->m_Kind == 0;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, m_ModelLoads.m_ModelKind);
+    if (strcmp(m_ModelData->id, "b_mario") == 0) {
+        chr::color::SetBadgeColor(chr::ChrHandle(this));
+        // TODO: Mario's paper model shows the gold emblem effect when a pouch badge slot holds
+        // ITEM_BADGE_SUPER_EMBLEM_GOLD (the 200 badge names at pouch + 0x23f0): the effect type 6,
+        // enabled or not, passed to the pera models through a std::function (0x7100a7fed0).
+    }
+    const char* id = m_ModelData->id;
+    if (strcmp(id, "c_hone2") == 0 || strcmp(id, "c_hone") == 0 || strcmp(id, "c_honezuka") == 0 ||
+        strcmp(id, "c_korutesu1") == 0 || strcmp(id, "c_gonbaba_b") == 0) {
+        GetObj(this)->addComponent<gfx::ChargeComponent>();
+    }
+    if (m_ModelData->m_Files->m_Kind == 0) {
+        // TODO: a paper model gets the component of id 0x34 (0xe0 bytes: 8, 8 and 2.3 at its
+        // 0xd0), set up for the render object (0x7100956340).
+    }
+    if (m_ModelLoads.m_ModelKind == 1) {
+        base::Model* model = m_ModelLoads.m_Model.get();
+        for (u32 i = 0; i < model->m_Objs.size(); i++) {
+            model->m_Objs[i]->obj->enablePeraShadow(true);
+        }
+    } else {
+        id = m_ModelData->id;
+        bool moamoa = strcmp(id, "c_g_moamoa_b") == 0;
+        bool shadow = !(strcmp(id, "c_gesso2") == 0 || strcmp(id, "c_gesso3") == 0);
+        if (!moamoa) {
+            chr::EnablePeraShadow(this, shadow);
+        }
+    }
+    if (m_ModelLoads.m_ModelKind == 1) {
+        chr::SetupAfterReflection(this, "npc", 3, 0x80, 0);
+    } else {
+        chr::SetupAfterReflection(this, "other", 5, 0, 0);
+    }
+    gfx::lct::Manager* locators = GetObj(this)->m_Locators;
+    if (gfx::lct::FindBoneIndex(locators->m_Skeleton, "Lct_Float") >= 0) {
+        m_Placement = reinterpret_cast<ModelPlacement*>(GetObj(this)->m_Locators->find("Lct_Float"));
+    }
+    disableShadow();
+    enableShadow();
+    GetObj(this)->m_PlayerSilhouette = 0;
+    m_ModelLoads.resizeCh(6);
+    m_BlendCh = 5;
+    m_ModelLoads.changeAnime("", 0, false, 0);
+}
+
+// 0x71007a165c
+void Model::disableShadow() {
+    if (!m_ShadowOn) {
+        return;
+    }
+    if (base::Model* model = m_ModelLoads.m_Model.get()) {
+        gfx::models::DefaultObj* obj = model->getCurrentObj();
+        obj->m_CastShadow = false;
+        if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(GetObj(this))) {
+            shadow->m_CastShadow = false;
+        }
+        GetObj(this)->m_CastStencilShadow = false;
+        GetObj(this)->m_CastOmniShadow = false;
+        m_ShadowOn = false;
+    }
+}
+
+// 0x71007a179c
+void Model::enableShadow() {
+    if (m_ShadowDisabled || m_ShadowOn) {
+        return;
+    }
+    if (base::Model* model = m_ModelLoads.m_Model.get()) {
+        gfx::models::DefaultObj* obj = model->getCurrentObj();
+        obj->m_CastShadow = true;
+        if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(GetObj(this))) {
+            shadow->m_CastShadow = true;
+        }
+        GetObj(this)->m_CastStencilShadow = true;
+        GetObj(this)->m_CastOmniShadow = true;
+        m_ShadowOn = true;
+    }
+}
+
+// 0x71007a18f0
+void Model::setModelFadeModeToOriginalOpacity() {
+    base::Model* model = m_ModelLoads.m_Model.get();
+    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    if (obj == nullptr) {
+        return;
+    }
+    // The fade component (component id 6) is made the first time.
+    obj->getComponent<gfx::ModelFadeComponent>();
+    GetObj(this)->m_FadeMode = 4;
+}
+
+// 0x71007a1bbc
+void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {
+    base::Model* model = m_ModelLoads.m_Model.get();
+    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    if (obj == nullptr) {
+        return;
+    }
+    gfx::util::SetBakeFadeSrcTexture(obj, std::string(material), std::string(texture));
+}
+
+// 0x71007a1dac
+void Model::setBakeFadeDstTexture(const char* material, const char* texture) {
+    base::Model* model = m_ModelLoads.m_Model.get();
+    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    if (obj == nullptr) {
+        return;
+    }
+    gfx::util::SetBakeFadeDstTexture(obj, std::string(material), std::string(texture));
+}
+
+// 0x71007a1f9c
+void Model::setDetailTexture(const char* material, const char* texture) {
+    base::Model* model = m_ModelLoads.m_Model.get();
+    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    if (obj == nullptr) {
+        return;
+    }
+    gfx::util::SetDetailTexture(obj, std::string(material), std::string(texture));
+}
+
+// 0x71007a218c
+void* Model::getDefaultParam() {
+    return const_cast<chr::ChrType*>(GetStaticType());
+}
+
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld

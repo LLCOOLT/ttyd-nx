@@ -16,12 +16,17 @@ public:
     DepthWriteTranslucentComponent();            // 0x710095d430
     ~DepthWriteTranslucentComponent() override;  // 0x710095d64c
     void calc() override;                        // 0x710095d774
+    // Shader type 9 (translucent): the depth-tested states for the shapes marked
+    // SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT; 0x18: depth writes into the frame buffer's depth
+    // target alone, then its colour targets back (variant 0 only).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x710095d778
+    void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;    // 0x710095d900
 
     // The model the component belongs to (set by the model); slot 4 reaches its shapes
     // through it.
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    // Less-equal with depth writes, less-equal without, and less without (the slot 3 and 4
-    // overrides, 0x710095d778 and 0x710095d900, bind them; not decompiled yet).
+    // Less-equal with depth writes, less-equal without, and less without (beginShape and
+    // endShape bind them).
     nn::gfx::DepthStencilState m_WriteState;    // 0x10
     nn::gfx::DepthStencilState m_TestState;     // 0x2c
     nn::gfx::DepthStencilState m_LessState;     // 0x48

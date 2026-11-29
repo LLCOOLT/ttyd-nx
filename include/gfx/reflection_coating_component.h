@@ -14,6 +14,8 @@ namespace gfx {
 
 class ReflectionCoatingComponent : public ModelComponent {
 public:
+    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    static const u16 KIND = 0x24;
     // A shape that is drawn with the coating.
     struct Coating {
         s32 m_ShapeIndex;                      // 0x00
@@ -24,8 +26,14 @@ public:
     ReflectionCoatingComponent();            // 0x7100a7f608
     ~ReflectionCoatingComponent() override;  // 0x7100a7f6e8
 
-    // Not decompiled yet: 0x7100a7f7fc adds a coating for a shape, slot 3 (0x7100a7fca4) binds
-    // the textures.
+    // The shader type of the coating pass, the only one beginShape binds for.
+    static const u64 COATING_SHADER_TYPE = 0x10;
+
+    // Adds a coating for shape `shapeIndex` of `model` with the "DM" texture of its material's
+    // "Coating" value (0x7100a7f7fc).
+    void addCoating(models::DefaultObj* model, s32 shapeIndex, s32 subIndex);
+    // Binds the shape's coating texture at slot 2 of the pixel stage (0x7100a7fca4).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08: the first model a coating was added for
     std::vector<Coating> m_Coatings;        // 0x10

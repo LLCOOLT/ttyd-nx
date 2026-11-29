@@ -7,13 +7,24 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNdevice;
+
 namespace nn {
 namespace gfx {
 
+class DeviceInfo;
+
 template <class TTarget>
 class TDevice {
+public:
+    // Opens the NVN device (0x71002072c0).
+    void Initialize(const DeviceInfo& info);
+    // The NVN device, as the game reads it: the first word of the device (gfx::ExtraMaterials::update).
+    NVNdevice* ToNvnDevice() const { return m_pNvnDevice; }
+
 private:
-    u8 m_Storage[0x3018];
+    NVNdevice* m_pNvnDevice;
+    u8 m_Storage[0x3018 - sizeof(NVNdevice*)];
 };
 
 typedef TDevice<DefaultApi> Device;

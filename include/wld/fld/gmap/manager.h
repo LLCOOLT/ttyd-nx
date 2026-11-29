@@ -12,6 +12,7 @@ namespace gmap {
 
 class Manager : public chr::Manager {
 public:
+    ~Manager() override;  // 0x7100515558 (deleting 0x710051555c)
     // The map of the field (0x71005157dc).
     Gmap* getGmap();
     // Creates the field's map `name` from the data table's entry `dataName` (0x710051569c).

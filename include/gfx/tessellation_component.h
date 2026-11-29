@@ -1,6 +1,8 @@
 #pragma once
 
-// gfx::TessellationComponent (RTTI name). Member names are invented (NAME_PROVENANCE.md).
+// gfx::TessellationComponent (RTTI name): draws a model's materials with the "tessellation"
+// shaders of the same names, the paper models' with their yflip bits. Member names are invented
+// (NAME_PROVENANCE.md).
 
 #include <memory>
 #include <vector>
@@ -14,16 +16,33 @@ namespace gfx {
 
 class TessellationComponent : public ModelComponent {
 public:
-    ~TessellationComponent() override;  // 0x71009560f4
-    // Slots 2-4 (0x71009566cc, 0x71009567c0, 0x7100956a08) are not written yet. Slot 2 writes
-    // the model's position, a mask of its ten bools at 0x93c and m_Factor to m_Constants.
+    // The domain shader's constants (0x14 bytes).
+    struct Constants {
+        f32 m_Position[3];  // 0x00: the model's translation
+        f32 m_Factor;       // 0x0c
+        u32 m_YFlipBits;    // 0x10: the paper model's m_YFlipBits as bits 0-9
+    };
 
-    u8 pad_8[0x10 - 0x8];
-    models::DefaultObj* m_Model;                   // 0x10
-    std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x18
-    UniformBuffer m_Constants;                     // 0x30
-    u8 pad_d0[0xd8 - 0xd0];
-    f32 m_Factor;                                  // 0xd8
+    ~TessellationComponent() override;  // 0x71009560f4
+    // Creates a "tessellation" shader for each material of `model`, named "<archive>_<model>" of
+    // the material's shader and given its options, and the constants (0x7100956340).
+    void setup(models::DefaultObj* model);
+    // Writes the constants (slot 2, 0x71009566cc).
+    void calc() override;
+    // Binds the material's tessellation shader, the patch and levels and the constants for the
+    // draws of type 9 and 11 (slot 3, 0x71009567c0).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    // Unbinds the hull and domain shaders again (slot 4, 0x7100956a08).
+    void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+
+    bool m_Enabled;                                  // 0x08
+    u8 pad_9[0x10 - 0x9];
+    models::DefaultObj* m_Model;                     // 0x10
+    std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x18: one per material, null without one
+    UniformBuffer m_Constants;                       // 0x30
+    f32 m_OuterLevel;                                // 0xd0: 8 for the battle units
+    f32 m_InnerLevel;                                // 0xd4: 8
+    f32 m_Factor;                                    // 0xd8: 2.3
 };
 
 }  // namespace gfx

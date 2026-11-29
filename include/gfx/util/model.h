@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gfx/model_obj.h"
+#include "nn/g3d/g3d_Bounding.h"
 #include "types.h"
 
 namespace gfx {
@@ -46,6 +47,36 @@ void SetSpecialMaskBit(models::DefaultObj* model, const std::string& name, u32 m
 // the root) in render category `category` (a models::NodeCategory; 0x7100252510). Does nothing
 // without a model or when the model has no such node.
 void SetNodeCategory(models::DefaultObj* model, const std::string& name, u32 category);
+
+// Binds library texture `texture` (group 6) to the textures of material `material` whose names
+// end in "_MM" (the bake fade's source), "_MM2" (its destination) or "_DM" (the detail map)
+// (0x71002531f0, 0x71002534b0, 0x7100253640; btl::unit::Model's setters).
+void SetBakeFadeSrcTexture(ModelObj* model, const std::string& material, const std::string& texture);
+void SetBakeFadeDstTexture(ModelObj* model, const std::string& material, const std::string& texture);
+void SetDetailTexture(ModelObj* model, const std::string& material, const std::string& texture);
+// Binds the battle stage's bake-fade and detail textures to every material of `model`
+// (0x7100252920; mobj::Mobj::setup and the battle map's Init).
+void SetupBattleStageTextures(ModelObj* model, bool flag);
+// The opacity the model is drawn with: its fade (component 6) times its translucency
+// (component 7) (0x71002537e0).
+f32 CalcModelAlpha(ModelObj* model);
+// Writes `value` to shader parameter `param` of material `material` of `model`; false when the
+// model has no such material or parameter (0x71009ded58; ExtraEmissionComponent's and
+// MapOpenComponent's calc).
+bool SetMaterialParam(models::DefaultObj* model, const char* material, const char* param,
+                      nn::util::Vector3fType value);
+
+// The boxes CalcModelBounds fills.
+struct ModelBounds {
+    nn::g3d::Aabb m_Box;               // 0x00: in model space
+    nn::g3d::Aabb m_ShapeBox;          // 0x20: of the shapes' own bounds, before the bones
+    nn::util::Vector4fType m_Size;     // 0x40: m_Box's extent
+    nn::util::Vector4fType m_Center;   // 0x50: m_Box's centre
+};
+// The bounds of the shapes of `model` whose bones are visible, with `fromBones` from the bones'
+// matrices instead of the skinned ones; false when there are none (0x7100a8b148;
+// ModelTranslucentComponent and ModelReflectionComponent fit their screen rectangles with it).
+bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBones);
 
 }  // namespace util
 }  // namespace gfx

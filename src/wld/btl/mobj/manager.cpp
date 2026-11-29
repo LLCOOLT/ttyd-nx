@@ -1,0 +1,88 @@
+// The battle's map object manager (wld::btl::mobj::Manager).
+
+#include "wld/btl/mobj/manager.h"
+
+#include <stdio.h>
+
+#include <new>
+#include <string>
+
+#include "wld/btl/mobj/mobj.h"
+
+namespace wld {
+namespace btl {
+namespace mobj {
+
+// Inlined into Manager::entry.
+inline Mobj::Mobj(Manager* manager) : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(this) {
+    m_Group = manager->m_Group;
+    m_Manager = manager;
+    m_ModelData = nullptr;
+    m_NextState = MOBJ_STATE_MAIN;
+    m_RideRotate = math::Vec3::Zero();
+    m_RideOffset = math::Vec3::Zero();
+    // TODO: the words at 0xfb0-0xfd8 and 0x1010-0x1018 are cleared too (not mapped).
+}
+
+// 0x710079daa4
+Manager::~Manager() {}
+
+// 0x710079dc1c
+void Manager::update() {
+    if (m_Stopped) {
+        return;
+    }
+    for (chr::Chr& chr : m_ChrList) {
+        chr.updateVisibility();
+    }
+    drawDebugName();
+    drawDebugState();
+}
+
+// 0x710079dca0
+void Manager::updateBefore() {
+    if (m_Stopped) {
+        return;
+    }
+    if (m_ChrList.empty()) {
+        return;
+    }
+    for (chr::Chr& chr : m_ChrList) {
+        chr.updateBefore();
+    }
+    for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
+        chr::Chr& chr = *it;
+        ++it;
+        if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
+            chr.attach();
+        }
+    }
+}
+
+// 0x710079dd40
+void Manager::remove(chr::Chr* chr) {
+    m_ChrList.erase(m_ChrList.iterator_to(*chr));
+    Mobj* mobj = chr::DynamicCast<Mobj>(chr);
+    mobj->~Mobj();
+    m_MobjAlloc.Free(mobj);
+}
+
+// 0x710079ddd4
+MobjHandle Manager::entry(const char* name, const char* modelId) {
+    Mobj* mobj = new (m_MobjAlloc.Alloc()) Mobj(this);
+    m_ChrList.push_back(*mobj);
+    std::string label;
+    if (name != nullptr) {
+        label.assign(name);
+    } else {
+        char buf[16];
+        sprintf(buf, "mobj%d", m_EntryCount++);
+        label = buf;
+    }
+    mobj->init(label.c_str(), modelId);
+    return MobjHandle(mobj);
+}
+
+}  // namespace mobj
+}  // namespace btl
+}  // namespace wld

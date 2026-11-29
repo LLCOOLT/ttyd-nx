@@ -20,6 +20,15 @@ public:
     static const int DELAY_MAX = 1023;
     // The gains are in 128ths.
     static const int GAIN_MAX = 128;
+    // The delay lines: the front pair, the rear pair and the centre (input) pair.
+    enum DelayLine {
+        DELAY_FRONT_L,
+        DELAY_FRONT_R,
+        DELAY_REAR_L,
+        DELAY_REAR_R,
+        DELAY_CENTER_L,
+        DELAY_CENTER_R,
+    };
 
     FxSurround();
     ~FxSurround() override;
@@ -40,6 +49,8 @@ public:
     void SetCenterDelay(uint32_t delay);
     // Applies equaliser `index`'s frequency, Q and gain to its filter.
     void UpdateFilter(int index);
+    // Writes `value` into delay line `line` and returns the line's oldest sample.
+    int32_t PushDelay(int line, int32_t value);
 
     // The equalisers and their state (class name from RTTI).
     class BiQuad4 {

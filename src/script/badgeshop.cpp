@@ -1,49 +1,44 @@
 // The script namespace `badgeshop`.
 
+#include <cstdio>
+#include <functional>
+#include <string>
+
 #include "as/context.h"
+#include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "as/variable.h"
 #include "math/vector.h"
+#include "msg/manager.h"
+#include "nn/util/util_CharacterEncoding.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
-
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace badgeshop_native {
-HIDDEN void ThrowInc();
-HIDDEN void ThrowDec();
-HIDDEN void SpecialInc();
-HIDDEN void SpecialDec();
-HIDDEN void StarmaniacInc();
-HIDDEN void StarmaniacDec();
-HIDDEN void BottakuruInc();
-HIDDEN void BottakuruDec();
-HIDDEN void BunnyTeresaInc();
-HIDDEN void BunnyTeresaDec();
-HIDDEN void GetSpecialZaikoCount();
-HIDDEN void GetBargainZaikoCount();
-HIDDEN void GetBargainKind();
-HIDDEN void GetSelectValue();
-HIDDEN void SetBuyItem();
-HIDDEN void Setup();
-HIDDEN void UIStart();
-HIDDEN void UIEnd();
-}  // namespace badgeshop_native
-
-using namespace badgeshop_native;
+#include "shop/shop.h"
+#include "sys/proc/proc.h"
+#include "ui/hud/hud.h"
+#include "ui/hud/items.h"
+#include "ui/layer.h"
+#include "ui/manager.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/item/item.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
 
 namespace badgeshop {
 
 // The badges on sale, as the shop's undecompiled code keeps them: two bits per badge (512 of
 // them), four to a byte, in tables of 0x80 bytes.
+// FIXME: this is pouch::BadgeShopWork (PouchData::badgeShopWork) seen through g_Data.
 struct Data {
     u8 pad_0[0x80];
     u8 throwKinds[0x80];        // 0x80: the thrown items on sale and how many of each
     u8 starmaniacKinds[0x80];   // 0x100
     u8 bottakuruZaiko[0x80];    // 0x180
     u8 bunnyTeresaKinds[0x80];  // 0x200
+    u8 pad_280[0x480 - 0x280];
+    // The special badges in stock (BadgeShopWork::badgeSpecialSu); GetBargainKind compares with it.
+    s32 bargainKindNum;         // 0x480
 };
 
 // The shop's data while it runs.
@@ -73,8 +68,138 @@ inline s32 GetKind(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> (slot * 2);
 }
 
+// An item as the badge stock functions take it: its id, with the value tag of a string.
+struct ItemKey {
+    s32 type;  // ITEM_KEY_STRING
+    const char* id;
+};
+const s32 ITEM_KEY_STRING = -260000000;
+
+// The stock changes of each seller (0x71009ba220 onward; not decompiled yet).
+void ThrowInc(const ItemKey& item);
+void ThrowDec(const ItemKey& item);
+void SpecialInc(const ItemKey& item);
+void SpecialDec(const ItemKey& item);
+void StarmaniacInc(const ItemKey& item);
+void StarmaniacDec(const ItemKey& item);
+void BottakuruInc(const ItemKey& item);
+void BottakuruDec(const ItemKey& item);
+void BunnyTeresaInc(const ItemKey& item);
+void BunnyTeresaDec(const ItemKey& item);
+// How many of the special badge `item` are in stock (0x71009bb5b0; not decompiled yet).
+s32 GetSpecialZaikoCount(const ItemKey& item);
+
+// The number of goods of the badge shop (its price units "Unit_Price0" to "Unit_Price4").
+const s32 GOODS_MAX = 5;
+
+// The badge shop in use (0x71025ad890; 0xf8 bytes). Only what the natives use is mapped.
+struct ShopWork {
+    u16 flags;                  // 0x00
+    // Bit 0 of each is set once the goods is sold (GetBargainZaikoCount counts the others).
+    u16 soldOut[GOODS_MAX];     // 0x02
+    u16 prices[GOODS_MAX];      // 0x0c: the price each price unit shows
+    u8 pad_16[0x20 - 0x16];
+    s32 goodsCount;             // 0x20
+    u8 pad_24[0x28 - 0x24];
+    // The item table index of each goods (PouchData::badgeShopWork.badgeTableBargain).
+    const pouch::BadgeBargain* goodsItems;  // 0x28
+    u8 pad_30[0xb0 - 0x30];
+    as::string buyItem;         // 0xb0 (SetBuyItem)
+    s32 selected;               // 0xc8: -1 after Setup
+    s32 cursor;                 // 0xcc: the goods the cursor is on, -1 after Setup
+    u8 pad_d0[0xd4 - 0xd0];
+    s32 pointShown;             // 0xd4: the shop points the point window shows, eased to the pouch's
+    as::Handle<as::Context> mainEvt;  // 0xd8
+    bool layoutOpen;            // 0xf0: Setup sets it; UIStart and UIEnd do nothing without it
+};
+
+// Its destructor (0x7100675178) is registered with atexit by the unit's initialiser.
+static ShopWork s_Work;
+
+// The data of the goods the cursor is on.
+inline const wld::fld::item::ItemData* CurrentGoods() {
+    s32 index = s_Work.goodsItems[s_Work.cursor].itemNo;
+    const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+        ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+    return table != nullptr ? &table[index] : nullptr;
+}
+
 }  // namespace badgeshop
 
+using badgeshop::ItemKey;
+using badgeshop::s_Work;
+
+// 0x71006751a0
+static void ThrowInc(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::ThrowInc(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675280
+static void ThrowDec(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::ThrowDec(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675360
+static void SpecialInc(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::SpecialInc(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675440
+static void SpecialDec(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::SpecialDec(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675520
+static void StarmaniacInc(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::StarmaniacInc(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675600
+static void StarmaniacDec(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::StarmaniacDec(key);
+    as::Context::current()->done();
+}
+
+// 0x71006756e0
+static void BottakuruInc(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::BottakuruInc(key);
+    as::Context::current()->done();
+}
+
+// 0x71006757c0
+static void BottakuruDec(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::BottakuruDec(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675890
+static void BunnyTeresaInc(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::BunnyTeresaInc(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675970
+static void BunnyTeresaDec(as::string item_id) {
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    badgeshop::BunnyTeresaDec(key);
+    as::Context::current()->done();
+}
+
+// 0x7100675a50
 static s32 GetThrowKindCount() {
     as::Context::current()->done();
     s32 count = 0;
@@ -89,6 +214,7 @@ static s32 GetBottakuruKindCount() {
     return badgeshop::GetBottakuruKinds();
 }
 
+// 0x7100675c10
 static s32 GetBottakuruZaikoKindCount() {
     as::Context::current()->done();
     s32 count = 0;
@@ -100,6 +226,7 @@ static s32 GetBottakuruZaikoKindCount() {
     return count;
 }
 
+// 0x7100675d20
 static s32 GetBunnyTeresaKindCount() {
     as::Context::current()->done();
     s32 count = 0;
@@ -111,6 +238,7 @@ static s32 GetBunnyTeresaKindCount() {
     return count;
 }
 
+// 0x7100675e30
 static s32 GetStarmaniacKindCount() {
     as::Context::current()->done();
     s32 count = 0;
@@ -122,7 +250,284 @@ static s32 GetStarmaniacKindCount() {
     return count;
 }
 
+// 0x7100675f40
+static s32 GetSpecialZaikoCount(as::string item_id) {
+    as::Context::current()->done();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    return badgeshop::GetSpecialZaikoCount(key);
+}
 
+// The goods not sold yet.
+// 0x7100676020
+static s32 GetBargainZaikoCount() {
+    as::Context::current()->done();
+    s32 count = 0;
+    for (s32 i = 0; i < s_Work.goodsCount; i++) {
+        count += ~s_Work.soldOut[i] & 1;
+    }
+    return count;
+}
+
+// What the work variable of GetBargainKind points at.
+// FIXME: its type is not known; only its s32 at 0x28 is read.
+struct BargainWork {
+    u8 pad_0[0x28];
+    s32 kind;  // 0x28
+};
+
+// Whether the kind `work` points at is past the special badges in stock.
+// 0x7100676150
+static bool GetBargainKind(const as::Variable& work) {
+    as::Context::current()->done();
+    const BargainWork* bargain = static_cast<const BargainWork*>(work.getPointer());
+    return bargain->kind >= badgeshop::g_Data->bargainKindNum;
+}
+
+// The name, id, price and BP of the goods the cursor is on.
+// 0x7100676220
+static void GetSelectValue(as::string& name, as::string& item_no, s32& bargain_price, s32& need_bp) {
+    name = badgeshop::CurrentGoods()->labelName;
+    item_no = badgeshop::CurrentGoods()->id;
+    bargain_price = badgeshop::CurrentGoods()->bargainPrice;
+    need_bp = badgeshop::CurrentGoods()->needBp;
+    as::Context::current()->done();
+}
+
+// 0x7100676430
+static void SetBuyItem(const as::string& item_id) {
+    s_Work.buyItem = item_id;
+    as::Context::current()->done();
+}
+
+// Sets up the badge shop of gor_01: the goods of the pouch's bargain list on the shelf of the
+// map object "Mobj_gor_01_ShopBadge", each with its price balloon ("BB_badgeshp%d").
+// 0x71006764f0
+static void Setup() {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    if ((pouch->badgeShopWork.badgeTableFlag & 1) != 0) {
+        // TODO: 0x71009b7770 and 0x71009b92a0 restock the shops (not decompiled yet).
+        pouch = pouch::g_PouchData;
+        pouch->badgeShopWork.badgeTableFlag &= ~1;
+    }
+    s_Work.flags = 0;
+    s_Work.selected = -1;
+    s_Work.cursor = -1;
+    s_Work.goodsItems = pouch->badgeShopWork.badgeTableBargain;
+    s_Work.goodsCount = 0;
+    s_Work.layoutOpen = true;
+    // TODO (0x7100676600-0x7100676ef0): finds the map object "Mobj_gor_01_ShopBadge"; for each
+    // goods with an item it takes the shelf locator "Lct_BadgeItem_%02d", enters the item
+    // "bdg%d" there (item::Manager, shown and not to be taken), enters its price balloon
+    // "BB_badgeshp%d" at the locator moved by the offset at 0x71025ad870 (0x71003de3e4),
+    // clears soldOut and names the goods "bdg" + its index; then counts the goods and gives
+    // the shop's layout the closing hook below.
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    std::function<void()> onClose = [layer]() {
+        // 0x7100677ddc
+        if (layer->m_Model != nullptr) {
+            float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
+            layer->m_Model->m_Translate = pos;
+        }
+        layer->hide();
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+    };
+    as::Context::current()->done();
+}
+
+namespace {
+void name_disp_all();
+}  // namespace
+static void ShopMain();
+
+// Shows the shop's layout and starts its process.
+// 0x7100676f90
+static void UIStart() {
+    if (s_Work.layoutOpen) {
+        if (pouch::g_PouchData->side == 0) {
+            ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
+            ui::hud::g_StatusWork.shopAlpha = 1.0f;
+        }
+        ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+        if (layer != nullptr) {
+            layer->show();
+            layer->playAnim("Shop_Normal_Name_Hide", 0, false, false, false);
+            layer->playAnim("Shop_Normal_Layout_TokenOff", 1, false, false, false);
+            layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 0, false, false, false);
+            layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
+            layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+            name_disp_all();
+        }
+        sys::proc::g_Manager->CreateFunctionChild("ShopMain", 0, ShopMain);
+    }
+    as::Context::current()->done();
+}
+
+// Hides the price units and the shop's layout and ends its process.
+// 0x71006771d0
+static void UIEnd() {
+    if (s_Work.layoutOpen) {
+        if (pouch::g_PouchData->side == 0) {
+            ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
+        }
+        if (ui::g_Manager->findBind("Shop_Normal") != nullptr) {
+            for (s32 i = 0; i < badgeshop::GOODS_MAX; i++) {
+                std::string name = "Unit_Price" + std::to_string(i);
+                ui::Layer* price = ui::g_Manager->findBind(name.c_str());
+                if (price != nullptr && !price->m_Parts.empty()) {
+                    price->playAnim("Unit_Price_Out", 0, false, false, false);
+                }
+            }
+            // TODO (0x71006775a0-0x7100677700): the closing of the shop's layout itself.
+        }
+        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
+            sys::proc::g_Manager->release(proc);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// The name window: the name of the goods the cursor is on.
+// 0x71006778b0
+static void NameWinDisp(shop::WinEntry* win) {
+    const char* name = badgeshop::CurrentGoods()->labelName;
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr) {
+        layer->setText("Txt_Name", "Shop_01", name, nullptr, nullptr, nullptr);
+    }
+}
+
+// The list window: the page keys move its first row by two.
+// 0x7100677960
+static void ListWinMain(shop::WinEntry* win) {
+    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+        return;
+    }
+    if (win->help.empty()) {
+        win->count = 1;
+        return;
+    }
+    if (win->count <= 2) {
+        return;
+    }
+    u32 trigger = pouch::g_PouchData->stickTrigger;
+    s32 cursor;
+    if ((trigger & 0x100000) != 0) {
+        cursor = win->cursor > 1 ? win->cursor - 2 : 0;
+    } else if ((trigger & 0x200000) != 0) {
+        cursor = win->cursor + 2;
+        if (static_cast<s32>((win->count + 1u) / 2 - 1) <= (win->cursor + 1) / 2) {
+            return;
+        }
+    } else {
+        return;
+    }
+    win->cursor = cursor;
+}
+
+// The help text, as UTF-8 (0x7102604890).
+extern char g_HelpText[0xa00];
+
+// The list window's display: the help of the goods, and the explanation window with its BP.
+// 0x7100677a00
+static void ListWinDisp(shop::WinEntry* win) {
+    const wld::fld::item::ItemData* data = badgeshop::CurrentGoods();
+    if (data->contentsLabel == nullptr) {
+        g_HelpText[0] = '\0';
+    } else {
+        u16 text[0x400];
+        msg::g_Manager->copyLabelText(text, 0x800, data->contentsLabel, false, false, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
+    }
+    win->help.assign(g_HelpText);
+    ui::hud::Explain* explain = ui::g_Manager->m_Explain;
+    if (explain != nullptr && !explain->m_Ending) {
+        // The badges (item kinds 13 to 18) show the BP they need.
+        explain->m_NeedBp = static_cast<u32>(data->kind - 13) < 6 ? data->needBp : -1;
+        explain->m_ShowHands = true;
+        explain->m_ShowShine = false;
+        explain->setTexts(data, data->contentsLabel, "", "");
+        explain->updateTexts();
+    }
+}
+
+// The point window: the shop points shown run to the pouch's, by one or a tenth of the way.
+// 0x7100677b50
+static void PointWinDisp(shop::WinEntry* win) {
+    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    // TODO: three guarded copies of nn::util::MatrixRowMajor4x4f::ConstantIdentity into a
+    // function-local static (0x7102505180), unused here (inlined from the window's drawing).
+    s32 diff = pouch->shopPoint - s_Work.pointShown;
+    if (diff != 0) {
+        s32 step = s_Work.pointShown < pouch->shopPoint ? 1 : -1;
+        if (static_cast<u32>(diff + 9) > 18) {
+            step = diff / 10;
+        }
+        s_Work.pointShown += step;
+    }
+}
+
+namespace {
+
+void SetPriceText(ui::Layer* layer, s32 price);
+
+// Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "bdg<i>".
+// 0x7100677f20
+void name_disp_all() {
+    for (s64 i = 0; i < s_Work.goodsCount; i++) {
+        char name[0x20];
+        std::sprintf(name, "bdg%d", static_cast<s32>(i));
+        wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+        if (item.get() == nullptr) {
+            continue;
+        }
+        u16 soldOut = s_Work.soldOut[i];
+        u16 price = s_Work.prices[i];
+        std::string unit = "Unit_Price" + std::to_string(static_cast<s32>(i));
+        ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
+        if (layer == nullptr) {
+            // TODO (0x7100678040-0x7100678500): binds a new layer "Unit_Price" to the scene
+            // "fldScene3d" under "root" and gives it the hook $_0, which keeps the unit over the
+            // item while the item is shown:
+            std::function<void()> follow = [item]() {
+                // 0x7100679a18
+                // TODO: places the unit at the item's position, hidden while the item is.
+            };
+            continue;
+        }
+        if ((~soldOut & 1) != 0) {
+            layer->playAnim("Unit_Price_In", 0, false, false, false);
+            SetPriceText(layer, price);
+        }
+    }
+}
+
+// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
+// 0x7100679500
+void SetPriceText(ui::Layer* layer, s32 price) {
+    // TODO: expands "Shop_00" with `price` (msg::pm2::ExpandText), finds the pane "Txt_Price"
+    // of the layer's model, sets the text style "Shop_00" and draws the text into it
+    // (0x710093a1bc).
+}
+
+}  // namespace
+
+// The shop's process while its layout is open: the balloons over the goods Mario stands at,
+// the badge box ("Mobj_BoxBadgeA", badgeshop::badge_box_evt) and the purchase
+// (badgeshop::buy_evt, "shop_buy").
+// 0x7100678670
+static void ShopMain() {
+    // TODO (3728 bytes): not drafted. It looks for the goods "bdg%d" Mario faces, shows the
+    // name window ("Shop_Normal_Name_In"/"_Out") and the "ActionBalloon_buy" balloon over its
+    // price balloon "BB_badgeshp%d", plays SE_SYS_Shop_Info_In/Out/Cursor, runs
+    // "void badgeshop::buy_evt()" or "void badgeshop::badge_box_evt()" in "evt_badgeshop" on
+    // the A button and refreshes the price units (name_disp_all).
+}
 
 // The script API of namespace `badgeshop`.
 static as::RegisterGlobalFunction s_ThrowInc("badgeshop", asFUNCTION(ThrowInc), "void ThrowInc(string item_id)");

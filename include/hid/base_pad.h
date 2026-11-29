@@ -34,4 +34,41 @@ public:
     BasePad* m_Source;                 // 0x100: reads for this pad, if not null
 };
 
+// The controllers the console reads through nn::hid (RTTI hid::JoyPad; 0x130 bytes). The member
+// names are invented.
+class JoyPad : public BasePad {
+public:
+    // The rumble and motion state built at start-up (0x238 bytes, constructor 0x7100276ea4; not
+    // traced further).
+    struct Device;
+
+    JoyPad();  // 0x71003116d0
+    // Reads the handheld controller, two Joy-Con or a Pro Controller, whichever is connected
+    // (0x71003117dc).
+    void read(u32* hold, f32 (*sticks)[4]) override;
+
+    Device* m_Device;          // 0x108
+    bool m_IsJoyDual;          // 0x110: two Joy-Con are read
+    bool m_IsHandheld;         // 0x111: the handheld controller is read
+    bool m_IsFullKey;          // 0x112: a Pro Controller is read
+    u8 pad_113[0x130 - 0x113];
+};
+
+// The debug controller (RTTI hid::DebugPad): reads nothing in this build.
+class DebugPad : public BasePad {
+public:
+    // Clears the buttons and the sticks (0x71003116c0).
+    void read(u32* hold, f32 (*sticks)[4]) override;
+
+    u8 pad_108[0x191 - 0x108];
+    bool m_IsConnected;  // 0x191
+};
+
+// Another pad that reads nothing in this build (RTTI hid::DebugInput).
+class DebugInput : public BasePad {
+public:
+    // Clears the buttons and the sticks (0x710090df08).
+    void read(u32* hold, f32 (*sticks)[4]) override;
+};
+
 }  // namespace hid

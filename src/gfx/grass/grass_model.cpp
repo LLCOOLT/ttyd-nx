@@ -1,0 +1,451 @@
+// gfx::grass::GrassModel: a swaying gobj model (include/gfx/grass/grass_model.h). Drafted from
+// the Ghidra output; not built or matched yet.
+
+#include "gfx/grass/grass_model.h"
+
+#include <cstring>
+
+#include "gfx/anim/anim_set.h"
+#include "gfx/anim/skeletal_blend.h"
+#include "gfx/anim/skeletal_blend.h"
+#include "gfx/command_buffer.h"
+#include "gfx/manager.h"
+#include "gfx/shader.h"
+#include "gfx/shape.h"
+#include "gfx/util/state.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_MathTypes.h"
+
+namespace gfx {
+namespace grass {
+
+namespace {
+
+// Whether shader option `name` of `material` is "1".
+s32 ReadSwitchOption(const models::ModelMaterial* material, const char* name) {
+    const char* value = material->m_ShaderAssign->FindShaderOption(name);
+    return value != nullptr && value[0] == '1' ? 1 : 0;
+}
+
+// The first int of user data `name` of `bone`, or `fallback` without one.
+s32 ReadIntUserData(const nn::g3d::ResBone* bone, const char* name, s32 fallback) {
+    const nn::g3d::ResUserData* data = bone->FindUserData(name);
+    return data != nullptr ? data->GetInt()[0] : fallback;
+}
+
+}  // namespace
+
+// 0x710038a93c
+GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg)
+    : models::DefaultObj(manager, scene, arg) {
+    std::memset(m_InstanceStates, 0, sizeof(m_InstanceStates));
+    std::memset(m_SlotWeights, 0, sizeof(m_SlotWeights));
+    m_NextSlot = 0;
+    m_HitSlot = -1;
+    m_ReturnSlot = -1;
+    m_TextureFile = nullptr;
+
+    GobjManager* gobj = m_Manager->m_GobjManager;
+    for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
+        ModelAnimSet::CreateArg animArg = {this, m_G3dFile};
+        set.reset(new ModelAnimSet(animArg));
+        set->m_Timer = static_cast<const sys::time::Timer*>(gobj->m_AnimClock);
+    }
+
+    s32 materialCount = m_G3dModel.GetMaterialCount();
+    MaterialParam none = {};
+    none.m_Texture = nn::gfx::DescriptorSlot();  // -1
+    m_MaterialParams.resize(materialCount, none);
+    m_UsesOcclusionMap.resize(materialCount);
+    m_UsesNormalMap.resize(materialCount);
+    m_UsesPatternMap.resize(materialCount);
+    m_UsesEdgeAreaMap.resize(materialCount);
+    for (s32 i = 0; i < materialCount; i++) {
+        const models::ModelMaterial* material = m_Materials[i];
+        m_UsesOcclusionMap[i] = ReadSwitchOption(material, "use_occlusion_map");
+        m_UsesNormalMap[i] = ReadSwitchOption(material, "use_normal_map");
+        m_UsesPatternMap[i] = ReadSwitchOption(material, "use_pattern_map");
+        m_UsesEdgeAreaMap[i] = ReadSwitchOption(material, "use_edgearea_map");
+    }
+
+    m_BoneMatrices.resize(BONE_MATRIX_COUNT, nn::util::MatrixRowMajor4x4f::ConstantIdentity);
+    nn::util::Vector4fType zero;
+    zero._v = nn::util::neon::VectorZero();
+    m_BoneColors.resize(BONE_MATRIX_COUNT, zero);
+
+    if (m_ShapeVisibility.empty()) {
+        m_ShapeVisibility.resize(1);
+    }
+    for (std::vector<s32>& shapes : m_ShapeVisibility) {
+        shapes.resize(m_G3dModel.GetShapeCount(), 0);
+    }
+
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_GrassModel";
+    memoryArg.m_Property = 0x22;
+    memoryArg.m_Size = 0x6000;
+    m_Memory = new GpuMemory(m_Manager, memoryArg);
+    m_Manager->addGpuMemory(m_Memory);
+    m_Bones.initialize(m_Memory, sizeof(BonesBlock));
+    m_Bones.clear<BonesBlock>();
+
+    util::InitializeRasterizerState(&m_CullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetDepthClipEnabled(true);
+        info.SetScissorEnabled(true);
+    });
+    util::InitializeRasterizerState(&m_NoCullRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetDepthClipEnabled(true);
+        info.SetScissorEnabled(true);
+    });
+
+    // The animated sets play "C1", each a frame offset further on.
+    for (s32 i = 0; i < ANIMATED_SET_COUNT; i++) {
+        ModelAnimSet* set = m_AnimSets[i].get();
+        if (set->hasAnime("C1")) {
+            ModelAnim* anim = set->play("C1", 0, 0);
+            anim->setFrame(gobj->m_AnimFrameOffset * static_cast<f32>(i));
+        }
+    }
+
+    m_HasBoundingBox = false;
+    m_RotationFlags[0] = 1;
+    m_RotationFlags[1] = 1;
+    m_RotationScale = 1.0f;
+    m_FitShader = 0;
+
+    // The bones' user data.
+    const nn::g3d::ResSkeleton* skeleton = m_G3dModel.GetSkeleton()->GetResource();
+    m_FitJoints.resize(skeleton->GetBoneCount());
+    for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
+        const nn::g3d::ResBone* bone = skeleton->GetBone(i);
+        const nn::g3d::ResUserData* box = bone->FindUserData("BoundingBox");
+        if (box != nullptr && !m_HasBoundingBox) {
+            const f32* values = box->GetFloat();
+            m_BoundingMin = {values[0], values[1], values[2], 0.0f};
+            m_BoundingMax = {values[3], values[4], values[5], 0.0f};
+            m_HasBoundingBox = true;
+        }
+        const nn::g3d::ResUserData* rotation = bone->FindUserData("GobjRotationFlag");
+        if (rotation != nullptr) {
+            const s32* values = rotation->GetInt();
+            m_RotationFlags[0] = values[0];
+            m_RotationFlags[1] = values[1];
+            m_RotationScale = static_cast<f32>(values[2]) / 100.0f;
+        }
+        m_Behavior = ReadIntUserData(bone, "GobjBehavior", m_Behavior);
+        m_FitShader = ReadIntUserData(bone, "GobjFitShader", m_FitShader);
+        m_FitJoints[i] = ReadIntUserData(bone, "GobjFitJoint", 0) == 1;
+    }
+    m_LocatorChanged = true;
+}
+
+// 0x710038be8c
+GrassModel::~GrassModel() {
+    m_CullRasterizer.Finalize(&g_Manager->m_Device);
+    m_NoCullRasterizer.Finalize(&g_Manager->m_Device);
+    m_Bones.finalize();
+    for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
+        set.reset();
+    }
+    m_Memory->destroy();
+}
+
+void GrassModel::StepAnims(ModelAnimSet* anims) {
+    for (ModelAnim* anim : anims->m_Anims) {
+        if (anim != nullptr) {
+            anim->calc();
+        }
+    }
+    anims->m_SkeletalBlend->calculate();
+    for (ModelAnim* anim : anims->m_Anims) {
+        if (anim != nullptr) {
+            anim->applyModelAnims();
+        }
+    }
+    anims->m_SkeletalBlend->applyTo();
+}
+
+void GrassModel::writeBank(s32 matrixBase, s32 colorBase, f32 weight) {
+    const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
+    const nn::g3d::ResSkeleton* res = skeleton->GetResource();
+    const nn::util::MatrixRowMajor4x3fType* world = skeleton->GetWorldMtxArray();
+    const s16* table = res->GetMtxToBoneTable();
+    s32 smooth = res->GetSmoothMtxCount();
+    s32 count = smooth + res->GetRigidMtxCount();
+    for (s32 i = 0; i < count; i++) {
+        s32 bone = table[i];
+        nn::util::MatrixRowMajor4x4fType& out = m_BoneMatrices[matrixBase + i];
+        if (i < smooth) {
+            // The world matrix of the bone times the inverse bind matrix.
+            const float* inverse = res->GetInvModelMtx(i);
+            float32x4_t i0 = vld1q_f32(inverse);
+            float32x4_t i1 = vld1q_f32(inverse + 4);
+            float32x4_t i2 = vld1q_f32(inverse + 8);
+            const float32x4x4_t& w = world[bone]._m;
+            float32x4_t r0 = vmulq_laneq_f32(w.val[0], i0, 0);
+            r0 = vfmaq_laneq_f32(r0, w.val[1], i1, 0);
+            float32x4_t r1 = vmulq_laneq_f32(w.val[0], i0, 1);
+            r1 = vfmaq_laneq_f32(r1, w.val[1], i1, 1);
+            float32x4_t r2 = vmulq_laneq_f32(w.val[0], i0, 2);
+            r2 = vfmaq_laneq_f32(r2, w.val[1], i1, 2);
+            float32x4_t r3 = vmulq_laneq_f32(w.val[0], i0, 3);
+            r3 = vfmaq_laneq_f32(r3, w.val[1], i1, 3);
+            r3 = vfmaq_laneq_f32(r3, w.val[2], i2, 3);
+            r0 = vfmaq_laneq_f32(r0, w.val[2], i2, 0);
+            r1 = vfmaq_laneq_f32(r1, w.val[2], i2, 1);
+            r2 = vfmaq_laneq_f32(r2, w.val[2], i2, 2);
+            r3 = vaddq_f32(w.val[3], r3);
+            out._m.val[0] = r0;
+            out._m.val[1] = r1;
+            out._m.val[2] = r2;
+            out._m.val[3] = r3;
+        } else {
+            std::memcpy(&out, &world[bone], sizeof(world[bone]));
+        }
+        m_BoneColors[colorBase + i]._v = vsetq_lane_f32(m_FitJoints[bone] ? 1.0f : weight,
+                                                        m_BoneColors[colorBase + i]._v, 0);
+    }
+}
+
+// 0x710038c6e4
+void GrassModel::calc() {
+    m_Srt->update();
+    GobjManager* gobj = m_Manager->m_GobjManager;
+
+    // The idle sway: each of the four sets plays "C1" a frame offset apart. Its pose goes into
+    // bank 0 of the set's four banks, after the older poses were moved one bank on, so that an
+    // instance picking bank `i & 3` of a set is `i & 3` frames behind.
+    for (s32 set = 0; set < ANIMATED_SET_COUNT; set++) {
+        m_G3dModel.GetSkeleton()->ClearLocalMtx();
+        ModelAnimSet* anims = m_AnimSets[set].get();
+        StepAnims(anims);
+        if (!gobj->m_IsAnimePaused) {
+            anims->calc();
+        }
+        m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
+
+        s32 base = set * BONES_PER_SET;
+        for (s32 bank = BANKS_PER_SET - 1; bank >= 1; bank--) {
+            for (s32 i = 0; i < BONES_PER_BANK; i++) {
+                m_BoneMatrices[base + bank * BONES_PER_BANK + i] = m_BoneMatrices[base + (bank - 1) * BONES_PER_BANK + i];
+                m_BoneColors[base + bank * BONES_PER_BANK + i] = m_BoneColors[base + (bank - 1) * BONES_PER_BANK + i];
+            }
+        }
+        // FIXME: main stores the colours of the idle sets from set * BONES_PER_BANK, not from
+        // `base` as it does the matrices and the moved colours above.
+        writeBank(base, set * BONES_PER_BANK, 0.0f);
+    }
+
+    if (m_LocatorChanged) {
+        m_G3dModel.CalculateBounding(0);
+        m_LocatorChanged = false;
+    }
+
+    // Shapes shown by the first visibility set: material and bone visible.
+    for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
+        const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
+        m_ShapeVisibility[0][i] = m_G3dModel.IsMatVisible(res->GetMaterialIndex()) &&
+                                  m_G3dModel.IsBoneVisible(res->GetBoneIndex());
+    }
+
+    // The crush slots. A slot a crush took waits for its crush animation ("C1_H_Hit_C2") to end,
+    // then holds the crushed pose ("C2") at full weight; a slot that grows back
+    // ("C2_H_Return_C1") fades out as its animation runs, and is done at its end.
+    m_SlotWeights[0] = 0.0f;
+    for (s32 slot = 0; slot < SLOT_COUNT; slot++) {
+        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
+        ModelAnim* first = anims->m_Anims[0];
+        s32 state = m_InstanceStates[slot];
+        f32 weight = 1.0f;
+        bool store = true;
+        if (state == STATE_RETURNING) {
+            if (first == nullptr || first->m_IsLooped) {
+                m_InstanceStates[slot] = STATE_RETURNED;
+                first = anims->m_Anims[0];
+            }
+            weight = 0.0f;
+            if (first != nullptr && first->m_FrameCtrl != nullptr && first->m_FrameCtrl->m_EndFrame > 0.0f) {
+                weight = 1.0f - first->m_FrameCtrl->m_Frame / first->m_FrameCtrl->m_EndFrame;
+            }
+        } else if (state == STATE_CRUSHED) {
+            if (first == nullptr || first->m_IsLooped) {
+                if (anims->hasAnime("C2")) {
+                    anims->play("C2", 0, 0);
+                }
+                m_InstanceStates[slot] = STATE_CRUSH_OVER;
+            }
+        } else if (state != STATE_CRUSH_OVER) {
+            store = false;
+        }
+        if (store) {
+            m_SlotWeights[slot] = weight;
+        }
+        m_SlotWeights[slot + 1] = 0.0f;
+    }
+    // The last slot always holds the crushed pose.
+    {
+        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + SLOT_COUNT].get();
+        if (anims->m_Anims[0] == nullptr && anims->hasAnime("C2")) {
+            anims->play("C2", 0, 0);
+        }
+        m_InstanceStates[SLOT_COUNT] = STATE_CRUSH_OVER;
+        m_SlotWeights[SLOT_COUNT] = 1.0f;
+    }
+
+    // Each slot's pose goes into its own bank, after the idle ones, the colour weighing it.
+    for (s32 slot = 0; slot <= SLOT_COUNT; slot++) {
+        m_G3dModel.GetSkeleton()->ClearLocalMtx();
+        ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
+        StepAnims(anims);
+        if (!gobj->m_IsAnimePaused) {
+            anims->calc();
+        }
+        m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
+        s32 base = (ANIMATED_SET_COUNT * BANKS_PER_SET + slot) * BONES_PER_BANK;
+        writeBank(base, base, m_SlotWeights[slot]);
+    }
+    m_HitSlot = -1;
+    m_ReturnSlot = -1;
+}
+
+// 0x710038d5ec
+void GrassModel::calcWorld() {
+    m_CalcBufferIndex = 1 - m_CalcBufferIndex;
+    m_G3dModel.CalculateMaterial(m_CalcBufferIndex);
+    writeShapeParams();
+    BonesBlock* block = m_Bones.map<BonesBlock>();
+    for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
+        // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
+        nn::util::MatrixRowMajor4x3fType matrix;
+        matrix._m = m_BoneMatrices[i]._m;
+        nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, matrix);
+        nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
+    }
+    m_Bones.unmap();
+}
+
+// 0x710038d6e8
+void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
+    nn::gfx::GpuAddress bones;
+    m_Bones.getGpuAddress(&bones);
+    buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, bones, sizeof(BonesBlock));
+
+    GobjManager* gobj = m_Manager->m_GobjManager;
+    s32 pass = gobj->m_DrawPass;
+    const std::vector<s32>& visible = m_ShapeVisibility[gobj->pad_3a4];
+    for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
+        const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
+        if (visible[i] == 0 || res->GetVtxSkinCount() == 0) {
+            continue;
+        }
+        s32 materialIndex = res->GetMaterialIndex();
+        const models::ModelMaterial* material = m_Materials[materialIndex];
+        // The material's cull mode is 0 for none, 1 for front and 2 for back faces; only the
+        // two-sided case has its own rasterizer here, every other mode is drawn back-culled.
+        buffer.current().SetRasterizerState(material->m_CullMode == 0 ? &m_NoCullRasterizer : &m_CullRasterizer);
+        Shape* shape = m_Shapes[i];
+
+        if (pass == 1) {
+            // The shadow pass draws the shapes of kinds 1, 7, 8 and 9.
+            if (shape->m_DrawPass > 9 || ((1u << shape->m_DrawPass) & 0x382) == 0) {
+                continue;
+            }
+            s32 program = ((m_Behavior & 2) != 0 ? -1 : -2) + res->GetVtxSkinCount() * 2;
+            gobj->m_ShadowShaders[program]->load(buffer.current());
+        } else {
+            if (pass != 0 || (shape->m_DrawPass < 0xc && ((1u << shape->m_DrawPass) & 0xefc) != 0)) {
+                continue;
+            }
+            // The program's option bits.
+            u32 options = (material->m_UsesAltProgram ? -0x3ff : -0x400) + res->GetVtxSkinCount() * 0x400;
+            if (m_MaterialParams[materialIndex].m_Texture.IsValid()) {
+                options |= 2;
+            }
+            if (!m_List68.empty()) {
+                options |= 0x40;
+            }
+            if (!m_DetailLayers.empty()) {
+                options |= 4;
+            }
+            if (material->m_CullMode == 0) {  // two-sided
+                options += 8;
+            }
+            if (m_UsesOcclusionMap[materialIndex] != 0) {
+                options += 0x10;
+            }
+            if ((m_Behavior & 2) != 0) {
+                options += 0x20;
+            }
+            if ((m_Behavior & 8) != 0 && m_UsesNormalMap[materialIndex] != 0) {
+                options += 0x80;
+            }
+            if (m_UsesPatternMap[materialIndex] != 0) {
+                options += 0x100;
+            }
+            if (m_UsesEdgeAreaMap[materialIndex] != 0) {
+                options += 0x200;
+            }
+            if (m_FitShader == 1) {
+                gobj->m_FitShaders[static_cast<s32>(options)]->load(buffer.current());
+            } else if (m_FitShader == 0) {
+                gobj->m_GrassShaders[static_cast<s32>(options)]->load(buffer.current());
+            }
+            CollectType type = static_cast<CollectType>(9);
+            setupShape(buffer, type, i);
+            bindMaterial(buffer, type, i);
+            models::ShapeDraw* draw = m_ShapeDraws[i].get();
+            nn::gfx::GpuAddress params;
+            draw->m_ParamBuffer.getGpuAddress(&params);
+            buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, params, draw->m_ParamBuffer.m_Size);
+            buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, params, draw->m_ParamBuffer.m_Size);
+        }
+
+        nn::gfx::CommandBuffer& commands = buffer.current();
+        commands.SetVertexState(&shape->m_VertexState);
+        for (s32 j = 0; j < shape->m_VertexBufferCount; j++) {
+            commands.SetVertexBuffer(j, shape->vertexBufferAddress(j), shape->m_VertexStrides[j],
+                                     shape->m_VertexBufferSizes[j]);
+        }
+        const nn::g3d::ResMesh* mesh = res->GetMesh(0);
+        mesh->Draw(&commands, 0, mesh->GetSubMeshCount(), count);
+    }
+}
+
+// 0x710038dbc0
+void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
+    models::DefaultObj::bindTextures(buffer, type, shapeIndex);
+    s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    const MaterialParam& param = m_MaterialParams[materialIndex];
+    if (param.m_Texture.IsValid()) {
+        // With the sampler of the material's first sampler.
+        nn::gfx::DescriptorSlot sampler =
+            m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, param.m_Texture, sampler);
+    }
+    if (!m_DetailLayers.empty()) {
+        // TODO: the sampler the detail texture is bound with is not traced.
+        nn::gfx::DescriptorSlot detail = m_Manager->m_TextureLibrary->findTexture(2, "detail");
+        nn::gfx::DescriptorSlot sampler =
+            m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
+        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, detail, sampler);
+    }
+}
+
+// 0x710038dcac
+void GrassModel::setMaterialTextures(const void* textureFile) {
+    m_TextureFile = textureFile;
+    // TODO: for each texture of the file whose name holds "Mt_", the material of that name is
+    // looked up in the resource file's material dictionary (m_ResFile + 0x48), and its
+    // MaterialParam takes the texture's descriptor slot (+0x90) and the four bytes at +0x30.
+    // The texture file's type is not mapped, so only the store is drafted.
+}
+
+}  // namespace grass
+}  // namespace gfx

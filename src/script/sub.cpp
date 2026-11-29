@@ -6,28 +6,19 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "as/variable.h"
+#include "snd/snd.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/os/os_Tick.h"
 #include "math/random.h"
 #include "ui/manager.h"
 #include <random>
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace sub_native {
-HIDDEN void LoadProgressTime();
-HIDDEN void SaveProgressTime();
-HIDDEN void SetProgressTime();
-HIDDEN void StopCountDown();
-HIDDEN void IntplFrameInitFloat();
-HIDDEN void IntplFrameGetFloat();
-}  // namespace sub_native
-
-using namespace sub_native;
 using pouch::g_PouchData;
+
+// The count-down's ticking sound (0x7100ecbc58).
+extern snd::Handle g_CountDownSe;
 
 
 // A random number from 0 to `max`.
@@ -36,6 +27,39 @@ static s32 Rnd(s32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return dist(math::g_RandomEngine) % (max + 1);
 }
+
+// The longest time LoadProgressTime gives: a day, in milliseconds.
+static const s32 PROGRESS_TIME_MAX = 86400000;
+
+// The milliseconds of play time since SaveProgressTime saved it in the global words `flag`_H
+// (the low word) and `flag`_L (the high word), at most a day.
+// 0x710066f2d0
+static s64 LoadProgressTime(as::string flag) {
+    u32 low = pouch::g_Switch->getGsw((flag + "_H").c_str());
+    u32 high = pouch::g_Switch->getGsw((flag + "_L").c_str());
+    s64 saved = static_cast<s64>((static_cast<u64>(high) << 32) | low);
+    nn::os::Tick tick = {static_cast<int64_t>(g_PouchData->playTime - saved)};
+    s64 ns = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds;
+    as::Context::current()->done();
+    u32 msec = static_cast<u32>(ns / 1000000);
+    if (msec >= PROGRESS_TIME_MAX) {
+        msec = PROGRESS_TIME_MAX;
+    }
+    return msec;
+}
+
+// Saves the play time in the global words `flag`_H (the low word) and `flag`_L (the high word).
+// 0x710066f810
+static void SaveProgressTime(as::string flag) {
+    s64 time = g_PouchData->playTime;
+    pouch::g_Switch->setGsw((flag + "_H").c_str(), static_cast<s32>(time));
+    pouch::g_Switch->setGsw((flag + "_L").c_str(), static_cast<s32>(time >> 32));
+    as::Context::current()->done();
+}
+
+// Does nothing in this release (not even end the native call).
+// 0x710066fd20
+static void SetProgressTime(as::string flag, s32 msec) {}
 
 // Starts a count-down of `msec` milliseconds.
 static void StartCountDown(s32 msec, s32 msec2) {
@@ -59,6 +83,14 @@ static void EndCountDown() {
     if (g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
         g_PouchData->countDown.state = 2;
     }
+    as::Context::current()->done();
+}
+
+// Stops the count-down's clock and its ticking sound.
+// 0x710066ff00
+static void StopCountDown() {
+    g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED;
+    snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
     as::Context::current()->done();
 }
 
@@ -116,6 +148,45 @@ static void SetCountDownEvent(bool flag) {
     as::Context::current()->done();
 }
 
+// Starts an interpolation from `start` to `end` over `frame` frames of the field clock with
+// curve `movetype`; IntplFrameGetFloat steps it. The state is kept in the context's native
+// work variables.
+// 0x7100670610
+static void IntplFrameInitFloat(s32 movetype, f32 start, f32 end, f32 frame) {
+    as::Context* context = as::Context::current();
+    context->m_NativeWork2.setInt(movetype);
+    context->m_NativeWorks[10].setFloat(start);
+    context->m_NativeWorks[11].setFloat(end);
+    context->m_NativeWorks[12].setFloat(0.0f);
+    context->m_TimerWork.setFloat(frame);
+    as::Context::current()->done();
+}
+
+// The value of the interpolation IntplFrameInitFloat started, into `val`, then a frame step;
+// true once it has reached the end.
+// 0x7100670980
+static bool IntplFrameGetFloat(f32& val) {
+    as::Context* context = as::Context::current();
+    f32 start = context->m_NativeWorks[10].getFloat();
+    f32 end = context->m_NativeWorks[11].getFloat();
+    // FIXME: the curve is read from m_NativeWorks[9], where IntplFrameInitFloat never writes it
+    // (it writes m_NativeWork2).
+    s32 movetype = context->m_NativeWorks[9].getInt();
+    f32 time = context->m_NativeWorks[12].getFloat();
+    f32 duration = context->m_TimerWork.getFloat();
+    val = IntplValue(start, end, movetype, static_cast<s32>(time), static_cast<s32>(duration), false);
+    f32 last = context->m_NativeWorks[12].getFloat();
+    f32 total = context->m_TimerWork.getFloat();
+    f32 next = last + g_PouchData->fieldTimeStep;
+    context->m_NativeWorks[12].setFloat(next);
+    if (context->m_TimerWork.getFloat() < next) {
+        context->m_NativeWorks[12].setFloat(context->m_TimerWork.getFloat());
+    }
+    as::Context::current()->done();
+    return total <= last;
+}
+
+// 0x7100670db0
 static void GetSinCos(f32 deg, f32& sin, f32& cos) {
     nn::util::SinCosEst(&sin, &cos, deg * 3.141592f / 180.0f);
     as::Context::current()->done();

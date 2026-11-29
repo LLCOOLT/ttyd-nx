@@ -13,6 +13,9 @@ namespace atk {
 
 class EffectReverb : public EffectBase {
 public:
+    EffectReverb();
+    // Fails (false) while the effect is on a bus.
+    bool SetChannelMode(ChannelMode mode);
     void SetEarlyMode(int mode);
     void SetEarlyGain(float gain);
     void SetPredelayTime(TimeSpan time);

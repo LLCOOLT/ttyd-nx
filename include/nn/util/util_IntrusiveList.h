@@ -67,6 +67,17 @@ public:
     }
 };
 
+// The traits of a list whose items hold their node in member `Member` (as in NintendoSDK).
+template <class T, IntrusiveListNode T::*Member>
+class IntrusiveListMemberNodeTraits {
+public:
+    static IntrusiveListNode& GetNode(T& item) { return item.*Member; }
+    static T& GetItem(IntrusiveListNode& node) {
+        return *reinterpret_cast<T*>(reinterpret_cast<char*>(&node) -
+                                     reinterpret_cast<size_t>(&(static_cast<T*>(nullptr)->*Member)));
+    }
+};
+
 template <class T, class NodeTraits>
 class IntrusiveList {
 public:
@@ -85,6 +96,16 @@ public:
             m_Node = m_Node->GetPrev();
             return *this;
         }
+        iterator operator++(int) {
+            iterator old = *this;
+            m_Node = m_Node->GetNext();
+            return old;
+        }
+        iterator operator--(int) {
+            iterator old = *this;
+            m_Node = m_Node->GetPrev();
+            return old;
+        }
         bool operator==(const iterator& other) const { return m_Node == other.m_Node; }
         bool operator!=(const iterator& other) const { return m_Node != other.m_Node; }
 
@@ -97,6 +118,9 @@ public:
     iterator begin() { return iterator(m_Root.GetNext()); }
     iterator end() { return iterator(&m_Root); }
     bool empty() const { return !m_Root.IsLinked(); }
+
+    // The position of `item`, which must be in this list.
+    iterator iterator_to(T& item) { return iterator(&NodeTraits::GetNode(item)); }
 
     T& front() { return NodeTraits::GetItem(*m_Root.GetNext()); }
     T& back() { return NodeTraits::GetItem(*m_Root.GetPrev()); }
@@ -119,6 +143,25 @@ public:
     }
 
     void erase(T& item) { erase(iterator(&NodeTraits::GetNode(item))); }
+
+    // Counts the items (a walk of the ring).
+    int size() const {
+        int count = -1;
+        const IntrusiveListNode* node = &m_Root;
+        do {
+            node = node->GetNext();
+            count++;
+        } while (node != &m_Root);
+        return count;
+    }
+    void pop_front() { erase(begin()); }
+    void pop_back() { erase(iterator(m_Root.GetPrev())); }
+    // Unlinks every item, front first.
+    void clear() {
+        while (!empty()) {
+            pop_front();
+        }
+    }
 
 private:
     IntrusiveListNode m_Root;

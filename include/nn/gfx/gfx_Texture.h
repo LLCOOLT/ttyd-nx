@@ -3,6 +3,8 @@
 // nn::gfx textures and their views from the NintendoSDK (NVN build, statically linked into main).
 // Only what the game calls is declared; the info layouts are read off the game's inlined setters.
 
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/gfx/gfx_Variation.h"
@@ -13,6 +15,8 @@ namespace gfx {
 
 template <class TTarget>
 class TDevice;
+template <class TTarget>
+class TMemoryPool;
 
 enum ImageDimension {
     ImageDimension_1d = 0,
@@ -39,6 +43,8 @@ public:
     void SetGpuAccessFlags(s32 value) { m_GpuAccessFlags = value; }
     void SetTileMode(s32 value) { m_TileMode = static_cast<u8>(value); }
     void SetMultisampleCount(s32 value) { m_MultisampleCount = static_cast<u16>(value); }
+    s32 GetTileMode() const { return m_TileMode; }
+    s32 GetMultisampleCount() const { return m_MultisampleCount; }
 
 private:
     u8 m_ImageStorageDimension;  // 0x00
@@ -54,6 +60,102 @@ private:
     u32 m_Depth;                 // 0x1c
     u32 m_ArrayLength;           // 0x20
     u8 m_Reserved24[0x40 - 0x24];
+
+public:
+    s32 GetDepth() const { return m_Depth; }
+    s32 GetSwizzle() const { return m_Swizzle; }
+};
+
+// What TextureInfo's storage dimension byte holds (gfx::Texture::create reads the byte at 0x01,
+// m_TileMode above, as one of these: FIXME, the TextureInfo member names may be off by one).
+enum ImageStorageDimension {
+    ImageStorageDimension_Undefined = 0,
+    ImageStorageDimension_1d = 1,
+    ImageStorageDimension_2d = 2,
+    ImageStorageDimension_3d = 3,
+};
+
+// The source of each channel a texture view returns (TextureViewInfo::SetDefault: red, green,
+// blue, alpha).
+enum ChannelMapping {
+    ChannelMapping_Zero = 0,
+    ChannelMapping_One = 1,
+    ChannelMapping_Red = 2,
+    ChannelMapping_Green = 3,
+    ChannelMapping_Blue = 4,
+    ChannelMapping_Alpha = 5,
+};
+
+// What a view of a depth-stencil texture samples.
+enum DepthStencilFetchMode {
+    DepthStencilFetchMode_DepthComponent = 0,
+    DepthStencilFetchMode_StencilIndex = 1,
+};
+
+// The mip levels a view covers (0x10 bytes).
+class TextureMipRange {
+public:
+    void SetMinMipLevel(s32 value) { m_MinMipLevel = static_cast<u16>(value); }
+    void SetMipCount(s32 value) { m_MipCount = static_cast<u16>(value); }
+
+private:
+    u16 m_MinMipLevel;  // 0x00
+    u16 m_MipCount;     // 0x02
+    u8 m_Reserved4[0x10 - 0x4];
+};
+
+// The array layers a view covers (0x10 bytes).
+class TextureArrayRange {
+public:
+    void SetBaseArrayIndex(s32 value) { m_BaseArrayIndex = value; }
+    void SetArrayLength(s32 value) { m_ArrayLength = value; }
+
+private:
+    u32 m_BaseArrayIndex;  // 0x00
+    u32 m_ArrayLength;     // 0x04
+    u8 m_Reserved8[0x10 - 0x8];
+};
+
+class TextureSubresourceRange {
+public:
+    TextureMipRange& EditMipRange() { return m_MipRange; }
+    TextureArrayRange& EditArrayRange() { return m_ArrayRange; }
+
+private:
+    TextureMipRange m_MipRange;      // 0x00
+    TextureArrayRange m_ArrayRange;  // 0x10
+};
+
+// What a texture view is made from (0x40 bytes; the layout is read off SetDefault and
+// gfx::Texture::create).
+class TextureViewInfo {
+public:
+    void SetDefault();  // 0x71001fde78
+
+    void SetImageDimension(ImageDimension value) { m_ImageDimension = static_cast<u8>(value); }
+    void SetDepthStencilTextureMode(DepthStencilFetchMode value) {
+        m_DepthStencilTextureMode = static_cast<u8>(value);
+    }
+    void SetImageFormat(ImageFormat value) { m_ImageFormat = value; }
+    void SetChannelMapping(ChannelMapping red, ChannelMapping green, ChannelMapping blue, ChannelMapping alpha) {
+        m_ChannelMapping[0] = static_cast<u8>(red);
+        m_ChannelMapping[1] = static_cast<u8>(green);
+        m_ChannelMapping[2] = static_cast<u8>(blue);
+        m_ChannelMapping[3] = static_cast<u8>(alpha);
+    }
+    TextureSubresourceRange& EditSubresourceRange() { return m_SubresourceRange; }
+    void SetTexturePtr(const void* texture) { m_pTexture = texture; }
+
+private:
+    u8 m_ImageDimension;           // 0x00
+    u8 m_DepthStencilTextureMode;  // 0x01
+    u8 m_Reserved2[2];
+    u32 m_ImageFormat;             // 0x04
+    u8 m_ChannelMapping[4];        // 0x08
+    u8 m_ReservedC[4];
+    TextureSubresourceRange m_SubresourceRange;  // 0x10
+    const void* m_pTexture;        // 0x30
+    u8 m_Reserved38[0x40 - 0x38];
 };
 
 // What a color or depth view covers: a range of array layers of one mip level.
@@ -89,6 +191,17 @@ public:
     void SetDefault();  // 0x71001fdec4
 };
 
+// A mip level and array layer of a texture (0x8 bytes).
+class TextureSubresource {
+public:
+    void SetDefault();  // 0x71001fdee0
+
+private:
+    u16 m_MipLevel = 0;    // 0x00
+    u16 m_Reserved = 0;    // 0x02
+    s32 m_ArrayIndex = 0;  // 0x04
+};
+
 // The part of a texture a copy reads or writes.
 class TextureCopyRegion {
 public:
@@ -96,6 +209,12 @@ public:
 
     void SetWidth(s32 value) { m_Width = value; }
     void SetHeight(s32 value) { m_Height = value; }
+    void SetDepth(s32 value) { m_Depth = value; }
+    void SetOffsetU(s32 value) { m_OffsetU = value; }
+    void SetOffsetV(s32 value) { m_OffsetV = value; }
+    void SetMipLevel(s32 value) { m_MipLevel = static_cast<u16>(value); }
+    void SetArrayIndex(s32 value) { m_ArrayIndex = value; }
+    void SetArrayLength(s32 value) { m_ArrayLength = value; }
 
 private:
     s32 m_OffsetU = 0;        // 0x00
@@ -110,11 +229,47 @@ private:
     s32 m_ArrayLength = 0;    // 0x20
 };
 
+// A buffer and the part of a texture it is copied to (0x30 bytes).
+class BufferTextureCopyRegion {
+public:
+    void SetDefault();  // 0x71001fdf08
+
+    void SetBufferOffset(s32 value) { m_BufferOffset = value; }
+    void SetBufferImageWidth(s32 value) { m_BufferImageWidth = value; }
+    void SetBufferImageHeight(s32 value) { m_BufferImageHeight = value; }
+    TextureCopyRegion& EditTextureCopyRegion() { return m_TextureCopyRegion; }
+
+private:
+    s32 m_BufferOffset = 0;                 // 0x00
+    s32 m_BufferImageWidth = 0;             // 0x04
+    s32 m_BufferImageHeight = 0;            // 0x08
+    TextureCopyRegion m_TextureCopyRegion;  // 0x0c
+};
+
 template <class TTarget>
 class TTexture {
 public:
     TTexture();   // 0x7100206e10
     ~TTexture();  // 0x7100206e4c
+
+    // The size and the alignment of the memory a texture described by `info` needs (the callers
+    // call both; 0x7100206d88 returns the two at once).
+    static size_t CalculateMipDataSize(TDevice<TTarget>* device, const TextureInfo& info);
+    static size_t CalculateMipDataAlignment(TDevice<TTarget>* device, const TextureInfo& info);
+
+    // Makes the texture in `size` bytes of `pool` at `offset` (0x7100206e50,
+    // TextureImpl::Initialize in the SDK), and destroys it (0x7100206f20).
+    void Initialize(TDevice<TTarget>* device, const TextureInfo& info, TMemoryPool<TTarget>* pool, ptrdiff_t offset,
+                    size_t size);
+    void Finalize(TDevice<TTarget>* device);
+
+    // The texture's data (the SDK's ToData()): the NVN texture it owns.
+    struct Data {
+        u8 reserved[0x8];
+        NVNtexture* pNvnTexture;  // 0x08
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
 
 private:
     u8 m_Storage[0xd8];
@@ -125,6 +280,19 @@ class TTextureView {
 public:
     TTextureView();   // 0x7100206f58
     ~TTextureView();  // 0x7100206f70
+
+    // Makes the view, and destroys it
+    // (0x71002070ac).
+    void Initialize(TDevice<TTarget>* device, const TextureViewInfo& info);
+    void Finalize(TDevice<TTarget>* device);
+
+    // The view's data (the SDK's ToData()); gfx::Manager clears the user pointer when it gives
+    // the view a descriptor slot.
+    struct Data {
+        u8 reserved[0x40];
+        void* pUserPtr;  // 0x40
+    };
+    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
 
 private:
     u8 m_Storage[0x48];
@@ -168,6 +336,60 @@ typedef TTexture<DefaultApi> Texture;
 typedef TTextureView<DefaultApi> TextureView;
 typedef TColorTargetView<DefaultApi> ColorTargetView;
 typedef TDepthStencilView<DefaultApi> DepthStencilView;
+
+// A texture of a texture archive (.bntx), once its file is set up: the texture and view
+// Initialize builds and the descriptor slot the archive's setup made for the view. The view and
+// slot are public under their SDK data names (gfx::Manager reads them as ResTextureData's).
+class ResTexture {
+public:
+    TextureView* GetTextureView() const { return pTextureView; }
+    DescriptorSlot GetUserDescriptorSlot() const { return userDescriptorSlot; }
+    const TextureInfo& GetTextureInfo() const { return m_Info; }
+    const char* GetName() const { return m_pName->chars; }
+    u32 GetDataSize() const { return m_DataSize; }
+    Texture* GetTexture() const { return m_pTexture; }
+
+private:
+    u8 m_Reserved00[0x10];
+    TextureInfo m_Info;                 // 0x10
+    u32 m_DataSize;                     // 0x50
+    u8 m_Reserved54[0x60 - 0x54];
+    const nn::util::BinString* m_pName;  // 0x60
+    u8 m_Reserved68[0x80 - 0x68];
+    Texture* m_pTexture;                // 0x80
+
+public:
+    TextureView* pTextureView;          // 0x88
+    DescriptorSlot userDescriptorSlot;  // 0x90
+};
+// The SDK's name for the texture's data (gfx::Manager::registerTextureFile).
+typedef ResTexture ResTextureData;
+
+// A texture archive's header: its textures and the dictionary of their names.
+class ResTextureFile {
+public:
+    // The file at `ptr`, relocated on first use (0x71001fdc94).
+    static ResTextureFile* ResCast(void* ptr);
+
+    // Builds the file's memory pool, textures and views on `device`, and destroys them (only
+    // inlined copies exist).
+    void Initialize(TDevice<DefaultApi>* device);
+    void Finalize(TDevice<DefaultApi>* device);
+
+    int GetTextureCount() const { return m_pTextureDic->GetCount(); }
+    ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }
+    const g3d::ResDic* GetTextureDic() const { return m_pTextureDic; }
+    // The index of the texture called `name`, or -1.
+    int FindTextureIndex(const char* name) const { return m_pTextureDic->FindIndex(name); }
+    // The name of texture `index`.
+    const char* GetTextureName(int index) const { return m_pTextureDic->GetKeyString(index); }
+
+private:
+    u8 m_Reserved00[0x28];
+    ResTexture** m_pTextureArray;      // 0x28
+    u8 m_Reserved30[0x38 - 0x30];
+    const g3d::ResDic* m_pTextureDic;  // 0x38
+};
 
 }  // namespace gfx
 }  // namespace nn

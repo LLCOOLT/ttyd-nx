@@ -37,34 +37,87 @@ struct ItemData {
     const char* id;  // the item's name, as the pouch keeps it
     u8 pad_8[0x10 - 0x8];
     s32 kind;               // 0x10 (item::ITEM_KIND_*; item::GetItemKind)
-    u8 pad_14[0x28 - 0x14];
+    u8 pad_14[0x18 - 0x14];
+    // The entry of the map data's s_modelItem the item is shown with (Action::setupModel); a key
+    // item is held under it (KeyItemAction::isHeld).
+    const char* model;      // 0x18
+    const char* icon;       // 0x20: its icon ("ICON_ID_*"), or null
+
     const char* labelName;  // 0x28 (item::GetLabelName)
     const char* contentsLabel;  // 0x30 (item::GetContentsLabel)
     const char* monosiriLabel;  // 0x38 (item::GetMonosiriLabel)
     s16 kindOrder;          // 0x40: the pause menu sorts by it ("msg_menu_sort_kind")
     u16 price;              // 0x42 (item::GetPrice, GetMontePrice)
-    u8 pad_44[0x4a - 0x44];
+    u16 bargainPrice;       // 0x44: the badge shop's price (badgeshop::GetSelectValue)
+    u16 starPiecePrice;     // 0x46: the price in star pieces (shop::GetNamePricestarBp)
+    union {
+        // With statField: nonzero gives the get notices' key star look 1, zero look 6. FIXME:
+        // what the value means otherwise is not known.
+        s16 fieldUse;       // 0x48
+        // The price in shop points (shop::GetNamePrice; ArrangeDatabase swaps in the shop's).
+        u16 tradePrice;
+    };
     bool statField;         // 0x4a (item::IsStatField)
     bool statBattle;        // 0x4b (item::IsStatBattle)
-    u8 pad_4c[0x4d - 0x4c];
-    s8 needBp;              // 0x4d (item::GetNeedBP)
-    u8 pad_4e[0xa0 - 0x4e];
+    // Taken out of the pouch when a battle uses it (btl::unit ConsumeItem).
+    bool consumable;        // 0x4c
+    s8 needBp;             // 0x4d (item::GetNeedBP)
+    // The HP and FP the item restores, as its message shows them (fld::data::GetMessageValue).
+    u8 hpGain;              // 0x4e
+    u8 fpGain;              // 0x4f
+    u8 spGain;              // 0x50: the star power it restores (btl::GetItemRecoverParam)
+    u8 pad_51[0x58 - 0x51];
+    const char* weapon;     // 0x58: the battle weapon the item uses, or null
+    const char* getSE;      // 0x60: the sound of getting it (Item::playGetEffect)
+    u8 pad_68[0x70 - 0x68];
+    const char* getEffect;  // 0x70: the effect of getting it, unless the item names its own
+    // The effect a battle item of it shows (btl::item::state::Init), and the sound of its
+    // bounces (btl::item::state::Bound).
+    const char* btlEffect;  // 0x78
+    const char* boundSE;    // 0x80
+    u8 pad_88[0x90 - 0x88];
+    const char* getEvent;   // 0x90: the get event a new item takes (Item::setup)
+    u8 pad_98[0xa0 - 0x98];
 };
 static_assert(sizeof(ItemData) == 0xa0, "ItemData layout");
 
 // The data of the item called `id`, or null.
 const ItemData* GetData(const char* id);
-// Marks the item `id` collected (0x7100559fb0; not decompiled yet).
-void SetCollected(const as::string& id);
-// The name of the save flag that records the item `id` collected (0x7100559e70; not decompiled yet).
+// Marks the item `id` collected (0x7100559fb0): whether it was not before.
+bool SetCollected(const as::string& id);
+// Whether the item `id` was collected (0x710055a070).
+bool IsCollected(const as::string& id);
+// The name of the save flag that records the item `id` collected, "SysItem_<id>_Collected"
+// (0x7100559e70).
 std::string GetCollectedFlag(const as::string& id);
+// The item type (the index of the manager's getType) of the item kind of `data` (0x7100559200),
+// and of the item called `id` (0x7100559230).
+s32 GetCollectState(const ItemData* data);
+s32 GetType(const char* id);
+// The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_" and the
+// item's name (0x71005586f0).
+std::string MakeDisposGetFlag(const std::string& map, const std::string& name);
 
 // An item lot: an entry of the table the field data module exports as "wld::fld::data::s_data"
 // (0x60 bytes each, ended by a null name; the class name is not known).
 struct ItemLotData {
+    // An item the lot can give and its chance.
+    struct Entry {
+        const char* itemId;
+        u32 weight;  // 0x8: its share of totalWeight
+        f32 rate;    // 0xc: item::GetItemTable passes it on
+    };
+
     const char* name;
     s32 count;  // 0x8 (item::GetItemLotCount)
-    u8 pad_c[0x60 - 0xc];
+    u8 pad_c[0x10 - 0xc];
+    Entry entries[4];  // 0x10
+    u32 entryNum;      // 0x50
+    // The sum of the weights; 0 when the entries are picked by index instead.
+    u32 totalWeight;   // 0x54
+    // The first fixedNum entries are picked by index, never by weight.
+    s32 fixedNum;      // 0x58
+    u8 pad_5c[0x60 - 0x5c];
 };
 
 }  // namespace item

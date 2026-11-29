@@ -1,0 +1,161 @@
+// wld::chr::Footprints: the prints a character's feet leave on the maps that have them.
+
+#include <math.h>
+#include <string.h>
+
+#include "fs/file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
+#include "math/interp.h"
+#include "nn/os/os_Tick.h"
+#include "sys/time/manager.h"
+#include "wld/chr/chr.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+
+namespace wld {
+namespace chr {
+
+// The kinds of footprints (0x7100eef6b0); defined with the data of a unit not decompiled yet.
+extern const Footprints::Data s_FootprintsData[];
+
+namespace {
+
+// The scene the world draws its models in now (the battle's in a battle).
+inline gfx::SceneObj* GetWorldScene() {
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    return gfxObj->m_Scenes[gfxObj->m_SceneIndex].m_SceneObj;
+}
+
+}  // namespace
+
+// 0x71009456c8
+Footprints::~Footprints() {
+    for (s32 i = 0; i < PRINT_COUNT; i++) {
+        if (m_Prints[i].m_Model != nullptr) {
+            m_Prints[i].m_Model->destroy();
+        }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_Files[i] != nullptr) {
+            m_Files[i]->m_Manager->release(m_Files[i]);
+        }
+    }
+    // m_Shown and m_Free are freed by their destructors.
+}
+
+// 0x7100945924
+void Footprints::init(u32 type) {
+    const fld::gmap::MapData* map = fld::g_Manager->m_MapData;
+    if (strcmp(map->m_CourseId, "bom") != 0 && strcmp(map->m_MapId, "tik_22") != 0) {
+        return;
+    }
+    m_Type = type;
+    m_Files[0] = fs::g_Manager->openNow<fs::ResFile>(s_FootprintsData[type].m_FileR, &fs::g_Memory);
+    m_Files[1] = fs::g_Manager->openNow<fs::ResFile>(s_FootprintsData[m_Type].m_FileL, &fs::g_Memory);
+
+    // The prints take the two files in turn.
+    u32 side = 0;
+    for (Print* print = m_Prints; print != m_Prints + PRINT_COUNT; print++) {
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_Name = nullptr;
+        arg.m_File = m_Files[side];
+        arg.m_Option = nullptr;
+        arg.m_Flags = 0;
+        arg.m_MemoryPoolSet = GetWorldScene()->m_MemoryPoolSet;
+        *print = Print();
+
+        gfx::SceneObj* scene = GetWorldScene();
+        gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(model);
+        print->m_Model = model;
+        model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_Free.push_front(print);
+        side ^= 1;
+    }
+    m_Initialized = true;
+}
+
+// 0x7100945b14
+void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
+    if (!m_Initialized) {
+        return;
+    }
+    const Data& data = s_FootprintsData[m_Type];
+    if (!m_Shown.empty()) {
+        // No print until the character is a step from the last one; standing still, none.
+        math::Vec3 last = m_Shown.front()->m_Pos;
+        f32 dx = last.get_x() - pos.get_x();
+        f32 dy = last.get_y() - pos.get_y();
+        f32 dz = last.get_z() - pos.get_z();
+        f32 distance = sqrtf(dx * dx + dy * dy + dz * dz);
+        f32 step = data.m_StepMin + (speed / 0.45f) * (data.m_StepMax - data.m_StepMin);
+        if (distance < step) {
+            if (speed <= 0.0f) {
+                return;
+            }
+            nn::os::Tick since;
+            since.m_Value = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks - m_LastStepTicks;
+            s64 msec = nn::os::ConvertToTimeSpan(since).GetMilliSeconds();
+            if (static_cast<s32>(msec) < data.m_StepMinMsec) {
+                return;
+            }
+        }
+    }
+
+    // A free print, else the oldest shown one.
+    Print* print;
+    if (m_Free.empty()) {
+        print = m_Shown.back();
+        m_Shown.pop_back();
+    } else {
+        print = m_Free.front();
+        m_Free.pop_front();
+    }
+    print->m_IsLeft = m_NextIsLeft;
+    print->m_Pos = pos;
+    print->m_Angle = 360.0f - dir;
+    print->m_Time = 0.0f;
+    print->m_Alpha = 1.0f;
+    m_Shown.push_front(print);
+
+    // TODO: the print's model is placed at m_Pos turned by m_Angle about y (mirrored for the
+    // left foot) through its locator, which is marked changed; then it is shown
+    // (0x7100945d00-0x710094610c).
+    print->m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+
+    m_NextIsLeft = !m_NextIsLeft;
+    m_LastStepTicks = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks;
+}
+
+// 0x710094615c
+void Footprints::update() {
+    if (!m_Initialized) {
+        return;
+    }
+    const Data& data = s_FootprintsData[m_Type];
+    for (std::list<Print*>::iterator it = m_Shown.begin(); it != m_Shown.end();) {
+        Print* print = *it;
+        print->m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 16.666666f;
+        print->m_Alpha = intplGetValue(0, 1.0f, 0.0f, print->m_Time, data.m_FadeMsec);
+        if (print->m_Alpha <= 0.0f) {
+            it = m_Shown.erase(it);
+            m_Free.push_front(print);
+        } else {
+            ++it;
+        }
+    }
+    for (Print* print : m_Free) {
+        print->m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
+    for (Print* print : m_Shown) {
+        print->m_Model->setOpacity(print->m_IsLeft ? "Mt_Footprints_L" : "Mt_Footprints_R", print->m_Alpha);
+    }
+}
+
+}  // namespace chr
+}  // namespace wld

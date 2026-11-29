@@ -2,6 +2,11 @@
 
 #include "as/context.h"
 
+#include "../add_on/scriptany/scriptany.h"
+#include "../add_on/scriptarray/scriptarray.h"
+#include "../add_on/scriptstdstring/scriptstdstring.h"
+#include "../add_on/weakref/weakref.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -12,6 +17,8 @@
 #include "as/manager.h"
 #include "as/memory_stream.h"
 #include "as/proxy.h"
+#include "as/register.h"
+#include "as/script_builder.h"
 #include "as/script.h"
 #include "as/string.h"
 #include "as/variable.h"
@@ -42,9 +49,10 @@ bool g_ManagerExists;
 s32 g_FrameBuildCount;
 volatile u32 g_UpdateCount;
 
-// The engine's message callback (0x71002f4dcc), which executeContext also calls for an
-// exception. A message about a script with source that a script runs reads the source; nothing
-// uses it in the release build.
+// The engine's message callback, which executeContext also calls for an exception. A message
+// about a script with source that a script runs reads the source; nothing uses it in the
+// release build.
+// 0x71002f4dcc
 static void MessageCallback(const asSMessageInfo* msg) {
     if (Context::current() == nullptr) {
         return;
@@ -130,6 +138,7 @@ inline void Manager::waitForBuilds() {
     }
 }
 
+// 0x71002f6814
 void Manager::beginConfigGroup(const char* name) {
     waitForBuilds();
     m_EngineMutex.Lock();
@@ -137,6 +146,7 @@ void Manager::beginConfigGroup(const char* name) {
     m_EngineMutex.Unlock();
 }
 
+// 0x71002f68e0
 void Manager::endConfigGroup() {
     waitForBuilds();
     m_EngineMutex.Lock();
@@ -144,6 +154,7 @@ void Manager::endConfigGroup() {
     m_EngineMutex.Unlock();
 }
 
+// 0x71002f69a4
 void Manager::removeConfigGroup(const char* name) {
     waitForBuilds();
     m_EngineMutex.Lock();
@@ -154,6 +165,7 @@ void Manager::removeConfigGroup(const char* name) {
 // Not matched yet: main does not merge the two stores of the current context that pushContext
 // makes for a context and for null (SimplifyCFG sinks them here into one block), and it lays the
 // exception's buffers out the other way round. The callers match once it is defined.
+// 0x71002f5dcc
 s32 Manager::executeContext(Context* context, bool immediate,
                             const std::function<void(Context*)>& onReturn, bool checkSkip) {
     if (!immediate) {
@@ -277,6 +289,7 @@ void Manager::update() {
     }
 }
 
+// 0x71002f5794
 void Manager::updateThreaded() {
     g_FrameBuildCount = 0;
     g_UpdateCount++;
@@ -403,6 +416,7 @@ void Manager::updateEnd() {
     }
 }
 
+// 0x71002f5af8
 bool Manager::loadScript(const ScriptHandle& handle) {
     Script* script = handle.get();
     if (script == nullptr || script->m_Loaded) {
@@ -492,6 +506,7 @@ bool Manager::buildScript(const ScriptHandle& handle, bool force) {
     return result;
 }
 
+// 0x71002f5028
 bool Manager::destroyContext(Context* context) {
     if (!m_ThreadBuild && context->m_ExitFunc[0] != '\0') {
         runExitFunction(context);
@@ -584,6 +599,7 @@ void Manager::releaseScript(const ScriptHandle& handle) {
     m_ScriptMutex.Unlock();
 }
 
+// 0x71002f550c
 void Manager::destroyScript(Script* script) {
     if (script->m_BuildState < 0) {
         return;
@@ -645,6 +661,7 @@ void Manager::executeContext(const ContextHandle& handle) {
     executeInherited();
 }
 
+// 0x71002fa070
 ContextHandle Manager::findContext(const char* name) {
     if (name != nullptr && name[0] != '\0') {
         for (s32 i = 0; i < PRIORITY_COUNT; i++) {
@@ -668,6 +685,7 @@ ContextHandle Manager::findContext(const char* name) {
 // Not matched yet: main computes the abort handler's buffer address after the handler call (ours
 // keeps it in a callee-saved register across the call); the same for stopContextTree. Their
 // callers match once they are defined.
+// 0x71002fc1d0
 void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     Context* context = handle.get();
     if (context == nullptr || context->m_State != Context::STATE_RUNNING) {
@@ -751,6 +769,7 @@ asIScriptFunction* Manager::findFunction(Script* script, const char* decl, Scrip
     return nullptr;
 }
 
+// 0x71002fb52c
 ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
                                      s32 priority, s32 runCtrl, u64 flags) {
     Script* owner = script.get();
@@ -820,6 +839,7 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     return ContextHandle(handle.get());
 }
 
+// 0x71002fc60c
 void Manager::runExitFunction(Context* context) {
     if (!(context->m_Flags & Context::FLAG_EXIT)) {
         return;
@@ -855,6 +875,7 @@ void Manager::runExitFunction(Context* context) {
     destroyContext(handle.get());
 }
 
+// 0x71002fce80
 void Manager::stopContextTree(const ContextHandle& handle, bool runExit) {
     Context* context = handle.get();
     if (context == nullptr || context->m_State != Context::STATE_RUNNING) {
@@ -1019,6 +1040,903 @@ EXECUTE_CONTEXT(string, *result = *static_cast<string*>(context->m_ScriptContext
 EXECUTE_CONTEXT(string*, *result = static_cast<string*>(context->m_ScriptContext->GetReturnAddress()))
 
 #undef EXECUTE_CONTEXT
+
+// Called by initialize, in units not decompiled yet; the names are placeholders until those
+// units are named.
+void InitializeScriptPools();                // 0x71003bd680
+void* ScriptAlloc(size_t size);              // 0x71003be4b0
+void ScriptFree(void* ptr);                  // 0x71003be4c0
+void RegisterTypedefs(asIScriptEngine* engine);  // 0x71003012b0: f64, f32, s64, u64...
+
+}  // namespace as
+
+// The add-on's math functions (0x71000c5db0; it tests asGetLibraryOptions for
+// "AS_MAX_PORTABILITY").
+void RegisterScriptMath(asIScriptEngine* engine);
+
+namespace as {
+
+Manager* g_Instance;
+// The script whose imported functions are being bound (0x710251c858); nothing in main reads it.
+static Script* s_BindingScript;
+// The name GetScriptName builds (0x710251c870).
+static char s_ScriptName[0x80];
+
+// 0x71002f468c
+Manager::Manager()
+    : m_Initialized(false), m_BuildSuspended(false), m_Scripts(nullptr), m_ContextLists(),
+      m_ScriptCount(0), m_ContextCount(0), m_ContextStacks(), m_CurrentContexts(),
+      m_ContextDepths(), m_FrameRunCtrl(0), m_BuildThread(nullptr), m_BuildStack(nullptr),
+      m_BuildExit(false), m_Building(false), m_ThreadBuild(false), m_ThreadBuildOn(false),
+      m_ThreadBuildOff(false), m_ExecuteBlocked(false), m_ScriptMutex(true), m_EngineMutex(true),
+      m_ProxyMutex(true), m_UnusedMutex(true), m_FullGarbageCollect(false), m_Executers(),
+      m_DiscardTime(0) {
+    // TODO: the byte at 0x12a0 is cleared with the arrays, and the eight bytes at 0x1480 too;
+    // neither is mapped.
+    g_ManagerExists = true;
+    m_Initialized = false;
+}
+
+// 0x71002f3700
+void Manager::create() {
+    Manager* manager = new (mem::g_Manager->Alloc(sizeof(Manager), 0x10, 0)) Manager();
+    g_Instance = manager;
+    g_Manager = manager;
+    ProxyAS* proxy = new (mem::g_Manager->Alloc(sizeof(ProxyAS), 0x20, SCRIPT_HEAP)) ProxyAS(manager);
+    g_ProxyAS = proxy;
+    SetProxy(proxy);
+    g_Manager->initialize();
+}
+
+// The build thread: unloads the scripts nothing uses and compiles the deferred ones while
+// m_ThreadBuild is set.
+// 0x71002f4eac
+static void BuildThread(void* arg) {
+    Manager* manager = static_cast<Manager*>(arg);
+    ProxyAS* proxy = static_cast<ProxyAS*>(g_ProxyAS);
+    nn::os::SetTlsValue(proxy->m_ThreadIndexSlot, proxy->m_ThreadCount++);
+    while (!manager->m_BuildExit) {
+        if (manager->m_ThreadBuild) {
+            manager->m_Building = true;
+            manager->m_ScriptMutex.Lock();
+            Script* script = manager->m_Scripts;
+            while (script != nullptr) {
+                if (script->m_BuildState != 0) {
+                    script = script->m_Next;
+                    continue;
+                }
+                manager->m_ScriptMutex.Unlock();
+                manager->m_EngineMutex.Lock();
+                manager->destroyScript(script);
+                manager->m_EngineMutex.Unlock();
+                manager->m_ScriptMutex.Lock();
+                script = manager->m_Scripts;
+            }
+            manager->m_ScriptMutex.Unlock();
+            if (!manager->m_BuildSuspended) {
+                manager->m_ScriptMutex.Lock();
+                for (script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+                    if (!script->m_Built && script->m_Deferred) {
+                        manager->m_ScriptMutex.Unlock();
+                        manager->m_EngineMutex.Lock();
+                        manager->compileScript(script);
+                        manager->m_EngineMutex.Unlock();
+                        manager->m_ScriptMutex.Lock();
+                    }
+                }
+                manager->m_ScriptMutex.Unlock();
+            }
+            manager->m_Building = false;
+        }
+        g_ProxyAS->Sleep(1);
+    }
+}
+
+// Registers every record of one of the register.h lists, each in its namespace.
+template <class R, class F>
+static inline void RegisterAll(R* head, F registerOne) {
+    for (R* r = head; r != nullptr; r = r->m_Next) {
+        g_Engine->SetDefaultNamespace(r->m_Namespace);
+        registerOne(r);
+        g_Engine->SetDefaultNamespace("");
+    }
+}
+
+// 0x71002f37bc
+void Manager::initialize() {
+    if (m_Initialized) {
+        return;
+    }
+    ProxyAS* proxy = static_cast<ProxyAS*>(g_ProxyAS);
+    nn::os::SetTlsValue(proxy->m_ThreadIndexSlot, proxy->m_ThreadCount++);
+    InitializeScriptPools();
+
+    m_StreamAlloc.initialize(0xa0);
+    m_ScriptAlloc.initialize(0xa0);
+    m_ContextAlloc.initialize(0x300);
+    m_VariableAlloc.initialize(0x2000);
+
+    asSetGlobalMemoryFunctions(ScriptAlloc, ScriptFree);
+    g_Engine = asCreateScriptEngine(ANGELSCRIPT_VERSION);
+    g_Engine->SetMessageCallback(asFUNCTION(MessageCallback), nullptr, asCALL_CDECL);
+    g_Engine->SetEngineProperty(asEP_INIT_GLOBAL_VARS_AFTER_BUILD, true);
+    g_Engine->SetEngineProperty(asEP_OPTIMIZE_BYTECODE, true);
+    g_Engine->SetEngineProperty(asEP_SCRIPT_SCANNER, true);
+    g_Engine->SetEngineProperty(asEP_STRING_ENCODING, false);
+    g_Engine->SetEngineProperty(asEP_ALLOW_UNSAFE_REFERENCES, true);
+    g_Engine->SetEngineProperty(asEP_AUTO_GARBAGE_COLLECT, true);
+    RegisterStdString(g_Engine);
+    RegisterScriptArray(g_Engine, false);
+    RegisterStdStringUtils(g_Engine);
+    RegisterScriptAny(g_Engine);
+    RegisterScriptWeakRef(g_Engine);
+    RegisterScriptMath(g_Engine);
+    RegisterTypedefs(g_Engine);
+    // Every namespace gets the typedefs too.
+    RegisterAll(RegisterNamespace::s_Head, [](RegisterNamespace*) { RegisterTypedefs(g_Engine); });
+    RegisterAll(RegisterObjectType::s_Head, [](RegisterObjectType* r) {
+        g_Engine->RegisterObjectType(r->m_Name, r->m_Size, r->m_Flags);
+    });
+    RegisterAll(RegisterFuncdef::s_Head,
+                [](RegisterFuncdef* r) { g_Engine->RegisterFuncdef(r->m_Declaration); });
+    RegisterAll(RegisterObjectProperty::s_Head, [](RegisterObjectProperty* r) {
+        g_Engine->RegisterObjectProperty(r->m_Object, r->m_Declaration, r->m_Offset);
+    });
+    RegisterAll(RegisterObjectBehaviour::s_Head, [](RegisterObjectBehaviour* r) {
+        g_Engine->RegisterObjectBehaviour(r->m_Object, r->m_Behaviour, r->m_Declaration,
+                                          r->m_Function, r->m_CallConv);
+    });
+    RegisterAll(RegisterObjectMethod::s_Head, [](RegisterObjectMethod* r) {
+        g_Engine->RegisterObjectMethod(r->m_Object, r->m_Declaration, r->m_Function, r->m_CallConv);
+    });
+    RegisterAll(RegisterGlobalFunction::s_Head, [](RegisterGlobalFunction* r) {
+        g_Engine->RegisterGlobalFunction(r->m_Declaration, r->m_Function, asCALL_CDECL);
+    });
+    RegisterAll(RegisterGlobalProperty::s_Head, [](RegisterGlobalProperty* r) {
+        g_Engine->RegisterGlobalProperty(r->m_Declaration, const_cast<void*>(r->m_Pointer));
+    });
+    g_Engine->BeginConfigGroup("AS");
+
+    // m_ContextLists up to m_ContextCount, and the context stacks up to the depths.
+    memset(m_ContextLists, 0, sizeof(m_ContextLists) + sizeof(m_ScriptCount) + sizeof(m_ContextCount));
+    memset(m_ContextStacks, 0,
+           sizeof(m_ContextStacks) + sizeof(m_CurrentContexts) + sizeof(m_ContextDepths));
+    m_BuildExit = false;
+    m_Building = false;
+    m_ThreadBuild = false;
+    m_ThreadBuildOn = false;
+    m_ThreadBuildOff = false;
+
+    m_BuildThread = static_cast<nn::os::ThreadType*>(
+        mem::g_Manager->Alloc(sizeof(nn::os::ThreadType), 0x1000, SCRIPT_HEAP));
+    m_BuildStack = mem::g_Manager->Alloc(0x10000, 0x1000, SCRIPT_HEAP);
+    nn::os::CreateThread(m_BuildThread, BuildThread, this, m_BuildStack, 0x10000, 0x1d,
+                         nn::os::GetCurrentCoreNumber() + 1);
+    nn::os::SetThreadName(m_BuildThread, "AS_Build");
+    nn::os::StartThread(m_BuildThread);
+
+    for (s32 i = 0; i < EXECUTER_COUNT; i++) {
+        m_Executers[i] =
+            new (mem::g_Manager->Alloc(sizeof(Executer), 0x20, SCRIPT_HEAP)) Executer(this, i);
+    }
+    // TODO: the byte at 0x12a0 (not mapped) is cleared here.
+    m_Initialized = true;
+}
+
+// 0x71002f619c
+void Manager::postMain() {
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        m_ScriptMutex.Lock();
+        for (Context* context = m_ContextLists[i]; context != nullptr; context = context->m_Next) {
+            if ((context->m_Flags & (Context::FLAG_EXECUTED | Context::FLAG_LATE)) ==
+                    Context::FLAG_LATE &&
+                context->m_State == Context::STATE_RUNNING) {
+                m_ScriptMutex.Unlock();
+                u16 flags = context->m_Flags;
+                context->m_Flags = flags & ~Context::FLAG_INHERITED;
+                if ((flags & Context::FLAG_MULTI_THREAD) != 0) {
+                    while (!dispatch(context)) {
+                        nn::os::YieldThread();
+                    }
+                } else {
+                    executeContext(context, false, std::function<void(Context*)>(), true);
+                }
+                m_ScriptMutex.Lock();
+            }
+        }
+        m_ScriptMutex.Unlock();
+        while (isExecuting()) {
+            nn::os::YieldThread();
+        }
+    }
+    if (!m_Building) {
+        for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+            m_ScriptMutex.Lock();
+            Context** link = &m_ContextLists[i];
+            Context* context = *link;
+            while (context != nullptr) {
+                if (context->m_State == Context::STATE_ENDED &&
+                    (context->m_Flags & Context::FLAG_STOP_RESET) == 0 && destroyContext(context)) {
+                    context = *link;
+                } else {
+                    context = context->m_Next;
+                }
+            }
+            m_ScriptMutex.Unlock();
+        }
+    }
+    if (!m_Building) {
+        m_ScriptMutex.Lock();
+        Script* script = m_Scripts;
+        while (script != nullptr) {
+            if (script->m_BuildState == 0) {
+                m_ScriptMutex.Unlock();
+                destroyScript(script);
+                m_ScriptMutex.Lock();
+                script = m_Scripts;
+            } else {
+                script = script->m_Next;
+            }
+        }
+        m_ScriptMutex.Unlock();
+    }
+}
+
+// 0x71002f938c
+bool Manager::bindScript(Script* script) {
+    if (script == nullptr) {
+        return false;
+    }
+    if (script->m_Bound) {
+        return true;
+    }
+    pushContext(nullptr);
+    s_BindingScript = script;
+    m_ExecuteBlocked = true;
+    s32 result = script->m_Module->BindAllImportedFunctions();
+    m_ExecuteBlocked = false;
+    if (result < 0) {
+        g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_WARNING,
+                               "Script failed to BindAllImportedFunctions.");
+    } else {
+        script->m_Bound = true;
+    }
+    popContext();
+    return result >= 0;
+}
+
+// 0x71002f9648
+void Manager::destroyScripts() {
+    m_ScriptMutex.Lock();
+    Script* script = m_Scripts;
+    while (script != nullptr) {
+        Script* next = script->m_Next;
+        // Every use is dropped; the last one stops the script's contexts.
+        while (script->m_BuildState > 0) {
+            releaseScript(ScriptHandle(script));
+        }
+        if (!m_ThreadBuild) {
+            destroyScript(script);
+        }
+        script = next;
+    }
+    m_ScriptMutex.Unlock();
+}
+
+// 0x71002f7a90
+std::string GetScriptName(const char* path) {
+    if (path == nullptr) {
+        return std::string(path);
+    }
+    // The thread index is read and not used.
+    g_ProxyAS->GetThreadIndex();
+    s32 length = strlen(path);
+    const char* start = path + (length - 1);
+    const char* end = path;
+    if (length < 2) {
+        if (path <= start) {
+            return "dummy";
+        }
+    } else {
+        const char* dot = path;
+        do {
+            if (*dot == '.') {
+                dot--;
+                break;
+            }
+            dot++;
+        } while (dot < start);
+        end = dot != start ? dot : path;
+        do {
+            if (*start == '\\' || *start == '/') {
+                start++;
+                break;
+            }
+            start--;
+        } while (path < start);
+        if (end <= start) {
+            return "dummy";
+        }
+    }
+    if (end < start) {
+        end = start;
+    }
+    char* out = s_ScriptName;
+    for (const char* c = start; c <= end; c++) {
+        *out++ = *c;
+    }
+    *out = '\0';
+    return std::string(s_ScriptName);
+}
+
+// The search of findMethod and findImportedMethod: the class in the script's module, then in
+// the scripts it imports.
+#define FIND_METHOD(self)                                                                      \
+    if (script == nullptr || script->m_Module == nullptr) {                                    \
+        return nullptr;                                                                        \
+    }                                                                                          \
+    asIScriptModule* module = script->m_Module;                                                \
+    if (ns == nullptr) {                                                                       \
+        ns = "";                                                                               \
+    }                                                                                          \
+    if (type == nullptr) {                                                                     \
+        type = "";                                                                             \
+    }                                                                                          \
+    pushContext(nullptr);                                                                      \
+    asIScriptFunction* func = nullptr;                                                         \
+    s32 count = module->GetObjectTypeCount();                                                  \
+    for (s32 i = 0; i < count && func == nullptr; i++) {                                       \
+        asITypeInfo* info = module->GetObjectTypeByIndex(i);                                   \
+        if (strcmp(info->GetNamespace(), ns) == 0 && strcmp(info->GetName(), type) == 0) {     \
+            /* Asked once per method of the class, as main does. */                            \
+            for (s32 n = info->GetMethodCount(); n > 0 && func == nullptr; n--) {              \
+                func = info->GetMethodByDecl(decl, true);                                      \
+            }                                                                                  \
+        }                                                                                      \
+    }                                                                                          \
+    popContext();                                                                              \
+    if (func != nullptr) {                                                                     \
+        return func;                                                                           \
+    }                                                                                          \
+    for (s32 i = 0; i < script->m_ImportCount; i++) {                                          \
+        Script* import = script->m_Imports[i].get();                                           \
+        if (import != nullptr && (func = self(import, ns, type, decl)) != nullptr) {           \
+            return func;                                                                       \
+        }                                                                                      \
+    }                                                                                          \
+    return nullptr;
+
+// 0x71002fab70
+asIScriptFunction* Manager::findMethod(Script* script, const char* ns, const char* type,
+                                       const char* decl) {
+    FIND_METHOD(findMethod)
+}
+
+// 0x71002fd368
+asIScriptFunction* Manager::findImportedMethod(Script* script, const char* ns, const char* type,
+                                               const char* decl) {
+    FIND_METHOD(findImportedMethod)
+}
+
+#undef FIND_METHOD
+
+// Called by finalize, in a unit not decompiled yet (initialize's InitializeScriptPools undone).
+void FinalizeScriptPools();  // 0x71003bdcd0
+
+// Ends and frees an executer (inline in finalize).
+static inline void DestroyExecuter(Executer*& executer) {
+    executer->~Executer();
+    if (executer != nullptr) {
+        mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(executer);
+    }
+    executer = nullptr;
+}
+
+// 0x71002f41d0
+void Manager::finalize() {
+    if (!m_Initialized) {
+        return;
+    }
+    for (s32 i = 0; i < EXECUTER_COUNT; i++) {
+        DestroyExecuter(m_Executers[i]);
+    }
+    if (m_BuildThread != nullptr) {
+        m_BuildExit = true;
+        nn::os::WaitThread(m_BuildThread);
+        nn::os::DestroyThread(m_BuildThread);
+        if (m_BuildThread != nullptr) {
+            mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(m_BuildThread);
+        }
+        m_BuildThread = nullptr;
+        if (m_BuildStack != nullptr) {
+            mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(m_BuildStack);
+        }
+        m_BuildStack = nullptr;
+    }
+    for (s32 i = 0; i < PRIORITY_COUNT; i++) {
+        while (m_ContextLists[i] != nullptr) {
+            destroyContext(m_ContextLists[i]);
+        }
+    }
+    while (m_Scripts != nullptr) {
+        destroyScript(m_Scripts);
+    }
+    g_Engine->Release();
+    g_Engine = nullptr;
+    FinalizeScriptPools();
+    m_StreamAlloc.finalize();
+    m_ScriptAlloc.finalize();
+    m_ContextAlloc.finalize();
+    m_VariableAlloc.finalize();
+    m_Initialized = false;
+}
+
+// 0x71002f8e00
+bool Manager::compileScript(Script* script) {
+    if (script == nullptr || !script->isLoaded()) {
+        return false;
+    }
+    if (script->m_Built) {
+        return true;
+    }
+    if (script->m_Compiling) {
+        return false;
+    }
+    script->m_Compiling = true;
+    if (!script->m_Deferred) {
+        // The imports are loaded and compiled at once.
+        for (s32 i = 0; i < script->m_ImportCount; i++) {
+            char path[0x120];
+            sprintf(path, "contents:/%s", script->m_ImportNames[i]);
+            script->m_Imports[i] =
+                loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch);
+            compileScript(script->m_Imports[i].get());
+        }
+    } else {
+        for (s32 i = 0; i < script->m_ImportCount; i++) {
+            Script* import = script->m_Imports[i].get();
+            if (!import->m_Built && !compileScript(import)) {
+                return false;
+            }
+        }
+    }
+
+    s64 start = g_ProxyAS->GetTick();
+    pushContext(nullptr);
+    bool result;
+    if (!script->m_FromFile) {
+        if (script->m_Module == nullptr) {
+            // Built from the source.
+            CScriptBuilder builder;
+            s_BindingScript = script;
+            if (builder.StartNewModule(g_Engine, script->m_Name) < 0) {
+                result = false;
+                goto end;
+            }
+            builder.DefineWord("AS_SCRIPT");
+            builder.DefineWord("_MSC_VER");
+            const char* code = reinterpret_cast<const char*>(script->m_File->getData());
+            s32 size = script->m_File->getSize();
+            // Without the UTF-8 byte order mark.
+            if (code[0] == '\xef' && code[1] == '\xbb' && code[2] == '\xbf') {
+                code += 3;
+                size -= 3;
+            }
+            if (builder.AddSectionFromMemory(script->m_Name, code, size, 0) < 0) {
+                result = false;
+                goto end;
+            }
+            s_BindingScript = script;
+            if (builder.BuildModule() < 0) {
+                g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR, "Script failed to build.");
+                result = false;
+                goto end;
+            }
+        }
+    } else if (script->m_Module == nullptr) {
+        // Built from the byte code.
+        CScriptBuilder builder;
+        s_BindingScript = script;
+        if (builder.StartNewModule(g_Engine, script->m_Name) < 0) {
+            result = false;
+            goto end;
+        }
+        s_BindingScript = script;
+        if (builder.GetModule()->LoadByteCode(script->m_Stream, nullptr) < 0) {
+            g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                   "Script failed to load byte code.");
+            result = false;
+            goto end;
+        }
+        // The file of a precompiled script is not needed once its byte code is loaded.
+        if (script->m_Precompiled) {
+            File* file = script->m_File;
+            file->~File();
+            mem::g_Manager->GetAllocator(SCRIPT_HEAP)->Free(file);
+            script->m_File = nullptr;
+        }
+    }
+    {
+        script->m_Module = g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
+        script->m_Module->SetCustomPointer(script);
+        s32 time = g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+        script->m_CompileTime = time;
+        m_CompileTime += time;
+
+        m_ScriptMutex.Lock();
+        start = g_ProxyAS->GetTick();
+        bindScript(script);
+        // The scripts built before it can bind the functions they import from it now.
+        for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
+            if (other->m_Built) {
+                bindScript(other);
+            }
+        }
+        time = g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+        script->m_BindTime = time;
+        m_BindTime += time;
+        m_ScriptMutex.Unlock();
+        result = true;
+        script->m_Built = true;
+    }
+end:
+    popContext();
+    return result;
+}
+
+// The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
+// when the script has no module. `serial` appends the context's address to the name.
+inline Context* Manager::newContext(const char* name, Script* owner, s32 priority, bool serial) {
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+    char text[0x80];
+    if (serial) {
+        sprintf(text, "%s_%16zx", name, reinterpret_cast<size_t>(context));
+    } else {
+        strcpy(text, name);
+    }
+    pushContext(handle.get());
+    context->initialize(text, g_Engine->CreateContext(), priority);
+    popContext();
+    context->m_Script = ScriptHandle(owner);
+    context->m_Module = owner != nullptr ? owner->m_Module : nullptr;
+    return context->m_Module != nullptr ? context : nullptr;
+}
+
+// Prepares `context` to run `func` (on `object` for a method) and adds it to its list.
+inline ContextHandle Manager::startContext(Context* context, asIScriptFunction* func, void* object,
+                                           bool method, s32 runCtrl, u32 flags) {
+    ContextHandle handle(context);
+    pushContext(handle.get());
+    context->m_Function = func;
+    context->m_ScriptContext->Prepare(func);
+    if (method) {
+        context->m_ScriptContext->SetObject(object);
+    }
+    popContext();
+    context->m_State = Context::STATE_RUNNING;
+    context->m_ScriptContext->SetCustomFlag(true);
+    context->m_RunCtrl = runCtrl;
+    context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
+                       ((flags & 1) ? Context::FLAG_LATE : 0) |
+                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+    m_ScriptMutex.Lock();
+    Context** link = &m_ContextLists[context->m_Priority];
+    Context* last = *link;
+    if (last == nullptr) {
+        *link = context;
+    } else {
+        while (last->m_Next != nullptr) {
+            last = last->m_Next;
+        }
+        last->m_Next = context;
+    }
+    m_ScriptMutex.Unlock();
+    return ContextHandle(handle.get());
+}
+
+// The message of a function no script has: made and dropped at once.
+static inline void ReportMissingFunction(const char* name, Script* script, const char* decl) {
+    char text[0x80];
+    sprintf(text, "[%s:%s] %s 関数が見つかりません！", name, script == nullptr ? "null" : script->m_Name,
+            decl);
+    std::string message(text);
+}
+
+// 0x71002f9978
+ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& script,
+                                          const char* decl, s32 priority, s32 runCtrl, u32 flags) {
+    Script* owner = script.get();
+    ContextHandle found = findContext(name);
+    if (found.get() != nullptr) {
+        return found;
+    }
+    asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
+    if (func == nullptr) {
+        m_ScriptMutex.Lock();
+        // Main does not stop at the first script that has it.
+        for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
+            if (other->m_GlobalSearch &&
+                (func = findFunction(other, decl, nullptr, false)) != nullptr) {
+                m_ScriptMutex.Unlock();
+                owner = other;
+            }
+        }
+        m_ScriptMutex.Unlock();
+        ReportMissingFunction(name, owner, decl);
+        return ContextHandle();
+    }
+    Context* context = newContext(name, owner, priority, false);
+    if (context == nullptr) {
+        return ContextHandle();
+    }
+    strcpy(context->m_FunctionDecl, decl);
+    return startContext(context, func, nullptr, false, runCtrl, flags);
+}
+
+// 0x71002fbc34
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
+                                     asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags) {
+    if (func == nullptr) {
+        return createContext(name, script, decl, priority, runCtrl, flags);
+    }
+    Script* owner = script.get();
+    Context* context = newContext(name, owner, priority, true);
+    if (context == nullptr) {
+        return ContextHandle();
+    }
+    strcpy(context->m_FunctionDecl, decl);
+    return startContext(context, func, nullptr, false, runCtrl, flags);
+}
+
+// 0x71002fae1c
+ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle& script,
+                                           void* object, const char* ns, const char* type,
+                                           const char* decl, s32 priority, s32 runCtrl, u32 flags) {
+    Script* owner = script.get();
+    asIScriptFunction* func = findMethod(owner, ns, type, decl);
+    if (func == nullptr) {
+        m_ScriptMutex.Lock();
+        for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
+            if ((func = findMethod(other, ns, type, decl)) != nullptr) {
+                m_ScriptMutex.Unlock();
+                owner = other;
+            }
+        }
+        m_ScriptMutex.Unlock();
+        // Reported, but the context is made all the same.
+        ReportMissingFunction(name, owner, decl);
+    }
+    Context* context = newContext(name, owner, priority, true);
+    if (context == nullptr) {
+        return ContextHandle();
+    }
+    strcpy(context->m_FunctionDecl, decl);
+    return startContext(context, func, object, true, runCtrl, flags);
+}
+
+// 0x71002fa434
+ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHandle& script,
+                                                void* object, const char* ns, const char* type,
+                                                const char* decl, s32 priority, s32 runCtrl,
+                                                u32 flags) {
+    Script* owner = script.get();
+    ContextHandle found = findContext(name);
+    if (found.get() != nullptr) {
+        return found;
+    }
+    asIScriptFunction* func = findMethod(owner, ns, type, decl);
+    if (func == nullptr) {
+        m_ScriptMutex.Lock();
+        for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
+            if ((func = findMethod(other, ns, type, decl)) != nullptr) {
+                m_ScriptMutex.Unlock();
+                owner = other;
+            }
+        }
+        m_ScriptMutex.Unlock();
+        ReportMissingFunction(name, owner, decl);
+    }
+    Context* context = newContext(name, owner, priority, false);
+    if (context == nullptr) {
+        return ContextHandle();
+    }
+    strcpy(context->m_FunctionDecl, decl);
+    return startContext(context, func, object, true, runCtrl, flags);
+}
+
+// 0x71002fdf24
+Script::Script(Manager* manager)
+    : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
+      m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
+      m_Compiling(false), m_Deferred(false), m_Bound(false), pad_142(), m_Persistent(false),
+      m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), pad_147(),
+      m_CompileTime(0), m_BindTime(0) {}
+
+// The loaded script for `path` (named `name`), if there is one: looked up by name, then by
+// path. It gets one more use, and its imports one more with its first. False when there is
+// none; true with an empty handle when the name and the path name two different scripts.
+inline bool Manager::useLoadedScript(const char* name, const char* path, bool globalSearch,
+                                     ScriptHandle* result) {
+    ScriptHandle found = findScript(name);
+    Script* script = found.get();
+    if (script != nullptr) {
+        if (strcmp(path, script->m_Path) != 0) {
+            *result = ScriptHandle();
+            return true;
+        }
+    } else {
+        found = findScriptByPath(path);
+        script = found.get();
+        if (script == nullptr) {
+            return false;
+        }
+        if ((name != nullptr || script->m_Name[0] != '\0') && strcmp(name, script->m_Name) != 0) {
+            // TODO: main goes on to a block not traced here.
+            *result = ScriptHandle();
+            return true;
+        }
+    }
+    if (globalSearch) {
+        setGlobalSearch(found, true);
+    }
+    script->m_BuildState++;
+    if (script->m_BuildState == 1) {
+        for (s32 i = 0; i < script->m_ImportCount; i++) {
+            script->m_Imports[i].get()->m_BuildState++;
+        }
+    }
+    *result = ScriptHandle(script);
+    return true;
+}
+
+// A new script named `name` for the file `path`, with its as::File (not loaded yet).
+inline Script* Manager::newScript(const char* name, const char* path, bool persistent) {
+    Script* script = new (m_ScriptAlloc.m_List.alloc()) Script(this);
+    if (name == nullptr) {
+        script->m_Name[0] = '\0';
+    } else {
+        strcpy(script->m_Name, name);
+    }
+    strcpy(script->m_Path, path);
+    script->m_File = nullptr;
+    script->m_Stream = nullptr;
+    script->m_Next = nullptr;
+    script->m_Deferred = false;
+    script->m_Bound = false;
+    script->m_ImportCount = 0;
+    script->m_BuildState = 0;
+    script->m_FromFile = false;
+    script->m_Loaded = false;
+    script->m_Built = false;
+    script->m_Compiling = false;
+    script->m_Persistent = persistent;
+    script->m_GlobalSearch = false;
+    script->m_Precompiled = false;
+    script->m_File = new (mem::g_Manager->Alloc(sizeof(File), 0x20, SCRIPT_HEAP)) File(path);
+    return script;
+}
+
+// Puts `script` at the end of the list, with its first use.
+inline void Manager::addScript(Script* script, bool globalSearch) {
+    script->m_GlobalSearch = globalSearch;
+    script->m_BuildState++;
+    m_ScriptMutex.Lock();
+    Script** link = &m_Scripts;
+    while (*link != nullptr) {
+        link = &(*link)->m_Next;
+    }
+    *link = script;
+    m_ScriptMutex.Unlock();
+}
+
+// Frees a script whose file did not load.
+inline void Manager::freeScript(Script* script) {
+    script->finalize();
+    script->~Script();
+    m_ScriptAlloc.m_List.free(script);
+}
+
+// Reads the header of a loaded script file: its byte code and the names of its imports.
+static inline const ScriptFileHeader* ReadScriptHeader(Manager* manager, Script* script) {
+    const ScriptFileHeader* header =
+        reinterpret_cast<const ScriptFileHeader*>(script->m_File->getData());
+    if (header->magic[0] == 'A' && header->magic[1] == 'S' && header->magic[2] == 'F' &&
+        header->magic[3] == 1) {
+        script->m_Precompiled = true;
+    }
+    const u8* code = reinterpret_cast<const u8*>(header) + (header->codeOffset[3] << 24) +
+                     (header->codeOffset[2] << 16) + (header->codeOffset[1] << 8) +
+                     header->codeOffset[0];
+    script->m_Stream =
+        new (manager->m_StreamAlloc.m_List.alloc()) MemoryStream(code, header->codeSize);
+    return header;
+}
+
+// 0x71002f71ac
+ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, bool globalSearch) {
+    std::string name = GetScriptName(path);
+    ScriptHandle result;
+    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
+        return result;
+    }
+    Script* script = newScript(name.c_str(), path, persistent);
+    script->m_File->loadAsync();
+    if (script->m_File->getData() == nullptr) {
+        freeScript(script);
+        return ScriptHandle();
+    }
+    const ScriptFileHeader* header = ReadScriptHeader(this, script);
+    script->m_FromFile = true;
+    addScript(script, globalSearch);
+    script->m_ImportCount = header->importCount;
+    for (s32 i = 0; i < script->m_ImportCount; i++) {
+        strcpy(script->m_ImportNames[i], header->importNames[i]);
+        char importPath[0x120];
+        sprintf(importPath, "contents:/%s", script->m_ImportNames[i]);
+        script->m_Imports[i] =
+            loadPrecompiledScript(importPath, script->m_Persistent, script->m_GlobalSearch);
+    }
+    script->m_Loaded = true;
+    return ScriptHandle(script);
+}
+
+// 0x71002f85c8
+ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool globalSearch) {
+    std::string name = GetScriptName(path);
+    ScriptHandle result;
+    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
+        return result;
+    }
+    Script* script = newScript(name.c_str(), path, persistent);
+    script->m_File->load();
+    script->m_Deferred = true;
+    script->m_FromFile = true;
+    addScript(script, globalSearch);
+    return ScriptHandle(script);
+}
+
+// 0x71002f7f04
+ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalSearch) {
+    if (strstr(path, ".bin") != nullptr) {
+        return loadScriptFile(path, persistent, globalSearch);
+    }
+    std::string name = GetScriptName(path);
+    ScriptHandle result;
+    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
+        return result;
+    }
+    // A source script.
+    Script* script = newScript(name.c_str(), path, persistent);
+    script->m_File->load();
+    script->m_Deferred = true;
+    addScript(script, globalSearch);
+    return ScriptHandle(script);
+}
+
+// 0x71002f6a70
+ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool globalSearch) {
+    if (strstr(path, ".bin") != nullptr) {
+        return loadPrecompiledScript(path, persistent, globalSearch);
+    }
+    std::string name = GetScriptName(path);
+    ScriptHandle result;
+    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
+        return result;
+    }
+    // A source script, loaded at once.
+    Script* script = newScript(name.c_str(), path, persistent);
+    script->m_File->loadAsync();
+    if (script->m_File->getData() == nullptr) {
+        freeScript(script);
+        return ScriptHandle();
+    }
+    addScript(script, globalSearch);
+    script->m_Loaded = true;
+    return ScriptHandle(script);
+}
 
 int MemoryStream::Read(void* ptr, asUINT size) {
     memcpy(ptr, m_Buffer + m_Position, size);

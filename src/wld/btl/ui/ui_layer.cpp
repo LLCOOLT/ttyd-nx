@@ -3,11 +3,73 @@
 
 #include "wld/btl/ui/ui.h"
 
+#include "gfx/model_obj.h"
+#include "gfx/srt.h"
 #include "math/interp.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include <cstdio>
+
+#include "fs/manager.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_light.h"
+#include "wld/res/res_model.h"
+#include "snd/sound_signal.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/unit/parts.h"
 #include "sys/time/manager.h"
+#include "wld/btl/ui/ui_air_gauge.h"
+#include "wld/btl/ui/ui_bakugame.h"
+#include "wld/btl/ui/ui_button_down.h"
+#include "wld/btl/ui/ui_deka.h"
+#include "wld/btl/ui/ui_gauge_timing.h"
+#include "wld/btl/ui/ui_gauge_timing2.h"
+#include "wld/btl/ui/ui_genki.h"
+#include "wld/btl/ui/ui_keep_left.h"
+#include "wld/btl/ui/ui_monosiri_target.h"
+#include "wld/btl/ui/ui_muki.h"
+#include "wld/btl/ui/ui_pendulum_crane_timing.h"
+#include "wld/btl/ui/ui_power_gauge.h"
+#include "wld/btl/ui/ui_power_gauge_lv2.h"
+#include "wld/btl/ui/ui_repeat_dly.h"
+#include "wld/btl/ui/ui_repeat_dly_lv.h"
+#include "wld/btl/ui/ui_scissor.h"
+#include "wld/btl/ui/ui_shot.h"
+#include "wld/btl/ui/ui_shot_target.h"
+#include "wld/btl/ui/ui_signal_timing.h"
+#include "wld/btl/ui/ui_suki.h"
+#include "wld/btl/ui/ui_timing_a.h"
+#include "wld/btl/ui/ui_timing_wide.h"
+#include "wld/btl/ui/ui_zubastar.h"
 #include "wld/btl/ui/ui_guard.h"
 #include "wld/btl/ui/ui_monosiri_view.h"
+#include "wld/base/srt.h"
+
+#include <cstring>
+
+#include "fs/gfx_file.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/models/scissor_obj.h"
+#include "gfx/scene_obj.h"
+#include "msg/lms.h"
+#include "msg/manager.h"
+#include "msg/message.h"
+#include "msg/text_writer.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "ui/ui.h"
+#include "wld/fld/item/data.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+
+namespace ui {
+namespace hud {
+// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
+s32 IconGetIndex(const char* name, bool is3d);
+}  // namespace hud
+}  // namespace ui
 
 namespace wld {
 namespace btl {
@@ -168,6 +230,75 @@ UIGuard* Manager::getUI<UIGuard>() {
     return DynamicCast<UIGuard>(m_UIs[UI_INDEX_GUARD].get());
 }
 
+using pouch::g_PouchData;
+
+// 0x71006a4e38
+Manager::Manager() : m_UIs(UI_COUNT), m_Created(false) {
+    for (s32 i = 0; i < WORK_COUNT; i++) {
+        Work& work = m_Works[i];
+        for (s32 j = 0; j < 4; j++) {
+            work.m_Values[j].m_Type = wld::btl::unit::UNITWORK_INT;
+            work.m_Values[j].m_Value = 0;
+        }
+        memset(work.m_Data2, 0, sizeof(work.m_Data2));
+    }
+    m_EntryStep = -1;
+    m_EntryState = 0;
+}
+
+// 0x71006a577c
+void Manager::createUIs() {
+    // TODO: a 6.4 KB function: clears the work, then creates every object of m_UIs
+    // (UINone, UIRingCommand, UICommandList, ...) and sets m_Created.
+    clearWork();
+    m_Created = true;
+}
+
+// 0x71006a70c0
+void Manager::clearWork() {
+    for (s32 i = 0; i < WORK_COUNT; i++) {
+        Work& work = m_Works[i];
+        work.m_Id = 0;
+        for (s32 j = 0; j < 4; j++) {
+            work.m_Values[j].m_Type = wld::btl::unit::UNITWORK_INT;
+            work.m_Values[j].m_Value = 0;
+        }
+        memset(work.m_Data, 0, sizeof(work.m_Data));
+    }
+    m_EntryStep = -1;
+    m_EntryState = 0;
+}
+
+// The objects update() enters one after another at the start of the battle (0x7100d32840).
+static const s32 s_EntryOrder[13] = {
+    UI_INDEX_TIMING_A, UI_INDEX_KEEP_LEFT, UI_INDEX_ELEMENT_AP, UI_INDEX_HELP_AC, UI_INDEX_MESSAGE,
+    UI_INDEX_ENEMY_HP, UI_INDEX_ENEMY_NAME, UI_INDEX_KEY_ASSIGN, UI_INDEX_RING_COMMAND, UI_INDEX_COMMAND_LIST,
+    UI_INDEX_AUDIENCE_ATTACK, UI_INDEX_STATUS_ICON, UI_INDEX_UP_DOWN,
+};
+// FIXME: the battle's set-up step (BattleWork::m_SeqInit) in which the entries run; its name
+// is not known.
+static const s32 SEQ_INIT_UI_ENTRY = 0x1000005;
+
+// 0x71006a8e90
+void Manager::update() {
+    for (std::vector<std::unique_ptr<UIBase> >::iterator it = m_UIs.begin(); it != m_UIs.end(); ++it) {
+        if (*it != nullptr && (*it)->isEntried()) {
+            (*it)->update();
+        }
+    }
+    if (g_PouchData->gameoverNoCheck && g_BattleWork->m_SeqInit == SEQ_INIT_UI_ENTRY && m_EntryStep >= 0) {
+        if (m_EntryState == 1) {
+            if (m_UIs[s_EntryOrder[m_EntryStep]]->isReady()) {
+                m_EntryState = 0;
+                m_EntryStep = m_EntryStep < 12 ? m_EntryStep + 1 : -1;
+            }
+        } else if (m_EntryState == 0) {
+            m_UIs[s_EntryOrder[m_EntryStep]]->entry();
+            m_EntryState++;
+        }
+    }
+}
+
 void Manager::entry() {
     clearWork();
     getUI<UIAudience>()->entry();
@@ -182,11 +313,97 @@ void Manager::entry() {
     m_EntryState = 0;
 }
 
+// 0x71006a7a2c
+void Manager::release() {
+    getUI<UIRingCommand>()->release();
+    getUI<UICommandList>()->release();
+    getUI<UIAudienceAttack>()->release();
+    getUI<UIEnemyName>()->release();
+    getUI<UIEnemyHP>()->release();
+    getUI<UIStatusIcon>()->release();
+    getUI<UIAudience>()->release();
+    getUI<UIBreakSlot>()->release();
+    getUI<UIStarPoint>()->release();
+    getUI<UIResultStarPoint>()->release();
+    getUI<UILevelUp>()->release();
+    getUI<UITimingA>()->release();
+    getUI<UIKeepLeft>()->release();
+    getUI<UIMonosiriTarget>()->release();
+    getUI<UIGaugeTiming>()->release();
+    getUI<UIRepeatDly>()->release();
+    getUI<UIRepeatDlyLv>()->release();
+    getUI<UIHelpAC>()->release();
+    getUI<UIMonosiriView>()->release();
+    getUI<UIMessage>()->release();
+    getUI<UIElementAP>()->release();
+    getUI<UIGenki>()->release();
+    getUI<UIDeka>()->release();
+    getUI<UIBakugame>()->release();
+    getUI<UIMuki>()->release();
+    getUI<UIScissor>()->release();
+    getUI<UISuki>()->release();
+    getUI<UIZubastar>()->release();
+    getUI<UIAC>()->release();
+    getUI<UIACEffect>()->release();
+    getUI<UIShotTarget>()->release();
+    getUI<UIAirGauge>()->release();
+    getUI<UISignalTiming>()->release();
+    getUI<UIPowerGauge>()->release();
+    getUI<UIShot>()->release();
+    getUI<UIPendulumCraneTiming>()->release();
+    getUI<UIPowerGaugeLv2>()->release();
+    getUI<UIGaugeTiming2>()->release();
+    getUI<UIButtonDown>()->release();
+    getUI<UITimingWide>()->release();
+    getUI<UIKeyAssign>()->release();
+    getUI<UIAcrobat>()->release();
+    DynamicCast<UIDamage>(m_UIs[UI_INDEX_DAMAGE].get())->release();
+    getUI<UIArena>()->release();
+    getUI<UIGuard>()->release();
+    DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get())->release();
+    getUI<UIUpDown>()->release();
+}
+
 bool Manager::isReady() {
     return getUI<UIAudience>()->isReady() && getUI<UIBreakSlot>()->isReady() && getUI<UIStarPoint>()->isReady() &&
            getUI<UIAC>()->isReady() && getUI<UIACEffect>()->isReady() && getUI<UIAcrobat>()->isReady() &&
            DynamicCast<UIDamage>(m_UIs[UI_INDEX_DAMAGE].get())->isReady() &&
            DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get())->isReady();
+}
+
+// 0x71006a91ac
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) UIBase::UIBase(Manager* manager)
+    : m_Manager(manager),
+      m_Entried(false),
+      m_Ready(false),
+      m_Visible(false),
+      m_DeleteRequested(false),
+      m_Position(0.0f, -1000.0f, 0.0f),
+      m_Scale(1.0f, 1.0f, 1.0f),
+      m_FixAngle(false),
+      m_TargetAngleY(0.0f),
+      m_AngleY(0.0f),
+      m_ParentScale(1.0f, 1.0f, 1.0f),
+      m_MoveType(0),
+      m_MoveFrame(0.0f),
+      m_MoveFrames(0.0f),
+      m_MoveState(MOVE_STATE_NONE) {
+    // TODO: the vector at 0xb0 starts as (1, 1, 1) and the matrices at 0xd0 and 0x150 as the
+    // identity (members not mapped yet).
+}
+
+// 0x71006a942c
+UIBase::~UIBase() {
+    UIBase::release();
+}
+
+// 0x71006a98f8
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void UIBase::removeChild(UIBase* child) {
+    m_Children.remove(child);
 }
 
 const UIType* UIBase::getType() {
@@ -313,6 +530,157 @@ void UIModel::deleteAnime(s32 ch) {
     }
 }
 
+// 0x71006a9cac
+void UIModel::release() {
+    if (m_Model.get() != nullptr) {
+        // The light's animation leaves the scene's light group first.
+        if (m_AnimeRes.get() != nullptr) {
+            // FIXME: the light group of the model's scene (Model + 0xe8, + 0x620).
+            gfx::LightGroup* lights = m_Model->m_Scene->m_LightGroup;
+            if (lights != nullptr) {
+                lights->removeLightAnim(m_Model->getCurrentObj());
+            }
+        }
+        m_Model->destroy();
+        m_Model = gfx::Handle<base::Model>();
+    }
+    if (m_ModelRes.get() != nullptr) {
+        res::g_ResManager->release(m_ModelRes);
+    }
+    if (m_TextureRes.get() != nullptr) {
+        res::g_ResManager->release(m_TextureRes);
+    }
+    if (m_AnimeRes.get() != nullptr) {
+        res::g_ResManager->release(m_AnimeRes);
+    }
+    // TODO: the rest of the 824 bytes (the resource handles cleared, m_ModelCreated and
+    // m_LoadState reset) not drafted.
+    m_ModelCreated = false;
+    m_LoadState = 0;
+    UIBase::release();
+}
+
+// 0x71006a9fe4
+void UIModel::update() {
+    UIBase::update();
+    if (m_LoadState == 1) {
+        createModel();
+    }
+    if (m_BlendFrames > 0.0f) {
+        if (m_BlendFrame == m_BlendFrames) {
+            m_BlendFrames = 0.0f;
+        } else {
+            f32 frame = m_BlendFrame + sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            if (frame > m_BlendFrames) {
+                frame = m_BlendFrames;
+            }
+            m_BlendFrame = frame;
+            if (m_ModelCreated) {
+                s32 slot = m_DefaultAnimeIndex;
+                gfx::ModelAnimSet* set = m_Model->getObj()->m_AnimSet;
+                if (set->m_Anims[slot] != nullptr) {
+                    set->m_Alphas[slot] = frame / m_BlendFrames;
+                }
+                set = m_Model->getObj()->m_AnimSet;
+                if (set->m_Anims[1 - slot] != nullptr) {
+                    set->m_Alphas[1 - slot] = 1.0f - frame / m_BlendFrames;
+                }
+            }
+        }
+    }
+}
+
+// 0x71006aa120
+void UIModel::draw() {
+    // TODO: 1640 bytes not drafted: places the model at m_ParentPosition + m_Position +
+    // m_MoveOffset with the parents' rotation and scale, turns m_AngleY a quarter of the way to
+    // m_TargetAngleY (unless m_FixAngle), clips it nearer than m_ClipDepth, then draws the
+    // children.
+    if (!m_FixAngle) {
+        m_AngleY += (m_TargetAngleY - m_AngleY) * 0.25f;
+    }
+    UIBase::draw();
+}
+
+// 0x71006ac9c4
+void UIModel::createModel() {
+    // TODO: 1516 bytes not drafted: once the resources have loaded, creates the base::Model in
+    // m_Scene, adds the render object of m_ModelRes (Model::addObj), binds the light, and sets
+    // m_ModelCreated, m_Ready and m_LoadState 2.
+    m_ModelCreated = true;
+    m_Ready = true;
+    m_LoadState = 2;
+}
+
+// The scene object of pair `index` of the world's cameras and scenes: m_Scenes is read as ten
+// 0x20-byte camera/scene pairs (index 8: the battle's 2D scene; inlined into the loads).
+static inline gfx::SceneObj* SceneOf(s32 index) {
+    struct CameraScene {
+        gfx::Camera* m_Camera;
+        gfx::SceneObj* m_Scene;
+        u8 pad_10[0x20 - 0x10];
+    };
+    return reinterpret_cast<CameraScene*>(::g_Wld->m_GfxObj->m_Scenes)[index].m_Scene;
+}
+
+// 0x71006aa790
+void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
+    strcpy(m_Name, name != nullptr ? name : layout);
+    m_SceneIndex = 8;
+    res::PushCategory(1);
+    char path[0x80];
+    sprintf(path, "contents:/%s/%s.bfres", folder, layout);
+    m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
+    res::g_ResManager->popCategory();
+    m_Is2D = true;
+    m_LoadState = 1;
+    m_Scene = SceneOf(m_SceneIndex);
+}
+
+// 0x71006aa8f4
+void UIModel::loadFront(const char* name, const char* folder, const char* model) {
+    strcpy(m_Name, name != nullptr ? name : model);
+    m_SceneIndex = 3;
+    res::PushCategory(1);
+    char path[0x80];
+    sprintf(path, "contents:/%s/%s.bfres", folder, model);
+    m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
+    res::g_ResManager->popCategory();
+    m_Is2D = true;
+    m_LoadState = 1;
+    m_Scene = SceneOf(m_SceneIndex);
+}
+
+// 0x71006aaa50
+void UIModel::load(const char* name, const char* folder, const char* model) {
+    strcpy(m_Name, name != nullptr ? name : model);
+    m_SceneIndex = 5;
+    res::PushCategory(1);
+    char path[0x80];
+    sprintf(path, "contents:/%s/%s.bfres", folder, model);
+    m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
+    snprintf(path, sizeof(path), "contents:/%s/%s.light.bfres", folder, model);
+    if (fs::g_Manager->exists(path)) {
+        m_AnimeRes = res::g_ResManager->load<res::ResLight>(path);
+    }
+    res::g_ResManager->popCategory();
+    m_LoadState = 1;
+    m_Scene = SceneOf(m_SceneIndex);
+}
+
+// 0x71006aac10
+void UIModel::changeAnime(const char* anime, s32 ch, s32 mode, f32 frame) {
+    // TODO: 300 bytes not drafted: records `anime` in m_AnimeNames and plays it in the model's
+    // slot for `ch` (base::Model::changeAnime), then moves it to `frame`.
+    s32 index = getAnimeIndex(ch);
+    strcpy(m_AnimeNames[index], anime);
+    if (m_ModelCreated) {
+        m_Model->changeAnime(anime, index, mode);
+        m_Model->setAnimeFrame(frame, index);
+    }
+}
+
+// 0x71006aad8c
 bool UIModel::isAnimeLooped(s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
@@ -398,6 +766,347 @@ gfx::lct::Locator* UIModel::createLocator(const char* name) {
     return m_Model->getObj()->m_Locators->find(name);
 }
 
+// 0x71006ab0d0
+void UIModel::setDefaultRotateOrder() {
+    if (m_ModelCreated) {
+        // FIXME: Model::m_Srt is a wld::base::Srt (its first rotation sits at 0xc8 of the model).
+        gfx::SrtOrderRotateVec3* rotate = static_cast<base::Srt&>(m_Model->m_Srt).m_Rotate1;
+        if (rotate->m_AxisOrder != 3) {
+            rotate->m_AxisOrder = 3;
+            *rotate->m_OwnerDirty = true;
+        }
+    }
+}
+
+// The g3d model whose bones `locator` follows.
+static nn::g3d::ModelObj* G3dModelOf(const gfx::lct::Locator* locator) {
+    return static_cast<nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel());
+}
+
+// 0x71006ab2ec
+bool UIModel::isLocatorVisible(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr || !locator->m_IsVisible) {
+        return false;
+    }
+    return G3dModelOf(locator)->IsBoneVisible(locator->m_BoneIndex) & locator->m_HidesByScale;
+}
+
+// 0x71006ab360
+void UIModel::showBone(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr && m_ModelCreated) {
+        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex,
+                                                                                            true);
+    }
+}
+
+// 0x71006ab420
+void UIModel::hideBone(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr && m_ModelCreated) {
+        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex,
+                                                                                            false);
+    }
+}
+
+// 0x71006ab4e0
+bool UIModel::isBoneVisible(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr || !m_ModelCreated) {
+        return false;
+    }
+    return static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->IsBoneVisible(locator->m_BoneIndex);
+}
+
+// 0x71006ab57c
+math::Vec3 UIModel::getLocatorWorldPos(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr) {
+        return math::Vec3::Zero();
+    }
+    return math::Vec3(&locator->m_WorldPos.x);
+}
+
+// 0x71006ab614
+math::Vec3 UIModel::getLocatorWorldRotate(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr) {
+        return math::Vec3::Zero();
+    }
+    return static_cast<const math::Vec3&>(locator->m_LocalPos);
+}
+
+// The vector of a locator's order as a Vec3.
+static math::Vec3 OrderVec(const gfx::SrtOrderVec3* order) {
+    return math::Vec3(order->m_Vec[0], order->m_Vec[1], order->m_Vec[2]);
+}
+
+// 0x71006ab6ac
+void UIModel::setLocatorScale(const char* name, const math::Vec3& scale) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Scale->set(scale);
+    }
+}
+
+// 0x71006ab770
+void UIModel::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Scale->setX(x);
+        locator->m_Scale->setY(y);
+        locator->m_Scale->setZ(z);
+    }
+}
+
+// 0x71006ab824
+math::Vec3 UIModel::getLocatorScale(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr) {
+        return math::Vec3::Zero();
+    }
+    return OrderVec(locator->m_Scale);
+}
+
+// 0x71006ab8bc
+void UIModel::setLocatorTranslate(const char* name, const math::Vec3& translate) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Translate->set(translate);
+    }
+}
+
+// 0x71006ab980
+void UIModel::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Translate->setX(x);
+        locator->m_Translate->setY(y);
+        locator->m_Translate->setZ(z);
+    }
+}
+
+// 0x71006aba34
+math::Vec3 UIModel::getLocatorTranslate(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr) {
+        return math::Vec3::Zero();
+    }
+    return OrderVec(locator->m_Translate);
+}
+
+// 0x71006abacc
+void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Rotate->set(rotate);
+    }
+}
+
+// 0x71006abb88
+void UIModel::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_Rotate->setX(x);
+        locator->m_Rotate->setY(y);
+        locator->m_Rotate->setZ(z);
+    }
+}
+
+// 0x71006abc3c
+math::Vec3 UIModel::getLocatorRotate(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator == nullptr) {
+        return math::Vec3::Zero();
+    }
+    return OrderVec(locator->m_Rotate);
+}
+
+// 0x71006abce4
+void UIModel::enableLocator(const char* name) {
+    gfx::lct::Locator* locator = findLocator(name);
+    if (locator != nullptr) {
+        locator->m_IsEnabled = true;
+    }
+}
+
+// 0x71006abd0c
+void UIModel::setShaderParam(f32 value, const char* param) {
+    if (!m_ModelCreated) {
+        return;
+    }
+    nn::g3d::ModelObj* model = &m_Model->getCurrentObj()->m_G3dModel;
+    s32 count = model->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
+        nn::g3d::MaterialObj* material = model->GetMaterial(i);
+        s32 index = material->FindShaderParamIndex(param);
+        if (index >= 0) {
+            *static_cast<f32*>(material->EditShaderParam(index)) = value;
+        }
+    }
+}
+
+// 0x71006abe70
+void UIModel::setShaderParam(const char* param, const math::Vec3& value) {
+    if (!m_ModelCreated) {
+        return;
+    }
+    nn::g3d::ModelObj* model = &m_Model->getCurrentObj()->m_G3dModel;
+    s32 count = model->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
+        nn::g3d::MaterialObj* material = model->GetMaterial(i);
+        s32 index = material->FindShaderParamIndex(param);
+        if (index >= 0) {
+            nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), value);
+        }
+    }
+}
+
+// 0x71006abff0
+void UIModel::changeMaterialTexture(const char* material, nn::gfx::ResTextureFile* file, const char* texture) {
+    if (!m_ModelCreated) {
+        return;
+    }
+    s32 textureIndex = file->FindTextureIndex(texture);
+    if (textureIndex < 0) {
+        return;
+    }
+    nn::gfx::ResTexture* res = file->GetResTexture(textureIndex);
+    nn::g3d::TextureRef ref = {res->GetTextureView(), res->GetUserDescriptorSlot()};
+    nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel());
+    s32 count = model->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
+        nn::g3d::MaterialObj* obj =
+            static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->GetMaterial(i);
+        if (strcmp(obj->GetResource()->GetName(), material) == 0) {
+            obj->SetTexture(0, ref);
+            return;
+        }
+    }
+}
+
+// 0x71006ac21c
+void UIModel::replaceTexture(const char* base, const char* sub, nn::gfx::ResTextureFile* file) {
+    if (!m_ModelCreated) {
+        return;
+    }
+    s32 textureIndex = file->FindTextureIndex(sub);
+    if (textureIndex < 0) {
+        return;
+    }
+    nn::gfx::ResTexture* res = file->GetResTexture(textureIndex);
+    nn::g3d::TextureRef ref = {res->GetTextureView(), res->GetUserDescriptorSlot()};
+    s32 count = static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
+        nn::g3d::MaterialObj* obj =
+            static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->GetMaterial(i);
+        for (s32 j = 0; j < obj->GetResource()->GetTextureCount(); j++) {
+            if (strcmp(obj->GetResource()->GetTextureName(j), base) == 0) {
+                obj->SetTexture(j, ref);
+            }
+        }
+    }
+}
+
+// 0x71006ac4bc
+void UIModel::setBoundingTypeDynamic() {
+    if (m_ModelCreated) {
+        m_Model->getObj()->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DYNAMIC;
+    }
+}
+
+// 0x71006ac508
+void UIModel::setBoundingTypeDefault() {
+    if (m_ModelCreated) {
+        m_Model->getObj()->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DEFAULT;
+    }
+}
+
+// 0x71006ac554
+void UIModel::setOpaque() {
+    if (m_ModelCreated) {
+        gfx::models::DefaultObj* obj = m_Model->getObj();
+        obj->m_IsOpaque = true;
+        s32 count = obj->m_G3dModel.GetShapeCount();
+        for (s32 i = 0; i < count; i++) {
+            obj->m_Shapes[i]->m_StaticShadow = false;
+        }
+    }
+}
+
+// 0x71006ac5fc
+void UIModel::disableShadow() {
+    if (m_ModelCreated) {
+        m_Model->getObj()->m_CastShadow = false;
+        m_Model->getObj()->m_CastOmniShadow = false;
+        m_Model->getObj()->m_CastStencilShadow = false;
+    }
+}
+
+// 0x71006ac6ac
+void UIModel::enableShadow() {
+    if (m_ModelCreated) {
+        m_Model->getObj()->m_CastShadow = true;
+        m_Model->getObj()->m_CastOmniShadow = true;
+        m_Model->getObj()->m_CastStencilShadow = true;
+    }
+}
+
+// 0x71006ac760
+void UIModel::calcAnimNow() {
+    if (m_ModelCreated) {
+        gfx::models::DefaultObj* obj = m_Model->getObj();
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+    }
+}
+
+// 0x71006ac7c8
+void UIModel::setDisplayTypeLayer() {
+    if (m_ModelCreated) {
+        m_Model->getObj()->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+    }
+}
+
+// 0x71006ac814
+void UIModel::enableUpdateOptimize() {
+    if (m_ModelCreated) {
+        // chr::UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt
+        m_Model->getObj()->m_UpdateOptimizeMode = 2;
+    }
+}
+
+// 0x71006ac860
+void UIModel::disableUpdateOptimize() {
+    if (m_ModelCreated) {
+        // chr::UpdateOptimizeMode_Disable
+        m_Model->getObj()->m_UpdateOptimizeMode = 0;
+    }
+}
+
+// 0x71006ac8a8
+void UIModel::enableSoundSignal() {
+    if (m_ModelCreated) {
+        m_Model->enableSoundSignal(true, true);
+    }
+}
+
+// 0x71006ac8e8
+void UIModel::disableSoundSignal() {
+    if (m_ModelCreated) {
+        m_Model->disableSoundSignal(true, true);
+    }
+}
+
+// 0x71006ac928
+void UIModel::setSoundSignalAddName(const char* name) {
+    if (m_ModelCreated && m_Model->m_SoundSignal.isValid()) {
+        snd::SoundSignal::SetAddName(m_Model->m_SoundSignal.Get<snd::SoundSignal>(), name);
+    }
+}
+
+// 0x71006ab178
 gfx::lct::Locator* UIModel::findLocator(const char* name) {
     if (!m_ModelCreated || gfx::lct::FindBoneIndex(m_Model->getObj()->m_Locators->m_Skeleton, name) == -1) {
         return nullptr;
@@ -443,6 +1152,372 @@ void UILayer::update() {
 
 const UIType* UILayer::getType() {
     return GetStaticType();
+}
+
+
+// The icon archive the battle UI shows item icons from (0x7102604830; the command list and the
+// enemy names read it too). Name invented.
+extern fs::BntxFile* g_BattleIconFile;
+
+namespace {
+
+// UILayer::setText's `flags`: how the text is aligned (none: centred), and black instead of
+// white.
+const u32 TEXT_FLAG_LEFT = 1 << 0;
+const u32 TEXT_FLAG_RIGHT = 1 << 1;
+const u32 TEXT_FLAG_TOP_LEFT = 1 << 4;
+const u32 TEXT_FLAG_TOP = 1 << 5;
+const u32 TEXT_FLAG_BLACK = 1 << 17;
+
+// The writer of the text locator `pane` of `layout`; it must exist.
+inline msg::TextWriter* GetPaneWriter(::ui::SceneNode* layout, const char* pane) {
+    ::ui::UI* ui = layout->m_UIs;
+    while (std::strcmp(ui->m_Name, pane) != 0) {
+        ui = ui->m_Next;
+    }
+    return ui->m_TextPane.get()->m_Writer;
+}
+
+// Aligns the writer's text as `flags` ask and puts its cursor at the origin.
+inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
+    if (flags & TEXT_FLAG_LEFT) {
+        writer->SetDrawFlag(0x100);
+    } else if (flags & TEXT_FLAG_RIGHT) {
+        writer->SetDrawFlag(0x122);
+    } else if (flags & TEXT_FLAG_TOP_LEFT) {
+        writer->SetDrawFlag(0);
+    } else if (flags & TEXT_FLAG_TOP) {
+        writer->SetDrawFlag(0x11);
+    } else {
+        writer->SetDrawFlag(0x111);
+    }
+    writer->resetCursor();
+}
+
+// The colour `flags` ask for, from the message project.
+inline nn::util::Color4u8 GetTextColor(u32 flags) {
+    LMS_Color color;
+    LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, (flags & TEXT_FLAG_BLACK) ? "BLACK" : "WHITE",
+                        &color);
+    nn::util::Color4u8 result;
+    result.r = color.r;
+    result.g = color.g;
+    result.b = color.b;
+    result.a = color.a;
+    return result;
+}
+
+// Scales the writer's font by `scale` (y flipped) and colours it.
+inline void SetTextScale(msg::TextWriter* writer, nn::util::Color4u8 color, f32 scale) {
+    writer->m_BaseScaleX = scale;
+    writer->m_BaseScaleY = -scale;
+    writer->SetTextColor(color);
+    writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio * scale, writer->GetFontSize() * -scale);
+}
+
+// Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
+// cursor the writer takes after.
+inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer = *writer;
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
+// Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`.
+inline void SetExpandedText(::ui::SceneNode* layout, const char* label, const msg::pm2::InsertValues& values,
+                            char16_t* buffer, s32 size, const char* pane, u32 flags, f32 scale) {
+    s32 length = msg::pm2::ExpandText(values, buffer, size, label);
+    msg::TextWriter* writer = GetPaneWriter(layout, pane);
+    SetTextAlign(writer, flags);
+    SetTextScale(writer, GetTextColor(flags), scale);
+    writer->StartPrint();
+    msg::SetTextStyle(writer, label);
+    PrintText(writer, buffer, length);
+    writer->EndPrint();
+}
+
+}  // namespace
+
+// 0x71006ad090
+UILayer::~UILayer() {
+    release();
+}
+
+// Empties one of the lists of objects placed on locators.
+template <class T>
+static void ClearList(std::list<std::unique_ptr<T> >& list) {
+    while (!list.empty()) {
+        std::unique_ptr<T>& entry = list.front();
+        if (entry != nullptr) {
+            entry.reset();
+            list.remove(entry);
+        }
+    }
+}
+
+// 0x71006ad430
+void UILayer::release() {
+    ClearList(m_LocatorModels);
+    ClearList(m_Follows);
+    ClearList(m_LocatorTexts);
+    if (m_Layout != nullptr) {
+        // TODO: unlinks the layout's scene node from the UI manager's list of nodes, releases
+        // the UI objects it holds and frees it.
+        m_Layout = nullptr;
+    }
+    if (m_Scissor != nullptr) {
+        m_Scissor->destroy();
+    }
+    if (m_ScissorOff != nullptr) {
+        m_ScissorOff->destroy();
+    }
+    UIModel::release();
+}
+
+// 0x71006addbc
+void UILayer::draw() {
+    UIModel::draw();
+    if (!m_ModelCreated) {
+        return;
+    }
+    base::Model* model = m_Model.get();
+    if (m_LocatorModels.empty() && m_Follows.empty() && m_LocatorTexts.empty()) {
+        return;
+    }
+    // The locators must be up to date: compute the animations now if calc has not.
+    gfx::models::DefaultObj* obj = model->getObj();
+    if (!obj->m_SkipsAnim) {
+        model->calc();
+        obj = model->getObj();
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+    }
+    // TODO: 768 bytes not drafted: each follower takes the world matrix of its locator's bone
+    // (its position only when m_PosOnly) plus m_FollowOffset, and m_FixAngle is set.
+}
+
+// Makes the scene node of the layout called `name` and puts it in the UI manager's list.
+// TODO: the list insertion by priority (byte 0x88) is not drafted.
+static ::ui::SceneNode* CreateLayoutNode(const char* name);
+
+// 0x71006ae0bc
+void UILayer::load(const char* name, const char* folder, const char* layout) {
+    UIModel::loadLayout(name, folder, layout);
+    if (!m_ModelCreated) {
+        return;
+    }
+    ::ui::SceneNode* node = CreateLayoutNode(name);
+    ::ui::SceneNode* old = m_Layout;
+    m_Layout = node;
+    if (old != nullptr) {
+        // TODO: the old node leaves the list and is freed (as in release).
+    }
+    m_Layout->addUIs(m_Model->getCurrentObj());
+}
+
+// 0x71006ae2cc
+void UILayer::loadFront(const char* name, const char* folder, const char* layout) {
+    UIModel::loadFront(name, folder, layout);
+    if (!m_ModelCreated) {
+        return;
+    }
+    ::ui::SceneNode* node = CreateLayoutNode(name);
+    m_Layout = node;
+    m_Layout->addUIs(m_Model->getCurrentObj());
+}
+
+// 0x71006ae4dc
+void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
+    UIModel::load(name, folder, layout);
+    if (!m_ModelCreated) {
+        return;
+    }
+    ::ui::SceneNode* node = CreateLayoutNode(name);
+    m_Layout = node;
+    m_Layout->addUIs(m_Model->getCurrentObj());
+}
+
+// 0x71006ae6ec
+void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
+    for (std::list<std::unique_ptr<Follow> >::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
+        if ((*it)->m_Target == target) {
+            target->m_FixAngle = false;
+            it->reset();
+            m_Follows.remove(*it);
+            break;
+        }
+    }
+    Follow* follow = new Follow();
+    follow->m_Target = target;
+    follow->m_Locator = getModel()->getObj()->m_Locators->find(name);
+    follow->m_PosOnly = posOnly;
+    m_Follows.push_front(std::unique_ptr<Follow>(follow));
+}
+
+// 0x71006ae82c
+void UILayer::setFollowLocator(const char* name, UIBase* target) {
+    for (std::list<std::unique_ptr<LocatorText> >::iterator it = m_LocatorTexts.begin();
+         it != m_LocatorTexts.end(); ++it) {
+        if ((*it)->m_Target == target) {
+            target->m_FixAngle = false;
+            (*it)->m_Target = nullptr;
+            (*it)->m_Locator = nullptr;
+            m_LocatorTexts.remove(*it);
+            break;
+        }
+    }
+    LocatorText* entry = new LocatorText();
+    entry->m_Target = target;
+    entry->m_Locator = getModel()->getObj()->m_Locators->find(name);
+    m_LocatorTexts.push_front(std::unique_ptr<LocatorText>(entry));
+}
+
+// 0x71006ae930
+void UILayer::clearFollowAll() {
+    while (!m_LocatorTexts.empty()) {
+        std::unique_ptr<LocatorText>& entry = m_LocatorTexts.front();
+        entry->m_Target->m_FixAngle = false;
+        entry.reset();
+        m_LocatorTexts.remove(entry);
+    }
+    clearFollows();
+    while (!m_LocatorModels.empty()) {
+        std::unique_ptr<LocatorModel>& entry = m_LocatorModels.front();
+        entry.reset();
+        m_LocatorModels.remove(entry);
+    }
+}
+
+// 0x71006aea70
+void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale) {
+    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    SetTextAlign(writer, flags);
+    SetTextScale(writer, GetTextColor(flags), scale);
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::CalcLabelWidth(writer, label);
+    writer->EndPrint();
+}
+
+// 0x71006aebf0
+void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 scale) {
+    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    SetTextAlign(writer, flags);
+    SetTextScale(writer, GetTextColor(flags), scale);
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::CalcLabelLinesWidth(writer, label, 0, 2, "", "");
+    writer->EndPrint();
+}
+
+// 0x71006aed84
+void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
+                      f32 scale) {
+    msg::pm2::InsertValues values;
+    values.values[0] = value;
+    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+}
+
+// 0x71006af030
+void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
+                      u32 flags, f32 scale) {
+    msg::pm2::InsertValues values;
+    values.values[0] = value0;
+    values.values[1] = value1;
+    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+}
+
+// 0x71006af2f0
+void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
+                      u32 flags, f32 scale) {
+    msg::pm2::InsertValues values;
+    values.values[0] = text;
+    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+}
+
+// 0x71006af624
+void UILayer::setText(const char* label, const char* text, s32 value, char16_t* buffer, s32 size,
+                      const char* pane, u32 flags, f32 scale) {
+    msg::pm2::InsertValues values;
+    values.values[0] = text;
+    values.values[1] = value;
+    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+}
+
+// 0x71006af9b4
+void UILayer::setTextUpTo(const char* label, s32 count, const char* pane, u32 flags, f32 scale) {
+    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    SetTextAlign(writer, flags);
+    SetTextScale(writer, GetTextColor(flags), scale);
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::SetTextStyle(writer, label);
+    // FIXME: msg/text_writer.h calls 0x71002a55bc a width; here it prints the first `count`
+    // characters.
+    msg::CalcCharWidth(writer, label, count, 0);
+    writer->EndPrint();
+}
+
+// 0x71006afb5c
+void UILayer::createScissor() {
+    gfx::SceneObj* scene = m_Scene;
+    if (scene == nullptr || m_Scissor != nullptr) {
+        return;
+    }
+    gfx::models::ScissorObj::InitArg on = {"ScissorObj", {0, 0, 1920, 1080}, true};
+    m_Scissor = new gfx::models::ScissorObj(scene->m_Manager, scene, on);
+    scene->addModel(m_Scissor);
+    m_Scissor->m_HideFlags |= 1;
+
+    gfx::models::ScissorObj::InitArg off = {"ScissorObj", {0, 0, 1920, 1080}, false};
+    m_ScissorOff = new gfx::models::ScissorObj(m_Scene->m_Manager, m_Scene, off);
+    m_Scene->addModel(m_ScissorOff);
+    m_ScissorOff->m_HideFlags |= 1;
+}
+
+// 0x71006afc6c
+void UILayer::changeItemIcon(const char* itemId, const char* mtName) {
+    if (!m_ModelCreated) {
+        return;
+    }
+    gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
+    const fld::item::ItemData* item = fld::item::GetData(itemId);
+    if (item->icon == nullptr) {
+        return;
+    }
+    s32 index = ::ui::hud::IconGetIndex(item->icon, false);
+    if (index < 0) {
+        return;
+    }
+    nn::gfx::ResTexture* texture =
+        nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData())->GetResTexture(index);
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = texture->GetTextureView();
+    ref.descriptorSlot = texture->GetUserDescriptorSlot();
+    s32 count = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterialCount();
+    for (s32 i = 0; i < count; i++) {
+        nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterial(i);
+        if (std::strcmp(material->GetResource()->GetName(), mtName) == 0) {
+            material->SetTexture(0, ref);
+            return;
+        }
+    }
+}
+
+// 0x71006afdd8
+void UILayer::createModel() {
+    UIModel::createModel();
+    if (!m_ModelCreated) {
+        return;
+    }
+    m_Model->getObj()->m_VisibilityAnimToScale = true;
+    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(m_Name);
+    ::ui::SceneNode* old = m_Layout;
+    m_Layout = node;
+    if (old != nullptr) {
+        ::ui::g_SceneNodes->removeNode(old);
+    }
+    m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
 }  // namespace ui

@@ -129,6 +129,7 @@ static void TorinokoSuifu_nannpc_init() {
     as::Context::current()->done();
 }
 
+// 0x7100a47480
 static void TorinokoSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::AddNpc(MakeId(index));
     as::Context::current()->done();
@@ -139,6 +140,7 @@ static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
     as::Context::current()->done();
 }
 
+// 0x7100a47650
 static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
     if (number == 0) {
         wld::fld::nannpc::SetAnimeTable(MakeId(index), s_SuifuAnime0, -1.0f);
@@ -150,6 +152,7 @@ static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
     as::Context::current()->done();
 }
 
+// 0x7100a477d0
 static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::AddNpc(MakeId(index));
     wld::fld::nannpc::SetNFlag(MakeId(index), 0, 6);
@@ -165,6 +168,7 @@ static void WatarikiriSuifu_nannpc_init() {
     as::Context::current()->done();
 }
 
+// 0x7100a47ab0
 static void WatarikiriSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::AddNpc(MakeId(index));
     wld::fld::nannpc::g_Work.table[index].update = nullptr;
@@ -172,12 +176,14 @@ static void WatarikiriSuifu_nannpc_entry(s32 index) {
     as::Context::current()->done();
 }
 
+// 0x7100a47bf0
 static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
     wld::fld::nannpc::SetNFlag(MakeId(index), 0, 0xc);
     wld::fld::nannpc::SetSize(MakeId(index), 3.0f, 0.8f);
     as::Context::current()->done();
 }
 
+// 0x7100a47d40
 static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::AddNpc(MakeId(index));
     wld::fld::nannpc::SetNFlag(MakeId(index), 0, 0xe);
@@ -186,6 +192,7 @@ static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
+// 0x7100a47f30
 static void Ukishima_nannpc_subfunc_flag_size() {
     wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
     for (s64 i = 0; i < 94; i++) {

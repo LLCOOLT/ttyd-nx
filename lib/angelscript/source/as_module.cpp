@@ -677,6 +677,7 @@ bool asCModule::HasExternalReferences(bool shuttingDown)
 }
 
 // internal
+// 0x71000f83e0
 void asCModule::InternalReset()
 {
 	CallExit();

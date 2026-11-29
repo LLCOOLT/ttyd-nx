@@ -42,7 +42,11 @@ public:
     void exit(Party* party) override;  // 0x7100572e0c
 
     math::Vec3 m_StartPos;  // 0x50: the partner's position when the command started
-    u8 pad_60[0x70 - 0x60];
+    // Both flags at +0x108 and +0x10c of the partner's HitShape were set as the command started
+    // (provisional name).
+    bool m_HitShapeActive;  // 0x60
+    bool m_OnJin10;         // 0x61: the command started on the map jin_10
+    u8 pad_62[0x70 - 0x62];
 };
 
 class CommandHint : public base::State<Party> {

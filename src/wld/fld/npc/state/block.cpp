@@ -1,6 +1,8 @@
 // An NPC's Block state (wld::fld::npc::state::Block).
 
 #include "wld/fld/npc/state.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
@@ -14,6 +16,36 @@ void Block::update(Npc* npc) {}
 void Block::enter(Npc* npc) {
     npc->pauseMainAction();
     npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+}
+
+// Whether the NPC's access is offered for talking: both bytes of its flags set and the balloon
+// of a talk (sub type 2).
+static inline bool IsTalkAccess(const chr::Access* access) {
+    return access != nullptr && (access->flags_c & 0xff) != 0 && (access->flags_c >> 8) != 0 &&
+           access->balloonSubType == 2;
+}
+
+// 0x71005449cc
+void Block::postCollision(Npc* npc) {
+    player::Player* mario = player::GetMario();
+    u32 reaction = npc->m_ReactionFlags & npc->m_DrawFlags;
+    if (reaction != 0) {
+        m_Locked = false;
+        npc->startReaction(reaction, nullptr);
+        return;
+    }
+    if (IsTalkAccess(npc->m_Access)) {
+        if (npc->m_PrevAnime.empty()) {
+            npc->pushActionPrev();
+        }
+        npc->changeState(NPC_STATE_TALKABLE, false);
+        return;
+    }
+    if (IsBlocked(npc, mario)) {
+        return;
+    }
+    npc->popActionPrev(true, true, true, true);
+    npc->changeState(NPC_STATE_NORMAL, false);
 }
 
 void Block::exit(Npc* npc) {

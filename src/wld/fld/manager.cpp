@@ -1,7 +1,315 @@
+// The field (wld::fld::Manager): its life, its frame and its map entry (0x71003e23a4-0x71003e42e0;
+// the map loaders after it are in src/wld/res/manager.cpp), and the tables of data_ui.elf that sit
+// before it (0x71003df360-0x71003e1ef0).
+
 #include "wld/fld/manager.h"
 
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+
+#include "as/string.h"
+#include "nn/settings/settings_Language.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "snd/fnd/crc32.h"
+#include "snd/fnd/string_find.h"
+#include "gfx/ldr_correction_filter.h"
+#include "gfx/manager.h"
+#include "hid/joy_vibration.h"
+#include "sys/system.h"
+#include "snd/gogo_s.h"
+#include "snd/manager.h"
+#include "snd/snd.h"
+#include "ui/hud/hud.h"
+#include "ui/manager.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/fld/cases/manager.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/data/ui_data.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/nannpc.h"
 #include "wld/fld/npc/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/sentai/puni/manager.h"
+#include "wld/fld/state_exit_field.h"
+#include "wld/fld/system_event.h"
+#include "wld/manager.h"
+#include "wld/res/manager.h"
+#include "wld/res/res.h"
+#include "wld/fld/party/party.h"
+
+namespace sys {
+// The game's language (0x710251c740; also declared with the system flags in script/game.h).
+extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
+}  // namespace sys
+
+namespace wld {
+namespace fld {
+
+// 0x71003e23a4
+Manager::~Manager() {
+    finalize();
+    // The members' destructors follow (the resource handles, the strings and the pools).
+}
+
+// 0x71003e27e4
+void Manager::finalize() {
+    if (!m_Initialized) {
+        return;
+    }
+    delete m_CommonElf;
+    m_CommonElf = nullptr;
+    btl::Finalize();
+    delete player::g_Manager;
+    player::g_Manager = nullptr;
+    m_PlayerManager = nullptr;
+    delete party::g_Manager;
+    party::g_Manager = nullptr;
+    m_PartyManager = nullptr;
+    delete npc::g_Manager;
+    npc::g_Manager = nullptr;
+    m_NpcManager = nullptr;
+    // The map objects' manager is the one chr::g_Manager names.
+    delete chr::g_Manager;
+    chr::g_Manager = nullptr;
+    m_MobjManager = nullptr;
+    delete item::g_Manager;
+    item::g_Manager = nullptr;
+    m_ItemManager = nullptr;
+    delete gmap::g_Manager;
+    gmap::g_Manager = nullptr;
+    m_GmapManager = nullptr;
+    m_ColManager->finalize();
+    delete col::g_Manager;
+    col::g_Manager = nullptr;
+    m_ColManager = nullptr;
+    // TODO: every case still made goes back to the cases' pool (the pool's Free is inline: the
+    // case's destructor, then its slot index pushed on the free list; 0x1f0-byte slots).
+    delete cases::g_Manager;
+    cases::g_Manager = nullptr;
+    m_CasesManager = nullptr;
+    // TODO: the map link manager's script (the handle at 0x818, its index at 0x820) is released
+    // when it is still the one as::Manager knows (0x71002f9508), and its flag at 0x8 cleared.
+    delete maplink::g_Instance;
+    maplink::g_Instance = nullptr;
+    m_MaplinkManager = nullptr;
+    delete sentai::puni::g_Manager;
+    sentai::puni::g_Manager = nullptr;
+    m_PuniManager = nullptr;
+    SystemEvent* systemEvent = m_SystemEvent;
+    m_SystemEvent = nullptr;
+    delete systemEvent;
+    m_Initialized = false;
+}
+
+// 0x71003e2b4c
+void Manager::setup() {
+    // TODO: the sub-managers are made here with their constructors inline (player 0x7100521938,
+    // party 0x710055dfa0, npc 0x710054b558, mobj 0x710056aa8c, item 0x710055a384, gmap, col,
+    // cases 0x710056ce38, maplink, puni, the system event), each also stored in its g_Manager;
+    // then the field's common data. Only the order is drafted.
+    m_Initialized = true;
+}
+
+// 0x71003e30a8
+void Manager::update() {
+    if (!m_Initialized) {
+        return;
+    }
+    if (m_ViewerMode) {
+        // TODO: the viewer's frame (0x1c-0x40): the camera and the map only.
+    }
+    if (!m_InMap) {
+        return;
+    }
+    bool inBattle = m_InBattle;
+    btl::Update();
+    base::extMain();
+    if (!inBattle) {
+        // TODO: the frame outside battles (0x178-0x300): the HUD's window main (ui::hud::winMain,
+        // 0x7100968e30, winModelUpdate unless a sequence blocks it), wld::CountDownMain, every
+        // sub-manager's update (slot 2), the collision's update with the characters and the
+        // shape cleanup, Mario's case checks (0x710056d794, 0x710056d8f4, 0x710056c0cc), then
+        // the map links.
+        m_PlayerManager->update();
+        m_NpcManager->update();
+        m_PartyManager->update();
+        m_MobjManager->update();
+        m_ItemManager->update();
+        m_GmapManager->update();
+        m_MaplinkManager->update();
+    } else {
+        // TODO: the frame in a battle (0x58-0x174): the HUD and the collision only.
+    }
+    updateFade();
+}
+
+// 0x71003e33b0
+void Manager::updateFade() {
+    // TODO: (2 KB) the letterbox and house fades: m_CinemaIn / m_CinemaOut run fade::Manager's
+    // "cinema_in_2d" / "cinema_out_2d" (quick with m_CinemaQuick) with snd::SilentCinemaIn and
+    // the SND_FADE_CINEMA, SND_VOLUME_CINEMA_* defines; m_HouseIn / m_HouseOut the house fade
+    // with SND_FADE_IN_OUT and SND_VOLUME_HOUSE_BGM, _AMB, _SE; each request is cleared once run
+    // and m_CinemaIsOut / m_HouseIsOut keep the state.
+}
+
+// 0x71003e3bb8
+void Manager::updateLate() {
+    if (!m_Initialized || !m_InMap || m_InBattle) {
+        return;
+    }
+    m_PlayerManager->updateBefore();
+    m_NpcManager->updateBefore();
+    m_PartyManager->updateBefore();
+    m_MobjManager->updateBefore();
+    m_ItemManager->updateBefore();
+    m_GmapManager->updateBefore();
+    player::Player* mario = m_PlayerManager->find("mario");
+    if (mario == nullptr) {
+        return;
+    }
+    f32 angle = snd::GetListenerAngle();
+    math::Vec3 pos = mario->m_Position;
+    snd::SetSurroundCenter(pos.get_x(), pos.get_y(), pos.get_z(), angle);
+    // TODO: the sound's listeners (snd::g_GogoS's object at 0x248, 0x710083a354) follow Mario
+    // (its +0x50) and the partner that follows him (its +0x80).
+    party::Party* following = m_PartyManager->m_Following;
+    if (following != nullptr) {
+        math::Vec3 partyPos = following->m_Position;
+        (void)partyPos;
+    }
+}
+
+// 0x71003e3cd4
+void Manager::changeState(StateId id) { m_StateManager->change(id); }
+
+// A silence of the sound ends at once: every volume back to normal (inline in enterMap).
+static inline void EndSilent(snd::GogoS::Silent& silent) {
+    silent.SetTargets(1.0f);
+    silent.Start(0.0f);
+}
+
+// 0x71003e3d3c
+void Manager::enterMap(const char* mapId, const char* linkId) {
+    if (m_InMap) {
+        return;
+    }
+    m_InMap = true;
+    // Every system flag set now has no effect.
+    if ((sys::g_SystemFlags & ~sys::g_SystemFlagsIgnored) != 0) {
+        sys::g_SystemFlagsIgnored |= sys::g_SystemFlags;
+    }
+    // The map's category, popped by releaseMap.
+    res::PushCategory(5);
+
+    // The map's entry of the field's map table, and the pouch's names of it.
+    const gmap::MapData* table = static_cast<const gmap::MapData*>(
+        g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    const gmap::MapData* map = nullptr;
+    for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
+        if (strcmp(entry->m_Name, mapId) == 0) {
+            map = entry;
+            break;
+        }
+    }
+    m_MapData = map;
+    pouch::g_PouchData->mapName.assign(m_MapData->m_Name);
+    pouch::g_PouchData->stageName.assign(m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "");
+    pouch::g_PouchData->courseName.assign(m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "");
+
+    // The room's data modules, the battles of its course and the link Mario arrives by.
+    loadMapData(m_MapData->m_MapId);
+    loadBattleSetup(m_MapData->m_MapId, m_MapData->m_CourseId);
+    m_MaplinkManager->setEnterLink(m_MapData->m_MapId, linkId);
+    if (!m_SceneMap) {
+        // The grass programs, the room's messages, the partners' hints, then the field enters
+        // the map (STATE_ENTER_FIELD loads the models and scripts and calls setupMap).
+        gfx::g_Manager->m_GobjManager->enterMap();
+        loadMapMessage();
+        party::LoadHintData();
+        m_StateManager->change(STATE_ENTER_FIELD);
+    }
+    ui::g_Manager->loadFiles();
+    ui::hud::Initialize();
+    m_PrevSkip = false;
+    m_RequestGameOver = false;
+    m_BattleStarting = false;
+    m_CinemaIn = false;
+    m_CinemaOut = false;
+    m_CinemaQuick = false;
+    m_CinemaIsOut = false;
+    m_HouseIn = false;
+    m_HouseOut = false;
+    m_HouseQuick = false;
+    m_HouseIsOut = false;
+
+    // The sound comes back at full volume.
+    snd::slot::SetVolumeAll(1.0f, 0.0f);
+    snd::slot::SetLPFAll(0.0f, 0.0f);
+    snd::slot::SetSendAuxAAll(0.0f, 0.0f);
+    if (m_SceneMap) {
+        snd::slot::SetVolume("SE_Group", 0.0f, 0.0f);
+    }
+    snd::g_GogoS->ResumeMenuOut(0.0f);
+    // The talk, cinema (unless its end is disabled) and house silences end at once.
+    snd::GogoS* sound = snd::g_GogoS;
+    EndSilent(sound->m_SilentTalkField);
+    EndSilent(sound->m_SilentTalkBattle);
+    if (!sound->m_DisableSilentCinemaOut) {
+        EndSilent(sound->m_SilentCinema);
+    }
+    EndSilent(sound->m_SilentHouse);
+
+    // The music change badge: with one equipped the music plays through the PM2 sequence.
+    snd::GogoS* gogo = snd::g_GogoS;
+    if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_MUSIC_CHANGE") > 0) {
+        if (!gogo->m_BadgeBGMPM2) {
+            gogo->RefreshBGMChannels();
+            if (!gogo->m_BadgeBGMPM2) {
+                snd::g_Manager->m_BadgeBGMMode = 1;
+                gogo->ChangeBadgeBGM();
+                if (snd::fx::FxMSEQ* seq = snd::GogoS::GetFxMSEQ(gogo->m_FxMSEQ)) {
+                    seq->SetData("FXMSEQ_PM2");
+                }
+                gogo->m_BadgeBGMPM2 = true;
+            }
+        }
+    } else if (gogo->m_BadgeBGMPM2) {
+        gogo->RefreshBGMChannels();
+        if (gogo->m_BadgeBGMPM2) {
+            snd::g_Manager->m_BadgeBGMMode = 0;
+            gogo->ChangeBadgeBGM();
+            if (snd::fx::FxMSEQ* seq = snd::GogoS::GetFxMSEQ(gogo->m_FxMSEQ)) {
+                seq->SetData("FXMSEQ");
+            }
+            gogo->m_BadgeBGMPM2 = false;
+        }
+    }
+
+    // The settings: the brightness goes to the LDR correction filter (-4 to 4), the vibration
+    // level to the controller's vibration.
+    if (gfx::LdrCorrectionFilter* filter =
+            gfx::g_Manager->m_Renderer->find<gfx::LdrCorrectionFilter>("LdrCorrectionFilter")) {
+        s32 level = pouch::g_PouchData->configBright;
+        filter->m_Level = level > -4 ? (level < 4 ? level : 4) : -4;
+    }
+    hid::g_Manager->m_JoyVibration->setStrength(pouch::g_PouchData->configVibe);
+
+    m_InBattle = false;
+    m_NpcManager->m_BattleEntries.clear();
+    g_BattleEntryPending = false;
+}
+
+}  // namespace fld
+}  // namespace wld
 
 namespace wld {
 namespace fld {
@@ -21,3 +329,530 @@ bool Manager::isBattle() const {
 
 }  // namespace fld
 }  // namespace wld
+
+// ---- the tables of data_ui.elf and the item and enemy data (0x71003df360-0x71003e1ef0) --------
+
+namespace wld {
+namespace fld {
+namespace data {
+
+namespace {
+
+// The table `name` of data_ui.elf, or null while the module is not loaded.
+template <class T>
+inline const T* GetUiTable(const char* name) {
+    res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
+    if (elf->m_File == nullptr) {
+        return nullptr;
+    }
+    return static_cast<const T*>(elf->getSymbol(name));
+}
+
+// The item table of data_character_item.elf.
+inline const item::ItemData* GetItemTable() {
+    return static_cast<const item::ItemData*>(
+        g_Wld->m_ItemData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+}
+
+// The number of entries of a table that ends with an entry whose `key` is null.
+template <class T>
+inline s32 CountEntries(const T* table, const char* const T::*key) {
+    s32 count = 0;
+    while (table[count].*key != nullptr) {
+        count++;
+    }
+    return count;
+}
+
+// The first item of the shop `shop` (the table has it) and the number of its items.
+inline const UIShopData* FindShop(const UIShopData* table, const char* shop, s32* count) {
+    const UIShopData* first = table;
+    while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
+        first++;
+    }
+    s32 n = 0;
+    for (const char* name = first->shop;
+         name == nullptr || (strcmp(name, "END") != 0 && strcmp(name, first->shop) == 0);
+         name = first[n].shop) {
+        n++;
+    }
+    *count = n;
+    return first;
+}
+
+// The name the gallery and the collections give chapter `chapter`: the prologue's town, the
+// eight stages and, with `special`, the specials (9); null for another number.
+inline const char* GetChapterName(s32 chapter, bool special) {
+    switch (chapter) {
+    case 0:
+        return "ゴロツキタウン";
+    case 1:
+        return "ステージ1";
+    case 2:
+        return "ステージ2";
+    case 3:
+        return "ステージ3";
+    case 4:
+        return "ステージ4";
+    case 5:
+        return "ステージ5";
+    case 6:
+        return "ステージ6";
+    case 7:
+        return "ステージ7";
+    case 8:
+        return "ステージ8";
+    case 9:
+        return special ? "スペシャル" : nullptr;
+    default:
+        return nullptr;
+    }
+}
+
+// The map group of area index `area` (GetAreaIndex's order), or null.
+inline const char* GetAreaName(s32 area) {
+    static const char* const s_Names[AREA_NUM] = {
+        "gor", "tik", "hei", "nok", "stn1", "stn2", "gon", "win", "mri", "hou", "uro", "tou", "usu",
+        "gra", "jin", "muj", "dou", "rsh", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las",
+    };
+    // The original is a switch the compiler turned into a jump table of string stores.
+    return static_cast<u32>(area) < static_cast<u32>(AREA_NUM) ? s_Names[area] : nullptr;
+}
+
+// The column of UIIconData::files for the game's language.
+inline s32 GetIconLanguage() {
+    switch (sys::g_Language) {
+    case nn::settings::Language_Japanese: return 0;
+    case nn::settings::Language_AmericanEnglish: return 1;
+    case nn::settings::Language_French: return 4;
+    case nn::settings::Language_German: return 7;
+    case nn::settings::Language_Italian: return 8;
+    case nn::settings::Language_Spanish: return 6;
+    case nn::settings::Language_Chinese: return 11;
+    case nn::settings::Language_Korean: return 10;
+    case nn::settings::Language_Dutch: return 9;
+    case nn::settings::Language_Portuguese: return 1;
+    case nn::settings::Language_Russian: return 1;
+    case nn::settings::Language_Taiwanese: return 12;
+    case nn::settings::Language_BritishEnglish: return 2;
+    case nn::settings::Language_CanadianFrench: return 3;
+    case nn::settings::Language_LatinAmericanSpanish: return 5;
+    case nn::settings::Language_SimplifiedChinese: return 11;
+    case nn::settings::Language_TraditionalChinese: return 12;
+    default: return 1;
+    }
+}
+
+// Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
+// found ones.
+inline s32 CountCollect(const char* tableName, s32 area, bool got) {
+    const char* areaName = GetAreaName(area);
+    if (areaName == nullptr) {
+        return 0;
+    }
+    std::string name(areaName);
+    const UICollectData* entry = GetUiTable<UICollectData>(tableName);
+    s32 count = 0;
+    if (entry != nullptr && entry->flag != nullptr) {
+        do {
+            if (name == entry->area && (!got || pouch::g_Switch->getGswf(entry->flag))) {
+                count++;
+            }
+            entry++;
+        } while (entry->flag != nullptr);
+    }
+    return count;
+}
+
+// Whether every collection entry of table `tableName` in chapter `chapter` is found.
+inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
+    const char* chapterName = GetChapterName(chapter, false);
+    if (chapterName == nullptr) {
+        return false;
+    }
+    std::string name(chapterName);
+    const UICollectData* entry = GetUiTable<UICollectData>(tableName);
+    if (entry != nullptr && entry->flag != nullptr) {
+        do {
+            if (name == entry->chapter && !pouch::g_Switch->getGswf(entry->flag)) {
+                return false;
+            }
+            entry++;
+        } while (entry->flag != nullptr);
+    }
+    return true;
+}
+
+// Clears the flag of every collection entry of table `tableName`.
+inline void ClearCollectFlags(const char* tableName) {
+    const UICollectData* table = GetUiTable<UICollectData>(tableName);
+    if (table == nullptr || table->flag == nullptr) {
+        return;
+    }
+    s32 count = CountEntries(table, &UICollectData::flag);
+    for (s32 i = 0; i < count; i++) {
+        const UICollectData* entries = GetUiTable<UICollectData>(tableName);
+        const UICollectData* entry = entries != nullptr ? &entries[i] : nullptr;
+        pouch::g_Switch->setGswf(entry->flag, false);
+    }
+}
+
+}  // namespace
+
+// 0x71003df360
+s32 GetShopPrice(const char* shop, s32 itemIndex) {
+    const item::ItemData* items = GetItemTable();
+    const item::ItemData* item = items != nullptr ? &items[itemIndex] : nullptr;
+    const char* id = item->id;
+    const UIShopData* table;
+    res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
+    if (elf->m_File != nullptr) {
+        table = static_cast<const UIShopData*>(elf->getSymbol("wld::fld::data::s_UIShopData"));
+        if (table == nullptr) {
+            return 0;
+        }
+        s32 count;
+        const UIShopData* first = FindShop(table, shop, &count);
+        for (s32 i = 0; i < count; i++) {
+            if (strcmp(id, first[i].item) == 0) {
+                return first[i].price;
+            }
+        }
+    }
+    return 0;
+}
+
+// 0x71003df4b0
+s32 GetShopItemCount(const char* shop) {
+    const UIShopData* table = GetUiTable<UIShopData>("wld::fld::data::s_UIShopData");
+    if (table == nullptr) {
+        return 0;
+    }
+    s32 count;
+    FindShop(table, shop, &count);
+    return count;
+}
+
+// 0x71003df590
+const char* GetIconFile(const char* name) {
+    if (name == nullptr) {
+        return nullptr;
+    }
+    const UIIconData* icon = GetUiTable<UIIconData>("wld::fld::data::s_UIIconData");
+    if (icon == nullptr) {
+        return nullptr;
+    }
+    for (; icon->name != nullptr; icon++) {
+        if (strcmp(icon->name, name) == 0) {
+            s32 language = GetIconLanguage();
+            return icon->files[icon->files[language] != nullptr ? language : 0];
+        }
+    }
+    return nullptr;
+}
+
+// 0x71003df650
+s32 GetAreaIndex(const std::string& area) {
+    for (s32 i = 0; i < AREA_NUM; i++) {
+        if (area == GetAreaName(i)) {
+            return i;
+        }
+    }
+    return AREA_NUM;
+}
+
+// 0x71003dfb70
+s32 GetCurrentAreaIndex() {
+    std::string map(pouch::g_PouchData->mapName.c_str());
+    const char* group;
+    if (map == "hei_02") {
+        group = "stn1";
+    } else if (map == "hei_03" || map == "hei_04" || map == "hei_05" || map == "hei_06" ||
+               map == "hei_07" || map == "hei_08" || map == "hei_09" || map == "hei_10" ||
+               map == "hei_11" || map == "hei_12") {
+        group = "stn2";
+    } else if (map == "win_04" || map == "win_05") {
+        group = "hou";
+    } else if (map == "tou_01") {
+        group = "uro";
+    } else if (map == "pik_02" || map == "pik_03") {
+        group = "sin";
+    } else if (map == "bom_00" || map == "bom_03" || map == "bom_04") {
+        group = "bom1";
+    } else if (map == "hom_00") {
+        group = "eki";
+    } else if (map == "gra_06") {
+        group = "jin";
+    } else if (map == "muj_10" || map == "muj_11" || map == "muj_12") {
+        group = "dou";
+    } else {
+        // The other maps go by their first three letters; the prologue's "jon" maps count as tik.
+        std::string prefix(map, 0, 3);
+        return GetAreaIndex(prefix == "jon" ? std::string("tik") : std::string(prefix.c_str()));
+    }
+    return GetAreaIndex(std::string(group));
+}
+
+// 0x71003e0230
+const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
+    const char* chapterName = GetChapterName(chapter, true);
+    if (chapterName == nullptr) {
+        return nullptr;
+    }
+    std::string name(chapterName);
+    const UIGalleryArtData* art = GetUiTable<UIGalleryArtData>("wld::fld::data::s_UIGalleryArtData");
+    if (art == nullptr) {
+        return nullptr;
+    }
+    for (s32 n = 0; art->chapter != nullptr; art++) {
+        if (name == art->chapter) {
+            if (n == index) {
+                return art;
+            }
+            n++;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71003e0450
+s32 GetGalleryArtCount(s32 chapter) {
+    const char* chapterName = GetChapterName(chapter, true);
+    if (chapterName == nullptr) {
+        return 0;
+    }
+    std::string name(chapterName);
+    const UIGalleryArtData* art = GetUiTable<UIGalleryArtData>("wld::fld::data::s_UIGalleryArtData");
+    s32 count = 0;
+    if (art != nullptr) {
+        for (; art->chapter != nullptr; art++) {
+            if (name == art->chapter) {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+// 0x71003e0650
+const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index) {
+    const char* chapterName = GetChapterName(chapter, true);
+    if (chapterName == nullptr) {
+        return nullptr;
+    }
+    std::string name(chapterName);
+    const UIGallerySoundData* sound = GetUiTable<UIGallerySoundData>("wld::fld::data::s_UIGallerySoundData");
+    if (sound == nullptr) {
+        return nullptr;
+    }
+    for (s32 n = 0; sound->chapter != nullptr; sound++) {
+        if (name == sound->chapter && (sound->arranged == arranged || sound->both)) {
+            if (n == index) {
+                return sound;
+            }
+            n++;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71003e0890
+s32 GetGallerySoundCount(s32 chapter, bool arranged) {
+    const char* chapterName = GetChapterName(chapter, true);
+    if (chapterName == nullptr) {
+        return 0;
+    }
+    std::string name(chapterName);
+    const UIGallerySoundData* sound = GetUiTable<UIGallerySoundData>("wld::fld::data::s_UIGallerySoundData");
+    s32 count = 0;
+    if (sound != nullptr) {
+        for (; sound->chapter != nullptr; sound++) {
+            if (name == sound->chapter && (sound->arranged == arranged || sound->both)) {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+// 0x71003e0ab0
+void ClearStarpieceFlags() { ClearCollectFlags("wld::fld::data::s_UIStarpieceData"); }
+
+// 0x71003e0b90
+s32 GetStarpieceCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, false); }
+
+// 0x71003e0e40
+s32 GetStarpieceGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, true); }
+
+// 0x71003e1110
+bool IsStarpieceAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIStarpieceData", chapter); }
+
+// 0x71003e1340
+void ClearShineFlags() { ClearCollectFlags("wld::fld::data::s_UIShineData"); }
+
+// 0x71003e1420
+s32 GetShineCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, false); }
+
+// 0x71003e16d0
+s32 GetShineGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, true); }
+
+// 0x71003e19a0
+bool IsShineAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIShineData", chapter); }
+
+// 0x71003e1bd0
+bool IsAcMasterOpen(s32 index) {
+    const UIAcMasterData* table = GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    const UIAcMasterData* data = table != nullptr ? &table[index] : nullptr;
+    if (data->event != nullptr) {
+        as::string event(data->event);
+        pouch::GswEvent gswEvent;
+        if (gswEvent.CompareNo(event.c_str()) < 0) {
+            return false;
+        }
+    }
+    if (data->flag != nullptr && !pouch::g_Switch->getGswf(data->flag)) {
+        return false;
+    }
+    if (data->level > pouch::g_PouchData->level) {
+        return false;
+    }
+    return !data->needMowz || pouch::g_PouchData->party[PARTY_MOWZ].joined;
+}
+
+// 0x71003e1ef0
+s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
+    switch (kind) {
+    case 0: {
+        // The enemy's HP, from its unit's data.
+        const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
+        if (enemy == nullptr) {
+            return 0;
+        }
+        char unitName[64];
+        sprintf(unitName, "ENEMY_%s_BASIC_PARAM", enemy->m_Unit);
+        if (btl::data::g_UnitDataTable.m_Sorted != nullptr) {
+            snd::fnd::StringFind<btl::data::UNITDATA>::SearchData** found =
+                btl::data::g_UnitDataTable.SearchHash(unitName, snd::fnd::CalcCrc32(unitName, 0));
+            if (found != nullptr && (*found)->m_Data != nullptr) {
+                return (*found)->m_Data->m_MaxHp;
+            }
+        }
+        return 0;
+    }
+    case 1: {
+        const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
+        return enemy != nullptr ? enemy->m_Attack : 0;
+    }
+    case 2: {
+        const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
+        return enemy != nullptr ? enemy->m_Defence : 0;
+    }
+    case 3:
+    case 4:
+    case 5:
+    case 6: {
+        // The item whose description or tattle label is `name` (kind 6: the tattle label only).
+        const item::ItemData* table = GetItemTable();
+        if (table == nullptr) {
+            return 0;
+        }
+        s32 count = CountEntries(table, &item::ItemData::id);
+        for (s32 i = 0; i < count; i++) {
+            const item::ItemData* items = GetItemTable();
+            if (items == nullptr) {
+                continue;
+            }
+            const item::ItemData& item = items[i];
+            bool match = item.monosiriLabel != nullptr && strcmp(item.monosiriLabel, name) == 0;
+            if (kind != 6 && !match) {
+                match = item.contentsLabel != nullptr && strcmp(item.contentsLabel, name) == 0;
+            }
+            if (!match) {
+                continue;
+            }
+            switch (kind) {
+            case 3:
+                return item.hpGain;
+            case 4:
+                return item.fpGain;
+            case 5: {
+                if (item.weapon == nullptr || btl::data::g_WeaponTable.m_Sorted == nullptr) {
+                    return 0;
+                }
+                snd::fnd::StringFind<btl::data::WEAPON>::SearchData** found =
+                    btl::data::g_WeaponTable.SearchHash(item.weapon, snd::fnd::CalcCrc32(item.weapon, 0));
+                if (found == nullptr || (*found)->m_Data == nullptr) {
+                    return 0;
+                }
+                return static_cast<s32>((*found)->m_Data->m_RawPower[0]);
+            }
+            default: {
+                if (item.weapon == nullptr) {
+                    return 0;
+                }
+                // TODO: the value at WEAPON+0x2c is not mapped yet; see the disassembly.
+                const btl::data::WEAPON* weapon = btl::data::GetWeapon(item.weapon);
+                return weapon != nullptr ? weapon->m_ItemValue : 0;
+            }
+            }
+        }
+        return 0;
+    }
+    default:
+        return 0;
+    }
+}
+
+}  // namespace data
+}  // namespace fld
+
+namespace btl {
+namespace data {
+
+// 0x71003e1db0
+const EnemyData* FindParamData(const char* id, const char* name) {
+    s32 num = *static_cast<const s32*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
+    for (s32 i = 0; i < num; i++) {
+        const EnemyData* table =
+            static_cast<const EnemyData*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+        if (table == nullptr) {
+            continue;
+        }
+        const EnemyData& enemy = table[i];
+        if (name == nullptr || name[0] == '\0') {
+            if (enemy.m_Id != nullptr && strcmp(enemy.m_Id, id) == 0) {
+                return &enemy;
+            }
+        } else if (enemy.m_Unit != nullptr && strcmp(enemy.m_Unit, name) == 0) {
+            return &enemy;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace data
+}  // namespace btl
+}  // namespace wld
+
+namespace ui {
+namespace hud {
+
+// 0x71003e1ce0
+void SetAcMasterFlag() {
+    using wld::fld::data::UIAcMasterData;
+    const UIAcMasterData* table = wld::fld::data::GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    if (table == nullptr || table->name == nullptr) {
+        return;
+    }
+    s32 count = wld::fld::data::CountEntries(table, &UIAcMasterData::name);
+    for (s32 i = 0; i < count; i++) {
+        const UIAcMasterData* entries =
+            wld::fld::data::GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+        if (entries[i].flag != nullptr) {
+            pouch::g_Switch->setGswf(entries[i].flag, true);
+        }
+    }
+}
+
+}  // namespace hud
+}  // namespace ui

@@ -2,11 +2,193 @@
 
 #include "wld/btl/ui/ui_deka.h"
 
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/sac/sac.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
 
+namespace {
+
+// The gauge sound of each plate opened, one level higher each time (0x7100ee4158).
+const char* const s_GaugeSe[DEKA_GAUGE_SE_MAX] = {
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv1", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv2", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv3",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv4", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv5",
+};
+
+}  // namespace
+
+// 0x71008268d8
+UIDeka::UIDeka(Manager* manager) : UIBase(manager), m_Base(nullptr) {}
+
 UIDeka::~UIDeka() {}
+
+// Starts the plate's meter from empty with the next gauge sound.
+// (inlined in draw for steps 2 and 4)
+inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
+    plate.m_Layer->changeAnime("AC_SpSkill2_Meter_Up", 0, 0, 0.0f);
+    plate.m_Layer->setAnimeSpeed(0.0f, 0);
+    plate.m_Layer->setAnimeFrame(0.0f, 0);
+    plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    plate.m_Layer->show();
+    plate.m_GaugeSe = snd::se::Play("", s_GaugeSe[seLv], snd::Fade(0.0f), 0.0f, 1.0f);
+    // TODO: main then calls slot 9 of the voice (GetPtr() - 0x890, its object at 0x18) with
+    // Fade(0) (0x7100827590).
+    seLv++;
+}
+
+// 0x7100827444
+void UIDeka::draw() {
+    if (m_State == DEKA_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        f32 span = sac::GetParam("SAC_DEKA_TIME_SPAN");
+        f32 lead = sac::GetParam("SAC_DEKA_BUTTON_DISP_OFFSET_FRAME") * (ac->m_DekaResult * 0.1f + 0.8f);
+        s32 step = ac->m_DekaDispStep;
+        if (static_cast<u32>(step - 2) <= 5) {
+            UIDekaPlate& plate = m_Plates[m_Plate];
+            bool full = false;
+            switch (step) {
+            case 2:
+                if (m_DispStep != 2) {
+                    m_DispStep = 2;
+                    m_Base->setFollow("Lct_SpSkill2_In", plate.m_Layer, false);
+                    m_Base->changeAnime("AC_Layout_SpSkill2_In", 1, 1, 0.0f);
+                    OpenDekaPlate(plate, m_GaugeSeLv);
+                }
+                break;
+            case 3:
+                m_DispStep = 3;
+                break;
+            case 4: {
+                if (m_DispStep == 4) {
+                    break;
+                }
+                m_DispStep = 4;
+                // The full plate goes out and the other comes in.
+                m_Base->setFollow("Lct_SpSkill2_Out", plate.m_Layer, false);
+                m_Base->changeAnime("AC_Layout_SpSkill2_Out", 2, 1, 0.0f);
+                m_Plate = (m_Plate + 1) % DEKA_PLATE_MAX;
+                UIDekaPlate& next = m_Plates[m_Plate];
+                m_Base->setFollow("Lct_SpSkill2_In", next.m_Layer, false);
+                m_Base->changeAnime("AC_Layout_SpSkill2_In", 1, 1, 0.0f);
+                next.m_Layer->changeAnime("AC_SpSkill2_Meter_Up", 0, 0, 0.0f);
+                next.m_Layer->setAnimeSpeed(0.0f, 0);
+                next.m_Layer->setAnimeFrame(0.0f, 0);
+                next.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+                next.m_Layer->show();
+                if (plate.m_GaugeSe.isValid()) {
+                    snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
+                }
+                next.m_GaugeSe = snd::se::Play("", s_GaugeSe[m_GaugeSeLv], snd::Fade(0.0f), 0.0f, 1.0f);
+                // TODO: the voice's slot 9 with Fade(0), as in OpenDekaPlate.
+                m_GaugeSeLv++;
+                full = true;
+                break;
+            }
+            case 6:
+            case 7:
+                m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+                if (m_DispStep != 6) {
+                    m_DispStep = 6;
+                    m_Base->clearFollow(m_Plates[0].m_Layer);
+                    m_Base->clearFollow(m_Plates[1].m_Layer);
+                    m_Base->setFollow("Lct_SpSkill2_Out", plate.m_Layer, false);
+                    m_Base->changeAnime("AC_Layout_SpSkill2_Out", 2, 1, 0.0f);
+                    m_Base->deleteAnime(1);
+                }
+                // fallthrough
+            case 5:
+                if (plate.m_GaugeSe.isValid()) {
+                    snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
+                }
+                break;
+            }
+            // The meter shows the gauge, a little ahead.
+            if (full) {
+                plate.m_Layer->setAnimeFrame(100.0f, 0);
+            } else if (m_DispStep == 4 || ac->m_DekaGauge / ac->m_DekaGaugeLen == 0.0f) {
+                plate.m_Layer->setAnimeFrame(0.0f, 0);
+            } else {
+                f32 rate = (lead + ac->m_DekaGauge) / ac->m_DekaGaugeLen;
+                if (rate <= 1.0f) {
+                    plate.m_Layer->setAnimeFrame(rate * 100.0f, 0);
+                    if (plate.m_GaugeSe.isValid()) {
+                        snd::se::SetVolume(plate.m_GaugeSe, 1.0f, snd::Fade(0.0f));
+                        snd::se::SetPitch(plate.m_GaugeSe, rate, snd::Fade(0.0f));
+                    }
+                }
+            }
+        }
+        if (static_cast<u32>(step - 2) < 5) {
+            for (s32 i = 0; i < DEKA_PLATE_KEY_MAX; i++) {
+                UIDekaPlate& plate = m_Plates[m_Plate];
+                UIDekaKey& key = m_Keys[m_Plate * DEKA_PLATE_KEY_MAX + i];
+                SacDekaTiming& timing = ac->m_DekaTimings[i];
+                f32 left = plate.m_Layer->getLocatorWorldPos("Lct_KeyBase_Leftmost").get_x();
+                f32 right = plate.m_Layer->getLocatorWorldPos("Lct_Key_Rightmost").get_x();
+                plate.m_Layer->setFollow("Lct_KeyBase_Leftmost", key.m_Base, false);
+                key.m_Base->show();
+                key.m_Button->show();
+                key.m_Base->m_FollowOffset =
+                    math::Vec3(((right + 61.0f) - (left + -200.0f)) * (timing.m_Pos / ac->m_DekaGaugeLen) +
+                                   timing.m_DispOffset + -200.0f,
+                               0.0f, 0.0f);
+                if (timing.m_Pos == (ac->m_DekaGaugeLen - span * 0.5f) + -2.0f) {
+                    // The last button sits at the right end of the plate.
+                    key.m_Base->clearFollow(key.m_Button);
+                    plate.m_Layer->setFollow("Lct_Key_Rightmost", key.m_Button, false);
+                    key.m_Base->hide();
+                } else {
+                    plate.m_Layer->clearFollow(key.m_Button);
+                    key.m_Base->setFollow("Lct_Key", key.m_Button, false);
+                }
+                if (timing.m_Type != 1) {
+                    key.m_Base->hide();
+                    key.m_Button->hide();
+                    continue;
+                }
+                if (static_cast<u32>(timing.m_State - 2) < 4) {
+                    if ((timing.m_Pos - span * 0.5f) - lead <= ac->m_DekaGauge) {
+                        key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                    } else {
+                        key.m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                        key.m_Button->setAnimeFrame(0.0f, 0);
+                        key.m_Button->setAnimeSpeed(0.0f, 0);
+                        key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 1, 0, 0.0f);
+                        key.m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
+                        key.m_Button->setFollow("Lct_Check", key.m_Check, false);
+                    }
+                }
+                switch (timing.m_Hit) {
+                case 2:
+                    if (!key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
+                    key.m_Check->show();
+                    break;
+                case 1:
+                    if (!key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow", 1, 0, 0.0f);
+                    key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
+                    key.m_Check->show();
+                    break;
+                case 0:
+                    key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+                    key.m_Check->hide();
+                    break;
+                }
+            }
+        }
+    }
+    UIBase::draw();
+}
 
 void UIDeka::entry() {
     if (isEntried()) {
@@ -97,6 +279,19 @@ void UIDeka::setup() {
         m_Keys[i].m_Check->hide();
     }
     m_Ready = true;
+}
+
+// 0x71008282b8
+void UIDeka::start() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->show();
+    for (s32 i = 0; i < DEKA_KEY_MAX; i++) {
+        m_Keys[i].m_Base->setFollow("Lct_Key", m_Keys[i].m_Button, false);
+    }
+    m_DispStep = 0;
+    m_GaugeSeLv = 0;
+    m_State = DEKA_STATE_SHOWN;
 }
 
 const UIType* UIDeka::getType() {

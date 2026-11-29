@@ -1,5 +1,8 @@
 #include "pouch/switch.h"
 
+#include "../add_on/scriptarray/scriptarray.h"
+#include "as/string.h"
+
 namespace pouch {
 namespace detail {
 
@@ -7,6 +10,13 @@ std::unique_ptr<u8[]> g_HeapBuffer;
 nn::mem::StandardAllocator g_Heap;
 
 }  // namespace detail
+
+// 0x71002b025c
+void Switch::clearGlobal() {
+    m_Gsw.clear();
+    m_Gswf.clear();
+    m_MessageFlagHashes.clear();
+}
 
 s32 Switch::getGsw(const char* name) {
     WordMap::iterator it = m_Gsw.find(name);
@@ -54,6 +64,7 @@ s32 Switch::getLsw(const char* group, const char* name) {
     return it->second;
 }
 
+// 0x71002b11d0
 void Switch::setLsw(const char* group, const char* name, s32 value) {
     detail::unordered_map<detail::string, ST>::iterator g = m_Lsw.find(group);
     if (g == m_Lsw.end()) {
@@ -70,6 +81,7 @@ void Switch::setLsw(const char* group, const char* name, s32 value) {
     }
 }
 
+// 0x71002b2334
 void Switch::setLswf(const char* group, const char* name, bool value) {
     detail::unordered_map<detail::string, FT>::iterator g = m_Lswf.find(group);
     if (g == m_Lswf.end()) {
@@ -110,5 +122,39 @@ bool Switch::getLswf(const char* group, const char* name) {
 }
 
 bool Switch::hasGsw(const char* name) { return m_Gsw.find(name) != m_Gsw.end(); }
+
+// 0x71002b34e0
+void Switch::keepGlobal(const CScriptArray& words, const CScriptArray& flags) {
+    m_SavedGsw.clear();
+    s32 wordCount = words.GetSize();
+    for (s32 i = 0; i < wordCount; i++) {
+        const as::string* name = static_cast<const as::string*>(words.At(i));
+        WordMap::iterator it = m_Gsw.find(name->c_str());
+        if (it != m_Gsw.end()) {
+            m_SavedGsw.emplace(name->c_str(), it->second);
+        }
+    }
+    m_SavedGswf.clear();
+    s32 flagCount = flags.GetSize();
+    for (s32 i = 0; i < flagCount; i++) {
+        const as::string* name = static_cast<const as::string*>(flags.At(i));
+        FlagMap::iterator it = m_Gswf.find(name->c_str());
+        if (it != m_Gswf.end()) {
+            m_SavedGswf.emplace(name->c_str(), it->second);
+        }
+    }
+}
+
+// 0x71002b3b20
+void Switch::restoreGlobal() {
+    for (std::pair<detail::string, s32> entry : m_SavedGsw) {
+        setGsw(entry.first.c_str(), entry.second);
+    }
+    m_SavedGsw.clear();
+    for (std::pair<detail::string, bool> entry : m_SavedGswf) {
+        setGswf(entry.first.c_str(), entry.second);
+    }
+    m_SavedGswf.clear();
+}
 
 }  // namespace pouch

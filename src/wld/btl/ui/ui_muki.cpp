@@ -2,6 +2,15 @@
 
 #include "wld/btl/ui/ui_muki.h"
 
+#include <cstring>
+
+#include "pouch/pouch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/sac/sac.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -116,6 +125,167 @@ void UIMuki::setup() {
         m_Button->hide();
         m_Ready = true;
     }
+}
+
+namespace {
+
+// One gauge of the base (attack on channels 0 and 4, defence on 3 and 5): it runs up to the
+// quarter of `value`, and counts up once it is full.
+inline void UpdateMukiGauge(UILayer* base, f32 value, s32 ch, s32 countCh, const char* countup) {
+    s32 quarter = static_cast<s32>(value * 4.0f) % 4;
+    f32 step = static_cast<f32>(quarter);
+    f32 frame = base->getAnimeFrame(ch);
+    f32 end = base->getAnimeEndFrame(ch);
+    if (frame < step || (quarter == 0 && frame > 0.0f)) {
+        base->setAnimeSpeed(0.2f, ch);
+    } else {
+        base->setAnimeFrame(step, ch);
+        base->setAnimeSpeed(0.0f, ch);
+    }
+    if (end <= frame) {
+        base->changeAnime(countup, countCh, 0, 0.0f);
+        if (base->getAnimeEndFrame(countCh) <= base->getAnimeFrame(countCh)) {
+            base->deleteAnime(countCh);
+            base->setAnimeFrame(0.0f, ch);
+            base->setAnimeSpeed(0.0f, ch);
+        }
+    }
+}
+
+}  // namespace
+
+// 0x710082c06c
+void UIMuki::draw() {
+    if (static_cast<u32>(m_State - 1) < 2) {
+        ACWork* ac = g_BattleWork->m_AC;
+        static const char* const s_Points[MUKI_TARGET_POINT_MAX] = {
+            "Lct_TargetPoint_1", "Lct_TargetPoint_2", "Lct_TargetPoint_3", "Lct_TargetPoint_4", "Lct_TargetPoint_5",
+            "Lct_TargetPoint_6", "Lct_TargetPoint_7", "Lct_TargetPoint_8", "Lct_TargetPoint_9",
+        };
+        for (s32 i = 0; i < MUKI_TARGET_POINT_MAX; i++) {
+            m_TargetPoints[i] = m_Base->getLocatorWorldPos(s_Points[i]);
+        }
+        // The counts change only while their gauge is still.
+        f32 attack = m_Base->getAnimeFrame(0);
+        f32 defense = m_Base->getAnimeFrame(3);
+        if (attack <= 0.0f || m_Base->getAnimeEndFrame(0) <= attack) {
+            m_Base->setText("AC_SpSkill4_Num_Attack", static_cast<s32>(ac->m_MukiPow), m_AttackText, 0x100,
+                            "Txt_Num_Attack", 0x20004, 1.0f);
+        }
+        if (defense <= 0.0f || m_Base->getAnimeEndFrame(3) <= defense) {
+            m_Base->setText("AC_SpSkill4_Num_Defense", static_cast<s32>(ac->m_MukiDef), m_DefenseText, 0x100,
+                            "Txt_Num_Defense", 0x20004, 1.0f);
+        }
+        UpdateMukiGauge(m_Base, ac->m_MukiPow, 0, 4, "AC_SpSkill4_Layout_Gauge_Attack_Countup");
+        UpdateMukiGauge(m_Base, ac->m_MukiDef, 3, 5, "AC_SpSkill4_Layout_Gauge_Defense_Countup");
+        if (m_State == MUKI_STATE_SHOWN) {
+            for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
+                SacMukiPanel& panel = ac->m_MukiPanels[i];
+                if (static_cast<u32>(panel.m_State - 1) >= 9) {
+                    continue;
+                }
+                UILayer* layer = m_Panels[panel.m_DispPanel];
+                if (static_cast<u32>(panel.m_State - 3) < 2) {
+                    if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Hit") != 0 &&
+                        std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Out") != 0) {
+                        layer->changeAnime("AC_SpSkill4_TargetStar_Out", 1, 1, 0.0f);
+                        layer->setAnimeSpeed(30.0f / sac::GetParam("SAC_MUKI_PANEL_GOODBY_FRAME"), 1);
+                    }
+                } else if (static_cast<u32>(panel.m_State - 1) < 2) {
+                    if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_In") != 0) {
+                        snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Flip", snd::Fade(0.0f), 0.0f, 1.0f);
+                        layer->changeAnime("AC_SpSkill4_TargetStar_In", 1, 1, 0.0f);
+                        layer->setAnimeSpeed(30.0f / sac::GetParam("SAC_MUKI_PANEL_APPEAR_FRAME"), 1);
+                    }
+                }
+                if (static_cast<u32>(panel.m_Kind) < 3) {
+                    layer->setAnimeFrame(static_cast<f32>(panel.m_Kind), 0);
+                    layer->m_Position = m_TargetPoints[panel.m_Point];
+                }
+                layer->show();
+            }
+            if (static_cast<u32>(ac->m_MukiCursorStep - 2) > 4) {
+                m_Cursor->hide();
+            } else {
+                math::Vec4 pos = ac->m_MukiCursorPos;
+                m_Cursor->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z() + 5.0f);
+                m_Cursor->show();
+                m_Button->show();
+                m_Cursor->changeAnime((ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK) ? "AC_SpSkill4_Cursor_Weak"
+                                                                             : "AC_SpSkill4_Cursor_Default",
+                                      2, 0, 0.0f);
+                s32 step = ac->m_MukiCursorStep;
+                SacMukiPanel* hit = ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel;
+                if (step == 5 && hit != nullptr) {
+                    m_Panels[hit->m_DispPanel]->changeAnime("AC_SpSkill4_TargetStar_Hit", 1, 0, 0.0f);
+                }
+                if (static_cast<u32>(step - 5) <= 1) {
+                    if (hit == nullptr) {
+                        // A press on nothing.
+                        m_Cursor->changeAnime("AC_SpSkill4_Cursor_Glow_Off", 6, 0, 0.0f);
+                        m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 6, 0, 0.0f);
+                    } else {
+                        m_PressTimer = 14.0f;
+                        m_Cursor->changeAnime("AC_SpSkill4_Cursor_Glow", 6, 0, 0.0f);
+                        m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
+                        m_Button->changeAnime("AC_Parts_Key_Glow", 6, 0, 0.0f);
+                    }
+                } else if (m_PressTimer > 0.0f) {
+                    m_PressTimer -= pouch::g_PouchData->fieldTimeStep;
+                } else {
+                    m_Cursor->changeAnime("AC_SpSkill4_Cursor_Glow_Off", 6, 0, 0.0f);
+                    m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
+                    m_Button->changeAnime("AC_Parts_Key_Glow_Off", 6, 0, 0.0f);
+                }
+            }
+        }
+    }
+    UIBase::draw();
+}
+
+// 0x710082cc14
+void UIMuki::start() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_In", snd::Fade(0.0f), 0.0f, 1.0f);
+    m_Base->changeAnime("AC_SpSkill4_Layout_Gauge_In", 1, 0, 0.0f);
+    m_Base->changeAnime("AC_SpSkill4_Layout_Point_In", 2, 0, 0.0f);
+    m_Base->changeAnime("AC_SpSkill4_Layout_Gauge_Attack_Up", 0, 0, 0.0f);
+    m_Base->setAnimeFrame(0.0f, 0);
+    m_Base->setAnimeSpeed(0.0f, 0);
+    m_Base->changeAnime("AC_SpSkill4_Layout_Gauge_Defense_Up", 3, 0, 0.0f);
+    m_Base->setAnimeFrame(0.0f, 3);
+    m_Base->setAnimeSpeed(0.0f, 3);
+    m_Base->show();
+    for (s32 i = 0; i < MUKI_TARGET_POINT_MAX; i++) {
+        m_Panels[i]->changeAnime("AC_SpSkill4_TargetStar_Icon_Type", 0, 0, 0.0f);
+        m_Panels[i]->setAnimeFrame(0.0f, 0);
+        m_Panels[i]->setAnimeSpeed(0.0f, 0);
+        m_Panels[i]->hide();
+    }
+    m_Cursor->changeAnime("AC_SpSkill4_Cursor_Default", 2, 0, 0.0f);
+    m_Cursor->hide();
+    m_Base->setFollow("Lct_Key", m_Button, false);
+    m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+    m_Button->setAnimeFrame(0.0f, 0);
+    m_Button->setAnimeSpeed(0.0f, 0);
+    m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
+    m_Button->changeAnime("AC_Parts_Key_Glow_Off", 6, 0, 0.0f);
+    m_Button->show();
+    m_State = MUKI_STATE_SHOWN;
+}
+
+// 0x710082d1fc
+void UIMuki::end() {
+    m_Base->changeAnime("AC_SpSkill4_Layout_Point_Out", 2, 0, 0.0f);
+    for (s32 i = 0; i < MUKI_TARGET_POINT_MAX; i++) {
+        if (std::strcmp(m_Panels[i]->getAnimeName(1), "AC_SpSkill4_TargetStar_Hit") != 0) {
+            m_Panels[i]->changeAnime("AC_SpSkill4_TargetStar_Out", 1, 0, 0.0f);
+        }
+    }
+    m_Cursor->hide();
+    m_State = MUKI_STATE_END;
 }
 
 const UIType* UIMuki::getType() {

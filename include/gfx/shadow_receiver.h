@@ -1,25 +1,92 @@
 #pragma once
 
 // gfx::ShadowReceiver (RTTI: `gfx::ShadowReceiver : gfx::ScreenSpaceObj, private
-// gfx::UtilMixin`): applies the shadows to the scene. Only the parameters are decompiled so far;
-// their names come from the property set ("receiveShadow"), the rest of the members are not mapped
-// yet.
+// gfx::UtilMixin`): applies the shadows to the scene with the "receive_shadow"/"receive_shadows"
+// shader, one variation per combination of its eleven options. The parameter names come from the
+// property set ("receiveShadow"); `_writeDisableSunShadowMask` from a lambda's RTTI; the other
+// member names are invented (NAME_PROVENANCE.md).
+
+#include <memory>
 
 #include "gfx/screen_space_obj.h"
+#include "gfx/shader.h"
+#include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
+#include "nn/gfx/gfx_DepthStencilState.h"
+#include "nn/gfx/gfx_State.h"
 
 namespace gfx {
 
+class Camera;
+class ColorBuffer;
+class SceneObj;
+
 class ShadowReceiver : public ScreenSpaceObj, private UtilMixin {
 public:
+    // The shader options, one bit each of the variation index (in this order).
+    static const s32 OPTION_COUNT = 11;
+    static const s32 SHADER_COUNT = 1 << OPTION_COUNT;
+    // The depth-stencil states built twice, for the base and for the second stencil bit.
+    static const s32 STENCIL_PAIR_COUNT = 10;
+
+    // What the constant buffer holds (0x3c bytes; names invented).
+    struct Constants {
+        // The visible point lights' positions by slot, w 1 (zero when none).
+        f32 m_PointLights[2][4];  // 0x00
+        f32 m_SunDarkness;       // 0x20: 1 less m_SunShadowDarkness percent
+        f32 m_LightDarkness;     // 0x24: 1 less m_PointLightShadowDarkness percent
+        f32 m_NormalOffsetBias;  // 0x28
+        f32 m_SunToOcclusion;    // 0x2c: m_SunShadowToOcclusion percent
+        f32 m_OcclusionTexel[2];  // 0x30: half a texel of the "SSAO" object's occlusion
+        f32 m_OmniShadowBias;    // 0x38
+    };
+
+    explicit ShadowReceiver(Manager& manager);  // 0x7100961068
+    ~ShadowReceiver() override;                 // 0x71009620c8
+
+    // Finds the visible local lights and writes the constants (0x71009623e0).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;                    // 0x71009627dc
+    bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x71009627e8
+    // Empty (0x7100962808, 0x7100962804).
+    void prepareDraw() override;
+    void drawPost(CommandBuffer& buffer) override;
+    // Event 10 marks the next draw as the one after the reflection (0x7100963a58).
+    bool onEvent(s32 event, const void* arg) override;
     // The "receiveShadow" parameters (0x7100963a78). Three of them are the renderer's.
     void exchangeParams(ParamArchive& archive) override;
     // Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false,
     // the after-reflection copy -1 and true (0x710096280c; provisional name).
     void drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
+    // Loads the variation for the lights and settings in use (0x7100963984; provisional name and
+    // parameter names).
+    void loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights, s32 omniMode,
+                    bool usesSsao);
+    // Draws the stencil mask of the elements that take no sun shadow; returns whether any were
+    // drawn (only inlined copies exist).
+    bool _writeDisableSunShadowMask(CommandBuffer& buffer, int taskIndex, bool afterReflection) const;
 
-    u8 pad_630[0x8a91 - 0x630];
+    const Camera* m_Camera = nullptr;                   // 0x630: whose view the lights are tested against
+    SceneObj* m_Scene = nullptr;                        // 0x638: whose elements make the sun shadow mask
+    std::shared_ptr<Shader> m_Shaders[SHADER_COUNT];    // 0x640: "receive_shadow"/"receive_shadows"
+    std::shared_ptr<Shader> m_PassShader;               // 0x8640: "filter"/"pass"
+    ColorBuffer* m_ColorTarget = nullptr;               // 0x8650: the manager's "full_r8g8b8a8"
+    UniformBuffer m_Constants;                          // 0x8658: a Constants
+    util::Sampler m_LinearSampler;                      // 0x86f8
+    util::Sampler m_PointSampler;                       // 0x8778
+    // The stencil states, by pair: [i][0] for the base pass, [i][1] for the second stencil bit.
+    nn::gfx::DepthStencilState m_StencilStates[STENCIL_PAIR_COUNT][2];  // 0x87f8
+    nn::gfx::DepthStencilState m_MaskWriteState;        // 0x8a28: writes stencil bit 0
+    u8 pad_8a44[0x8a48 - 0x8a44];
+    nn::gfx::BlendState m_MaskBlend;                    // 0x8a48
+    nn::gfx::DepthStencilState m_MaskTestState;         // 0x8a70: tests stencil bit 3
+    // What calc found this frame.
+    bool m_HasLocalLights = false;                      // 0x8a8c
+    bool m_UsesPointLight[2] = {};                      // 0x8a8d: by the light's slot
+    bool m_UsesSpotLight[2] = {};                       // 0x8a8f
     bool m_UsesDisableSunShadowMask;          // 0x8a91
+    bool m_IsAfterReflection = false;         // 0x8a92: set by event 10, cleared by calc
     s32 m_SunShadowDarkness;                  // 0x8a94
     s32 m_PointLightShadowDarkness;           // 0x8a98
     f32 m_OmniShadowBias;                     // 0x8a9c

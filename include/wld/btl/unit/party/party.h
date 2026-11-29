@@ -1,0 +1,97 @@
+#pragma once
+
+// The partners' battle events behind the btl::unit::party natives. The names are invented after
+// the natives that call them (NAME_PROVENANCE.md). A step returns non-zero when it is finished.
+
+#include <cstring>
+#include <string>
+
+#include "as/string.h"
+#include "pouch/pouch.h"
+#include "types.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/command.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/unit/btlunit.h"
+
+namespace wld {
+namespace btl {
+namespace unit {
+namespace party {
+
+// The level of the partner's moves: its pouch entry's (-1 before its first rank).
+inline s32 GetPartyWeaponLevel() {
+    BTLUNIT* party = g_BattleWork->getParty();
+    s32 id = g_BattleWork->getPartyId(party->m_Kind);
+    return pouch::g_PouchData->party[id].lv;
+}
+
+// Adds the weapon called `name` to the command menu's list at entry `*num` (no item; the name's
+// message and the icon from the weapon) and counts it (the partners' MakeWeaponTable).
+inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
+    CommandWeapon& entry = work->m_Weapons[*num];
+    entry.m_ItemIndex = -1;
+    strcpy(entry.m_ItemId, "ITEM_NULL");
+    entry.m_Weapon = data::g_WeaponTable.Find(name);
+    entry.m_Enable = false;
+    entry.m_Icon = entry.m_Weapon->m_Icon;
+    strcpy(entry.m_Name, entry.m_Weapon->m_MsgName);
+    (*num)++;
+}
+
+// The moves of a partner by level: the first always, the others from levels 0, 1 and 2 on.
+inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first, const char* lv0,
+                                 const char* lv1, const char* lv2) {
+    s32 level = GetPartyWeaponLevel();
+    AddPartyWeapon(work, num, first);
+    if (level >= 0) {
+        AddPartyWeapon(work, num, lv0);
+        if (level >= 1) {
+            AddPartyWeapon(work, num, lv1);
+            if (level >= 2) {
+                AddPartyWeapon(work, num, lv2);
+            }
+        }
+    }
+}
+
+// The unit work slot of Goombella's that holds the step of her Tattle window
+// (ChristineDictionary).
+const s32 CHRISTINE_WORK_DICTIONARY = 0;
+
+// One step of the Tattle window that Goombella's _dictionary drives for the unit `id` and its
+// target `targetId` (0x7100713530; the steps as mario::MarioDictionary's).
+void ChristineDictionary(u32 id, u32 targetId);
+// The message of the tattle of the unit with index `id` (0x7100713430).
+as::string ChristineGetTattle(u32 id);
+
+// The bodies of vivian_hide_start and vivian_hide_end (0x7100715320, 0x7100715220).
+void VivianHideStart();
+void VivianHideEnd();
+
+// The body of _shot_move: one frame of the shot of the unit `id` at `angle` with `power`, its
+// position and speed back in `*x`, `*y`, `*z` and `*speed`; non-zero once it is over
+// (0x7100abb0e0; the name invented after the native).
+s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed);
+
+// The strength of Ms. Mowz's monochrome, 0 to 255 (0x71025c0e78; mono_on raises it, mono_main
+// applies it, ChuchurinaMonoOff lowers it).
+extern f32 chuchurina_mono_alpha;
+
+// The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the
+// part's model drawn in monochrome; 0x7100713d10) and mono_off (the monochrome faded out, 2 once
+// it is off; 0x7100713f40). `id` is the unit of the script.
+void ChuchurinaMonoCaptureEvent(u32 id);
+s32 ChuchurinaMonoOff(u32 id);
+
+// The bodies of btl_yoshi_yoroyoro_jump_calc_param (the unit's move to (x, y, z) over 180
+// frames: its speed and frame count back in `*speed` and `*moveCount`; 0x7100715ab0) and
+// btl_yoshi_yoroyoro_jump_move (one frame of the wobbling move, 2 once it has arrived;
+// 0x7100715df0).
+s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount);
+s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount);
+
+}  // namespace party
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld

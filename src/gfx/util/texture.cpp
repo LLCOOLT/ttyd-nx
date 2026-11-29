@@ -1,0 +1,250 @@
+// gfx::util's texture-file and render-target helpers.
+
+#include "gfx/util/texture.h"
+
+#include <cstdio>
+#include <cstring>
+
+#include "gfx/manager.h"
+#include "gfx/texture.h"
+#include "gfx/util/sampler.h"
+#include "nn/settings/settings_Language.h"
+
+namespace sys {
+// include/script/game.h.
+extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
+extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
+}  // namespace sys
+
+// NintendoWare g3d's external file lookup, which main has out of line here.
+namespace nn {
+namespace g3d {
+
+// 0x71002508c4
+ResExternalFile* ResFile::FindExternalFile(const char* name) {
+    if (m_pExternalFileDic == nullptr) {
+        return nullptr;
+    }
+    int index = m_pExternalFileDic->FindIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    return &m_pExternalFileArray[index];
+}
+
+}  // namespace g3d
+}  // namespace nn
+
+namespace gfx {
+namespace util {
+
+namespace {
+
+// The texture `name` of `file`, or a null reference when the file has none.
+inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* file, const char* name) {
+    if (file == nullptr) {
+        return false;
+    }
+    int index = file->FindTextureIndex(name);
+    if (index == -1) {
+        return false;
+    }
+    const nn::gfx::ResTexture* texture = file->GetResTexture(index);
+    ref->pTextureView = texture->GetTextureView();
+    ref->descriptorSlot = texture->GetUserDescriptorSlot();
+    return true;
+}
+
+// The bind callback of a model file with one texture file (`userData`, or null): its texture, or
+// the texture library's.
+// 0x710024fee0
+nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
+    nn::g3d::TextureRef ref;
+    if (FindFileTexture(&ref, static_cast<nn::gfx::ResTextureFile*>(userData), name)) {
+        return ref;
+    }
+    return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+}
+
+// The same with the model file's texture file and its language's (`userData` holds both).
+// 0x7100250020
+nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
+    nn::gfx::ResTextureFile** files = static_cast<nn::gfx::ResTextureFile**>(userData);
+    if (files != nullptr) {
+        nn::g3d::TextureRef ref;
+        if (FindFileTexture(&ref, files[0], name) || FindFileTexture(&ref, files[1], name)) {
+            return ref;
+        }
+    }
+    return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+}
+
+}  // namespace
+
+// 0x7100250240
+void InitializeTextureFile(nn::gfx::ResTextureFile* file) {
+    file->Initialize(&g_Manager->m_Device);
+    g_Manager->registerTextureFile(file);
+}
+
+// 0x71002509e0
+void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
+    file->Finalize(&g_Manager->m_Device);
+    g_Manager->unregisterTextureFile(file);
+}
+
+// 0x7100250380
+void InitializeResFileTextures(nn::g3d::ResFile* file) {
+    char name[0x40] = {};
+    std::sprintf(name, "%s.bntx", file->GetName());
+    nn::g3d::ResExternalFile* textures = file->FindExternalFile(name);
+    sys::g_LanguageCode = nn::settings::LanguageCode::Make(sys::g_Language);
+    char localizedName[0x40] = {};
+    std::sprintf(localizedName, "%s.%s.bntx", file->GetName(), sys::g_LanguageCode.string);
+    nn::g3d::ResExternalFile* localized = file->FindExternalFile(localizedName);
+    file->SetUserPtr(localized);
+    nn::gfx::ResTextureFile* textureFile = nullptr;
+    if (textures != nullptr) {
+        textureFile = nn::gfx::ResTextureFile::ResCast(textures->pData);
+        InitializeTextureFile(textureFile);
+    }
+    nn::gfx::ResTextureFile* localizedFile = nullptr;
+    if (localized != nullptr) {
+        localizedFile = nn::gfx::ResTextureFile::ResCast(localized->pData);
+        InitializeTextureFile(localizedFile);
+    }
+    if (textureFile != nullptr || localizedFile != nullptr) {
+        nn::gfx::ResTextureFile* files[2] = {textureFile, localizedFile};
+        file->BindTexture(FindLocalizedTextureRef, files);
+    } else {
+        file->BindTexture(FindTextureRef, nullptr);
+    }
+    // TODO (0x114-0x540): with models, the first model's user data "Lang" names materials whose
+    // textures are switched to their "<name>__<language>" variants; not written yet.
+}
+
+// 0x7100250a80
+void FinalizeResFileTextures(nn::g3d::ResFile* file) {
+    char name[0x40];
+    std::sprintf(name, "%s.bntx", file->GetName());
+    nn::g3d::ResExternalFile* textures = file->FindExternalFile(name);
+    if (textures != nullptr) {
+        FinalizeTextureFile(static_cast<nn::gfx::ResTextureFile*>(textures->pData));
+    }
+    nn::g3d::ResExternalFile* localized = static_cast<nn::g3d::ResExternalFile*>(file->GetUserPtr());
+    if (localized != nullptr) {
+        FinalizeTextureFile(static_cast<nn::gfx::ResTextureFile*>(localized->pData));
+    }
+}
+
+// 0x7100250be0
+void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* src) {
+    g_Manager->m_Queue.Sync();
+    CommandBuffer::InitArg arg;
+    arg.m_Name = "CopyTextureMemory";
+    arg.m_Type = 0;
+    arg.m_CommandSize = 0x100000;
+    arg.m_ControlSize = 0x1000;
+    CommandBuffer* buffer = new CommandBuffer(g_Manager, arg);
+    g_Manager->addCommandBuffer(buffer);
+    buffer->reset();
+    nn::gfx::CommandBuffer& commands = buffer->current();
+    commands.Begin();
+    for (s32 i = 0; i < dst->GetTextureCount(); i++) {
+        nn::gfx::ResTexture* to = dst->GetResTexture(i);
+        int index = src->FindTextureIndex(to->GetName());
+        if (index == -1) {
+            continue;
+        }
+        nn::gfx::ResTexture* from = src->GetResTexture(index);
+        if (std::strcmp(from->GetName(), to->GetName()) != 0 || from->GetDataSize() != to->GetDataSize()) {
+            continue;
+        }
+        const nn::gfx::TextureInfo& info = to->GetTextureInfo();
+        const nn::gfx::TextureInfo& fromInfo = from->GetTextureInfo();
+        if (fromInfo.GetImageFormat() != info.GetImageFormat() || fromInfo.GetTileMode() != info.GetTileMode() ||
+            fromInfo.GetMultisampleCount() != info.GetMultisampleCount() ||
+            fromInfo.GetSwizzle() != info.GetSwizzle()) {
+            continue;
+        }
+        // Every mip level of every array layer, halving the size each level.
+        for (s32 layer = 0; layer < info.GetArrayLength(); layer++) {
+            s32 width = info.GetWidth();
+            s32 height = info.GetHeight();
+            for (s32 level = 0; level < info.GetMultisampleCount(); level++) {
+                nn::gfx::TextureCopyRegion region;
+                region.SetDefault();
+                region.SetWidth(width);
+                region.SetHeight(height);
+                region.SetDepth(info.GetDepth());
+                region.SetMipLevel(level);
+                region.SetArrayIndex(layer);
+                region.SetArrayLength(info.GetArrayLength());
+                nn::gfx::TextureSubresource subresource;
+                subresource.SetDefault();
+                commands.CopyImage(to->GetTexture(), subresource, 0, 0, 0, from->GetTexture(), region);
+                width >>= 1;
+                height >>= 1;
+            }
+        }
+    }
+    commands.End();
+    g_Manager->m_Queue.ExecuteCommand(&commands, nullptr);
+    g_Manager->m_Queue.Sync();
+    buffer->destroy();
+}
+
+// 0x7100251620
+void SetTextureAndSampler(nn::gfx::CommandBuffer* buffer, const nn::gfx::DescriptorSlot& texture,
+                          const nn::gfx::DescriptorSlot& sampler, const nn::g3d::ResShaderProgram* program,
+                          int samplerIndex) {
+    s32 location = program->GetSamplerLocation(samplerIndex, nn::g3d::ResShaderProgram::Stage_Vertex);
+    if (location != -1) {
+        buffer->SetTextureAndSampler(location, nn::gfx::ShaderStage_Vertex, texture, sampler);
+    }
+    location = program->GetSamplerLocation(samplerIndex, nn::g3d::ResShaderProgram::Stage_Geometry);
+    if (location != -1) {
+        buffer->SetTextureAndSampler(location, nn::gfx::ShaderStage_Geometry, texture, sampler);
+    }
+    location = program->GetSamplerLocation(samplerIndex, nn::g3d::ResShaderProgram::Stage_Pixel);
+    if (location != -1) {
+        buffer->SetTextureAndSampler(location, nn::gfx::ShaderStage_Pixel, texture, sampler);
+    }
+    location = program->GetSamplerLocation(samplerIndex, nn::g3d::ResShaderProgram::Stage_Compute);
+    if (location != -1) {
+        buffer->SetTextureAndSampler(location, nn::gfx::ShaderStage_Compute, texture, sampler);
+    }
+}
+
+// 0x7100251db0
+void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* depth, bool setViewport) {
+    if (color == nullptr && depth == nullptr) {
+        return;
+    }
+    const nn::gfx::ColorTargetView* colorView = color != nullptr ? &color->m_Targets[0] : nullptr;
+    const nn::gfx::DepthStencilView* depthView = depth != nullptr ? &depth->m_Targets[0] : nullptr;
+    buffer.current().SetRenderTargets(colorView != nullptr ? 1 : 0, &colorView, depthView);
+    if (setViewport) {
+        Texture* sized = color != nullptr ? static_cast<Texture*>(color) : static_cast<Texture*>(depth);
+        g_Manager->setViewport(buffer, sized->m_Info->GetWidth(), sized->m_Info->GetHeight());
+    }
+}
+
+// 0x7100251f00
+void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target, const Sampler& sampler,
+                    const std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)>& setup) {
+    nvnCommandBufferBarrier(buffer.current().GetNvnCommandBuffer(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nn::gfx::ColorTargetView* view = &target->m_Targets[0];
+    setup(buffer, view);
+    const nn::gfx::ColorTargetView* views[1] = {view};
+    buffer.current().SetRenderTargets(1, views, nullptr);
+    g_Manager->setViewport(buffer, target->m_Info->GetWidth(), target->m_Info->GetHeight());
+    if (source != nullptr) {
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source->getSlot(), sampler.m_Slot);
+    }
+    nvnCommandBufferDrawArrays(buffer.current().GetNvnCommandBuffer(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+}  // namespace util
+}  // namespace gfx

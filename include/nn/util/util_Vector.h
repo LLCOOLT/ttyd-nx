@@ -61,6 +61,19 @@ public:
     static const Vector3f ConstantUnitX;
     static const Vector3f ConstantUnitY;
     static const Vector3f ConstantUnitZ;
+
+    // The SDK class's accessors (inline there): the lanes, and the constants by reference.
+    float GetX() const { return vgetq_lane_f32(_v, 0); }
+    float GetY() const { return vgetq_lane_f32(_v, 1); }
+    float GetZ() const { return vgetq_lane_f32(_v, 2); }
+    void SetX(float x) { _v = vsetq_lane_f32(x, _v, 0); }
+    void SetY(float y) { _v = vsetq_lane_f32(y, _v, 1); }
+    void SetZ(float z) { _v = vsetq_lane_f32(z, _v, 2); }
+    static const Vector3f& Zero() { return ConstantZero; }
+    static const Vector3f& One() { return ConstantOne; }
+    static const Vector3f& UnitX() { return ConstantUnitX; }
+    static const Vector3f& UnitY() { return ConstantUnitY; }
+    static const Vector3f& UnitZ() { return ConstantUnitZ; }
 };
 
 class Vector4f : public Vector4fType {
@@ -480,6 +493,18 @@ inline float32x4x4_t MatrixFromQuaternion(float32x4_t q) {
     return m;
 }
 
+// (x, y, z, 0) built lane by lane into a zero vector (`movi v.2d, #0; mov v.s[0..2]`), as the
+// game's light code makes its directions and colours.
+inline float32x4_t VectorSetLanes(float x, float y, float z) {
+    float32x4_t v = vdupq_n_f32(0.0f);
+    v = vsetq_lane_f32(x, v, 0);
+    v = vsetq_lane_f32(y, v, 1);
+    v = vsetq_lane_f32(z, v, 2);
+    return v;
+}
+
 }  // namespace neon
 }  // namespace util
 }  // namespace nn
+
+#include "nn/util/util_VectorApi.h"

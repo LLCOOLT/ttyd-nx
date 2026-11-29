@@ -11,8 +11,10 @@ namespace math {
 
 f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
 f32 CosDeg(f32 degree) { return nn::util::CosEst(nn::util::DegreeToRadian(degree)); }
+// 0x71002d00c0
 f32 TanDeg(f32 degree) { return nn::util::TanEst(nn::util::DegreeToRadian(degree)); }
 
+// 0x71002d01f0
 void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
     nn::util::SinCosEst(&pOutSin, &pOutCos, nn::util::DegreeToRadian(degree));
 }
@@ -21,8 +23,10 @@ f32 AtanDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AtanEst(x)); }
 
 f32 SinRad(f32 radian) { return nn::util::SinEst(radian); }
 f32 CosRad(f32 radian) { return nn::util::CosEst(radian); }
+// 0x71002d10a0
 f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
 
+// 0x71002d11c0
 void TanRad(f32& pOutSin, f32& pOutCos, f32 radian) { nn::util::SinCosEst(&pOutSin, &pOutCos, radian); }
 
 f32 AtanRad(f32 x) { return nn::util::AtanEst(x); }

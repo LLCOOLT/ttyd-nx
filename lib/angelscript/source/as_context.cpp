@@ -1901,6 +1901,7 @@ void asCContext::CallInterfaceMethod(asCScriptFunction *func)
 	CallScriptFunction(realFunc);
 }
 
+// 0x71000d5e34
 void asCContext::ExecuteNext()
 {
 	asDWORD *l_bc = m_regs.programPointer;

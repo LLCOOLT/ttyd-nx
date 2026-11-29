@@ -366,29 +366,29 @@ static void PlayBeat(const as::string& flag_name, f32 fade, f32 dly, f32 vol) {
 }
 
 static void EnableTrainBGM() {
-    snd::g_GogoS->m_BGM->m_TrainEnabled = true;
+    snd::g_GogoS->GetBGM()->m_TrainEnabled = true;
     snd::bgm::EnableTrain();
     as::Context::current()->done();
 }
 
 static void DisableTrainBGM() {
-    snd::g_GogoS->m_BGM->m_TrainEnabled = false;
+    snd::g_GogoS->GetBGM()->m_TrainEnabled = false;
     snd::bgm::DisableTrain();
     as::Context::current()->done();
 }
 
 static bool IsEnableTrainBGM() {
     as::Context::current()->done();
-    return snd::g_GogoS->m_BGM->m_TrainEnabled;
+    return snd::g_GogoS->GetBGM()->m_TrainEnabled;
 }
 
 static void SetPositionTrainBGM(f32 x, f32 y, f32 z) {
-    snd::g_GogoS->m_BGM->m_TrainPos.Set(x, y, z);
+    snd::g_GogoS->GetBGM()->m_TrainPos.Set(x, y, z);
     as::Context::current()->done();
 }
 
 static void SetParamTrainBGM(f32 max_dist, f32 min_vol, f32 max_lpf) {
-    snd::CustomBGM* bgm = snd::g_GogoS->m_BGM;
+    snd::CustomBGM* bgm = snd::g_GogoS->GetBGM();
     bgm->m_TrainMaxDist = max_dist;
     bgm->m_TrainMinVol = min_vol;
     bgm->m_TrainMaxLPF = max_lpf;
@@ -396,22 +396,22 @@ static void SetParamTrainBGM(f32 max_dist, f32 min_vol, f32 max_lpf) {
 }
 
 static void PauseBGMforMusicBox(f32 fade) {
-    snd::g_GogoS->m_BGM->PauseForMusicBox(fade);
+    snd::g_GogoS->GetBGM()->PauseForMusicBox(fade);
     as::Context::current()->done();
 }
 
 static void ResumeBGMforMusicBox(f32 fade) {
-    snd::g_GogoS->m_BGM->ResumeForMusicBox(fade);
+    snd::g_GogoS->GetBGM()->ResumeForMusicBox(fade);
     as::Context::current()->done();
 }
 
 static void PlayMusicBox(const as::string& id, f32 fade) {
-    snd::g_GogoS->m_BGM->PlayMusicBox(id.c_str(), fade);
+    snd::g_GogoS->GetBGM()->PlayMusicBox(id.c_str(), fade);
     as::Context::current()->done();
 }
 
 static void StopMusicBox(f32 fade) {
-    snd::g_GogoS->m_BGM->StopMusicBox(fade);
+    snd::g_GogoS->GetBGM()->StopMusicBox(fade);
     as::Context::current()->done();
 }
 

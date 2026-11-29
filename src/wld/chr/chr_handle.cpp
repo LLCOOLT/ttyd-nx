@@ -3,6 +3,7 @@
 namespace wld {
 namespace chr {
 
+// 0x7100227bd0
 ChrHandle::~ChrHandle() {}
 
 // FAKE: see StaticChrType.

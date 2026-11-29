@@ -1,13 +1,16 @@
-// The script namespace `btl::weapon`: natives for the battle's weapons (attack data). None of them is decompiled yet; this
-// file holds the namespace's registration records.
+// The script namespace `btl::weapon`: natives for the battle's weapons (attack data), and the
+// namespace's registration records.
 
 #include "as/context.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "pouch/pouch.h"
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/string_find.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/target.h"
 #include "wld/btl/weapon/constants.h"
 
 using namespace wld::btl;
@@ -118,17 +121,141 @@ static void GetACGaugeParam4(const as::string& name, s32& param1, s32& param2, s
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet. They are declared with external linkage and hidden
-// visibility, with stand-in definitions from data/lto_symbols.txt (`direct`), so that the
-// records below take their addresses with adrp/add as in main.
-__attribute__((visibility("hidden"))) void SamplingEnemy(s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) void ChoiceSamplingEnemy(const as::string&, s32&, s32&);
-__attribute__((visibility("hidden"))) void Aftereffect(const as::string&);
-__attribute__((visibility("hidden"))) s32 PreCheckDamage(s32, s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) s32 PreCheckCounter(s32, s32, s32, const as::string&);
-__attribute__((visibility("hidden"))) s32 CheckDamage(s32, s32, s32, const as::string&, s32);
-__attribute__((visibility("hidden"))) bool CheckWeaponCost(s32, const as::string&);
-__attribute__((visibility("hidden"))) void PayWeaponCost(s32, const as::string&);
+// The weapon called `name`, or null.
+static inline data::WEAPON* FindWeapon(const as::string& name) { return data::g_WeaponTable.Find(name.c_str()); }
+
+// The part `id` of `unit`: its first part for a negative id, else the part with that id (the
+// last part when none has it).
+static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* unit, s32 id) {
+    unit::UNITPARTS* parts = unit->m_Parts;
+    if (id >= 0) {
+        while (parts->m_Next != nullptr && parts->getId() != id) {
+            parts = parts->m_Next;
+        }
+    }
+    return parts;
+}
+
+// Ends a damage check: the script goes on while it runs, and is stopped when it does not (or
+// when `stop` is set).
+static inline void EndDamageCheck(as::Context* context, bool stop) {
+    if (!stop && context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return;
+    }
+    as::g_Manager->stopContext(as::ContextHandle(context), true);
+}
+
+// The target flags of the two sides: a confused unit's weapon aims at the other one.
+static const u32 WEAPON_TARGET_SIDE_MASK = 0x300;
+static const u32 WEAPON_TARGET_SIDE_OWN = 0x100;
+static const u32 WEAPON_TARGET_SIDE_OTHER = 0x200;
+// The attack flag that keeps the weapon facing the side's own way.
+static const u32 WEAPON_ATTACK_FLAG_SAME_DIR = 0x10000000;
+
+// 0x710074b180
+// Fills the battle's target table with the parts on side `belong` the weapon of unit `id` can
+// target.
+static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
+    s32 index = BattleTransID(as::Context::current(), id);
+    data::WEAPON* data = FindWeapon(weapon);
+    WeaponTargetWork& work = g_WeaponTargetWork;
+    s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
+    work.m_TargetFlags = data->m_TargetFlags;
+    work.m_AttackFlags = data->m_AttackFlags;
+    work.m_AttackUnitId = index;
+    work.m_Dir = (work.m_AttackFlags & WEAPON_ATTACK_FLAG_SAME_DIR) ? face : -face;
+    if (g_BattleWork->m_Units[index]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+        u32 side = work.m_TargetFlags & WEAPON_TARGET_SIDE_MASK;
+        if (side == WEAPON_TARGET_SIDE_OWN) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OTHER;
+        } else if (side == WEAPON_TARGET_SIDE_OTHER) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OWN;
+        }
+    }
+    work.m_Weapon = data;
+    work.m_TargetBelong = belong;
+    wld::btl::SamplingEnemy(&work);
+    as::Context::current()->done();
+}
+// 0x710074b390
+// The unit and part to target from the table SamplingEnemy filled, by the weapon's choice flags.
+static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts) {
+    s32 choice_unit;
+    s32 choice_parts;
+    wld::btl::ChoiceSamplingEnemy(&g_WeaponTargetWork, GetWeapon(weapon)->m_ChoiceFlags, &choice_unit,
+                                  &choice_parts);
+    unit = choice_unit;
+    parts = choice_parts;
+    as::Context::current()->done();
+}
+// 0x710074b4c0
+static void Aftereffect(const as::string& weapon) {
+    g_BattleWork->m_StageWork->aftereffect(FindWeapon(weapon));
+    as::Context::current()->done();
+}
+// 0x710074b5e0
+// Whether the weapon of unit `id` would hit part `t_parts` of `t_unit` (BattlePreCheckDamage);
+// the script is stopped when it would not.
+static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
+    as::Context* context = as::Context::current();
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
+    s32 result = BattlePreCheckDamage(attacker, target, parts, FindWeapon(weapon), mode);
+    EndDamageCheck(context, result < 0);
+    return result;
+}
+// 0x710074b880
+// The counter part `t_parts` of `t_unit` gives the weapon of unit `id` (BattleCheckCounter).
+static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon) {
+    as::Context* context = as::Context::current();
+    CounterWork work = {};
+    work.m_AttackHits = true;
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
+    u32 flags;
+    s32 result = BattleCheckCounter(&work, attacker, target, parts, FindWeapon(weapon), &flags);
+    EndDamageCheck(context, false);
+    return result;
+}
+// 0x710074bb00
+// Deals the weapon of unit `id` to part `t_parts` of `t_unit` (BattleCheckDamage); the script is
+// stopped when it misses.
+static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
+    as::Context* context = as::Context::current();
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
+    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
+    s32 result = BattleCheckDamage(attacker, target, parts, FindWeapon(weapon), mode);
+    EndDamageCheck(context, result < 0);
+    return result;
+}
+// 0x710074c0a0
+// Whether the unit has the FP (Mario's for the partner) and the star power the weapon takes.
+static bool CheckWeaponCost(s32 id, const as::string& weapon) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    bool enough = false;
+    if (unit != nullptr) {
+        data::WEAPON* data = FindWeapon(weapon);
+        unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+        s32 fp = owner->m_Fp;
+        if (unit->getWeaponCost(data) <= fp) {
+            enough = data->m_SpCost * 100 <= pouch::g_PouchData->ap;
+        }
+    }
+    as::Context::current()->done();
+    return enough;
+}
+// 0x710074c2c0
+static void PayWeaponCost(s32 id, const as::string& weapon) {
+    unit::BTLUNIT* unit = GetUnit(id);
+    if (unit != nullptr) {
+        unit->payWeaponCost(FindWeapon(weapon));
+    }
+    as::Context::current()->done();
+}
 
 static as::RegisterNamespace s_Namespace("btl::weapon");
 static as::RegisterGlobalProperty s_ATTACKPATTERN_NULL("btl::weapon", "const as_s32 ATTACKPATTERN_NULL", &wld::btl::weapon::ATTACKPATTERN_NULL);
@@ -159,8 +286,8 @@ static as::RegisterGlobalProperty s_ATTACKPATTERN_CHUCHURINA_BINTA_R_LAST("btl::
 static as::RegisterGlobalProperty s_ATTACKPATTERN_BLOW("btl::weapon", "const as_s32 ATTACKPATTERN_BLOW", &wld::btl::weapon::ATTACKPATTERN_BLOW);
 static as::RegisterGlobalProperty s_ATTACKPATTERN_BG_FALL_DOWN("btl::weapon", "const as_s32 ATTACKPATTERN_BG_FALL_DOWN", &wld::btl::weapon::ATTACKPATTERN_BG_FALL_DOWN);
 static as::RegisterGlobalProperty s_ATTACKPATTERN_NO_DAMAGE_FINISH("btl::weapon", "const as_s32 ATTACKPATTERN_NO_DAMAGE_FINISH", &wld::btl::weapon::ATTACKPATTERN_NO_DAMAGE_FINISH);
-static as::RegisterGlobalFunction s_SamplingEnemy("btl::weapon", asFUNCTION(SamplingEnemy), "void SamplingEnemy(int id, int belong, const string& weapon)");
-static as::RegisterGlobalFunction s_ChoiceSamplingEnemy("btl::weapon", asFUNCTION(ChoiceSamplingEnemy), "void ChoiceSamplingEnemy(const string& weapon, as_s32& unit, as_s32& parts)");
+static as::RegisterGlobalFunction s_SamplingEnemy("btl::weapon", asFUNCTIONPR(SamplingEnemy, (s32, s32, const as::string&), void), "void SamplingEnemy(int id, int belong, const string& weapon)");
+static as::RegisterGlobalFunction s_ChoiceSamplingEnemy("btl::weapon", asFUNCTIONPR(ChoiceSamplingEnemy, (const as::string&, s32&, s32&), void), "void ChoiceSamplingEnemy(const string& weapon, as_s32& unit, as_s32& parts)");
 static as::RegisterGlobalFunction s_Aftereffect("btl::weapon", asFUNCTION(Aftereffect), "void Aftereffect(const string& weapon)");
 static as::RegisterGlobalFunction s_PreCheckDamage("btl::weapon", asFUNCTION(PreCheckDamage), "as_s32 PreCheckDamage(as_s32 id, as_s32 t_unit, as_s32 t_parts, const string& weapon, as_s32 mode)");
 static as::RegisterGlobalFunction s_PreCheckCounter("btl::weapon", asFUNCTION(PreCheckCounter), "as_s32 PreCheckCounter(as_s32 id, as_s32 t_unit, as_s32 t_parts, const string& weapon)");

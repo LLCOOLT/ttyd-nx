@@ -33,6 +33,8 @@ public:
         s32 m_LastLevels[nn::atk::FxEQ::BAND_COUNT];
     };
 
+    // With one equalizer (0x710009db1c) and with two.
+    FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 option);
     FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option);
     ~FxFFTNX() override;
 

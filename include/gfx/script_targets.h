@@ -6,22 +6,33 @@
 // of line: the classes are defined in units not decompiled yet, which hold their vtables and
 // typeinfo.
 
+#include <functional>
 #include <memory>
+#include <vector>
 
+#include "gfx/darkness_filter.h"
 #include "gfx/house_door_filter.h"
 #include "gfx/scene_obj.h"
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
+#include "gfx/texture.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
 #include "math/vector.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
+#include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Sampler.h"
+#include "nn/gfx/gfx_State.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
 namespace gfx {
+
+enum SpecialMaskFlag : s32;
+enum CollectType : u64;
+class Camera;
 
 // "EventFilter": the event scripts' full-screen filter (fills, masks and the dark frame).
 class EventFilter : public ScreenSpaceObj {
@@ -36,6 +47,8 @@ public:
         FILL_NONE = 0,
         FILL_COLOR = 1,
         FILL_BG = 2,
+        // The scene in monochrome at m_FillStrength (Ms. Mowz's mono_main).
+        FILL_MONO = 3,
     };
     // One of the two layers of the filter.
     struct Layer {
@@ -43,18 +56,57 @@ public:
         u8 pad_04[0x10 - 0x04];
         nn::util::Vector3fType m_Color;   // 0x10
         f32 m_Alpha;                      // 0x20
-        u8 pad_24[0x28 - 0x24];
+        f32 m_FillStrength;               // 0x24: 0 to 1
         s32 m_FillType;                   // 0x28: a FillType
-        u8 pad_2c[0x30 - 0x2c];
+        // Set when m_FillType was changed by the last write.
+        bool m_FillTypeChanged;           // 0x2c
+        u8 pad_2d[0x30 - 0x2d];
     };
     static const s32 LAYER_COUNT = 2;
     static const s32 DARK_FRAME_MAX = 256;
 
-    ~EventFilter() override;
+    explicit EventFilter(Manager& manager);  // 0x7100396d30
+    ~EventFilter() override;                 // 0x7100397c78
+    // Writes the layers' and the dark frame's constant buffers (0x710039813c).
+    void calc() override;
+    // Draws the filter in its own place unless the pass mode draws it elsewhere (0x71003989e8).
+    void draw(CommandBuffer& buffer) override;
+    // Event 1 resets the filter and hides it (0x7100399d94).
+    bool onEvent(s32 event, const void* arg) override;
     // Draws the filter in the stage m_DrawStage names (0x7100398a08; name from its lambdas).
     void drawCore(CommandBuffer& buffer);
+    // Marks the stencil where the masking elements are (inlined into drawCore; RTTI names it).
+    void _writeStencilOnDrawMask(CommandBuffer& buffer);
+    // Marks the stencil where the elements of layer `layer` are (inlined into drawCore).
+    void _writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer);
 
-    u8 pad_614[0xb90 - 0x614];
+    // The size of the constant buffers.
+    static const size_t LAYER_PARAMS_SIZE = 0x10;
+    static const size_t LAYER_ALPHA_SIZE = 4;
+    static const size_t LAYER_EXTRA_SIZE = 0x1f0;
+    static const size_t DARK_FRAME_BUFFER_SIZE = 0x414;
+
+    u8 pad_614[0x618 - 0x614];
+    SceneObj* m_Scene;  // 0x618: whose elements the masks are drawn from
+    u8 pad_620[0x628 - 0x620];
+    std::shared_ptr<Shader> m_BrightnessShader;     // 0x628: "filter"/"brightness"
+    std::shared_ptr<Shader> m_ColorShader;          // 0x638: "filter"/"event_color"
+    std::shared_ptr<Shader> m_GrayscaleShader;      // 0x648: "filter"/"grayscale"
+    std::shared_ptr<Shader> m_DarknessFrameShader;  // 0x658: "filter"/"darkness_frame"
+    // Each layer's constant buffers: its brightness or colour, its alpha, and the rest.
+    UniformBuffer m_LayerParams[LAYER_COUNT];  // 0x668
+    UniformBuffer m_LayerAlphas[LAYER_COUNT];  // 0x7a8
+    UniformBuffer m_LayerExtras[LAYER_COUNT];  // 0x8e8
+    UniformBuffer m_DarkFrameBuffer;           // 0xa28
+    nn::gfx::BlendState m_Blend;                // 0xac8: opaque
+    nn::gfx::DepthStencilState m_MaskTest;      // 0xaf0: $_6, the stencil equal to 0
+    nn::gfx::DepthStencilState m_MaskWrite;     // 0xb0c: $_3, 1 into the stencil bits 0-2
+    // $_4 and $_5: the stencil bits 1-2 cleared where a layer's elements are, with the depth test
+    // and without it (m_NoDepthTestWhenMask).
+    nn::gfx::DepthStencilState m_LayerMaskWrite;         // 0xb28
+    nn::gfx::DepthStencilState m_LayerMaskWriteNoDepth;  // 0xb44
+    nn::gfx::BlendState m_AlphaBlend;           // 0xb60
+    u8 pad_b88[0xb90 - 0xb88];
     DarkFrame m_DarkFrames[DARK_FRAME_MAX];      // 0x0b90
     nn::util::Vector3fType m_SpecialDarkColor;    // 0x1b90
     f32 m_SpecialDarkAlpha;                       // 0x1ba0
@@ -68,17 +120,53 @@ public:
     // opaque scene, 2 in the filter's own place (draw).
     s32 m_DrawStage;                              // 0x1c18
     bool m_NoDepthTestWhenMask;                   // 0x1c1c
-    u8 pad_1c1d[0x1d40 - 0x1c1d];
+    // Two std::function members at 0x1c60 and 0x1c90 (their signatures are not traced).
+    u8 pad_1c1d[0x1cc0 - 0x1c1d];
+    nn::gfx::Sampler m_Sampler;              // 0x1cc0: $_7, linear filtering
+    nn::gfx::DescriptorSlot m_SamplerSlot;   // 0x1d38
     s32 m_LayerCount;                             // 0x1d40
 };
 
 // The stencil shadows of the map (the world's graphics object keeps one).
 class StencilShadowObj : public RenderObj {
 public:
+    explicit StencilShadowObj(Manager& manager);  // 0x710036a85c
     ~StencilShadowObj() override;  // 0x710036bfc8
+    // FIXME: RTTI derives the class from ScreenSpaceObj, whose destroy fills slot 2; with the
+    // RenderObj base mapped here the same body is written out (wld::GfxObj::initialize makes one).
+    bool destroy() override;
+    // Gathers the shadow casters and fills the skeleton blocks (0x710036ca14).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;          // 0x710036de50
+    // Handles event 0 only (0x710036ed1c).
+    bool onEvent(s32 event, const void* arg) override;
+    // Builds the states the shadow volumes are drawn with (inlined into the constructor; main
+    // names its lambdas).
+    void _initializeVolumePrimitive();
 
-    u8 pad_598[0xff0 - 0x598];
+    // A skeleton constant buffer and what follows it (the 0x28 bytes are not mapped).
+    struct SkeletonBuffer {
+        UniformBuffer m_Buffer;  // 0x00
+        u8 pad_a0[0xc8 - 0xa0];
+    };
+    static const s32 SKELETON_BUFFER_COUNT = 3;
+
+    u8 pad_598[0x7b0 - 0x598];
+    // The box casters' skeleton (BoxSkeletonBlock) and two rich shape skeletons
+    // (RichShapeSkeletonBlock).
+    SkeletonBuffer m_SkeletonBuffers[SKELETON_BUFFER_COUNT];  // 0x7b0
+    u8 pad_a08[0xdf8 - 0xa08];
+    nn::gfx::RasterizerState m_Rasterizer;         // 0xdf8 (not traced)
+    nn::gfx::RasterizerState m_VolumeRasterizer;   // 0xe28: $_6, front faces culled
+    // The volume passes' states, $_7-$_9 and $_10-$_12 (two variants), $_13 the clear.
+    nn::gfx::DepthStencilState m_VolumeStates[3];     // 0xe58
+    u8 pad_eac[0xf80 - 0xeac];
+    nn::gfx::DepthStencilState m_VolumeStates2[3];    // 0xf80
+    u8 pad_fd4[0xff0 - 0xfd4];
     f32 m_Darkness;  // 0xff0
+    u8 pad_ff4[0x1028 - 0xff4];
+    nn::gfx::DepthStencilState m_ClearState;          // 0x1028
+    u8 pad_1044[0x1050 - 0x1044];
 };
 
 // "OceanFog": a fog shaped by a mesh.
@@ -102,7 +190,31 @@ public:
 // "CaptureImage": copies the scene into an image that a model's material can show.
 class CaptureImage : public ScreenSpaceObj, private UtilMixin {
 public:
-    ~CaptureImage() override;
+    // What m_CopyType picks: the copy inside the stencil mask, outside it, or the whole screen.
+    enum {
+        COPY_TYPE_MASKED,
+        COPY_TYPE_UNMASKED,
+        COPY_TYPE_FULL,
+    };
+
+    // A capture's texture view and its descriptor slot.
+    struct StackTexture {
+        const nn::gfx::TextureView* m_View;  // 0x00
+        nn::gfx::DescriptorSlot m_Slot;      // 0x08
+    };
+
+    explicit CaptureImage(Manager& manager);  // 0x71009cc56c
+    ~CaptureImage() override;                 // 0x71009ccfb4
+    // Starts a requested capture while m_HoldsCapture is set, follows the screen size and gives
+    // the monitor components of the scene's models the viewport (0x71009cd21c).
+    void calc() override;
+    // Clears the captures when asked, then copies the frame into the capture (0x71009cd484).
+    void draw(CommandBuffer& buffer) override;
+    // Event 1 ends the viewport (0x71009ce278).
+    bool onEvent(s32 event, const void* arg) override;
+    // Writes the stencil mask of the scene's elements of model shader 0xd (0x71009cdbc0; name
+    // from its lambda's RTTI).
+    void _writeStencilMask(CommandBuffer& buffer);
 
     // Captures the scene at the next frame, `copyType` choosing what is copied.
     void requestCapture(s32 copyType) {
@@ -122,27 +234,64 @@ public:
     // in scene `scene` (0x71009cdeac).
     void setToModel(const char* model, const char* scene, const char* material, const char* suffix,
                     bool useStackTex);
+    // Draws the captured image over the scene, inside the stencil mask when `masked` is set
+    // (0x71009ce29c; provisional name).
+    void drawBlend(CommandBuffer& buffer, bool masked);
 
-    u8 pad_630[0x860 - 0x630];
+    SceneObj* m_Scene = nullptr;    // 0x630: whose models and elements the capture uses
+    Camera* m_Camera = nullptr;     // 0x638: the view the stencil mask is drawn from
+    // Write the stencil mask with and without the depth test (m_CreateMaskType 0 and 1).
+    nn::gfx::DepthStencilState m_MaskDepthStencil;        // 0x640
+    nn::gfx::DepthStencilState m_MaskNoDepthStencil;      // 0x65c
+    // Copy inside and outside the stencil mask (COPY_TYPE_MASKED and COPY_TYPE_UNMASKED).
+    nn::gfx::DepthStencilState m_InsideMaskDepthStencil;   // 0x678
+    nn::gfx::DepthStencilState m_OutsideMaskDepthStencil;  // 0x694
+    // Destroyed with the object; nothing in the unit sets them (types not traced).
+    std::function<void()> m_Callback;   // 0x6b0
+    std::function<void()> m_Callback2;  // 0x6e0
+    // "filter"/"copy", by m_FlipType: v_flip 0 and 1.
+    std::shared_ptr<Shader> m_CopyShaders[2];  // 0x710
+    // The two captures (m_StackIndex picks the newest; provisional name).
+    ColorBuffer* m_StackBuffers[2];  // 0x730: "capture_r10g10b10a2" and "capture_r10g10b10a2-1"
+    StackTexture m_StackTextures[2];  // 0x740: the captures' first views
+    util::Sampler m_LinearSampler;    // 0x760
+    // FIXME: the sampler the captures are read with; its slot keeps the name the other units use.
+    nn::gfx::Sampler m_Sampler;             // 0x7e0
+    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x858: the sampler the captures are read with
     s32 m_CopyType;             // 0x860
-    u8 pad_864[0x868 - 0x864];
+    s32 m_FlipType;             // 0x864: picks m_CopyShaders
     s32 m_CreateMaskType;       // 0x868
     s32 m_ExtMaskType;          // 0x86c
     s32 m_StackIndex;           // 0x870: 0 or 1
     s32 m_CaptureIndex;         // 0x874
     bool m_IsCaptureRequested;  // 0x878
     bool m_IsCaptured;          // 0x879
-    u8 pad_87a[0x880 - 0x87a];
+    // Cleared when a model fade with a filter animation ends (fade::FadeSubModel::exec;
+    // provisional name).
+    bool m_HoldsCapture;        // 0x87a
+    u8 pad_87b[0x880 - 0x87b];
     math::Vec4 m_Viewport;      // 0x880: x, y, width, height
-    u8 pad_890[0x8a0 - 0x890];
+    // The screen size m_Viewport is given in (1600 x 900).
+    f32 m_ViewportScreen[2];    // 0x890
+    u8 pad_898[0x8a0 - 0x898];
     bool m_IsCleared;           // 0x8a0
-    u8 pad_8a1[0xa29 - 0x8a1];
+    std::shared_ptr<Shader> m_BlendShader;  // 0x8a8: "housedoor"/"blend_capture"
+    util::Sampler m_BlendSampler;           // 0x8b8
+    nn::gfx::BlendState m_BlendState;       // 0x938: drawBlend's
+    UniformBuffer m_BlendConstants;         // 0x960: 8 bytes, zero, slot 4 of drawBlend's stages
+    // The alpha-only blend the masked capture's second copy is drawn with.
+    nn::gfx::BlendState m_AlphaBlend;       // 0xa00
+    // _writeStencilMask draws the mask only while it is set (provisional name).
+    bool m_WritesStencilMask;   // 0xa28
     bool m_UsesViewport;        // 0xa29
 };
 
 // "CaptureImageUI": the capture of the 2D layer (src/gfx/capture_image_ui.cpp).
 class CaptureImageUI : public ScreenSpaceObj, private UtilMixin {
 public:
+    // Inlined into wld::GfxObj::initialize ("CaptureImageUI").
+    CaptureImageUI(Manager& manager, const InitArg& arg)
+        : ScreenSpaceObj(manager, arg), m_Scene(nullptr), m_Camera(nullptr), m_IsCaptureRequested(false) {}
     ~CaptureImageUI() override;                 // 0x710094cf28
     void calc() override;                       // 0x710094d0d8
     // Draws the scene's elements collected with flag 0x80 into the "CaptureImage" target
@@ -150,18 +299,52 @@ public:
     void draw(CommandBuffer& buffer) override;
 
     SceneObj* m_Scene;          // 0x630: the 2D layer's scene
-    u8 pad_638[0x640 - 0x638];
+    Camera* m_Camera;           // 0x638: whose constants the capture draws take
     bool m_IsCaptureRequested;  // 0x640
 };
 
 // "OverWriteColor": paints the scene over with a colour that blends in along a direction.
 class OverWriteColor : public ScreenSpaceObj, private UtilMixin {
 public:
-    ~OverWriteColor() override;
+    explicit OverWriteColor(Manager& manager);  // 0x71009ea934
+    ~OverWriteColor() override;                 // 0x71009eb0a4
+    // Follows the screen size and writes the parameters to m_UniformBuffer (0x71009eb314).
+    void calc() override;
+    // Paints the scene over, then, with m_EnablesBlendEX, blends the "owc_mask" decals and the
+    // blend-type 1 and 2 elements in (0x71009eb430).
+    void draw(CommandBuffer& buffer) override;
+    // Event 1 puts back the default parameters (0x71009ebbe0).
+    bool onEvent(s32 event, const void* arg) override;
     // Paints the scene over (0x71009eb8ec; name from its lambda, the flag is not traced).
     void _drawCore(CommandBuffer& buffer, bool afterReflection);
+    // The blend pass of draw (name from its lambdas; inlined into draw).
+    void _drawCoreExBlend(CommandBuffer& buffer, bool afterReflection);
 
-    u8 pad_630[0x730 - 0x630];
+    // The constants of constant buffer slot 12 (0x40 bytes).
+    struct Params {
+        nn::util::Float3 m_Position;   // 0x00: m_Position + m_SeedOffset
+        f32 m_BlendWidth;              // 0x0c
+        nn::util::Float3 m_Direction;  // 0x10: from m_Azimuth and m_Altitude
+        f32 m_BlendPower;              // 0x1c
+        f32 m_WaveFrequency;           // 0x20
+        f32 m_WaveAmplitude;           // 0x24
+        f32 m_WaveSpeed;               // 0x28
+        f32 m_PositionOffset;          // 0x2c
+        f32 m_AxisZBlend;              // 0x30: 1 or 0
+        f32 m_FillMode;                // 0x34: 1 or 0
+        u32 m_Reserved[2];             // 0x38
+    };
+
+    SceneObj* m_Scene;                          // 0x630: whose elements are painted
+    Camera* m_Camera;                           // 0x638
+    std::unique_ptr<element::Manager> m_Elements;  // 0x640: not created by the constructor
+    UniformBuffer m_UniformBuffer;              // 0x648: Params
+    ColorBuffer* m_LdrBuffer;                   // 0x6e8: "full_r8g8b8a8"
+    ColorBuffer* m_CaptureBuffer;               // 0x6f0: "full_r10g10b10a2"
+    std::shared_ptr<Shader> m_Shader;           // 0x6f8: not created by the constructor
+    // "filter"/"overwrite_color_blend_ex" with option "mode" 0 and 1.
+    std::shared_ptr<Shader> m_BlendExShaders[2];  // 0x708
+    u8 pad_728[0x730 - 0x728];
     nn::util::Vector3fType m_Position;    // 0x730
     f32 m_Azimuth;                  // 0x740
     f32 m_Altitude;                 // 0x744
@@ -178,6 +361,14 @@ public:
     bool m_EnablesBlendEX;          // 0x780
     bool m_EnablesBlendTexture;     // 0x781
     bool m_IsFillMode;              // 0x782
+    u8 pad_783[0x788 - 0x783];
+    nn::gfx::BlendState m_DecalBlend;      // 0x788: mode 0, handed to the decal renderer
+    nn::gfx::BlendState m_CoreBlend;       // 0x7b0: mode 6, blending target 1
+    nn::gfx::BlendState m_ExBlend;         // 0x7d8: mode 7, target 0 writes RGB
+    nn::gfx::BlendState m_ExBlendOpaque;   // 0x800: mode 7, target 0 replaces RGB
+    nn::gfx::DepthStencilState m_StencilWrite;  // 0x828: depth test, stencil 1 written
+    nn::gfx::DepthStencilState m_DepthEqual;    // 0x844: depth equal, no writes
+    util::Sampler m_LinearSampler;              // 0x860
 };
 
 // "EventFeedbackBlurFilter": the blur the envBlur natives switch on for a time.
@@ -187,39 +378,55 @@ public:
     static const s32 MODE_CONTINUOUS = 0;
     static const s32 MODE_ONCE = 1;
 
+    explicit EventFeedbackBlurFilter(Manager& manager);  // 0x7100950924
     ~EventFeedbackBlurFilter() override;  // 0x7100950bdc
+    // Follows the screen size and, while the blur runs, writes its strength (0x7100950cf0).
+    void calc() override;
+    // Blends the last capture over the frame, then captures the frame (0x7100950e44).
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;  // 0x710095125c: handles none
+    // Stops the blur and hides the filter when reading (0x7100951264).
+    void exchangeParams(ParamArchive& archive) override;
 
-    u8 pad_614[0x620 - 0x614];
+    // The strength of the blend of the last capture.
+    struct Params {
+        f32 m_Rate;  // 0x00
+    };
+
+    u8 pad_614[0x618 - 0x614];
+    SceneObj* m_Scene = nullptr;            // 0x618: as EventMonitorFilter's; only cleared here
     std::shared_ptr<Shader> m_Shader;       // 0x620: "filter"/"event_feedbackblur"
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x630
     nn::gfx::Sampler m_Sampler;             // 0x638
-    u8 pad_6b0[0x6b8 - 0x6b0];
+    ColorBuffer* m_Capture;                 // 0x6b0: the manager's "capture_r10g10b10a2"
     UniformBuffer m_UniformBuffer;          // 0x6b8
-    s32 m_Msec;           // 0x758
-    s32 m_Mode;           // 0x75c
-    f32 m_Elapsed;        // 0x760: in msec
-    bool m_IsActive;      // 0x764
-    bool m_IsCaptured;    // 0x765
-    bool m_IsStarting;    // 0x766
+    s32 m_Msec = 0;            // 0x758
+    s32 m_Mode = 0;            // 0x75c
+    f32 m_Elapsed = 0.0f;      // 0x760: in msec
+    bool m_IsActive = false;   // 0x764
+    bool m_IsCaptured = false; // 0x765
+    bool m_IsStarting = false; // 0x766
 };
 
-// "DarknessFilter": darkness with a lit circle around a point.
-class DarknessFilter : public ScreenSpaceObj, private UtilMixin {
-public:
-    ~DarknessFilter() override;
-
-    u8 pad_630[0xe2c - 0x630];
-    f32 m_LightIntensity;                 // 0xe2c
-    u8 pad_e30[0xe60 - 0xe30];
-    nn::util::Vector3fType m_LightPosition;  // 0xe60
-    f32 m_LightRadius;                    // 0xe70
-};
+// "DarknessFilter" (darkness with a lit circle around a point) is in gfx/darkness_filter.h.
 
 // "PlayerSilhouette" and the other silhouettes of characters behind the map.
 namespace filters {
 class Silhouette : public ScreenSpaceObj {
 public:
+    // Draws the elements collected as `collectType` whose mask flag is `maskFlag` as a silhouette
+    // where they are behind the map; `stencilMask` picks the stencil bits tested (0 for none)
+    // (0x7100368318; the parameter names are invented).
+    Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
+               SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill);
     ~Silhouette() override;  // 0x7100368be8
+    // Follows the screen size and runs the fade (0x7100368efc).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;          // 0x71003692dc
+    // Event 1 (a scene change) releases the fix and resets the threshold (0x710036a090).
+    bool onEvent(s32 event, const void* arg) override;
+    // Adds a mask id to the ones draw lets through (0x7100369f68).
+    void addMaskId(s32 id);
 
     // The fix modes of FixPlayerSilhouette.
     static const s32 FIX_RELEASED = 2;
@@ -230,28 +437,63 @@ public:
         m_ThresholdEnd = threshold + 0.01f;
     }
 
-    u8 pad_614[0x70c - 0x614];
+    u8 pad_614[0x618 - 0x614];
+    // The scene whose elements are drawn and the camera they are viewed with (set by the owner).
+    SceneObj* m_Scene = nullptr;                      // 0x618
+    Camera* m_Camera = nullptr;                       // 0x620
+    std::shared_ptr<Shader> m_Shader;                 // 0x628: "filter"/"silhouette"
+    std::shared_ptr<Shader> m_IgnoreMaterialShader;   // 0x638: the same with ignore_by_material_id
+    std::shared_ptr<Shader> m_FillShader;             // 0x648: "filter"/"fill_color"
+    UniformBuffer m_Uniform;                          // 0x658: 16 bytes
+    bool m_DrawsFill;                                 // 0x6f8
+    s32 m_Color[3];                                   // 0x6fc: 0-255 sRGB, 45, 30, 20
+    f32 m_Alpha;                                      // 0x708: 0.75
     f32 m_FadeAlpha;       // 0x70c
     f32 m_FadeTime;        // 0x710
     f32 m_FadeElapsed;     // 0x714
-    u8 pad_718[0x71c - 0x718];
+    f32 m_FadeRate;        // 0x718: 0.2, scales the frame step of the fade
     f32 m_ThresholdBegin;  // 0x71c
     f32 m_ThresholdEnd;    // 0x720
     s32 m_FadeState;       // 0x724
-    u8 pad_728[0x7f0 - 0x728];
+    CollectType m_CollectType;                        // 0x728
+    SpecialMaskFlag m_MaskFlag;                       // 0x730: draw's second element filter
+    SpecialMaskFlag m_HiddenMaskFlag;                 // 0x734: draw's first element filter
+    s32 m_StencilMask;                                // 0x738
+    u8 pad_73c[0x740 - 0x73c];
+    nn::gfx::BlendState m_Blend2;                     // 0x740
+    u64 m_FillBlendTargetMemory;                      // 0x768
+    nn::gfx::BlendState m_FillBlend;                  // 0x770
+    nn::gfx::DepthStencilState m_MaskWrite;           // 0x798
+    nn::gfx::DepthStencilState m_MaskTest;            // 0x7b4
+    nn::gfx::DepthStencilState m_StencilTest;         // 0x7d0
+    u8 pad_7ec[0x7f0 - 0x7ec];
     // Called before the silhouette is drawn (wld::GfxObj draws the deferred effects with it; the
     // name is provisional).
     std::function<void(CommandBuffer&)> m_PreDraw;  // 0x7f0
-    u8 pad_820[0x8e0 - 0x820];
+    UniformBuffer m_FillUniform;                      // 0x820: 4 bytes
+    std::vector<s32> m_MaskIds;                       // 0x8c0: addMaskId
+    u8 pad_8d8[0x8e0 - 0x8d8];
     // Gives the screen position the silhouette is centred on (provisional name).
     std::function<void(s32&, s32&)> m_GetScreenPos;  // 0x8e0
-    u8 pad_910[0x990 - 0x910];
+    nn::gfx::Sampler m_Sampler;                       // 0x910
+    nn::gfx::DescriptorSlot m_SamplerSlot;            // 0x988
     s32 m_FixMode;         // 0x990
+    u8 pad_994[0x998 - 0x994];
+    RenderObj* m_LinkedObj;                           // 0x998: while it is hidden the silhouette fills plain
+    bool m_IsInBattle;                                // 0x9a0: draw skips the mask ids
+    // What wld::GfxObj::beginBattle saved for endBattle.
+    bool m_SavedIsVisible;                            // 0x9a1
+    u8 pad_9a2[0x9a4 - 0x9a2];
+    s32 m_SavedFixMode;                               // 0x9a4
+    f32 m_SavedThresholdBegin;                        // 0x9a8
+    f32 m_SavedThresholdEnd;                          // 0x9ac
 };
 
 // "FXAA": the anti-aliasing pass, which also applies the sepia filter.
 class Fxaa : public ScreenSpaceObj {
 public:
+    // Builds both passes' shaders, the constants and the sampler (0x7100255490).
+    explicit Fxaa(Manager& manager);
     ~Fxaa() override;  // 0x710025595c
     // Writes the next constant buffer: the texel size of the screen, the luma weights and the
     // sepia colour (0x7100255ab4).
@@ -264,7 +506,7 @@ public:
     UniformBuffer m_Uniform;               // 0x638: the pass's constants
     f32 m_TexelScaleX;                     // 0x6d8: times the texel width of the screen
     f32 m_TexelScaleY;                     // 0x6dc
-    u8 pad_6e0[0x6e8 - 0x6e0];
+    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x6e0
     nn::gfx::Sampler m_Sampler;            // 0x6e8
     u8 pad_760[0x761 - 0x760];
     bool m_UsesBt709Luma;                  // 0x761: else the BT.601 weights

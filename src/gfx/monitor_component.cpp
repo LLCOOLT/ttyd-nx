@@ -1,0 +1,100 @@
+// gfx::MonitorComponent: a model's shape shown as a monitor, with its filter.
+
+#include <cmath>
+#include <cstdlib>
+#include <string>
+
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/shader.h"
+#include "nn/g3d/g3d_ModelObj.h"
+
+namespace gfx {
+
+// Converts an sRGB channel to linear.
+static inline f32 SrgbToLinear(f32 value) {
+    if (value <= 0.04045f) {
+        return value / 12.92f;
+    }
+    return powf((value + 0.055f) / 1.055f, 2.4f);
+}
+
+// 0x71009de304
+MonitorComponent::~MonitorComponent() {
+    m_Constants.finalize();
+}
+
+// 0x71009de464
+void MonitorComponent::calc() {
+    f32 r = SrgbToLinear(m_FilterColor.GetX());
+    f32 g = SrgbToLinear(m_FilterColor.GetY());
+    f32 b = SrgbToLinear(m_FilterColor.GetZ());
+    f32 blend = m_FilterBlend;
+    f32 brightness = exp2f(m_FilterBrightness);
+    m_Model->setShapeEffectParams(m_ShapeIndex, r, g, b);
+    m_Model->setShapeClipParams(m_ShapeIndex, blend, brightness, 0.0f, 0.0f);
+    f32* constants = m_Constants.map<f32>();
+    constants[0] = m_ScreenParams[0];
+    constants[1] = m_ScreenParams[1];
+    constants[2] = m_ScreenParams[2];
+    constants[3] = m_ScreenParams[3];
+    m_Constants.unmap();
+}
+
+// 0x71009de670
+void MonitorComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+    if (m_ShapeIndex != shapeIndex) {
+        return;
+    }
+    Shader* shader = nullptr;
+    if (m_FilterEnable) {
+        shader = m_TargetUi ? m_TargetUiFilterShader.get() : m_FilterShader.get();
+    } else if (m_TargetUi) {
+        shader = m_TargetUiShader.get();
+    }
+    if (shader != nullptr) {
+        shader->load(buffer.current());
+    }
+    nn::gfx::GpuAddress address;
+    m_Constants.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x10);
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x10);
+}
+
+// A "forward"/"monitor" shader with the static options of `assign`.
+static std::shared_ptr<Shader> CreateMonitorShader(const nn::g3d::ResShaderAssign* assign) {
+    std::shared_ptr<Shader> shader = std::make_shared<Shader>("forward", "monitor");
+    for (s32 i = 0; i < assign->GetShaderOptionCount(); i++) {
+        shader->addOption(assign->GetShaderOptionName(i), atoi(assign->GetShaderOptionValue(i)));
+    }
+    return shader;
+}
+
+// 0x71009de750
+void MonitorComponent::initialize(models::DefaultObj* model, s32 shapeIndex) {
+    m_Model = model;
+    m_ShapeIndex = shapeIndex;
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
+    s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
+    const nn::g3d::ResShaderAssign* assign = m_Model->m_Materials[materialIndex]->m_ShaderAssign;
+    // Read and not used.
+    std::string archive(assign->GetShaderArchiveName());
+
+    m_FilterShader = CreateMonitorShader(assign);
+    m_FilterShader->addOption("enable_filter", 1);
+    m_FilterShader->selectProgram();
+
+    m_TargetUiShader = CreateMonitorShader(assign);
+    m_TargetUiShader->addOption("target_ui", 1);
+    m_TargetUiShader->selectProgram();
+
+    m_TargetUiFilterShader = CreateMonitorShader(assign);
+    m_TargetUiFilterShader->addOption("target_ui", 1);
+    m_TargetUiFilterShader->addOption("enable_filter", 1);
+    m_TargetUiFilterShader->selectProgram();
+
+    m_Constants.initialize(m_Model->m_BufferMemory, 0x10);
+    m_Constants.zero();
+}
+
+}  // namespace gfx

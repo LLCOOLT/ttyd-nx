@@ -3,26 +3,23 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <string>
+
+#include "math/random.h"
 #include "math/vector.h"
+#include "mem/manager.h"
 #include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
-
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace tou_main_native {
-HIDDEN void rankingInit();
-HIDDEN void rankingExit();
-HIDDEN void evt_rankingReset();
-HIDDEN void evt_tou_get_fighter_num();
-HIDDEN void evt_tou_get_fighter_tribe();
-HIDDEN void evt_tou_get_rule_info();
-}  // namespace tou_main_native
-
-using namespace tou_main_native;
+#include "wld/btl/data/unit_data.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/res/res.h"
 
 namespace tou_main {
 
@@ -34,7 +31,11 @@ struct Fighter {
     u16 exhibition : 1;  // 3: takes part in exhibition matches
     u16 pad_4 : 12;
     s32 id;              // 0x4
-    s32 pad_8;
+    union {
+        s16 score;       // 0x8: the ranking sorts by it
+        u8 points[2];    // GSW_TOU_MATCH_POINT_R%02d_%1d
+    };
+    s16 pad_a;
 };
 
 struct Ranking {
@@ -47,6 +48,17 @@ extern __attribute__((visibility("hidden"))) Ranking g_Ranking;  // 0x710260a360
 
 // Brings the ranking up to date after a match (0x7100a37c60).
 void UpdateRanking();
+
+// The rank of the player: the fighters ranked above the first one out of the ranking.
+s32 GetPlayerRank();
+// How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from
+// Glitzville's end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
+u8 GetArenaPhase();
+// The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its
+// name, its name in the window, and its index in the fighter table (-1: none).
+const char* GetListFighterName(s32 index, bool exhibition);
+const char* GetListFighterSelectMsg(s32 index, bool exhibition);
+s32 GetListFighterNo(s32 index);
 
 }  // namespace tou_main
 
@@ -159,9 +171,687 @@ static inline const FighterData* GetFighters() {
     return s_FightersLater;
 }
 
+// Whether the fighter is in the member selection list: the exhibition list has the exhibition
+// fighters and the winners still counted; the other has the fighters counted, and the ones out of
+// the ranking once the arena's story allows them back.
+static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
+    if (exhibition) {
+        return !fighter.inactive && (fighter.exhibition || (fighter.won && !fighter.excluded));
+    }
+    if (!fighter.inactive) {
+        return !fighter.excluded;
+    }
+    u8 phase = tou_main::GetArenaPhase();
+    return phase > 3 || phase == 1;
+}
+
+// 0x7100a34920
+const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
+    s32 n = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        if (IsListed(g_Ranking.fighters[i], exhibition)) {
+            if (n == index) {
+                return GetFighters()[g_Ranking.fighters[i].id].name;
+            }
+            n++;
+        }
+    }
+    return "";
+}
+
+// 0x7100a34ab0
+const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
+    s32 n = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        if (IsListed(g_Ranking.fighters[i], exhibition)) {
+            if (n == index) {
+                return GetFighters()[g_Ranking.fighters[i].id].selectMsg;
+            }
+            n++;
+        }
+    }
+    return "";
+}
+
+// 0x7100a34c40
+s32 tou_main::GetPlayerRank() {
+    s32 rank = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        const Fighter& fighter = g_Ranking.fighters[i];
+        if (!fighter.excluded) {
+            if (fighter.inactive) {
+                break;
+            }
+            rank++;
+        }
+    }
+    return rank;
+}
+
+// The number of fighters of the tables.
+static const s32 FIGHTER_NUM = 24;
+
+// 0x7100a34c90
+s32 tou_main::GetListFighterNo(s32 index) {
+    std::string name = GetListFighterName(index, true);
+    // The table is chosen once without its result being used.
+    GetFighters();
+    for (s32 i = 0; i < FIGHTER_NUM; i++) {
+        if (name == GetFighters()[i].name) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// 0x7100a37b70
+u8 tou_main::GetArenaPhase() {
+    if (pouch::g_Switch->getGswf("GSWF_TOU_05_RE_REENTRY")) {
+        return 4;
+    }
+    if (pouch::g_Switch->getGswf("GSWF_TOU_RE_RETURN_GOR")) {
+        return 3;
+    }
+    // FAKE: as in GetFighters.
+    const pouch::GswEvent* event;
+    if (static_cast<u32>(event->CompareNo(as::string("STG3_32").c_str())) < 2) {
+        return 2;
+    }
+    return static_cast<u32>(event->CompareNo(as::string("STG3_04").c_str())) < 2;
+}
+
+// Fills the ranking from the save: each fighter's last result and points, and who takes part
+// at this point of the story.
+// 0x7100a34e90
+static void rankingInit() {
+    tou_main::g_Ranking.count = 0;
+    tou_main::g_Ranking.fighters = nullptr;
+    // The table is chosen once without its result being used.
+    GetFighters();
+    tou_main::g_Ranking.count = FIGHTER_NUM;
+    tou_main::g_Ranking.fighters =
+        static_cast<tou_main::Fighter*>(g_ScriptAllocator.Allocate(FIGHTER_NUM * sizeof(tou_main::Fighter), 0x20));
+    memset(tou_main::g_Ranking.fighters, 0, tou_main::g_Ranking.count * sizeof(tou_main::Fighter));
+    char name[128];
+    for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
+        tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
+        fighter.won = false;
+        fighter.excluded = false;
+        fighter.inactive = false;
+        fighter.exhibition = false;
+        fighter.pad_4 = 0;
+        fighter.id = i;
+        std::sprintf(name, "GSWF_TOU_MATCH_WIN_R%02d", i);
+        if (pouch::g_Switch->getGswf(name)) {
+            fighter.won = true;
+        }
+        if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_POINT_INIT")) {
+            std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 0);
+            fighter.points[0] = pouch::g_Switch->getGsw(name);
+            std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 1);
+            fighter.points[1] = pouch::g_Switch->getGsw(name);
+        } else {
+            fighter.score = GetFighters()[fighter.id].value;
+        }
+        // Mario starts out of the ranking.
+        if (fighter.id == 20) {
+            fighter.inactive = true;
+        }
+    }
+    pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
+
+    u8 phase = tou_main::GetArenaPhase();
+    tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
+    // The Koopinator, Shellshock and the exhibition fighter join later.
+    fighters[21].excluded = true;
+    fighters[22].excluded = true;
+    fighters[23].excluded = true;
+    if (phase < 3) {
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_12")) {
+            fighters[18].excluded = true;
+        }
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_11")) {
+            fighters[21].excluded = false;
+            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_POG")) {
+                fighters[21].won = true;
+            }
+            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_POG", true);
+        }
+        if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_3")) {
+            fighters[11].excluded = true;
+            fighters[22].excluded = false;
+            if (!pouch::g_Switch->getGswf("GSWF_TOU_MATCH_ADD_SNAILS")) {
+                fighters[22].won = true;
+            }
+            pouch::g_Switch->setGswf("GSWF_TOU_MATCH_ADD_SNAILS", true);
+        }
+    } else if (pouch::g_Switch->getGswf("GSWF_EVT_MAIL_RECEIVE_24")) {
+        fighters[23].exhibition = true;
+    }
+    tou_main::UpdateRanking();
+}
+
+// Writes the ranking back to the save and frees it. The log line it builds is not printed.
+// 0x7100a35220
+static void rankingExit() {
+    char text[128];
+    char line[512];
+    char name[136];
+    for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
+        const tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
+        line[0] = '\0';
+        std::sprintf(text, "%02d:", i);
+        std::strcat(line, text);
+        std::sprintf(name, "GSWF_TOU_MATCH_WIN_R%02d", fighter.id);
+        std::sprintf(text, fighter.won ? " gswfSet[%s]" : " gswfClear[%s]", name);
+        std::strcat(line, text);
+        pouch::g_Switch->setGswf(name, fighter.won);
+        std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 0);
+        std::sprintf(text, " gswSet[%s]", name);
+        std::strcat(line, text);
+        std::sprintf(text, "[%3d]", fighter.points[0]);
+        std::strcat(line, text);
+        pouch::g_Switch->setGsw(name, fighter.points[0]);
+        std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 1);
+        std::sprintf(text, " gswSet[%s]", name);
+        std::strcat(line, text);
+        std::sprintf(text, "[%3d]", fighter.points[1]);
+        std::strcat(line, text);
+        pouch::g_Switch->setGsw(name, fighter.points[1]);
+    }
+    g_ScriptAllocator.Free(tou_main::g_Ranking.fighters);
+}
+
+// The ranking's lists: fighter indices, by group.
+static const s32 RANKING_LIST_SIZE = 32;
+
+// Moves the entry at `from` to `to`, shifting the ones between.
+static inline void MoveEntry(s32* list, s32 from, s32 to) {
+    if (from < to) {
+        s32 entry = list[from];
+        for (s32 i = from; i < to; i++) {
+            list[i] = list[i + 1];
+        }
+        list[to] = entry;
+    } else if (from > to) {
+        s32 entry = list[from];
+        for (s32 i = from; i > to; i--) {
+            list[i] = list[i - 1];
+        }
+        list[to] = entry;
+    }
+}
+
+// The first entry with one of `flags`, or `count`.
+static inline s32 FindEntry(const s32* list, s32 count, u32 flags) {
+    const FighterData* fighters = GetFighters();
+    s32 i;
+    for (i = 0; i < count; i++) {
+        if (fighters[tou_main::g_Ranking.fighters[list[i]].id].flags & flags) {
+            break;
+        }
+    }
+    return i;
+}
+
+// Puts the entry with `flags` at `to`.
+static inline void PlaceEntry(s32* list, s32 count, u32 flags, s32 to) {
+    s32 from = FindEntry(list, count, flags);
+    if (from < count) {
+        MoveEntry(list, from, to);
+    }
+}
+
+// Sorts a list by score, the major league above the minor one, the champion on top.
+static inline void SortEntries(s32* list, s32 count) {
+    for (s32 i = 0; i < count - 1; i++) {
+        for (s32 j = i + 1; j < count; j++) {
+            if (tou_main::g_Ranking.fighters[list[i]].score < tou_main::g_Ranking.fighters[list[j]].score) {
+                s32 entry = list[i];
+                list[i] = list[j];
+                list[j] = entry;
+            }
+        }
+    }
+    const FighterData* fighters = GetFighters();
+    for (s32 i = 0; i < count - 1; i++) {
+        for (s32 j = i + 1; j < count; j++) {
+            if ((fighters[tou_main::g_Ranking.fighters[list[j]].id].flags & 0x5) &&
+                (fighters[tou_main::g_Ranking.fighters[list[i]].id].flags & 0x2)) {
+                s32 entry = list[i];
+                list[i] = list[j];
+                list[j] = entry;
+            }
+        }
+    }
+    PlaceEntry(list, count, 0x4, 0);
+}
+
+// 0x7100a37c60
+void tou_main::UpdateRanking() {
+    s32 exhibition[RANKING_LIST_SIZE];
+    s32 others[RANKING_LIST_SIZE];
+    s32 inactive[RANKING_LIST_SIZE];
+    s32 winners[RANKING_LIST_SIZE];
+    s32 excluded[RANKING_LIST_SIZE];
+    s32 exhibitionNum = 0;
+    s32 otherNum = 0;
+    s32 inactiveNum = 0;
+    s32 winnerNum = 0;
+    s32 excludedNum = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        const Fighter& fighter = g_Ranking.fighters[i];
+        if (fighter.inactive) {
+            inactive[inactiveNum++] = i;
+        } else if (fighter.exhibition) {
+            exhibition[exhibitionNum++] = i;
+        } else if (fighter.excluded) {
+            excluded[excludedNum++] = i;
+        } else if (fighter.won) {
+            winners[winnerNum++] = i;
+        } else {
+            others[otherNum++] = i;
+        }
+    }
+
+    bool hasOthers = false;
+    if (otherNum > 0) {
+        SortEntries(others, otherNum);
+        if (otherNum >= 2) {
+            PlaceEntry(others, otherNum, 0x1000, 1);
+        }
+        if (otherNum >= 11) {
+            PlaceEntry(others, otherNum, 0x800, 10);
+        }
+        if (otherNum >= 19) {
+            PlaceEntry(others, otherNum, 0x200, 18);
+        }
+        if (otherNum >= 20) {
+            PlaceEntry(others, otherNum, 0x400, 19);
+        }
+        if (otherNum >= 15) {
+            PlaceEntry(others, otherNum, 0x100, 14);
+        }
+        // The loser of the last match goes to the bottom.
+        if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
+            for (s32 i = 0; i < otherNum; i++) {
+                if (others[i] == pouch::g_Switch->getGsw("GSW_TOU_WINLOSE_FIGHTER")) {
+                    MoveEntry(others, i, otherNum - 1);
+                    break;
+                }
+            }
+        }
+        hasOthers = true;
+    }
+
+    bool hasWinners = false;
+    if (winnerNum > 0) {
+        SortEntries(winners, winnerNum);
+        // The gatekeeper of the major league goes right above the minor league.
+        s32 gate = FindEntry(winners, winnerNum, 0x800);
+        if (gate < winnerNum) {
+            s32 minor = FindEntry(winners, winnerNum, 0x2);
+            if (minor < winnerNum && minor >= 1) {
+                MoveEntry(winners, gate, minor - 1);
+            }
+        }
+        // The winner of the last match goes to the top.
+        if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
+            for (s32 i = 0; i < winnerNum; i++) {
+                if (winners[i] == pouch::g_Switch->getGsw("GSW_TOU_WINLOSE_FIGHTER")) {
+                    MoveEntry(winners, i, 0);
+                    break;
+                }
+            }
+        }
+        hasWinners = true;
+    }
+
+    Fighter* sorted = static_cast<Fighter*>(mem::g_Manager->Alloc(g_Ranking.count * sizeof(Fighter), 0x10, 0));
+    s32 n = 0;
+    for (s32 i = 0; i < exhibitionNum; i++) {
+        sorted[n++] = g_Ranking.fighters[exhibition[i]];
+    }
+    if (hasOthers) {
+        for (s32 i = 0; i < otherNum; i++) {
+            sorted[n++] = g_Ranking.fighters[others[i]];
+        }
+    }
+    for (s32 i = 0; i < inactiveNum; i++) {
+        sorted[n++] = g_Ranking.fighters[inactive[i]];
+    }
+    if (hasWinners) {
+        for (s32 i = 0; i < winnerNum; i++) {
+            sorted[n++] = g_Ranking.fighters[winners[i]];
+        }
+    }
+    for (s32 i = 0; i < excludedNum; i++) {
+        sorted[n++] = g_Ranking.fighters[excluded[i]];
+    }
+    memcpy(g_Ranking.fighters, sorted, g_Ranking.count * sizeof(Fighter));
+    mem::g_Manager->Free(sorted);
+
+    s32 rank = 0;
+    for (s32 i = 0; i < g_Ranking.count; i++) {
+        const Fighter& fighter = g_Ranking.fighters[i];
+        if (!fighter.excluded) {
+            if (fighter.inactive) {
+                break;
+            }
+            rank++;
+        }
+    }
+    pouch::g_Switch->setGsw("GSW_TOU_MARIO_RANK", rank);
+}
+
 static void evt_rankingReInit() {
     rankingExit();
     rankingInit();
+    as::Context::current()->done();
+}
+
+// Starts the tournament over: the belt taken back, every result and story flag of the ranking
+// cleared, and the ranking filled again.
+// 0x7100a354c0
+static void evt_rankingReset() {
+    rankingExit();
+    pouch::g_PouchData->removeItem("ITEM_KEY_CHAMPION_BELT");
+    char name[128];
+    for (s32 i = 0; i < 20; i++) {
+        std::sprintf(name, "GSWF_TOU_MATCH_WIN_R%02d", i);
+        pouch::g_Switch->setGswf(name, false);
+    }
+    pouch::g_Switch->setGswf("GSWF_TOU_FIGHT_KURIKURI_END", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_CHAMPION_OPENING", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_CHAMPION_WIN", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_CHAMPION_TRG", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_MATCH_RESULT_OK", false);
+    pouch::g_Switch->setGswf("GSWF_TOU_MARIO_MOMIKUCHA", false);
+    rankingInit();
+    as::Context::current()->done();
+}
+
+// The battle group of the fighter `index` (its btlID), searched without an end check.
+static inline const wld::btl::data::BattleGroupData* FindFighterGroup(s32 index) {
+    const char* btlID = GetFighters()[index].btlID;
+    wld::res::ResElf* elf = wld::btl::data::g_DisposRes.getAs<wld::res::ResElf>();
+    const wld::btl::data::BattleGroupData* group =
+        static_cast<const wld::btl::data::BattleGroupData*>(elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+    while (std::strcmp(group->name, btlID) != 0) {
+        group++;
+    }
+    return group;
+}
+
+// 0x7100a35f90
+static s32 evt_tou_get_fighter_num(s32 idx) {
+    s32 num = FindFighterGroup(idx)->unitNum;
+    as::Context::current()->done();
+    return num;
+}
+
+// The kind (tribe) of the unit `num` of the fighter `idx`'s battle group: most kinds go by their
+// own name, a few battle-only kinds by their field NPC's, and an unknown one stays a goomba.
+// 0x7100a36130
+static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
+    const char* kind = FindFighterGroup(idx)->units[num].kindName;
+    tribe = "クリボー";
+    const char* name;
+    if (std::strcmp(kind, "ヒンニャー") == 0 || std::strcmp(kind, "ハンニャー") == 0 ||
+        std::strcmp(kind, "バサバサ") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "クリクリ３兄弟") == 0) {
+        name = "クリボーゴロ";
+    } else if (std::strcmp(kind, "ノコノコファイター") == 0) {
+        name = "ノコファイター";
+    } else if (std::strcmp(kind, "パタパタファイター") == 0) {
+        name = "パタファイター";
+    } else if (std::strcmp(kind, "サンボ") == 0 || std::strcmp(kind, "ホネノコ") == 0 ||
+               std::strcmp(kind, "トゲゾー") == 0 || std::strcmp(kind, "ジュゲム") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "モノクロパックン") == 0) {
+        name = "パックンフラワー（灰）";
+    } else if (std::strcmp(kind, "モノクロクロクモーン") == 0 || std::strcmp(kind, "パイダース") == 0 ||
+               std::strcmp(kind, "ハイパーシンノスケ") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "ボムへい") == 0) {
+        name = "NPCボム兵２";
+    } else if (std::strcmp(kind, "ボロドー") == 0 || std::strcmp(kind, "ボロドーキング") == 0 ||
+               std::strcmp(kind, "アイアンシンエモン") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "アイアンシンエモン２") == 0) {
+        name = "アイアンシンエモン2";
+    } else if (std::strcmp(kind, "クリムゾントゲメット") == 0) {
+        name = "NPCハイパートゲメット";
+    } else if (std::strcmp(kind, "トゲダルマー") == 0 || std::strcmp(kind, "ウラノコ") == 0 ||
+               std::strcmp(kind, "ウラパタ") == 0 || std::strcmp(kind, "チョロボン") == 0 ||
+               std::strcmp(kind, "グリーンチョロボン") == 0 || std::strcmp(kind, "フラワーチョロボン") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "赤カメック") == 0) {
+        name = "カメック赤";
+    } else if (std::strcmp(kind, "白カメック") == 0) {
+        name = "カメック白";
+    } else if (std::strcmp(kind, "緑カメック") == 0) {
+        name = "カメック緑空";
+    } else if (std::strcmp(kind, "ダークキーパー") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "ハンマーブロス") == 0) {
+        name = "NPCハンマーブロス";
+    } else if (std::strcmp(kind, "ファイアブロス") == 0 || std::strcmp(kind, "ブーメランブロス") == 0 ||
+               std::strcmp(kind, "バーストワンワン") == 0 || std::strcmp(kind, "トゲノコエース") == 0) {
+        name = kind;
+    } else if (std::strcmp(kind, "チャンピオン") == 0) {
+        // The champion wears the belt until Mario has taken it.
+        name = tou_main::GetPlayerRank() == 0 ? "ゴールド・ホークNPC" : "ゴールド・ホークベルト";
+    } else if (std::strcmp(kind, "プリンス・マッシュ") == 0) {
+        name = "キノシチョフ";
+    } else {
+        as::Context::current()->done();
+        return;
+    }
+    tribe = name;
+    as::Context::current()->done();
+}
+
+// The team name of the fighter `index`, the key of the rule weights.
+static inline const char* GetTeamName(s32 index) {
+    switch (index) {
+    case 0: return "ゴールド・ホーク";
+    case 1: return "トゲノコエース";
+    case 2: return "バーストワンワン";
+    case 3: return "トリプルブロス";
+    case 4: return "ヤリクロウ";
+    case 5: return "レッドデビルズ";
+    case 6: return "チョロボン３";
+    case 7: return "ザ・ウラウラン";
+    case 8: return "ポーキングストーンズ";
+    case 9: return "ザ・トゲトゲン";
+    case 10: return "こうてつウォーリアーズ";
+    case 11: return "ボロドーズ";
+    case 12: return "ボンバーズ";
+    case 13: return "ハイパーズ";
+    case 14: return "パックンガッスン＋";
+    case 15: return "ジュゲムとなかまたち";
+    case 16: return "ボーン・ワイルダース";
+    case 17: return "サンボ三兄弟";
+    case 18: return "コウラーズ";
+    case 19: return "クリクリブラザーズ";
+    case 20: return "マリオ";
+    case 21: return "ナイトウイングス";
+    case 22: return "ヒンニャーハンニャー";
+    default: return "";
+    }
+}
+
+// The leagues the rule weights are given for: the minor league, the major league and after the
+// event STG3_34 (0x7100efd498).
+static const char* const s_Leagues[3] = {"二部リーグ", "一部リーグ", "クリア後"};
+
+// The weights of the rules (s_Rules) a team draws from in a league (0x7100efd4b0, 0x60 bytes).
+struct RuleWeights {
+    const char* team;
+    const char* league;
+    s32 weights[19];
+};
+static const RuleWeights s_RuleWeights[43] = {
+    {"ゴールド・ホーク", "一部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10}},
+    {"トゲノコエース", "一部リーグ", {0, 0, 10, 0, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 0, 0, 10, 0}},
+    {"バーストワンワン", "一部リーグ", {0, 0, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 10, 0, 10, 0}},
+    {"トリプルブロス", "一部リーグ", {0, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 10, 0, 0, 10, 0, 10, 0}},
+    {"ヤリクロウ", "一部リーグ", {0, 0, 10, 0, 0, 0, 10, 10, 10, 10, 0, 10, 0, 0, 0, 0, 0, 10, 0}},
+    {"レッドデビルズ", "一部リーグ", {0, 5, 0, 5, 0, 10, 10, 10, 10, 10, 0, 10, 5, 0, 5, 5, 0, 5, 0}},
+    {"チョロボン３", "一部リーグ", {0, 5, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 5, 5, 10, 0, 5, 0}},
+    {"ザ・ウラウラン", "一部リーグ", {0, 5, 0, 0, 0, 0, 10, 10, 10, 10, 0, 10, 5, 0, 0, 0, 0, 5, 0}},
+    {"ポーキングストーンズ", "一部リーグ", {0, 10, 10, 0, 10, 10, 0, 10, 10, 10, 0, 10, 10, 10, 10, 0, 0, 5, 0}},
+    {"ザ・トゲトゲン", "一部リーグ", {0, 5, 10, 0, 5, 0, 10, 10, 10, 10, 0, 10, 10, 5, 10, 0, 0, 5, 0}},
+    {"こうてつウォーリアーズ", "二部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"こうてつウォーリアーズ", "二部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ボンバーズ", "二部リーグ", {10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ハイパーズ", "二部リーグ", {0, 0, 10, 10, 10, 10, 0, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"パックンガッスン＋", "二部リーグ", {10, 0, 0, 0, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ボロドーズ", "二部リーグ", {10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ジュゲムとなかまたち", "二部リーグ", {0, 0, 0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ボーン・ワイルダース", "二部リーグ", {10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"サンボ三兄弟", "二部リーグ", {10, 0, 10, 0, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"コウラーズ", "二部リーグ", {10, 0, 0, 0, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"クリクリブラザーズ", "二部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ナイトウイングス", "二部リーグ", {10, 0, 0, 5, 10, 5, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ヒンニャーハンニャー", "二部リーグ", {10, 0, 10, 0, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 10, 0, 0}},
+    {"ゴールド・ホーク", "クリア後", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10}},
+    {"トゲノコエース", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"バーストワンワン", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"トリプルブロス", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"ヤリクロウ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"レッドデビルズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"チョロボン３", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"ザ・ウラウラン", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"ポーキングストーンズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"ザ・トゲトゲン", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0}},
+    {"こうてつウォーリアーズ", "クリア後", {0, 10, 10, 10, 0, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"ボンバーズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"ハイパーズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"パックンガッスン＋", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"ボロドーズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"ジュゲムとなかまたち", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"ボーン・ワイルダース", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"サンボ三兄弟", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"コウラーズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+    {"クリクリブラザーズ", "クリア後", {0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0}},
+};
+
+// The rule of an exhibition match: s_Rules[18].
+static const s32 RULE_EXHIBITION = 18;
+// The rules remembered (GSW_TOU_RULE_HISTORY_%02d), the last one drawn first.
+static const s32 RULE_HISTORY_NUM = 20;
+
+// Draws the rule of the next match against the team `index` by the team's weights in the
+// league, drawing again (up to 100 times) a rule drawn lately with a chance that is the smaller
+// the more recently it was drawn. Gives the rule's explanation message, id and parameters.
+// 0x7100a366f0
+static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
+    s32 league;
+    // FAKE: as in GetFighters.
+    const pouch::GswEvent* event;
+    if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
+        league = tou_main::GetPlayerRank() < 11;
+    } else {
+        league = 2;
+    }
+    const Rule* rule;
+    if (pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {
+        rule = &s_Rules[RULE_EXHIBITION];
+    } else {
+        const char* team = GetTeamName(index);
+        const char* leagueName = s_Leagues[league];
+        s32 entry = -1;
+        for (s32 i = 0; i < 43; i++) {
+            if (std::strcmp(team, s_RuleWeights[i].team) == 0 &&
+                std::strcmp(leagueName, s_RuleWeights[i].league) == 0) {
+                entry = i;
+                break;
+            }
+        }
+        // The Iron Clefts' second table once Yoshi has joined.
+        if (std::strcmp(team, "こうてつウォーリアーズ") == 0 && std::strcmp(leagueName, "二部リーグ") == 0) {
+            entry += pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined;
+        }
+        if (entry < 0) {
+            entry = 0;
+        }
+        const s32* weights = s_RuleWeights[entry].weights;
+        // With a single possible rule there is no point in drawing again.
+        s32 choices = 0;
+        for (s32 i = 0; i < 19; i++) {
+            if (weights[i] != 0) {
+                choices++;
+            }
+        }
+        s32 tries = choices < 2 ? 1 : 100;
+
+        char name[64];
+        if (!pouch::g_Switch->getGswf("GSWF_TOU_RULE_HISTORY_INIT")) {
+            for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
+                std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
+                pouch::g_Switch->setGsw(name, 19);
+            }
+            pouch::g_Switch->setGswf("GSWF_TOU_RULE_HISTORY_INIT", true);
+        }
+
+        s32 total = 0;
+        for (s32 i = 0; i < 19; i++) {
+            total += weights[i];
+        }
+        s32 drawn = 0;
+        for (s32 n = 0; n < tries; n++) {
+            s32 pick = 0;
+            if (total != 0) {
+                pick = std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine);
+            }
+            s32 sum = 0;
+            for (drawn = 0; drawn < 19; drawn++) {
+                sum += weights[drawn];
+                if (pick < sum) {
+                    break;
+                }
+            }
+            if (drawn >= 19) {
+                drawn = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) > 499 ? 3 : 2;
+            }
+            f32 chance = std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine);
+            f32 keep = 1.0f;
+            for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
+                std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
+                if (pouch::g_Switch->getGsw(name) == drawn) {
+                    f32 rate = IntplValue(0.1f, 1.0f, 11, i, RULE_HISTORY_NUM, false);
+                    if (rate > 1.0f) {
+                        rate = 1.0f;
+                    }
+                    keep *= i != 0 ? rate : 0.0f;
+                }
+            }
+            if (chance < keep) {
+                // At rank 3 the rules 15 to 17 wait for the poisoned cake.
+                if (tou_main::GetPlayerRank() != 3 || pouch::g_Switch->getGswf("GSWF_TOU_08_DOKU_CAKE") ||
+                    static_cast<u32>(drawn - 15) > 2) {
+                    break;
+                }
+            }
+        }
+        for (s32 i = RULE_HISTORY_NUM - 2; i >= 0; i--) {
+            std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
+            s32 past = pouch::g_Switch->getGsw(name);
+            std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i + 1);
+            pouch::g_Switch->setGsw(name, past);
+        }
+        std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", 0);
+        pouch::g_Switch->setGsw(name, drawn);
+        rule = &s_Rules[drawn];
+    }
+    rule_id = rule->ruleId;
+    p0 = rule->p0;
+    p1 = rule->p1;
+    msg = rule->msg[league][0];
     as::Context::current()->done();
 }
 
@@ -180,6 +870,7 @@ static s32 evt_tou_get_ranking() {
     return rank;
 }
 
+// 0x7100a359a0
 static s32 evt_tou_get_next_match() {
     s32 ids[32];
     s32 n = 0;
@@ -228,21 +919,7 @@ static void evt_tou_get_fighter_battle_msg(s32 index, as::string& msg1, as::stri
     as::Context::current()->done();
 }
 
-// The rank of the player: the fighters ranked above the first one out of the list.
-static inline s32 GetPlayerRank() {
-    s32 rank = 0;
-    for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
-        const tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
-        if (!fighter.excluded) {
-            if (fighter.inactive) {
-                break;
-            }
-            rank++;
-        }
-    }
-    return rank;
-}
-
+// 0x7100a37370
 static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     s32 index;
     for (index = 0; index < 19; index++) {
@@ -258,7 +935,7 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) != -1) {
         msg = s_Rules[index].msg[2][1];
-    } else if (GetPlayerRank() < 11) {
+    } else if (tou_main::GetPlayerRank() < 11) {
         msg = s_Rules[index].msg[1][1];
     } else {
         msg = s_Rules[index].msg[0][1];
@@ -283,6 +960,7 @@ static s32 evt_tou_get_fighter_rank(s32 index) {
     return rank;
 }
 
+// 0x7100a37760
 static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
     bool result;
     if (pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {

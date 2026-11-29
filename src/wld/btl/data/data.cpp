@@ -2,13 +2,24 @@
 // the snd::fnd::StringFind instances over them, which the RTTI names, and the functions that
 // fill them.
 
+#define SND_STRING_FIND_DEFINE_INT
+#include <stdio.h>
 #include <string.h>
 
 // FAKE: see StringFind::Search.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
+#include "pouch/pouch.h"
 #include "snd/fnd/string_find.h"
+#include "wld/btl/audience.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/btl/unit/unit_fix_data.h"
+#include "wld/res/manager.h"
+#include "wld/res/res_file.h"
+#include "wld/res/res_model.h"
+#include "wld/res/res_script.h"
+#include "wld/res/res_texture.h"
 
 namespace snd {
 namespace fnd {
@@ -44,6 +55,777 @@ template class StringFindSearchData<wld::btl::data::ENTRYUNIT>;
 namespace wld {
 namespace btl {
 namespace data {
+
+namespace {
+
+// An entry of the parts and pose table modules (s_Data, s_DataNum): a name and its data.
+template <class T>
+struct NamedData {
+    const char* m_Name;
+    T* m_Data;
+};
+
+// An entry of the unit modules' resistances (s_registData, ended by a null name).
+struct RegistData {
+    const char* m_Name;
+    REGISTSTATUS m_Status;
+};
+static_assert(sizeof(RegistData) == 0x60, "RegistData layout");
+
+// An entry of the unit modules' defences and defence attributes (s_defencePowerData,
+// s_defenceAttrData, ended by a null name).
+struct DefenceData {
+    const char* m_Name;
+    s32 m_Values[unit::DEFENCE_MAX];
+};
+static_assert(sizeof(DefenceData) == 0x20, "DefenceData layout");
+
+// Empties a table without freeing it.
+template <class T>
+inline void ClearTable(snd::fnd::StringFind<T>& table) {
+    for (s32 i = 0; i < table.m_Capacity; i++) {
+        table.m_SearchData[i].m_Hash = 0;
+        table.m_SearchData[i].m_Name = nullptr;
+        table.m_SearchData[i].m_Data = nullptr;
+        table.m_SearchData[i].m_Info = nullptr;
+        table.m_Sorted[i] = nullptr;
+    }
+    table.m_Count = 0;
+}
+
+// The symbol `name` of a loaded module.
+inline void* GetModuleSymbol(const res::ResHandle& handle, const char* name) {
+    return handle.getAs<res::ResElf>()->getSymbol(name);
+}
+
+// Adds a unit module's kinds under both of their names.
+inline void AddModuleUnitData(const res::ResHandle& handle) {
+    for (UNITDATA* data = static_cast<UNITDATA*>(GetModuleSymbol(handle, "wld::btl::data::s_unitData"));
+         data->m_ScriptName != nullptr; data++) {
+        AddUnitData(data->m_ScriptName, data);
+        AddUnitData(data->m_Name, data);
+    }
+}
+
+// Adds a unit module's resistances.
+inline void AddModuleRegistData(const res::ResHandle& handle) {
+    for (RegistData* data = static_cast<RegistData*>(GetModuleSymbol(handle, "wld::btl::data::s_registData"));
+         data->m_Name != nullptr; data++) {
+        AddRegistStatus(data->m_Name, &data->m_Status);
+    }
+}
+
+// Adds a unit module's defences.
+inline void AddModuleDefenceData(const res::ResHandle& handle) {
+    for (DefenceData* data =
+             static_cast<DefenceData*>(GetModuleSymbol(handle, "wld::btl::data::s_defencePowerData"));
+         data->m_Name != nullptr; data++) {
+        AddDefence(data->m_Name, data->m_Values);
+    }
+}
+
+// Adds a unit module's defence attributes.
+inline void AddModuleDefenceAttrData(const res::ResHandle& handle) {
+    for (DefenceData* data =
+             static_cast<DefenceData*>(GetModuleSymbol(handle, "wld::btl::data::s_defenceAttrData"));
+         data->m_Name != nullptr; data++) {
+        AddDefenceAttr(data->m_Name, data->m_Values);
+    }
+}
+
+}  // namespace
+
+// The defences, defence attributes and resistances the unit itself holds: the variants the
+// units switch to (turned over, guarding, on the ceiling). The zeroed ones are in .bss
+// (0x7102573da0-0x7102574160), the others in .data (0x7100ed1f54-0x7100ed2438).
+static s32 s_PartyNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573da0
+static s32 s_EnemyCrimsonMetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573db4
+static s32 s_EnemyCrimsonMetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573dc8
+static s32 s_EnemyGessoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ddc
+static s32 s_EnemyGessoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573df0
+static s32 s_EnemyGessoDefenceCeil[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1f54
+static s32 s_EnemyGessoDefenceAttrCeil[unit::DEFENCE_MAX];  // 0x7102573e04
+static s32 s_EnemyTogenokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e18
+static s32 s_EnemyTogenokoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573e2c
+static s32 s_EnemyTogenokoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1f68
+static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1f7c
+static s32 s_EnemyNokonokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e40
+static s32 s_EnemySinnosukeDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e54
+static s32 s_EnemyTogedarumaDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e68
+static s32 s_EnemyMonochromeSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e7c
+static s32 s_EnemyNokonokoFighterDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e90
+static s32 s_EnemyTogezoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ea4
+static s32 s_EnemyTogezoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573eb8
+static s32 s_EnemyTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1f90
+static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1fa4
+static s32 s_EnemyHyperSinnosukeDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ecc
+static s32 s_EnemyCrimsonTogemetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ee0
+static s32 s_EnemyCrimsonTogemetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573ef4
+static s32 s_EnemyUraNokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f08
+static s32 s_EnemyTogenokoAceDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f1c
+static s32 s_EnemyTogenokoAceDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573f30
+static s32 s_EnemyTogenokoAceDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1fb8
+static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1fcc
+static s32 s_EnemyIronSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f44
+static s32 s_EnemyIronSinemon2DefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f58
+static s32 s_EnemyHyperSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f6c
+static s32 s_EnemyMetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f80
+static s32 s_EnemyMetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573f94
+static s32 s_EnemyTogemetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573fa8
+static s32 s_EnemyTogemetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573fbc
+static s32 s_EnemyGullibleNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573fd0
+static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1fe0
+static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];  // 0x7102573fe4
+static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];  // 0x7102573ff8
+static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1ff4
+static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1ff4
+static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];  // 0x710257400c
+static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed201c
+static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];  // 0x7102574020
+static s32 s_EnemyCortezDefenceMode2MiddleRibOpen[unit::DEFENCE_MAX];  // 0x7102574034
+static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2030
+static s32 s_EnemyCortezDefenceMode2MiddleRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};  // 0x7100ed2044
+static s32 s_EnemyCortezDefenceAttrMode2MiddleRibClose[unit::DEFENCE_MAX];  // 0x7102574048
+static s32 s_EnemyCortezDefenceMode2LowerHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2058
+static s32 s_EnemyCortezDefenceAttrMode2LowerHead[unit::DEFENCE_MAX];  // 0x710257405c
+static s32 s_EnemyCortezDefenceMode2LowerRibOpen[unit::DEFENCE_MAX];  // 0x7102574070
+static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed206c
+static s32 s_EnemyCortezDefenceMode2LowerRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};  // 0x7100ed2080
+static s32 s_EnemyCortezDefenceAttrMode2LowerRibClose[unit::DEFENCE_MAX];  // 0x7102574084
+static s32 s_EnemyCortezDefenceMode3[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2094
+static s32 s_EnemyCortezDefenceAttrMode3[unit::DEFENCE_MAX];  // 0x7102574098
+static s32 s_EnemyCortezHonedukaDefence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed20a8
+static s32 s_EnemyCortezHonedukaDefenceAttr[unit::DEFENCE_MAX];  // 0x71025740ac
+static s32 s_EnemyKanbu3DefenceGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed20bc
+static s32 s_EnemyMoamoaDefenceNoParts[unit::DEFENCE_MAX];  // 0x71025740c0
+static s32 s_EnemyMoamoaMoamoa2Defence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed20d0
+static s32 s_EnemySinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740d4
+static s32 s_EnemyFakerNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740e8
+static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed20e4
+static s32 s_EnemyYamiNokoDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740fc
+static s32 s_EnemyHyperTogezoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102574110
+static s32 s_EnemyHyperTogezoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102574124
+static s32 s_EnemyHyperTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed20f8
+static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed210c
+static s32 s_EnemyYamitogedarumaDefenceTurn[unit::DEFENCE_MAX];  // 0x7102574138
+static REGISTSTATUS s_EnemyGessoRegistStatusCeil;  // 0x710257414c
+// 0x7100ed2120
+static REGISTSTATUS s_EnemyGessoRegistStatusTurn = {{{
+    100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 100,
+    100, 100, 100, 100, 0, 0, 100, 100, 0, 0, 0,
+}}};
+// 0x7100ed2178
+static REGISTSTATUS s_EnemyTogenokoRegistStatusTurn = {{{
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+}}};
+// 0x7100ed21d0
+static REGISTSTATUS s_EnemyTogenokoRegistStatusGuard = {{{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+}}};
+// 0x7100ed2228
+static REGISTSTATUS s_EnemyTogezoRegistStatusTurn = {{{
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+}}};
+// 0x7100ed2280
+static REGISTSTATUS s_EnemyTogezoRegistStatusGuard = {{{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+}}};
+// 0x7100ed22d8
+static REGISTSTATUS s_EnemyTogenokoAceRegistStatusTurn = {{{
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+}}};
+// 0x7100ed2330
+static REGISTSTATUS s_EnemyTogenokoAceRegistStatusGuard = {{{
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+}}};
+// 0x7100ed2388
+static REGISTSTATUS s_EnemyHyperTogezoRegistStatusTurn = {{{
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+}}};
+// 0x7100ed23e0
+static REGISTSTATUS s_EnemyHyperTogezoRegistStatusGuard = {{{
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+}}};
+
+// 0x71004db670
+void LoadData() {
+    res::Manager* manager = res::g_ResManager;
+    manager->pushCategory(3);
+    char path[0x100];
+    sprintf(path, "%s/unit/data_BattleUnit_enemy.elf", "contents:/data/battle");
+    g_UnitEnemyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattleUnit_mapobj.elf", "contents:/data/battle");
+    g_UnitMapObjDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattleUnit_mario.elf", "contents:/data/battle");
+    g_UnitMarioDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattleUnit_npc.elf", "contents:/data/battle");
+    g_UnitNpcDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattleUnit_party.elf", "contents:/data/battle");
+    g_UnitPartyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattleUnitParts.elf", "contents:/data/battle");
+    g_UnitPartsDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/unit/data_BattlePoseTable.elf", "contents:/data/battle");
+    g_PoseTableDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/weapon/data_battle_weapon_enemy.elf", "contents:/data/battle");
+    g_WeaponEnemyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/weapon/data_battle_weapon_item.elf", "contents:/data/battle");
+    g_WeaponItemDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/weapon/data_battle_weapon_mario.elf", "contents:/data/battle");
+    g_WeaponMarioDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/weapon/data_battle_weapon_other.elf", "contents:/data/battle");
+    g_WeaponOtherDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/weapon/data_battle_weapon_party.elf", "contents:/data/battle");
+    g_WeaponPartyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/data_ItemList.elf", "contents:/data/battle");
+    g_ItemListDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/data_HeartParam.elf", "contents:/data/battle");
+    g_HeartParamDataRes = res::g_ResManager->load<res::ResElf>(path);
+    sprintf(path, "%s/data_FallObj.elf", "contents:/data/battle");
+    g_FallObjDataRes = res::g_ResManager->load<res::ResElf>(path);
+    // TODO (0x71004dbc00 onward): eight more modules of contents:/data/battle into
+    // 0x7102573a28-0x7102573b08 (the param, enemy and audience data among them: g_ParamDataRes,
+    // g_EnemyDataRes, g_AudienceDataRes); category 4 for the resources of
+    // "wld::btl::data::s_resourceData" ("BattleCommon": .bfres, .bntx, scripts, files and ELF
+    // modules by kind); the weapons of each weapon module's "wld::btl::data::s_weaponData" added
+    // with AddWeapon, the two "s_data" tables with AddWeaponAC; SetupTables; the item data of
+    // "wld::fld::data::s_Data" and the ItemList's "s_Data" hashed into their tables and sorted
+    // (0x71004e6be0, 0x71004e7700); 0x71004702e0; SetupAudienceKindParams(false); and in
+    // category 3 again the common scripts (btl_unit_common, btl_unit_subset, btl_unit_npc_system,
+    // btl_stage, btl_audience, btl_system, btl_snd, btl_win, btl_progress, btl_breakslot,
+    // btl_auto, the player's sac_common, normal_jump and normal_hammer) with 0x71004e1fa4.
+    manager->popCategory();
+}
+
+// 0x71004dce10
+void SetupTables() {
+    ClearTable(g_UnitDataTable);
+    ClearTable(g_UnitFixDataTable);
+    ClearTable(g_RegistTable);
+    ClearTable(g_DefenceTable);
+    ClearTable(g_DefenceAttrTable);
+    ClearTable(g_PoseTable);
+    ClearTable(g_BattleDataTable);
+    ClearTable(g_UnitPartsFixDataTable);
+    ClearTable(g_EntryUnitTable);
+
+    // The unit kinds, by their Japanese names.
+    g_UnitFixDataTable.Push("マリオ", &unit::mario::unit_mario, nullptr);
+    g_UnitFixDataTable.Push("クリスチーヌ", &unit::party::unit_christine, nullptr);
+    g_UnitFixDataTable.Push("ノコタロウ", &unit::party::unit_nokotarou, nullptr);
+    g_UnitFixDataTable.Push("コウラのマモリ", &unit::mario::unit_koura, nullptr);
+    g_UnitFixDataTable.Push("クラウダ", &unit::party::unit_clauda, nullptr);
+    g_UnitFixDataTable.Push("バレル", &unit::unit_barrel, nullptr);
+    g_UnitFixDataTable.Push("ビビアン", &unit::party::unit_vivian, nullptr);
+    g_UnitFixDataTable.Push("チビヨッシー", &unit::party::unit_yoshi, nullptr);
+    g_UnitFixDataTable.Push("チュチュリーナ", &unit::party::unit_chuchurina, nullptr);
+    g_UnitFixDataTable.Push("NPCクリスチーヌ", &unit::npc::unit_christine, nullptr);
+    g_UnitFixDataTable.Push("NPCボムゾウ", &unit::npc::unit_bomzou, nullptr);
+    g_UnitFixDataTable.Push("レクチャー腐乱栗", &unit::enemy::unit_lecture_frankli, nullptr);
+    g_UnitFixDataTable.Push("システム", &unit::npc::unit_system, nullptr);
+    g_UnitFixDataTable.Push("きになるき", &unit::mapobj::unit_tree, nullptr);
+    g_UnitFixDataTable.Push("スイッチ", &unit::mapobj::unit_switch, nullptr);
+    g_UnitFixDataTable.Push("門番", &unit::enemy::unit_monban, nullptr);
+    g_UnitFixDataTable.Push("第三勢力幹部１", &unit::boss::unit_kanbu1, nullptr);
+    g_UnitFixDataTable.Push("レクチャークリスチーヌ", &unit::enemy::unit_lecture_christine, nullptr);
+    g_UnitFixDataTable.Push("レクチャーSACフランクリ", &unit::enemy::unit_lecture_frankli_sac, nullptr);
+    g_UnitFixDataTable.Push("クリボー", &unit::enemy::unit_kuriboo, nullptr);
+    g_UnitFixDataTable.Push("トゲクリボー", &unit::enemy::unit_togekuri, nullptr);
+    g_UnitFixDataTable.Push("パタクリボー", &unit::enemy::unit_patakuri, nullptr);
+    g_UnitFixDataTable.Push("レクチャークリボーフランクリ", &unit::enemy::unit_lecture_frankli_kuriboo, nullptr);
+    g_UnitFixDataTable.Push("ゲッソー", &unit::boss::unit_gesso, nullptr);
+    g_UnitFixDataTable.Push("ゲッソーの左腕", &unit::boss::unit_gesso_left_arm, nullptr);
+    g_UnitFixDataTable.Push("ゲッソーの右腕", &unit::boss::unit_gesso_right_arm, nullptr);
+    g_UnitFixDataTable.Push("ヒンニャー", &unit::enemy::unit_hinnya, nullptr);
+    g_UnitFixDataTable.Push("カメック", &unit::enemy::unit_kamec, nullptr);
+    g_UnitFixDataTable.Push("カメックの分身", &unit::enemy::unit_kamec_bunsin, nullptr);
+    g_UnitFixDataTable.Push("パタパタ", &unit::enemy::unit_patapata, nullptr);
+    g_UnitFixDataTable.Push("トゲノコ", &unit::enemy::unit_togenoko, nullptr);
+    g_UnitFixDataTable.Push("ハンニャー", &unit::enemy::unit_hannya, nullptr);
+    g_UnitFixDataTable.Push("ノコノコ", &unit::enemy::unit_nokonoko, nullptr);
+    g_UnitFixDataTable.Push("ハンマーブロス", &unit::enemy::unit_hammer_bros, nullptr);
+    g_UnitFixDataTable.Push("シンノスケ", &unit::enemy::unit_sinnosuke, nullptr);
+    g_UnitFixDataTable.Push("トゲダルマー", &unit::enemy::unit_togedaruma, nullptr);
+    g_UnitFixDataTable.Push("モノクロシンエモン", &unit::enemy::unit_monochrome_sinemon, nullptr);
+    g_UnitFixDataTable.Push("チョロボン", &unit::enemy::unit_chorobon, nullptr);
+    g_UnitFixDataTable.Push("ゴールドチョロボン", &unit::enemy::unit_gold_chorobon, nullptr);
+    g_UnitFixDataTable.Push("しゅうだんチョロボン", &unit::unit_shudan_chorobon, nullptr);
+    g_UnitFixDataTable.Push("観客レクチャー", &unit::npc::unit_lecture_audience, nullptr);
+    g_UnitFixDataTable.Push("俳優ランペル", &unit::enemy::unit_act_mario, nullptr);
+    g_UnitFixDataTable.Push("俳優クラウダ", &unit::enemy::unit_act_clauda, nullptr);
+    g_UnitFixDataTable.Push("俳優テレサ", &unit::enemy::unit_act_teresa, nullptr);
+    g_UnitFixDataTable.Push("俳優アトミックテレサ", &unit::enemy::unit_act_atmic_teresa, nullptr);
+    g_UnitFixDataTable.Push("俳優キノピオ", &unit::enemy::unit_act_kinopio, nullptr);
+    g_UnitFixDataTable.Push("俳優キノピコ", &unit::enemy::unit_act_kinopiko, nullptr);
+    g_UnitFixDataTable.Push("パーティクリスチーヌ", &unit::party::unit_christine, nullptr);
+    g_UnitFixDataTable.Push("赤ホネノコ", &unit::enemy::unit_red_honenoko, nullptr);
+    g_UnitFixDataTable.Push("ホネノコ", &unit::enemy::unit_honenoko, nullptr);
+    g_UnitFixDataTable.Push("ゴンババ", &unit::boss::weapon::unit_gonbaba, nullptr);
+    g_UnitFixDataTable.Push("モノクロクロクモーン", &unit::enemy::unit_monochrome_kurokumorn, nullptr);
+    g_UnitFixDataTable.Push("ボスビビアン", &unit::boss::unit_vivian1, nullptr);
+    g_UnitFixDataTable.Push("マリリン", &unit::boss::unit_marilyn1, nullptr);
+    g_UnitFixDataTable.Push("マジョリン", &unit::boss::unit_majolyne1, nullptr);
+    g_UnitFixDataTable.Push("モノクロパックン", &unit::enemy::unit_monochrome_pakkun, nullptr);
+    g_UnitFixDataTable.Push("軍団ザコ", &unit::enemy::unit_gundan_zako, nullptr);
+    g_UnitFixDataTable.Push("パイダース", &unit::enemy::unit_piders, nullptr);
+    g_UnitFixDataTable.Push("バリアーン", &unit::enemy::unit_barriern, nullptr);
+    g_UnitFixDataTable.Push("プチバリアン", &unit::enemy::unit_barriern_satellite, nullptr);
+    g_UnitFixDataTable.Push("マグナムバッテンダー", &unit::boss::unit_magnum_battender, nullptr);
+    g_UnitFixDataTable.Push("マグナムバッテンダーのロケットパンチ", &unit::boss::unit_rocket_punch, nullptr);
+    g_UnitFixDataTable.Push("クリクリ３兄弟", &unit::enemy::unit_kurikuri, nullptr);
+    g_UnitFixDataTable.Push("ノコノコファイター", &unit::enemy::unit_nokonoko_fighter, nullptr);
+    g_UnitFixDataTable.Push("パタパタファイター", &unit::enemy::unit_patapata_fighter, nullptr);
+    g_UnitFixDataTable.Push("サンボ", &unit::enemy::unit_sambo, nullptr);
+    g_UnitFixDataTable.Push("トゲゾー", &unit::enemy::unit_togezo, nullptr);
+    g_UnitFixDataTable.Push("ハイパーシンノスケ", &unit::enemy::unit_hyper_sinnosuke, nullptr);
+    g_UnitFixDataTable.Push("ボムへい", &unit::enemy::unit_bomhei, nullptr);
+    g_UnitFixDataTable.Push("ジュゲム", &unit::enemy::unit_jyugem, nullptr);
+    g_UnitFixDataTable.Push("ボロドー", &unit::enemy::unit_borodo, nullptr);
+    g_UnitFixDataTable.Push("ボロドーキング", &unit::enemy::unit_borodo_king, nullptr);
+    g_UnitFixDataTable.Push("アイアンシンエモン", &unit::enemy::unit_iron_sinemon, nullptr);
+    g_UnitFixDataTable.Push("アイアンシンエモン２", &unit::enemy::unit_iron_sinemon2, nullptr);
+    g_UnitFixDataTable.Push("クリムゾンメット", &unit::enemy::unit_crimson_met, nullptr);
+    g_UnitFixDataTable.Push("クリムゾントゲメット", &unit::enemy::unit_crimson_togemet, nullptr);
+    g_UnitFixDataTable.Push("クリムゾンパタメット", &unit::enemy::unit_crimson_patamet, nullptr);
+    g_UnitFixDataTable.Push("クリムゾンパタトゲメット", &unit::enemy::unit_crimson_patatogemet, nullptr);
+    g_UnitFixDataTable.Push("ウラノコ", &unit::enemy::unit_ura_noko, nullptr);
+    g_UnitFixDataTable.Push("ウラパタ", &unit::enemy::unit_ura_pata, nullptr);
+    g_UnitFixDataTable.Push("グリーンチョロボン", &unit::enemy::unit_green_chorobon, nullptr);
+    g_UnitFixDataTable.Push("フラワーチョロボン", &unit::enemy::unit_flower_chorobon, nullptr);
+    g_UnitFixDataTable.Push("赤カメック", &unit::enemy::unit_kamec_red, nullptr);
+    g_UnitFixDataTable.Push("赤カメックの分身", &unit::enemy::unit_kamec_red_bunsin, nullptr);
+    g_UnitFixDataTable.Push("白カメック", &unit::enemy::unit_kamec_white, nullptr);
+    g_UnitFixDataTable.Push("白カメックの分身", &unit::enemy::unit_kamec_white_bunsin, nullptr);
+    g_UnitFixDataTable.Push("緑カメック", &unit::enemy::unit_kamec_green, nullptr);
+    g_UnitFixDataTable.Push("緑カメックの分身", &unit::enemy::unit_kamec_green_bunsin, nullptr);
+    g_UnitFixDataTable.Push("ダークキーパー", &unit::enemy::unit_dark_keeper, nullptr);
+    g_UnitFixDataTable.Push("ファイアブロス", &unit::enemy::unit_fire_bros, nullptr);
+    g_UnitFixDataTable.Push("ブーメランブロス", &unit::enemy::unit_boomerang_bros, nullptr);
+    g_UnitFixDataTable.Push("バーストワンワン", &unit::enemy::unit_burst_wanwan, nullptr);
+    g_UnitFixDataTable.Push("トゲノコエース", &unit::enemy::unit_togenoko_ace, nullptr);
+    g_UnitFixDataTable.Push("バサバサ", &unit::enemy::unit_basabasa, nullptr);
+    g_UnitFixDataTable.Push("チャンピオン", &unit::boss::unit_champion, nullptr);
+    g_UnitFixDataTable.Push("マッチョガンス", &unit::boss::unit_macho_gance, nullptr);
+    g_UnitFixDataTable.Push("touクッパ", &unit::boss::unit_koopa_tou, nullptr);
+    g_UnitFixDataTable.Push("ハイパークリボー", &unit::enemy::unit_hyper_kuriboo, nullptr);
+    g_UnitFixDataTable.Push("ニセマリオ(gra)", &unit::enemy::unit_faker_mario_gra, nullptr);
+    g_UnitFixDataTable.Push("ハイパーパタクリボー", &unit::enemy::unit_hyper_patakuri, nullptr);
+    g_UnitFixDataTable.Push("パンジーさん", &unit::enemy::unit_pansy, nullptr);
+    g_UnitFixDataTable.Push("ハイパートゲクリボー", &unit::enemy::unit_hyper_togekuri, nullptr);
+    g_UnitFixDataTable.Push("きらめくパンジーさん", &unit::enemy::unit_twinkling_pansy, nullptr);
+    g_UnitFixDataTable.Push("ハイパーシンエモン", &unit::enemy::unit_hyper_sinemon, nullptr);
+    g_UnitFixDataTable.Push("テレサ", &unit::enemy::unit_teresa, nullptr);
+    g_UnitFixDataTable.Push("ランペル", &unit::boss::unit_rampell, nullptr);
+    g_UnitFixDataTable.Push("ニセマリオ", &unit::enemy::unit_faker_mario, nullptr);
+    g_UnitFixDataTable.Push("だまされクリスチーヌ", &unit::enemy::unit_gullible_christine, nullptr);
+    g_UnitFixDataTable.Push("だまされノコタロウ", &unit::enemy::unit_gullible_nokotarou, nullptr);
+    g_UnitFixDataTable.Push("だまされクラウダ", &unit::enemy::unit_gullible_clauda, nullptr);
+    g_UnitFixDataTable.Push("だまされチビヨッシー", &unit::enemy::unit_gullible_yoshi, nullptr);
+    g_UnitFixDataTable.Push("アトミックテレサ", &unit::enemy::unit_atmic_teresa, nullptr);
+    g_UnitFixDataTable.Push("メット", &unit::enemy::unit_met, nullptr);
+    g_UnitFixDataTable.Push("トゲメット", &unit::enemy::unit_togemet, nullptr);
+    g_UnitFixDataTable.Push("エルモス", &unit::enemy::unit_hermos, nullptr);
+    g_UnitFixDataTable.Push("コルテス", &unit::boss::unit_cortez, nullptr);
+    g_UnitFixDataTable.Push("コルテスの爪", &unit::boss::unit_cortez_claw, nullptr);
+    g_UnitFixDataTable.Push("コルテスのレイピア", &unit::boss::unit_cortez_rapier, nullptr);
+    g_UnitFixDataTable.Push("コルテスのソード", &unit::boss::unit_cortez_sword, nullptr);
+    g_UnitFixDataTable.Push("コルテスのサーベル", &unit::boss::unit_cortez_saber, nullptr);
+    g_UnitFixDataTable.Push("集団軍団ザコ１", &unit::boss::unit_gundan_zako_group1, nullptr);
+    g_UnitFixDataTable.Push("集団軍団ザコ２", &unit::boss::unit_gundan_zako_group2, nullptr);
+    g_UnitFixDataTable.Push("集団軍団ザコ３", &unit::boss::unit_gundan_zako_group3, nullptr);
+    g_UnitFixDataTable.Push("第三勢力幹部３", &unit::boss::unit_kanbu3, nullptr);
+    g_UnitFixDataTable.Push("ポイズンパックン", &unit::enemy::unit_poison_pakkun, nullptr);
+    g_UnitFixDataTable.Push("バブル", &unit::enemy::unit_bubble, nullptr);
+    g_UnitFixDataTable.Push("キラー大砲", &unit::enemy::unit_killer_cannon, nullptr);
+    g_UnitFixDataTable.Push("ヘビーボム", &unit::enemy::unit_heavy_bom, nullptr);
+    g_UnitFixDataTable.Push("キラー", &unit::enemy::unit_killer, nullptr);
+    g_UnitFixDataTable.Push("パタメット", &unit::enemy::unit_patamet, nullptr);
+    g_UnitFixDataTable.Push("モアモア", &unit::boss::unit_moamoa, nullptr);
+    g_UnitFixDataTable.Push("モアモアの触手Ａ", &unit::boss::unit_moamoa_tentacle_a, nullptr);
+    g_UnitFixDataTable.Push("モアモアの触手Ｂ", &unit::boss::unit_moamoa_tentacle_b, nullptr);
+    g_UnitFixDataTable.Push("モアモアの触手Ｃ", &unit::boss::unit_moamoa_tentacle_c, nullptr);
+    g_UnitFixDataTable.Push("モアモアの口", &unit::boss::unit_moamoa_mouth, nullptr);
+    g_UnitFixDataTable.Push("クロクモーン", &unit::enemy::unit_kurokumorn, nullptr);
+    g_UnitFixDataTable.Push("パタトゲメット", &unit::enemy::unit_patatogemet, nullptr);
+    g_UnitFixDataTable.Push("サンボマミー", &unit::enemy::unit_sambo_mummy, nullptr);
+    g_UnitFixDataTable.Push("パープルテレサ", &unit::enemy::unit_purple_teresa, nullptr);
+    g_UnitFixDataTable.Push("ブリザード", &unit::enemy::unit_bllizard, nullptr);
+    g_UnitFixDataTable.Push("アイスパックン", &unit::enemy::unit_ice_pakkun, nullptr);
+    g_UnitFixDataTable.Push("シンエモン", &unit::enemy::unit_sinemon, nullptr);
+    g_UnitFixDataTable.Push("バリアーンZ", &unit::enemy::unit_barriern_z, nullptr);
+    g_UnitFixDataTable.Push("プチバリアンZ", &unit::enemy::unit_barriern_satellite_z, nullptr);
+    g_UnitFixDataTable.Push("軍団ザコエリート", &unit::enemy::unit_gundan_zako_elite, nullptr);
+    g_UnitFixDataTable.Push("マグナムバッテンダーmkII", &unit::boss::unit_magnum_battender_mkii, nullptr);
+    g_UnitFixDataTable.Push("マグナムバッテンダーmkIIのロケットパンチ", &unit::boss::unit_rocket_punch_mkii, nullptr);
+    g_UnitFixDataTable.Push("軍団ザコ魔法使い", &unit::enemy::unit_gundan_zako_magician, nullptr);
+    g_UnitFixDataTable.Push("バリアーンカスタム", &unit::enemy::unit_barriern_custom, nullptr);
+    g_UnitFixDataTable.Push("プチバリアンカスタム", &unit::enemy::unit_barriern_custom_satellite, nullptr);
+    g_UnitFixDataTable.Push("カロン", &unit::enemy::unit_karon, nullptr);
+    g_UnitFixDataTable.Push("黒カロン", &unit::enemy::unit_black_karon, nullptr);
+    g_UnitFixDataTable.Push("ランペル(las)", &unit::boss::unit_rampell_las, nullptr);
+    g_UnitFixDataTable.Push("マリリン(las)", &unit::boss::unit_marilyn4, nullptr);
+    g_UnitFixDataTable.Push("マジョリン(las)", &unit::boss::unit_majolyne4, nullptr);
+    g_UnitFixDataTable.Push("クッパ", &unit::boss::unit_koopa, nullptr);
+    g_UnitFixDataTable.Push("カメックオババ", &unit::boss::unit_kamec_obaba, nullptr);
+    g_UnitFixDataTable.Push("ブンババ", &unit::boss::unit_bunbaba, nullptr);
+    g_UnitFixDataTable.Push("バッテンリーダー", &unit::unit_batten_leader, nullptr);
+    g_UnitFixDataTable.Push("バツバリアン", &unit::boss::unit_batten_satellite, nullptr);
+    g_UnitFixDataTable.Push("ブラックピーチ", &unit::boss::unit_black_peach, nullptr);
+    g_UnitFixDataTable.Push("大きい手１無敵", &unit::boss::unit_shadow_hand_big1_muteki, nullptr);
+    g_UnitFixDataTable.Push("大きい手２無敵", &unit::boss::unit_shadow_hand_big2_muteki, nullptr);
+    g_UnitFixDataTable.Push("小さい手無敵", &unit::boss::unit_shadow_hand_small_muteki, nullptr);
+    g_UnitFixDataTable.Push("影の女王", &unit::boss::unit_shadow_queen, nullptr);
+    g_UnitFixDataTable.Push("大きい手１", &unit::boss::unit_shadow_hand_big1, nullptr);
+    g_UnitFixDataTable.Push("大きい手２", &unit::boss::unit_shadow_hand_big2, nullptr);
+    g_UnitFixDataTable.Push("小さい手", &unit::boss::unit_shadow_hand_small, nullptr);
+    g_UnitFixDataTable.Push("バサバサチュルル", &unit::enemy::unit_basabasa_chururu, nullptr);
+    g_UnitFixDataTable.Push("スーパーキラー大砲", &unit::enemy::unit_super_killer_cannon, nullptr);
+    g_UnitFixDataTable.Push("スーパーキラー", &unit::enemy::unit_super_killer, nullptr);
+    g_UnitFixDataTable.Push("ファントム", &unit::enemy::unit_phantom, nullptr);
+    g_UnitFixDataTable.Push("スーパーマホーン", &unit::enemy::unit_super_mahorn, nullptr);
+    g_UnitFixDataTable.Push("スーパーマホーンの分身", &unit::enemy::unit_super_mahorn_bunsin, nullptr);
+    g_UnitFixDataTable.Push("ワンワン", &unit::enemy::unit_wanwan, nullptr);
+    g_UnitFixDataTable.Push("チュランタラー", &unit::enemy::unit_churantalar, nullptr);
+    g_UnitFixDataTable.Push("パックンフラワー", &unit::enemy::unit_pakkun_flower, nullptr);
+    g_UnitFixDataTable.Push("ゾンババ", &unit::boss::unit_zonbaba, nullptr);
+    g_UnitFixDataTable.Push("ジャイアントボム", &unit::enemy::unit_giant_bomb, nullptr);
+    g_UnitFixDataTable.Push("ドクガッスン", &unit::enemy::unit_dokugassun, nullptr);
+    g_UnitFixDataTable.Push("ヘンニャー", &unit::enemy::unit_hennya, nullptr);
+    g_UnitFixDataTable.Push("マホーン", &unit::enemy::unit_mahorn, nullptr);
+    g_UnitFixDataTable.Push("マホーンカスタム", &unit::enemy::unit_mahorn_custom, nullptr);
+    g_UnitFixDataTable.Push("マホーンカスタムの分身", &unit::enemy::unit_mahorn_custom_bunsin, nullptr);
+    g_UnitFixDataTable.Push("ハイパージュゲム", &unit::enemy::unit_hyper_jyugem, nullptr);
+    g_UnitFixDataTable.Push("ハイパートゲゾー", &unit::unit_hyper_togezo, nullptr);
+    g_UnitFixDataTable.Push("ヤミクリボー", &unit::enemy::unit_yami_kuriboo, nullptr);
+    g_UnitFixDataTable.Push("ヤミパタクリボー", &unit::enemy::unit_yami_patakuri, nullptr);
+    g_UnitFixDataTable.Push("ヤミトゲクリボー", &unit::enemy::unit_yami_togekuri, nullptr);
+    g_UnitFixDataTable.Push("ヤミノコ", &unit::enemy::unit_yami_noko, nullptr);
+    g_UnitFixDataTable.Push("ヤミパタ", &unit::enemy::unit_yami_pata, nullptr);
+    g_UnitFixDataTable.Push("バッジボロドー", &unit::enemy::unit_badge_borodo, nullptr);
+    g_UnitFixDataTable.Push("ヤミトゲダルマ", &unit::enemy::unit_yamitogedaruma, nullptr);
+    g_UnitFixDataTable.Push("バサバサグリーン", &unit::enemy::unit_basabasa_green, nullptr);
+    g_UnitFixDataTable.Push("達人キノピオ", &unit::unit_tatsujin_kinopio, nullptr);
+    g_UnitFixDataTable.Push("板クリボー", &unit::enemy::unit_board_kuribo, nullptr);
+    g_UnitFixDataTable.Push("コブロン", &unit::unit_koburon, nullptr);
+    g_UnitFixDataTable.Push("プリンス・マッシュ", &unit::unit_prince_mush, nullptr);
+    g_UnitFixDataTable.Push("プリンス・マッシュの分身", &unit::unit_prince_mush_bunshin, nullptr);
+    if (g_UnitFixDataTable.m_Sorted != nullptr) {
+        g_UnitFixDataTable.Sort();
+    }
+
+    AddModuleUnitData(g_UnitEnemyDataRes);
+    AddModuleUnitData(g_UnitMapObjDataRes);
+    AddModuleUnitData(g_UnitMarioDataRes);
+    AddModuleUnitData(g_UnitNpcDataRes);
+    AddModuleUnitData(g_UnitPartyDataRes);
+
+    NamedData<UNITPARTSFIXDATA>* parts =
+        static_cast<NamedData<UNITPARTSFIXDATA>*>(GetModuleSymbol(g_UnitPartsDataRes, "wld::btl::data::s_Data"));
+    s32* partsNum = static_cast<s32*>(GetModuleSymbol(g_UnitPartsDataRes, "wld::btl::data::s_DataNum"));
+    for (s32 i = 0; i < *partsNum; i++, parts++) {
+        AddUnitPartsFixData(parts->m_Name, parts->m_Data);
+    }
+
+    NamedData<BATTLEPOSE>* poses =
+        static_cast<NamedData<BATTLEPOSE>*>(GetModuleSymbol(g_PoseTableDataRes, "wld::btl::data::s_Data"));
+    s32* posesNum = static_cast<s32*>(GetModuleSymbol(g_PoseTableDataRes, "wld::btl::data::s_DataNum"));
+    for (s32 i = 0; i < *posesNum; i++, poses++) {
+        g_PoseTable.Add(poses->m_Name, poses->m_Data);
+    }
+
+    AddModuleRegistData(g_UnitEnemyDataRes);
+    AddModuleRegistData(g_UnitMapObjDataRes);
+    AddModuleRegistData(g_UnitMarioDataRes);
+    AddModuleRegistData(g_UnitNpcDataRes);
+    AddModuleRegistData(g_UnitPartyDataRes);
+
+    AddModuleDefenceData(g_UnitEnemyDataRes);
+    AddModuleDefenceData(g_UnitMapObjDataRes);
+    AddModuleDefenceData(g_UnitMarioDataRes);
+    AddModuleDefenceData(g_UnitNpcDataRes);
+    AddModuleDefenceData(g_UnitPartyDataRes);
+
+    AddModuleDefenceAttrData(g_UnitEnemyDataRes);
+    AddModuleDefenceAttrData(g_UnitMapObjDataRes);
+    AddModuleDefenceAttrData(g_UnitMarioDataRes);
+    AddModuleDefenceAttrData(g_UnitNpcDataRes);
+    AddModuleDefenceAttrData(g_UnitPartyDataRes);
+
+    // The unit's own variants.
+    AddDefence("PARTY_NOKOTAROU_DEFENCE_TURN", s_PartyNokotarouDefenceTurn);
+    AddDefence("ENEMY_CRIMSON_MET_DEFENCE_TURN", s_EnemyCrimsonMetDefenceTurn);
+    AddDefenceAttr("ENEMY_CRIMSON_MET_DEFENCE_ATTR_TURN", s_EnemyCrimsonMetDefenceAttrTurn);
+    AddDefence("ENEMY_GESSO_DEFENCE_TURN", s_EnemyGessoDefenceTurn);
+    AddDefenceAttr("ENEMY_GESSO_DEFENCE_ATTR_TURN", s_EnemyGessoDefenceAttrTurn);
+    AddDefence("ENEMY_GESSO_DEFENCE_CEIL", s_EnemyGessoDefenceCeil);
+    AddDefenceAttr("ENEMY_GESSO_DEFENCE_ATTR_CEIL", s_EnemyGessoDefenceAttrCeil);
+    AddDefence("ENEMY_TOGENOKO_DEFENCE_TURN", s_EnemyTogenokoDefenceTurn);
+    AddDefenceAttr("ENEMY_TOGENOKO_DEFENCE_ATTR_TURN", s_EnemyTogenokoDefenceAttrTurn);
+    AddDefence("ENEMY_TOGENOKO_DEFENCE_GUARD", s_EnemyTogenokoDefenceGuard);
+    AddDefenceAttr("ENEMY_TOGENOKO_DEFENCE_ATTR_GUARD", s_EnemyTogenokoDefenceAttrGuard);
+    AddDefence("ENEMY_NOKONOKO_DEFENCE_TURN", s_EnemyNokonokoDefenceTurn);
+    AddDefence("ENEMY_SINNOSUKE_DEFENCE_TURN", s_EnemySinnosukeDefenceTurn);
+    AddDefence("ENEMY_TOGEDARUMA_DEFENCE_TURN", s_EnemyTogedarumaDefenceTurn);
+    AddDefence("ENEMY_MONOCHROME_SINEMON_DEFENCE_TURN", s_EnemyMonochromeSinemonDefenceTurn);
+    AddDefence("ENEMY_NOKONOKO_FIGHTER_DEFENCE_TURN", s_EnemyNokonokoFighterDefenceTurn);
+    AddDefence("ENEMY_TOGEZO_DEFENCE_TURN", s_EnemyTogezoDefenceTurn);
+    AddDefenceAttr("ENEMY_TOGEZO_DEFENCE_ATTR_TURN", s_EnemyTogezoDefenceAttrTurn);
+    AddDefence("ENEMY_TOGEZO_DEFENCE_GUARD", s_EnemyTogezoDefenceGuard);
+    AddDefenceAttr("ENEMY_TOGEZO_DEFENCE_ATTR_GUARD", s_EnemyTogezoDefenceAttrGuard);
+    AddDefence("ENEMY_HYPER_SINNOSUKE_DEFENCE_TURN", s_EnemyHyperSinnosukeDefenceTurn);
+    AddDefence("ENEMY_CRIMSON_TOGEMET_DEFENCE_TURN", s_EnemyCrimsonTogemetDefenceTurn);
+    AddDefenceAttr("ENEMY_CRIMSON_TOGEMET_DEFENCE_ATTR_TURN", s_EnemyCrimsonTogemetDefenceAttrTurn);
+    AddDefence("ENEMY_URA_NOKO_DEFENCE_TURN", s_EnemyUraNokoDefenceTurn);
+    AddDefence("ENEMY_TOGENOKO_ACE_DEFENCE_TURN", s_EnemyTogenokoAceDefenceTurn);
+    AddDefenceAttr("ENEMY_TOGENOKO_ACE_DEFENCE_ATTR_TURN", s_EnemyTogenokoAceDefenceAttrTurn);
+    AddDefence("ENEMY_TOGENOKO_ACE_DEFENCE_GUARD", s_EnemyTogenokoAceDefenceGuard);
+    AddDefenceAttr("ENEMY_TOGENOKO_ACE_DEFENCE_ATTR_GUARD", s_EnemyTogenokoAceDefenceAttrGuard);
+    AddDefence("ENEMY_IRON_SINEMON_DEFENCE_TURN", s_EnemyIronSinemonDefenceTurn);
+    AddDefence("ENEMY_IRON_SINEMON2_DEFENCE_TURN", s_EnemyIronSinemon2DefenceTurn);
+    AddDefence("ENEMY_HYPER_SINEMON_DEFENCE_TURN", s_EnemyHyperSinemonDefenceTurn);
+    AddDefence("ENEMY_MET_DEFENCE_TURN", s_EnemyMetDefenceTurn);
+    AddDefenceAttr("ENEMY_MET_DEFENCE_ATTR_TURN", s_EnemyMetDefenceAttrTurn);
+    AddDefence("ENEMY_TOGEMET_DEFENCE_TURN", s_EnemyTogemetDefenceTurn);
+    AddDefenceAttr("ENEMY_TOGEMET_DEFENCE_ATTR_TURN", s_EnemyTogemetDefenceAttrTurn);
+    AddDefence("ENEMY_GULLIBLE_NOKOTAROU_DEFENCE_TURN", s_EnemyGullibleNokotarouDefenceTurn);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_UPPER_HEAD", s_EnemyCortezDefenceMode2UpperHead);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_UPPER_HEAD", s_EnemyCortezDefenceAttrMode2UpperHead);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_UPPER_RIB_OPEN", s_EnemyCortezDefenceMode2UpperRibOpen);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_UPPER_RIB_OPEN", s_EnemyCortezDefenceAttrMode2UpperRibOpen);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_UPPER_RIB_CLOSE", s_EnemyCortezDefenceMode2UpperRibClose);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_UPPER_RIB_CLOSE", s_EnemyCortezDefenceAttrMode2UpperRibClose);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_MIDDLE_HEAD", s_EnemyCortezDefenceMode2MiddleHead);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_MIDDLE_HEAD", s_EnemyCortezDefenceAttrMode2MiddleHead);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_MIDDLE_RIB_OPEN", s_EnemyCortezDefenceMode2MiddleRibOpen);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_MIDDLE_RIB_OPEN", s_EnemyCortezDefenceAttrMode2MiddleRibOpen);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_MIDDLE_RIB_CLOSE", s_EnemyCortezDefenceMode2MiddleRibClose);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_MIDDLE_RIB_CLOSE", s_EnemyCortezDefenceAttrMode2MiddleRibClose);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_LOWER_HEAD", s_EnemyCortezDefenceMode2LowerHead);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_LOWER_HEAD", s_EnemyCortezDefenceAttrMode2LowerHead);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_LOWER_RIB_OPEN", s_EnemyCortezDefenceMode2LowerRibOpen);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_LOWER_RIB_OPEN", s_EnemyCortezDefenceAttrMode2LowerRibOpen);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE2_LOWER_RIB_CLOSE", s_EnemyCortezDefenceMode2LowerRibClose);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE2_LOWER_RIB_CLOSE", s_EnemyCortezDefenceAttrMode2LowerRibClose);
+    AddDefence("ENEMY_CORTEZ_DEFENCE_MODE3", s_EnemyCortezDefenceMode3);
+    AddDefenceAttr("ENEMY_CORTEZ_DEFENCE_ATTR_MODE3", s_EnemyCortezDefenceAttrMode3);
+    AddDefence("ENEMY_CORTEZ_HONEDUKA_DEFENCE", s_EnemyCortezHonedukaDefence);
+    AddDefenceAttr("ENEMY_CORTEZ_HONEDUKA_DEFENCE_ATTR", s_EnemyCortezHonedukaDefenceAttr);
+    AddDefence("ENEMY_KANBU3_DEFENCE_GUARD", s_EnemyKanbu3DefenceGuard);
+    AddDefence("ENEMY_MOAMOA_DEFENCE_NO_PARTS", s_EnemyMoamoaDefenceNoParts);
+    AddDefence("ENEMY_MOAMOA_MOAMOA2_DEFENCE", s_EnemyMoamoaMoamoa2Defence);
+    AddDefence("ENEMY_SINEMON_DEFENCE_TURN", s_EnemySinemonDefenceTurn);
+    AddDefence("ENEMY_FAKER_NOKOTAROU_DEFENCE_TURN", s_EnemyFakerNokotarouDefenceTurn);
+    AddDefenceAttr("ENEMY_BATTEN_LEADER_DEFENCE_ATTR_MUTEKI", s_EnemyBattenLeaderDefenceAttrMuteki);
+    AddDefence("ENEMY_YAMI_NOKO_DEFENCE_TURN", s_EnemyYamiNokoDefenceTurn);
+    AddDefence("ENEMY_HYPER_TOGEZO_DEFENCE_TURN", s_EnemyHyperTogezoDefenceTurn);
+    AddDefenceAttr("ENEMY_HYPER_TOGEZO_DEFENCE_ATTR_TURN", s_EnemyHyperTogezoDefenceAttrTurn);
+    AddDefence("ENEMY_HYPER_TOGEZO_DEFENCE_GUARD", s_EnemyHyperTogezoDefenceGuard);
+    AddDefenceAttr("ENEMY_HYPER_TOGEZO_DEFENCE_ATTR_GUARD", s_EnemyHyperTogezoDefenceAttrGuard);
+    AddDefence("ENEMY_YAMITOGEDARUMA_DEFENCE_TURN", s_EnemyYamitogedarumaDefenceTurn);
+    AddRegistStatus("ENEMY_GESSO_REGIST_STATUS_CEIL", &s_EnemyGessoRegistStatusCeil);
+    AddRegistStatus("ENEMY_GESSO_REGIST_STATUS_TURN", &s_EnemyGessoRegistStatusTurn);
+    AddRegistStatus("ENEMY_TOGENOKO_REGIST_STATUS_TURN", &s_EnemyTogenokoRegistStatusTurn);
+    AddRegistStatus("ENEMY_TOGENOKO_REGIST_STATUS_GUARD", &s_EnemyTogenokoRegistStatusGuard);
+    AddRegistStatus("ENEMY_TOGEZO_REGIST_STATUS_TURN", &s_EnemyTogezoRegistStatusTurn);
+    AddRegistStatus("ENEMY_TOGEZO_REGIST_STATUS_GUARD", &s_EnemyTogezoRegistStatusGuard);
+    AddRegistStatus("ENEMY_TOGENOKO_ACE_REGIST_STATUS_TURN", &s_EnemyTogenokoAceRegistStatusTurn);
+    AddRegistStatus("ENEMY_TOGENOKO_ACE_REGIST_STATUS_GUARD", &s_EnemyTogenokoAceRegistStatusGuard);
+    AddRegistStatus("ENEMY_HYPER_TOGEZO_REGIST_STATUS_TURN", &s_EnemyHyperTogezoRegistStatusTurn);
+    AddRegistStatus("ENEMY_HYPER_TOGEZO_REGIST_STATUS_GUARD", &s_EnemyHyperTogezoRegistStatusGuard);
+}
+
+}  // namespace data
+
+// The audience kinds' Japanese names, by AUDIENCE_KIND_* (0x7100ed2438).
+static const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
+    "キノピオ",
+    "キノピオ_中",
+    "キノピオ_大",
+    "第三勢力構成員",
+    "テレサ",
+    "ハンマーブロス",
+    "ホネノコ",
+    "ヘイホー",
+    "パンジーさん",
+    "プニ族",
+    "ノコノコ",
+    "ヘビーボム",
+    "クリボー",
+    "パックンフラワー",
+    "ルイージ",
+    "黒子ヘイホー（プレイヤー）",
+    "黒子ヘイホー（プレイヤー、二人目）",
+    "黒子ヘイホー（敵）",
+    "黒子ヘイホー（敵、二人目）",
+};
+
+// The suffix of an audience kind's name for each stage set (PouchData::batStageSet;
+// 0x7100ed24d0).
+static const char* const s_AudienceStageSetSuffix[] = {
+    "",
+    "_小",
+    "_中",
+    "_大",
+};
+
+// The audience kind called `name`, or null.
+static const AudienceData* FindAudienceData(const char* name) {
+    const AudienceData* data =
+        static_cast<const AudienceData*>(data::GetModuleSymbol(data::g_AudienceDataRes, "wld::btl::data::s_data"));
+    for (; strcmp(data->m_Name, "NULL") != 0; data++) {
+        if (strcmp(data->m_Name, name) == 0) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71004e1de0
+void SetupAudienceKindParams(bool baseOnly) {
+    for (s32 i = 0; i < AUDIENCE_KIND_NUM; i++) {
+        const char* name = s_AudienceKindNames[i];
+        const AudienceData* data = nullptr;
+        if (!baseOnly) {
+            char stageName[0x108];
+            sprintf(stageName, "%s%s", name, s_AudienceStageSetSuffix[pouch::g_PouchData->batStageSet]);
+            data = FindAudienceData(stageName);
+        }
+        if (data == nullptr) {
+            data = FindAudienceData(name);
+        }
+        AudienceKindParam& param = g_AudienceKindParams[i];
+        param.m_Model = data->m_Model;
+        param.m_SpWeight = data->m_SpWeight;
+        param.m_Flags = data->m_Flags;
+        param.m_Items = data->m_Items;
+        param.m_ItemOffsetX = data->m_ItemOffsetX;
+        param.m_ItemOffsetY = data->m_ItemOffsetY;
+        param.m_Anims = data->m_Anims;
+        param.m_KindData = &data->m_KindData;
+    }
+}
+
+namespace data {
+
+// The placements of `area` and the common ones, into the current category.
+static void LoadDisposModules(res::Manager* manager, const char* area) {
+    char path[0x100];
+    sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
+    g_DisposRes = manager->load<res::ResElf>(path);
+    sprintf(path, "%s/dispos/bti/data_BattleDispos.elf", "contents:/data/battle");
+    g_DisposCommonRes = manager->load<res::ResElf>(path);
+}
+
+// 0x71004e2310
+void LoadMapDispos(const char* area) {
+    res::PushCategory(5);
+    if (area != nullptr) {
+        LoadDisposModules(res::g_ResManager, area);
+    }
+    res::g_ResManager->popCategory();
+}
+
+// 0x71004e2480
+void PreloadDispos(const char* area) {
+    res::PushCategory(10);
+    if (area != nullptr) {
+        LoadDisposModules(res::g_ResManager, area);
+    }
+    res::g_ResManager->popCategory();
+}
+
+// One resource of a group of "wld::btl::data::s_resourceData" (0x20 bytes): what it is and where
+// it lies under contents:/.
+struct ResourceEntry {
+    s32 m_Kind;           // 0x00: RESOURCE_*
+    const char* m_Dir;    // 0x08
+    const char* m_Name;   // 0x10
+    bool m_GlobalSearch;  // 0x18: scripts only: loaded persistent=false, globalSearch=true
+};
+const s32 RESOURCE_MODEL = 0;    // "<dir>/<name>.bfres"
+const s32 RESOURCE_TEXTURE = 1;  // "<dir>/<name>.bntx"
+const s32 RESOURCE_SCRIPT = 2;   // "<dir>/<name>.bin"
+const s32 RESOURCE_FILE = 3;     // "<dir>/<name>"
+const s32 RESOURCE_ELF = 4;      // "<dir>/<name>"
+// A group of the table (0x20 bytes, a null name ends the table).
+struct ResourceGroup {
+    const char* m_Name;  // 0x00: "BattleCommon", ...
+    u8 pad_8[0x10 - 0x8];
+    const ResourceEntry* m_Entries;  // 0x10
+    s32 m_EntryNum;                  // 0x18
+};
+// The handle of the module that holds "wld::btl::data::s_resourceData" (0x7102573a68; FIXME:
+// defined with the other module handles, which LoadData does not set up yet).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
+// The three model names of each Yoshi colour (0x7100ed6518): his model, its back and its dot
+// model (provisional names).
+struct YoshiColorModels {
+    const char* m_Model;
+    const char* m_Back;
+    const char* m_Dot;
+};
+extern const YoshiColorModels g_YoshiColorModels[];
+
+// Loads the resources of the group `group` (the first group when none is called that) into
+// category 8, then the models of the pouch's Yoshi colour.
+// 0x71004e25f0
+void LoadResources(const char* group) {
+    res::PushCategory(8);
+    const ResourceGroup* groups = static_cast<const ResourceGroup*>(
+        g_ResourceDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_resourceData"));
+    const ResourceGroup* found = groups;
+    for (const ResourceGroup* it = groups; it->m_Name != nullptr; it++) {
+        if (strcmp(it->m_Name, group) == 0) {
+            found = it;
+            break;
+        }
+    }
+    char path[0x108];
+    for (s32 i = 0; i < found->m_EntryNum; i++) {
+        const ResourceEntry& entry = found->m_Entries[i];
+        switch (entry.m_Kind) {
+        case RESOURCE_MODEL:
+            sprintf(path, "contents:/%s/%s.bfres", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResModel>(path);
+            break;
+        case RESOURCE_TEXTURE:
+            sprintf(path, "contents:/%s/%s.bntx", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResTexture>(path);
+            break;
+        case RESOURCE_SCRIPT:
+            sprintf(path, "contents:/%s/%s.bin", entry.m_Dir, entry.m_Name);
+            if (!entry.m_GlobalSearch) {
+                res::g_ResManager->load<res::ResScript>(path);
+            } else {
+                res::g_ResManager->load<res::ResScript>(path, false, true);
+            }
+            break;
+        case RESOURCE_FILE:
+            sprintf(path, "contents:/%s/%s", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResFile>(path);
+            break;
+        case RESOURCE_ELF:
+            sprintf(path, "contents:/%s/%s", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResElf>(path);
+            break;
+        }
+    }
+    const YoshiColorModels& yoshi = g_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
+    sprintf(path, "contents:/character/pera/%s.bfres", yoshi.m_Model);
+    res::g_ResManager->load<res::ResModel>(path);
+    sprintf(path, "contents:/character/pera/%s.bfres", yoshi.m_Back);
+    res::g_ResManager->load<res::ResModel>(path);
+    sprintf(path, "contents:/character/pera/%s.bfres", yoshi.m_Dot);
+    res::g_ResManager->load<res::ResModel>(path);
+    res::g_ResManager->popCategory();
+}
 
 ParamData* GetParamData(const char* name, s32 index) {
     ParamData* data = static_cast<ParamData*>(
@@ -122,6 +904,38 @@ void LoadDisposForSetupTable(const char* table) {
         return;
     }
     LoadDispos(area);
+}
+
+// 0x71004e3480
+void LoadDispos(const char* area) {
+    if (!pouch::g_PouchData->battleEntryFlag) {
+        return;
+    }
+    g_DisposArea = area;
+    res::PushCategory(5);
+    LoadDisposModules(res::g_ResManager, area);
+    res::g_ResManager->popCategory();
+}
+
+// The stage called `name` of a placements module, or null.
+static BattleStageData* FindBattleStageData(const res::ResHandle& handle, const char* name) {
+    BattleStageData* stage =
+        static_cast<BattleStageData*>(GetModuleSymbol(handle, "wld::btl::data::btlstage_tbl"));
+    for (; stage->m_Name != nullptr; stage++) {
+        if (strcmp(stage->m_Name, name) == 0) {
+            return stage;
+        }
+    }
+    return nullptr;
+}
+
+// 0x71004e3620
+BattleStageData* GetBattleStageData(const char* name) {
+    BattleStageData* stage = FindBattleStageData(g_DisposRes, name);
+    if (stage != nullptr) {
+        return stage;
+    }
+    return FindBattleStageData(g_DisposCommonRes, name);
 }
 
 // The audience setting called `name` (AUDIENCE_SETTING_*), AUDIENCE_SETTING_NORMAL for an

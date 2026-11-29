@@ -18,9 +18,6 @@
 
 extern _ZNSt3__121__murmur2_or_cityhashImLm64EEclEPKvm
 extern _ZNSt3__124uniform_int_distributionIiEclINS_23mersenne_twister_engineIjLm32ELm624ELm397ELm31ELj2567483615ELm11ELj4294967295ELm7ELj2636928640ELm15ELj4022730752ELm18ELj1812433253EEEEEiRT_RKNS1_10param_typeE
-direct _ZN3sys9g_CounterE
-direct _ZN3sys20g_SystemFlagsIgnoredE
-direct _ZN3sys13g_SystemFlagsE
 # wld::Manager's managers: defined by its initialisation (0x71002f179c), not written yet.
 direct _ZN9collision3hit17g_ShapeObjManagerE
 direct _ZN3wld8g_GfxObjE
@@ -109,11 +106,6 @@ extern _ZNSt3__15arrayIN3gfx4TaskELm8EED2Ev
 direct _Z4LineN4math4Vec3ES0_NS_4Vec4E
 direct _Z6Line2DN4math4Vec3ES0_NS_4Vec4E
 direct _Z9ArrowHeadN4math4Vec3ES0_NS_4Vec4Eff
-direct _ZN3dbg11DebugWindow7ReleaseEv
-direct _ZN3dbg11DebugWindow9AddButtonERKN2as6stringEP17asIScriptFunctionP10CScriptAnyNS_2ui9ColorTypeE
-direct _ZN3dbg11DebugWindow15AddSimpleButtonERKN2as6stringEP17asIScriptFunctionNS_2ui9ColorTypeE
-direct _ZN3dbg11DebugWindow10AddLabelExERKN2as6stringEN2nn4util7Color4fEf
-direct _ZN3dbg11DebugWindow14AddChildWindowERKN2as6stringEP17asIScriptFunctionP10CScriptAnyS6_NS_2ui9ColorTypeE
 direct _Z11EntryWindowP17asIScriptFunctionP10CScriptAny
 direct _Z11EntryButtonRKN2as6stringEP17asIScriptFunctionP10CScriptAnyN3dbg2ui9ColorTypeE
 direct _Z17EntrySimpleButtonRKN2as6stringEP17asIScriptFunctionN3dbg2ui9ColorTypeE
@@ -143,7 +135,6 @@ direct _Z14isReadyPreloadRKN2as6stringE
 direct _Z17isReadyPreloadAllv
 direct _Z9SetVolumef
 # src/script/save.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _Z14SaveByGameoverR12CScriptArrayS0_b
 # src/script/gmap.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _Z19WaitInitializeEventv
 direct _Z13WaitFieldMainv
@@ -168,12 +159,6 @@ direct _Z9GetScriptv
 direct _Z18SetIgnoreDokanNamev
 direct _Z15LinkSetNextNameRKN2as6stringES2_
 # src/script/msg.cpp: natives and helpers not decompiled yet, reached directly (records) or called (WaitMessage, hidden).
-direct _Z11WaitMessageN3msg6HandleINS_7MessageEEERKN2as6stringES6_S6_S6_f
-direct _Z13GetItemJingleRKN2as6stringE
-direct _Z16OpenNotificationRKN2as6stringES2_S2_PN3gfx8SceneObjEbbbf
-direct _Z16WaitNotificationv
-direct _Z10PrintStartN3wld3chr9ChrHandleERKN2as6stringEb
-direct _Z9PrintWaitv
 direct _Z14PrintPartyHelpN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z6CreateN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z6CreateRKN2as6stringE
@@ -203,7 +188,6 @@ direct _Z23SelectIndex_SelectLabelv
 # src/sw/sw.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _Z9ConvertNoRKN2as6stringE
 direct _Z9ConvertNoRKN2as6stringEi
-direct _ZN2sw10SwitchName7SetNameERKN2as6stringEiii
 # src/script/msg/pm2.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _Z5PrintN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z12PrintExPartyRKN2as6stringE
@@ -242,9 +226,6 @@ direct _Z10CreateSkipv
 direct _Z16StatusItemOn_yuuv
 direct _Z10WaitStatusv
 direct _Z8WinCheckv
-direct _Z17StatusForceUpdatev
-direct _Z19StatusCoinIsStabledv
-direct _Z14StatusCoinHoldb
 direct _Z15StatusForceOpenv
 direct _Z14StatusForceOffv
 direct _Z16StatusForceClosev
@@ -260,7 +241,6 @@ direct _Z10SetCaptionRKN2as6stringEbb
 direct _Z9OpenTelopRKN2as6stringEii
 direct _Z12ShowKeyboardv
 direct _Z11EndKeyboardv
-direct _Z14ExplainSetItemRKN2as6stringE
 direct _Z13BeginKeyboardi
 direct _Z12WaitKeyboardv
 direct _Z9ExplainInv
@@ -356,19 +336,6 @@ direct _Z8DispLifeb
 direct _Z19ChangeLayer_DefaultRm
 # src/script/ui/staffcredit.cpp: natives not decompiled yet, reached directly by the registration records.
 # src/script/global.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _Z10wait_framef
-direct _Z16post_run_brotherRKN2as6stringEP10CScriptAny
-direct _Z16post_run_brotherRKN2as6stringE
-direct _Z11run_brotherRKN2as6stringEP10CScriptAny
-direct _Z11run_brotherRKN2as6stringE
-direct _Z11run_brotherRK10CScriptAnyRKN2as6stringE
-direct _Z8post_runRKN2as6stringEP10CScriptAny
-direct _Z8post_runRKN2as6stringE
-direct _Z8post_runRK10CScriptAnyRKN2as6stringE
-direct _Z3runRKN2as6stringEP10CScriptAny
-direct _Z3runRKN2as6stringE
-direct _Z3runRK10CScriptAnyRKN2as6stringE
-direct _Z3runRKN2as12ScriptHandleERKNS_6stringEP10CScriptAny
 direct _Z10wait_timerv
 direct _Z16set_skip_counterjj
 # src/script/dbg/text.cpp: natives not decompiled yet, reached directly by the registration records.
@@ -653,39 +620,6 @@ direct _Z10_drop_itemiRN2as6stringE
 direct _Z25barriernSatelliteToInsidei
 direct _Z26barriernSatelliteToOutsideii
 direct _Z17outSplineTableSetii
-# Script natives of script/btl/sac not decompiled yet (their registration records take their addresses).
-direct _Z18sac_enemy_slide_gov
-direct _Z22sac_enemy_slide_returnv
-direct _Z14sac_koura_hidev
-direct _Z14sac_koura_showv
-direct _Z9sac_cheeri
-direct _Z13sac_cheer_endv
-direct _Z12sac_handbeatv
-direct _Z16sac_handbeat_endv
-direct _Z10main_genkiii
-direct _Z9end_genkiv
-direct _Z25recover_cmd_disable_genkiv
-direct _Z12bakuGameMainRiS_S_
-direct _Z19bakuGameHeihoReturnv
-direct _Z20bakuGameDecideWeaponii
-direct _Z22star_stone_attack_dekav
-direct _Z8yuka_endv
-direct _Z9main_dekai
-direct _Z8end_dekav
-direct _Z12get_ride_posiRfS_S_
-direct _Z10set_weaponii
-direct _Z8end_mukiv
-direct _Z9main_mukii
-direct _Z13zubastar_mainv
-direct _Z13zubastar_bombv
-direct _Z15scissor_controlv
-direct _Z12scissor_tessv
-direct _Z19scissor_ofscreen_okv
-direct _Z9main_sukii
-direct _Z15set_weapon_sukiiRKN2as6stringE
-direct _Z12get_img_namei
-direct _Z22star_stone_attack_sukii
-direct _Z8end_sukiv
 # Script natives of script/btl/unit/boss not decompiled yet (their registration records take their addresses).
 direct _Z17shadow_queen_1000v
 direct _Z40queen_hand_small_1000hand_set_offset_evtfff
@@ -843,16 +777,7 @@ direct _Z16SetPartsKageModeii
 direct _ZN3wld3fld4gmap9g_ManagerE
 direct _ZN3mri12g_SwitchWorkE
 # snd: the battle music global (defined with snd::GogoS).
-direct _ZN3snd8g_BattleE
-# snd::effect natives that wait for the effect classes (src/script/snd/effect.cpp).
-direct _Z18SetMonoEffectParamff
-direct _Z18SetMonoEffectParamfff
-direct _Z15GetFxSpeakerRMSii
 # snd: the script opEquals of the sound handle types (include/snd/handle_ptr.h).
-direct _ZNK3snd11VoiceHandleeqERKS0_
-direct _ZNK3snd10SlotHandleeqERKS0_
-direct _ZNK3snd11ActorHandleeqERKS0_
-direct _ZNK3snd11EventHandleeqERKS0_
 # The action command help display (0x71025c1848), defined in the unit of the btl::ac natives.
 direct _ZN3wld3btl12g_ACHelpDispE
 # The weapon target table (0x7102559ba0), reached directly from several btl units.
@@ -913,7 +838,6 @@ direct _Z24CopyConstructModelHandleRKN3wld3btl4unit11ModelHandleEPS2_
 direct _Z19DestructModelHandlePN3wld3btl4unit11ModelHandleE
 direct _Z17ConstructUIHandlePN3wld3btl2ui8UIHandleE
 direct _Z21CopyConstructUIHandleRKN3wld3btl2ui8UIHandleEPS2_
-direct _ZN3wld3btl4unit11ModelHandleaSERKS2_
 direct _Z16DestructUIHandlePN3wld3btl2ui8UIHandleE
 # DynamicTupleCore<collision::hit::ResultAreaHit>: main reaches these typeinfos through the GOT.
 extern _ZTIN9collision3hit13ResultAreaHitE
@@ -1114,13 +1038,6 @@ direct _Z25JumpFallToMSec_IgnoreFlagN3wld3chr9ChrHandleEfRKN4math4Vec3Em
 direct _Z23JumpFallToMSec_FreeFallN3wld3chr9ChrHandleEfRKN4math4Vec3Eb
 direct _Z24JumpFallToMSec_EventFallN3wld3chr9ChrHandleEfRKN4math4Vec3E
 direct _Z33JumpFallToMSec_FreeFallIgnoreFlagN3wld3chr9ChrHandleEfRKN4math4Vec3Ebm
-direct _Z14VerticalJumpToN3wld3chr9ChrHandleEfRKN4math4Vec3Efffii
-direct _Z16VerticalJumpToExN3wld3chr9ChrHandleEfRKN4math4Vec3Efffffiiii
-direct _Z18VerticalJumpToMSecN3wld3chr9ChrHandleEfRKN4math4Vec3Efffii
-direct _Z20VerticalJumpToMSecExN3wld3chr9ChrHandleEfRKN4math4Vec3Efffffiiii
-direct _Z12JumpSubFirstN3wld3chr9ChrHandleE
-direct _Z10JumpSubTopN3wld3chr9ChrHandleE
-direct _Z14JumpSubLandingN3wld3chr9ChrHandleE
 direct _Z13EnableSpeedupN3wld3chr9ChrHandleE
 direct _Z14DisableSpeedupN3wld3chr9ChrHandleE
 direct _Z14EnableSlowdownN3wld3chr9ChrHandleE
@@ -1130,14 +1047,12 @@ direct _Z21DisableBackGroundModeN3wld3chr9ChrHandleE
 direct _Z13EnableDotModeN3wld3chr9ChrHandleE
 direct _Z14DisableDotModeN3wld3chr9ChrHandleE
 direct _Z14CancelJumpFallN3wld3chr9ChrHandleE
-direct _Z7_FlyPosRKN3wld3chr9ChrHandleERKN4math4Vec3Effbffib
 direct _Z10SetFlgJumpN3wld3chr9ChrHandleE
 direct _Z10SetFlgFallN3wld3chr9ChrHandleE
 direct _Z14SetFlgOnGroundN3wld3chr9ChrHandleE
 # Script natives of script/chr_4 not decompiled yet (their registration records take their addresses).
 direct _Z10FixPeraDirN3wld3chr9ChrHandleEbb
 direct _Z7SetFlatN3wld3chr9ChrHandleEb
-direct _Z8LookCorePN3wld3chr3ChrEfibb
 direct _Z12LookToAroundN3wld3chr9ChrHandleERKN4math4Vec3Eb
 direct _Z12LookToAroundN3wld3chr9ChrHandleES1_b
 direct _Z6LookToN3wld3chr9ChrHandleERKN4math4Vec3Eb
@@ -1282,7 +1197,6 @@ direct _Z18SetExEmissionParamN3wld3chr9ChrHandleEff
 direct _Z22SetAlphaToTargetShapesN3wld3chr9ChrHandleEf
 direct _Z29SetSilhouetteVisibilitySourceN3wld3chr9ChrHandleE
 # Script natives of script/chr_13 not decompiled yet (their registration records take their addresses).
-direct _Z10IsInScreenN3wld3chr9ChrHandleEff
 direct _Z10IsInScreenN3wld3chr9ChrHandleE
 # Script natives of script/chr_14 not decompiled yet (their registration records take their addresses).
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringEf
@@ -1738,7 +1652,6 @@ direct _Z6DeleteN2as13ContextHandleE
 # Script natives of script/housedoor not decompiled yet (their registration records take their addresses).
 direct _Z17FindHouseDoorDataN2as6stringE
 direct _Z26MaskFromGfxFilterAllDisposRKN2as6stringE
-direct _Z29SetMaskFromGfxFilterAllDisposRKN2as6stringEb
 direct _Z12lightSettingRKN2as6stringES2_f
 direct _Z28UnmaskFromGfxFilterAllDisposRKN2as6stringE
 direct _Z28MaskFromGfxFilterHouseFollowN3wld3fld4mobj10MobjHandleERKN2as6stringE
@@ -1752,29 +1665,11 @@ direct _Z15ShowHouseFollowN3wld3fld4mobj10MobjHandleEN2as6stringE
 direct _Z33SetLightAnimAndIntensitySubMulAllRKN2as6stringES2_f
 direct _Z23SetLightIntensitySubMulRKN2as6stringES2_f
 direct _Z26SetLightIntensitySubMulAllRKN2as6stringEf
-direct _Z13MovePosByTypeiN3wld3chr9ChrHandleEPN4math23RoundedNonuniformSplineEiffffS1_f
-direct _Z15MovePosBySplineiN3wld3chr9ChrHandleEPN4math23RoundedNonuniformSplineERS3_ffffS1_
-direct _Z19MovePosByEasingListiN3wld3chr9ChrHandleEPN4math23RoundedNonuniformSplineER12CScriptArrayffffS1_
-direct _Z15MovePosByEasingiN3wld3chr9ChrHandleEPN4math23RoundedNonuniformSplineERNS2_6bezier11EasingParamEffffS1_
-direct _Z13Jump_core_newN3wld3chr9ChrHandleEffRKN4math4Vec3Eibbfbffm
-direct _Z8WalkCoreRKN3wld3chr9ChrHandleERKN4math4Vec3EPNS4_23RoundedNonuniformSplineEbbPKcSB_
-direct _Z12WalkMSecCoreN3wld3chr9ChrHandleERKN4math4Vec3EPNS2_23RoundedNonuniformSplineEbbPKcS9_bf
-direct _Z9TrailCoreN3wld3chr9ChrHandleERiN4math4Vec3EbbPKcS6_S6_ff
 direct _Z15ChangeAnimeCoreN3wld3chr9ChrHandleERKN2as6stringEibb
 direct _Z20ChangeAnimeXFadeCoreN3wld3chr9ChrHandleERKN2as6stringEibbf
 direct _Z20ChangeAnimeForceCoreN3wld3chr9ChrHandleERKN2as6stringEibb
 # The crowd work of wld::fld::nannpc, defined with its code (not decompiled yet).
-direct _ZN3wld3fld6nannpc6g_WorkE
-direct _ZN3wld3fld6nannpc12g_NameBufferE
 # src/script/mri_puni.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _ZN8mri_puni4InitEv
-direct _ZN8mri_puni7SetMazeEv
-direct _ZN8mri_puni13MovePosition2EiN4math4Vec3Ef
-direct _ZN8mri_puni5SetupEiii
-direct _ZN8mri_puni9TogeSetupEifff
-direct _ZN8mri_puni4ExitEiRKN2as6stringEiS3_
-direct _ZN8mri_puni11DispInfoSubEv
-direct _ZN8mri_puni11PidersCheckEv
 # src/script/sub.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN10sub_native3RndEv
 direct _ZN10sub_native16LoadProgressTimeEv
@@ -1797,8 +1692,6 @@ direct _ZN10sub_native9GetSinCosEv
 direct _ZN13gor_00_native29gundan1000tai_circle_pos_funcEv
 direct _ZN13gor_00_native18gundan1000tai_initEv
 direct _ZN13gor_00_native23gundan1000tai_areacheckEv
-direct _ZN6gor_0015updateGundanNpcEPN3wld3fld6nannpc6NanNpcE
-direct _ZN6gor_0018updateSuifuAwayNpcEPN3wld3fld6nannpc6NanNpcE
 # src/script/badgeshop.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN16badgeshop_native8ThrowIncEv
 direct _ZN16badgeshop_native8ThrowDecEv
@@ -1831,13 +1724,11 @@ direct _ZN12koopa_native8SetScoreEv
 direct _ZN12koopa_native17MobjBreakReactionEv
 # src/script/yuu_03.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN6yuu_0313updateRunnersEv
-direct _ZN6yuu_0310updateRaceEv
 direct _ZN13yuu_03_native12getPlayCountEv
 direct _ZN13yuu_03_native12setPlayCountEv
 direct _ZN13yuu_03_native10getRankingEv
 direct _ZN13yuu_03_native10setRankingEv
 direct _ZN13yuu_03_native13getNowRankingEv
-direct _ZN6yuu_0312g_RaceVoicesE
 direct _ZN13yuu_03_native9setFinishEv
 direct _ZN13yuu_03_native7restartEv
 direct _ZN6yuu_039g_FanNameE
@@ -1865,7 +1756,6 @@ direct _ZN13tou_02_native13evt_end_countEv
 # src/script/muj_20.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN13muj_20_native30elmos1000tai_nannpc_mode_setupEv
 direct _ZN13muj_20_native24elmos1000tai_body_attackEv
-direct _ZN6muj_209updateNpcEPN3wld3fld6nannpc6NanNpcE
 direct _ZN6muj_2016g_BodyAttackHitsE
 direct _ZN6muj_2017g_BodyAttackCountE
 direct _ZN6muj_2015g_LeaveDistanceE
@@ -1983,8 +1873,6 @@ direct _ZN11util_native8AngleABfEv
 direct _ZN11util_native13IntplGetValueEv
 direct _ZN11util_native23IntplGetValueCompatibleEv
 # src/script/bero.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _ZN11bero_native13UpdateMapLinkEv
-direct _ZN3mri16g_PuniScriptWorkE
 direct _ZN3mri20g_PuniDispInfoFreezeE
 direct _ZN3mri15g_PuniGroupNameE
 direct _ZN6yuu_036g_RaceE
@@ -2007,11 +1895,7 @@ direct _ZN6jin_0712g_EndProcNumE
 direct _ZN8gor_Irai6g_WorkE
 direct _ZN8gor_Irai7g_Wrk00E
 direct _ZN8gor_Irai7g_Wrk11E
-direct _ZN8gor_Irai9StartIraiEv
-direct _ZN8gor_Irai16PrepareHintLevelEv
-direct _ZN8gor_Irai20GetProgressHintLevelEv
 direct _ZN6tou_0210g_EndCountE
-direct g_ScriptAllocator
 direct _ZN6dou_1010g_EntryMgrE
 direct _ZN6rsh_058g_MoamoaE
 direct _ZN6rsh_068g_MoamoaE
@@ -2063,20 +1947,6 @@ extern _ZN3wld3fld6player5state9KnockBackD0Ev
 extern _ZN3wld3fld6player5state3RunD0Ev
 extern _ZN3wld3fld6player5state4WalkD0Ev
 extern _ZN3wld3fld6player5state5OtotoD0Ev
-# Script natives of script/cam not decompiled yet (their registration records take their addresses).
-direct _Z12SetMayaParamfffffffff
-direct _Z16SetMayaParam_oldfffffffff
-direct _Z13SetEventParamRKN4math4Vec3ES2_
-direct _Z21SetEventParamRecastAtRKN4math4Vec3ES2_S2_
-direct _Z15SetEventAtParamRKN4math4Vec3Ef
-direct _Z12MoveListenerfffffffi
-direct _Z7SetAnimN3wld3chr9ChrHandleEiN2as6stringE
-direct _Z14WaitChangeMovev
-
-direct _Z18GetResultDirFowardv
-direct _Z13GetVectorLookfN4math4Vec3Efff
-direct _Z19GetScreenToWorldPosRKN4math4Vec3EN3wld3chr9ChrHandleES2_f
-
 # script/gfx: the natives that the registration records reach directly but src/script/gfx.cpp does
 # not decompile yet.
 direct _Z18SetLightCastShadowRKN2as6stringEb
@@ -2123,13 +1993,6 @@ direct _Z18GetNamePricestarBpRKN2as6stringERS0_RiS4_
 direct _Z5Closev
 direct _Z8GetValueRN2as6stringES1_Ri
 direct _Z8ShopListv
-direct _Z13UIStartLayoutb
-direct _Z11UIEndLayoutb
-direct _ZN4shop13DispUnitPriceEb
-direct _ZN4shop15UpdateShopInfo1Ev
-direct _ZN4shop15UpdateShopInfo2Ev
-direct _ZN4shop15UpdateShopInfo3Ev
-direct _ZN3dbg11DebugWindow11AddCallbackERKN2as6stringEiP17asIScriptFunctionP10CScriptAnyNS_2ui9ColorTypeE
 direct _ZN3wld3fld5party12g_PartyNamesE
 direct _ZN3wld3fld5party14g_ExPartyNamesE
 direct _Z11GetStopNamev
@@ -2156,12 +2019,6 @@ extern LMSi_MallocFunc
 extern LMSi_FreeFunc
 # The field states whose update is not decompiled yet: src/wld/fld/state_exit_field.cpp reaches
 # their vtables directly.
-direct _ZTVN3wld3fld15StateEnterFieldE
-direct _ZTVN3wld3fld14StateExitFieldE
-direct _ZTVN3wld3fld14StateFieldMainE
-direct _ZTVN3wld3fld17StateFieldEncountE
-direct _ZTVN3wld3fld11StateBattleE
-direct _ZTVN3wld3fld21StateGameOverForFieldE
 direct _ZN3wld3fld11g_ExitFiberE
 # The HUD manager's binds (src/ui/hud/manager.cpp): main keeps the tree's destroy whole (it is
 # passed the unused tree) and shares one out-of-line __tree_remove program-wide.
@@ -2173,7 +2030,6 @@ direct _ZN3wld3fld6player13g_ActionParamE
 # as::Variable: main reaches its vtable through the GOT, also in the unit that defines it.
 extern _ZTVN2as8VariableE
 # The story events' numbers by name: built by the start-up code of the pouch script unit.
-direct _ZN5pouch15s_GswEventTableE
 # The tattle log's places: the table the lookup at 0x7100790e90 indexes.
 direct _ZN2ui3hud16g_MonosiriPlacesE
 # The party menu's locator table (0x7100ecf958): read by the menu's opening and by 0x710049c7b0.
@@ -2210,11 +2066,7 @@ extern _ZNSt3__16vectorINS0_IiNS_9allocatorIiEEEENS1_IS3_EEE8__appendEm
 direct _ZN2ui3hud13g_StatusShownE
 extern _ZN3wld3fld7maplink7Manager10enterEventEv
 # src/script/gon_03.cpp: the crowd's set-up and update, not decompiled yet.
-direct _ZN6gon_0312initSenkaronEv
-direct _ZN6gon_0314updateSenkaronEv
 # src/script/las_05.cpp: the crowd's set-up, update and state, not decompiled yet.
-direct _ZN6las_0512initSenkaronEv
-direct _ZN6las_0514updateSenkaronEv
 direct _ZN6las_0512g_HammerHitZE
 direct _ZN6las_0512g_HammerHitXE
 direct _ZN6las_0512g_HammerHitYE
@@ -2228,7 +2080,6 @@ direct _Z17WaitReadyCategoryi
 # script/cases: the event case natives call "map/" + name out of line.
 extern _ZNSt3__1plIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_12basic_stringIT_T0_T1_EEPKS7_RKSA_
 # script/cases: natives not decompiled yet (src/script/cases.cpp).
-direct _Z19ResetVariableIsTrueN3wld3fld5cases9ObjHandleE
 direct _ZN3wld3btl9g_BtlPadsE
 # CBShapeData: nothing decompiled constructs the shape data yet.
 extern _ZTV15CBShapeDataWiiU
@@ -2238,18 +2089,10 @@ extern _ZNK11CBShapeData6GetObbEm
 extern _ZNK11CBShapeData7GetHullEm
 extern _ZNK11CBShapeData9CountObbsEv
 # The chorobon crowd of hei_10, defined with its hooks (not decompiled yet).
-direct _ZN6hei_1016prepareChorobonsEv
-direct _ZN6hei_1015updateChorobonsEv
 direct _ZN6hei_1014g_ChorobonWorkE
 # The crowd hooks of rsh_05, defined in its file (not decompiled yet).
-direct _ZN6rsh_0512prepareCrowdEv
-direct _ZN6rsh_0511updateCrowdEv
 # The crowd hooks of rsh_06, defined in its file (not decompiled yet).
-direct _ZN6rsh_0612prepareCrowdEv
-direct _ZN6rsh_0611updateCrowdEv
 # The crowd hooks of usu_00, defined in its file (not decompiled yet).
-direct _ZN6usu_0012prepareCrowdEv
-direct _ZN6usu_0011updateCrowdEv
 direct _ZN6usu_0010g_SoldiersE
 direct _ZN6rsh_0012g_MoamoaWorkE
 extern _ZNK15CCollisionScene12GetShapeNameERKNS_8ShapeRefE
@@ -2257,16 +2100,9 @@ extern _ZNK15CCollisionScene12GetShapeNameERKNS_8ShapeRefE
 local _ZN3gfx14DepthShadowObj11_drawCommonERNS_13CommandBufferEibb
 direct _ZN4font15g_LanguageFontsE
 # src/script/jin_07.cpp: the crowd's set-up and update, not decompiled yet.
-direct _ZN6jin_0710initTeresaEv
-direct _ZN6jin_0712updateTeresaEv
 # src/script/jin_00.cpp: the crowd's set-up and update, not decompiled yet.
-direct _ZN6jin_0010initTeresaEv
-direct _ZN6jin_0012updateTeresaEv
 # The work of the large crowd of wld::fld::nannpc::SetupWithCount, defined with its code (not decompiled yet).
-direct _ZN3wld3fld6nannpc10g_MassWorkE
 # src/script/eki_00.cpp: the crowd's set-up and update, not decompiled yet.
-direct _ZN6eki_0010initMoamoaEv
-direct _ZN6eki_0012updateMoamoaEv
 # src/script/tou_02.cpp: the fans' range, set by code not decompiled yet.
 direct _ZN6tou_029g_FanMinXE
 direct _ZN6tou_029g_FanMaxXE
@@ -2278,8 +2114,6 @@ direct _ZN2ui3hud16g_CounterEntriesE
 # std::map<int, int>::destroy (0x710050ae20): main calls it from gfx::Env2dComponent's destructors and
 # from units not decompiled yet, so it keeps the tree argument.
 extern _ZNSt3__16__treeINS_12__value_typeIiiEENS_19__map_value_compareIiS2_NS_4lessIiEELb1EEENS_9allocatorIS2_EEE7destroyEPNS_11__tree_nodeIS2_PvEE
-direct _Z8WalkMainN3wld3chr9ChrHandleEN4math4Vec3EPNS2_23RoundedNonuniformSplineES3_bbPKcS7_ff
-direct _Z13ChaseLoopCorePN3wld3chr3ChrES2_
 # The map link manager pointer the field's initialisation (0x71003e2b4c) sets; not written yet.
 direct _ZN3wld3fld7maplink10g_InstanceE
 direct _ZN3wld3fld3npc9g_ManagerE
@@ -2316,12 +2150,6 @@ extern _ZN3wld3btl4unit5enemy31togenokoNormal_data_table_guardE
 extern _ZN3wld3btl4unit5enemy32kamecGreen_data_table_sky_bunsinE
 extern _ZN3wld3btl4unit5enemy32kamecWhite_data_table_sky_bunsinE
 # The partners' weapon table builders, which their data tables point at (wld/btl/unit/party), not written yet.
-direct _ZN3wld3btl4unit5party29partyChristineMakeWeaponTableEPNS0_11CommandWorkEPi
-direct _ZN3wld3btl4unit5party30partyChuchurinaMakeWeaponTableEPNS0_11CommandWorkEPi
-direct _ZN3wld3btl4unit5party26partyClaudaMakeWeaponTableEPNS0_11CommandWorkEPi
-direct _ZN3wld3btl4unit5party29partyNokotarouMakeWeaponTableEPNS0_11CommandWorkEPi
-direct _ZN3wld3btl4unit5party26partyVivianMakeWeaponTableEPNS0_11CommandWorkEPi
-direct _ZN3wld3btl4unit5party25partyYoshiMakeWeaponTableEPNS0_11CommandWorkEPi
 # Data of the battle unit files that only natives not written yet read: kept from being dropped.
 extern _ZN3wld3btl4unit4boss20moamoa_random_engineE
 extern _ZN3wld3btl4unit5enemy14barriern_path1E
@@ -2352,10 +2180,100 @@ extern _ZN3wld3btl4unit4boss20data_table_christineE
 extern _ZN3wld3btl4unit4boss20data_table_nokotarouE
 extern _ZN3wld3btl4unit4boss21data_table_chuchurinaE
 extern _ZN3wld3btl4unit4boss27data_table_fmarioRampellLasE
-direct _Z12SpinLandCoreN3wld3chr9ChrHandleEffRKN4math4Vec3ES5_if
-direct _Z24DirectEmotionBalloonWaitRKN4math4Vec3Eifb
 # The moamoa crowd of rsh_00, defined with its hooks (not decompiled yet).
-direct _ZN6rsh_0010initMoamoaEv
-direct _ZN6rsh_0012updateMoamoaEv
 # The elmos' update of muj_10, defined with the natives (not decompiled yet).
-direct _ZN6muj_1016updateElmosAlphaEPN3wld3fld6nannpc6NanNpcE
+
+# Globals the drafts reach directly that no unit defines yet.
+direct _Z12FindFontSizePKc
+direct _Z18GetCurrentHintTextv
+direct _ZN2ui3hud14g_MenuOpenItemE
+direct _ZN2ui3hud17g_MenuOpenRequestE
+direct _ZN2ui3hud18g_MonosiriMapAreasE
+direct _ZN3mri10g_PuniMazeE
+direct _ZN3mri11g_PuniFrameE
+direct _ZN3mri12g_PuniMaze06E
+direct _ZN3mri12g_PuniMaze09E
+direct _ZN3mri12g_PuniMaze16E
+direct _ZN3mri12g_PuniMaze17E
+direct _ZN3mri12g_PuniPathsAE
+direct _ZN3mri12g_PuniPathsBE
+direct _ZN3mri13g_PuniJoinFarE
+direct _ZN3mri13g_PuniSpotMapE
+direct _ZN3mri15g_PuniLongReachE
+direct _ZN3mri15g_PuniStarDisp1E
+direct _ZN3mri15g_PuniStarDisp2E
+direct _ZN3mri16g_PuniFallCheckAE
+direct _ZN3mri16g_PuniFallCheckBE
+direct _ZN3mri16g_PuniFallCheckCE
+direct _ZN3mri16g_PuniMaze09WallE
+direct _ZN3mri16g_PuniStairCheckE
+direct _ZN3mri16g_PuniTexEntriesE
+direct _ZN3mri18g_PuniRetraceCountE
+direct _ZN3mri19g_PuniPlatformCheckE
+direct _ZN3mri19g_PuniTurnByCameraAE
+direct _ZN3mri19g_PuniTurnByCameraBE
+direct _ZN3wld3btl10g_RainbowBE
+direct _ZN3wld3btl10g_RainbowGE
+direct _ZN3wld3btl10g_RainbowRE
+direct _ZN3wld3btl12g_ACHelpOpenE
+direct _ZN3wld3btl13g_RainbowStepE
+direct _ZN3wld3btl15g_ACHelpMessageE
+direct _ZN3wld3btl15g_BreakSlotWorkE
+direct _ZN3wld3btl15g_TimingATablesE
+direct _ZN3wld3btl17g_BattleAllocatorE
+direct _ZN3wld3btl17g_BreakSlotScriptE
+direct _ZN3wld3btl22g_BtlPadStickThresholdE
+direct _ZN3wld3btl3sac16g_StarModelNamesE
+direct _ZN3wld3btl3sac17g_StarEffectNamesE
+direct _ZN3wld3btl4data11g_DisposResE
+direct _ZN3wld3btl4data12g_DisposAreaE
+direct _ZN3wld3btl4data13g_DropDataResE
+direct _ZN3wld3btl4data14g_EnemyDataResE
+direct _ZN3wld3btl4data16g_FallObjDataResE
+direct _ZN3wld3btl4data16g_UnitNpcDataResE
+direct _ZN3wld3btl4data17g_AudienceDataResE
+direct _ZN3wld3btl4data17g_DisposCommonResE
+direct _ZN3wld3btl4data17g_ItemListDataResE
+direct _ZN3wld3btl4data17g_ResourceDataResE
+direct _ZN3wld3btl4data18g_PoseTableDataResE
+direct _ZN3wld3btl4data18g_UnitEnemyDataResE
+direct _ZN3wld3btl4data18g_UnitMarioDataResE
+direct _ZN3wld3btl4data18g_UnitPartsDataResE
+direct _ZN3wld3btl4data18g_UnitPartyDataResE
+direct _ZN3wld3btl4data19g_HeartParamDataResE
+direct _ZN3wld3btl4data19g_UnitMapObjDataResE
+direct _ZN3wld3btl4data19g_WeaponItemDataResE
+direct _ZN3wld3btl4data20g_WeaponEnemyDataResE
+direct _ZN3wld3btl4data20g_WeaponMarioDataResE
+direct _ZN3wld3btl4data20g_WeaponOtherDataResE
+direct _ZN3wld3btl4data20g_WeaponPartyDataResE
+direct _ZN3wld3btl4unit11g_SubScriptE
+direct _ZN3wld3btl4unit11g_WinScriptE
+direct _ZN3wld3btl4unit12g_ItemScriptE
+direct _ZN3wld3btl4unit14g_CommonScriptE
+direct _ZN3wld3btl9g_ACTableE
+direct _ZN3wld3fld3col9g_ManagerE
+direct _ZN3wld3fld4mobj9g_ManagerE
+direct _ZN3wld3fld5cases9g_ManagerE
+direct _ZN3wld3fld6sentai4puni9g_ManagerE
+direct _ZN4font18c_StyleFontAliasesE
+direct _ZN6bom_0113g_ScriptNodesE
+direct _ZN6gon_038g_KaronsE
+direct _ZN6jin_008g_CountsE
+direct _ZN6jin_079g_TeresasE
+direct _ZN6las_058g_KaronsE
+direct _ZN6muj_0010g_TobiWorkE
+direct _ZN6muj_0011g_ShipGridsE
+direct _ZN6muj_0013g_SuifuOriginE
+direct _ZN6muj_208g_RandomE
+direct _ZN6tou_0210g_TouchVibE
+direct _ZN6tou_0211g_EntryFlagE
+direct _ZN6tou_029g_FanWorkE
+direct _ZN6yuu_038g_CourseE
+direct _ZN6yuu_039g_AIShareE
+direct g_BlendMMDataRes
+direct g_SinTableDeg
+# The colour copy for one model: main keeps no all_model argument (the all-models copy is inlined into SetAllModel_AlbedoAndEmission).
+local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
+# data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
+direct _ZN3wld3btl4data15g_NozzleDataResE

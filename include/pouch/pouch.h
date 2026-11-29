@@ -16,6 +16,8 @@
 
 #include "lottery/lottery.h"
 #include "types.h"
+#include "util/handle.h"
+#include "wld/btl/battle_set_data.h"
 
 namespace math {
 struct Vec3;
@@ -183,6 +185,8 @@ const s32 POUCH_SORT_BADGE_BP = 6;
 const s32 POUCH_SORT_REVERSE = 7;
 
 const s32 GALLERY_COUNT = 500;
+// The pictures of the gallery come in groups of this many slots (PouchStatus::galleryArtOpen).
+const s32 GALLERY_GROUP_SIZE = 50;
 const s32 YOSHI_NAME_LENGTH = 25;
 
 // The start of the pouch: the current story event (sw::GswEvent), as its name.
@@ -395,9 +399,19 @@ struct PouchData : PouchEventName, PouchStatus {
     // prepare its characters (0x71002a90ac).
     void setYoshiName(const char* name, bool registerFont);
     // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
-    // Resets the pouch for a new game and names the event the story starts with ("DEMO",
-    // "GAMESTART") (0x71002a7810; not decompiled yet).
+    // Resets the pouch for a new game: the switches, Mario's status and belongings, the work and
+    // the clocks, then the boots, the hammer and the stats (0x71002a7810; both parameters are
+    // unused).
     void initGame(const char* gswEvent, bool flag);
+    // Resets Mario's status and belongings and the partners, and names the Yoshi (0x71002a8764).
+    void initStatus();
+    // Resets the map, battle and minigame work after the status (0x71002a7478).
+    void initWork();
+    // Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches
+    // cleared; HP stays at least 1 (0x71002a72dc).
+    void upgrade();
+    // Whether every picture of gallery group `group` is open (0x71002ad198).
+    bool isGalleryArtAllOpen(s32 group);
     void reviseMarioParam();
     void revisePartyParam();
     // Sorts the items, the important things or the badges (0x71002a9824; POUCH_SORT_*).
@@ -462,11 +476,17 @@ struct PouchData : PouchEventName, PouchStatus {
     // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
     std::string nextRunName;
     s32 nextRunMsec;
-    u8 pad_495c[0x4964 - 0x495c];
+    u8 pad_495c[0x4960 - 0x495c];
+    // The save slot the pouch was last read from (save::data::Pouch's save posts the settings
+    // when it differs from saveSlot).
+    s32 loadSlot;
     // The save slot the pouch was last saved to (save::data::Pouch's save stores it; the file
     // select starts its cursor there).
     s32 saveSlot;
-    u8 pad_4968[0x4970 - 0x4968];
+    // The settings menu's vibration level (its text "MainMenuLog_Setting_Vibe_State_" + level +
+    // 3) and brightness (0x4968, 0x496c).
+    s32 configVibe;
+    s32 configBright;
     std::string configGswEvent;
     bool configJoinChuchurina;
     bool configJoinYoshi;
@@ -492,38 +512,92 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 titleSeq;
     bool gameoverIsLeft;
     bool gameoverIsSkip;
-    u8 pad_49ae[0x49b4 - 0x49ae];
+    u8 pad_49ae[0x49b0 - 0x49ae];
+    // vCount before this frame's update (sys::time::Manager::Update).
+    s32 prevVCount;  // 0x49b0
     s32 vCount;  // btl GetVCount
-    u8 pad_49b8[0x4a34 - 0x49b8];
+    // Set by initGame (what reads it is not known).
+    bool newGame;  // 0x49b8
+    u8 pad_49b9[0x4a34 - 0x49b9];
     u8 startMode;
     u8 pad_4a35[0x4a38 - 0x4a35];
     BoundingShapePositions boundingShapes;
     s64 playTime;
-    u8 pad_4a58[0x4a68 - 0x4a58];
+    // FIXME: two readings of the same words were merged; each pair names one member.
+    // This frame's step of the base timer as os ticks, and the clock that adds it every frame
+    // (sys::time::Manager::Update). initGame reads them as the play time counted so far and the
+    // tick it was last counted from (it clears the one and starts the other).
+    union {
+        s64 frameTicks;  // 0x4a58
+        s64 playTimeCounted;
+    };
+    union {
+        s64 gameTime;  // 0x4a60
+        s64 playStartTick;
+    };
     // The field clock (an os tick count) and its step per frame (the field scripts scale their
     // movement by it).
     s64 fieldTime;  // "time"
-    u8 pad_4a70[0x4a78 - 0x4a70];
+    // The field clock again, held while gameoverNoCheck is set (as playTimeCounted, for the
+    // field clock).
+    union {
+        s64 fieldTimeChecked;  // 0x4a70
+        s64 fieldTimeCounted;
+    };
     f32 fieldTimeStep;
-    u8 pad_4a7c[0x4a8c - 0x4a7c];
+    // The buttons held on each controller (the battle's BtlPad::update reads them).
+    u32 buttonHold[4];  // 0x4a7c
     // The buttons pressed this frame (the file select reads bit 8 as decide and bit 9 as
     // cancel, 0x30 and 0xc0 as the directions) and the stick directions pushed this frame
     // (0x30000 and 0xc0000).
-    u32 buttonTrigger;
-    u8 pad_4a90[0x4adc - 0x4a90];
+    // buttonTriggers: the same for each controller.
+    union {
+        u32 buttonTrigger;
+        u32 buttonTriggers[4];
+    };
+    // The buttons repeating and let go of on each controller.
+    u32 buttonRepeat[4];  // 0x4a9c
+    u8 pad_4aac[0x4abc - 0x4aac];
+    u32 buttonUp[4];  // 0x4abc
+    u8 pad_4acc[0x4adc - 0x4acc];
     u32 stickTrigger;
-    u8 pad_4ae0[0x4b24 - 0x4ae0];
+    u8 pad_4ae0[0x4b0c - 0x4ae0];
+    // The sticks and triggers of each controller.
+    s8 stickX[4];          // 0x4b0c
+    s8 stickY[4];          // 0x4b10
+    s8 substickX[4];       // 0x4b14
+    s8 substickY[4];       // 0x4b18
+    u8 triggerLeft[4];     // 0x4b1c
+    u8 triggerRight[4];    // 0x4b20
     // The battle camera's shake, by byte (initGame sets all eight to 1).
     u8 cameraShake[8];
-    u8 pad_4b2c[0x4b50 - 0x4b2c];
-    // The kind of the last encounter (btl::GetEncountType).
+    u8 pad_4b2c[0x4b30 - 0x4b2c];
+    // The battle being entered: the character met (a wld::chr::ChrHandle), the kind of the
+    // encounter (btl::GetEncountType), the entry's words and name, and its setup. initWork clears
+    // them; what the words hold is not known.
+    util::HandleBase encountHandle;  // 0x4b30
     s32 encountType;
-    u8 pad_4b54[0x4fe8 - 0x4b54];
+    u8 pad_4b54[0x4b58 - 0x4b54];
+    s32 encountNo;  // 0x4b58
+    u8 pad_4b5c[0x4b60 - 0x4b5c];
+    s32 encountKind;  // 0x4b60
+    u8 pad_4b64[0x4b68 - 0x4b64];
+    std::string encountName;  // 0x4b68
+    s32 encountCount;  // 0x4b80
+    u8 pad_4b84[0x4b88 - 0x4b84];
+    s64 encountTime;  // 0x4b88
+    wld::btl::BattleSetData battleSetData;  // 0x4b90
     s32 battleResult;  // btl GetResult
-    u8 pad_4fec[0x4ff4 - 0x4fec];
+    s32 battleResultWork;  // 0x4fec
+    s32 battleRuleResult;  // 0x4ff0
     // The kept result of a battle rule (btl::GetBattleRuleKeepResult).
     s32 battleRuleKeepResult;
-    u8 pad_4ff8[0x5039 - 0x4ff8];
+    s64 battleWork;  // 0x4ff8
+    // Two names the battle returns to (cleared by initWork).
+    std::string battleReturnNames[2];  // 0x5000
+    s32 battleReturnWork;  // 0x5030
+    u8 pad_5034[0x5038 - 0x5034];
+    bool battleFlag;  // 0x5038
     // Set by btl::DisableMajinaiCoinUp.
     bool majinaiCoinUpDisabled;
     u8 pad_503a[0x5040 - 0x503a];
@@ -565,6 +639,8 @@ static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
 static_assert(offsetof(PouchData, battleEntryFlag) == 0x49a4, "PouchData layout");
 static_assert(offsetof(PouchData, cameraShake) == 0x4b24, "PouchData layout");
 static_assert(offsetof(PouchData, encountType) == 0x4b50, "PouchData layout");
+static_assert(offsetof(PouchData, battleSetData) == 0x4b90, "PouchData layout");
+static_assert(offsetof(PouchData, battleResult) == 0x4fe8, "PouchData layout");
 static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
 static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
 static_assert(offsetof(PouchData, monteKeep) == 0x54dc, "PouchData layout");

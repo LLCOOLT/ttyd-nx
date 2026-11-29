@@ -13,9 +13,16 @@ namespace ui {
 struct UIZubastarLine {
     UILayer* m_Layer;  // SpSkill8_Line
     bool m_Active;
-    u8 pad_9[0x1c - 0x9];
+    u8 pad_9[0xc - 0x9];
+    // The ends of the line on the screen, from the origin (draw stretches the layer between).
+    f32 m_FromX;  // 0xc
+    f32 m_FromY;  // 0x10
+    f32 m_ToX;    // 0x14
+    f32 m_ToY;    // 0x18
     s32 m_Step;
 };
+
+const s32 ZUBASTAR_LINE_MAX = 16;
 
 class UIZubastar : public UIBase {
 public:
@@ -32,6 +39,10 @@ public:
 
     // The part of update() that counts down the press glow; pressing A restarts it.
     void updatePress();
+    // The press glow, the gauge and its sound, and the star lines (0x7100831f24).
+    void draw() override;
+    // Opens the display when the game starts (0x7100832748).
+    void start();
 
     static const UIType* GetStaticType() {
         static UIType s_Type(UIBase::GetStaticType());
@@ -42,13 +53,16 @@ public:
     UILayer* m_Gauge;  // 0x1f8: AC_Gauge_Meter
     UILayer* m_Button;  // 0x200: AC_Parts_Key
     UILayer* m_Mash;  // 0x208: AC_Parts_Mash
-    UIZubastarLine m_Lines[16];  // 0x210
-    u8 pad_410[0x420 - 0x410];
+    UIZubastarLine m_Lines[ZUBASTAR_LINE_MAX];  // 0x210
+    // Where the battle's origin is on the screen (start); the lines are drawn from it.
+    math::Vec3 m_OriginScreenPos;  // 0x410
     // ZUBASTAR_STATE_*
     s32 m_State;  // 0x420
     // Set at each press of A and counted down (update).
     f32 m_PressTimer;  // 0x424
-    u8 pad_428[0x430 - 0x428];
+    // The gauge's fill last frame.
+    f32 m_LastRate;  // 0x428
+    u8 pad_42c[0x430 - 0x42c];
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x430
 };

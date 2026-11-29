@@ -7,11 +7,16 @@
 
 #include <vector>
 
+#include "snd/group_ctrl.h"
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
 #include "types.h"
 
 namespace snd {
+
+class Voice;
+
+// data::CtrlBgmData and data::GetCtrlBgmData (0x7100089920) are in snd/group_ctrl.h.
 
 class BGM {
 public:
@@ -21,10 +26,16 @@ public:
         // The flag name of the music it plays; PlayTimer compares it, bgm::Stop(ch, ...) empties it.
         char m_FlagName[0x40];   // 0x10
         f32 m_LpfBase;           // 0x50: added to SetLPF(ch, ...)'s value
-        u8 pad_54[0x58 - 0x54];
+        f32 m_Volume;            // 0x54: the volume SetVolume(ch, ...) set
         f32 m_TrackVolume;       // 0x58: the volume SetTrackVolume set
         f32 m_VolumeEx;          // 0x5c: the volume SetVolumeEx(ch, ...) set
-        u8 pad_60[0x70 - 0x60];
+        // The silence, mute and pause volumes of the voice, saved while the music box plays
+        // (CustomBGM::PauseForMusicBox, which saves the voice's VolumeExEx in m_VolumeEx).
+        f32 m_SavedSilent;       // 0x60
+        f32 m_SavedMuteVolume;   // 0x64
+        f32 m_SavedPauseVolume;  // 0x68
+        // The voice's play time, taken each frame (UpdateCtrlBGM).
+        f32 m_PlayTime;  // 0x6c
     };
 
     static const s32 CHANNEL_COUNT = 6;
@@ -35,7 +46,9 @@ public:
         Channel& GetChannel(u32 ch) { return m_Channels[ch]; }
 
         Channel m_Channels[CHANNEL_COUNT];  // 0x000
-        u8 pad_2a0;
+        // Set by Play, PlaySync and PlayBeat: UpdateCtrlBGM starts the voices once they are all
+        // prepared.
+        bool m_StartOnPrepared;  // 0x2a0
         // Set by MuteForFF, Mute, Pause and Pause2, cleared by the Resume functions.
         bool m_IsMutedForFF;  // 0x2a1
         bool m_IsMuted;       // 0x2a2
@@ -44,9 +57,15 @@ public:
         // The timer's music (PlayTimer): it sits over the music it interrupts, which the
         // functions without "Timer" in their name keep working on.
         bool m_IsTimer;  // 0x2a5
-        u8 pad_2a6;
+        // Beat music (PrepareBeat, PlayBeat): its beat is taken from channel 0.
+        bool m_IsBeat;   // 0x2a6
         bool m_IsTrain;  // 0x2a7: EnableTrain, DisableTrain
-        u8 pad_2a8[0x2b8 - 0x2a8];
+        // Keeps the entry on the stack after its voices end (CustomBGM::PauseForMusicBox sets
+        // it, ResumeForMusicBox clears it).
+        bool m_Keep;  // 0x2a8
+        u8 pad_2a9[0x2b0 - 0x2a9];
+        // The ctrl or beat music's data.
+        const data::CtrlBgmData* m_CtrlData;  // 0x2b0
         // The parts of the "ctrl" music: the one playing and the one ChangeCtrlBGM asked for.
         s32 m_CtrlNo;      // 0x2b8
         s32 m_NextCtrlNo;  // 0x2bc
@@ -57,7 +76,9 @@ public:
         f32 m_MeasureEx;   // 0x2cc
         f32 m_BeatEx;      // 0x2d0
         f32 m_HalfBeatEx;  // 0x2d4
-        u8 pad_2d8[0x2e0 - 0x2d8];
+        // The beats left until the old part fades out and until the new part starts.
+        s32 m_FadeOutWait;  // 0x2d8
+        s32 m_ChangeWait;   // 0x2dc
         f32 m_ChangeTime;  // 0x2e0: restarted by ChangeCtrlBGM
         s32 m_Time;        // 0x2e4: GetTimeCtrlBGM (4 without music)
         bool m_NoBridge;   // 0x2e8: ChangeCtrlBGM's noBridge
@@ -66,7 +87,8 @@ public:
         u8 pad_2f0[0x300 - 0x2f0];
     };
 
-    BGM() : m_ChangeState(0), m_StopCount(0) {}
+    // (0x710006ec60)
+    BGM();
     virtual ~BGM();
 
     // Plays the music `id` under control of the "ctrl" data: `no` picks the part to start with,
@@ -75,7 +97,14 @@ public:
     // Loads the music of the list for a later Start; `ch` is the channel or -1 (0x710006fe70).
     void Prepare(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
     bool IsPrepared();
-    void Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
+    // True if the music already plays (nothing new started). `resume` resumes music that is
+    // muted or paused instead of comparing it (0x7100070d14).
+    bool Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
+    // Plays the music `flag_name` unless the timer's music plays; false if it did not start
+    // (0x7100070c90).
+    bool Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    // Whether the top of the stack is the timer's music (0x710006fe4c).
+    bool IsActiveTimer();
     // Plays the list in time with the music playing (0x7100071bac, not decompiled yet).
     void PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol);
     void PlayAdd(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
@@ -110,6 +139,14 @@ public:
     void PlayBeat(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
     void CleanStack();
 
+    // Whether channel 0, or channel `ch`, of the top music plays (0x7100072c78, 0x7100072cd8),
+    // the play time of channel 0 (0x710007224c), and the volume of the music that is heard
+    // (0x71000740ec).
+    bool IsActive();
+    bool IsActive(s32 ch);
+    f32 GetPlayTime();
+    f32 GetActiveVolume();
+
     // Stops and removes every piece of music on the stack (0x710006ece8).
     void Clear(f32 fade);
 
@@ -120,9 +157,43 @@ public:
     // (0x7100073690); the music under the timer's only takes them while muted or paused.
     virtual void SetTrackVolume(s32 ch, f32 vol, f32 fade);
     virtual void SetVolumeEx(s32 ch, f32 vol, f32 fade);
+    // Slots 5-7: empty hooks (0x71000757c0, 0x71000767c8, 0x71000767cc). UpdateTrain is called
+    // each frame for the top entry while its train music is on (CustomBGM overrides it).
+    virtual void UpdateTrain(Entry& entry);
+    // Called with each voice the music prepares, and each one it starts, with its flag name.
+    virtual void OnPrepare(Voice* voice, const char* flag_name);
+    virtual void OnPlay(Voice* voice, const char* flag_name);
+
+    // The ctrl music's update, called by Update (0x710006f280).
+    void UpdateCtrlBGM();
+    // The beat of the voice's play position at `bpm` beats a minute, within `beats` (-1 before it
+    // plays) (0x710006fbe0).
+    s32 CalcBeat(Handle& voice, s32 bpm, s32 beats);
+    // Pushes a new entry for the list, or loads the list into the top one (0x71000700a4,
+    // 0x710007058c).
+    void PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
+    void PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 ch);
+    // Stops one channel of the top music; channel 0 stops it all (0x710007193c).
+    void StopChannel(s32 ch, f32 fade);
+    // The parts of PlayAdd, PlaySync and PlayAddSync that start the voices (0x7100071a28,
+    // 0x7100071cd0, 0x71000722bc).
+    void PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    void PlaySyncNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    void PlayAddSyncNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    void SetMuteVolume(f32 vol, f32 fade);
+    // Whether a channel of the top music plays unmuted and unpaused, and that channel's stop time
+    // (0x7100073ebc, 0x71000740ec).
+    bool IsPlaying();
+    f32 GetStopTime();
+    // The flag name of the top music while it plays (0x710007433c).
+    const char* GetCurrentBGM();
+    // Pushes the timer's music (0x7100074fbc).
+    void PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    void SetVolumeExTimer(f32 vol, f32 fade);
 
     std::vector<Entry> m_Stack;
-    // Where ChangeCtrlBGM is (1: playing, 3: changing, 2: done).
+    // Where the ctrl music is (1: waiting to start, 3: ChangeCtrlBGM waits for its beat,
+    // 4: bridging to the next part, 2: done).
     s32 m_ChangeState;
     // Cleared when Stop pops an entry.
     s32 m_StopCount;

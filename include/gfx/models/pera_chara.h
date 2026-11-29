@@ -23,13 +23,23 @@ public:
         PARAM_COUNT,
     };
 
+    // The effects of the paper model: each is one of the yflip bits (m_YFlipBits).
+    enum EffectType {
+        EFFECT_TYPE_GRAY = 3,   // chr::SetEffectGray
+        EFFECT_TYPE_GOLD = 6,   // chr::SetBadgeGold
+        EFFECT_TYPE_FIX_Z = 8,  // chr::SetFixZEnable
+    };
+
+    // The kind of the component (not identified) whose presence clears yflip bit 4 (calc).
+    static const u16 COMPONENT_KIND_HIDES_YFLIP_BIT4 = 0x34;
+
     // 0x710036f9d4 (created by 0x71002ea6f0 and 0x7100295784).
     PeraChara(Manager& manager, SceneObj* scene, const CreateArg& arg);
     ~PeraChara() override;  // 0x710036fbc0
     void calc() override;   // 0x710036ff40
     // Slot 20 (0x71003709b4).
     bool isBatched() const override { return true; }
-    void bindTextures(CommandBuffer& buffer, ModelShaderType type, s32 shapeIndex) override;  // 0x71003704f8
+    void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;  // 0x71003704f8
 
     // Members from 0x934, in DefaultObj's tail padding. calc writes them to the materials'
     // shader parameters (Param).

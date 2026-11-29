@@ -1,6 +1,15 @@
 // The battle's message windows (unit wld/btl/ui/ui_message, 0x7100789440).
 
+#include <cstring>
+
+#include "pouch/pouch.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/parts.h"
+#include "wld/res/res.h"
 
 namespace wld {
 namespace btl {
@@ -8,6 +17,61 @@ namespace ui {
 
 UIMessage::~UIMessage() {}
 
+namespace {
+
+// The text pane of the explanations, its flags and the size of the text buffer.
+const char* const EXPLAIN_TEXT_PANE = "Txt_Explan";
+const u32 EXPLAIN_TEXT_FLAGS = 0x20010;
+const s32 EXPLAIN_TEXT_SIZE = 0x100;
+// The windows that stack (AnnounceMessageArgString's), and the ones that show a number.
+const s32 EXPLAIN_STACK_FIRST = 1;
+const s32 EXPLAIN_STACK_COUNT = 5;
+const s32 EXPLAIN_NUMBER_WINDOW = 6;
+const s32 EXPLAIN_NUMBER_WINDOW2 = 8;
+// The frame the windows' animations are put at to show them at once.
+const f32 ANIME_END_FRAME = 1000.0f;
+
+// The value of the battle parameter called `name` (the search has no end: the name must exist).
+inline f32 FindParamValue(const char* name) {
+    data::ParamData* param =
+        static_cast<data::ParamData*>(data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
+        param++;
+    }
+    return param->m_Value;
+}
+
+// Whether a message argument of `type` (UNITWORK_*) is read as a text (or as raw bits).
+inline bool IsTextValue(s32 type) {
+    return type == unit::UNITWORK_POINTER || type == unit::UNITWORK_INT || type == unit::UNITWORK_STRING;
+}
+
+}  // namespace
+
+// Creates the window layout and the explanation windows.
+// 0x7100789488
+void UIMessage::entry() {
+    m_State = 0;
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        m_Explains[i].m_Layer = nullptr;
+        m_Explains[i].m_State = EXPLAIN_STATE_CLOSED;
+        m_Explains[i].m_SkipRequested = false;
+    }
+    m_Layout = new UILayer(m_Manager);
+    addChild(m_Layout);
+    m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        m_Explains[i].m_Layer = new UILayer(m_Manager);
+        addChild(m_Explains[i].m_Layer);
+        m_Explains[i].m_Layer->load("Command_Explain", "ui/battle", "Command_Explain");
+    }
+    if (!m_Entried) {
+        m_Entried = true;
+    }
+}
+
+// 0x710078a160
 void UIMessage::release() {
     UIBase::release();
     m_Layout = nullptr;
@@ -15,6 +79,195 @@ void UIMessage::release() {
         m_Explains[i].m_State = 0;
         m_Explains[i].m_Layer = nullptr;
     }
+}
+
+// Counts each open window's frames down and closes it when they run out (or, once it has been
+// up SYS_MSG_MIN_DISP_FRAME, when A or B is pressed); a window waiting for its delay starts its
+// opening when the delay runs out.
+// 0x710078a250
+void UIMessage::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State != 1) {
+        return;
+    }
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        Explain& explain = m_Explains[i];
+        if (explain.m_State == EXPLAIN_STATE_CLOSING) {
+            if (explain.m_Layer->isAnimeLooped(0)) {
+                explain.m_Layer->hide();
+                explain.m_State = EXPLAIN_STATE_CLOSED;
+            }
+            continue;
+        }
+        if (explain.m_State != EXPLAIN_STATE_OPEN) {
+            continue;
+        }
+        Manager::Work& work = m_Manager->m_Works[i];
+        if (work.m_Message.m_Delay > 0.0f) {
+            work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
+            if (work.m_Message.m_Delay <= 0.0f) {
+                explain.m_Layer->setAnimeSpeed(1.0f, 0);
+                explain.m_Layer->setAnimeFrame(0.0f, 0);
+            }
+            continue;
+        }
+        f32 left = work.m_Message.m_Frames - pouch::g_PouchData->fieldTimeStep;
+        work.m_Message.m_Frames = left;
+        if (left <= 0.0f) {
+            work.m_Message.m_Frames = 0.0f;
+            closeExplain(i);
+            continue;
+        }
+        f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
+        if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
+            explain.m_SkipRequested = true;
+        }
+        if (work.m_Message.m_FramesTotal - work.m_Message.m_Frames >= minFrames && explain.m_SkipRequested) {
+            f32 skipped = work.m_Message.m_Frames;
+            work.m_Message.m_Frames = 0.0f;
+            closeExplain(i);
+            // The stacked windows still waiting open sooner by the frames skipped.
+            if (static_cast<u32>(i - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
+                for (s32 j = EXPLAIN_STACK_FIRST; j < EXPLAIN_STACK_FIRST + EXPLAIN_STACK_COUNT; j++) {
+                    Manager::Work& other = m_Manager->m_Works[j];
+                    if (other.m_Message.m_Delay > 0.0f) {
+                        other.m_Message.m_Delay -= skipped;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Plays the closing of explanation window `index` (put at its end while the action command
+// help is shown, which shows again), or hides a window already closing. Inlined twice into
+// update in main.
+void UIMessage::closeExplain(s32 index) {
+    Explain& explain = m_Explains[index];
+    if (explain.m_State == EXPLAIN_STATE_OPEN) {
+        UIHelpAC* help = g_BattleWork->m_UIManager->getUI<UIHelpAC>();
+        s32 helpState = help->m_State;
+        explain.m_Layer->changeAnime("Command_Explain_Out", 0, 0, 0.0f);
+        if (helpState == HELP_AC_STATE_SHOWN) {
+            explain.m_Layer->setAnimeFrame(ANIME_END_FRAME, 0);
+            help->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+        explain.m_State = EXPLAIN_STATE_CLOSING;
+    } else if (explain.m_State == EXPLAIN_STATE_CLOSING) {
+        explain.m_Layer->hide();
+        explain.m_State = EXPLAIN_STATE_CLOSED;
+    }
+}
+
+// Writes each open window's message (with its argument) and shows the windows that are open
+// and not waiting, then draws the children.
+// 0x710078a668
+void UIMessage::draw() {
+    if (static_cast<u32>(m_State - 1) < 2) {
+        for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+            Explain& explain = m_Explains[i];
+            Manager::Work& work = m_Manager->m_Works[i];
+            if (explain.m_State == EXPLAIN_STATE_CLOSED || work.m_Message.m_Delay > 0.0f) {
+                explain.m_Layer->hide();
+                continue;
+            }
+            char16_t* buffer = reinterpret_cast<char16_t*>(work.m_Data2);
+            Manager::WorkValue& arg = work.m_Values[0];
+            s32 window = work.m_Place.m_Window;
+            if (static_cast<u32>(window - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
+                if (IsTextValue(arg.m_Type) && arg.m_Value != 0) {
+                    const char* text = IsTextValue(arg.m_Type) ? reinterpret_cast<const char*>(arg.m_Value) : nullptr;
+                    explain.m_Layer->setText(work.m_Message.m_Text, text, buffer, EXPLAIN_TEXT_SIZE, EXPLAIN_TEXT_PANE,
+                                             EXPLAIN_TEXT_FLAGS, 1.0f);
+                }
+            } else if (window == EXPLAIN_NUMBER_WINDOW || window == EXPLAIN_NUMBER_WINDOW2) {
+                // FIXME: main passes the number as a float, with the buffer and its size; the
+                // overload called is not checked.
+                f32 value = 0.0f;
+                if (arg.m_Type == unit::UNITWORK_FLOAT) {
+                    value = static_cast<f32>(static_cast<s32>(arg.m_Value));
+                } else if (IsTextValue(arg.m_Type)) {
+                    value = *reinterpret_cast<f32*>(&arg.m_Value);
+                }
+                explain.m_Layer->setText(work.m_Message.m_Text, static_cast<s32>(value), buffer, EXPLAIN_TEXT_SIZE,
+                                         EXPLAIN_TEXT_PANE,
+                                         EXPLAIN_TEXT_FLAGS, 1.0f);
+            } else {
+                explain.m_Layer->setTextLines(work.m_Message.m_Text, EXPLAIN_TEXT_PANE, EXPLAIN_TEXT_FLAGS, 1.0f);
+            }
+            explain.m_Layer->m_Position = math::Vec3(0.0f, 100.0f, 20.0f);
+            explain.m_Layer->show();
+        }
+    }
+    UIBase::draw();
+}
+
+// Opens the windows of the manager's announcements that have frames and are closed: the
+// window layout's audience number hides, and each window plays its opening (at its end while
+// the action command help is shown, which hides; paused while the announcement waits).
+// 0x710078aa38
+void UIMessage::announce() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Layout->show();
+    m_Layout->hideLocator("Num_Audience");
+    m_Layout->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
+    m_Layout->setAnimeFrame(ANIME_END_FRAME, 0);
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        Manager::Work& work = m_Manager->m_Works[i];
+        Explain& explain = m_Explains[i];
+        if (work.m_Message.m_Frames == 0.0f || explain.m_State != EXPLAIN_STATE_CLOSED) {
+            continue;
+        }
+        work.m_Message.m_FramesTotal = work.m_Message.m_Frames;
+        UIHelpAC* help = g_BattleWork->m_UIManager->getUI<UIHelpAC>();
+        s32 helpState = help->m_State;
+        explain.m_Layer->changeAnime("Command_Explain_In", 0, 0, 0.0f);
+        if (helpState == HELP_AC_STATE_SHOWN) {
+            explain.m_Layer->setAnimeFrame(ANIME_END_FRAME, 0);
+            help->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+        } else if (work.m_Message.m_Delay > 0.0f) {
+            explain.m_Layer->setAnimeSpeed(0.0f, 0);
+            explain.m_Layer->setAnimeFrame(0.0f, 0);
+        }
+        m_Layout->setFollow("Lct_Explain", explain.m_Layer, false);
+        explain.m_SkipRequested = false;
+        explain.m_State = EXPLAIN_STATE_OPEN;
+    }
+}
+
+// 0x710078ac20
+bool UIMessage::isOpen() {
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        if (m_Explains[i].m_State != EXPLAIN_STATE_CLOSED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Once the layouts are loaded, creates the window layout's locators and hides every window.
+// 0x710078ac78
+void UIMessage::setup() {
+    if (!m_Layout->isReady()) {
+        return;
+    }
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        if (!m_Explains[i].m_Layer->isReady()) {
+            return;
+        }
+    }
+    m_Layout->createLocator("Lct_Explain");
+    m_Layout->createLocator("Num_Audience");
+    m_Layout->hide();
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
+        m_Explains[i].m_Layer->hide();
+    }
+    m_State = 1;
+    m_Ready = true;
 }
 
 void UIMessage::show() {

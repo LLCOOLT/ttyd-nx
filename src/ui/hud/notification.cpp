@@ -3,12 +3,651 @@
 
 #include "ui/hud/notification.h"
 
+#include <algorithm>
+#include <cstring>
+
+#include "fs/gfx_file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
+#include "gfx/models/default_obj.h"
+#include "math/interp.h"
+#include "msg/lms.h"
+#include "msg/manager.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "snd/data/data.h"
+#include "snd/env.h"
+#include "snd/snd.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "ui/manager.h"
+#include "ui/ui.h"
+#include "wld/fld/item/data.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+
 namespace ui {
 namespace hud {
+
+// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
+s32 IconGetIndex(const char* name, bool is3d);
 
 void NotificationNews::close() {
     m_Layer.playAnim("Get_Out", 0, false, false, false);
     m_State = NEWS_STATE_CLOSING;
+}
+
+
+namespace {
+
+// The music's volume once a jingle is over, and the fade back to it in milliseconds.
+const f32 MUTE_VOLUME_OFF = 1.0f;
+const f32 MUTE_FADE_BACK = 1000.0f;
+// The fade of the music down for a jingle, in milliseconds.
+const f32 MUTE_FADE_DOWN = 125.0f;
+// A frame in milliseconds.
+const f32 FRAME_MSEC = 16.666666f;
+
+// Turns the field music, the music and the timer's music to `volume` over `fade` milliseconds.
+inline void SetMusicMute(f32 volume, f32 fade) {
+    snd::envbgm::SetMuteVolume(volume, fade);
+    snd::bgm::SetMuteVolume(volume, fade);
+    snd::bgm::SetVolumeExTimer(volume, fade);
+}
+
+// The frames a jingle's define data `name` waits (72 without it).
+inline s32 GetJingleWait(const char* name) {
+    const snd::data::DefineData* data = snd::data::GetDefineData(name);
+    if (data == nullptr) {
+        return 72;
+    }
+    return static_cast<s32>(data->value.f * 0.06f);
+}
+
+// The model the layout put on locator `name`, or null. The locator must be in the layout.
+inline BindModel* FindPartModel(Layer& layer, const char* name) {
+    std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer.m_PartModels.begin();
+    while (std::strcmp(name, it->first->m_Name) != 0) {
+        ++it;
+    }
+    return it->second;
+}
+
+// The same, or null when the layout has no locator `name`.
+inline BindModel* FindPartModelOrNull(Layer& layer, const char* name) {
+    for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer.m_PartModels.begin();
+         it != layer.m_PartModels.end(); ++it) {
+        if (std::strcmp(name, it->first->m_Name) == 0) {
+            return it->second;
+        }
+    }
+    return nullptr;
+}
+
+// Whether the animation on channel 0 of `obj` is running.
+inline bool IsObjAnimPlaying(gfx::models::DefaultObj* obj) {
+    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0];
+    return anim != nullptr && !anim->isEnd();
+}
+
+// Whether the layout's own animation on channel 0 is running.
+inline bool IsAnimPlaying(Layer& layer) {
+    return !layer.m_Parts.empty() && IsObjAnimPlaying(layer.m_Model->m_Obj);
+}
+
+// Whether the animation on channel 0 of the model on locator `part` is running.
+inline bool IsPartAnimPlaying(Layer& layer, const char* part) {
+    BindModel* model = FindPartModelOrNull(layer, part);
+    return model != nullptr && IsObjAnimPlaying(model->m_Obj);
+}
+
+// The look of the key star the item `item` gets (null: none found).
+inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
+    if (item == nullptr) {
+        return 1;
+    }
+    if (item->kind >= wld::fld::item::ITEM_KIND_KEY_NORMAL && item->kind <= wld::fld::item::ITEM_KIND_KEY_STARSTONE) {
+        return 2;
+    }
+    if (item->kind == wld::fld::item::ITEM_KIND_IMMEDIATELY + 1) {
+        return 5;
+    }
+    if (!item->statField) {
+        return 0;
+    }
+    return item->fieldUse != 0 ? 1 : 6;
+}
+
+// The writer of the text locator `node` of the layout's own model; it must exist.
+inline msg::TextWriter* GetWriter(Layer& layer, const char* node) {
+    return layer.findUI(layer.m_Model, node)->m_TextPane.get()->m_Writer;
+}
+
+// Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
+// cursor the writer takes after.
+inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer = *writer;
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
+// The colour of the project's label `label`.
+inline nn::util::Color4u8 GetProjectColor(const char* label) {
+    LMS_Color color;
+    LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, label, &color);
+    nn::util::Color4u8 result;
+    result.r = color.r;
+    result.g = color.g;
+    result.b = color.b;
+    result.a = color.a;
+    return result;
+}
+
+// Enables the locator `locator` and shows or hides it.
+inline void SetLocatorVisible(gfx::lct::Locator* locator, bool visible) {
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_IsVisible = visible;
+}
+
+// Sets the "opacity" parameter of every material of `obj` to `alpha`.
+inline void SetOpacity(gfx::models::DefaultObj* obj, f32 alpha) {
+    nn::g3d::ModelObj& model = obj->m_G3dModel;
+    for (s32 i = 0; i < model.GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* material = model.GetMaterial(i);
+        s32 index = material->FindShaderParamIndex("opacity");
+        if (index >= 0) {
+            nn::util::Float3* value = static_cast<nn::util::Float3*>(material->EditShaderParam(index));
+            value->x = alpha;
+            value->y = 0.0f;
+            value->z = 0.0f;
+        }
+    }
+}
+
+// The name of the icon texture of `item` in `file`: its icon's, or a stand-in by kind and name.
+inline const char* GetIconTextureName(nn::gfx::ResTextureFile* file, const wld::fld::item::ItemData* item) {
+    if (item->icon != nullptr) {
+        return file->GetTextureName(IconGetIndex(item->icon, false));
+    }
+    if (item->kind >= wld::fld::item::ITEM_KIND_KEY_NORMAL && item->kind <= wld::fld::item::ITEM_KIND_KEY_STARSTONE) {
+        return "Kicon_X_MASTERKEY";
+    }
+    if (std::strstr(item->id, "PSV_") != nullptr) {
+        return "Cicon_PSV_Battle_COM_AC";
+    }
+    if (std::strstr(item->id, "BOOTS") != nullptr) {
+        return "Bicon_BOOTS";
+    }
+    return std::strstr(item->id, "HAMMER") != nullptr ? "Hicon_HAMMER" : "Iicon_KINOKO";
+}
+
+// Binds texture `index` of `file` to every sampler of `obj` that shows the stand-in icon
+// "Bicon_BOOTS".
+inline void SetIconTexture(gfx::models::DefaultObj* obj, nn::gfx::ResTextureFile* file, s32 index) {
+    nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+    if (index < 0 || model->GetMaterialCount() == 0) {
+        return;
+    }
+    const nn::gfx::ResTexture* texture = file->GetResTexture(index);
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = texture->GetTextureView();
+    ref.descriptorSlot = texture->GetUserDescriptorSlot();
+    for (s32 i = 0; i < model->GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* material = model->GetMaterial(i);
+        const nn::g3d::ResMaterial* res = material->GetResource();
+        for (s32 j = 0; j < res->GetTextureCount(); j++) {
+            if (std::strcmp(res->GetTextureName(j), "Bicon_BOOTS") == 0) {
+                material->SetTexture(j, ref);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+// 0x71006b00fc
+NotificationItem::NotificationItem(Manager* manager, gfx::SceneObj* scene)
+    : Item(manager),
+      m_IconFile(nullptr),
+      m_Scene(scene),
+      m_State(NOTIFICATION_STATE_LOAD),
+      m_Use(false),
+      m_MuteTimer(-1),
+      m_Badge(false),
+      m_WaitTimer(0),
+      m_OffsetPosY(0.0f),
+      m_IconScale(0.0f),
+      m_Pos(math::Vec3Static::Zero()),
+      m_PosSet(false),
+      m_MuteVolume(0.2f),
+      m_KeyStarKind(0),
+      m_Quick(false),
+      m_Full(false),
+      m_Under(false) {
+    if (m_Scene == nullptr) {
+        m_Scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    }
+    m_Node = g_SceneNodes->addNode("NotificationItem");
+    // TODO: the handle at 0x60 (pad_60) takes the player's character: the player manager at
+    // 0x7102525098 (+0x18) gives getPlayer(), made a chr::ChrHandle, whose model's handle is
+    // copied in (serial and index; 0x4000 and 5 when there is none).
+}
+
+// 0x71006b0504
+void NotificationItem::setMessage(const char* label, const char* itemId) {
+    m_Label = label;
+    m_ItemId = itemId;
+    if (itemId != nullptr) {
+        const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
+        const char* name = itemId;
+        if (item != nullptr && item->labelName != nullptr) {
+            name = item->labelName;
+        }
+        m_Values.values[0] = name;
+    }
+}
+
+// 0x71006b0608
+void NotificationItem::close() {
+    m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Out", 0, false, false, false);
+    m_State = NOTIFICATION_STATE_CLOSE;
+    snd::se::Play("", "SE_SYS_Message_Next", snd::Fade(0.0f), 0.0f, 1.0f);
+    if (m_Badge && m_MuteTimer > 0) {
+        const snd::data::DefineData* data = snd::data::GetDefineData("SND_FADE_FF_AFTER");
+        SetMusicMute(MUTE_VOLUME_OFF, data->value.f + static_cast<f32>(m_MuteTimer) * FRAME_MSEC);
+        m_MuteTimer = 0;
+    }
+}
+
+// 0x71006b0758
+void NotificationItem::update() {
+    if (m_MuteTimer > 0) {
+        m_MuteTimer -= static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
+        if (m_MuteTimer < 1) {
+            SetMusicMute(MUTE_VOLUME_OFF, MUTE_FADE_BACK);
+            m_MuteTimer = 0;
+        }
+    }
+    s32 waitTimer = m_WaitTimer;
+    if (waitTimer > 0) {
+        waitTimer--;
+        m_WaitTimer = waitTimer;
+    }
+
+    switch (m_State) {
+    case NOTIFICATION_STATE_LOAD:
+        m_Layer.setup("Info_GetItem", m_Node, m_Scene, false);
+        m_IconFile = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
+        SetMusicMute(m_MuteVolume, MUTE_FADE_DOWN);
+        m_State++;
+        break;
+    case NOTIFICATION_STATE_BUILD: {
+        if (!m_Layer.isLoaded() || !m_IconFile->isFlag(fs::File::FLAG_READY)) {
+            break;
+        }
+        m_Layer.build();
+        // The key icon is moved off the window.
+        if (BindModel* icon = FindPartModelOrNull(m_Layer, "l_KeyIcon")) {
+            icon->m_Translate = (float32x4_t){-100.0f, 0.0f, 0.0f, 0.0f};
+        }
+        m_Layer.refresh();
+        m_State = NOTIFICATION_STATE_SHOW;
+        break;
+    }
+    case NOTIFICATION_STATE_SHOW: {
+        if (!m_SE.empty()) {
+            snd::se::Play("", m_SE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        msg::TextWriter* writer = GetWriter(m_Layer, "Txt_Name");
+        writer->m_BaseScaleX = 1.0f;
+        writer->m_BaseScaleY = -1.0f;
+        writer->SetDrawFlag(0x111);
+        writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio, -writer->GetFontSize());
+        s32 length = msg::pm2::ExpandText(m_Values, m_Text, sizeof(m_Text), m_Label.c_str());
+        writer->resetCursor();
+        writer->StartPrint();
+        writer->SetTextColor(msg::g_Manager->getTextColor(m_Label.c_str()));
+        PrintText(writer, m_Text, length);
+        writer->EndPrint();
+        m_Layer.playAnim("Info_GetItem_In", 0, false, false, false);
+        m_Layer.show();
+
+        const wld::fld::item::ItemData* item = wld::fld::item::GetData(m_ItemId.c_str());
+        // The kind of the window: 4 key item, 5 badge, 3 usable, 6 trash, 1 immediate, 2, 0.
+        s32 kind = 0;
+        const char* typeAnim = "Info_GetItem_Type_Item";
+        if (item != nullptr) {
+            switch (item->kind) {
+            case wld::fld::item::ITEM_KIND_KEY_NORMAL:
+            case wld::fld::item::ITEM_KIND_KEY_KEY:
+            case wld::fld::item::ITEM_KIND_KEY_STAGE:
+            case wld::fld::item::ITEM_KIND_KEY_STARSTONE:
+                kind = 4;
+                typeAnim = "Info_GetItem_Type_KeyItem";
+                break;
+            case wld::fld::item::ITEM_KIND_USE_NORMAL:
+            case wld::fld::item::ITEM_KIND_USE_ATTACK:
+            case wld::fld::item::ITEM_KIND_USE_DEFENCE:
+            case wld::fld::item::ITEM_KIND_USE_SUPPORT:
+            case wld::fld::item::ITEM_KIND_USE_RECOVERY:
+            case wld::fld::item::ITEM_KIND_USE_OTHER:
+            case wld::fld::item::ITEM_KIND_USE_COOK:
+                kind = 3;
+                break;
+            case wld::fld::item::ITEM_KIND_TRASH:
+                kind = 6;
+                break;
+            case wld::fld::item::ITEM_KIND_BADGE_JUMP:
+            case wld::fld::item::ITEM_KIND_BADGE_HAMMER:
+            case wld::fld::item::ITEM_KIND_BADGE_COMMAND:
+            case wld::fld::item::ITEM_KIND_BADGE_PARAM:
+            case wld::fld::item::ITEM_KIND_BADGE_STATUS:
+            case wld::fld::item::ITEM_KIND_BADGE_OTHER:
+                kind = 5;
+                typeAnim = "Info_GetItem_Type_Badge";
+                break;
+            case wld::fld::item::ITEM_KIND_IMMEDIATELY:
+                kind = 1;
+                break;
+            case wld::fld::item::ITEM_KIND_IMMEDIATELY + 1:
+                kind = 2;
+                break;
+            default:
+                kind = 0;
+                break;
+            }
+        }
+        m_Layer.playAnim(typeAnim, 1, false, false, false);
+        if (m_Under) {
+            m_Layer.playAnim("Info_GetItem_Pos_Under", 2, false, false, false);
+        }
+        m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Off", 0, false, false, false);
+        m_KeyStarKind = GetKeyStarKind(item);
+
+        if (kind == 5) {
+            m_Badge = true;
+            m_MuteTimer = GetJingleWait("SND_WAIT_BADGE");
+            m_IconScale = item != nullptr ? 5.0f : 4.0f;
+        } else {
+            m_Badge = false;
+            m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");
+            m_IconScale = 4.0f;
+            // The costumes keep the key item's scale.
+            if (item != nullptr && kind == 4 &&
+                (m_ItemId == "X_COSTUME_KUR" || m_ItemId == "X_COSTUME_SAM" || m_ItemId == "X_COSTUME_DON")) {
+                m_IconScale = 4.0f;
+            }
+        }
+        m_WaitTimer = m_Quick ? msg::g_Manager->m_NotificationQuickWait : msg::g_Manager->m_NotificationWait;
+        m_State = NOTIFICATION_STATE_OPEN;
+        break;
+    }
+    case NOTIFICATION_STATE_OPEN:
+        if (IsAnimPlaying(m_Layer)) {
+            break;
+        }
+        wld::fld::item::GetData(m_ItemId.c_str());
+        m_State = NOTIFICATION_STATE_WAIT;
+        break;
+    case NOTIFICATION_STATE_WAIT:
+        if (waitTimer > 0) {
+            break;
+        }
+        m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_In", 0, false, false, false);
+        m_State = NOTIFICATION_STATE_KEY_STAR;
+        break;
+    case NOTIFICATION_STATE_KEY_STAR:
+        if (IsAnimPlaying(m_Layer) || IsPartAnimPlaying(m_Layer, "Lct_KeyStar")) {
+            break;
+        }
+        m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Wait", 0, false, false, false);
+        m_State = NOTIFICATION_STATE_SHOWN;
+        break;
+    case NOTIFICATION_STATE_CLOSE:
+        if (IsPartAnimPlaying(m_Layer, "Lct_KeyStar")) {
+            break;
+        }
+        m_Layer.playAnim("Info_GetItem_Out", 0, false, false, false);
+        m_State = NOTIFICATION_STATE_CLOSING;
+        break;
+    case NOTIFICATION_STATE_CLOSING:
+        if (IsAnimPlaying(m_Layer)) {
+            break;
+        }
+        m_Destroy = true;
+        m_State = NOTIFICATION_STATE_END;
+        break;
+    default:
+        break;
+    }
+    m_Layer.update();
+}
+
+// 0x71006b1224
+NotificationNews::NotificationNews(Manager* manager) : Item(manager) {
+    m_Node = g_SceneNodes->addNode("NotificationNews");
+    m_Layer.setup("Info_GetKeyItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
+    m_IconFile = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
+    m_Timer = 60;
+    m_CurPos = math::Vec3(1200.0f, -222.0f, 0.0f);
+    m_TargetPos = math::Vec3(650.0f, -222.0f, 0.0f);
+    // The notices already open move up a row.
+    isBusy();
+    for (Manager::ItemList::iterator it = manager->m_Items.begin(); it != manager->m_Items.end(); ++it) {
+        if (it->isBusy() != 0) {
+            it->draw();
+        }
+    }
+}
+
+// 0x71006b15c4
+void NotificationNews::draw() {
+    s32 row = m_Row++;
+    if (row > 1) {
+        m_Timer = 0;
+    }
+    m_TargetPos.set_z(m_TargetPos.get_z() - (1.0f));
+    m_TargetPos.set_y(m_TargetPos.get_y() + (90.0f));
+}
+
+// 0x71006b1610
+void NotificationNews::setMessage(const char* label, const char* itemId, bool flag) {
+    m_Label = label;
+    m_ItemId = itemId;
+    m_Flag = flag;
+    if (itemId != nullptr) {
+        const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
+        const char* name = itemId;
+        if (item != nullptr && item->labelName != nullptr) {
+            name = item->labelName;
+        }
+        m_Values.values[0] = name;
+    }
+}
+
+// 0x71006b1760
+NotificationNews::~NotificationNews() {
+    m_Layer.finalize();
+    g_SceneNodes->removeNode(m_Node);
+    m_IconFile->m_Manager->release(m_IconFile);
+}
+
+// Moves the notice a quarter of the way to its target and fades it to shown, or to hidden while
+// the menu is open.
+void NotificationNews::step() {
+    m_CurPos.set_x(m_CurPos.get_x() + ((m_TargetPos.get_x() - m_CurPos.get_x()) * 0.25f));
+    m_CurPos.set_y(m_CurPos.get_y() + ((m_TargetPos.get_y() - m_CurPos.get_y()) * 0.25f));
+    m_CurPos.set_z(m_CurPos.get_z() + ((m_TargetPos.get_z() - m_CurPos.get_z()) * 0.25f));
+    BindModel* model = m_Layer.m_Model;
+    model->m_Translate = (float32x4_t){m_CurPos.get_x(), m_CurPos.get_y(), m_CurPos.get_z(), 0.0f};
+    model->m_Scale = (float32x4_t){0.75f, 0.75f, 0.75f, 0.0f};
+    f32 alpha = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) ? 0.0f : 1.0f;
+    if (m_AlphaTo != alpha) {
+        m_FadeFrame = 0.0f;
+        m_FadeFrames = 6.0f;
+        m_AlphaTo = alpha;
+        m_FadeType = 11;
+        m_AlphaFrom = m_Alpha;
+    }
+}
+
+// 0x71006b19c4
+void NotificationNews::update() {
+    switch (m_State) {
+    case 0: {
+        if (!m_Layer.isLoaded() || !m_IconFile->isFlag(fs::File::FLAG_READY)) {
+            break;
+        }
+        m_Layer.build();
+        if (BindModel* icon = FindPartModelOrNull(m_Layer, "l_KeyIcon")) {
+            icon->m_Translate = (float32x4_t){-100.0f, 0.0f, 0.0f, 0.0f};
+        }
+        m_Layer.refresh();
+        m_State = 1;
+        break;
+    }
+    case 1: {
+        step();
+        msg::TextWriter* writer = GetWriter(m_Layer, "Txt_");
+        writer->SetDrawFlag(0x111);
+        s32 length = msg::pm2::ExpandText(m_Values, m_Text, sizeof(m_Text), m_Label.c_str());
+        writer->resetCursor();
+        writer->StartPrint();
+        writer->SetTextColor(m_Flag ? msg::g_Manager->getTextColor(m_Label.c_str()) : GetProjectColor("RED"));
+        PrintText(writer, m_Text, length);
+        writer->EndPrint();
+        m_Layer.playAnim("Get_In", 0, false, false, false);
+        m_Layer.show();
+        m_Layer.hideLocator("Lct_ItemFull");
+
+        // The frame the icon sits in, by the kind of the item.
+        const wld::fld::item::ItemData* item = wld::fld::item::GetData(m_ItemId.c_str());
+        s32 kind = GetKeyStarKind(item);
+        gfx::lct::Manager* locators = m_Layer.m_Model->m_Obj->m_Locators;
+        gfx::lct::Locator* weapon = locators->find("Lct_Weapon");
+        gfx::lct::Locator* normal = locators->find("Lct_Item");
+        gfx::lct::Locator* keyItem = locators->find("Lct_KeyItem");
+        gfx::lct::Locator* accessory = locators->find("Lct_Accessory");
+        SetLocatorVisible(weapon, false);
+        SetLocatorVisible(normal, false);
+        SetLocatorVisible(keyItem, false);
+        SetLocatorVisible(accessory, false);
+        gfx::lct::Locator* frame;
+        switch (kind) {
+        case 1:
+        case 6:
+            frame = normal;
+            break;
+        case 2:
+        case 5:
+            frame = keyItem;
+            break;
+        case 3:
+            frame = accessory;
+            break;
+        default:
+            frame = weapon;
+            break;
+        }
+        if (!frame->m_IsVisible) {
+            SetLocatorVisible(frame, true);
+        }
+        if (!(m_Flag && item != nullptr)) {
+            m_Layer.hideLocator("Txt_Get");
+        }
+        if (m_Flag) {
+            m_Layer.hideLocator("Lct_ItemFull");
+        }
+
+        if (item == nullptr) {
+            m_Layer.hideLocator("l_KeyIcon");
+        } else {
+            nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(m_IconFile->getData());
+            gfx::models::DefaultObj* icon = FindPartModel(m_Layer, "l_KeyIcon")->m_Obj;
+            SetIconTexture(icon, file, file->FindTextureIndex(GetIconTextureName(file, item)));
+        }
+
+        UI* title = nullptr;
+        if (m_Layer.m_Model != nullptr && m_Layer.m_Root != nullptr) {
+            title = m_Layer.findUI(m_Layer.m_Model, "Txt_Title");
+        }
+        SetLocatorVisible(title, false);
+        m_Layer.hideLocator("Txt_Get");
+        m_State = 2;
+        break;
+    }
+    case 2:
+        step();
+        if (m_Timer > 0) {
+            m_Timer--;
+        }
+        if (IsAnimPlaying(m_Layer)) {
+            break;
+        }
+        m_State = 3;
+        break;
+    case 3:
+        step();
+        // The notice waits while the menu is open.
+        if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
+            break;
+        }
+        if (m_Timer > 0 && --m_Timer != 0) {
+            break;
+        }
+        m_State = 4;
+        break;
+    case 4:
+        m_TargetPos.set_x(1200.0f);
+        step();
+        close();
+        break;
+    case NEWS_STATE_CLOSING:
+        step();
+        if (IsAnimPlaying(m_Layer)) {
+            break;
+        }
+        m_Destroy = true;
+        m_State = 6;
+        break;
+    default:
+        break;
+    }
+    m_Layer.update();
+
+    if (m_FadeFrame < m_FadeFrames) {
+        m_FadeFrame = std::min(m_FadeFrame + 1.0f, m_FadeFrames);
+        m_Alpha = intplGetValue(m_FadeType, m_AlphaFrom, m_AlphaTo, m_FadeFrame, m_FadeFrames);
+    } else {
+        m_Alpha = m_AlphaTo;
+    }
+    if (!m_Layer.m_Parts.empty()) {
+        SetOpacity(m_Layer.m_Model->m_Obj, m_Alpha);
+        SetOpacity(FindPartModel(m_Layer, "l_KeyIcon")->m_Obj, m_Alpha);
+        SetOpacity(FindPartModel(m_Layer, "Lct_ItemFull")->m_Obj, m_Alpha);
+    }
+}
+
+// 0x71006b2d54
+s32 NotificationItem::isBusy() {
+    return 1;
+}
+
+// 0x71006b2d5c
+NotificationItem::~NotificationItem() {
+    m_Layer.finalize();
+    g_SceneNodes->removeNode(m_Node);
+    if (m_IconFile != nullptr) {
+        m_IconFile->m_Manager->release(m_IconFile);
+    }
+}
+
+// 0x71006b2fa4
+s32 NotificationNews::isBusy() {
+    return 2;
 }
 
 }  // namespace hud

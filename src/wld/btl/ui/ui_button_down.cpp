@@ -92,6 +92,7 @@ void UIButtonDown::update() {
     }
 }
 
+// 0x710081dec8
 void UIButtonDown::draw() {
     if (m_State == BUTTON_DOWN_STATE_SHOWN || m_State == BUTTON_DOWN_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -188,6 +189,45 @@ void UIButtonDown::hide() {
     m_Keys[5].m_Check->hide();
     m_Keys[6].m_Button->hide();
     m_Keys[6].m_Check->hide();
+}
+
+// 0x710081e4d8
+void UIButtonDown::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        // An enemy's command (m_Params[3] -4) shows the plate's other face.
+        m_Plate->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
+        m_Plate->setAnimeFrame(ac->m_Params[3] != -4 ? 2.0f : 0.0f, 0);
+        m_Plate->setAnimeSpeed(0.0f, 0);
+        m_Plate->show();
+        for (s32 i = 0; i < 7; i++) {
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+            m_Keys[i].m_Button->setAnimeFrame(6.0f, 0);
+            m_Keys[i].m_Button->setAnimeSpeed(0.0f, 0);
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Light", 2, 0, 0.0f);
+            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+            m_Keys[i].m_Button->show();
+            m_Keys[i].m_Check->changeAnime("AC_Parts_Check_Off", 1, 0, 0.0f);
+            m_Keys[i].m_Check->hide();
+        }
+        m_Base->setFollow(ac->m_Params[3] != -4 ? "Lct_Input" : "Lct_Jump_Tornado", m_Plate, false);
+        m_Plate->setFollow("Lct_Key_1", m_Keys[0].m_Button, false);
+        m_Plate->setFollow("Lct_Key_2", m_Keys[1].m_Button, false);
+        m_Plate->setFollow("Lct_Key_3", m_Keys[2].m_Button, false);
+        m_Plate->setFollow("Lct_Key_4", m_Keys[3].m_Button, false);
+        m_Plate->setFollow("Lct_Key_5", m_Keys[4].m_Button, false);
+        m_Keys[0].m_Button->setFollow("Lct_Check", m_Keys[0].m_Check, false);
+        m_Keys[1].m_Button->setFollow("Lct_Check", m_Keys[1].m_Check, false);
+        m_Keys[2].m_Button->setFollow("Lct_Check", m_Keys[2].m_Check, false);
+        m_Keys[3].m_Button->setFollow("Lct_Check", m_Keys[3].m_Check, false);
+        m_Keys[4].m_Button->setFollow("Lct_Check", m_Keys[4].m_Check, false);
+    }
+    m_State = BUTTON_DOWN_STATE_SHOWN;
 }
 
 void UIButtonDown::setup() {

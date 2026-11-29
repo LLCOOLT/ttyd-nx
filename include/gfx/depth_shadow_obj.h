@@ -17,6 +17,8 @@
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/os/os_LightEvent.h"
+#include "nn/os/os_Thread.h"
+#include "nn/os/os_ThreadLocalStorage.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
@@ -26,6 +28,7 @@ namespace element {
 class Manager;
 }
 
+class Camera;
 class Renderer;
 class SceneObj;
 
@@ -36,13 +39,43 @@ public:
     // Hands the object to the manager's delayed deletion (0x710091a028).
     bool destroy() override;
 
-    DepthShadowObj(Manager& manager, int preset);  // 0x7100915f00
+    // `mapFlags` becomes m_MapFlags (wld::GfxObj passes 7: moment maps, blurred); the map size
+    // preset starts at 6 (1024 for every cascade).
+    DepthShadowObj(Manager& manager, int mapFlags);  // 0x7100915f00
+    ~DepthShadowObj() override;                     // 0x71009174d4
+    // Fits the cascades to the camera and the casters (slot 3, 0x7100917fd0).
+    void calc() override;
+
+    // What each recording thread is started with (provisional names).
+    struct RecordThreadArg {
+        s32 m_Index;              // 0x00: the cascade
+        DepthShadowObj* m_Owner;  // 0x08
+    };
+    // The entry of the recording threads: records cascade `arg`'s map each time draw signals its
+    // start event, until m_IsRecording is cleared (0x710091a0f0).
+    static void recordThread(void* arg);
+    // Nothing was drawn into the maps, or both kinds of casters were and every cascade is done
+    // (ShadowReceiver::drawEx, 0x710091adb8).
+    bool isFullyDrawn() const;
 
     // Resets the statistics and lets the casters of each cascade drawn this frame collect their
     // elements (slot 8, 0x7100918fc8).
     void prepareDraw() override;
     // Draws both cascades' maps (slot 9, 0x71009190dc).
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
+    // Event 0 (the map size preset changed): resizes the cascades' maps, the caster frames and
+    // the blur textures (0x7100919898).
+    bool onEvent(s32 event, const void* arg) override;
+    // The map size preset in use: the object's or the manager's for the console mode, whichever
+    // is the smaller map. Only inlined copies exist.
+    s32 getMapSizePreset() const;
+    // The side of the blur textures: half the first cascade's map, 256 at least. Only inlined
+    // copies exist.
+    s32 getBlurMapSize() const;
+    // The side cascade `index`'s own maps are created with. Only inlined copies exist.
+    s32 getCascadeMapSize(s32 index) const;
+    // Resizes everything that follows the map of cascade `index`. Only an inlined copy exists.
+    void resizeCascade(s32 index);
     // Tells the renderer whether anything was drawn into the maps (slot 10, 0x71009197f0).
     void drawPost(CommandBuffer& buffer) override;
     // Draws the maps, from the cascade threads' command buffers when the manager records them
@@ -69,6 +102,13 @@ public:
     void changePreset(const char* name);
 
     void exchangeParams(ParamArchive& archive) override;  // 0x710091af44
+
+    // The extra casters of a cascade: three functions each, 0x90 bytes a cascade from 0xbb0
+    // (m_ExtraCasters[0] is cascade 0's second).
+    static const s32 EXTRA_CASTER_COUNT = 3;
+    std::function<bool(CommandBuffer&)>& extraCaster(s32 cascade, s32 kind) {
+        return reinterpret_cast<std::function<bool(CommandBuffer&)>*>(pad_bb0)[cascade * EXTRA_CASTER_COUNT + kind];
+    }
 
     // Takes the settings of the preset m_Params.m_CascadePreset names: automatic splits over its
     // range. Only inlined copies exist (exchangeParams, changePreset).
@@ -130,7 +170,8 @@ public:
     element::Manager* m_Elements[CASCADE_COUNT];  // 0x5c0: what each cascade draws
     // The scene whose models cast the shadow (provisional name).
     SceneObj* m_CasterScene;          // 0x5d0
-    u8 pad_5d8[0x5e0 - 0x5d8];
+    // The camera the cascades are fitted to (provisional name).
+    const Camera* m_Camera;           // 0x5d8
     s32 m_UseCascadeCount;            // 0x5e0
     bool m_IncludesHiddenShapes;      // 0x5e4: also draws the shapes that hide their depth shadow ("ignoreNonBase")
     bool m_DisablesBase;              // 0x5e5
@@ -138,12 +179,21 @@ public:
     u8 pad_5e7[0x5e8 - 0x5e7];
     // The command buffers each cascade's map is recorded into (provisional name).
     CommandBuffer* m_CascadeBuffers[CASCADE_COUNT];  // 0x5e8
-    u8 pad_5f8[0x9a8 - 0x5f8];
+    u8 pad_5f8[0x628 - 0x5f8];
+    // The threads that record each cascade's map (recordThread; provisional name). Main has them
+    // at 0x628 and 0x7e8, 8-byte aligned. FIXME: our ThreadType is 16-byte aligned; the SDK's
+    // alignment is not checked, so this member alone lowers it.
+    typedef nn::os::ThreadType RecordThreadType __attribute__((aligned(8)));
+    RecordThreadType m_RecordThreads[CASCADE_COUNT];  // 0x628
     // Start the recording of each cascade on its thread, and tell that it is recorded
     // (provisional names).
     nn::os::LightEventType m_RecordStartEvents[CASCADE_COUNT];  // 0x9a8
     nn::os::LightEventType m_RecordDoneEvents[CASCADE_COUNT];   // 0x9c0
-    u8 pad_9d8[0x9f0 - 0x9d8];
+    bool m_IsRecording;               // 0x9d8: the recording threads keep running (provisional name)
+    nn::os::TlsSlot m_CascadeSlot;    // 0x9dc: each recording thread's cascade (provisional name)
+    // The colour the shadow is handed over with when no event shadow light is on (white; w
+    // becomes 1; provisional name).
+    nn::util::Vector4fType m_ShadowColor;  // 0x9e0
     // The cascades' far distances ("far"); the natives set them one by one.
     union {
         nn::util::Vector4fType m_CascadeFar;  // 0x9f0
@@ -154,12 +204,35 @@ public:
             f32 m_CascadeSplitFarFadeOut;   // 0x9fc
         };
     };
-    u8 pad_a00[0xa10 - 0xa00];
+    // One over each cascade's map side (of the map size preset in use; provisional name).
+    nn::util::Vector4fType m_TexelSizes;  // 0xa00
     nn::util::Vector4fType m_Bias;  // 0xa10: "bias3"; w is read as m_UsesReceiverBias
-    u8 pad_a20[0xb70 - 0xa20];
+    // Each cascade's light view-projection, as calcMatrices leaves it (provisional name).
+    nn::util::MatrixRowMajor4x4fType m_CascadeViewProj[CASCADE_COUNT];  // 0xa20
+
+    // What the cascades are fitted around, handed to shadow::Shadow::calcMatrices (its last
+    // argument). The names are provisional.
+    struct CasterVolume {
+        s32 m_Kind;             // 0x00: 1 from the constructor
+        // m_Min and m_Max hold a box; when clear the cascades follow the camera only.
+        bool m_HasBox;          // 0x04
+        u8 pad_05[0x10 - 0x05];
+        nn::util::Vector3fType m_Min;  // 0x10
+        nn::util::Vector3fType m_Max;  // 0x20
+        // Values calc carries over from the frame before: each [0] is copied into [1].
+        u64 m_History[6][3];    // 0x30
+        f32 m_ExtrudeDist;      // 0xc0: m_Params.m_VolumeExtrudeDist, how far the casters reach towards the light
+        bool m_IsActive;        // 0xc4: set by calc
+        bool m_SkipsNegativeLayers;  // 0xc5: m_SkipsNegativeLayers
+        u8 pad_c6[0xd0 - 0xc6];
+    };
+    CasterVolume m_CasterVolume;    // 0xaa0
     // The object's switch beside Renderer::m_EnablesDepthShadow (provisional name).
     bool m_IsEnabled;               // 0xb70
-    u8 pad_b71[0xb80 - 0xb71];
+    u8 pad_b71[0xb78 - 0xb71];
+    // Bit n is handed to cascade n's calcMatrices; the constructor sets bits 0 and 1
+    // (provisional name).
+    u64 m_CascadeFlags;             // 0xb78
     // Gives the box the shadow cascades cover (wld::GfxObj sets one from the map's collision).
     std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)> m_GetCastBox;  // 0xb80
     u8 pad_bb0[0xbe0 - 0xbb0];
@@ -189,7 +262,10 @@ public:
         };
     };
     Params m_AppliedParams;         // 0xe44: m_Params as last read
-    u8 pad_e68[0xe8d - 0xe68];
+    // m_AppliedParams while a battle runs (wld::GfxObj::beginBattle saves it, endBattle restores).
+    Params m_SavedParams;           // 0xe68
+    bool m_HasSavedParams;          // 0xe8c
+
     bool m_UsesChangedPreset;       // 0xe8d: changePreset replaced the cascade settings read (provisional name)
     u8 pad_e8e[0xe90 - 0xe8e];
     bool m_UsesCustomLightDir;      // 0xe90
@@ -197,19 +273,33 @@ public:
     f32 m_CustomLightAltitude;      // 0xe98
     bool m_UsesExtNewMethod;        // 0xe9c
     f32 m_ShadowCloseReceiverOffset;  // 0xea0
-    u8 pad_ea4[0xea8 - 0xea4];
+    // Handed to the cascades beside m_ShadowCloseReceiverOffset; never set in the traced code
+    // (provisional name).
+    f32 m_ReceiverParam;            // 0xea4
     f32 m_ExtShadowBias;            // 0xea8
-    u8 pad_eac[0xeb0 - 0xeac];
+    // Bit 0 picks the cascades' other map format, bits 0 and 2 together the colour map
+    // (provisional name).
+    u32 m_MapFlags;                 // 0xeac
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xeb0
-    u8 pad_eb8[0xff8 - 0xeb8];
+    // The program of the blur passes that do not go through m_GaussianFilter (provisional name).
+    std::shared_ptr<Shader> m_BlurShader;  // 0xeb8
+    // Square textures of the blur map size (provisional name).
+    util::TextureSet m_BlurMaps[2];  // 0xec8
     util::TextureSet m_LightIdMap;  // 0xff8: one row as wide as the first cascade's map
-    u8 pad_1090[0x14b8 - 0x1090];
+    // The other one-row textures, in pairs by cascade after m_LightIdMap (which is the first
+    // cascade's of the first pair): two pairs as wide as the cascade's map, two as wide as the
+    // blur map (provisional name).
+    util::TextureSet m_RowMaps[7];  // 0x1090
+    // Row texture `kind` (0 to 3) of cascade `cascade`.
+    util::TextureSet& rowMap(s32 kind, s32 cascade) { return (&m_LightIdMap)[kind * CASCADE_COUNT + cascade]; }
     nn::gfx::DepthStencilState m_NoDepth;  // 0x14b8: no depth test or write
     nn::gfx::RasterizerState m_BlurRasterizer;  // 0x14d4
     u8 pad_1504[0x1508 - 0x1504];
     util::Sampler m_BorderLinearSampler;  // 0x1508
     util::Sampler m_BorderPointSampler;   // 0x1588
-    u8 pad_1608[0x160c - 0x1608];
+    // The side of the blur textures: half the first cascade's map when they were made
+    // (provisional name).
+    s32 m_BlurMapSize;              // 0x1608
     s32 m_Preset;                   // 0x160c: the row of the map size table
     s32 m_BlurSamplingCount;        // 0x1610: "vsmBlurParams" x (provisional name)
     f32 m_BlurIntensity;            // 0x1614
@@ -219,9 +309,13 @@ public:
     f32 m_DepthDiffDarknessThresholdMax;     // 0x1624
     f32 m_DepthDiffDarknessDepthCorrection;  // 0x1628
     f32 m_LightBlindingAmount;      // 0x162c
-    u8 pad_1630[0x1634 - 0x1630];
+    // The depth map is filtered into m_BlurMaps[0] before the two blur passes (provisional name).
+    bool m_PreFilters;              // 0x1630
+    u8 pad_1631[0x1634 - 0x1631];
     s32 m_UseUpScale;               // 0x1634
-    u8 pad_1638[0x1639 - 0x1638];
+    // A shader option of the blur passes; with m_PreFilters it also picks m_BlurShader for the
+    // filter (provisional name).
+    bool m_BlurOption;              // 0x1638
     bool m_SkipsNegativeLayers;     // 0x1639: elements of a negative layer cast no shadow ("baseMeshIsReceiver")
     u8 pad_163a[0x1640 - 0x163a];
     Aabb m_FixedShadowVolume;       // 0x1640: the box the cascades cover with m_UsesFixedSceneAabb

@@ -20,11 +20,20 @@ public:
     static const s32 SLOT_TEMP = 4;
     static const s32 SLOT_CURRENT = 5;
 
-    // Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread (0x71009f8cb4,
-    // not decompiled yet).
+    // Inlined into save::Manager's constructor: both buffers cleared, everything else 0.
+    Pouch()
+        : m_Buffer(new u8[BUFFER_SIZE]()), m_TempBuffer(new u8[BUFFER_SIZE]()), m_IsLoaded(false),
+          m_HasTemp(false), m_IsMissing(false), m_Slot(0), m_RemoveSlot(0), m_WriteSlot(0),
+          m_CheckSlot(0) {}
+
+    // Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread (0x71009f8cb4);
+    // writeTask does it (0x71009f90c0; name invented).
     const char* save(s32 slot, const char* path);
-    // Reads the pouch back from m_Buffer, the last slot read (0x71009fa4a4, not decompiled yet).
+    void writeTask();
+    // Reads the pouch back from m_Buffer, the last slot read (0x71009fa4a4).
     void revert();
+    // Reads the pouch back from m_TempBuffer when it holds one (0x71009fa634).
+    void revertTemp();
     // Takes the slot from the base path's "_<digit>" suffix (0x71009f87ec).
     void initSlot();
     // Reads slot m_Slot's file into m_Buffer (0x71009f8938).
@@ -34,8 +43,7 @@ public:
     const char* remove(s32 slot, const char* path);
     void removeTask();
     // Copies slot `fromSlot`'s file to slot `slot` (SLOT_CURRENT: m_Slot, which `slot` becomes
-    // otherwise) on the save thread (0x71009f9fb8); copyTask does it (0x71009f9ab8, not
-    // decompiled yet).
+    // otherwise) on the save thread (0x71009f9fb8); copyTask does it (0x71009f9ab8).
     const char* copy(s32 slot, s32 fromSlot);
     void copyTask();
     // Checks on the save thread that slot `slot` (SLOT_CURRENT: m_Slot) has a file

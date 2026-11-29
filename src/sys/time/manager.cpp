@@ -1,13 +1,19 @@
 #include "sys/time/manager.h"
 
+#include <limits>
+
+#include "nn/oe/oe_PerformanceApi.h"
 #include "nn/os/os_Tick.h"
+#include "pouch/pouch.h"
 #include "sys/system.h"
+#include "ui/hud/hud.h"
 
 namespace sys {
 namespace time {
 
 Manager* g_Manager;
 
+// 0x71002e732c
 void Timer::Update() {
     if (m_Frame != g_Counter) {
         m_Frame = g_Counter;
@@ -54,6 +60,71 @@ Manager::Manager()
 
 Manager::~Manager() {}
 
+namespace {
+
+// The base timer's game time in frames, summed; its whole part is the pouch's vCount
+// (0x710251c758).
+f32 s_VCountTime;
+
+const f32 FRAME_MICROSECONDS = 16666.666f;
+
+}  // namespace
+
+// 0x71002e7540
+void Manager::Update() {
+    nn::os::Tick tick = nn::os::ConvertToTick(nn::oe::GetProgramTotalActiveTime());
+    s64 delta = tick.m_Value - m_LastTick;
+    m_DeltaTick = delta;
+    m_LastTick = tick.m_Value;
+    m_TotalTick += delta;
+    nn::os::Tick deltaTick = {delta};
+    s64 microseconds = nn::os::ConvertToTimeSpan(deltaTick).m_NanoSeconds / 1000;
+    s32 frames = static_cast<s32>(roundf(static_cast<f32>(microseconds) / FRAME_MICROSECONDS));
+    if (frames <= 2) {
+        frames = 2;
+    }
+    f32 step = static_cast<f32>(frames);
+    f32 maxStep = static_cast<f32>(m_MaxFrameStep);
+    if (maxStep + 10.0f < step) {
+        step = 2.0f;
+    } else if (step > maxStep) {
+        step = maxStep;
+    }
+    m_Timers[0].m_FixedRate = step;
+    for (s32 i = 0; i < TIMER_COUNT; i++) {
+        m_Timers[i].Update();
+    }
+    nn::os::GetSystemTick();
+
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    pouch->fieldTimeStep = m_Timers[TIMER_BASE].m_Rate;
+    s64 playTime = pouch->playTime;
+    if (playTime < 0) {
+        playTime = 0;
+        pouch->playTime = 0;
+    }
+    pouch->playTime = playTime < std::numeric_limits<s64>::max() - m_DeltaTick
+                          ? playTime + m_DeltaTick
+                          : std::numeric_limits<s64>::max();
+    nn::TimeSpan span = {static_cast<s64>(m_Timers[TIMER_BASE].m_Rate * 16.666666f * 1000.0f) * 1000};
+    s64 ticks = nn::os::ConvertToTick(span).m_Value;
+    pouch->frameTicks = ticks;
+    // The field clocks stand still while the status window is opening.
+    const ui::hud::WinWork& win = ui::hud::g_WinWork;
+    if ((win.flags & ui::hud::WIN_HIDDEN) != 0 ||
+        (!(win.openTimer != 0 && win.openTimer < 200) && !win.openRequested)) {
+        pouch->fieldTime += ticks;
+        if (!pouch->gameoverNoCheck) {
+            pouch->fieldTimeChecked += ticks;
+        }
+    }
+    pouch->gameTime += ticks;
+    s_VCountTime += pouch->fieldTimeStep;
+    pouch->prevVCount = pouch->vCount;
+    pouch->vCount = static_cast<u32>(s_VCountTime);
+}
+
+// 0x71002e7468
 Manager* Manager::Create() {
     Manager* manager = new Manager();
     nn::os::GetSystemTick();

@@ -30,7 +30,36 @@ class SceneObj;
 // A radial blur around a point of the screen.
 class EventRadialBlurFilter : public ScreenSpaceObj {
 public:
+    // The shader's constants (names invented).
+    struct Params {
+        f32 m_CenterX;   // 0x00
+        f32 m_CenterY;   // 0x04
+        f32 m_Radius;    // 0x08
+        f32 m_Alpha;     // 0x0c
+        s32 m_Sampling;  // 0x10
+    };
+
+    // Loads the shaders, makes the sampler and the blend state and takes the manager's
+    // "full_r11g11b10" target (0x71009493dc).
+    explicit EventRadialBlurFilter(Manager& manager);
     ~EventRadialBlurFilter() override;  // 0x710094974c
+    // Writes the parameters to the constants (0x71009498ac).
+    void calc() override;
+    // Blurs the screen towards the centre and copies it back (0x7100949964).
+    void draw(CommandBuffer& buffer) override;
+    // Event 1 resets the parameters and hides the filter (0x7100949da4).
+    bool onEvent(s32 event, const void* arg) override;
+    // Hides the filter when reading; nothing is exchanged (0x7100949de8).
+    void exchangeParams(ParamArchive& archive) override;
+
+    // The parameters' defaults (inlined into onEvent).
+    void resetParams() {
+        m_CenterX = 0.5f;
+        m_CenterY = 0.5f;
+        m_Alpha = 0.8f;
+        m_Radius = 0.3f;
+        m_Sampling = 8;
+    }
 
     void setCenter(f32 x, f32 y) {
         m_CenterX = x;

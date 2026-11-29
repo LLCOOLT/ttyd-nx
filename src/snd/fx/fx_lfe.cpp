@@ -42,6 +42,7 @@ static inline void Approach(float& value, float target) {
     }
 }
 
+// 0x71000b24cc
 void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount != 6) {
         return;

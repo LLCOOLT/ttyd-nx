@@ -5,6 +5,7 @@
 
 namespace fs {
 
+// 0x7100234564
 ArchiveProperties::Value* ArchiveProperties::Property::add(const char* name, size_t) {
     std::unique_ptr<Value> value(new Value());
     value->m_Name.assign(name);

@@ -19,6 +19,14 @@ s32 CompareItemSortIndexReverse(const void* a, const void* b);
 
 }  // namespace msg
 
+namespace wld {
+namespace fld {
+namespace item {
+struct ItemData;
+}  // namespace item
+}  // namespace fld
+}  // namespace wld
+
 namespace ui {
 namespace hud {
 
@@ -41,6 +49,8 @@ void winTabSelect(WinWork* wp, s32 menu);
 // move, Lct_Sp_Skill1 to 8).
 const s32 WIN_MARIO_CURSOR_SKILL = 0x12;
 const s32 WIN_MARIO_SKILL_COUNT = 8;
+// The weapon (wld::btl::data::g_WeaponTable name) of each special move (0x7100ecc288).
+extern const char* const g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT];
 
 // Pushes the button of the special move under `cursor` (0x71004af180).
 void winMarioSkillPush(WinWork* wp, s32 cursor);
@@ -57,6 +67,11 @@ void winPartySkillCursor(WinWork* wp, s32 from, s32 to);
 void winPartyChangeButtons(WinWork* wp, bool enable);
 void winPartyExit(WinWork* wp);
 void winPartyAcImgOut();
+// The party menu's frame (0x710049b2a0) and its sheet `sheet` drawn (0x710049c7b0); the move
+// picture window of move `skill` of party menu entry `entry` (inlined into winPartyMain).
+s32 winPartyMain(WinWork* wp);
+void winPartyDisp(s32 camera, WinWork* wp, s32 sheet);
+void party_skill_guide_disp(s32 entry, s32 skill);
 
 // Set up each menu (0x71004abb80, 0x710049a860, 0x71004b24e0, 0x71004b9d00, 0x71004b64c0,
 // 0x7100996790).
@@ -221,6 +236,151 @@ void winLogBadgeListUpdate(WinWork* wp);
 void winLogFoodListUpdate(WinWork* wp);
 void winBadgeOnSe();
 void winBadgeOffSe();
+
+// ---- The pause menu's root, sort window and menu mains (after GC win_root.c and the win_*.c
+// of each menu). Main functions return 0 while the menu stays, -2 to close it, -3 to close the
+// whole pause menu (winRootMain's caller, 0x710047ec50, tests -2 and -3).
+
+// Runs the pause menu for a frame (0x710049e8f0) and draws its sheets back to front
+// (0x71004a0290; `camera` is passed on to each menu's draw).
+s32 winRootMain(WinWork* wp);
+void winRootDisp(s32 camera, WinWork* wp);
+
+// The pause menu's key bits, as winRootMain passes them to the menus (the GC PAD bits).
+const u32 WIN_KEY_PAD_LEFT = 0x1;
+const u32 WIN_KEY_A = 0x100;
+const u32 WIN_KEY_B = 0x200;
+const u32 WIN_KEY_X = 0x400;
+const u32 WIN_KEY_STICK_UP = 0x10000;
+const u32 WIN_KEY_STICK_DOWN = 0x20000;
+const u32 WIN_KEY_STICK_LEFT = 0x40000;
+const u32 WIN_KEY_STICK_RIGHT = 0x80000;
+
+// One button of the sort window: its animation, its message and the sort it runs.
+struct WinSortData {
+    const char* anim;               // "Wdw_Sort_Btn01", ...
+    const char* msg;                // "msg_menu_sort_aiueo", ...; null ends a list
+    void (*func)(WinWork* wp);
+};
+// The sort window's buttons of each kind of list (0x7100ed0d38; GC win_root.c sort_data).
+const s32 WIN_SORT_KIND_COUNT = 8;
+extern const WinSortData* const g_WinSortData[WIN_SORT_KIND_COUNT];
+
+// Opens the sort window over list kind `kind`, sliding in to (x, y) (0x71004a1490), and runs
+// it with the buttons pressed `trigger` and held `repeat` (0x71004a21f0).
+void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y);
+void winSortMain(WinWork* wp, u32 trigger, u32 repeat);
+
+// The Mario menu (GC win_mario.c): its cursor moved from `from` to `to` (0x71004ac520), the
+// controller and move-picture windows put away (0x71004acb10), its frame (0x71004acef0) and its
+// sheet `sheet` drawn (0x71004af310).
+void winMarioCursorMove(WinWork* wp, s32 from, s32 to);
+void winMarioExit();
+s32 winMarioMain(WinWork* wp);
+void winMarioDisp(s32 camera, WinWork* wp, s32 sheet);
+// A cursor place of the Mario menu (0x7100ed1068, 0x48 bytes each): the frame of the selection
+// frame's animation (MainMenu_MAR_Select) that shows it.
+struct WinMarioCursor {
+    s32 selectFrame;
+    const char* part;     // 0x8: the part the cursor finger points at ("Txt_Lv", ...)
+    const char* explain;  // 0x10: its explanation (winExplainSet)
+    u8 pad_18[0x48 - 0x18];
+};
+extern const WinMarioCursor g_WinMarioCursors[];
+// The Mario menu's cursor place of the special moves' button (Lct_Btn).
+const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;
+
+// The item menu (GC win_item.c): its lists made when the pause menu opens (0x71004b14e0), the
+// item-use windows opened and closed (0x71004b2da0, 0x71004b2f10), its frame (0x71004b3070) and
+// list `list` drawn at (x, y) (0x71004b5810).
+void winItemListMake(WinWork* wp);
+void winItemUseOpen(WinWork* wp);
+void winItemUseClose(WinWork* wp);
+s32 winItemMain(WinWork* wp);
+void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y);
+
+// The log (GC win_log.c): its pages made when the pause menu opens (0x71004b5d30), its layouts
+// hidden as it closes (0x71004b7060), its frame (0x71004b7570) and the scrolling of its open page
+// (0x71004b7e70).
+void winLogListMake(WinWork* wp);
+// The log's pages, by the button that opens them (WinWork::logCursor).
+const s32 WIN_LOG_PAGE_STONE = 2;
+const s32 WIN_LOG_PAGE_BADGE = 3;
+const s32 WIN_LOG_PAGE_MEMO = 4;
+const s32 WIN_LOG_PAGE_FOOD = 5;
+const s32 WIN_LOG_PAGE_ART = 6;
+const s32 WIN_LOG_PAGE_SOUND = 7;
+void winLogExit(WinWork* wp);
+s32 winLogMain(WinWork* wp);
+void winLogMain2(WinWork* wp);
+// Places the crystal star page's stars turned to `angle` (0x7100484038), and scrolls a log list
+// (0x7100485c48; src/ui/hud.cpp).
+void winLogStarStonePlace(f32 angle);
+void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 topPrev, s32 cursor, s32 count,
+                      s32 visible, s32 columns);
+
+// The badge menu (GC win_badge.c): the keys of badge list `list` (0x71004b83c0), its frame
+// (0x71004ba100) and its sheet `sheet` drawn (0x71004ba7f0).
+s32 winBadgeListMain(WinWork* wp, bool list);
+s32 winBadgeMain(WinWork* wp);
+void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet);
+// Places the units of badge list `list` from `offset`, `rowHeight` apart (0x71004bae30).
+void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowHeight);
+// Draws row `row` of a badge list at `pos`: the badge `id` (-1 for none), its BP `needBp`,
+// whether it is worn, disabled, chosen and new (0x710048b5d8; not named in functions.csv yet).
+void winBadgeUnitDisp(WinWork* wp, s32 row, const math::Vec3& pos, s32 id, bool list, s32 needBp, bool worn,
+                      bool disabled, bool selected, bool isNew);
+
+// winGetLocatorPos (0x710047f2d0) is in ui/hud/win_model.h.
+
+// ---- The settings page and the log's pages (src/ui/hud/select_window.cpp, 0x71009936f0 on).
+
+// The settings page: its vibration text (0x71009936f0); the vibration, brightness and title-back
+// windows opened (0x7100993800, 0x7100994040, 0x7100994a20); its frame and those of the three
+// windows (0x7100994d60, 0x7100995230, 0x71009959b0, 0x7100996110); its texts and cursor reset
+// as the pause menu opens (0x7100996650).
+void winSettingVibeTextSet();
+void winSettingVibeOpen(WinWork* wp);
+void winSettingBrightOpen(WinWork* wp);
+void winSettingTitleBackOpen(WinWork* wp);
+s32 winSettingMain(WinWork* wp);
+s32 winSettingVibeMain(WinWork* wp);
+s32 winSettingBrightMain(WinWork* wp);
+s32 winSettingTitleBackMain(WinWork* wp);
+void winSettingSetup(WinWork* wp);
+
+// The crystal star page: its stars counted (0x7100997d40), opened (0x7100997e80) and its frame
+// (0x7100997fb0).
+void winLogStarStoneMake(WinWork* wp);
+void winLogStarStoneStart(WinWork* wp);
+s32 winLogStarStoneMain(WinWork* wp);
+// The map page: the scroll kept in the map (0x7100998350), its frame (0x7100998820), its zoom
+// (0x7100999e40), a locator hidden (0x7100999df8), opened (0x710099a140) and its layouts hidden
+// (0x710099b3f0).
+void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos);
+s32 winLogMapMain(WinWork* wp);
+s32 winLogMapZoomMain(WinWork* wp);
+void winLogMapHideLocator(Layer* layer, const std::string& name);
+void winLogMapOpen(WinWork* wp);
+void winLogMapExit(WinWork* wp);
+// The tattle log: its enemies listed and sorted by number (0x710099bb20), the page opened
+// (0x710099bda0), the enemy under the cursor shown (0x710099c470), the cursor's sound
+// (0x710099e0b0) and its frame (0x710099e150).
+void winLogEnemyListMake(WinWork* wp);
+void winLogEnemyPageStart(WinWork* wp);
+void winLogEnemyInfoUpdate(WinWork* wp);
+void winLogEnemyCursorSe(bool ok);
+s32 winLogEnemyListMain(WinWork* wp);
+// The badge and recipe lists: the cursor a row down (0x710099f590), the sort window opened
+// (0x710099f660), whether an item is a badge of the list (0x710099f740), the lists opened
+// (0x71009a0120, 0x71009a0260) and their frames (0x71009a03a0, 0x71009a0af0).
+s32 winLogListCursorDown(s32 cursor, s32 count, bool wrap);
+void winLogListSortOpen(WinWork* wp, s32 list);
+bool winLogBadgeIsListed(const wld::fld::item::ItemData* item);
+void winLogBadgeListOpen(WinWork* wp);
+void winLogFoodListOpen(WinWork* wp);
+s32 winLogBadgeListMain(WinWork* wp);
+s32 winLogFoodListMain(WinWork* wp);
 
 }  // namespace hud
 }  // namespace ui

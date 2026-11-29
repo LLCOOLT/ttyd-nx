@@ -222,6 +222,70 @@ void UIPowerGauge::hide() {
     }
 }
 
+// 0x7100816704
+void UIPowerGauge::start() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        m_Position = math::Vec3();
+        m_Base->m_Position = math::Vec3();
+        m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
+        m_Base->show();
+        m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+        m_Button->setAnimeFrame(0.0f, 0);
+        m_Button->setAnimeSpeed(0.0f, 0);
+        m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+        m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+        m_Button->show();
+        m_Button2->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+        m_Button2->setAnimeFrame(0.0f, 0);
+        m_Button2->setAnimeSpeed(0.0f, 0);
+        m_Button2->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+        // The kind of gauge (m_Params[0]): 1 is Goombella's bar, 2 a held key, else L and R.
+        UILayer* plate;
+        if (ac->m_Params[0] == 2) {
+            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
+            m_Plate->setAnimeFrame(0.0f, 0);
+            m_Plate->setAnimeSpeed(0.0f, 0);
+            m_Plate->changeAnime("AC_Gauge_Longpush_Key", 1, 0, 0.0f);
+            plate = m_Plate;
+        } else if (ac->m_Params[0] != 1) {
+            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
+            m_Plate->setAnimeFrame(0.0f, 0);
+            m_Plate->setAnimeSpeed(0.0f, 0);
+            m_Plate->changeAnime("AC_Gauge_Longpush_LR", 1, 0, 0.0f);
+            plate = m_Plate;
+        } else {
+            m_Plate2->changeAnime("AC_TYUR2_Meter_Left", 0, 0, 0.0f);
+            m_Plate2->setAnimeFrame(0.0f, 0);
+            m_Plate2->setAnimeSpeed(0.0f, 0);
+            m_Plate2->changeAnime("AC_TYUR2_Meter_Right", 1, 0, 0.0f);
+            m_Plate2->setAnimeFrame(0.0f, 1);
+            m_Plate2->setAnimeSpeed(0.0f, 1);
+            m_Plate2->changeAnime("AC_TYUR2_Bar_Move", 2, 0, 0.0f);
+            m_Plate2->setAnimeFrame(0.0f, 2);
+            m_Plate2->setAnimeSpeed(0.0f, 2);
+            m_Plate2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            plate = m_Plate2;
+        }
+        plate->show();
+        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+        m_Check->hide();
+        if (ac->m_Params[0] == 2 || ac->m_Params[0] != 1) {
+            m_Base->setFollow("Lct_Gauge", m_Plate, false);
+            m_Plate->setFollow("Lct_Input", m_Button, false);
+            m_Button->clearFollow(m_Check);
+            m_Plate->setFollow("Redstar", m_Check, false);
+        } else {
+            m_Base->setFollow("Lct_TYUR2", m_Plate2, false);
+            m_Plate2->setFollow("Lct_Key", m_Button, false);
+            m_Plate->clearFollow(m_Check);
+            m_Button->setFollow("Lct_Check", m_Check, false);
+        }
+    }
+    m_PressDelay = 0.0f;
+    m_State = POWER_GAUGE_STATE_SHOWN;
+}
+
 void UIPowerGauge::setup() {
     if (m_Base->isReady() && m_Plate->isReady() && m_Plate2->isReady() && m_Button->isReady() && m_Button2->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");

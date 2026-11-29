@@ -2,10 +2,22 @@
 
 #include <algorithm>
 
+#include "gfx/vat_component.h"
 #include "fs/manager.h"
+#include "gfx/camera.h"
+#include "gfx/planar_shadow_receiver.h"
+#include "gfx/scene_obj_offscreen.h"
+#include "gfx/script_targets.h"
+#include "snd/manager.h"
+#include "snd/sound_signal.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 #include "gfx/manager.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
+#include "wld/fld/player/manager.h"
 
 namespace fade {
 
@@ -95,6 +107,23 @@ void Manager::runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center) {
     }
 }
 
+// 0x710022e78c
+bool Manager::main() { return true; }
+
+// 0x710022f7e0
+void Manager::startNowLoading(f32 delay) {
+    if (!m_NoNowLoading) {
+        if (m_NowLoading != nullptr) {
+            sys::proc::g_Manager->release(m_NowLoading);
+        }
+        m_NowLoading = nullptr;
+        m_NowLoading = CreateChild<NowLoading>("now loading", 0x27, delay);
+        Unlink(m_NowLoading);
+    }
+    m_NoNowLoading = false;
+}
+
+// 0x710022e814
 void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center) {
     const FadeData* data = findData(name);
     Fade* fade = m_Fades[ch];
@@ -230,6 +259,7 @@ FadeStandard::~FadeStandard() {}
 
 FadeSubColor::~FadeSubColor() { m_Obj->destroy(); }
 
+// 0x71002306e4
 bool FadeSubColor::exec() {
     nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[1].m_TotalTicks - m_StartTicks};
     s32 msec = nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
@@ -323,6 +353,7 @@ bool FadeSubModel::skip() {
     return true;
 }
 
+// 0x7100231690
 void FadeSubModel::setCenter(const f32* center) {
     if (!prepareModel()) {
         return;
@@ -339,6 +370,352 @@ void FadeSubModel::kill() {
     } else {
         m_IsKilled = true;
     }
+}
+
+
+// Where GetMarioScreenPos puts a point the camera cannot project (0x7100c36b50): behind it.
+static const math::Vec3 c_OffScreenPos(0.0f, 0.0f, 1.0f);
+
+namespace {
+
+// The shared zero and unit y vectors of the fade unit (function-local statics in main).
+inline const math::Vec3& ZeroVec3() {
+    static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
+    return s_Zero;
+}
+inline const math::Vec3& UnitYVec3() {
+    static const math::Vec3 s_UnitY(nn::util::Vector3f::ConstantUnitY);
+    return s_UnitY;
+}
+
+// Where a model fade that follows Mario is centred: three quarters up his hit height, on the
+// 1920x1080 screen with the origin at its centre and y up, kept 100 pixels from the edges; zero
+// when he is hidden or behind the camera.
+inline math::Vec3 GetMarioScreenPos(wld::fld::player::Player* mario) {
+    math::Vec3 pos = ZeroVec3();
+    if (mario->isVisible()) {
+        math::Vec3 head = mario->m_Position + UnitYVec3() * mario->m_HitHeight * 0.75f;
+        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
+        math::Vec3 screen;
+        math::Vec3 pixel;
+        if (camera->calcScreenPos(&screen, head)) {
+            pixel = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        } else {
+            pixel = c_OffScreenPos;
+        }
+        if (pixel.get_z() <= 0.0f) {
+            f32 x = std::fmin(std::max(pixel.get_x(), 100.0f), 1820.0f);
+            f32 y = std::fmin(std::max(pixel.get_y(), 100.0f), 980.0f);
+            pos = math::Vec3(static_cast<s32>(x - 960.0f), static_cast<s32>(540.0f - y), 0.0f);
+        } else {
+            pos = ZeroVec3();
+        }
+    }
+    return pos;
+}
+
+// Places the model at `x`, `y`, `z` (its translation, one component at a time).
+inline void SetModelTranslate(gfx::models::DefaultObj* model, f32 x, f32 y, f32 z) {
+    model->m_Translate->setX(x);
+    model->m_Translate->setY(y);
+    model->m_Translate->setZ(z);
+}
+
+// A moved model has its locators recomputed.
+inline void MarkLocatorChanged(gfx::models::DefaultObj* model) {
+    if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
+        model->m_LocatorChanged = true;
+    }
+}
+
+}  // namespace
+
+// 0x710022df28
+Manager::Manager()
+    : m_Fades(), m_Scene(nullptr), m_SceneNear(nullptr), m_ShadowReceiver(nullptr), m_Camera(nullptr),
+      m_HasNextRun(false), m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
+    m_DataFile = fs::g_Manager->openNow<fs::ElfFile>("contents:/data/param/data_param_fade.elf", &fs::g_Memory);
+    for (u32 i = 0; i < CHANNEL_COUNT; i++) {
+        m_Fades[i] = nullptr;
+    }
+
+    // The orthographic camera the fades are drawn with: 1920x1080 around the origin.
+    gfx::Camera::InitArg cameraArg;
+    cameraArg.m_Name = "fade_camera";
+    cameraArg.m_IsOrtho = true;
+    cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
+    cameraArg.m_Aspect = 16.0f / 9.0f;
+    cameraArg.m_Near = 0.0f;
+    cameraArg.m_Far = 500.0f;
+    cameraArg.m_Left = -960.0f;
+    cameraArg.m_Right = 960.0f;
+    cameraArg.m_Bottom = -540.0f;
+    cameraArg.m_Top = 540.0f;
+    cameraArg.m_Unk2c = 0.0f;
+    cameraArg.m_Scale = 1.0f;
+    cameraArg.m_Memory = nullptr;
+    gfx::Manager* gfxManager = gfx::g_Manager;
+    gfx::Camera* camera = new gfx::Camera(gfxManager, cameraArg);
+    gfxManager->addCamera(camera);
+    m_Camera = camera;
+    gfx::cam::View* view = camera->m_View;
+    view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
+    view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
+    view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
+    view->m_TwistDeg = 0.0f;
+    view->m_TwistRad = 0.0f;
+    view->calcLookAt(false);
+
+    // The scene behind and the scene in front of the fades' models, and their planar shadows.
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    gfx::SceneObjOrthoClipZ* scene = new gfx::SceneObjOrthoClipZ(*renderer->m_Manager);
+    renderer->add(scene, "fade_scene", 0xed);
+    m_Scene = scene;
+    scene->m_Camera = m_Camera;
+    scene->m_FrameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
+    scene->m_CollectMask = 0x3ff;
+    scene->m_Pass = 10;
+    scene->m_ElementManager->m_DepthTest = false;
+    for (s32 i = 0; i < 3; i++) {
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(scene->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
+    }
+    scene->m_UsesSharedTarget = true;
+    scene->m_DrawsAlone = false;
+    scene->m_ClipDepthMax = 100.0f;
+    scene->m_ClipDepthMin = -300.0f;
+    scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
+
+    renderer = gfx::g_Manager->m_Renderer;
+    gfx::SceneObjOrthoClipZ* sceneNear = new gfx::SceneObjOrthoClipZ(*renderer->m_Manager);
+    renderer->add(sceneNear, "fade_scene_near", 0xef);
+    m_SceneNear = sceneNear;
+    sceneNear->m_Camera = m_Camera;
+    sceneNear->m_FrameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
+    sceneNear->m_CollectMask = 0x3ff;
+    sceneNear->m_Pass = 10;
+    sceneNear->m_ElementManager->m_DepthTest = false;
+    for (s32 i = 0; i < 3; i++) {
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(sceneNear->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
+    }
+    sceneNear->m_UsesSharedTarget = true;
+    sceneNear->m_DrawsAlone = false;
+    sceneNear->m_ClipDepthMax = 200.0f;
+    sceneNear->m_ClipDepthMin = 100.0f;
+    sceneNear->m_ModelScene = m_Scene;
+    sceneNear->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
+
+    renderer = gfx::g_Manager->m_Renderer;
+    gfx::PlanarShadowReceiver* receiver = new gfx::PlanarShadowReceiver(*renderer->m_Manager);
+    renderer->add(receiver, "PlanarShadowReceiver_Fade", 0xef);
+    m_ShadowReceiver = receiver;
+    receiver->m_Scene = m_Scene;
+    receiver->m_FrameBuffer = gfx::g_Manager->m_SceneFrameBuffer.get();
+
+    // TODO: the body of the draw hook (fade::Manager::Manager()::$_0, not drafted here).
+    m_Scene->m_ElementManager->m_DrawHook = [this](gfx::CommandBuffer& buffer, const gfx::element::Element* element,
+                                                   gfx::SubRenderPass pass) {};
+
+    // The field channel starts dark, or with the fade queued for it.
+    if (m_HasNextRun && m_NextRunChannel == 0) {
+        run(0, m_NextRunName.c_str(), m_NextRunMsec, math::Vec3());
+        m_HasNextRun = false;
+    } else {
+        run(0, "black_out", 0, math::Vec3());
+    }
+}
+
+// 0x710022fc7c
+bool NowLoading::exec() {
+    if (!m_IsShown && m_File->isFlag(fs::File::FLAG_READY)) {
+        gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>("fade_scene");
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_Name = "NowLoading";
+        arg.m_File = m_File;
+        gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(model);
+        m_Obj = model;
+        SetModelTranslate(model, 860.0f, -440.0f, 100.0f);
+        MarkLocatorChanged(model);
+        model->m_AnimSet->play("Loading", 0, 0);
+        if (m_Delay > 0.0f) {
+            model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        }
+        m_IsShown = true;
+    }
+    // Shown once the delay has run out.
+    if (m_Delay > 0.0f) {
+        m_Delay -= sys::time::g_Manager->m_Timers[0].m_Rate;
+        if (m_Delay <= 0.0f && m_Obj != nullptr) {
+            m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+        }
+    }
+    return true;
+}
+
+// 0x7100230cb0
+FadeSubModel::~FadeSubModel() {
+    if (m_SoundSignal != nullptr) {
+        if (m_Sound.isValid()) {
+            strcpy(m_SoundSignalName, m_Sound.Get<snd::SoundSignal>()->m_LastLabel);
+            snd::Manager::s_Instance->ReleaseSoundSignal(m_Sound);
+            m_Sound = snd::Handle();
+        }
+        if (m_Sound2.isValid()) {
+            snd::Manager::s_Instance->ReleaseEffectSignal(m_Sound2);
+            m_Sound2 = snd::Handle();
+        }
+        if (!m_Sound.isValid() && !m_Sound2.isValid()) {
+            SoundSignalTarget* target = m_SoundSignal;
+            m_SoundSignal = nullptr;
+            delete target;
+        }
+    }
+    if (m_Model != nullptr) {
+        m_Model->destroy();
+    }
+    if (m_ModelFile != nullptr) {
+        m_ModelFile->m_Manager->release(m_ModelFile);
+    }
+    // Back to the defaults the model fade changed.
+    gfx::Manager* gfxManager = gfx::g_Manager;
+    gfxManager->m_Renderer->m_StartDrawPriority = 224;
+    if (gfx::FrameBuffer* frameBuffer = gfxManager->m_SceneFrameBuffer.get()) {
+        frameBuffer->m_ClearColor[0] = 0.5f;
+        frameBuffer->m_ClearColor[1] = 0.5f;
+        frameBuffer->m_ClearColor[2] = 0.5f;
+        frameBuffer->m_ClearColor[3] = 1.0f;
+    }
+    if (gfx::SceneObjOffscreen* offscreen = gfxManager->m_Renderer->find<gfx::SceneObjOffscreen>("offScreenScene")) {
+        offscreen->m_OverwritesParams = false;
+    }
+    SoundSignalTarget* target = m_SoundSignal;
+    m_SoundSignal = nullptr;
+    delete target;
+}
+
+// 0x7100230ed4
+bool FadeSubModel::exec() {
+    if (!prepareModel()) {
+        return true;
+    }
+    updateModel();
+    gfx::models::DefaultObj* model = m_Model;
+    // A fade with the vertex animation component (key 50) ends with that component's animation.
+    std::map<u16, gfx::ModelComponent*>::iterator it = model->m_Components.find(50);
+    if (it != model->m_Components.end() && it->second != nullptr) {
+        gfx::VatComponent* component = static_cast<gfx::VatComponent*>(it->second);
+        bool ended = component->m_Speed >= 0.0f ? component->m_LastFrame <= component->m_Frame
+                                                   : component->m_Frame <= 0.0f;
+        if (!ended) {
+            return true;
+        }
+        m_IsEnd = true;
+        if (gfx::CaptureImage* capture = gfx::g_Manager->m_Renderer->find<gfx::CaptureImage>("CaptureImage")) {
+            capture->m_HoldsCapture = false;
+        }
+        if (m_Type == FADE_TYPE_OUT) {
+            m_IsSkipped = true;
+            return true;
+        }
+        return false;
+    }
+    gfx::ModelAnimSet* animSet = model->m_AnimSet;
+    if (animSet != nullptr) {
+        gfx::anim::Anim* anim = animSet->m_Anims[0];
+        gfx::AnimFrameCtrl* ctrl = anim != nullptr ? anim->m_FrameCtrl : nullptr;
+        if (anim == nullptr || ctrl == nullptr ||
+            (ctrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime && ctrl->m_EndFrame <= ctrl->m_Frame)) {
+            m_IsEnd = true;
+            if (m_Type != FADE_TYPE_OUT || m_Param == nullptr) {
+                return false;
+            }
+            if (!m_IsSkipped) {
+                // A fade out with a second animation plays it once the first ends.
+                animSet->play(m_Param, 0, 0);
+                if (m_Sound.isValid()) {
+                    snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Param, 0);
+                }
+                m_IsSkipped = true;
+                return true;
+            }
+        }
+    }
+    return true;
+}
+
+// 0x7100231164
+void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
+    m_TimeMs = msec;
+    m_Name = data->m_Name;
+    m_Type = GetFadeType(data->m_Type);
+    m_Anim = data->m_Anim;
+    m_Param = data->m_Param;
+    m_IsEnd = false;
+    m_State = 0;
+    m_Flag = data->m_Flag;
+    m_Center = center;
+    if (!m_Flag) {
+        SetModelTranslate(m_Model, 0.0f, 0.0f, 0.0f);
+        MarkLocatorChanged(m_Model);
+    } else {
+        wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+        if (mario != nullptr) {
+            math::Vec3 pos = GetMarioScreenPos(mario);
+            m_Model->m_Translate->setX(pos.get_x());
+            m_Model->m_Translate->setY(pos.get_y());
+            MarkLocatorChanged(m_Model);
+        }
+    }
+    m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    if (m_IsKilled) {
+        m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_IsKilled = false;
+    }
+    m_Model->m_AnimSet->play(m_Anim, 0, 0);
+    if (m_Sound.isValid()) {
+        snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Anim, 0);
+    }
+    // The animation is stretched over the fade's length.
+    if (m_TimeMs != 0) {
+        if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0]) {
+            f32 endFrame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
+            anim->m_Speed = endFrame / (m_TimeMs / 16.666666f);
+        }
+    }
+    exec();
+}
+
+// 0x7100231728
+void FadeSubModel::initModel() {
+    // TODO: 1876 bytes, not drafted: creates the DefaultObj from m_ModelFile in m_Scene (named
+    // m_Name), sets its draw mode and depth by channel, plays m_Anim stretched over m_TimeMs,
+    // starts the sound signal (m_SoundSignal, m_Sound, m_Sound2) for the model and, for a
+    // GfxFilter fade, sets up the CaptureImage and the off-screen scene.
+}
+
+// 0x7100231e7c
+void FadeSubModel::updateModel() {
+    if (!m_Flag) {
+        // The curtain fades sit at their own depths; the others at 0.
+        f32 depth;
+        if (strcmp(m_Name, "OFF_d_maku_down") == 0) {
+            depth = 80.0f;
+        } else if (strcmp(m_Name, "OFF_d_maku_up") != 0 && strncmp(m_Name, "OFF_d_maku", 10) == 0) {
+            depth = m_Channel < 2 ? 160.0f : -40.0f;
+        } else {
+            depth = 0.0f;
+        }
+        SetModelTranslate(m_Model, 0.0f, 0.0f, depth);
+    } else {
+        wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+        if (mario == nullptr) {
+            return;
+        }
+        math::Vec3 pos = GetMarioScreenPos(mario);
+        m_Model->m_Translate->setX(pos.get_x());
+        m_Model->m_Translate->setY(pos.get_y());
+    }
+    MarkLocatorChanged(m_Model);
 }
 
 }  // namespace fade

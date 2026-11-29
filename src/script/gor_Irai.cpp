@@ -1,43 +1,120 @@
 // The script namespace `gor_Irai`.
 
+#include <string>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "msg/manager.h"
+#include "nn/util/util_CharacterEncoding.h"
+#include "nn/util/util_StringUtil.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
-
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace gor_Irai_native {
-HIDDEN void irai_cancel_func();
-HIDDEN void irai_init_func();
-HIDDEN void irai_check_func();
-}  // namespace gor_Irai_native
-
-using namespace gor_Irai_native;
+#include "wld/btl/unit/parts.h"
+#include "wld/fld/item/data.h"
 
 namespace gor_Irai {
 
-// The request (irai) board's work. Hidden: the functions that fill it, not decompiled yet, are in
-// this file in main.
-extern __attribute__((visibility("hidden"))) void* g_Work;           // 0x710260cf10
-extern __attribute__((visibility("hidden"))) s32 g_Wrk00;          // 0x710260cf18
-// FAKE: `used` keeps its loads while the functions that set it are not written (0x710260cf20).
+// The number of requests on the board.
+const s32 IRAI_MAX = 30;
+
+// The request (irai) board's work (0x6b4 bytes from the script allocator; irai_init_func).
+struct IraiWork {
+    s32 m_State;              // 0x0
+    s32 m_Num;                // 0x4: the requests listed
+    s32 m_List[IRAI_MAX];     // 0x8: the numbers (GSW_IRI_NUM) of the requests listed
+    s32 m_Cursor;             // 0x80
+    s32 m_Top;                // 0x84
+    s32 m_Select;             // 0x88
+    u8 pad_8c[0x94 - 0x8c];
+    s32 m_Result[2];          // 0x94
+    char m_Client[IRAI_MAX][0x15];    // 0x9c: each request's client, as UTF-8
+    char m_Contents[IRAI_MAX][0x1f];  // 0x312: each request's contents, as UTF-8
+};
+static_assert(sizeof(IraiWork) == 0x6b4, "IraiWork layout");
+
+extern __attribute__((visibility("hidden"))) IraiWork* g_Work;  // 0x710260cf10
+extern __attribute__((visibility("hidden"))) s32 g_Wrk00;      // 0x710260cf18: the request chosen
+// FAKE: `used` keeps its loads while the functions that set it are not built (0x710260cf20): the
+// chosen request's title.
 __attribute__((used)) const char* g_Wrk12;
-extern __attribute__((visibility("hidden"))) s32 g_Wrk11;          // 0x710260cf28
+extern __attribute__((visibility("hidden"))) s32 g_Wrk11;      // 0x710260cf28
 
 // Starts the board (0x7100a4ea90), works out the hint level of the request in progress
 // (0x7100a4e590) and returns it (0x7100a4e6c0).
-__attribute__((visibility("hidden"))) void StartIrai();
-__attribute__((visibility("hidden"))) void PrepareHintLevel();
-__attribute__((visibility("hidden"))) s32 GetProgressHintLevel();
+void StartIrai();
+void PrepareHintLevel();
+s32 GetProgressHintLevel();
+// The client message of request `no` (from 1), and the hint message of the request in progress.
+const char* GetIraiClient(s32 no);
+const char* GetHintMsg();
 
 }  // namespace gor_Irai
+
+// The message labels of each request's client, contents and title (0x710260c630, 0x710260c810,
+// 0x710260c9f0; the static initialiser fills them).
+static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
+    "irai_client_01", "irai_client_02", "irai_client_03", "irai_client_04", "irai_client_05",
+    "irai_client_06", "irai_client_07", "irai_client_08", "irai_client_09", "irai_client_10",
+    "irai_client_11", "irai_client_12", "irai_client_13", "irai_client_14", "irai_client_15",
+    "irai_client_16", "irai_client_17", "irai_client_18", "irai_client_19", "irai_client_20",
+    "irai_client_21", "irai_client_22", "irai_client_23", "irai_client_24", "irai_client_25",
+    "irai_client_26", "irai_client_27", "irai_client_28", "irai_client_29", "irai_client_30",
+};
+static const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
+    "irai_contents_01", "irai_contents_02", "irai_contents_03", "irai_contents_04", "irai_contents_05",
+    "irai_contents_06", "irai_contents_07", "irai_contents_08", "irai_contents_09", "irai_contents_10",
+    "irai_contents_11", "irai_contents_12", "irai_contents_13", "irai_contents_14", "irai_contents_15",
+    "irai_contents_16", "irai_contents_17", "irai_contents_18", "irai_contents_19", "irai_contents_20",
+    "irai_contents_21", "irai_contents_22", "irai_contents_23", "irai_contents_24", "irai_contents_25",
+    "irai_contents_26", "irai_contents_27", "irai_contents_28", "irai_contents_29", "irai_contents_30",
+};
+static const wld::btl::unit::UnitWork s_IraiTitles[gor_Irai::IRAI_MAX] = {
+    "irai_43", "irai_44", "irai_45", "irai_46", "irai_47", "irai_48", "irai_49", "irai_50",
+    "irai_51", "irai_52", "irai_53", "irai_54", "irai_55", "irai_56", "irai_57", "irai_58",
+    "irai_59", "irai_60", "irai_61", "irai_62", "irai_63", "irai_64", "irai_65", "irai_66",
+    "irai_67", "irai_68", "irai_69", "irai_70", "irai_71", "irai_72",
+};
+
+// The text of the last message read, as UTF-8 (0x7102604890).
+extern char g_HelpText[0xa00];
+
+// The key items each request gives Mario, taken back when it is cancelled (0x7100f00c68).
+static const char* const s_ItemsNone[] = {""};
+static const char* const s_ItemsHouseKey[] = {"ITEM_KEY_IRAI_HOUSE_KEY", ""};
+static const char* const s_ItemsButsu[] = {"ITEM_KEY_IRAI_BUTSU", ""};
+static const char* const s_ItemsPants[] = {"ITEM_KEY_SENSYU_PANTS", ""};
+static const char* const s_ItemsPikkyoro[] = {"ITEM_KEY_PIKKYORO_B2", ""};
+static const char* const s_ItemsKairanban[] = {"ITEM_KEY_KAIRANBAN", ""};
+static const char* const s_ItemsRing[] = {"ITEM_KEY_WEDDING_RING", ""};
+static const char* const s_ItemsMagazine[] = {"ITEM_KEY_PROWRES_MAGAZINE", ""};
+static const char* const s_ItemsOtodoke[] = {"ITEM_KEY_IRAI_OTODOKEMONO", ""};
+static const char* const s_ItemsPresent[] = {"ITEM_KEY_PRESENT", ""};
+// FIXME: entry 0 points at the empty string itself in main, not at a list.
+static const char* const* const s_IraiItems[gor_Irai::IRAI_MAX + 1] = {
+    s_ItemsNone,     s_ItemsHouseKey, s_ItemsButsu,     s_ItemsNone,     s_ItemsNone,   s_ItemsNone,
+    s_ItemsNone,     s_ItemsNone,     s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsNone,
+    s_ItemsNone,     s_ItemsPants,    s_ItemsNone,      s_ItemsNone,     s_ItemsPikkyoro, s_ItemsKairanban,
+    s_ItemsNone,     s_ItemsRing,     s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsMagazine,
+    s_ItemsNone,     s_ItemsOtodoke,  s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsPresent,
+    s_ItemsNone,
+};
+
+// The hint flags of request 29 by the present Mario has to buy (0x7100f014c0).
+static const char* const s_PresentHintFlags[4] = {
+    "GSWF_IRI_29_BUY_HINT_MAKE_CAKE",
+    "GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE",
+    "GSWF_IRI_29_BUY_HINT_MANGO",
+    "GSWF_IRI_29_BUY_HINT_SHISSHI",
+};
+
+// 0x7100a4ccf0
+const char* gor_Irai::GetIraiClient(s32 no) {
+    return reinterpret_cast<const char*>(s_IraiClients[no - 1].getPointer());
+}
 
 // The hint message of each request (GSW_IRI_NUM) at each hint level from 1.
 static const char* const s_HintMsg[31][7] = {
@@ -74,8 +151,127 @@ static const char* const s_HintMsg[31][7] = {
     {"", "irai_hint_054", "", "", "", "", ""},  // 30
 };
 
+// 0x7100a4cd50
+const char* gor_Irai::GetHintMsg() {
+    PrepareHintLevel();
+    s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
+    s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+    return level > 0 ? s_HintMsg[num][level - 1] : "";
+}
+
 static void irai_start_func() {
     gor_Irai::StartIrai();
+    as::Context::current()->done();
+}
+
+// Cancels request `num`: the board is started over and the key items it gave are taken back.
+// 0x7100a4ce80
+static void irai_cancel_func(s32 num) {
+    gor_Irai::StartIrai();
+    for (const char* const* item = s_IraiItems[num]; **item != '\0'; item++) {
+        while (pouch::g_PouchData->checkItem(*item) > 0) {
+            pouch::g_PouchData->removeItem(*item);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Copies the text of message `label` (a string value, or none) into `out` (`size` bytes) as UTF-8.
+static void CopyIraiText(char* out, s32 size, const wld::btl::unit::UnitWork& label) {
+    const char* name = reinterpret_cast<const char*>(label.getPointer());
+    if (name != nullptr) {
+        u16 text[0x400];
+        msg::g_Manager->copyLabelText(text, 0x800, name, false, false, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
+    } else {
+        g_HelpText[0] = '\0';
+    }
+    nn::util::Strlcpy(out, g_HelpText, size);
+}
+
+// Makes the board: the requests open by the story's progress, and the texts of all of them.
+// 0x7100a4cfb0
+static void irai_init_func() {
+    gor_Irai::g_Wrk00 = 0;
+    gor_Irai::g_Work = nullptr;
+    gor_Irai::g_Wrk12 = nullptr;
+    gor_Irai::g_Wrk11 = 0;
+    gor_Irai::IraiWork* work =
+        static_cast<gor_Irai::IraiWork*>(g_ScriptAllocator.Allocate(sizeof(gor_Irai::IraiWork), 0x20));
+    gor_Irai::g_Work = work;
+    work->m_State = 0;
+    for (s32 i = 0; i < gor_Irai::IRAI_MAX; i++) {
+        work->m_List[i] = i < 6 ? i + 1 : 0;
+    }
+
+    u32 num = 6;
+    if (pouch::GswEvent().CompareLE("STG1_17")) {
+        work->m_List[num++] = 7;
+        work->m_List[num++] = 8;
+        work->m_List[num++] = 9;
+    }
+    if (pouch::GswEvent().CompareLE("STG2_25")) {
+        work->m_List[num++] = 10;
+        work->m_List[num++] = 11;
+        work->m_List[num++] = 12;
+    }
+    if (pouch::GswEvent().CompareLE("STG3_32")) {
+        work->m_List[num++] = 13;
+        work->m_List[num++] = 14;
+        work->m_List[num++] = 15;
+    }
+    if (pouch::GswEvent().CompareLE("STG4_15_05")) {
+        work->m_List[num++] = 16;
+        work->m_List[num++] = 18;
+    }
+    if (pouch::GswEvent().CompareLE("STG5_43")) {
+        work->m_List[num++] = 20;
+        work->m_List[num++] = 21;
+    }
+    if (pouch::GswEvent().CompareLE("STG5_END")) {
+        work->m_List[num++] = 19;
+    }
+    if (pouch::GswEvent().CompareLE("STG6_54")) {
+        work->m_List[num++] = 22;
+        work->m_List[num++] = 23;
+        work->m_List[num++] = 24;
+    }
+    if (pouch::GswEvent().CompareLE("STG7_20")) {
+        work->m_List[num++] = 17;
+        work->m_List[num++] = 25;
+        work->m_List[num++] = 27;
+        if (pouch::g_Switch->getGswf("GSWF_IRI_COMP_18")) {
+            work->m_List[num++] = 26;
+        }
+    }
+    if (pouch::GswEvent().CompareLE("STG8_16")) {
+        work->m_List[num++] = 28;
+        work->m_List[num++] = 29;
+        work->m_List[num++] = 30;
+    }
+    work->m_Num = num;
+
+    for (s32 i = 0; i < gor_Irai::IRAI_MAX; i++) {
+        CopyIraiText(work->m_Client[i], sizeof(work->m_Client[i]), s_IraiClients[i]);
+        CopyIraiText(work->m_Contents[i], sizeof(work->m_Contents[i]), s_IraiContents[i]);
+    }
+    work->m_Cursor = 0;
+    work->m_Top = 0;
+    work->m_Select = 0;
+    work->m_Result[0] = 0;
+    work->m_Result[1] = 0;
+    as::Context::current()->done();
+}
+
+// Takes the chosen request's title for the script.
+// 0x7100a4dc30
+static void irai_check_func() {
+    if (gor_Irai::g_Wrk00 == -1) {
+        gor_Irai::g_Wrk12 = nullptr;
+    } else {
+        gor_Irai::g_Wrk12 = reinterpret_cast<const char*>(s_IraiTitles[gor_Irai::g_Wrk00 - 1].getPointer());
+    }
+    gor_Irai::g_Wrk11 = gor_Irai::g_Wrk00;
     as::Context::current()->done();
 }
 
@@ -152,6 +348,271 @@ static as::string get_irai_wrk12() {
 static s32 get_irai_wrk11() {
     as::Context::current()->done();
     return gor_Irai::g_Wrk11;
+}
+
+// For request 29, raises the hint level to the present Mario has to buy once its hint flag is
+// set (2 to 5), or puts it back to 1.
+// 0x7100a4e590
+void gor_Irai::PrepareHintLevel() {
+    pouch::Switch* sw = pouch::g_Switch;
+    if (sw->getGsw("GSW_IRI_NUM") != 29) {
+        return;
+    }
+    u32 present;
+    if (sw->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
+        present = -3;
+    } else if (pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") != 0) {
+        present = 4;
+    } else if (!sw->getGswf("GSWF_IRI_29_KONARIKIN")) {
+        present = -1;
+    } else {
+        s32 kind = sw->getGsw("GSW_IRI_29_PRESENT");
+        if (kind == 1) {
+            present = 2;
+        } else if (kind == 0) {
+            present = !sw->getGswf("GSWF_IRI_COMP_18");
+        } else {
+            present = 3;
+        }
+    }
+    if (sw->getGsw("GSW_IRI_HINT_LEVEL") != 0 && present < 4) {
+        s32 level = present + 2;
+        if (!sw->getGswf(s_PresentHintFlags[static_cast<s32>(present)])) {
+            level = 1;
+        }
+        sw->setGsw("GSW_IRI_HINT_LEVEL", level);
+    }
+}
+
+// The hint level the request in progress has reached by its flags and items: 1 at its start, -1
+// once it is done (no hint), 0 for none.
+// 0x7100a4e6c0
+s32 gor_Irai::GetProgressHintLevel() {
+    pouch::Switch* sw = pouch::g_Switch;
+    const char* flag;
+    switch (sw->getGsw("GSW_IRI_NUM")) {
+    case 1:
+        if (pouch::g_PouchData->checkItem("ITEM_KEY_IRAI_HOUSE_KEY") != 0) {
+            return -1;
+        }
+        flag = "GSWF_IRI_FLAG_01_00";
+        break;
+    case 2:
+        return sw->getGswf("GSWF_IRI_FLAG_02_01") ? -1 : 1;
+    case 3:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 10:
+    case 11:
+    case 12:
+    case 22:
+    case 23:
+    case 26:
+    case 28:
+        return 1;
+    case 4:
+        if (sw->getGswf("GSWF_IRI_FLAG_04_02")) {
+            return 4;
+        }
+        if (sw->getGswf("GSWF_IRI_FLAG_04_01")) {
+            return 3;
+        }
+        flag = "GSWF_IRI_FLAG_04_00";
+        break;
+    case 9:
+        flag = "GSWF_IRI_09_TALK";
+        break;
+    case 13:
+        if (!sw->getGswf("GSWF_IRI_13_RENRAKU")) {
+            return 1;
+        }
+        return pouch::g_PouchData->checkItem("ITEM_KEY_SENSYU_PANTS") != 0 ? 2 : -1;
+    case 14:
+        if (sw->getGswf("GSWF_IRI_14_MADOWASE")) {
+            return 3;
+        }
+        flag = "GSWF_IRI_14_TALK_KINOBESU";
+        break;
+    case 15:
+        if (sw->getGswf("GSWF_IRI_15_HOTDOG2")) {
+            return 3;
+        }
+        flag = "GSWF_IRI_15_TALK";
+        break;
+    case 16:
+        if (sw->getGswf("GSWF_IRI_16_BADGE")) {
+            return -1;
+        }
+        flag = "GSWF_IRI_16_TALK";
+        break;
+    case 17:
+        if (sw->getGswf("GSWF_IRI_17_NOK")) {
+            return 4;
+        }
+        if (sw->getGswf("GSWF_IRI_17_MRI")) {
+            return 3;
+        }
+        flag = "GSWF_IRI_17_USU";
+        break;
+    case 18:
+        if (pouch::g_PouchData->checkItem("ITEM_KEY_COOKING__BOOK") != 0) {
+            return -1;
+        }
+        flag = "GSWF_IRI_18_TALK";
+        break;
+    case 19:
+        if (sw->getGswf("GSWF_IRI_19_RING")) {
+            return -1;
+        }
+        flag = "GSWF_IRI_19_TALK";
+        break;
+    case 20:
+        return sw->getGswf("GSWF_IRI_20_MASTER") ? -1 : 1;
+    case 21:
+        flag = "GSWF_IRI_21_TALK";
+        break;
+    case 24:
+        flag = "GSWF_IRI_24_TALK";
+        break;
+    case 25:
+        if (sw->getGswf("GSWF_IRI_25_WHITE_OTODOKE")) {
+            return -1;
+        }
+        if (sw->getGswf("GSWF_IRI_25_NARIKINPAPA")) {
+            return 6;
+        }
+        if (sw->getGswf("GSWF_IRI_25_TOU_MASTER")) {
+            return 5;
+        }
+        if (sw->getGswf("GSWF_IRI_25_DEALE")) {
+            return 4;
+        }
+        if (sw->getGswf("GSWF_IRI_25_BOMHEI")) {
+            return 3;
+        }
+        flag = "GSWF_IRI_25_OTODOKEMONO";
+        break;
+    case 27:
+        flag = "GSWF_IRI_27_TALK";
+        break;
+    case 29:
+        if (sw->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
+            return -1;
+        }
+        if (pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") != 0) {
+            return 6;
+        }
+        if (!sw->getGswf("GSWF_IRI_29_KONARIKIN")) {
+            return 1;
+        }
+        switch (sw->getGsw("GSW_IRI_29_PRESENT")) {
+        case 1:
+            return 4;
+        case 0:
+            return sw->getGswf("GSWF_IRI_COMP_18") ? 2 : 3;
+        default:
+            return 5;
+        }
+    case 30:
+        if (sw->getGswf("GSWF_IRI_30_BOMB_RAKUGAKI")) {
+            return -1;
+        }
+        if (sw->getGswf("GSWF_IRI_30_RAKUGAKI_TOUCH")) {
+            return 2;
+        }
+        flag = "GSWF_IRI_30_TALK";
+        break;
+    default:
+        return 0;
+    }
+    return sw->getGswf(flag) ? 2 : 1;
+}
+
+// Clears every request's flags and values, for a new request.
+// 0x7100a4ea90
+void gor_Irai::StartIrai() {
+    pouch::Switch* sw = pouch::g_Switch;
+    sw->setGswf("GSWF_IRI_ITEM_01_HOUSE_KEY", false);
+    sw->setGswf("GSWF_IRI_FLAG_01_00", false);
+    sw->setGswf("GSWF_IRI_FLAG_02_00", false);
+    sw->setGswf("GSWF_IRI_FLAG_02_01", false);
+    sw->setGswf("GSWF_IRI_FLAG_04_00", false);
+    sw->setGswf("GSWF_IRI_FLAG_04_01", false);
+    sw->setGswf("GSWF_IRI_FLAG_04_02", false);
+    sw->setGswf("GSWF_IRI_FLAG_04_03", false);
+    sw->setGswf("GSWF_IRI_FLAG_05_00", false);
+    sw->setGswf("GSWF_IRI_FLAG_06_00", false);
+    sw->setGswf("GSWF_IRI_09_TALK", false);
+    sw->setGsw("GSW_IRI_09_FLOWER", 0);
+    sw->setGswf("GSWF_IRI_12_TALK_KINO", false);
+    sw->setGswf("GSWF_IRI_12_TALK_MAKKINO", false);
+    sw->setGswf("GSWF_IRI_12_MAKKINO_RETURN", false);
+    sw->setGswf("GSWF_IRI_13_TALK_KINOSIKOWA", false);
+    sw->setGswf("GSWF_IRI_13_RENRAKU", false);
+    sw->setGswf("GSWF_IRI_13_TALK_KURIDO", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_00", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_01", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_02", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_03", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_04", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_05", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_06", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_07", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_08", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_09", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_10", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_11", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_12", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_13", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_14", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_15", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_16", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_17", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_18", false);
+    sw->setGswf("GSWF_IRI_13_PANTS_19", false);
+    sw->setGswf("GSWF_IRI_14_TALK_KINOBESU", false);
+    sw->setGswf("GSWF_IRI_14_MADOWASE", false);
+    sw->setGswf("GSWF_IRI_15_TALK", false);
+    sw->setGswf("GSWF_IRI_15_HOTDOG1", false);
+    sw->setGswf("GSWF_IRI_15_HOTDOG2", false);
+    sw->setGswf("GSWF_IRI_16_TALK", false);
+    sw->setGswf("GSWF_IRI_16_CLOUD", false);
+    sw->setGswf("GSWF_IRI_16_BADGE", false);
+    // The pikkyoro's collected flag, so that it can be found again.
+    sw->setGswf(wld::fld::item::GetCollectedFlag("ITEM_KEY_PIKKYORO_B2").c_str(), false);
+    sw->setGswf("GSWF_IRI_17_USU", false);
+    sw->setGswf("GSWF_IRI_17_MRI", false);
+    sw->setGswf("GSWF_IRI_17_NOK", false);
+    sw->setGswf("GSWF_IRI_18_TALK", false);
+    sw->setGswf("GSWF_IRI_19_TALK", false);
+    sw->setGswf("GSWF_IRI_19_RING", false);
+    sw->setGswf("GSWF_IRI_20_TALK", false);
+    sw->setGswf("GSWF_IRI_20_MASTER", false);
+    sw->setGswf("GSWF_IRI_21_TALK", false);
+    sw->setGswf("GSWF_IRI_22_TALK", false);
+    sw->setGsw("GSW_IRI_22_SYOKUZAI", 0);
+    sw->setGswf("GSWF_IRI_24_TALK", false);
+    sw->setGswf("GSWF_IRI_25_OTODOKEMONO", false);
+    sw->setGswf("GSWF_IRI_25_BOMHEI", false);
+    sw->setGswf("GSWF_IRI_25_DEALE", false);
+    sw->setGswf("GSWF_IRI_25_TOU_MASTER", false);
+    sw->setGswf("GSWF_IRI_25_NARIKINPAPA", false);
+    sw->setGswf("GSWF_IRI_25_WHITE_OKOSU", false);
+    sw->setGswf("GSWF_IRI_25_WHITE_OTODOKE", false);
+    sw->setGswf("GSWF_IRI_27_TALK", false);
+    sw->setGswf("GSWF_IRI_28_TALK", false);
+    sw->setGsw("GSW_IRI_28_DEAD", 0);
+    sw->setGswf("GSWF_IRI_29_KONARIKIN", false);
+    sw->setGswf("GSWF_IRI_29_NARIKINMAMA", false);
+    sw->setGswf("GSWF_IRI_29_BUY_HINT_MAKE_CAKE", false);
+    sw->setGswf("GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE", false);
+    sw->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", false);
+    sw->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", false);
+    sw->setGsw("GSW_IRI_29_PRESENT", 0);
+    sw->setGswf("GSWF_IRI_30_TALK", false);
+    sw->setGsw("GSW_IRI_HINT_LEVEL", 0);
 }
 
 

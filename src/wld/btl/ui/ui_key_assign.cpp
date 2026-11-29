@@ -2,6 +2,13 @@
 
 #include "wld/btl/ui/ui.h"
 
+#include <cstring>
+
+#include "pouch/pouch.h"
+#include "wld/btl/audience.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/battle_set_data.h"
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -30,6 +37,36 @@ void UIKeyAssign::update() {
         hide();
         m_State = KEY_ASSIGN_STATE_NONE;
     }
+}
+
+// The first page names Tattle only where it can be used: not in the faker Mario's battle or
+// gra_00_01_off_1, not without Goombella in the party (unless Mario is in his shadow mode), and
+// not while the audience is away.
+// 0x710082654c
+void UIKeyAssign::draw() {
+    if (static_cast<u32>(m_State - 1) < 2) {
+        m_Layout->show();
+        if (m_Page != 0) {
+            m_Layout->setText("Battle_KeyAssign_2", "Txt_KeyAssign", 0x20002, 1.0f);
+        } else if (!g_BattleWork->m_UIManager->getUI<UIHelpAC>()->isShow()) {
+            const char* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
+            pouch::PouchData* data = pouch::g_PouchData;
+            // FIXME: party[2] by its offset (0x4794); the member Tattle needs.
+            const pouch::PouchParty& goombella = data->party[2];
+            const char* anime;
+            if (std::strcmp(group, "jin_01_faker_mario") == 0 || std::strcmp(group, "gra_00_01_off_1") == 0 ||
+                ((!goombella.joined || goombella.away) && !data->kagemarioMode) ||
+                (g_BattleWork->m_Audience->m_BaseFlags & 0xc0000) != 0) {
+                m_Layout->setText("Battle_KeyAssign_1_MonosiriOff", "Txt_KeyAssign", 0x20002, 1.0f);
+                anime = "Command_Layout_KeyAssign_S";
+            } else {
+                m_Layout->setText("Battle_KeyAssign_1", "Txt_KeyAssign", 0x20002, 1.0f);
+                anime = "Command_Layout_KeyAssign_L";
+            }
+            m_Layout->changeAnime(anime, 0, 0, 0.0f);
+        }
+    }
+    UIBase::draw();
 }
 
 void UIKeyAssign::show() {

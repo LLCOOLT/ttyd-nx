@@ -2,13 +2,150 @@
 
 #include "gfx/lct/locator.h"
 
+#include "gfx/model_obj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+
 namespace gfx {
 namespace lct {
 
+namespace {
+
+// The g3d model of the model whose bones `manager`'s locators follow.
+inline nn::g3d::ModelObj* G3dModelOf(const Manager* manager) {
+    return static_cast<nn::g3d::ModelObj*>(manager->m_Model->getG3dModel());
+}
+
+// The box around the submesh boxes of `shape`; nothing for a shape without submeshes.
+inline void CalcShapeBounds(const nn::g3d::ShapeObj* shape, nn::util::Vector3fType* min,
+                            nn::util::Vector3fType* max) {
+    s32 count = shape->GetResource()->GetSubMeshCount();
+    if (count == 0) {
+        return;
+    }
+    const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
+    *min = boxes[0].min;
+    *max = boxes[0].max;
+    for (s32 i = 0; i < count; i++) {
+        min->_v = vminq_f32(min->_v, boxes[i].min._v);
+        max->_v = vmaxq_f32(max->_v, boxes[i].max._v);
+    }
+}
+
+}  // namespace
+
+// 0x7100254354
+Locator::Locator(Manager* manager, s32 boneIndex)
+    : m_Manager(manager), m_BoneIndex(boneIndex), m_ShapeIndex(-1) {
+    nn::g3d::ModelObj* model = G3dModelOf(manager);
+    m_Skeleton = model->GetSkeleton();
+    const nn::g3d::ResDic* dic = m_Skeleton->GetResource()->GetBoneDic();
+    if (dic != nullptr) {
+        m_Name = dic->GetKeyString(m_BoneIndex);
+    }
+    m_RefCount = 0;
+    m_Translate = nullptr;
+    m_Scale = nullptr;
+    m_Rotate = nullptr;
+    m_IsVisible = true;
+    m_HidesByScale = true;
+    m_IsBoneVisible = true;
+    m_IsApplied = false;
+    m_IsEnabled = false;
+    m_KeepsBounds = false;
+    m_ReplacesLocal = false;
+    m_SetsWorldMatrix = false;
+    m_SetsTranslation = false;
+    m_AddsTranslation = false;
+    m_WorldPos = {};
+    m_LocalPos = {};
+    m_SavedLocal = {};
+    m_BoundsMin = {};
+    m_BoundsMax = {};
+    m_Scale = createSrtOrder_MulScaleVec3(nullptr);
+    m_Scale->m_Name = "スケール";
+    m_Rotate = createSrtOrder_MulRotateVec3(0, nullptr);
+    m_Rotate->m_Name = "回転（１）";
+    m_Translate = createSrtOrder_MulTranslateVec3(nullptr);
+    m_Translate->m_Name = "座標";
+    m_SavedLocal = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
+    update();
+    const nn::g3d::ResModel* res = G3dModelOf(manager)->GetResource();
+    for (s32 i = 0; i < res->GetShapeCount(); i++) {
+        if (res->GetShape(i)->GetBoneIndex() == m_BoneIndex) {
+            m_ShapeIndex = i;
+            break;
+        }
+    }
+    m_IsBoneVisible = G3dModelOf(m_Manager)->IsBoneVisible(m_BoneIndex);
+}
+
 Locator::~Locator() {}
+
+// 0x710025485c
+void Locator::applyToBone() {
+    if (!m_IsEnabled || m_IsApplied) {
+        return;
+    }
+    nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
+    m_SavedLocal = local;
+    if (m_IsVisible && m_IsBoneVisible && m_HidesByScale) {
+        G3dModelOf(m_Manager)->SetBoneVisibility(m_BoneIndex, true);
+        update();
+        if (!m_SetsWorldMatrix && !m_AddsTranslation) {
+            if (m_IsIdentity) {
+                return;
+            }
+            if (m_ReplacesLocal) {
+                local.mtx = m_WorldMatrix;
+            } else {
+                local.mtx._m = nn::util::neon::MatrixMultiply4x3(m_WorldMatrix._m, m_SavedLocal.mtx._m);
+            }
+        }
+    } else if (!m_HidesByScale) {
+        G3dModelOf(m_Manager)->SetBoneVisibility(m_BoneIndex, false);
+    } else {
+        local.scale._v = vdupq_n_f32(0.0f);
+    }
+    local.flag &= ~nn::g3d::LocalMtx::FLAG_IDENTITY_MASK;
+    m_IsApplied = true;
+}
+
+// 0x7100254a84
+void Locator::updateFromBone() {
+    nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
+    const nn::util::MatrixRowMajor4x3fType& world = m_Skeleton->GetWorldMtxArray()[m_BoneIndex];
+    float32x4_t worldPos;
+    if (!m_IsEnabled && (update(), !m_IsIdentity)) {
+        float32x4_t offset = m_WorldMatrix._m.val[3];
+        worldPos = nn::util::neon::VectorTransform(offset, world._m);
+        m_LocalPos._v = nn::util::neon::VectorTransform(offset, local.mtx._m);
+    } else {
+        worldPos = world._m.val[3];
+        m_LocalPos._v = local.mtx._m.val[3];
+    }
+    vst1q_f32(&m_WorldPos.x, worldPos);
+    if (m_IsApplied) {
+        local = m_SavedLocal;
+        m_IsApplied = false;
+    }
+    if (m_KeepsBounds) {
+        CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), &m_BoundsMin, &m_BoundsMax);
+    }
+}
+
+// 0x7100254c64
+void Locator::getShapeBounds(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
+    if (!m_KeepsBounds) {
+        CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
+    } else {
+        *min = m_BoundsMin;
+        *max = m_BoundsMax;
+    }
+}
 
 Manager::WorldCallback::~WorldCallback() {}
 
+// 0x7100254d60
 Locator* Manager::find(const char* name) {
     s32 boneIndex = FindBoneIndex(m_Skeleton, name);
     if (boneIndex < 0) {
@@ -17,6 +154,61 @@ Locator* Manager::find(const char* name) {
     return add(boneIndex);
 }
 
+// 0x7100254e40
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
+    return skeleton->GetResource()->FindBoneIndex(name);
+}
+
+// 0x7100254f40
+Locator* Manager::find(s32 boneIndex) {
+    return add(boneIndex);
+}
+
+// 0x7100255314
+bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
+    s32 count = m_Skeleton->GetBoneCount();
+    if (boneIndex >= count) {
+        return false;
+    }
+    const nn::g3d::ModelObj* model = G3dModelOf(this);
+    if (!model->IsBoneVisible(boneIndex)) {
+        return false;
+    }
+    if (!recursive) {
+        Locator* locator = findLocator(boneIndex);
+        return locator == nullptr || locator->m_IsVisible;
+    }
+    // The bone and every bone above it.
+    s32 bone = boneIndex;
+    do {
+        Locator* locator = findLocator(bone);
+        if (locator != nullptr && !locator->m_IsVisible) {
+            return false;
+        }
+        bone = m_Skeleton->GetResource()->GetBone(bone)->GetParentIndex();
+        if (bone >= count) {
+            return true;
+        }
+    } while (model->IsBoneVisible(bone));
+    return false;
+}
+
+// 0x710025514c
+nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRowMajor4x3fType* out,
+                                                              s32 boneIndex) const {
+    if (boneIndex < m_Skeleton->GetBoneCount()) {
+        const nn::util::MatrixRowMajor4x3fType* worlds = m_Skeleton->GetWorldMtxArray();
+        s32 parent = m_Skeleton->GetResource()->GetBone(boneIndex)->GetParentIndex();
+        f32 determinant;
+        float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, worlds[parent]._m);
+        out->_m = nn::util::neon::MatrixMultiply4x3(worlds[boneIndex]._m, inverse);
+    }
+    return out;
+}
+
+// 0x710025500c
 void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
                                   nn::g3d::WorldMtxManip& manip) {
     Locator* locator = m_Manager->findLocator(arg.GetBoneIndex());

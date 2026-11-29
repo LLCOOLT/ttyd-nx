@@ -41,6 +41,7 @@ namespace wld {
 namespace fld {
 namespace maplink {
 
+// 0x710055ee84
 Manager::Manager()
     : m_OwnsScript(false), m_Flags(0), m_ArriveSide(0), m_Step(0), m_Count(0), m_EnterName(""),
       m_EntryBeroName(""), m_ArriveId(""), m_DownDokanCount(0), m_Started(false),
@@ -126,6 +127,7 @@ s32 Manager::getLinkType(const char* kind) {
     return -1;
 }
 
+// 0x7100560a0c
 bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     LinkNode* link = get(index);
     if (link == nullptr) {
@@ -200,6 +202,7 @@ static bool IsWalkLink(s32 type) {
     }
 }
 
+// 0x7100562de4
 void Manager::exit(const char* name, bool start) {
     LinkNode* link = find(name);
     m_Flags &= ~FLAG_EXIT_EVENT;
@@ -299,6 +302,7 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
     return as::ScriptHandle();
 }
 
+// 0x7100563180
 void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     exit(name, false);
     if (m_ExitLink.nameOrNull() == nullptr) {
@@ -432,6 +436,7 @@ __attribute__((noinline)) const char* Manager::getNextFadeIn(const char* name) {
     return *fade != 0 ? fade : nullptr;
 }
 
+// 0x7100563aa4
 void Manager::selectSameLocateLink(const char* name) {
     if (name == nullptr) {
         return;
@@ -491,6 +496,7 @@ __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, con
     return FindMapLinksIn(file, map);
 }
 
+// 0x7100560da8
 void Manager::setEnterLink(const char* map, const char* name) {
     res::ResElf* mapElf = g_Manager->m_MapElf;
     if (mapElf != nullptr && mapElf->m_File != nullptr) {
@@ -561,6 +567,7 @@ void Manager::setEnterLink(const char* map, const char* name) {
     m_ArriveSide = ARRIVE_NONE;
 }
 
+// 0x7100561320
 void Manager::load(fs::ElfFile* file, const char* map) {
     clearLinks();
     const MapLinkData* data = FindMapLinks(file, map);
@@ -640,6 +647,7 @@ void Manager::startExit(const as::ContextHandle* context, LinkNode* link) {
     m_Ctrls[link->getType()]->setupExit(as::ContextHandle(context->get()), link);
 }
 
+// 0x71005617e0
 void Manager::placePlayer() {
     if (m_EntryBeroName.empty()) {
         return;
@@ -708,6 +716,7 @@ static inline s32 GetExitStep(u32 flags) {
     return step;
 }
 
+// 0x710055fc88
 void Manager::update() {
     switch (m_Step) {
     case 0:
@@ -841,6 +850,69 @@ void Manager::update() {
         m_Flags &= ~FLAG_EXIT;
         break;
     }
+}
+
+// 0x7100560298
+void Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
+    LinkNode* link = get(index);
+    if (link == nullptr) {
+        x = 0.0f;
+        y = 0.0f;
+        z = 0.0f;
+        return;
+    }
+    wld::Handle<LinkNode> handle(link);
+    const char* locate = link->m_Locate.c_str();
+    // A locate of a character ("chr:<name>") places the player at that character.
+    // TODO: the character branch (chr::GetManagerHandle) and the "*x,y,z" form, and the side
+    // offsets of the link's type (getLinkType of m_Kind) (0x7100560298-0x7100560480).
+    if (*locate == 0 || strcmp(locate, "none") == 0) {
+        x = 0.0f;
+        y = 0.0f;
+        z = 0.0f;
+        return;
+    }
+    math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(locate);
+    LinkNode* node = handle.get();
+    const char* enter = node->m_EnterLocate.c_str();
+    if (*enter != 0 && strcmp(enter, "none") != 0) {
+        pos = g_Manager->m_ColManager->getBoundingShapePos(enter);
+    }
+    math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(node->locateOrNull());
+    x = pos.get_x();
+    y = pos.get_y() - size.get_y();
+    z = pos.get_z();
+    if (!checkGround) {
+        return;
+    }
+    // The player stands on the floor under the locator.
+    CollisionSegment segment;
+    segment.m_Start = math::Vec3(x, y + 1.0f, z);
+    segment.m_End = math::Vec3(x, y - 100.0f, z);
+    CollisionResult result;
+    if (g_CollisionScene->checkFloor(segment, &result)) {
+        y = result.m_Pos.get_y();
+    }
+}
+
+// 0x7100561918
+void Manager::disposPlayer() {
+    if (m_EntryBeroName.empty()) {
+        return;
+    }
+    LinkNode* link = find(m_EntryBeroName.c_str());
+    if (link == nullptr) {
+        return;
+    }
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
+    // TODO: places Mario and the partners at the link, turns them by the link's direction
+    // (LinkNode::getDirection), and gives the paper modes ("ペーパーモード") of the link's player
+    // kind to Mario's style (chr::StyleMode::update, ModelLoads::reload) (1480 bytes).
+    (void)getLinkType(link->m_Kind.c_str());
+    (void)link->getDirection();
 }
 
 void Manager::reset() {

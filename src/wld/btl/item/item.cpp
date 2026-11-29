@@ -1,5 +1,169 @@
 // A battle item (wld::btl::item::Item).
 
+#include <cstring>
+
+#include "collision/hit/shape_obj_manager.h"
+#include "gfx/lct/locator.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "snd/manager.h"
+#include "wld/btl/battle.h"
+#include "wld/manager.h"
+#include "wld/btl/battle_set_data.h"
 #include "wld/btl/item/item.h"
+#include "wld/fld/data.h"
+#include "wld/fld/item/data.h"
+#include "wld/item/item_base.h"
+#include "wld/res/manager.h"
 
 template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
+
+namespace wld {
+namespace btl {
+namespace item {
+
+namespace {
+
+// The node of wld::item::ItemBase, between Chr's and the item's.
+struct ItemBaseNode {
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<wld::item::ItemBase, chr::Chr>(); }
+};
+
+// Puts the model where it is not seen (the reflection of a hidden item), and has its locators
+// recomputed if it moved.
+inline void HideModel(gfx::models::DefaultObj* model) {
+    model->m_Translate->setX(0.0f);
+    model->m_Translate->setY(-1000.0f);
+    model->m_Translate->setZ(0.0f);
+    if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
+        model->m_LocatorChanged = true;
+    }
+}
+
+}  // namespace
+
+const chr::ChrType* Item::GetStaticType() {
+    return chr::StaticChrType<Item, ItemBaseNode>();
+}
+
+// 0x710079ad04
+Item::~Item() {}
+
+// 0x710079b040
+void Item::updateVisibility() {
+    if (m_UpdateEnabled) {
+        Chr::updateVisibility();
+    }
+    m_StateManager.postCollision();
+}
+
+// 0x710079b090
+void Item::updateBefore() {
+    if (m_UpdateEnabled) {
+        Chr::updateBefore();
+    }
+    if (!isVisible()) {
+        if (gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj()) {
+            HideModel(model);
+        }
+    }
+}
+
+// 0x710079bd38
+void* Item::getDefaultParam() {
+    return const_cast<chr::ChrType*>(GetStaticType());
+}
+
+// 0x710079b1b4
+void Item::setup(f32 time, f32 speed, f32 height, const char* name, const char* id) {
+    std::strcpy(m_Name, name);
+    m_Data = fld::item::GetData(id);
+    const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
+
+    // The model's files load into the battle's resources.
+    res::PushCategory(1);
+    const fld::data::ModelData* model = fld::data::FindModelItem(data->model);
+    // FIXME: ModelLoads::setup takes the chr view of the record (chr::ModelData).
+    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), false, nullptr, true, nullptr);
+    res::g_ResManager->popCategory();
+
+    m_Direction.setPeraType(3);
+    if (!m_SoundActor.isValid()) {
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+    }
+    m_HitWidth = model->m_HitWidth;
+    m_HitHeight = model->m_HitHeight;
+    m_HitDepth = model->m_HitDepth;
+    m_RenderWidth = model->m_RenderWidth;
+    m_RenderHeight = model->m_RenderHeight;
+    m_RenderDepth = model->m_RenderDepth;
+    // A battle item has no hit object. FIXME: the shape is handed to the collision's shape manager
+    // as an object root.
+    if (m_HitShape != nullptr) {
+        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+    }
+    m_HitShape = nullptr;
+    m_HitObject = nullptr;
+    m_RotOrder = 3;
+    m_EntryFrame = time / 16.666666f;
+    m_EntrySpeed = speed;
+    m_EntryHeight = height;
+    m_Count = 1;
+    hide();
+    m_UpdateEnabled = true;
+    m_StateManager.change(ITEM_STATE_INIT);
+}
+
+// 0x710079b460
+void Item::setupModel() {
+    const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
+    fld::data::FindModelItem(data->model);
+    m_ModelLoads.m_ModelKind = 0;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
+    gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
+
+    // TODO: the icon of the item (data->icon, 0x710096db60 gives its index in the icon file) goes
+    // on the material "Mt_Item" as its texture (0x710079b4e0-0x710079b5f0).
+
+    if (data->kind == 4) {
+        // A star stone: its locator "Export" is shown, lowered, and the stone spins its highlight.
+        gfx::lct::Locator* locator = m_ModelLoads.m_Model->getObj()->m_Locators->find("Export");
+        locator->m_IsEnabled = true;
+        locator->m_Translate->setY(-1.25f);
+        m_ModelLoads.m_Model->getObj()->setFakeHighlightAnisoSpin("Mt_StarStone", 1.0f);
+        data = static_cast<const fld::item::ItemData*>(m_Data);
+    }
+    if (std::strcmp(data->id, "ITEM_USE_COIN") == 0) {
+        f32 emission = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_CoinEmission;
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Back", emission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Front", emission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinB", emission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_Edge", emission);
+    }
+    if (m_ModelLoads.m_Model.get() != nullptr) {
+        m_ModelLoads.m_Model->getObj()->m_CastShadow = false;
+        m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
+        m_ModelLoads.m_Model->getObj()->m_CastOmniShadow = false;
+    }
+    m_ModelLoads.m_Model->getObj()->m_PlayerSilhouette = 0;
+    m_ModelLoads.resizeCh(2);
+    m_BlendCh = 1;
+    m_ModelLoads.changeAnime("静止", 0, false, 0);
+    if (gfx::models::DefaultObj* current = m_ModelLoads.m_Model->getCurrentObj()) {
+        HideModel(current);
+    }
+    (void)model;
+}
+
+// 0x710079ba38
+void SetOriginalOpacityFade(chr::Chr* chr) {
+    if (chr->m_ModelLoads.m_Model.get() == nullptr) {
+        return;
+    }
+    chr->m_ModelLoads.m_Model->getCurrentObj()->getComponent<gfx::ModelFadeComponent>();
+    chr->m_ModelLoads.m_Model->getObj()->m_FadeType = 4;
+}
+
+}  // namespace item
+}  // namespace btl
+}  // namespace wld

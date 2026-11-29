@@ -1,10 +1,751 @@
 // The balloons of the units' statuses (unit wld/btl/ui/ui_status_icon, 0x710078aed4).
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "math/random.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "ui/hud/monosiri.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
+
+using wld::btl::g_BattleWork;
+using wld::btl::ui::StatusIconDef;
+using wld::btl::ui::StatusIconDisp;
+using wld::btl::unit::BTLUNIT;
+
+namespace {
+
+// BattleWork::m_BattleFlags2: the status icons and the shown-status icons are drawn (bits 0 and
+// 1, BATTLE_FLAG2_STATUS_EFFECT) or forced on for this frame (bits 16 and 17, cleared by
+// DispMain).
+const u32 STATUS_ICON_FLAG_FORCE = 0x10000;
+const u32 STATUS_ICON_FLAG_STATUS = 0x10001;
+const u32 STATUS_ICON_FLAG_DISP_STATUS = 0x10002;
+// The unit kinds (KIND_ID_*) that show the sleep icon while the icons are forced on.
+const u32 STATUS_ICON_FORCE_KINDS = 0x72;
+
+// The value of the battle parameter called `name` (the search has no end: the name must exist).
+inline f32 FindParamValue(const char* name) {
+    wld::btl::data::ParamData* param = static_cast<wld::btl::data::ParamData*>(
+        wld::btl::data::g_ParamDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    wld::btl::data::g_ParamDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
+        param++;
+    }
+    return param->m_Value;
+}
+
+// Whether the unit has the status of `def` (an electrified badge counts for STATUS_BIRIBIRI).
+inline bool HasStatus(BTLUNIT* unit, s32 type) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    return turn != 0 || (type == wld::btl::STATUS_BIRIBIRI && unit->m_BadgeBiribiri != 0);
+}
+
+// Fills in `disp` for the status of `def`: its turns and power, a white icon at rest.
+inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp, s32 type) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    disp->m_Power = abs(power);
+    disp->m_Type = type;
+    disp->m_Turn = abs(turn);
+    disp->m_Frame = def->m_Frame;
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Color = 0xffffffff;
+    disp->m_Flags = def->m_Flags;
+}
+
+// Fills in `disp` for a command the unit cannot use: `turn` turns, the icon at rest.
+inline void SetDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, s32 turn, f32 frame) {
+    disp->m_Type = def->m_Type;
+    disp->m_Turn = turn;
+    disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    disp->m_Frame = frame;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Flags = def->m_Flags;
+}
+
+}  // namespace
+
+// The statuses the turns and the power of the unit's status give.
+// 0x710078d200
+static bool CheckStatusIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    s32 type = def->m_Type;
+    if (!(g_BattleWork->m_BattleFlags2 & STATUS_ICON_FLAG_FORCE)) {
+        if (!HasStatus(unit, type)) {
+            return false;
+        }
+    } else {
+        if (type != wld::btl::STATUS_SLEEP && !HasStatus(unit, type)) {
+            return false;
+        }
+        u32 kind = unit->m_KindId;
+        if (kind > 6 || !((1 << kind) & STATUS_ICON_FORCE_KINDS)) {
+            return false;
+        }
+    }
+    SetStatusDisp(unit, def, disp, type);
+    return true;
+}
+
+// The dizzy icon spins.
+// 0x710078d350
+static bool CheckGuruguruIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    s32 type = def->m_Type;
+    wld::btl::ui::StatusIconWork* work = unit->m_StatusIconWork;
+    if (!HasStatus(unit, type)) {
+        work->m_GuruguruAngle = 0.0f;
+        return false;
+    }
+    work->m_GuruguruAngle += 4.0f;
+    SetStatusDisp(unit, def, disp, type);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, work->m_GuruguruAngle);
+    disp->m_RotateOffset = math::Vec3(0.0f, 4.0f, 0.0f);
+    return true;
+}
+
+// 0x710078d460
+static bool CheckBiribiriIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    s32 type = def->m_Type;
+    if (!HasStatus(unit, type)) {
+        return false;
+    }
+    SetStatusDisp(unit, def, disp, type);
+    return true;
+}
+
+// 0x710078d530
+static bool CheckAllergyIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    s32 type = def->m_Type;
+    if (!HasStatus(unit, type)) {
+        return false;
+    }
+    SetStatusDisp(unit, def, disp, type);
+    return true;
+}
+
+// The regeneration icons pulse between two colours, a round trip every 60 frames.
+// 0x710078d600
+static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    s32 type = def->m_Type;
+    s32* frame;
+    f32 r0, r1, g0, g1, b0, b1;
+    if (type == wld::btl::STATUS_REGENERATION_FP) {
+        frame = &unit->m_StatusIconWork->m_RegenerationFpFrame;
+        r0 = 61.0f;
+        r1 = 97.0f;
+        g0 = 209.0f;
+        g1 = 233.0f;
+        b0 = 9.0f;
+        b1 = 231.0f;
+    } else if (type == wld::btl::STATUS_REGENERATION_HP) {
+        frame = &unit->m_StatusIconWork->m_RegenerationHpFrame;
+        r0 = 237.0f;
+        r1 = 255.0f;
+        g0 = 20.0f;
+        g1 = 234.0f;
+        b0 = 91.0f;
+        b1 = 5.0f;
+    } else {
+        return false;
+    }
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    if (turn == 0) {
+        *frame = 0;
+        return false;
+    }
+    (*frame)++;
+    s32 angle = (*frame * 12) % 720;
+    if (angle >= 360) {
+        angle = 720 - angle;
+    }
+    SetStatusDisp(unit, def, disp, type);
+    s32 r = static_cast<s32>(IntplValue(r0, r1, 11, angle, 360, false));
+    s32 g = static_cast<s32>(IntplValue(g0, g1, 11, angle, 360, false));
+    s32 b = static_cast<s32>(IntplValue(b0, b1, 11, angle, 360, false));
+    disp->m_Color = 0xff000000 | ((b & 0xff) << 16) | (g << 8) | r;
+    return true;
+}
+
+// Mario's jump is disabled: the icon of his boots' level.
+// 0x710078d820
+static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioJumpDisableTurn <= 0) {
+        return false;
+    }
+    s32 turn = g_BattleWork->m_MarioJumpDisableTurn;
+    u8 level = pouch::g_PouchData->getBootsLv();
+    SetDisableDisp(def, disp, turn, def->m_Frame + level - 1.0f);
+    return true;
+}
+
+// Mario's hammer is disabled: the icon of his hammer's level.
+// 0x710078d930
+static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioHammerDisableTurn <= 0) {
+        return false;
+    }
+    s32 turn = g_BattleWork->m_MarioHammerDisableTurn;
+    u8 level = pouch::g_PouchData->getHammerLv();
+    SetDisableDisp(def, disp, turn, def->m_Frame + level - 1.0f);
+    return true;
+}
+
+// The partner's skills are disabled.
+// 0x710078da40
+static bool CheckNoWazaIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    if (unit->m_KindId != wld::btl::unit::KIND_ID_PARTY || unit->m_SkillDisableTurn == 0) {
+        return false;
+    }
+    SetDisableDisp(def, disp, unit->m_SkillDisableTurn, def->m_Frame);
+    return true;
+}
+
+// The charm raised Mario's attack (MAJINAI_UP_POWER), outside the action command lessons.
+// 0x710078daa0
+static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 1 ||
+        (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
+        return false;
+    }
+    disp->m_Power = static_cast<s32>(FindParamValue("MAJINAI_UP_POWER"));
+    SetDisableDisp(def, disp, 1, def->m_Frame);
+    return true;
+}
+
+// The charm raised Mario's defence (MAJINAI_UP_DEFENCE).
+// 0x710078dbb0
+static bool CheckMajinaiDefenseUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
+    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 2 ||
+        (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
+        return false;
+    }
+    disp->m_Power = static_cast<s32>(FindParamValue("MAJINAI_UP_DEFENCE"));
+    SetDisableDisp(def, disp, 1, def->m_Frame);
+    return true;
+}
 
 namespace wld {
 namespace btl {
 namespace ui {
+
+namespace {
+
+// The status icons in the order they stack, with the frame of each one's icon (0x7100ee0320).
+const StatusIconDef s_StatusIconDefs[] = {
+    {STATUS_SLEEP, CheckStatusIcon, 6.0f, 1},
+    {STATUS_POISON, CheckStatusIcon, 15.0f, 1},
+    {STATUS_COUNTER, CheckStatusIcon, 5.0f, 1},
+    {STATUS_STAN, CheckStatusIcon, 4.0f, 1},
+    {STATUS_FIRE, CheckStatusIcon, 12.0f, 1},
+    {STATUS_FREEZE, CheckStatusIcon, 9.0f, 1},
+    {STATUS_QUICK, CheckStatusIcon, 13.0f, 1},
+    {STATUS_SLOW, CheckStatusIcon, 7.0f, 1},
+    {STATUS_HARD, CheckStatusIcon, 11.0f, 1},
+    {STATUS_SOFT, CheckStatusIcon, 14.0f, 1},
+    {STATUS_DODGE, CheckStatusIcon, 1.0f, 1},
+    {STATUS_BIG, CheckStatusIcon, 16.0f, 1},
+    {STATUS_SMALL, CheckStatusIcon, 8.0f, 1},
+    {STATUS_CONFUSION, CheckStatusIcon, 10.0f, 1},
+    {STATUS_TUYOTUYO, CheckStatusIcon, 2.0f, 1},
+    {STATUS_YOWAYOWA, CheckStatusIcon, 0.0f, 1},
+    {STATUS_TRANS, CheckStatusIcon, 3.0f, 1},
+    {STATUS_GURUGURU, CheckGuruguruIcon, 17.0f, 0},
+    {STATUS_BIRIBIRI, CheckBiribiriIcon, 20.0f, 0},
+    {STATUS_ALLERGY, CheckAllergyIcon, 21.0f, 0},
+    {STATUS_REGENERATION_HP, CheckRegenerationIcon, 18.0f, 0},
+    {STATUS_REGENERATION_FP, CheckRegenerationIcon, 19.0f, 0},
+    {STATUS_NO_JUMP, CheckNoJumpIcon, 25.0f, 0},
+    {STATUS_NO_HAMMER, CheckNoHammerIcon, 22.0f, 0},
+    {STATUS_NO_WAZA, CheckNoWazaIcon, 28.0f, 0},
+    {STATUS_MAJINAI_POWERUP, CheckMajinaiPowerUpIcon, 29.0f, 1},
+    {STATUS_MAJINAI_DEFENSEUP, CheckMajinaiDefenseUpIcon, 30.0f, 1},
+    {STATUS_BOMB_COUNTER, CheckStatusIcon, 31.0f, 1},
+    {-1, nullptr, 0.0f, 0},
+};
+// The entries the loops walk at most (the table and its end).
+const s32 STATUS_ICON_DEF_MAX = sizeof(s_StatusIconDefs) / sizeof(s_StatusIconDefs[0]);
+
+// The last balloon is never given to an icon: draw reads the locators of its layout.
+const s32 STATUS_ICON_BALLOON_TEMPLATE = STATUS_ICON_BALLOON_MAX - 1;
+
+// Gives the balloon of `disp` back, hidden.
+inline void ReleaseBalloon(UIStatusIcon* ui, StatusIconDisp* disp) {
+    if (disp->m_Balloon >= 0) {
+        ui->m_Balloons[disp->m_Balloon].m_Unit = nullptr;
+        ui->m_Balloons[disp->m_Balloon].m_Layer->hide();
+    }
+}
+
+// The first free balloon, or -1.
+inline s32 FindFreeBalloon(UIStatusIcon* ui) {
+    for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
+        if (ui->m_Balloons[i].m_Unit == nullptr) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// A tilt for a new balloon: -10 to 10 degrees, never 0.
+inline void DrawTilt(StatusIconDisp* disp) {
+    if (disp->m_Tilt == 0.0f) {
+        disp->m_Tilt = math::Randf(-10.0f, 10.0f);
+        if (disp->m_Tilt == 0.0f) {
+            disp->m_Tilt = 1.0f;
+        }
+    }
+}
+
+}  // namespace
+
+// 0x710078cfdc
+StatusIconDisp::StatusIconDisp()
+    : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(math::Vec3::Zero()),
+      m_Translate(math::Vec3::Zero()), m_Rotate(math::Vec3::Zero()), m_RotateOffset(math::Vec3::Zero()),
+      m_Color(0), m_Flags(0), m_BalloonOffset(0.0f, 0.0f, 0.0f), m_BalloonScale(1.0f, 1.0f, 1.0f),
+      m_Unit(nullptr), m_Index(-1), m_PrevIndex(-1), m_Tilt(0.0f), m_Balloon(-1), m_Serial(0),
+      m_TurnBounce(0.0f) {}
+
+// 0x710078c004
+StatusIconWork::StatusIconWork()
+    : m_Position(math::Vec3::Zero()), m_Offset(math::Vec3::Zero()), m_Flags(0), m_GuruguruAngle(0.0f),
+      m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
+
+// Makes the balloons.
+// 0x710078af18
+void UIStatusIcon::entry() {
+    m_State = 0;
+    for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
+        m_Balloons[i].m_Layer = new UILayer(m_Manager);
+        addChild(m_Balloons[i].m_Layer);
+        m_Balloons[i].m_Layer->load("base", "ui/battle", "Balloon_Condition");
+    }
+    if (!m_Entried) {
+        m_Entried = true;
+    }
+}
+
+// Places the balloons of every unit's icons over it: the statuses first, then the shown
+// statuses, each in the order its balloon was taken; a shown status's balloon spins away.
+// 0x710078b1e8
+void UIStatusIcon::draw() {
+    UIBase::draw();
+    if (m_State != 1) {
+        return;
+    }
+    UILayer* base = m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer;
+    base->show();
+    base->m_Position = math::Vec3(0.0f, 10000.0f, 0.0f);
+    // FIXME: slot 35 by the vtable (named getLocatorWorldRotate); the locators' places are meant.
+    math::Vec3 add = base->getLocatorWorldRotate("Lct_Add");
+    math::Vec3 front = base->getLocatorWorldRotate("Lct_Front");
+    math::Vec3 back = base->getLocatorWorldRotate("Lct_Back");
+    u32 flags = g_BattleWork->m_BattleFlags2;
+    // A number, not a null text, for the setText overload.
+    const s32 noTurn = 0;
+    for (s32 id = 0; id < UNIT_MAX; id++) {
+        unit::BTLUNIT* owner = g_BattleWork->m_Units[id];
+        if (owner != nullptr) {
+            StatusIconWork* work = owner->m_StatusIconWork;
+            std::vector<StatusIconDisp*> icons;
+            for (s32 i = 0; i < STATUS_ICON_DISP_MAX; i++) {
+                StatusIconDisp* status = &work->m_Status[i];
+                if (status->m_Index >= 0) {
+                    if (flags & STATUS_ICON_FLAG_STATUS) {
+                        icons.push_back(status);
+                    } else if (status->m_Balloon >= 0) {
+                        m_Balloons[status->m_Balloon].m_Layer->hide();
+                    }
+                }
+                StatusIconDisp* disp = &work->m_DispStatus[i];
+                if (disp->m_Index >= 0) {
+                    if (flags & STATUS_ICON_FLAG_DISP_STATUS) {
+                        icons.push_back(disp);
+                    } else if (disp->m_Balloon >= 0) {
+                        m_Balloons[disp->m_Balloon].m_Layer->hide();
+                    }
+                }
+            }
+            if (!icons.empty()) {
+                // The statuses before the shown statuses, each by the order of its balloon.
+                u64 count = icons.size();
+                for (u64 i = 0; i + 1 < count; i++) {
+                    for (u64 j = i + 1; j < count; j++) {
+                        StatusIconDisp* a = icons[i];
+                        StatusIconDisp* b = icons[j];
+                        bool aDisp = a->m_Index >= STATUS_ICON_DISP_INDEX;
+                        bool bDisp = b->m_Index >= STATUS_ICON_DISP_INDEX;
+                        if (aDisp != bDisp ? aDisp : a->m_Serial > b->m_Serial) {
+                            icons[i] = b;
+                            icons[j] = a;
+                        }
+                    }
+                }
+                for (u64 n = 0; n < count; n++) {
+                    StatusIconDisp* entry = icons[n];
+                    unit::BTLUNIT* unit = entry->m_Unit;
+                    s32 index = entry->m_Index;
+                    StatusIconWork* unitWork = unit->m_StatusIconWork;
+                    StatusIconDisp* icon = index >= STATUS_ICON_DISP_INDEX
+                                               ? &unitWork->m_DispStatus[index - STATUS_ICON_DISP_INDEX]
+                                               : &unitWork->m_Status[index];
+                    math::Vec3 world = unitWork->m_Position * g_DispScale;
+                    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+                    f32 x = 0.0f;
+                    f32 y = 0.0f;
+                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+                        x = screen.get_x() * 1920.0f * 0.5f;
+                        y = screen.get_y() * 1080.0f * 0.5f;
+                    }
+                    // The units on the left and the front side's take the front tail.
+                    f32 type;
+                    math::Vec3 tail;
+                    if (unit->m_KindId == 1 || unit->m_HomePosition.get_x() >= -120.0f) {
+                        type = 0.0f;
+                        tail = front;
+                    } else {
+                        type = 1.0f;
+                        tail = back;
+                    }
+                    if (icon->m_Frame < 0.0f) {
+                        continue;
+                    }
+                    s32 balloonIndex = entry->m_Balloon;
+                    if (icon->m_Flags & 2) {
+                        if (balloonIndex >= 0) {
+                            m_Balloons[balloonIndex].m_Layer->hide();
+                        }
+                        continue;
+                    }
+                    if (balloonIndex < 0) {
+                        continue;
+                    }
+                    Balloon* balloon = &m_Balloons[balloonIndex];
+                    UILayer* layer = balloon->m_Layer;
+                    s32 slot = static_cast<s32>(n);
+                    layer->m_Position = math::Vec3(x - tail.get_x() + unitWork->m_Offset.get_x(),
+                                                   y - tail.get_y() + unitWork->m_Offset.get_y() +
+                                                       add.get_y() * slot,
+                                                   unitWork->m_Offset.get_z() - 70.0f + slot);
+                    layer->m_Rotate = math::Vec3(0.0f, 0.0f, slot == 0 ? 0.0f : entry->m_Tilt);
+                    layer->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                    layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
+                    layer->setAnimeFrame(icon->m_Frame, 0);
+                    layer->setAnimeSpeed(0.0f, 0);
+                    if (entry->m_PrevIndex == entry->m_Index) {
+                        if (index < STATUS_ICON_DISP_INDEX) {
+                            layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
+                        }
+                    } else {
+                        layer->changeAnime("Balloon_Condition_In", 1, 1, 0.0f);
+                        if (abs(icon->m_Turn) == 99) {
+                            layer->setAnimeFrame(1000.0f, 1);
+                        }
+                    }
+                    // The stacked balloons take the tail-less frame.
+                    layer->setAnimeFrame(slot != 0 ? 2.0f : type, 2);
+                    if (index >= STATUS_ICON_DISP_INDEX || icon->m_Turn < 1) {
+                        layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100, "Txt_Num_Turn", 0x20002,
+                                       1.0f);
+                        layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
+                                       "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                        layer->hideLocator("Txt_Num_Turn");
+                        layer->hideLocator("Txt_Num_Turn_Shadow");
+                    } else {
+                        layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_Text, 0x100, "Txt_Num_Turn",
+                                       0x20002, 1.0f);
+                        layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_ShadowText, 0x100,
+                                       "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                        layer->showLocator("Txt_Num_Turn");
+                        layer->showLocator("Txt_Num_Turn_Shadow");
+                        if (icon->m_TurnBounce > 0.0f) {
+                            f32 bounce = icon->m_TurnBounce - pouch::g_PouchData->fieldTimeStep * 20.0f;
+                            if (bounce <= 0.0f) {
+                                bounce = 0.0f;
+                            }
+                            icon->m_TurnBounce = bounce;
+                            f32 scale =
+                                nn::util::SinEst(bounce * (nn::util::FloatPi / nn::util::detail::FloatDegree180)) * 0.2f +
+                                1.0f;
+                            layer->setLocatorScale("Txt_Num_Turn", math::Vec3(scale, scale, 1.0f));
+                        }
+                    }
+                    // The power of the attack and defence changes.
+                    u32 status = icon->m_Type;
+                    if (status <= STATUS_MAJINAI_DEFENSEUP) {
+                        const char* label = nullptr;
+                        if ((1ull << status) & ((1ull << STATUS_TUYOTUYO) | (1ull << STATUS_HARD) |
+                                                (1ull << STATUS_MAJINAI_POWERUP) |
+                                                (1ull << STATUS_MAJINAI_DEFENSEUP))) {
+                            label = "Battle_Condition_Status_Plus";
+                        } else if ((1ull << status) & ((1ull << STATUS_YOWAYOWA) | (1ull << STATUS_SOFT))) {
+                            label = "Battle_Condition_Status_Minus";
+                        }
+                        if (label != nullptr) {
+                            layer->setText(label, icon->m_Power, balloon->m_Text, 0x100, "Txt_Num_Status", 0x20004,
+                                           1.0f);
+                        }
+                    }
+                    layer->show();
+                    if (index >= STATUS_ICON_DISP_INDEX) {
+                        f32 step = pouch::g_PouchData->fieldTimeStep;
+                        switch (balloon->m_State) {
+                        case BALLOON_STATE_IN:
+                            if (layer->isAnimeLooped(1)) {
+                                if (abs(icon->m_Turn) != 99) {
+                                    balloon->m_Timer = 30.0f;
+                                }
+                                balloon->m_State++;
+                            }
+                            break;
+                        case BALLOON_STATE_HOLD:
+                            balloon->m_Timer -= step;
+                            if (balloon->m_Timer <= 0.0f) {
+                                balloon->m_Timer = 30.0f;
+                                balloon->m_State++;
+                            }
+                            break;
+                        case BALLOON_STATE_OUT: {
+                            balloon->m_Timer -= step;
+                            balloon->m_Spin += step * 30.0f;
+                            f32 scale = balloon->m_Timer / 30.0f;
+                            if (scale <= 0.0f) {
+                                scale = 0.0f;
+                            }
+                            balloon->m_Scale = scale;
+                            if (balloon->m_Timer <= 0.0f) {
+                                unit->clearDispStatus(entry->m_Type);
+                                balloon->m_State++;
+                            }
+                            break;
+                        }
+                        }
+                        layer->m_Scale = math::Vec3(balloon->m_Scale, balloon->m_Scale, balloon->m_Scale);
+                        layer->m_Rotate = math::Vec3(0.0f, 0.0f, balloon->m_Spin);
+                    }
+                }
+            }
+        }
+        if (id == UNIT_MAX - 1) {
+            // The balloons no icon has taken are hidden.
+            for (s32 i = 0; i < STATUS_ICON_BALLOON_TEMPLATE; i++) {
+                if (m_Balloons[i].m_Unit == nullptr) {
+                    m_Balloons[i].m_Layer->hide();
+                }
+            }
+            return;
+        }
+    }
+}
+
+// Builds the icons of `unit` from its statuses: frees the balloons of the icons that went away
+// and takes balloons for the new ones.
+// 0x710078c3b0
+void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
+    if (!isReady()) {
+        return;
+    }
+    StatusIconWork* work = unit->m_StatusIconWork;
+    for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+        const StatusIconDef* def = &s_StatusIconDefs[i];
+        if (def->m_Type == -1) {
+            break;
+        }
+        StatusIconDisp* icon = &work->m_Status[i];
+        if (!def->m_Check(unit, def, icon)) {
+            if (icon->m_Balloon >= 0) {
+                ReleaseBalloon(this, icon);
+                unit->setDispStatus(def->m_Type, true);
+            }
+            icon->m_Balloon = -1;
+            icon->m_Index = -1;
+        }
+    }
+    for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+        const StatusIconDef* def = &s_StatusIconDefs[i];
+        if (def->m_Type == -1) {
+            break;
+        }
+        StatusIconDisp* icon = &work->m_DispStatus[i];
+        if (unit->getDispStatus(def->m_Type) == 0) {
+            ReleaseBalloon(this, icon);
+            icon->m_Balloon = -1;
+            icon->m_Index = -1;
+        }
+    }
+    math::Vec3 position = unit->m_Position;
+    position.set_x(position.get_x() + unit->m_StatusMg * unit->m_StatusIconOffsetX);
+    position.set_y(position.get_y() + unit->m_StatusMg * unit->m_StatusIconOffsetY);
+    work->m_Position = position;
+    work->m_Flags = 0;
+    work->m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);
+
+    u32 flags = g_BattleWork->m_BattleFlags2;
+    s32 count = 0;
+    if (flags & STATUS_ICON_FLAG_STATUS) {
+        for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+            StatusIconDisp* icon = &work->m_Status[i];
+            icon->m_Unit = unit;
+            const StatusIconDef* def = &s_StatusIconDefs[i];
+            if (def->m_Type == -1) {
+                break;
+            }
+            icon->m_PrevIndex = icon->m_Index;
+            icon->m_Index = -1;
+            if (work->m_NoIcons) {
+                icon->m_Tilt = 0.0f;
+            }
+            if (icon->m_PrevTurn != icon->m_Turn) {
+                icon->m_TurnBounce = 180.0f;
+            }
+            icon->m_PrevTurn = icon->m_Turn;
+            if (!def->m_Check(unit, def, icon)) {
+                ReleaseBalloon(this, icon);
+                icon->m_Balloon = -1;
+                continue;
+            }
+            icon->m_Index = i;
+            if (icon->m_Balloon < 0) {
+                s32 b = FindFreeBalloon(this);
+                if (b >= 0) {
+                    m_Balloons[b].m_Unit = icon->m_Unit;
+                    icon->m_Balloon = b;
+                    icon->m_Serial = m_Serial++;
+                    icon->m_TurnBounce = 0.0f;
+                    icon->m_PrevTurn = icon->m_Turn;
+                }
+            }
+            DrawTilt(icon);
+            count++;
+        }
+        flags = g_BattleWork->m_BattleFlags2;
+    }
+    if (flags & STATUS_ICON_FLAG_DISP_STATUS) {
+        for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+            StatusIconDisp* icon = &work->m_DispStatus[i];
+            icon->m_Unit = unit;
+            const StatusIconDef* def = &s_StatusIconDefs[i];
+            if (def->m_Type == -1) {
+                break;
+            }
+            icon->m_PrevIndex = icon->m_Index;
+            icon->m_Index = -1;
+            if (work->m_NoIcons) {
+                icon->m_Tilt = 0.0f;
+            }
+            s32 type = def->m_Type;
+            if (unit->getDispStatus(type) == 0) {
+                ReleaseBalloon(this, icon);
+                icon->m_Balloon = -1;
+                continue;
+            }
+            icon->m_Turn = unit->getDispStatus(type);
+            icon->m_Type = type;
+            icon->m_Index = i + STATUS_ICON_DISP_INDEX;
+            icon->m_Frame = def->m_Frame;
+            if (icon->m_Balloon < 0) {
+                s32 b = FindFreeBalloon(this);
+                if (b >= 0) {
+                    m_Balloons[b].m_Unit = icon->m_Unit;
+                    m_Balloons[b].m_State = BALLOON_STATE_IN;
+                    m_Balloons[b].m_Timer = 0.0f;
+                    m_Balloons[b].m_Spin = 0.0f;
+                    m_Balloons[b].m_Scale = 1.0f;
+                    icon->m_Balloon = b;
+                    icon->m_Serial = m_Serial++;
+                }
+            }
+            DrawTilt(icon);
+            count++;
+        }
+        work->m_NoIcons = count < 1;
+    }
+}
+
+// 0x710078cbcc
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
+    if (!isReady()) {
+        return;
+    }
+    StatusIconWork* work = unit->m_StatusIconWork;
+    for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+        if (s_StatusIconDefs[i].m_Type == -1) {
+            break;
+        }
+        ReleaseBalloon(this, &work->m_Status[i]);
+        work->m_Status[i].m_Balloon = -1;
+        work->m_Status[i].m_Index = -1;
+    }
+    for (s32 i = 0; i < STATUS_ICON_DEF_MAX; i++) {
+        if (s_StatusIconDefs[i].m_Type == -1) {
+            break;
+        }
+        ReleaseBalloon(this, &work->m_DispStatus[i]);
+        work->m_DispStatus[i].m_Balloon = -1;
+        work->m_DispStatus[i].m_Index = -1;
+    }
+    work->m_NoIcons = true;
+}
+
+// Once every balloon's layout is loaded: makes their locators, hides them and stops their
+// animations at their first frames.
+// 0x710078ccfc
+void UIStatusIcon::setup() {
+    for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
+        if (!m_Balloons[i].m_Layer->isReady()) {
+            return;
+        }
+    }
+    for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
+        UILayer* layer = m_Balloons[i].m_Layer;
+        layer->createLocator("Lct_Add");
+        layer->createLocator("Lct_Front");
+        layer->createLocator("Lct_Back");
+        layer->createLocator("Txt_Num_Turn");
+        layer->enableLocator("Txt_Num_Turn");
+        layer->createLocator("Txt_Num_Turn_Shadow");
+        layer->calcAnimNow();
+        layer->hide();
+    }
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
+        UILayer* layer = m_Balloons[i].m_Layer;
+        layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
+        layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
+        layer->changeAnime("Balloon_Condition_Type", 2, 0, 0.0f);
+        layer->setAnimeSpeed(0.0f, 0);
+        layer->setAnimeFrame(100.0f, 0);
+        layer->setAnimeSpeed(0.0f, 2);
+        layer->setAnimeFrame(0.0f, 2);
+    }
+    m_Serial = 0;
+    m_State = 1;
+    m_Ready = true;
+}
 
 UIStatusIcon::~UIStatusIcon() {}
 
@@ -38,3 +779,308 @@ const UIType* UIStatusIcon::getType() {
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld
+
+namespace ui {
+namespace hud {
+
+namespace {
+
+// The tattle data of the enemies (s_Data, s_DataNum of the enemy data module).
+inline const MonosiriData* MonosiriTable() {
+    return static_cast<const MonosiriData*>(
+        wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+}
+inline s32 MonosiriCount() {
+    return *static_cast<s32*>(
+        wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
+}
+
+// Whether `data` (with a tattle) is the unit kind called `kind` ("ENEMY_<kind>_BASIC_PARAM" or
+// "UNITKIND_ENEMY_<kind>").
+inline bool IsMonosiriKind(const MonosiriData* data, const char* kind) {
+    char name[0x100];
+    sprintf(name, "ENEMY_%s_BASIC_PARAM", data->kind);
+    if (strcmp(name, kind) == 0) {
+        return true;
+    }
+    sprintf(name, "UNITKIND_ENEMY_%s", data->kind);
+    return strcmp(name, kind) == 0;
+}
+
+// The Moamoas' kinds all share the basic Moamoa's tattle.
+inline const char* MonosiriKind(const char* kind) {
+    if (strstr(kind, "MOAMOA") != nullptr) {
+        return "ENEMY_MOAMOA_BASIC_PARAM";
+    }
+    return kind;
+}
+
+// The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1
+// (main compares them one by one).
+const char* const s_MonosiriAreas[] = {
+    "gor", "tik", "gon", "hei", "nok", "stn", "stnroad", "win", "hou", "mri", "uro", "tou", "usu", "gra",
+    "jin", "muj", "dou", "rsh", "hom", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las", "jon",
+};
+
+// The maps whose enemies count for another area than their own (main compares them one by one),
+// and the area each counts for (0x7100ee0670: the code of each entry).
+const char* const s_MonosiriMaps[] = {
+    "tou_01", "hei_02", "hei_03", "hei_04", "hei_05", "hei_06", "hei_07", "hei_08", "hei_09",
+    "hei_10", "hei_11", "hei_12", "pik_02", "pik_03", "bom_00", "bom_03", "bom_04",
+};
+
+// The unit kinds that are tattled together (each list ends with UNITKIND_NULL; built by the
+// unit's static initializer, the lists at 0x71025d6ac8 on).
+std::string s_MonosiriGroup0[] = {
+    "UNITKIND_ENEMY_GESSO",
+    "UNITKIND_ENEMY_GESSO_LEFT_ARM",
+    "UNITKIND_ENEMY_GESSO_RIGHT_ARM",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup1[] = {
+    "UNITKIND_ENEMY_RAMPELL_LAS",
+    "UNITKIND_ENEMY_FAKER_MARIO_LAS",
+    "UNITKIND_ENEMY_FAKER_CHRISTINE",
+    "UNITKIND_ENEMY_FAKER_NOKOTAROU",
+    "UNITKIND_ENEMY_FAKER_YOSHI",
+    "UNITKIND_ENEMY_FAKER_CLAUDA",
+    "UNITKIND_ENEMY_FAKER_VIVIAN",
+    "UNITKIND_ENEMY_FAKER_BARREL",
+    "UNITKIND_ENEMY_FAKER_CHUCHURINA",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup2[] = {
+    "UNITKIND_ENEMY_KAMEC",
+    "UNITKIND_ENEMY_KAMEC_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup3[] = {
+    "UNITKIND_ENEMY_BLACK_PEACH",
+    "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI",
+    "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI",
+    "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI",
+    "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup4[] = {
+    "UNITKIND_ENEMY_SHADOW_QUEEN",
+    "UNITKIND_ENEMY_SHADOW_HAND_BIG1",
+    "UNITKIND_ENEMY_SHADOW_HAND_BIG2",
+    "UNITKIND_ENEMY_SHADOW_HAND_SMALL",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup5[] = {
+    "UNITKIND_ENEMY_KAMEC_RED",
+    "UNITKIND_ENEMY_KAMEC_RED_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup6[] = {
+    "UNITKIND_ENEMY_KAMEC_WHITE",
+    "UNITKIND_ENEMY_KAMEC_WHITE_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup7[] = {
+    "UNITKIND_ENEMY_KAMEC_GREEN",
+    "UNITKIND_ENEMY_KAMEC_GREEN_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup8[] = {
+    "UNITKIND_ENEMY_SUPER_MAHORN",
+    "UNITKIND_ENEMY_SUPER_MAHORN_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup9[] = {
+    "UNITKIND_ENEMY_MAHORN_CUSTOM",
+    "UNITKIND_ENEMY_MAHORN_CUSTOM_BUNSIN",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup10[] = {
+    "UNITKIND_ENEMY_KURIBOO",
+    "UNITKIND_ENEMY_KURIKURI",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup11[] = {
+    "UNITKIND_ENEMY_GUNDAN_ZAKO_GROUP1",
+    "UNITKIND_ENEMY_GUNDAN_ZAKO_GROUP2",
+    "UNITKIND_ENEMY_GUNDAN_ZAKO_GROUP3",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup12[] = {
+    "UNITKIND_ENEMY_CORTEZ",
+    "UNITKIND_ENEMY_HONEDUKA",
+    "UNITKIND_ENEMY_CORTEZ_CLAW",
+    "UNITKIND_ENEMY_CORTEZ_RAPIER",
+    "UNITKIND_ENEMY_CORTEZ_SWORD",
+    "UNITKIND_ENEMY_CORTEZ_SABER",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup13[] = {
+    "UNITKIND_ENEMY_MAGNUM_BATTENDER",
+    "UNITKIND_ENEMY_ROCKET_PUNCH",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup14[] = {
+    "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII",
+    "UNITKIND_ENEMY_ROCKET_PUNCH_MKII",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup15[] = {
+    "UNITKIND_ENEMY_MOAMOA",
+    "UNITKIND_ENEMY_MOAMOA_TENTACLE_A",
+    "UNITKIND_ENEMY_MOAMOA_TENTACLE_B",
+    "UNITKIND_ENEMY_MOAMOA_TENTACLE_C",
+    "UNITKIND_ENEMY_MOAMOA_MOUTH",
+    "UNITKIND_NULL",
+};
+std::string s_MonosiriGroup16[] = {
+    "UNITKIND_ENEMY_PRINCE_MASH",
+    "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN",
+    "UNITKIND_NULL",
+};
+// 0x7100ee05d8.
+std::string* const s_MonosiriGroups[] = {
+    s_MonosiriGroup0,
+    s_MonosiriGroup1,
+    s_MonosiriGroup2,
+    s_MonosiriGroup3,
+    s_MonosiriGroup4,
+    s_MonosiriGroup5,
+    s_MonosiriGroup6,
+    s_MonosiriGroup7,
+    s_MonosiriGroup8,
+    s_MonosiriGroup9,
+    s_MonosiriGroup10,
+    s_MonosiriGroup11,
+    s_MonosiriGroup12,
+    s_MonosiriGroup13,
+    s_MonosiriGroup14,
+    s_MonosiriGroup15,
+    s_MonosiriGroup16,
+};
+
+// Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in
+// the battle's tattles.
+inline void MarkMonosiri(const char* kind) {
+    char name[0x100];
+    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind);
+    pouch::g_Switch->setGswf(name, true);
+    const char* area =
+        GetMonosiriMapArea(pouch::g_PouchData->mapName.c_str(), pouch::g_PouchData->courseName.c_str());
+    if (GetMonosiriPlaceIndex(kind) == 0) {
+        SetMonosiriPlaceIndex(kind, GetMonosiriAreaIndex(area));
+    }
+    s32 index = GetMonosiriDataIndex(kind);
+    wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] |= 1 << (index % 32);
+}
+
+}  // namespace
+
+// 0x7100790090
+const MonosiriData* GetMonosiriData(const char* kind) {
+    if (kind == nullptr) {
+        return nullptr;
+    }
+    kind = MonosiriKind(kind);
+    s32 count = MonosiriCount();
+    const MonosiriData* data = MonosiriTable();
+    for (s32 i = 0; i < count; i++, data++) {
+        if (data->tattle != nullptr && IsMonosiriKind(data, kind)) {
+            return data;
+        }
+    }
+    return nullptr;
+}
+
+// The index of the tattle data of unit kind `kind`, or 0.
+// 0x71007901b0
+s32 GetMonosiriDataIndex(const char* kind) {
+    if (kind == nullptr) {
+        return 0;
+    }
+    kind = MonosiriKind(kind);
+    s32 count = MonosiriCount();
+    const MonosiriData* data = MonosiriTable();
+    for (s32 i = 0; i < count; i++, data++) {
+        if (data->tattle != nullptr && IsMonosiriKind(data, kind)) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+// The area that map `map` counts for in the tattle log: `area` (the map's own) unless the map
+// is one of s_MonosiriMaps; null for a null map or area.
+// 0x7100790940
+const char* GetMonosiriMapArea(const char* map, const char* area) {
+    if (map == nullptr || area == nullptr) {
+        return nullptr;
+    }
+    for (u32 i = 0; i < sizeof(s_MonosiriMaps) / sizeof(s_MonosiriMaps[0]); i++) {
+        if (strcmp(s_MonosiriMaps[i], map) == 0) {
+            return g_MonosiriMapAreas[i].code;
+        }
+    }
+    return area;
+}
+
+// The index in g_MonosiriPlaces of area code `area`, or 0.
+// 0x7100790b60
+s32 GetMonosiriAreaIndex(const char* area) {
+    if (area == nullptr) {
+        return 0;
+    }
+    for (u32 i = 0; i < sizeof(s_MonosiriAreas) / sizeof(s_MonosiriAreas[0]); i++) {
+        if (strcmp(s_MonosiriAreas[i], area) == 0) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+// Whether the unit's kind has been tattled: in this battle, or before (its GSWF). The Shadow
+// Queen's first form in her last battle counts as the Shadow Queen.
+// 0x71007902e0
+bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
+    std::string kind = unit->m_Kind;
+    if (kind == "UNITKIND_ENEMY_BLACK_PEACH") {
+        std::string group = wld::btl::g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
+        if (group == "las_29_black_peach_2") {
+            kind = "UNITKIND_ENEMY_SHADOW_QUEEN";
+        }
+    }
+    s32 index = GetMonosiriDataIndex(kind.c_str());
+    char name[0x100];
+    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
+    bool done = pouch::g_Switch->getGswf(name);
+    return (wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] & (1 << (index % 32))) != 0 || done;
+}
+
+// Marks the unit kind `kind` as tattled, with every kind tattled together with it.
+// 0x7100790560
+void SetMonosiriFlag(const std::string& kind) {
+    for (u32 i = 0; i < sizeof(s_MonosiriGroups) / sizeof(s_MonosiriGroups[0]); i++) {
+        for (const std::string* entry = s_MonosiriGroups[i]; *entry != "UNITKIND_NULL"; entry++) {
+            if (*entry == kind) {
+                for (const std::string* other = s_MonosiriGroups[i]; *other != "UNITKIND_NULL"; other++) {
+                    std::string name = *other;
+                    MarkMonosiri(name.c_str());
+                }
+                return;
+            }
+        }
+    }
+    MarkMonosiri(kind.c_str());
+}
+
+// 0x7100790e90
+s32 GetMonosiriPlaceIndex(const char* kind) {
+    return pouch::g_Switch->getGsw(("GSW_BTL_MONOSIRI_PLACE_" + std::string(kind)).c_str());
+}
+
+// 0x7100791000
+void SetMonosiriPlaceIndex(const char* kind, s32 index) {
+    pouch::g_Switch->setGsw(("GSW_BTL_MONOSIRI_PLACE_" + std::string(kind)).c_str(), index);
+}
+
+}  // namespace hud
+}  // namespace ui

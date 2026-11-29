@@ -18,7 +18,8 @@ public:
     }
     // Deletes the message windows and gives back the scene's resources (0x71003fc870).
     ~B_Title() override;
-    // Not decompiled yet (0x71003fcc34).
+    // Steps the title: loads the title event, runs its script, then the load or the demo
+    // (0x71003fcc34).
     bool exec() override;
 
     // Creates the scene under the scene manager (0x71003fd3fc).

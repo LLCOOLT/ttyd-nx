@@ -10,11 +10,21 @@
 #include "sys/system.h"
 #include "sys/time/manager.h"
 
-// FAKE: `void SetSystemFlag_Event(bool is_on)` (0x710086ffc0) is not decompiled yet. It is
-// declared hidden with external linkage and data/lto_symbols.txt gives it a stand-in, so that the
-// registration below takes its address with adrp/add as it does the file-local natives. Make it
-// `static` and drop the lto_symbols line once it is written.
-__attribute__((visibility("hidden"))) void SetSystemFlag_Event(bool on);
+// Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's NPCs while it is
+// set: each NPC that is shown and not yet held stops its main action and stands still ("静止"),
+// remembering its animation; clearing the flag resumes them and restores the animation (a walk
+// one, "Walk_...", restarts).
+// 0x710086ffc0
+static void SetSystemFlag_Event(bool on) {
+    sys::SetSystemFlag(4, on);
+    // TODO: the rest of 0x710086ffc0: the NPC loop. It gathers into a local list the NPCs of the
+    // field's NPC manager (wld::fld::g_Manager's object at 0x20, an intrusive list) whose state
+    // word at 0x728 is not 2 and whose byte at 0xc6b is set, then for each one that is not
+    // already held (virtual slot 14) and whose byte at 0xf66 is clear: with `on`, unless its
+    // animation (the std::string at 0x808) is a damage one ("ダメージ"), keeps it (at 0x838),
+    // calls npc::Npc::pauseMainAction and changeAnime("静止"); without `on`, calls
+    // resumeMainAction and changeAnime with the kept animation.
+}
 
 
 static void SetSystemFlag(u32 flag, bool on) {

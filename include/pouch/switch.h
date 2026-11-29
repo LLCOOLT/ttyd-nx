@@ -8,6 +8,8 @@
 #include "pouch/detail/container.h"
 #include "types.h"
 
+class CScriptArray;
+
 namespace pouch {
 
 class Switch {
@@ -46,6 +48,13 @@ public:
     void setLswf(const char* group, const char* name, bool value);   // 0x71002b2334
     void clearGroup(const char* group);                              // 0x71002b0430
     bool hasGsw(const char* name);                                   // 0x71002b33b4
+    // Empties the global words and flags and the read-message hashes.
+    void clearGlobal();                                              // 0x71002b025c
+    // Copies the global words named in `words` and the flags named in `flags` into m_SavedGsw
+    // and m_SavedGswf (0x71002b34e0); restoreGlobal sets them back and empties the copies
+    // (0x71002b3b20). SaveByGameover keeps them over the game-over save.
+    void keepGlobal(const CScriptArray& words, const CScriptArray& flags);
+    void restoreGlobal();
 
     WordMap m_Gsw;
     FlagMap m_Gswf;

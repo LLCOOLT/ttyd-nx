@@ -1,0 +1,531 @@
+// The level-up screen after a battle (RTTI wld::btl::ui::UILevelUp). FIXME: data/units.csv puts
+// these functions (0x71007e0570-0x71007e3b18) in script/snd/def; they belong to a unit of their
+// own after wld/btl/ui/ui_result_star_point.
+
+#include <cstring>
+
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/command.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/stage.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/chr/manager.h"
+#include "wld/res/res.h"
+
+namespace wld {
+namespace btl {
+namespace unit {
+// The battle's script that runs the win events (0x7102573bc8; defined in
+// src/wld/btl/seq_phase.cpp's unit).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
+}  // namespace unit
+
+namespace ui {
+
+// The materials of the stage's three panels whose bake fade shows the decided one.
+static const char* const s_PlateMaterials[LEVEL_UP_SELECT_MAX] = {
+    "Mt_LvUpPlateA",
+    "Mt_LvUpPlateB",
+    "Mt_LvUpPlateC",
+};
+
+// The stage object called `name` (main inlines StageWork::findObject without its bound).
+static StageObject* FindStageObject(const char* name) {
+    StageObject* object = g_BattleWork->m_StageWork->m_Objects;
+    while (object->m_Id == 0 || std::strcmp(object->m_FixData->m_Name, name) != 0) {
+        object++;
+    }
+    return object;
+}
+
+// The battle map object called `name`, or none.
+static mobj::MobjHandle FindMobj(const char* name) {
+    auto& list = g_BattleWork->m_MobjManager->m_ChrList;
+    for (auto it = list.begin(); it != list.end(); ++it) {
+        mobj::Mobj* object = chr::DynamicCast<mobj::Mobj>(&*it);
+        // FIXME: main also requires the flag of the object at 0xc7b (not mapped).
+        if (object->m_ExistState != 2 && std::strcmp(object->m_Name, name) == 0) {
+            return mobj::MobjHandle(object);
+        }
+    }
+    return mobj::MobjHandle();
+}
+
+// Plays the animation and the light animation `name` on a stage light.
+static void ChangeLight(mobj::MobjHandle& light, const char* name) {
+    mobj::Mobj* object = light.get();
+    if (object == nullptr) {
+        return;
+    }
+    object->changeAnime(name, 0.0f, 0, false, false);
+    object->changeLightAnime(name, 0);
+}
+
+// Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag
+// (+0x10) and its looped flag (+0x5d, kept once a one-shot animation ends).
+static bool IsLightAnimeEnd(mobj::Mobj* object) {
+    gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
+    return obj->m_LightAnim == nullptr || !obj->m_LightAnim->m_Anims[0].m_IsPlaying ||
+           obj->m_LightAnim->m_Anims[0].m_IsLooped;
+}
+
+// Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and
+// one that has finished turning off to its dark one ("C1").
+static void UpdateLight(mobj::MobjHandle& light) {
+    mobj::Mobj* object = light.get();
+    if (object == nullptr) {
+        return;
+    }
+    const char* anime = object->m_ModelLoads.m_LightAnimeNames[0].c_str();
+    const char* next;
+    if (std::strcmp(anime, "C1_ON_C2") == 0) {
+        next = "C2";
+    } else if (std::strcmp(anime, "C2_OFF_C1") == 0) {
+        next = "C1";
+    } else {
+        return;
+    }
+    if (!IsLightAnimeEnd(object)) {
+        return;
+    }
+    ChangeLight(light, next);
+}
+
+// Closes the action command's help display.
+static inline void CloseHelp() {
+    g_ACHelpMessage = nullptr;
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+        g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+        g_ACHelpDisp.m_Closing = true;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+}
+
+// 0x71007e0570
+UILevelUp::~UILevelUp() {}
+
+// 0x71007e05b8
+void UILevelUp::entry() {
+    m_State = LEVEL_UP_STATE_NONE;
+    m_Layout = new UILayer(m_Manager);
+    addChild(m_Layout);
+    m_Layout->loadModel("base", "ui/battle", "Result_LvUp_Layout");
+    m_Trans = new UILayer(m_Manager);
+    addChild(m_Trans);
+    m_Trans->loadModel("base", "ui/battle", "Result_LvUp_Trans");
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        m_SelectObjects[i].m_Layer = new UILayer(m_Manager);
+        addChild(m_SelectObjects[i].m_Layer);
+        m_SelectObjects[i].m_Layer->loadModel("base", "ui/battle", "Result_LvUp_Unit");
+    }
+    UIBase::entry();
+}
+
+// 0x71007e0c14
+void UILevelUp::release() {
+    UIBase::release();
+}
+
+// 0x71007e0cbc
+void UILevelUp::update() {
+    UIBase::update();
+    if (!m_Ready) {
+        setup();
+    }
+    if (m_State != LEVEL_UP_STATE_SELECT) {
+        return;
+    }
+    math::Vec3 select = m_Layout->getLocatorWorldPos("Lct_Select");
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        SelectObject& object = m_SelectObjects[i];
+        switch (object.m_State) {
+        case LEVEL_UP_OBJECT_STATE_MOVE:
+            // The decided object moves to Lct_Select and grows over a second, its panel lit.
+            object.m_Time += pouch::g_PouchData->fieldTimeStep;
+            object.m_Position.set_x(IntplValue(object.m_Position.get_x(), select.get_x(), 5,
+                                               static_cast<s32>(object.m_Time), 60, false));
+            object.m_Position.set_y(IntplValue(object.m_Position.get_y(), select.get_y(), 5,
+                                               static_cast<s32>(object.m_Time), 60, false));
+            object.m_ScaleRate = IntplValue(1.0f, 1.2f, 5, static_cast<s32>(object.m_Time), 60, false);
+            if (mobj::Mobj* panel = object.m_Panel.get()) {
+                panel->setBakeFade(s_PlateMaterials[i], object.m_Time / 60.0f);
+            }
+            if (object.m_Time >= 60.0f) {
+                object.m_Time = 0.0f;
+                object.m_State = LEVEL_UP_OBJECT_STATE_WAIT;
+            }
+            break;
+        case LEVEL_UP_OBJECT_STATE_WAIT:
+            object.m_Time += pouch::g_PouchData->fieldTimeStep;
+            if (object.m_Time >= 10.0f) {
+                object.m_Time = 0.0f;
+                object.m_State = LEVEL_UP_OBJECT_STATE_BOUND;
+            }
+            break;
+        case LEVEL_UP_OBJECT_STATE_BOUND: {
+            object.m_Time += pouch::g_PouchData->fieldTimeStep;
+            f32 angle = IntplValue(0.0f, 180.0f, 0, static_cast<s32>(object.m_Time), 20, false);
+            object.m_Bounce = nn::util::SinEst(angle * (nn::util::FloatPi / 180.0f)) * 2.0f;
+            if (object.m_Time >= 20.0f) {
+                object.m_Layer->changeAnime("Result_LvUp_Unit_Decide2", 1, 0, 0.0f);
+                object.m_Visible = false;
+                object.m_State = LEVEL_UP_OBJECT_STATE_DECIDED;
+            }
+            break;
+        }
+        case LEVEL_UP_OBJECT_STATE_DECIDED:
+            if (object.m_Layer->getAnimeFrame(1) >= 14.0f) {
+                object.m_Visible = true;
+            } else {
+                object.m_Visible = false;
+            }
+            break;
+        case LEVEL_UP_OBJECT_STATE_OFF:
+            object.m_Visible = false;
+            break;
+        default:
+            object.m_Visible = true;
+            break;
+        }
+    }
+    // The lights run on from turning on or off to lit or dark.
+    UpdateLight(m_Lights[LEVEL_UP_SELECT_HP]);
+    UpdateLight(m_Lights[LEVEL_UP_SELECT_FP]);
+    UpdateLight(m_Lights[LEVEL_UP_SELECT_BP]);
+}
+
+// 0x71007e15f8
+void UILevelUp::draw() {
+    UIBase::draw();
+    if (m_State != LEVEL_UP_STATE_CLOSE && m_State != LEVEL_UP_STATE_SELECT) {
+        return;
+    }
+    m_Trans->setText("Battle_LvUp", "Txt_LvUp", 0x10004, 1.0f);
+    m_Trans->setText("Battle_LvUp", "Txt_LvUp_Thick", 0x10004, 1.0f);
+    m_Trans->show();
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        SelectObject& object = m_SelectObjects[i];
+        if (!object.m_Visible) {
+            object.m_Layer->hide();
+            object.m_Panel.get()->hide();
+            continue;
+        }
+        object.m_Layer->m_Position = object.m_Position;
+        object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
+        object.m_Layer->show();
+        // The panel stands under the block, raised by the bounce.
+        mobj::Mobj* panel = object.m_Panel.get();
+        panel->m_Position = math::Vec3(object.m_Position.get_x(), object.m_Position.get_y() - 3.0f + object.m_Bounce,
+                                       object.m_Position.get_z());
+        panel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f) * object.m_ScaleRate;
+        panel->show();
+        if (i == LEVEL_UP_SELECT_BP) {
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
+        } else if (i == LEVEL_UP_SELECT_FP) {
+            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP_Thick", 0x10004, 1.0f);
+        } else if (i == LEVEL_UP_SELECT_HP) {
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP_Thick", 0x10004, 1.0f);
+        }
+        object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1", 0x10004,
+                                1.0f);
+        object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1_Thick",
+                                0x10004, 1.0f);
+        object.m_Layer->setText("Battle_LvUp_Num_02", object.m_NextValue, object.m_NextValueText, 0x100, "Txt_Num2",
+                                0x10004, 1.0f);
+        object.m_Layer->setText("Battle_LvUp_Num_02", object.m_NextValue, object.m_NextValueText, 0x100,
+                                "Txt_Num2_Thick", 0x10004, 1.0f);
+    }
+    // The help explains the stat selected, or that it cannot rise further.
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    const char* help = "help_btl_levelup_select";
+    switch (m_SelectIndex) {
+    case LEVEL_UP_SELECT_HP:
+        help = pouch->maxHpBase < 200 ? "help_btl_levelup_hp" : "helperr_btl_levelup_hp";
+        break;
+    case LEVEL_UP_SELECT_FP:
+        help = pouch->maxFpBase < 200 ? "help_btl_levelup_fp" : "helperr_btl_levelup_fp";
+        break;
+    case LEVEL_UP_SELECT_BP:
+        help = pouch->maxBp < 99 ? "help_btl_levelup_bp" : "helperr_btl_levelup_bp";
+        break;
+    case LEVEL_UP_SELECT_NONE:
+        break;
+    default:
+        return;
+    }
+    g_ACHelpMessage = help;
+}
+
+// 0x71007e1b5c
+void UILevelUp::show() {}
+
+// 0x71007e1b60
+void UILevelUp::hide() {
+    m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    m_Layout->hide();
+    m_Trans->hide();
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        m_SelectObjects[i].m_Layer->hide();
+        m_SelectObjects[i].m_Panel.get()->hide();
+    }
+    CloseHelp();
+}
+
+// 0x71007e1ca8
+void UILevelUp::startEntryClose() {
+    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Layout->show();
+    m_Layout->m_Scale = math::Vec3(0.025f, 0.025f, 0.025f);
+    m_Layout->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
+    m_Trans->m_Position = math::Vec3(0.0f, 8.0f, 9.0f);
+    m_Trans->m_Scale = math::Vec3(0.025f, 0.025f, 0.025f);
+    m_Trans->changeAnime("Result_LvUp_Trans_IO", 0, 0, 0.0f);
+    m_Trans->show();
+    snd::se::Play("", "SE_BTL_CMN_LvUp_Caption", snd::Fade(0.0f), 50.0f, 1.0f);
+    // The curtain comes down.
+    StageObject* curtain = FindStageObject("curtain_b");
+    curtain->m_Mobj.get()->changeAnime("閉じる", 0.0f, 0, true, false);
+    curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
+    snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+    g_BattleWork->m_StageData->changeSubRenderParams("C1", 500.0f);
+    unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_close_curtain_callback", 0,
+                   "btl_win_close_curtain_callback", 0);
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        m_SelectObjects[i].m_Visible = false;
+    }
+    m_State = LEVEL_UP_STATE_CLOSE;
+}
+
+// 0x71007e1ecc
+void UILevelUp::startEntryOpen() {
+    CommandWork* command = g_BattleWork->m_Command;
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    math::Vec3 hp = m_Layout->getLocatorWorldPos("Lct_HP");
+    math::Vec3 fp = m_Layout->getLocatorWorldPos("Lct_FP");
+    math::Vec3 bp = m_Layout->getLocatorWorldPos("Lct_BP");
+    const math::Vec3 scale(0.025f, 0.025f, 1.0f);
+    // Each object shows the stat now and after a level up: 5 more HP or FP below 200, 3 more BP
+    // below 99.
+    SelectObject& hpObject = m_SelectObjects[LEVEL_UP_SELECT_HP];
+    hpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Position = fp;
+    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Position = bp;
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Scale = scale;
+    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Scale = scale;
+    hpObject.m_Position = hp;
+    hpObject.m_Scale = scale;
+    hpObject.m_Value = pouch->maxHp;
+    hpObject.m_NextValue = pouch->maxHpBase < 200 ? pouch->maxHp + 5 : pouch->maxHp;
+    hpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    hpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    SelectObject& fpObject = m_SelectObjects[LEVEL_UP_SELECT_FP];
+    fpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
+    hpObject.m_ScaleRate = 1.0f;
+    fpObject.m_Value = pouch->maxFp;
+    fpObject.m_NextValue = pouch->maxFpBase < 200 ? pouch->maxFp + 5 : pouch->maxFp;
+    fpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    fpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    fpObject.m_ScaleRate = 1.0f;
+    SelectObject& bpObject = m_SelectObjects[LEVEL_UP_SELECT_BP];
+    bpObject.m_State = LEVEL_UP_OBJECT_STATE_NONE;
+    bpObject.m_Value = pouch->maxBp;
+    bpObject.m_NextValue = pouch->maxBp < 99 ? pouch->maxBp + 3 : pouch->maxBp;
+    bpObject.m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    bpObject.m_Panel.get()->changeAnime("静止", 0.0f, 1, false, false);
+    bpObject.m_ScaleRate = 1.0f;
+    m_SelectIndex = LEVEL_UP_SELECT_NONE;
+    command->m_LvupDispFlags |= 8;
+    // The curtain goes up.
+    StageObject* curtain = FindStageObject("curtain_b");
+    curtain->m_Mobj.get()->changeAnime("開く", 0.0f, 0, true, false);
+    curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
+    snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+    g_BattleWork->m_StageData->changeSubRenderParams("C2", 500.0f);
+    unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_open_curtain_callback", 0,
+                   "btl_win_open_curtain_callback", 0);
+    if (!(g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_NO_GFX_SUB_PARAM)) {
+        // The three lights over the objects start dark.
+        m_Lights[LEVEL_UP_SELECT_HP] = FindMobj("lvup_light_select_hp");
+        m_Lights[LEVEL_UP_SELECT_FP] = FindMobj("lvup_light_select_fp");
+        m_Lights[LEVEL_UP_SELECT_BP] = FindMobj("lvup_light_select_bp");
+        for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+            m_Lights[i].get()->changeAnime("C1", 0.0f, 0, false, false);
+        }
+        for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+            m_Lights[i].get()->changeLightAnime("C1", 0);
+        }
+        m_Lights[LEVEL_UP_SELECT_HP].get()->m_Position = math::Vec3(-11.0f, 8.0f, 0.0f);
+        m_Lights[LEVEL_UP_SELECT_FP].get()->m_Position = math::Vec3(0.0f, 8.0f, 0.0f);
+        m_Lights[LEVEL_UP_SELECT_BP].get()->m_Position = math::Vec3(11.5f, 8.0f, 0.0f);
+        for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+            m_Lights[i].get()->show();
+        }
+    }
+    m_State = LEVEL_UP_STATE_SELECT;
+    // FIXME: state 7 of the help display is not named in ACHELP_STATE_*.
+    if (g_ACHelpDisp.m_State != 7) {
+        g_ACHelpDisp.m_Closing = false;
+        g_ACHelpDisp.m_State = 7;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+}
+
+// 0x71007e27c8
+void UILevelUp::selectHP() {
+    if (m_SelectIndex != LEVEL_UP_SELECT_HP) {
+        snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    ChangeLight(m_Lights[LEVEL_UP_SELECT_HP], "C1_ON_C2");
+    if (m_SelectIndex == LEVEL_UP_SELECT_FP) {
+        ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+    }
+    m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    m_Layout->changeAnime("Result_LvUp_Layout_Select_FPtoHP", 0, 0, 0.0f);
+    m_SelectIndex = LEVEL_UP_SELECT_HP;
+}
+
+// 0x71007e2a24
+void UILevelUp::selectFP() {
+    if (m_SelectIndex != LEVEL_UP_SELECT_FP) {
+        snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
+    m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
+        ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
+    } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
+        ChangeLight(m_Lights[LEVEL_UP_SELECT_HP], "C2_OFF_C1");
+    }
+    m_SelectIndex = LEVEL_UP_SELECT_FP;
+    ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");
+}
+
+// 0x71007e2d3c
+void UILevelUp::selectBP() {
+    if (m_SelectIndex != LEVEL_UP_SELECT_BP) {
+        snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        if (m_SelectIndex == LEVEL_UP_SELECT_FP) {
+            ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+        }
+    }
+    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
+    m_Layout->changeAnime("Result_LvUp_Layout_Select_FPtoBP", 0, 0, 0.0f);
+    m_SelectIndex = LEVEL_UP_SELECT_BP;
+    ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C1_ON_C2");
+}
+
+// 0x71007e2fa0
+void UILevelUp::startSelectMove() {
+    if (m_SelectIndex == LEVEL_UP_SELECT_NONE) {
+        return;
+    }
+    // The decided object's panel turns; the layout moves back to the middle.
+    m_SelectObjects[m_SelectIndex].m_Panel.get()->changeAnime("回転", 0.0f, 1, false, false);
+    if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
+    } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
+    }
+    // The other objects go off.
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        if (static_cast<u32>(i) != m_SelectIndex) {
+            m_SelectObjects[i].m_Visible = false;
+            m_SelectObjects[i].m_State = LEVEL_UP_OBJECT_STATE_OFF;
+        }
+    }
+    SelectObject& object = m_SelectObjects[m_SelectIndex];
+    object.m_State = LEVEL_UP_OBJECT_STATE_MOVE;
+    object.m_Time = 0.0f;
+    CloseHelp();
+    // The decided object's light goes out, and the other objects' panels hide.
+    switch (m_SelectIndex) {
+    case LEVEL_UP_SELECT_HP:
+        if (mobj::Mobj* light = m_Lights[LEVEL_UP_SELECT_HP].get()) {
+            light->changeAnime("C2_OFF_C1", 0.0f, 0, false, false);
+            light->changeLightAnime("C2_OFF_C1", 0);
+        }
+        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel.get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel.get()->hide();
+        break;
+    case LEVEL_UP_SELECT_FP:
+        ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C2_OFF_C1");
+        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel.get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel.get()->hide();
+        break;
+    case LEVEL_UP_SELECT_BP:
+        ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
+        m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel.get()->hide();
+        m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel.get()->hide();
+        break;
+    }
+    g_BattleWork->m_StageData->changeSubRenderParams("default", 500.0f);
+    unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_deside_panel_callback", 0,
+                   "btl_win_deside_panel_callback", 0);
+}
+
+// 0x71007e33cc
+bool UILevelUp::isEntryCloseEnd() {
+    // FIXME: main reads the curtain model's skeletal animation (current render object +0x7a0,
+    // its first animation's frame state at +0x2f0 and +0x301) rather than Chr::isAnimeEnd.
+    return FindStageObject("curtain_b")->m_Mobj.get()->isAnimeEnd(0);
+}
+
+// 0x71007e34ac
+bool UILevelUp::isEntryOpenEnd() {
+    // FIXME: as isEntryCloseEnd.
+    return FindStageObject("curtain_b")->m_Mobj.get()->isAnimeEnd(0);
+}
+
+// 0x71007e358c
+void UILevelUp::setup() {
+    if (!m_Layout->isReady()) {
+        return;
+    }
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        if (!m_SelectObjects[i].m_Layer->isReady()) {
+            return;
+        }
+    }
+    m_Layout->createLocator("Lct_FP");
+    m_Layout->createLocator("Lct_BP");
+    m_Layout->createLocator("Lct_HP");
+    m_Layout->createLocator("Lct_Select");
+    m_Layout->hide();
+    m_Layout->changeAnime("Result_LvUp_Layout_Spotlight_Out", 1, 0, 0.0f);
+    m_Layout->setAnimeFrame(20.0f, 1);
+    m_Layout->setAnimeSpeed(0.0f, 1);
+    m_Trans->hide();
+    m_SelectObjects[LEVEL_UP_SELECT_HP].m_Panel = FindMobj("lvup_panel_hp");
+    m_SelectObjects[LEVEL_UP_SELECT_FP].m_Panel = FindMobj("lvup_panel_fp");
+    m_SelectObjects[LEVEL_UP_SELECT_BP].m_Panel = FindMobj("lvup_panel_bp");
+    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
+        m_SelectObjects[i].m_Layer->hide();
+        m_SelectObjects[i].m_Panel.get()->hide();
+        m_SelectObjects[i].m_Layer->createLocator("Block_1");
+        m_SelectObjects[i].m_Layer->hideLocator("Block_1");
+    }
+    m_Ready = true;
+}
+
+// 0x71007e3a80
+const UIType* UILevelUp::getType() {
+    return GetStaticType();
+}
+
+}  // namespace ui
+}  // namespace btl
+}  // namespace wld

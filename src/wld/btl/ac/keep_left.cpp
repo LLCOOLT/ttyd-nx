@@ -1,0 +1,255 @@
+// The held-stick action command (unit ui/hud, entry 2 of the action command table at
+// 0x7100ecefe0): hold the stick left while the lights fill, and let go on the star.
+
+#include <random>
+
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "wld/btl/ac.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/btl/ui/ui_keep_left.h"
+
+namespace wld {
+namespace btl {
+namespace ui {
+
+// 0x710047108c
+template <>
+UIKeepLeft* Manager::getUI<UIKeepLeft>() {
+    return DynamicCast<UIKeepLeft>(m_UIs[UI_INDEX_KEEP_LEFT].get());
+}
+
+}  // namespace ui
+
+namespace ac {
+
+namespace {
+
+// The chance in a hundred that a command played by itself succeeds (none).
+const s32 AUTO_SUCCESS_RATE = 0;
+
+inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+
+}  // namespace
+
+// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
+// 1 otherwise.
+// 0x7100470b80
+s32 KeepLeftMain() {
+    ACWork* ac = g_BattleWork->m_AC;
+    s32 step = ac->m_Timer;
+    bool paused;
+    ac->m_Params[3] = 0;
+    if (step == 0) {
+        ac->m_KeepLeftPrevStep = -1;
+        paused = false;
+    } else if (ac->m_Params[2] != 0) {
+        ac->m_Params[3] = 1;
+        paused = true;
+    } else {
+        ac->m_Params[3] = 0;
+        paused = false;
+    }
+    bool changed = step != ac->m_KeepLeftPrevStep;
+    ac->m_KeepLeftPrevStep = step;
+    ac->m_KeepLeftStepChanged = changed;
+    if (paused) {
+        return 1;
+    }
+
+    for (;;) {
+        switch (step) {
+        case 0: {
+            ac->m_KeepLeftLights = 0;
+            ac->m_Result = 1;
+            ac->m_ResultAC = 0;
+            g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>()->start();
+            ac->m_OutputParams[0] = 0;
+            ac->m_OutputParams[1] = 0;
+            ac->m_Params[2] = 0;
+            ac->m_Params[3] = 0;
+            for (s32 i = 0; i < 12; i++) {
+                ac->m_KeepLeftSounds[i] = snd::Handle();
+            }
+            ac->m_Params[4] = 0;
+            ac->m_OutputParams[2] = 0;
+            ac->m_Timer = 99;
+            return 1;
+        }
+        case 100:
+            ac->m_KeepLeftTime = 120.0f;
+            ac->m_Timer = 1000;
+            // fallthrough
+        case 1000: {
+            if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+                if (ac->m_Flags & AC_FLAG_DELAY) {
+                    ac->m_Delay -= FrameStep();
+                    if (ac->m_Delay >= 0.0f) {
+                        return 1;
+                    }
+                }
+                std::uniform_int_distribution<s32> dist(0, 99);
+                if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
+                    ac->m_Result = AC_RESULT_SUCCESS;
+                    ac->m_ResultCountAC++;
+                } else {
+                    ac->m_Result = AC_RESULT_MISS;
+                }
+                return 0;
+            }
+            if ((g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) || ac->m_AutoSuccessCount > 0) {
+                ac->m_OutputParams[0] = 1;
+                ac->m_OutputParams[1] = 0;
+                ac->m_Timer = 1001;
+                ac->m_KeepLeftLights = 1;
+                return 1;
+            }
+            ac->m_KeepLeftTime -= FrameStep();
+            if (ac->m_KeepLeftTime > 0.0f) {
+                return 1;
+            }
+            // The stick was never held.
+            ac->m_Result = AC_RESULT_MISS;
+            ac->m_ResultAC = 2;
+            ac->m_Timer = 1003;
+            ac->m_KeepLeftStepChanged = true;
+            ac->m_KeepLeftPrevStep = 1003;
+            step = 1003;
+            continue;
+        }
+        case 1001: {
+            if (ac->m_AutoSuccessCount > 0) {
+                ac->m_AutoSuccessCount--;
+                ac->m_Result = AC_RESULT_SUCCESS;
+                ac->m_Timer = 1003;
+                ac->m_ResultAC = 3;
+            }
+            bool next = false;
+            if (changed) {
+                ac->m_KeepLeftTime = 0.0f;
+            } else {
+                ac->m_KeepLeftTime -= FrameStep();
+                ac->m_KeepLeftStarTime += FrameStep();
+                if (ac->m_KeepLeftTime < 0.0f) {
+                    // The next light.
+                    s32 lit = ac->m_KeepLeftLights;
+                    ac->m_OutputParams[1]++;
+                    ac->m_KeepLeftLights = lit + 1;
+                    if (lit > ac->m_Params[0]) {
+                        // Held past the star.
+                        ac->m_Timer = 1003;
+                        ac->m_OutputParams[2] = 2;
+                        ac->m_ResultAC = 2;
+                        ac->m_Result &= ~1;
+                        if (ac->m_Flag & 2) {
+                            ac->m_Result = (ac->m_Result & ~3) | 2;
+                        }
+                        next = true;
+                    } else {
+                        bool playing = ac->m_KeepLeftSounds[lit - 1].isValid();
+                        if (lit >= ac->m_Params[0] && !playing) {
+                            ac->m_Params[4] = 1;
+                        }
+                        ac->m_KeepLeftStarTime = 0.0f;
+                        f32 wait = static_cast<f32>(ac->m_Params[1]);
+                        ac->m_KeepLeftTime = wait;
+                        if (ac->m_KeepLeftLights > ac->m_Params[0]) {
+                            f32 extra = static_cast<f32>(ac->m_Params[5]) - wait;
+                            if (extra > 0.0f) {
+                                ac->m_KeepLeftTime = extra + wait;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!next && !(g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT)) {
+                // Let go: on the star, or too early.
+                s32 result;
+                if (ac->m_KeepLeftLights == ac->m_Params[0] + 1) {
+                    if (!(ac->m_Flag & 2) && static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
+                        result = 2;
+                        ac->m_OutputParams[2] = result;
+                        ac->m_ResultAC = result;
+                        ac->m_Result &= ~1;
+                    } else {
+                        ac->m_OutputParams[2] = 3;
+                        ac->m_ResultAC = 3;
+                        ac->m_Result = (ac->m_Result & ~3) | 2;
+                    }
+                    ac->m_Timer = 1003;
+                    next = true;
+                } else if (!(ac->m_Flag & 2)) {
+                    result = 1;
+                    ac->m_OutputParams[2] = result;
+                    ac->m_ResultAC = result;
+                    ac->m_Result &= ~1;
+                    ac->m_Timer = 1003;
+                    next = true;
+                }
+            }
+            if (!next && step < 1) {
+                return 1;
+            }
+            step = ac->m_Timer;
+            changed = step != ac->m_KeepLeftPrevStep;
+            ac->m_KeepLeftPrevStep = step;
+            ac->m_KeepLeftStepChanged = changed;
+            if (ac->m_Params[3] != 0) {
+                return 1;
+            }
+            continue;
+        }
+        case 1003:
+            ac->m_Timer = 1004;
+            return 1;
+        case 1005:
+            ac->m_KeepLeftEndWait = 30.0f;
+            ac->m_Timer = 1006;
+            return 1;
+        case 1006: {
+            ac->m_KeepLeftEndWait -= FrameStep();
+            if (ac->m_KeepLeftEndWait > 0.0f) {
+                return 1;
+            }
+            ui::UIKeepLeft* disp = g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>();
+            disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
+            disp->m_State = ui::KEEP_LEFT_STATE_END;
+            ac->m_Timer = 1007;
+            return 1;
+        }
+        case 1007:
+            // TODO: clears the 0x20 bytes at 0x20 (with m_StopFunc); map the rest of them.
+            ac->m_StopFunc = nullptr;
+            return 1;
+        default:
+            // 1002, 1004 and the steps the scripts wait in.
+            return 1;
+        }
+    }
+}
+
+// The command's result (ACWork::m_Result).
+// 0x7100471190
+s32 KeepLeftResult() {
+    return g_BattleWork->m_AC->m_Result;
+}
+
+// Stops the command; a unit playing it itself closes its display first.
+// 0x71004711b0
+void KeepLeftStop() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        if (g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>()->isReady()) {
+            ui::UIKeepLeft* disp = g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>();
+            disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
+            disp->m_State = ui::KEEP_LEFT_STATE_END;
+        }
+    }
+    ac->m_Timer = 1005;
+}
+
+}  // namespace ac
+
+}  // namespace btl
+}  // namespace wld

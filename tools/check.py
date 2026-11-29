@@ -124,10 +124,64 @@ def object_paths():
     return sorted(glob.glob(os.path.join(OBJ_DIR, "**", "*.o"), recursive=True))
 
 
+def _cache_dir():
+    """Parsed objects, keyed by content hash, shared by every worktree of the repository (build/ in the
+    main checkout). An LTO unit that did not change gives the same bytes, so it is parsed only once."""
+    try:
+        import subprocess
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        base = os.path.dirname(common)
+    except (OSError, subprocess.CalledProcessError):
+        base = ROOT
+    return os.path.join(base, "build", "check_cache")
+
+
+CACHE_VERSION = 1
+
+
 def load_objects():
+    import hashlib
+    import pickle
+    cache = None if os.environ.get("CHECK_NO_CACHE") else _cache_dir()
+    if cache:
+        os.makedirs(cache, exist_ok=True)
     funcs = {}
     for path in object_paths():
         with open(path, "rb") as f:
+            blob = f.read()
+        rel = os.path.relpath(path, ROOT)
+        key = cache and os.path.join(cache, f"{hashlib.sha1(blob).hexdigest()}.v{CACHE_VERSION}.pkl")
+        parsed = None
+        if key and os.path.exists(key):
+            try:
+                with open(key, "rb") as cf:
+                    parsed = pickle.load(cf)
+            except Exception:
+                parsed = None
+        if parsed is None:
+            parsed = _parse_object(blob)
+            if key:
+                tmp = f"{key}.{os.getpid()}.tmp"
+                with open(tmp, "wb") as cf:
+                    pickle.dump(parsed, cf, protocol=pickle.HIGHEST_PROTOCOL)
+                os.replace(tmp, key)
+        for name, size, words, relocs in parsed:
+            fn = ObjFunc()
+            fn.name, fn.obj, fn.size = name, rel, size
+            fn.words = array.array("I")
+            fn.words.frombytes(words)
+            fn.relocs = relocs
+            funcs.setdefault(name, []).append(fn)
+    return funcs
+
+
+def _parse_object(blob):
+    """[(name, size, word bytes, relocs)] for every sized function of one object file."""
+    import io
+    out = []
+    if True:
+        with io.BytesIO(blob) as f:
             e = ELFFile(f)
             symtab = e.get_section_by_name(".symtab")
             syms = list(symtab.iter_symbols())
@@ -156,10 +210,7 @@ def load_objects():
                     continue
                 shndx, start, size = sym["st_shndx"], sym["st_value"], sym["st_size"]
                 body = sec_bytes(shndx)[start:start + size]
-                fn = ObjFunc()
-                fn.name, fn.obj, fn.size = symbol_name(sym), os.path.relpath(path, ROOT), size
-                fn.words = array.array("I", body[: size // 4 * 4])
-                fn.relocs = []
+                relocs = []
                 for off, typ, symi, add in sorted(sec_relocs.get(shndx, [])):
                     if start <= off < start + size:
                         rs = syms[symi]
@@ -176,9 +227,9 @@ def load_objects():
                             target["has_relocs"] = rs["st_shndx"] in sec_relocs
                             if tname.startswith(".rodata") and ttype != "SHT_NOBITS":
                                 target["data"] = sec_bytes(rs["st_shndx"])
-                        fn.relocs.append(((off - start) // 4, typ, target, add))
-                funcs.setdefault(fn.name, []).append(fn)
-    return funcs
+                        relocs.append(((off - start) // 4, typ, target, add))
+                out.append((symbol_name(sym), size, bytes(body[: size // 4 * 4]), relocs))
+    return out
 
 
 # ------------------------------------------------------------------ compare

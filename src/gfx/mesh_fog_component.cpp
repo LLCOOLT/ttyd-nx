@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
 
 namespace gfx {
@@ -29,6 +30,27 @@ void MeshFogComponent::calc() {
             draw->m_ParamsWriteCount = 2;
         }
     }
+}
+
+// Adds the fog range of shape `shapeIndex` of `model` from the user data of its shape's bone
+// "MeshFogParams" (start, end); the first call binds the component to the model.
+// TODO: main inlines the bone's user data lookup (ResBone::FindUserData) here; the out-of-line copy
+// is called in this build.
+// 0x7100949174
+void MeshFogComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
+    if (m_Model == nullptr) {
+        m_Model = model;
+    }
+    nn::g3d::ModelObj* g3d = GetG3dModel(m_Model);
+    s32 boneIndex = g3d->GetShape(shapeIndex)->GetResource()->GetBoneIndex();
+    const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
+    const nn::g3d::ResBone* bone = res->GetSkeleton()->GetBone(boneIndex);
+    const f32* p = bone->FindUserData("MeshFogParams")->GetFloat();
+    ShapeFog fog;
+    fog.m_ShapeIndex = shapeIndex;
+    fog.m_Start = p[0];
+    fog.m_End = p[1];
+    m_ShapeFogs.push_back(fog);
 }
 
 }  // namespace gfx

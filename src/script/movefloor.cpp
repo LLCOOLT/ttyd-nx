@@ -1,11 +1,19 @@
 // The script namespace `movefloor`: moving floors and their ride scripts.
 
+#include <random>
+#include <string>
+
 #include "as/context.h"
 #include "as/handle.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "math/random.h"
 #include "math/vector.h"
+#include "nn/os/os_Tick.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
 #include "wld/fld/movefloor.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -24,11 +32,47 @@ static const s32 MOVE_FLOOR_KIND_YUKA = 0;
 static const s32 MOVE_FLOOR_KIND_TARU = 1;
 static const s32 MOVE_FLOOR_KIND_UZU = 2;
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-// The moving floor's script (0x710069ea80; not decompiled).
-as::Context* Setup(const as::string& mapobj, const as::string& hitobj, s32 mvmsec, s32 stmsec, s32 mode, f32 start,
-                   f32 end, const as::string& seid_move, const as::string& seid_stop,
-                   const as::string& seid_up, const as::string& seid_down, f32 qkmsec);
+// Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running
+// movefloor::moving_floor), handing it its values in the local work variables.
+static as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
+    std::string name = "MoveFloor_" + std::string(mapobj.c_str());
+    as::Context* context = as::g_Manager
+                               ->createNamedContext(name.c_str(), as::Context::current()->m_Script,
+                                                    "void movefloor::moving_floor()", 0, 0x10, 2)
+                               .get();
+    if (context != nullptr) {
+        context->m_LocalWork[0].refString() = mapobj;
+        context->m_LocalWork[1].refString() = hitobj;
+    }
+    return context;
+}
+
+// 0x710069ea80
+// The moving floor's script: lw2-lw6 the move, lw8 the quake time, lw11 no turn, lw12 a plain
+// floor, lw13-lw16 the sounds.
+static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, s32 mvmsec, s32 stmsec, s32 mode,
+                          f32 start, f32 end, const as::string& seid_move, const as::string& seid_stop,
+                          const as::string& seid_up, const as::string& seid_down, f32 qkmsec) {
+    as::Context* context = StartFloorScript(mapobj, hitobj);
+    if (context != nullptr) {
+        as::Variable* lw = context->m_LocalWork;
+        lw[2].refFloat() = start;
+        lw[3].refFloat() = end;
+        lw[4].refInt() = mvmsec;
+        lw[5].refInt() = stmsec;
+        lw[6].refInt() = mode;
+        // FIXME: the string lw7 is given is not identified (a literal shared with another string).
+        lw[7].refString() = "";
+        lw[8].refInt() = (s32)qkmsec;
+        lw[11].refFloat() = 0.0f;
+        lw[12].refInt() = MOVE_FLOOR_KIND_YUKA;
+        lw[13].refString() = seid_move;
+        lw[14].refString() = seid_stop;
+        lw[15].refString() = seid_up;
+        lw[16].refString() = seid_down;
+    }
+    return context;
+}
 
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
@@ -66,12 +110,75 @@ static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 en
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
-HIDDEN as::ContextHandle SetupRidedown(const as::string&, f32, f32, f32, s32, const as::string&, const as::string&, const as::string&, CScriptAny*);
-// The whirlpool's script (0x710069f250) and the barrel's (0x710069f950); not decompiled.
-as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
-                             s32 mvmsec, s32 mvmsec2, s32 stmsec, f32 start2, f32 end2, s32 mode);
-as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
-                              s32 mvmsec, s32 stmsec, s32 mode);
+// 0x710069bc50
+// Starts the script of a floor that sinks while ridden ("MoveFloor_<mobjname>"), handing it its
+// values in the local work variables.
+static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f32 end, f32 speed, s32 kind,
+                                       const as::string& seid_stop, const as::string& seid_up,
+                                       const as::string& seid_down, CScriptAny* shareValue) {
+    std::string name = "MoveFloor_" + std::string(mobjname.c_str());
+    as::Context* context = as::g_Manager
+                               ->createNamedContext(name.c_str(), as::Context::current()->m_Script,
+                                                    "void movefloor::ridedown_floor()", 0, 0x10, 2)
+                               .get();
+    if (context != nullptr) {
+        *context->m_LocalWork[0].refAny() = *shareValue;
+        context->m_LocalWork[1].refString() = mobjname;
+        context->m_LocalWork[2].refFloat() = start;
+        context->m_LocalWork[3].refFloat() = end;
+        context->m_LocalWork[4].refFloat() = speed;
+        context->m_LocalWork[5].refInt() = kind;
+        context->m_LocalWork[6].refString() = seid_stop;
+        context->m_LocalWork[7].refString() = seid_up;
+        context->m_LocalWork[8].refString() = seid_down;
+    }
+    shareValue->Release();
+    as::Context::current()->done();
+    return as::ContextHandle(context);
+}
+// 0x710069f250
+// The whirlpool's script: as Setup, with the turn speed and a second axis (lw8-lw10).
+static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
+                             s32 mvmsec, s32 mvmsec2, s32 stmsec, f32 start2, f32 end2, s32 mode) {
+    as::Context* context = StartFloorScript(mapobj, hitobj);
+    if (context != nullptr) {
+        as::Variable* lw = context->m_LocalWork;
+        lw[2].refFloat() = start;
+        lw[3].refFloat() = end;
+        lw[4].refInt() = mvmsec;
+        lw[5].refInt() = stmsec;
+        lw[6].refInt() = mode;
+        lw[7].refString() = "";  // FIXME: as in Setup.
+        lw[8].refFloat() = start2;
+        lw[9].refFloat() = end2;
+        lw[10].refInt() = mvmsec2;
+        lw[11].refFloat() = turn;
+        lw[12].refInt() = MOVE_FLOOR_KIND_UZU;
+    }
+    return context;
+}
+
+// 0x710069f950
+// The barrel's script: as Setup, with the turn speed and no second axis.
+static as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
+                              s32 mvmsec, s32 stmsec, s32 mode) {
+    as::Context* context = StartFloorScript(mapobj, hitobj);
+    if (context != nullptr) {
+        as::Variable* lw = context->m_LocalWork;
+        lw[2].refFloat() = start;
+        lw[3].refFloat() = end;
+        lw[4].refInt() = mvmsec;
+        lw[5].refInt() = stmsec;
+        lw[6].refInt() = mode;
+        lw[7].refString() = "";  // FIXME: as in Setup.
+        lw[8].refFloat() = 0.0f;
+        lw[9].refFloat() = 0.0f;
+        lw[10].refInt() = 0;
+        lw[11].refFloat() = turn;
+        lw[12].refInt() = MOVE_FLOOR_KIND_TARU;
+    }
+    return context;
+}
 
 static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                       f32 end, s32 mvmsec, s32 stmsec) {
@@ -106,16 +213,275 @@ static as::ContextHandle SetupTaruOkutemae(const as::string& mapobj, const as::s
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
-HIDDEN as::Variable Alloc();
-HIDDEN void Free(as::Variable&);
-HIDDEN void Initialize(as::Variable&);
-HIDDEN math::Vec3 Main(as::Variable&);
-HIDDEN void Main2(as::Variable&);
-HIDDEN math::Vec3 GetPos(as::Variable&);
-HIDDEN math::Vec3 GetNowBPoint(as::Variable&);
-HIDDEN void Delete(as::ContextHandle);
-
 using wld::fld::movefloor::Work;
+using pouch::g_PouchData;
+
+// FIXME: a table of sines of whole degrees (0x7100d31f58); its owner is not known.
+extern HIDDEN const f32 g_SinTableDeg[];
+
+// The barrel's bob: 3 units along a sine of a random phase; none for another kind of floor.
+static f32 BarrelBob(const Work* w) {
+    if (w->kind != MOVE_FLOOR_KIND_TARU) {
+        return 0.0f;
+    }
+    s32 vCount = g_PouchData->vCount;
+    std::uniform_int_distribution<s32> dist(0, 0x7fff);
+    s32 phase = (dist(math::g_RandomEngine) + vCount) & 0x3f;
+    return g_SinTableDeg[(s32)((f32)phase * 5.625f)] * 3.0f;
+}
+
+// 0x710069c810
+// Makes the work of the floor whose script calls it, from the script's local work variables:
+// lw2-lw4 the start, end and milliseconds of the first axis's move, lw5 the stop time, lw6 the
+// mode, lw11 the turn speed, lw8 the quake time (the second axis's start for the cross and turning
+// modes, with lw9 and lw10 its end and milliseconds), lw12 the kind.
+static as::Variable Alloc() {
+    Work* w = static_cast<Work*>(g_ScriptAllocator.Allocate(sizeof(Work), 0x20));
+    *w = Work();
+    as::Context* context = as::Context::current();
+    context->m_NativeWork.refPointer() = w;
+    as::Variable* lw = context->m_LocalWork;
+    w->mode = lw[6].refInt();
+    w->kind = lw[12].refInt();
+    f32 pos;
+    switch (w->mode) {
+    case MOVE_FLOOR_MODE_YOKO:
+        w->stage = MOVE_FLOOR_AXIS_X;
+        w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_X] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_X] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_X] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_X] = w->start[MOVE_FLOOR_AXIS_X];
+        break;
+    case MOVE_FLOOR_MODE_TATE:
+        w->stage = MOVE_FLOOR_AXIS_Y;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_Y] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_Y] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_Y] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_Y] = w->start[MOVE_FLOOR_AXIS_Y];
+        break;
+    case MOVE_FLOOR_MODE_OKUTEMAE:
+        w->stage = MOVE_FLOOR_AXIS_Z;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_Z] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_Z] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_Z] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_Z] = w->start[MOVE_FLOOR_AXIS_Z];
+        break;
+    case MOVE_FLOOR_MODE_JUJI:
+        // A cross: it starts at the middle of both moves.
+        w->stage = MOVE_FLOOR_AXIS_X;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_X] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_X] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_X] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_X] = w->start[MOVE_FLOOR_AXIS_X] * 0.5f + w->end[MOVE_FLOOR_AXIS_X] * 0.5f;
+        w->start[MOVE_FLOOR_AXIS_Z] = lw[8].refFloat();
+        w->end[MOVE_FLOOR_AXIS_Z] = lw[9].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_Z] = lw[10].refInt();
+        w->pos[MOVE_FLOOR_AXIS_Z] = w->start[MOVE_FLOOR_AXIS_Z] * 0.5f + w->end[MOVE_FLOOR_AXIS_Z] * 0.5f;
+        break;
+    case MOVE_FLOOR_MODE_KAITEN:
+        // Round a rectangle: X from its start, Z from its start.
+        w->stage = MOVE_FLOOR_AXIS_Z;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_X] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_X] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_X] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_X] = w->start[MOVE_FLOOR_AXIS_X];
+        w->start[MOVE_FLOOR_AXIS_Z] = lw[8].refFloat();
+        w->end[MOVE_FLOOR_AXIS_Z] = lw[9].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_Z] = lw[10].refInt();
+        w->pos[MOVE_FLOOR_AXIS_Z] = w->start[MOVE_FLOOR_AXIS_Z];
+        break;
+    case MOVE_FLOOR_MODE_TEISI:
+        w->stage = MOVE_FLOOR_AXIS_X;
+        w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+        w->speed = 1.0f;
+        w->start[MOVE_FLOOR_AXIS_X] = lw[2].refFloat();
+        w->end[MOVE_FLOOR_AXIS_X] = lw[3].refFloat();
+        w->moveMsec[MOVE_FLOOR_AXIS_X] = lw[4].refInt();
+        w->pos[MOVE_FLOOR_AXIS_X] = w->start[MOVE_FLOOR_AXIS_X];
+        break;
+    default:
+        goto times;
+    }
+    w->turnSpeed = lw[11].refFloat();
+times:
+    w->stopMsec = lw[5].refInt();
+    w->quakeMsec = lw[8].refInt();
+    w->prevPos[0] = w->pos[0];
+    w->prevPos[1] = w->pos[1];
+    w->prevPos[2] = w->pos[2];
+    w->prevBob = w->bob;
+    w->bob = BarrelBob(w);
+    as::Context::current()->done();
+    return as::Variable(static_cast<void*>(w));
+}
+
+// 0x710069d970
+static void Free(as::Variable& work) {
+    void* w = work.getPointer();
+    if (w != nullptr) {
+        g_ScriptAllocator.Free(w);
+    }
+    work.setPointer(nullptr);
+    as::Context::current()->done();
+}
+
+// The axis and direction of each side of the turning mode's rectangle.
+static const s32 s_KaitenAxis[4] = {MOVE_FLOOR_AXIS_Z, MOVE_FLOOR_AXIS_X, MOVE_FLOOR_AXIS_Z, MOVE_FLOOR_AXIS_X};
+static const bool s_KaitenReverse[4] = {false, false, true, true};
+
+// 0x710069dab0
+// Starts the next move of the floor's sequence: from start to end, or back when `reverse`,
+// beginning `phase` of the way along.
+static void Initialize(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    bool reverse = false;
+    f32 phase = 0.0f;
+    switch (w->mode) {
+    case MOVE_FLOOR_MODE_YOKO:
+    case MOVE_FLOOR_MODE_TATE:
+    case MOVE_FLOOR_MODE_OKUTEMAE: {
+        // There and back.
+        s32 step = w->step;
+        reverse = step >= 1;
+        w->step = step < 1 ? step + 1 : 0;
+        break;
+    }
+    case MOVE_FLOOR_MODE_JUJI: {
+        // The cross: each arm out from the middle (without stopping) and back (stopping).
+        s32 step = w->step;
+        switch (step) {
+        case 0:
+            phase = 0.5f;
+            w->speed = 1.0f;
+            w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = true;
+            break;
+        case 1:
+            phase = 0.0f;
+            w->speed = 0.5f;
+            w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = false;
+            break;
+        case 2:
+            phase = 0.5f;
+            w->speed = 1.0f;
+            w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = true;
+            break;
+        case 3:
+            phase = 0.0f;
+            w->speed = 0.5f;
+            w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = false;
+            break;
+        case 4:
+            phase = 0.5f;
+            w->speed = 1.0f;
+            w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = false;
+            break;
+        case 5:
+            phase = 0.0f;
+            w->speed = 0.5f;
+            w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_X;
+            reverse = true;
+            break;
+        case 6:
+            phase = 0.5f;
+            w->speed = 1.0f;
+            w->flags &= ~wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = false;
+            break;
+        case 7:
+            phase = 0.0f;
+            w->speed = 0.5f;
+            w->flags |= wld::fld::movefloor::FLAG_NO_STOP;
+            w->stage = MOVE_FLOOR_AXIS_Z;
+            reverse = true;
+            break;
+        default:
+            reverse = true;
+            break;
+        }
+        w->step = step < 7 ? step + 1 : 0;
+        break;
+    }
+    case MOVE_FLOOR_MODE_KAITEN: {
+        // Round the rectangle, one side at a time.
+        s32 step = w->step;
+        reverse = true;
+        if (static_cast<u32>(step) < 4) {
+            w->stage = s_KaitenAxis[step];
+            reverse = s_KaitenReverse[step];
+            w->speed = 1.0f;
+        }
+        w->step = step < 3 ? step + 1 : 0;
+        break;
+    }
+    case MOVE_FLOOR_MODE_TEISI:
+        // Stopped at the end.
+        reverse = w->step != 0;
+        phase = 1.0f;
+        break;
+    default:
+        break;
+    }
+    s32 axis = w->stage;
+    f32 from = reverse ? w->end[axis] : w->start[axis];
+    f32 to = reverse ? w->start[axis] : w->end[axis];
+    w->velocity = (to - from) / (f32)w->moveMsec[axis];
+    w->value = (1.0f - phase) * from + phase * to;
+    w->elapsed = phase * (f32)w->moveMsec[axis];
+    as::Context::current()->done();
+}
+
+// 0x710069ddd0
+// Moves the floor by the time since Main2 and gives its place, with the barrel's bob.
+static math::Vec3 Main(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    as::Context* context = as::Context::current();
+    context->m_InheritData += g_PouchData->frameTicks;
+    nn::os::Tick ticks = {static_cast<s64>(context->m_InheritData - w->startTick)};
+    f32 prevElapsed = w->elapsed;
+    f32 elapsed = prevElapsed + (f32)(s32)(nn::os::ConvertToTimeSpan(ticks).m_NanoSeconds / 1000) / 1000.0f;
+    w->elapsed = elapsed;
+    f32 duration = w->speed * (f32)w->moveMsec[w->stage];
+    if ((s32)duration <= (s32)elapsed) {
+        w->elapsed = duration;
+        elapsed = duration;
+    }
+    w->prevPos[0] = w->pos[0];
+    w->prevPos[1] = w->pos[1];
+    w->prevPos[2] = w->pos[2];
+    w->prevBob = w->bob;
+    w->value = w->value + (w->velocity * (elapsed - prevElapsed) * 1000.0f) / 1000.0f;
+    w->bob = BarrelBob(w);
+    w->pos[w->stage] = w->value;
+    math::Vec3 pos(w->pos[0], w->pos[1] + w->bob, w->pos[2]);
+    as::Context::current()->done();
+    return pos;
+}
+
+// 0x710069e050
+// Starts timing the move from the context's clock.
+static void Main2(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    w->startTick = as::Context::current()->m_InheritData;
+    as::Context::current()->done();
+}
 
 static s32 GetMode(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
@@ -135,6 +501,17 @@ static bool IsPause(as::Variable& work) {
     return (w->flags & wld::fld::movefloor::FLAG_PAUSE) != 0;
 }
 
+// 0x710069e360
+// The floor's place with a new bob for the barrel.
+static math::Vec3 GetPos(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    w->prevBob = w->bob;
+    w->bob = BarrelBob(w);
+    math::Vec3 pos(w->pos[0], w->pos[1] + w->bob, w->pos[2]);
+    as::Context::current()->done();
+    return pos;
+}
+
 static f32 UpdateTurn(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     f32 turn = w->turnSpeed + w->turn;
@@ -149,12 +526,21 @@ static f32 UpdateTurn(as::Variable& work) {
     return w->turn;
 }
 
+// 0x710069e5c0
+// How far the floor moved this frame, its bob included.
+static math::Vec3 GetNowBPoint(as::Variable& work) {
+    Work* w = static_cast<Work*>(work.getPointer());
+    math::Vec3 delta(w->pos[0] - w->prevPos[0], (w->pos[1] + w->bob) - (w->prevPos[1] + w->prevBob),
+                     w->pos[2] - w->prevPos[2]);
+    as::Context::current()->done();
+    return delta;
+}
+
+// 0x710069e6d0
 static bool IsEnd(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
-    f32 elapsed = w->elapsed;
-    f32 speed = w->speed;
-    return (s32)elapsed >= (s32)(speed * (f32)w->moveMsec[w->stage]);
+    return (s32)w->elapsed >= (s32)(w->speed * w->moveMsec[w->stage]);
 }
 
 static f32 GetStopFrame(as::Variable& work) {
@@ -173,6 +559,17 @@ static f32 GetQuakeFrame(as::Variable& work) {
         return 0.0f;
     }
     return (f32)(w->quakeMsec * 60 / 1000);
+}
+
+// 0x710069e970
+// Stops the floor's script and frees its work.
+static void Delete(as::ContextHandle handle) {
+    as::Context* context = handle.get();
+    if (context != nullptr) {
+        g_ScriptAllocator.Free(context->m_NativeWork.getPointer());
+        as::g_Manager->stopContext(handle, true);
+    }
+    as::Context::current()->done();
 }
 
 static as::RegisterGlobalProperty s_MOVE_FLOOR_MODE_YOKO("movefloor", "const as_s32 MOVE_FLOOR_MODE_YOKO", &MOVE_FLOOR_MODE_YOKO);

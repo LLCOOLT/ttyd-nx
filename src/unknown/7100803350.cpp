@@ -1,0 +1,326 @@
+// Helpers of the puni system of the Great Tree (mri): the saved local words of the punis, the
+// cloud wind, the end of a puni's mode, the map's links, the puni sounds and the puni counter's
+// texture. The file's name is not known; the GameCube game kept these in mri_puni.c.
+
+#include <cmath>
+#include <cstring>
+#include <string>
+
+#include "eft/manager.h"
+#include "math/matrix.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "snd/snd.h"
+#include "snd/voice.h"
+#include "wld/angle.h"
+#include "wld/chr/chr.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/map/mri.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+
+namespace mri {
+
+// The group of local words the saved punis are kept in.
+static const char* const LSW_GROUP = "COURCE";
+
+// 0x7100803350
+std::string MakeLswName(const std::string& base, s32 index, s32 part) {
+    return "_" + base + "_id" + std::to_string(index) + "_index" + std::to_string(part) + "_";
+}
+
+// 0x7100803620
+void GetLswData(const std::string& base, s32 index, LswData* data) {
+    s32 low = pouch::g_Switch->getLsw(LSW_GROUP, MakeLswName(base, index, 0).c_str());
+    s32 high = pouch::g_Switch->getLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str());
+    // The seven bytes of the data: four in the first word, three in the second.
+    u8* bytes = reinterpret_cast<u8*>(data);
+    memcpy(bytes, &low, 4);
+    memcpy(bytes + 4, &high, 3);
+}
+
+// 0x7100803780
+void SetLswData(const std::string& base, s32 index, const LswData* data) {
+    const u8* bytes = reinterpret_cast<const u8*>(data);
+    s32 low;
+    s32 high = 0;
+    memcpy(&low, bytes, 4);
+    memcpy(&high, bytes + 4, 3);
+    pouch::g_Switch->setLsw(LSW_GROUP, MakeLswName(base, index, 0).c_str(), low);
+    pouch::g_Switch->setLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str(), high);
+}
+
+// 0x71008038d0
+f32 GetCloudWindRate(const math::Vec3& pos) {
+    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    if (mario == nullptr) {
+        return 0.0f;
+    }
+    math::Vec3 at(pos.get_x(), pos.get_y() + 1.0f, pos.get_z());
+    if (!wld::fld::party::g_Manager->isInCloudWind(at)) {
+        return 0.0f;
+    }
+    f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(), pos.get_x(), pos.get_z());
+    f32 diff = std::fmod(angle - mario->m_Direction.m_Angle, 360.0f);
+    diff = std::fmod(diff + 360.0f, 360.0f);
+    return std::fabs(nn::util::CosEst((diff + 0.0f) * 3.1415927f / 180.0f)) * 100.0f;
+}
+
+// The pose and the drawn character of `puni` for this frame: the frame of its animation (by the
+// system's frame count, offset by its place, or by its own count with PUNI_FLAG_PoseCount), its
+// place (hidden far below while it is not shown) and its turn and scale.
+// 0x7100803b90
+void puniAnimation(Puni* puni, PuniPose* pose) {
+    u32 flags = puni->m_Flags;
+    if ((flags & PUNI_FLAG_DispcntOff) != 0) {
+        return;
+    }
+    PuniSystem* system = g_PuniSystem;
+    if ((flags & PUNI_FLAG_Animdrv) == 0) {
+        s32 anim = puni->m_Anim;
+        bool toge = (flags & PUNI_FLAG_Toge) != 0;
+        const u32* table = toge ? system->m_PathsB[anim] : system->m_PathsA[anim];
+        s32 count = toge ? system->m_PathLengthsB[anim] : system->m_PathLengthsA[anim];
+        u32 end = toge ? system->m_PathEndsB[anim] : system->m_PathEndsA[anim];
+        if ((flags & PUNI_FLAG_PoseCount) == 0) {
+            s32 offset;
+            if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
+                // FIXME: the f32 at 0xe8 (the GameCube game's marioDist).
+                f32 marioDist = 0.0f;
+                offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(marioDist / 0.1f)) * 0.125f);
+                if (anim == 0) {
+                    offset += puni->m_Random * (count / 3);
+                }
+            } else {
+                offset = puni->m_Random;
+            }
+            // FIXME: m_AnimTime holds the animation shown last here (puniAnimation sets the frame
+            // only when it changed).
+            if (anim != puni->m_AnimTime) {
+                u32 frame = static_cast<u32>(offset + static_cast<s32>(g_PuniRetraceCount));
+                pose->m_TexId = static_cast<s32>(table[count != 0 ? frame % static_cast<u32>(count) : frame]);
+            }
+        } else {
+            s32 time = puni->m_JumpFrame;
+            if (anim != puni->m_AnimTime) {
+                s32 frame = count != 0 ? time % count : time;
+                if (count <= time && static_cast<s32>(end) == -2) {
+                    frame = count - 1;
+                }
+                pose->m_TexId = static_cast<s32>(table[frame]);
+                time = puni->m_JumpFrame;
+            }
+            puni->m_JumpFrame = time + 1;
+        }
+        if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
+            // FIXME: the display offset at 0x70-0x78 (m_Sway and m_RollSpeed are its x and y).
+            pose->m_Mtx->SetTranslate(puni->m_Pos);
+        } else {
+            pose->m_Mtx->SetTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
+        }
+        // FIXME: the spin (0xcc) and the scales (0xc4, 0xc8) are not mapped in Puni.
+        pose->m_Dir = -puni->m_Dir;
+        return;
+    }
+    // TODO (about 1.2 KB): the special characters (PUNI_FLAG_Guide, GuideSis, ChibiToge, Rival):
+    // their NPC (found by the names in g_PuniAnimNames), its animation from m_AnimNames and its
+    // place, scale, facing and spin, as the GameCube game's npc branch.
+}
+
+// Fills the puni counter's texture table (g_PuniTexEntries).
+// 0x7100804a60
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void MakePuniTexBuf() {
+    PuniTexEntry* entries = g_PuniTexEntries;
+    f32 index = 0.0f;
+    for (s32 i = 0; i < 20; i++) {
+        strcpy(entries[i].m_Name, g_PuniTexNames[0].c_str());
+        strcpy(entries[i].m_Texture, g_PuniTexNames[2].c_str());
+        entries[i].m_Index = index;
+        index += 1.0f;
+    }
+    // TODO (about 5.4 KB): the rest of the table, from entry 20 and from 0x11cc on, with about
+    // 190 more copies of the names of g_PuniTexNames.
+}
+
+// Which of g_PuniAnimNames each slot of PuniSystem::m_AnimNames takes (main writes the 60
+// copies out one by one; the table is FAKE).
+static const u8 s_PuniAnimNameIndices[PuniSystem::ANIM_SET_COUNT][PuniSystem::ANIM_NAME_COUNT] = {
+    {0, 1, 2, 3, 4, 5, 6, 7, 9, 8, 10, 11, 12, 13, 14},
+    {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31},
+    {34, 34, 35, 35, 36, 36, 37, 38, 40, 39, 41, 42, 43, 44, 45},
+    {48, 49, 50, 51, 52, 53, 54, 55, 57, 56, 58, 59, 60, 61, 62},
+};
+
+// 0x71008042d0
+void InitPuniSystem() {
+    PuniSystem* system = g_PuniSystem;
+    for (s32 set = 0; set < PuniSystem::ANIM_SET_COUNT; set++) {
+        for (s32 i = 0; i < PuniSystem::ANIM_NAME_COUNT; i++) {
+            strcpy(system->m_AnimNames[set][i], g_PuniAnimNames[s_PuniAnimNameIndices[set][i]].c_str());
+        }
+    }
+}
+
+// 0x71008060f0
+void StartPuniMode(Puni* puni) {
+    if (puni->m_Effect.isValid()) {
+        eft::g_Manager->killEffect(puni->m_Effect.m_Effect);
+        puni->m_Effect.m_Effect = nullptr;
+    }
+    if (wld::chr::Chr* chr = puni->m_Chr.get()) {
+        chr->hide();
+    }
+    if (puni->m_BalloonSe.isValid()) {
+        snd::se::Stop(puni->m_BalloonSe, snd::Fade(0.0f));
+    }
+}
+
+// 0x71008061c0
+s32 CountMapLinks() {
+    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    s32 count = links->m_Count;
+    for (s32 i = 0; i < count; i++) {
+        const char* name = links->get(i)->nameOrNull();
+        if (strncmp(name, "dbg_", 4) == 0 || strcmp(name, "__save") == 0) {
+            return i;
+        }
+    }
+    return count < 1 ? 0 : count;
+}
+
+// The label of the sound by the number of punis it is played for (1, 2, 3-5, 6-10, 11-50, more).
+static const char* PuniCountLabel(const char* const labels[6], s32 count) {
+    if (count == 1) {
+        return labels[0];
+    }
+    if (count < 3) {
+        return labels[1];
+    }
+    if (count < 6) {
+        return labels[2];
+    }
+    if (count < 11) {
+        return labels[3];
+    }
+    return count > 50 ? labels[5] : labels[4];
+}
+
+// Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already;
+// with `onlyIdle` a playing sound is never replaced.
+static void PlayPuniSe(snd::Handle& handle, const char* label, const math::Vec3& pos, bool onlyIdle) {
+    if (handle.isValid()) {
+        if (onlyIdle || strcmp(handle.Get<snd::VoiceBase>()->m_SubLabel, label) == 0) {
+            return;
+        }
+        snd::se::Stop(handle, snd::Fade(0.0f));
+    }
+    handle = snd::se::PlayPos("", label, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0,
+                              0x10001, 0);
+}
+
+// Stops the sound of `handle`, leaving it empty.
+static void StopPuniSe(snd::Handle& handle) {
+    if (handle.isValid()) {
+        snd::se::Stop(handle, snd::Fade(0.0f));
+        handle = snd::Handle();
+    }
+}
+
+static const char* const s_DokanInLabels[6] = {
+    "SE_PNI_FS_Dokan_In_1", "SE_PNI_FS_Dokan_In_2", "SE_PNI_FS_Dokan_In_3",
+    "SE_PNI_FS_Dokan_In_4", "SE_PNI_FS_Dokan_In_5", "SE_PNI_FS_Dokan_In_6",
+};
+static const char* const s_DokanOutLabels[6] = {
+    "SE_PNI_FS_Dokan_Out_1", "SE_PNI_FS_Dokan_Out_2", "SE_PNI_FS_Dokan_Out_3",
+    "SE_PNI_FS_Dokan_Out_4", "SE_PNI_FS_Dokan_Out_5", "SE_PNI_FS_Dokan_Out_6",
+};
+static const char* const s_SurpriseLabels[6] = {
+    "SE_PNI_Surprise_Jump_1", "SE_PNI_Surprise_Jump_2", "SE_PNI_Surprise_Jump_3",
+    "SE_PNI_Surprise_Jump_4", "SE_PNI_Surprise_Jump_5", "SE_PNI_Surprise_Jump_6",
+};
+static const char* const s_FollowLabels[6] = {
+    "SE_PNI_FS_Follows_1_lp", "SE_PNI_FS_Follows_2_lp", "SE_PNI_FS_Follows_3_lp",
+    "SE_PNI_FS_Follows_4_lp", "SE_PNI_FS_Follows_5_lp", "SE_PNI_FS_Follows_6_lp",
+};
+
+// The sounds of the punis as a crowd, on the handles of the first character: the pipe sounds
+// as punis go into or out of a pipe, the surprise jump, and the follow loop of the walking and
+// running punis, each at the middle of the punis it is played for and chosen by their number.
+// The labels are written out in each branch in main (the tables here are FAKE).
+// 0x71008062d0
+void puniSound() {
+    Puni* leader = &g_Punis[0];
+    math::Vec3 followPos = leader->m_Pos;
+    math::Vec3 jumpPos = leader->m_Pos;
+    bool firstFollow = true;
+    bool firstJump = true;
+    s32 follows = 0;
+    s32 jumps = 0;
+    s32 outs = 0;
+    s32 ins = 0;
+    for (s32 i = 1; i <= MIKATA_END; i++) {
+        Puni* puni = &g_Punis[i];
+        if ((puni->m_Flags & PUNI_FLAG_Active) == 0) {
+            continue;
+        }
+        if (puni->m_Mode == PUNI_MODE_AWAY_JUMP) {
+            jumps++;
+            jumpPos = firstJump ? puni->m_Pos : (jumpPos + puni->m_Pos) * 0.5f;
+            firstJump = false;
+            continue;
+        }
+        // FIXME: the f32 at 0xcc must also be above 0 for a puni coming out of a pipe.
+        if (puni->m_Mode == PUNI_MODE_ENTER && puni->m_ExitShrink) {
+            outs++;
+            continue;
+        }
+        if (puni->m_Mode == PUNI_MODE_EXIT && puni->m_DokanEnabled) {
+            ins++;
+            continue;
+        }
+        if (static_cast<u32>(puni->m_Anim - POSE_WLK_NUM) < 4) {
+            follows++;
+            followPos = firstFollow ? puni->m_Pos : (followPos + puni->m_Pos) * 0.5f;
+            firstFollow = false;
+        }
+    }
+    if (ins < 1) {
+        leader->m_DokanInCount = 0;
+    } else {
+        if (leader->m_DokanInCount < ins) {
+            leader->m_DokanInCount = ins;
+            PlayPuniSe(leader->m_DokanInSe, PuniCountLabel(s_DokanInLabels, ins), leader->m_Pos, false);
+        }
+        StopPuniSe(leader->m_WindSe);
+    }
+    if (outs >= 1) {
+        if (leader->m_DokanOutCount < outs) {
+            leader->m_DokanOutCount = outs;
+            PlayPuniSe(leader->m_DokanOutSe, PuniCountLabel(s_DokanOutLabels, outs), leader->m_Pos, false);
+        }
+        StopPuniSe(leader->m_WindSe);
+        return;
+    }
+    leader->m_DokanOutCount = 0;
+    // No crowd sounds while a pipe sound plays, the field is busy (an event, the menu, a talk) or
+    // the game is paused.
+    // TODO: the tests of wld::fld::g_Manager +0x79, the vector at +0x78 of the object at +0x20,
+    // +0x1cc, and the byte 0x49a5 of the object behind GOT 0x7100f0c0f0.
+    if (outs != 0 || ins != 0) {
+        return;
+    }
+    if (jumps > 0 && !leader->m_SurpriseSe.isValid()) {
+        PlayPuniSe(leader->m_SurpriseSe, PuniCountLabel(s_SurpriseLabels, jumps), jumpPos, true);
+    }
+    if (follows < 1) {
+        StopPuniSe(leader->m_WindSe);
+        return;
+    }
+    PlayPuniSe(leader->m_WindSe, PuniCountLabel(s_FollowLabels, follows), followPos, false);
+}
+
+}  // namespace mri

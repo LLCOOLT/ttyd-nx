@@ -41,8 +41,33 @@ class Effect;
 struct EmitterLight {
     gfx::PointLight m_PointLight;  // 0x00
     gfx::SpotLight m_SpotLight;    // 0x20
-    u64 m_Id;                      // 0x40: the emitter's m_LightCount when it was made
+    u64 m_Id;                      // 0x40: the emitter's m_LightCount when it was made (from 1)
     std::string m_Name;            // 0x48
+
+    EmitterLight() : m_Id(0) {}
+};
+
+// The custom action parameters of an emitter that makes a light (type 100: a point light, 101:
+// a spot light); read by eft's light callbacks. The names are provisional.
+struct EmitterLightParam {
+    // The bits of m_Flags.
+    enum Flag {
+        FLAG_SCALE_RADII = 1 << 0,        // the radii (and a spot's cone angles) follow the emitter's scale
+        FLAG_PARTICLE_COLOR = 1 << 1,     // a particle's light takes the particle's colour
+        FLAG_FOLLOW_BRIGHTNESS = 1 << 2,  // the brightness follows the emitter's fade values
+        FLAG_CAST_SHADOW = 1 << 3,        // a point light casts shadows
+    };
+
+    s32 m_Type;                  // 0x00: 100 for a light
+    u32 m_Flags;                 // 0x04
+    f32 m_Intensity;             // 0x08
+    nn::util::Float3 m_Color;    // 0x0c
+    f32 m_InnerRadius;           // 0x18
+    f32 m_OuterRadius;           // 0x1c
+    f32 m_InnerCone;             // 0x20: of a spot light, in degrees
+    f32 m_OuterCone;             // 0x24
+    // The euler angles (degrees) SetSpotLightTarget turns the emitter's matrix by.
+    nn::util::Float3 m_TargetRotation;  // 0x28
 };
 
 // An emitter's own clock under a sys::time timer, worked out the way sys::time::Timer is: the
@@ -142,6 +167,11 @@ public:
     u32 m_LightCount;  // 0x138: lights made so far (the next light's id)
     u8 pad_13c[0x140 - 0x13c];
     std::vector<EmitterLight> m_Lights;  // 0x140
+
+    // Destroys the light with id `id` and drops it from m_Lights (0x710092e8ac).
+    void destroyLight(u64 id);
+    // A copy of the spot light called `name`, or an empty handle (0x710092e138).
+    gfx::SpotLight findSpotLight(const std::string& name) const;
     bool m_CullsNear;  // 0x158
     f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
 };

@@ -9,10 +9,28 @@
 
 namespace nn {
 namespace nlib {
+
+class OutputStream;
+
 namespace msgpack {
+
+// How a generator writes (FIXME: the fields are not mapped; save::data::Pouch passes 0x100).
+struct JsonStreamGeneratorSettings {
+    uint32_t m_Flags;
+};
 
 class JsonStreamGenerator {
 public:
+    JsonStreamGenerator() : m_Impl(nullptr) {}
+    ~JsonStreamGenerator();  // 0x7100005184
+    // Finishes the output (0x7100004518).
+    int Close();
+    // Sets the generator up (0x71000042cc) and starts it on `stream` (0x71000043bc).
+    int Init(const JsonStreamGeneratorSettings& settings);
+    int Open(OutputStream* stream);
+    // 0 when nothing failed (0x7100004500).
+    int GetErrorValue() const;
+
     JsonStreamGenerator& StartArray(size_t count);                // 0x71000053b8
     JsonStreamGenerator& StartMap(size_t count);                  // 0x71000055b4
     JsonStreamGenerator& Key(const char* key, size_t length);     // 0x7100006610
@@ -34,6 +52,8 @@ public:
 
     JsonStreamGenerator& Key(const char* key) { return Key(key, strlen(key)); }
     JsonStreamGenerator& String(const char* str) { return String(str, strlen(str)); }
+
+    void* m_Impl;  // 0x00
 };
 
 }  // namespace msgpack

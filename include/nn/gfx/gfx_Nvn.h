@@ -29,6 +29,7 @@ enum NVNbarrierBits {
     NVN_BARRIER_ORDER_FRAGMENTS_TILED_BIT = 0x4,
     NVN_BARRIER_ORDER_INDIRECT_DATA_BIT = 0x8,
     NVN_BARRIER_INVALIDATE_TEXTURE_BIT = 0x10,
+    NVN_BARRIER_INVALIDATE_SHADER_BIT = 0x20,
 };
 
 typedef void (*PFNNVNCOMMANDBUFFERBARRIERPROC)(NVNcommandBuffer* commandBuffer, int barrier);
@@ -52,6 +53,17 @@ inline void nvnCommandBufferDrawArrays(NVNcommandBuffer* commandBuffer, NVNdrawP
 }
 inline void nvnCommandBufferBarrier(NVNcommandBuffer* commandBuffer, int barrier) {
     pfnc_nvnCommandBufferBarrier(commandBuffer, barrier);
+}
+
+// Clears the channels of colour target `index` that `mask` picks (1 red ... 8 alpha). Taken to be
+// nvnCommandBufferClearColor from its arguments (gfx::CaptureImage::draw clears the alpha).
+typedef void (*PFNNVNCOMMANDBUFFERCLEARCOLORPROC)(NVNcommandBuffer* commandBuffer, int index, const float* color,
+                                                  int mask);
+
+extern PFNNVNCOMMANDBUFFERCLEARCOLORPROC pfnc_nvnCommandBufferClearColor;  // 0x7102502058
+
+inline void nvnCommandBufferClearColor(NVNcommandBuffer* commandBuffer, int index, const float* color, int mask) {
+    pfnc_nvnCommandBufferClearColor(commandBuffer, index, color, mask);
 }
 
 // Called with a command buffer and a name before each draw element (element::Manager::drawPicked).
@@ -122,11 +134,238 @@ inline void nvnDepthStencilStateSetStencilOp(NVNdepthStencilState* state, NVNfac
                                              NVNstencilOp depthFail, NVNstencilOp depthPass) {
     pfnc_nvnDepthStencilStateSetStencilOp(state, faces, stencilFail, depthFail, depthPass);
 }
+// The stencil comparison of `faces` (gfx::MaskedOffscreenRenderer's depth-stencil setup passes
+// 3, equal, or 6, not equal).
+extern void (*pfnc_nvnDepthStencilStateSetStencilFunc)(NVNdepthStencilState* state, NVNface faces,
+                                                      int func);  // 0x7102501dd0
+inline void nvnDepthStencilStateSetStencilFunc(NVNdepthStencilState* state, NVNface faces, int func) {
+    pfnc_nvnDepthStencilStateSetStencilFunc(state, faces, func);
+}
 inline void nvnCommandBufferSetRenderTargets(NVNcommandBuffer* commandBuffer, int numColors,
                                             const NVNtexture* const* colors, const NVNtextureView* const* colorViews,
                                             const NVNtexture* depthStencil, const NVNtextureView* depthStencilView) {
     pfnc_nvnCommandBufferSetRenderTargets(commandBuffer, numColors, colors, colorViews, depthStencil,
                                           depthStencilView);
 }
+
+// The texture handle of texture and sampler descriptor indices (gfx::ExtraMaterials::update).
+struct NVNdevice;
+typedef unsigned long long NVNtextureHandle;
+extern NVNtextureHandle (*pfnc_nvnDeviceGetTextureHandle)(const NVNdevice* device, int textureID,
+                                                          int samplerID);  // 0x71025013b0
+inline NVNtextureHandle nvnDeviceGetTextureHandle(const NVNdevice* device, int textureID, int samplerID) {
+    return pfnc_nvnDeviceGetTextureHandle(device, textureID, samplerID);
+}
+
+// The tessellation state (gfx::TessellationComponent::beginShape: a patch of 3 vertices, then
+// four outer and two inner levels).
+extern void (*pfnc_nvnCommandBufferSetPatchSize)(NVNcommandBuffer* commandBuffer, int size);  // 0x7102501fc0
+extern void (*pfnc_nvnCommandBufferSetInnerTessellationLevels)(NVNcommandBuffer* commandBuffer,
+                                                               const float* levels);  // 0x7102501fc8
+extern void (*pfnc_nvnCommandBufferSetOuterTessellationLevels)(NVNcommandBuffer* commandBuffer,
+                                                               const float* levels);  // 0x7102501fd0
+inline void nvnCommandBufferSetPatchSize(NVNcommandBuffer* commandBuffer, int size) {
+    pfnc_nvnCommandBufferSetPatchSize(commandBuffer, size);
+}
+inline void nvnCommandBufferSetInnerTessellationLevels(NVNcommandBuffer* commandBuffer, const float* levels) {
+    pfnc_nvnCommandBufferSetInnerTessellationLevels(commandBuffer, levels);
+}
+inline void nvnCommandBufferSetOuterTessellationLevels(NVNcommandBuffer* commandBuffer, const float* levels) {
+    pfnc_nvnCommandBufferSetOuterTessellationLevels(commandBuffer, levels);
+}
+
+// CPU access to a texture's texels (gfx::CaptureFloor::initializeTextures reads a region, changes
+// it and writes it back). The pointers' addresses are not traced yet.
+struct NVNcopyRegion {
+    int xoffset;
+    int yoffset;
+    int zoffset;
+    int width;
+    int height;
+    int depth;
+};
+extern void (*pfnc_nvnTextureInvalidateTexels)(const NVNtexture* texture, const NVNtextureView* view,
+                                               const NVNcopyRegion* region);
+extern void (*pfnc_nvnTextureReadTexels)(const NVNtexture* texture, const NVNtextureView* view,
+                                         const NVNcopyRegion* region, void* data);
+extern void (*pfnc_nvnTextureWriteTexels)(const NVNtexture* texture, const NVNtextureView* view,
+                                          const NVNcopyRegion* region, const void* data);
+extern void (*pfnc_nvnTextureFlushTexels)(const NVNtexture* texture, const NVNtextureView* view,
+                                          const NVNcopyRegion* region);
+inline void nvnTextureInvalidateTexels(const NVNtexture* texture, const NVNtextureView* view, const NVNcopyRegion* region) {
+    pfnc_nvnTextureInvalidateTexels(texture, view, region);
+}
+inline void nvnTextureReadTexels(const NVNtexture* texture, const NVNtextureView* view, const NVNcopyRegion* region,
+                                 void* data) {
+    pfnc_nvnTextureReadTexels(texture, view, region, data);
+}
+inline void nvnTextureWriteTexels(const NVNtexture* texture, const NVNtextureView* view, const NVNcopyRegion* region,
+                                  const void* data) {
+    pfnc_nvnTextureWriteTexels(texture, view, region, data);
+}
+inline void nvnTextureFlushTexels(const NVNtexture* texture, const NVNtextureView* view, const NVNcopyRegion* region) {
+    pfnc_nvnTextureFlushTexels(texture, view, region);
+}
+
+// Names a texture for the graphics debugger (gfx::Texture::create).
+extern void (*pfnc_nvnTextureSetDebugLabel)(NVNtexture* texture, const char* label);  // 0x71025019c0
+inline void nvnTextureSetDebugLabel(NVNtexture* texture, const char* label) {
+    pfnc_nvnTextureSetDebugLabel(texture, label);
+}
+
+// NVN samplers and their builder (64 bytes each in this NVN version: gfx::models::SamplerEntry
+// allocates a sampler of 0x40 bytes and builds it in 0x40 bytes of stack). It copies a material's
+// sampler with its own anisotropy.
+struct NVNsampler {
+    char reserved[64];
+};
+struct NVNsamplerBuilder {
+    char reserved[64];
+};
+
+enum NVNminFilter {
+    NVN_MIN_FILTER_NEAREST = 0,
+    NVN_MIN_FILTER_LINEAR = 1,
+    NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST = 2,
+    NVN_MIN_FILTER_LINEAR_MIPMAP_NEAREST = 3,
+    NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR = 4,
+    NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR = 5,
+};
+enum NVNmagFilter {
+    NVN_MAG_FILTER_NEAREST = 0,
+    NVN_MAG_FILTER_LINEAR = 1,
+};
+// Only passed through from one sampler to another (values not needed).
+enum NVNwrapMode : int {};
+enum NVNcompareMode : int {};
+enum NVNcompareFunc : int {};
+enum NVNsamplerReduction : int {};
+extern void (*pfnc_nvnSamplerBuilderSetDefaults)(NVNsamplerBuilder* builder);  // 0x7102501aa8
+extern void (*pfnc_nvnSamplerBuilderSetDevice)(NVNsamplerBuilder* builder, NVNdevice* device);  // 0x7102501aa0
+extern void (*pfnc_nvnSamplerBuilderSetMinMagFilter)(NVNsamplerBuilder* builder, NVNminFilter min, NVNmagFilter mag);  // 0x7102501ab0
+extern void (*pfnc_nvnSamplerBuilderSetWrapMode)(NVNsamplerBuilder* builder, NVNwrapMode s, NVNwrapMode t, NVNwrapMode r);  // 0x7102501ab8
+extern void (*pfnc_nvnSamplerBuilderSetLodClamp)(NVNsamplerBuilder* builder, float min, float max);  // 0x7102501ac0
+extern void (*pfnc_nvnSamplerBuilderSetLodBias)(NVNsamplerBuilder* builder, float bias);  // 0x7102501ac8
+extern void (*pfnc_nvnSamplerBuilderSetCompare)(NVNsamplerBuilder* builder, NVNcompareMode mode, NVNcompareFunc func);  // 0x7102501ad0
+extern void (*pfnc_nvnSamplerBuilderSetBorderColor)(NVNsamplerBuilder* builder, const float* borderColor);  // 0x7102501ad8
+extern void (*pfnc_nvnSamplerBuilderSetMaxAnisotropy)(NVNsamplerBuilder* builder, float maxAniso);  // 0x7102501af0
+extern void (*pfnc_nvnSamplerBuilderSetReductionFilter)(NVNsamplerBuilder* builder, NVNsamplerReduction filter);  // 0x7102501af8
+extern NVNboolean (*pfnc_nvnSamplerInitialize)(NVNsampler* sampler, const NVNsamplerBuilder* builder);  // 0x7102501b68
+extern void (*pfnc_nvnSamplerGetMinMagFilter)(const NVNsampler* sampler, NVNminFilter* min, NVNmagFilter* mag);  // 0x7102501b80
+extern void (*pfnc_nvnSamplerGetWrapMode)(const NVNsampler* sampler, NVNwrapMode* s, NVNwrapMode* t, NVNwrapMode* r);  // 0x7102501b88
+extern void (*pfnc_nvnSamplerGetLodClamp)(const NVNsampler* sampler, float* min, float* max);  // 0x7102501b90
+extern float (*pfnc_nvnSamplerGetLodBias)(const NVNsampler* sampler);  // 0x7102501b98
+extern void (*pfnc_nvnSamplerGetCompare)(const NVNsampler* sampler, NVNcompareMode* mode, NVNcompareFunc* func);  // 0x7102501ba0
+extern void (*pfnc_nvnSamplerGetBorderColor)(const NVNsampler* sampler, float* borderColor);  // 0x7102501ba8
+extern float (*pfnc_nvnSamplerGetMaxAnisotropy)(const NVNsampler* sampler);  // 0x7102501bc0
+extern NVNsamplerReduction (*pfnc_nvnSamplerGetReductionFilter)(const NVNsampler* sampler);  // 0x7102501bc8
+inline void nvnSamplerBuilderSetDefaults(NVNsamplerBuilder* builder) { pfnc_nvnSamplerBuilderSetDefaults(builder); }
+inline void nvnSamplerBuilderSetDevice(NVNsamplerBuilder* builder, NVNdevice* device) { pfnc_nvnSamplerBuilderSetDevice(builder, device); }
+inline void nvnSamplerBuilderSetMinMagFilter(NVNsamplerBuilder* builder, NVNminFilter min, NVNmagFilter mag) { pfnc_nvnSamplerBuilderSetMinMagFilter(builder, min, mag); }
+inline void nvnSamplerBuilderSetWrapMode(NVNsamplerBuilder* builder, NVNwrapMode s, NVNwrapMode t, NVNwrapMode r) { pfnc_nvnSamplerBuilderSetWrapMode(builder, s, t, r); }
+inline void nvnSamplerBuilderSetLodClamp(NVNsamplerBuilder* builder, float min, float max) { pfnc_nvnSamplerBuilderSetLodClamp(builder, min, max); }
+inline void nvnSamplerBuilderSetLodBias(NVNsamplerBuilder* builder, float bias) { pfnc_nvnSamplerBuilderSetLodBias(builder, bias); }
+inline void nvnSamplerBuilderSetCompare(NVNsamplerBuilder* builder, NVNcompareMode mode, NVNcompareFunc func) { pfnc_nvnSamplerBuilderSetCompare(builder, mode, func); }
+inline void nvnSamplerBuilderSetBorderColor(NVNsamplerBuilder* builder, const float* borderColor) { pfnc_nvnSamplerBuilderSetBorderColor(builder, borderColor); }
+inline void nvnSamplerBuilderSetMaxAnisotropy(NVNsamplerBuilder* builder, float maxAniso) { pfnc_nvnSamplerBuilderSetMaxAnisotropy(builder, maxAniso); }
+inline void nvnSamplerBuilderSetReductionFilter(NVNsamplerBuilder* builder, NVNsamplerReduction filter) { pfnc_nvnSamplerBuilderSetReductionFilter(builder, filter); }
+inline NVNboolean nvnSamplerInitialize(NVNsampler* sampler, const NVNsamplerBuilder* builder) { return pfnc_nvnSamplerInitialize(sampler, builder); }
+inline void nvnSamplerGetMinMagFilter(const NVNsampler* sampler, NVNminFilter* min, NVNmagFilter* mag) { pfnc_nvnSamplerGetMinMagFilter(sampler, min, mag); }
+inline void nvnSamplerGetWrapMode(const NVNsampler* sampler, NVNwrapMode* s, NVNwrapMode* t, NVNwrapMode* r) { pfnc_nvnSamplerGetWrapMode(sampler, s, t, r); }
+inline void nvnSamplerGetLodClamp(const NVNsampler* sampler, float* min, float* max) { pfnc_nvnSamplerGetLodClamp(sampler, min, max); }
+inline float nvnSamplerGetLodBias(const NVNsampler* sampler) { return pfnc_nvnSamplerGetLodBias(sampler); }
+inline void nvnSamplerGetCompare(const NVNsampler* sampler, NVNcompareMode* mode, NVNcompareFunc* func) { pfnc_nvnSamplerGetCompare(sampler, mode, func); }
+inline void nvnSamplerGetBorderColor(const NVNsampler* sampler, float* borderColor) { pfnc_nvnSamplerGetBorderColor(sampler, borderColor); }
+inline float nvnSamplerGetMaxAnisotropy(const NVNsampler* sampler) { return pfnc_nvnSamplerGetMaxAnisotropy(sampler); }
+inline NVNsamplerReduction nvnSamplerGetReductionFilter(const NVNsampler* sampler) { return pfnc_nvnSamplerGetReductionFilter(sampler); }
+
+// For gfx::Manager::draw and main. The pointers are named after their arguments there: a command
+// buffer, a memory pool, an offset and 6 MB given each frame (shader scratch memory), and the
+// swap chain's window with the rectangle (0, 0, width, height) of the screen (the crop).
+struct NVNmemoryPool;
+struct NVNwindow;
+
+typedef void (*PFNNVNCOMMANDBUFFERSETSHADERSCRATCHMEMORYPROC)(NVNcommandBuffer* commandBuffer,
+                                                              const NVNmemoryPool* pool, long offset,
+                                                              unsigned long size);
+typedef void (*PFNNVNWINDOWSETCROPPROC)(NVNwindow* window, int x, int y, int w, int h);
+
+extern PFNNVNCOMMANDBUFFERSETSHADERSCRATCHMEMORYPROC pfnc_nvnCommandBufferSetShaderScratchMemory;  // 0x7102502240
+extern PFNNVNWINDOWSETCROPPROC pfnc_nvnWindowSetCrop;  // 0x71025015d8
+
+inline void nvnCommandBufferSetShaderScratchMemory(NVNcommandBuffer* commandBuffer, const NVNmemoryPool* pool,
+                                                   long offset, unsigned long size) {
+    pfnc_nvnCommandBufferSetShaderScratchMemory(commandBuffer, pool, offset, size);
+}
+inline void nvnWindowSetCrop(NVNwindow* window, int x, int y, int w, int h) { pfnc_nvnWindowSetCrop(window, x, y, w, h); }
+
+// The colour channels a render target accepts (gfx::DarknessFilter::draw draws the darkness
+// models with alpha masked out). The pointers are named after what their arguments do: a state
+// reset, a state given a target index and four flags, and the state given to the command buffer;
+// not checked against the SDK's table.
+struct NVNchannelMaskState {
+    char reserved[8];
+};
+extern void (*pfnc_nvnChannelMaskStateSetDefaults)(NVNchannelMaskState* state);  // 0x7102501c90
+extern void (*pfnc_nvnChannelMaskStateSetChannelMask)(NVNchannelMaskState* state, int index, NVNboolean red,
+                                                     NVNboolean green, NVNboolean blue, NVNboolean alpha);  // 0x7102501c98
+extern void (*pfnc_nvnCommandBufferBindChannelMaskState)(NVNcommandBuffer* commandBuffer,
+                                                        const NVNchannelMaskState* state);  // 0x7102501f00
+inline void nvnChannelMaskStateSetDefaults(NVNchannelMaskState* state) { pfnc_nvnChannelMaskStateSetDefaults(state); }
+inline void nvnChannelMaskStateSetChannelMask(NVNchannelMaskState* state, int index, NVNboolean red, NVNboolean green,
+                                              NVNboolean blue, NVNboolean alpha) {
+    pfnc_nvnChannelMaskStateSetChannelMask(state, index, red, green, blue, alpha);
+}
+inline void nvnCommandBufferBindChannelMaskState(NVNcommandBuffer* commandBuffer, const NVNchannelMaskState* state) {
+    pfnc_nvnCommandBufferBindChannelMaskState(commandBuffer, state);
+}
+
+// Device and queue set-up (gfx::Manager::initialize). Names are NVN's; the pointers' arguments
+// were read off the call sites.
+struct NVNqueue;
+struct NVNqueueBuilder {
+    char reserved[0x40];
+};
+extern void (*pfnc_nvnDeviceSetDepthMode)(NVNdevice* device, int mode);  // 0x71025013e0 (1: near is zero)
+extern void (*pfnc_nvnDeviceGetInteger)(const NVNdevice* device, int pname, int* value);  // 0x7102501398
+extern void (*pfnc_nvnQueueBuilderSetDevice)(NVNqueueBuilder* builder, NVNdevice* device);  // 0x7102501470
+extern void (*pfnc_nvnQueueBuilderSetDefaults)(NVNqueueBuilder* builder);  // 0x7102501478
+extern void (*pfnc_nvnQueueBuilderSetCommandMemorySize)(NVNqueueBuilder* builder, unsigned long size);  // 0x7102501488
+extern void (*pfnc_nvnQueueBuilderSetComputeMemorySize)(NVNqueueBuilder* builder, unsigned long size);  // 0x71025014b0
+extern unsigned long (*pfnc_nvnQueueBuilderGetQueueMemorySize)(const NVNqueueBuilder* builder);  // 0x71025014a0
+extern void (*pfnc_nvnQueueBuilderSetQueueMemory)(NVNqueueBuilder* builder, void* memory, unsigned long size);  // 0x71025014a8
+extern int (*pfnc_nvnQueueInitialize)(NVNqueue* queue, const NVNqueueBuilder* builder);  // 0x7102501508
+// The colours (RGBA) and the depth the device clears a format to by default (provisional names:
+// a format and four floats, and one float).
+extern void (*pfnc_nvnDeviceSetFastClearColor)(NVNdevice* device, const float* color, int format);  // 0x71025013e8
+extern void (*pfnc_nvnDeviceSetFastClearDepth)(NVNdevice* device, float depth);  // 0x7102501400
+
+inline void nvnDeviceSetDepthMode(NVNdevice* device, int mode) { pfnc_nvnDeviceSetDepthMode(device, mode); }
+inline void nvnDeviceGetInteger(const NVNdevice* device, int pname, int* value) {
+    pfnc_nvnDeviceGetInteger(device, pname, value);
+}
+inline void nvnQueueBuilderSetDevice(NVNqueueBuilder* builder, NVNdevice* device) {
+    pfnc_nvnQueueBuilderSetDevice(builder, device);
+}
+inline void nvnQueueBuilderSetDefaults(NVNqueueBuilder* builder) { pfnc_nvnQueueBuilderSetDefaults(builder); }
+inline void nvnQueueBuilderSetCommandMemorySize(NVNqueueBuilder* builder, unsigned long size) {
+    pfnc_nvnQueueBuilderSetCommandMemorySize(builder, size);
+}
+inline void nvnQueueBuilderSetComputeMemorySize(NVNqueueBuilder* builder, unsigned long size) {
+    pfnc_nvnQueueBuilderSetComputeMemorySize(builder, size);
+}
+inline unsigned long nvnQueueBuilderGetQueueMemorySize(const NVNqueueBuilder* builder) {
+    return pfnc_nvnQueueBuilderGetQueueMemorySize(builder);
+}
+inline void nvnQueueBuilderSetQueueMemory(NVNqueueBuilder* builder, void* memory, unsigned long size) {
+    pfnc_nvnQueueBuilderSetQueueMemory(builder, memory, size);
+}
+inline int nvnQueueInitialize(NVNqueue* queue, const NVNqueueBuilder* builder) {
+    return pfnc_nvnQueueInitialize(queue, builder);
+}
+inline void nvnDeviceSetFastClearColor(NVNdevice* device, const float* color, int format) {
+    pfnc_nvnDeviceSetFastClearColor(device, color, format);
+}
+inline void nvnDeviceSetFastClearDepth(NVNdevice* device, float depth) { pfnc_nvnDeviceSetFastClearDepth(device, depth); }
 
 }  // extern "C"

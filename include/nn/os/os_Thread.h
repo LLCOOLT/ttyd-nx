@@ -13,7 +13,7 @@ namespace os {
 
 struct ThreadType {
     unsigned char storage[0x1c0];
-} __attribute__((aligned(16)));
+} __attribute__((aligned(8)));
 
 typedef void (*ThreadFunction)(void* argument);
 
@@ -27,6 +27,7 @@ void WaitThread(ThreadType* thread);
 void SetThreadName(ThreadType* thread, const char* name);
 void SetThreadCoreMask(ThreadType* thread, int idealCore, uint64_t affinityMask);
 uint64_t GetThreadAvailableCoreMask();
+int GetCurrentCoreNumber();
 ThreadType* GetCurrentThread();
 int GetThreadCurrentPriority(const ThreadType* thread);
 void YieldThread();

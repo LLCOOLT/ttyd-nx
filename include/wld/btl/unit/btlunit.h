@@ -21,6 +21,7 @@
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/status.h"
 #include "wld/res/res.h"
+#include "eft/handle.h"
 #include "as/manager.h"
 
 namespace wld {
@@ -33,6 +34,22 @@ const s32 KIND_ID_PARTY = 6;
 
 // The slots a unit has for its parts.
 const s32 UNIT_PARTS_MAX = 64;
+
+// A position component that the position setters leave as it is (the scripts' "no value").
+const f32 POSITION_KEEP = -2.5e8f;
+
+// Sets the components of `pos` other than POSITION_KEEP.
+inline void SetPositionKeep(math::Vec3& pos, f32 x, f32 y, f32 z) {
+    if (x != POSITION_KEEP) {
+        pos.set_x(x);
+    }
+    if (y != POSITION_KEEP) {
+        pos.set_y(y);
+    }
+    if (z != POSITION_KEEP) {
+        pos.set_z(z);
+    }
+}
 
 }  // namespace unit
 
@@ -51,6 +68,10 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_
 void AddBattleData(const char* name, BATTLEDATA* data);
 
 }  // namespace data
+
+namespace ui {
+struct StatusIconWork;
+}  // namespace ui
 
 namespace unit {
 
@@ -84,6 +105,45 @@ inline void StopEvent(as::ContextHandle& handle) {
 // with index `id` and kind script name `kind`; the context running it (0x7100724990).
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
                                const char* func, s32 arg);
+// The same for a sub-event `sub` of the unit (context "<kind>_<id>_<sub>_<event>"), from the
+// sub script (LoadSubScript) first when it has the function (0x71007256c0).
+as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
+                               const char* event, const char* func, s32 arg);
+// The same with no script module: the function is looked up in every script (0x7100726480).
+as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg);
+// Starts `func` as the event "none" of `name` with index `id` (0x71007261e0), or index 0
+// (0x7100725f40), with no script module.
+as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg);
+as::ContextHandle RunEvent(const char* name, const char* func, s32 arg);
+// Stops the context `handle` names, running or not (0x7100726720).
+void KillEvent(const as::ContextHandle& handle);
+// Loads the script module "contents:/script/wld/btl/unit/<dir>/<name>.bin" of another unit
+// kind in place of the last one: the sub script, whose events GetAndRunConfuseActEvent and
+// the battle's act sequence borrow (0x7100726850), and the item script EnemyItemUse runs
+// (0x7100726b20). Release*/Stop* release the module or stop its contexts (0x7100726a40,
+// 0x7100726d10, 0x7100726e30).
+void LoadSubScript(const char* dir, const char* name);
+void ReleaseSubScript();
+void StopSubScript();
+void LoadItemScript(const char* dir, const char* name);
+void StopItemScript();
+// Whether the script module of `script` has the function `func` (0x7100724280).
+bool HasEventFunction(res::ResHandle& script, const char* func);
+// `item` when an enemy holding it can use it (a badge, or one of the items enemies use), else
+// "ITEM_NULL" (0x710071cbb8).
+const char* GetUsableItem(const char* item);
+class BTLUNIT;
+// Removes the unit from the battle: stops its events (and with `stopScript` its script's
+// contexts), keeps a stolen item of a party member in the battle setup, frees its parts and its
+// models and gives it back to the unit pool; false when it is not a unit of the battle
+// (0x7100719f90).
+bool BattleUnitDelete(BTLUNIT* unit, bool stopScript);
+// The two handles (0x7100edfaa8, 0x7100edfac8).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_SubScript;
+extern __attribute__((visibility("hidden"))) res::ResHandle g_ItemScript;
+
+// The bit of a damage code that marks a damage event run directly (RunHitEventDirect).
+const u32 DAMAGE_EVENT_DIRECT = 0x100;
 
 // True while the context `handle` names runs (the event scripts of a unit).
 inline bool IsEventRunning(const as::ContextHandle& handle) {
@@ -99,12 +159,29 @@ inline bool IsEventRunning(const as::ContextHandle& handle) {
 enum MoveMode {
     MOVEMODE_NONE = 0,
     MOVEMODE_MOVE = 1,  // MovePosition
+    // Mario's JumpPosition: the step onto an enemy, then the bounce off it.
+    MOVEMODE_STEP = 2,
+    MOVEMODE_BOUNCE = 3,
+};
+
+// An entry of BTLUNIT::m_ItemList: an item name and its weight (the list ends with "ITEM_NULL"
+// and a weight of 0 or less).
+struct UnitItemEntry {
+    const char* m_Item;
+    s32 m_Rate;
 };
 
 // A status change the unit announces (BTLUNIT::m_StatusChangeInfo).
 struct StatusChangeInfo {
     s32 m_Status;  // -1: none
-    u8 pad_4[0x20 - 0x4];
+    s32 m_Strength;
+    // The stagger and the stacking offset BattleStatusChangeInfoSetAnnouce gives each entry.
+    s32 m_Stagger;
+    s32 m_StackOffset;
+    u8 pad_10[0x18 - 0x10];
+    s32 m_Changed;
+    // BTLUNIT::m_StatusChangeSerial when the entry was set: the messages show oldest first.
+    s32 m_Serial;
 };
 
 class BTLUNIT : public HandlePtr {
@@ -232,6 +309,8 @@ public:
     bool setStatus(s32 type, s32 turn, s32 power);
     // The turns and power left of a status (0x710071a500).
     void getStatus(s32 type, s32* turn, s32* power);
+    // Sets or clears STATUSFLAG_PINCH and STATUSFLAG_DANGER by the unit's HP (0x710071bc4c).
+    void checkPinchStatus(bool first);
     // The same for the status the unit had before the current one was given (0x710071a81c).
     void getPrevStatus(s32 type, s32* turn, s32* power);
     // The sound to play when the unit lands, for the ground it stands on ("" for none;
@@ -298,12 +377,45 @@ public:
     // The value of the entry `index` of the unit's data table, 0 for none (0x710071b6ac).
     s64 getData(s32 index);
     void phaseEventStartDeclare();  // 0x710071fb60
+    // Stops the unit's other events and runs `func` as its "damage" event for the damage code
+    // `code` (0x710071f4d0).
+    as::ContextHandle runDamageEvent(s32 code, const UnitWork& func);
+    // Sets up the parts' models again after a part's data changed (their poses from the pose
+    // tables; 0x71007a370c, not decompiled, the name is a guess).
+    void resetPartsModels();
+    // The FP `weapon` takes from the unit, after its badges (0x710071bfb0), and paying them and
+    // the weapon's star power (0x710071c278; the GameCube release's BtlUnit_PayWeaponCost).
+    s32 getWeaponCost(data::WEAPON* weapon);
+    void payWeaponCost(data::WEAPON* weapon);
+    // Plays the sound `name` at the unit (0x710071c910).
+    snd::VoiceHandle playSePos(const char* name, f32 delay, f32 volume, f32 pitch);
+    // Plays the sound `name` from the body (0x710071c8a4).
+    snd::VoiceHandle playSe(const char* name, f32 delay, f32 volume, f32 pitch);
+    // Where `parts` is hit: its position plus its hit offsets, scaled by the unit's size and
+    // mirrored by its side's facing (0x710071a430).
+    math::Vec3 getHitPos(UNITPARTS* parts);
+    // Mario's or the partner's HP, FP and limits from the pouch (0x7100719dcc), and back to it
+    // (0x710071bb1c).
+    void setParamFromPouch();
+    void setParamToPouch();
+    // One frame of the unit's HP gauge (0x710071ca28).
+    void hpGaugeMain();
+    // Starts the damage event m_DamageEvent for the damage code `code` (none when it has no
+    // function; 0x710071f890), and the phase event, m_UnisonPhaseEvent when `unison`, else
+    // m_PhaseEvent (0x710071f9a0); the context running it.
+    as::ContextHandle startDamageEvent(s32 code);
+    as::ContextHandle startPhaseEvent(bool unison);
+    // The unit's display frame: its parts' poses, colours and offsets (0x71007a3ca4, after GameCube
+    // TTYD's btlDispMain loop; not decompiled yet).
+    void disp();
 
     // Its index in BattleWork::m_Units.
     s32 m_Id;
     u8 pad_14[0x18 - 0x14];
     std::string m_KindBase;
-    u8 pad_30[0x38 - 0x30];
+    // The kind id of its unit data (UNITDATA::m_KindId; 1 for an enemy, which can be tattled).
+    s32 m_DataKindId;  // 0x30
+    u8 pad_34[0x38 - 0x34];
     std::string m_KindMonosiri;
     // A UNITKIND_* name.
     std::string m_Kind;
@@ -334,7 +446,11 @@ public:
     s32 m_SwallowParam;
     // SWALLOWATTR_*
     s32 m_SwallowAttribute;
-    u8 pad_2b0[0x2c0 - 0x2b0];
+    // The order the units act in a phase, the higher first (CommandWork::sortPhaseMoveTable).
+    s32 m_MovePriority;  // 0x2b0
+    // The phase the unit moves in (BTLSEQ_PHASE_*; CommandWork::seqAct tests the player's).
+    s32 m_MovePhase;  // 0x2b4
+    u8 pad_2b8[0x2c0 - 0x2b8];
     math::Vec3 m_HomePosition;
     math::Vec3 m_Position;
     u8 pad_2e0[0x2f0 - 0x2e0];
@@ -376,9 +492,9 @@ public:
     s32 m_Hp;
     s32 m_MaxFp;
     s32 m_BaseMaxFp;
-    u8 pad_478[0x47c - 0x478];
+    s32 m_TurnStartHp;  // 0x478: m_Hp at the start of the turn (CommandWork::startTurn)
     s32 m_Fp;
-    u8 pad_480[0x484 - 0x480];
+    s32 m_TurnStartFp;  // 0x480: m_Fp at the start of the turn
     f32 m_StatusMg;
     f32 m_BaseStatusMg;
     // The statuses the unit has, the ones its status display shows (99 turns or 1 while it
@@ -397,7 +513,9 @@ public:
     s32 m_SkillDisableDisp;
     u8 pad_638[0x640 - 0x638];
     data::REGISTSTATUS* m_Regist;
-    u8 pad_648[0x660 - 0x648];
+    u8 pad_648[0x650 - 0x648];
+    // Where an elliptic move started (btl::unit::EllipseMovePosition).
+    math::Vec3 m_MoveStartPosition;  // 0x650
     // A move in progress (MovePosition, JumpPosition and the like): the position it has
     // reached, where it ends, the frames left and the speeds.
     math::Vec3 m_MovePosition;
@@ -409,12 +527,26 @@ public:
     // The move's direction on the XZ plane (degrees) and its length there.
     f32 m_MoveAngle;
     f32 m_MoveDistance;
-    u8 pad_698[0x69c - 0x698];
+    // The height of an arched jump (btl::unit::mario::JumpPosition).
+    // FIXME: btl::unit::EllipseMovePosition counts its frames here instead.
+    union {
+        f32 m_JumpHeight;  // 0x698
+        f32 m_MoveElapsed;
+        // The frames of the whole move (party::YoshiYoroyoroJumpCalcParam).
+        f32 m_MoveTotalFrame;
+    };
     s32 m_MoveDirection;
     s32 m_FaceDirection;
     // The direction the body is turned, in degrees.
     f32 m_RotDir;
-    u8 pad_6a8[0x6d0 - 0x6a8];
+    u8 pad_6a8[0x6b0 - 0x6a8];
+    // An arched jump (btl::unit::mario::JumpPosition): the step along the line each frame, the
+    // angle of the arch's second wave (degrees) and its step, and the height reached.
+    math::Vec3 m_JumpStep;   // 0x6b0
+    f32 m_JumpAngle;         // 0x6c0
+    f32 m_JumpAngleSpeed;    // 0x6c4
+    f32 m_JumpY;             // 0x6c8
+    u8 pad_6cc[0x6d0 - 0x6cc];
     // MOVEMODE_*: what the move in progress is.
     s32 m_MoveMode;
     u8 pad_6d4[0x6e0 - 0x6d4];
@@ -423,7 +555,9 @@ public:
     const char* m_LandSound;
     char m_JumpSoundName[0x40];
     char m_LandSoundName[0x40];
-    u8 pad_770[0x774 - 0x770];
+    // 1 while the HP gauge counts down from m_HpGaugeRateFrom (ui::UIEnemyHP::draw shows that
+    // rate while m_HpGaugeTimer runs; meaning otherwise not traced).
+    s32 m_HpGaugeMode;  // 0x770
     // HPGAUGEFLAG_*
     u32 m_HpGaugeFlags;
     // The HP gauge's display timers and their lengths in frames.
@@ -446,7 +580,7 @@ public:
     snd::VoiceHandle m_UnitWorkVoiceHandle[UNIT_WORK_MAX];
     item::ItemHandle m_UnitWorkItemHandle[UNIT_WORK_MAX];
     effect::EffectHandle m_UnitWorkEffectHandle[UNIT_WORK_MAX];
-    u8 pad_ee0[0x1060 - 0xee0];
+    eft::Handle m_UnitWorkEftHandle[UNIT_WORK_MAX];
     // The part the last attack hit.
     UNITPARTS* m_DamageParts;
     u8 pad_1068[0x106c - 0x1068];
@@ -464,7 +598,9 @@ public:
     u32 m_Token;
     u8 pad_1098[0x109c - 0x1098];
     s32 m_SuitoruPoint;
-    u8 pad_10a0[0x10a8 - 0x10a0];
+    // Cleared at the start of each turn (CommandWork::startTurn; meaning not traced).
+    s32 m_TurnClearValue;  // 0x10a0
+    u8 pad_10a4[0x10a8 - 0x10a4];
     std::string m_AttackWeaponId;
     std::string m_DamageWeaponId;
     s32 m_DamageUnitId;
@@ -481,7 +617,11 @@ public:
     as::ContextHandle m_PhaseEventContext;
     UnitEvent m_AttackEvent;
     as::ContextHandle m_AttackEventContext;
-    u8 pad_12b8[0x12c0 - 0x12b8];
+    // How CommandWork::seqAct runs the attack event: bit 0 keeps the status window, bits 1
+    // and 4 skip the confusion and electric checks (1 for a unit that cannot be commanded, 3 and
+    // 0x13 for the data events of a flip and of Vivian's veil).
+    u32 m_AttackEventMode;  // 0x12b8
+    u8 pad_12bc[0x12c0 - 0x12bc];
     as::ContextHandle m_AttackSubEventContext;
     UnitEvent m_ConfusionEvent;
     as::ContextHandle m_ConfusionEventContext;
@@ -493,7 +633,12 @@ public:
     as::ContextHandle m_CeilFallEventContext;
     UnitEvent m_ActEndEvent;
     as::ContextHandle m_ActEndEventContext;
-    u8 pad_14e0[0x14f0 - 0x14e0];
+    // Cleared when the unit's act starts (CommandWork::seqAct; meaning not traced).
+    s64 m_ActWork;  // 0x14e0
+    // The serial number of the last data event (RunDataEvent and RunDataEventChild start them
+    // from 100), which keeps their context names apart.
+    s32 m_DataEventSerial;  // 0x14e8
+    u8 pad_14ec[0x14f0 - 0x14ec];
     // The child context RunDataEventChild started.
     as::ContextHandle m_DataEventChildContext;
     s32 m_TalkBodyId;
@@ -504,13 +649,18 @@ public:
     char m_StayPoseName[0x40];
     // Pose changes of the stay pose blend automatically.
     bool m_AnimeAutoBlendEnabled;
-    u8 pad_15a1[0x15a4 - 0x15a1];
+    // The is_first argument of msg::pm2's PrintBattleAutoBlend.
+    bool m_AnimeAutoBlendFirst;
+    u8 pad_15a2[0x15a4 - 0x15a2];
     f32 m_AnimeAutoBlendFrame;
     // The automatic blend in progress, cleared when a part's pose is changed.
     bool m_AnimeAutoBlend;
     u8 pad_15a9[0x15ac - 0x15a9];
     s32 m_AnimeAutoBlendCount;
-    u8 pad_15b0[0x15f8 - 0x15b0];
+    // The pose the battle messages put back on the talking part while the blend runs.
+    const char* m_AnimeAutoBlendPose;
+    // The copy m_AnimeAutoBlendPose points at (UNITPARTS::changeTalkPose).
+    char m_AnimeAutoBlendPoseName[0x40];  // 0x15b8
     // How many of each badge the unit wears (equipItem), named after the items: ITEM_BADGE_<name>
     // and, for the partner, ITEM_BADGE_<name>_P.
     s32 m_BadgePinchDeLucky;
@@ -554,17 +704,70 @@ public:
     s32 m_BadgeAcEasy;
     s32 m_BadgeAcDifficult;
     std::string m_PossessionItem;
-    u8 pad_16a8[0x16c8 - 0x16a8];
+    // The item shown over the unit (UnitItemDisp; made by the item manager the first time).
+    item::ItemHandle m_PossessionItemIcon;  // 0x16a8
     std::string m_HeldItem;
     std::string m_StolenItem;
     u8 pad_16f8[0x1718 - 0x16f8];
-    void* m_ItemList;
+    // The items the unit may hold, with their weights (PickupItem), ended by ITEM_NULL.
+    const UnitItemEntry* m_ItemList;
     s32 m_StolenCoin;
     f32 m_MoveColorLvTarget;
     f32 m_MoveColorLv;
-    u8 pad_172c[0x1928 - 0x172c];
+    u8 pad_172c[0x1730 - 0x172c];
+    // Data a unit kind keeps for itself (the GameCube release's countersetWeapon; the fake Mario:
+    // his enemy::FakerParam table, one per gullible partner).
+    void* m_KindWork;  // 0x1730
+    // Frees m_KindWork when the unit is deleted (null: it is given back to g_BattleAllocator).
+    void (*m_KindWorkFree)(BTLUNIT* unit);  // 0x1738
+    u8 pad_1740[0x1760 - 0x1740];
+    // The effects of the unit's statuses (BattleStatusEffectMain): the sleep Zs, the burn
+    // flames, the ice block (shown once m_FreezeDelay has run out; m_FreezeBreak once it is
+    // up, so that it breaks when the freeze ends), the sparks and the shadow.
+    effect::EffectHandle m_SleepEffect;  // 0x1760
+    effect::EffectHandle m_FireEffect;   // 0x1780
+    effect::EffectHandle m_FreezeEffect;  // 0x17a0
+    bool m_FreezeStarted;  // 0x17c0
+    u8 pad_17c1[0x17c4 - 0x17c1];
+    f32 m_FreezeDelay;  // 0x17c4
+    bool m_FreezeBreak;  // 0x17c8
+    u8 pad_17c9[0x17d0 - 0x17c9];
+    effect::EffectHandle m_BiribiriEffect;  // 0x17d0
+    effect::EffectHandle m_HideEffect;      // 0x17f0
+    // The burn damage at the start of a turn (BSE_TurnFirstProcessEffectMain): its step, whether
+    // it runs, its time, the flame's scale, the flame and its sound and vibration.
+    s32 m_BurnDamageFlameState;   // 0x1810
+    s32 m_BurnDamageFlameActive;  // 0x1814
+    f32 m_BurnDamageFlameTime;    // 0x1818
+    f32 m_BurnDamageFlameScale;   // 0x181c
+    effect::EffectHandle m_BurnDamageFlameEffect;  // 0x1820
+    snd::VoiceHandle m_BurnDamageSound;  // 0x1840
+    snd::VoiceHandle m_BurnDamageVib;    // 0x1850
+    // The smoke of a size change back to normal, and whether the unit was big or small.
+    effect::EffectHandle m_BigSmokeEffect;  // 0x1860
+    bool m_Big;  // 0x1880
+    u8 pad_1881[0x1888 - 0x1881];
+    effect::EffectHandle m_SmallSmokeEffect;  // 0x1888
+    bool m_Small;  // 0x18a8
+    u8 pad_18a9[0x18d0 - 0x18a9];
+    // The effects of STATUS_TUYOTUYO and STATUS_YOWAYOWA (started elsewhere) and the time they
+    // have been placed for.
+    effect::EffectHandle m_TuyotuyoEffect;  // 0x18d0
+    f32 m_TuyotuyoEffectTime;  // 0x18f0
+    u8 pad_18f4[0x18f8 - 0x18f4];
+    effect::EffectHandle m_YowayowaEffect;  // 0x18f8
+    f32 m_YowayowaEffectTime;  // 0x1918
+    u8 pad_191c[0x1920 - 0x191c];
+    // FIXME: two readings of the same word were merged. A buffer from g_BattleAllocator, freed
+    // when the unit is deleted: the status icons' work (ui::UIStatusIcon::updateIcons).
+    union {
+        void* m_DeleteWork;  // 0x1920
+        ui::StatusIconWork* m_StatusIconWork;
+    };
     StatusChangeInfo m_StatusChangeInfo[6];
-    u8 pad_19e8[0x19f4 - 0x19e8];
+    // Counts the status changes the unit has queued (StatusChangeInfo::m_Serial).
+    s32 m_StatusChangeSerial;  // 0x19e8
+    u8 pad_19ec[0x19f4 - 0x19ec];
     s32 m_AttackCount;
     std::string m_SoundSignalAddName;
     u8 pad_1a10[0x25c8 - 0x1a10];

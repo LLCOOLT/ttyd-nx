@@ -17,6 +17,9 @@ namespace hud {
 const s32 SELECT_VALUE_INT = -10000000;
 const s32 SELECT_VALUE_FLOAT = -230000000;
 const s32 SELECT_VALUE_STRING = -260000000;
+// No value, and a list of item indices ended by -1 (the item select windows).
+const s32 SELECT_VALUE_NULL = -250000000;
+const s32 SELECT_VALUE_LIST = -270000000;
 
 // A value as the window natives pass it, with the type tag of a battle UnitWork
 // (wld::btl::unit::UNITWORK_INT, UNITWORK_FLOAT, UNITWORK_STRING).
@@ -25,15 +28,23 @@ struct SelectValue {
     union {
         s64 i;
         f32 f;
+        const s32* list;     // SELECT_VALUE_LIST
+        const char* string;  // SELECT_VALUE_STRING
     } value;  // 0x8
 };
 
 // One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf).
 struct UISelectWindowData {
     const char* layoutName;  // 0x0: the window's layout (buildWindow)
-    u8 pad_8[0x28 - 0x8];
+    u8 pad_8[0x10 - 0x8];
+    const char* title;        // 0x10: the window's title message (getTitle)
+    const char* titleSingle;  // 0x18: added to the title when the list has one item or none
+    const char* cursorLct;    // 0x20: the locator that follows the cursor's row, or null
     const char* animPrefix;  // 0x28: put before the window's animation names
-    u8 pad_30[0x5c - 0x30];
+    const char* rowAnimPrefix;  // 0x30: put before the rows' animation names (playRowAnim)
+    u8 pad_38[0x50 - 0x38];
+    const char* scrollName;  // 0x50: the scroll bar's animation name (updateScrollBar)
+    u8 pad_58[0x5c - 0x58];
     s32 offsetX;   // 0x5c: added to the window's base x
     s32 rowCount;  // 0x60: rows shown before the list scrolls
     u8 pad_64[0x68 - 0x64];
@@ -65,7 +76,7 @@ struct SelectWork {
     struct Item {
         u16 flags;  // ITEM_CHECKED, ITEM_CHECKED_MANY
         s16 itemId;  // the item's index in the item table (wld::fld::data::s_Data)
-        u8 pad_4[2];
+        u16 value;  // 0x4: the price or count the shop windows show (setSelectValue)
         u16 pouchIndex;
     };
 
@@ -76,7 +87,11 @@ struct SelectWork {
     s32 cursor;
     s32 top;  // 0xc: the first row shown
     math::Vec2 cursorPos;  // 0x10
-    u8 pad_18[0x2c - 0x18];
+    f32 scroll;  // 0x18: the list's scroll, added to each row's height
+    u8 pad_1c[0x20 - 0x1c];
+    s32 titleEntry;  // 0x20: the counter entry (g_CounterEntries) of the title window
+    s32 helpEntry;   // 0x24: and of the help window
+    u8 pad_28[0x2c - 0x28];
     Item items[300];
     s32 itemCount;  // 0x98c
     s32 addItem;  // 0x990: the item the discard window adds at the top, or 0
@@ -90,8 +105,14 @@ struct SelectWork {
 };
 static_assert(offsetof(SelectWork, kind) == 0x9c8, "SelectWork layout");
 
+const u16 WORK_ADD_ITEM = 0x100;    // the list starts with the work's addItem
+const u16 WORK_DECIDED = 0x1000;    // the window is done
+const u16 WORK_CANCELLED = 0x2000;  // with no choice
 const u16 WORK_CLOSED = 0x4000;
 const u16 WORK_PRESS_Y = 0x8000;
+// Set by setSelectable on a row that cannot be chosen; ITEM_DISABLED plays its Disable animations.
+const u16 ITEM_UNSELECTABLE = 0x3;
+const u16 ITEM_DISABLED = 0x2;
 const u16 ITEM_CHECKED = 0x10;
 const u16 ITEM_CHECKED_MANY = 0x20;
 
@@ -128,6 +149,7 @@ const s32 WINMGR_SELECT_BADGE_DISCARD = 28;
 
 class SelectWindow : public Item {
 public:
+    explicit SelectWindow(Manager* manager);  // 0x71009a5dfc
     ~SelectWindow() override;  // 0x71009a62e0
     void update() override;    // 0x71009a6e54
     bool prepare() override;   // 0x71009a6e4c
@@ -140,18 +162,47 @@ public:
     // The title shown with the next window (0x71009a68e4).
     void setArgTitle(const char* title);
     void setSelectable(s32 index, bool selectable, bool sameMode);  // 0x71009a7e10
+    // Sets the event flag that item `index` was seen (0x71009a6a08), named by getSeenFlag
+    // (0x71009a6b4c: "GSWF_EVT_<kind>_ADDED_<id>", empty for the kinds without one). Names
+    // invented.
+    void setSeenFlag(s32 index);
+    std::string getSeenFlag(s32 index);
+    // Keeps the price (and the BP of a badge) of item `index` for the shop window kinds
+    // (0x71009a7d70; name invented).
+    void setSelectValue(s32 kind, s32 index);
+    // Plays animation `anim` (Default, Select, Push; their Disable forms on a disabled item) on
+    // channel `channel` of row `index`'s part, from `frame` when not negative (0x71009a7f80;
+    // name invented).
+    void playRowAnim(s32 index, const char* anim, s32 channel, s32 frame);
+    // Shows row `cursor` selected if it is in view, and row `prev` back as default (0x71009a8638;
+    // name invented).
+    void updateRowSelect(s32 cursor, s32 prev);
+    // Hides the ten row parts (0x71009a8780; name invented).
+    void hideRows();
+    // Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not
+    // negative (0x71009a88e8; name invented).
+    void drawRow(f32 rate, s32 index, s32 from);
+    // Updates the scroll bar (0x71009aad70; name invented).
+    void updateScrollBar();
+    // Prints message `label` on the window's title (0x71009ab220; name invented).
+    void printTitle(const char* label);
+    // The title: setArgTitle's, or the kind's (0x71009ab394; name invented).
+    std::string getTitle();
     // Loads the cursor layout, then the window of the kind the work holds (0x71009a6124).
     void build();
     // Loads the window layout of kind `kind` (0x71009a64e0).
     void buildWindow(s32 kind);
 
     s32 m_Price;
-    u8 pad_64[0xa50 - 0x64];
+    s32 m_NeedBp;  // 0x64: the badge's BP (setSelectValue)
+    u8 pad_68[0x70 - 0x68];
+    SelectWork m_WorkData;  // 0x70: what m_Work points at
+    // (the work is 0x9e0 bytes: Vec3 aligns it to 16, so it ends at 0xa50)
     SelectWork* m_Work;
     s32 m_EraseRequest;  // 0xa58: set by ItemSelectIndex_Erase, cleared once the item is gone
-    u8 pad_a5c[0xa60 - 0xa5c];
+    s32 m_EraseCount;    // 0xa5c: the frames left of the rows closing up over the erased item
     s32 m_EraseIndex;  // 0xa60: the item to erase
-    u8 pad_a64[0xa68 - 0xa64];
+    s32 m_ShowLine;    // 0xa64: shows the line under the title (Wdw_Select_Item_Line_On)
     s32 m_Arg;
     u8 pad_a6c[0xa70 - 0xa6c];
     std::string m_ArgTitle;  // 0xa70: setArgTitle's title
@@ -161,5 +212,13 @@ public:
     s32 m_BuildStep;       // 0xd50: cleared with m_Prepared when the window's kind changes
 };
 
+// 0 while the select window `work` is open, -1 once cancelled, else 1 with the chosen row's
+// values in `results` (0x71009752f0).
+s32 GetSelectResult(void* work, SelectValue* results);
+
 }  // namespace hud
 }  // namespace ui
+
+static_assert(offsetof(ui::hud::SelectWindow, m_Work) == 0xa50, "SelectWindow layout");
+static_assert(offsetof(ui::hud::SelectWindow, m_Arg) == 0xa68, "SelectWindow layout");
+static_assert(offsetof(ui::hud::SelectWindow, m_ArgTitle) == 0xa70, "SelectWindow layout");

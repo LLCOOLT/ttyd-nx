@@ -57,6 +57,11 @@ public:
     // Creates the manager and makes it g_Manager (0x71002e7468).
     static Manager* Create();
 
+    // Once a frame: measures the frame from the program's active time, sets the root timer's
+    // step (in 60 Hz frames, at most m_MaxFrameStep), updates the five timers and advances the
+    // pouch's clocks (0x71002e7540).
+    void Update();
+
     s64 m_DeltaTick;
     s64 m_LastTick;
     s64 m_TotalTick;

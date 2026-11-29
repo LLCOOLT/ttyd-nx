@@ -51,7 +51,7 @@ bool ResScript::isLoaded() const {
 namespace btl {
 namespace data {
 // Loads the battle data modules (0x71004db670) and the resources of a group of the battle
-// resource table (0x71004e25f0). Not decompiled yet.
+// resource table (0x71004e25f0).
 void LoadData();
 void LoadResources(const char* group);
 }  // namespace data

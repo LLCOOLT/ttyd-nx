@@ -1,11 +1,61 @@
 #include "snd/target/fx_cpu_i3dl2_reverb_nx.h"
 
+#include <new>
+
 #include "nn/atk/atk_EffectBase.h"
+#include "nn/atk/atk_EffectI3dl2Reverb.h"
+#include "nn/diag/diag_Abort.h"
+#include "snd/fx/atk/fx_cpu_i3dl2_reverb.h"
+#include "snd/proxy.h"
 #include "snd/target/base_nx.h"
 #include "snd/target/fx_base.h"
 
 namespace snd {
 namespace target {
+
+// 0x710009ab30
+FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param,
+                                       s32 option)
+    : fx::FxCpuI3dl2Reverb(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
+    m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
+    m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxCpuI3dl2Reverb), 0x20)) nn::atk::FxCpuI3dl2Reverb());
+    m_Target->m_Aux->SetAudioFrameCount(option);
+    m_Target->m_Aux->SetChannelCount(type);
+    m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
+    m_Work = BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
+    NN_ABORT_UNLESS_NOT_NULL(m_Work);
+    nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
+    aux->m_ChannelCount = type;
+    aux->m_SampleRate = g_Proxy->GetRendererSampleRate();
+    SetParam(1.0f, param);
+    m_BufferSize = aux->GetRequiredBufferSize();
+    m_Buffer = BaseNX::GetInstance()->AllocFxBuffer(m_BufferSize, 0);
+    NN_ABORT_UNLESS_NOT_NULL(m_Buffer);
+    aux->Setup(m_Buffer, m_BufferSize);
+    m_Target->m_Aux->SetEnabled(true);
+}
+
+// 0x710009b004
+void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
+    nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
+    aux->m_Param.roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
+                                          nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
+    aux->m_Param.roomHfGain = fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
+                                            nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f);
+    aux->m_Param.lateReverbDecayTime = static_cast<f32>(param->lateReverbDecayTime) / 1000.0f;
+    aux->m_Param.lateReverbHfDecayRatio = param->lateReverbHfDecayRatio;
+    aux->m_Param.reflectionsGain = param->reflectionsGain;
+    aux->m_Param.reflectionsDelayTime = static_cast<f32>(param->reflectionDelayTime) / 1000.0f;
+    // TODO: which gain range the original scales the reverb gain with (0x7100f09b68, 0x7100f09b70).
+    aux->m_Param.reverbGain = fx::ScaleGain(param->reverbGain, nn::atk::EffectI3dl2Reverb::ReverbGainMin,
+                                            nn::atk::EffectI3dl2Reverb::ReverbGainMax, rate);
+    aux->m_Param.reverbDelayTime = static_cast<f32>(param->lateReverbDelayTime) / 1000.0f;
+    aux->m_Param.diffusion = param->lateReverbDiffusion;
+    aux->m_Param.density = param->lateReverbDensity;
+    aux->m_Param.hfReference = param->hfReference;
+    aux->m_Param.dryGain = param->dryGain * rate;
+    aux->ApplyParam();
+}
 
 FxCpuI3dl2ReverbNX::~FxCpuI3dl2ReverbNX() {
     if (m_Target != nullptr) {

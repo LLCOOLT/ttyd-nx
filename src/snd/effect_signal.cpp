@@ -1,0 +1,367 @@
+// snd::EffectSignal (unit snd/effect_signal from 0x710002a400; its constructor is at the end of
+// unit snd/actor).
+
+#include "snd/effect_signal.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "snd/data/data.h"
+#include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
+#include "snd/fnd/vec3.h"
+#include "snd/manager.h"
+#include "snd/proxy.h"
+#include "snd/sound_signal_target.h"
+#include "snd/target/base.h"
+
+namespace snd {
+
+// 0x710002a284
+EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum)
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0),
+      m_IsTriggerDisabled(false), m_IgnoresConsole(false), m_IsReleasing(false), m_ActiveChannels(0),
+      m_ChannelNum(channelNum), m_Factory(factory) {
+    m_DebugName[0] = '\0';
+    m_Channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
+    for (s32 i = 0; i < m_ChannelNum; i++) {
+        Channel& channel = m_Channels[i];
+        channel.m_Frame = -1.0f;
+        channel.m_ElementNum = 0;
+        channel.m_IsLooped = false;
+        channel.m_IsRestarted = false;
+        channel.m_Label[0] = '\0';
+        channel.m_Data = nullptr;
+        channel.m_Elements = nullptr;
+        channel.m_TriggerSet.clear();
+        channel.m_Action.clear();
+    }
+}
+
+// 0x710002a400 (the deleting destructor is 0x710002a4f8)
+EffectSignal::~EffectSignal() {
+    for (s32 i = 0; i < m_ChannelNum; i++) {
+        StopAnime(this, i, false);
+    }
+    m_Target = nullptr;
+    m_ActiveChannels = 0;
+    if (m_Channels != nullptr) {
+        Free(m_Channels);
+        m_Channels = nullptr;
+    }
+}
+
+// 0x710002a56c
+void EffectSignal::Release() {
+    if (m_Owner != nullptr) {
+        m_Owner->FreeEffectSignal(this);
+    }
+}
+
+// 0x710002a580
+void EffectSignal::Update() {
+    if (m_IsReleasing) {
+        m_Owner->ReleaseEffectSignal(this);
+        return;
+    }
+    if (m_ActiveChannels != 0 && m_Target != nullptr) {
+        UpdateChannels();
+    }
+}
+
+namespace {
+
+// Destroys the effect of `element` through `factory`, fading it out first unless `kill`.
+inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element, bool kill) {
+    if (element.m_Effect != nullptr) {
+        if (kill) {
+            element.m_Effect->kill();
+        }
+        factory->destroy(element.m_Effect);
+    }
+    element.m_Entry = nullptr;
+    element.m_Effect = nullptr;
+}
+
+}  // namespace
+
+// 0x710002a5b0
+void EffectSignal::UpdateChannels() {
+    if (!m_Target->isAlive()) {
+        // The target is gone: forget the effects that ended.
+        for (s32 i = 0; i < m_ChannelNum; i++) {
+            Channel& channel = m_Channels[i];
+            if (channel.m_Data == nullptr) {
+                continue;
+            }
+            for (s32 j = 0; j < channel.m_ElementNum; j++) {
+                Element& element = channel.m_Elements[j];
+                if (element.m_Entry != nullptr) {
+                    DestroyEffect(m_Factory, element, true);
+                }
+            }
+        }
+        return;
+    }
+    for (s32 i = 0; i < m_ChannelNum; i++) {
+        Channel& channel = m_Channels[i];
+        if (channel.m_Data == nullptr) {
+            continue;
+        }
+        // Forget the effects that ended by themselves.
+        for (s32 j = 0; j < channel.m_ElementNum; j++) {
+            Element& element = channel.m_Elements[j];
+            if (element.m_Entry != nullptr && element.m_Effect != nullptr && !element.m_Effect->isAlive()) {
+                m_Factory->destroy(element.m_Effect);
+                element.m_Entry = nullptr;
+                element.m_Effect = nullptr;
+            }
+        }
+        // The frame span since the last update; a loop or a jump back starts over.
+        f32 last = channel.m_Frame;
+        f32 frame;
+        if (!m_Target->isEffect()) {
+            f32 current = m_Target->getAnimeFrame(i);
+            f32 end = m_Target->getAnimeEndFrame(i);
+            frame = current <= end ? current : end;
+            if (last >= end - 2.0f) {
+                last = -1.0f;
+            }
+            if (last > frame) {
+                last = frame;
+            }
+            channel.m_Frame = frame;
+            if (frame < last && channel.m_IsLooped) {
+                last = -1.0f;
+            }
+        } else {
+            frame = last + g_Target->GetFrameCount();
+            channel.m_Frame = frame;
+            if (frame < last && channel.m_IsLooped) {
+                last = -1.0f;
+            }
+        }
+        if (m_IsTriggerDisabled) {
+            continue;
+        }
+        s32 from = static_cast<s32>(last);
+        s32 to = static_cast<s32>(frame);
+        if (from != to) {
+            // Stop the effects whose end frame was passed.
+            for (s32 j = 0; j < channel.m_ElementNum; j++) {
+                Element& element = channel.m_Elements[j];
+                if (element.m_Entry != nullptr && element.m_Entry->endFrame != 0 && from < element.m_Entry->endFrame &&
+                    element.m_Entry->endFrame <= to) {
+                    DestroyEffect(m_Factory, element, true);
+                    element.m_IsStarted = false;
+                }
+            }
+            // Start the effects whose frame was passed.
+            for (s32 j = 0; j < channel.m_Data->entryNum; j++) {
+                const data::EffectSignalEntry& entry = channel.m_Data->entries[j];
+                if (entry.kind != data::EffectSignalEntry::KIND_EFFECT) {
+                    continue;
+                }
+                Element& element = channel.m_Elements[j];
+                bool due = from < entry.frame && entry.frame <= to;
+                if (!element.m_IsStarted && entry.frame == 0) {
+                    due = due || channel.m_IsRestarted;
+                }
+                if (!m_IgnoresConsole) {
+                    if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
+                        due = due && g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED;
+                    } else if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
+                        due = due && g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD;
+                    }
+                }
+                if (!due) {
+                    continue;
+                }
+                if (entry.isDebug) {
+                    snprintf(m_DebugName, sizeof(m_DebugName), "%s%s", channel.m_Label, m_Target->getName());
+                    m_DebugState = 1;
+                    continue;
+                }
+                if (entry.isDisabled) {
+                    if (element.m_IsStarted) {
+                        continue;
+                    }
+                    element.m_Entry = &entry;
+                } else {
+                    element.m_Entry = &entry;
+                    if (element.m_IsStarted && !entry.keepsPlaying && element.m_Effect != nullptr) {
+                        element.m_Effect->kill();
+                        m_Factory->destroy(element.m_Effect);
+                        element.m_Effect = nullptr;
+                    }
+                }
+                CreateEffect(&channel, &element, &entry);
+                element.m_IsStarted = true;
+            }
+            channel.m_IsRestarted = false;
+        }
+        // Move the effects that follow the target.
+        for (s32 j = 0; j < channel.m_ElementNum; j++) {
+            Element& element = channel.m_Elements[j];
+            const data::EffectSignalEntry* entry = element.m_Entry;
+            if (entry == nullptr || element.m_Effect == nullptr || entry->isDisabled || entry->isDebug ||
+                entry->atBone || entry->isAbsolute) {
+                continue;
+            }
+            fnd::Vec3 pos = m_Target->getPosition();
+            element.m_Effect->setPosition(pos.x + entry->offset[0], pos.y + entry->offset[1],
+                                          pos.z + entry->offset[2]);
+        }
+    }
+}
+
+// 0x710002ab88
+void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index) {
+    if (index >= signal->m_ChannelNum) {
+        return;
+    }
+    StopAnime(signal, index, false);
+    signal->m_Target = target;
+    Channel& channel = signal->m_Channels[index];
+    channel.m_Data = nullptr;
+    // TODO: the label is the target's name copied (0x710002abdc) before the lookup.
+    strcpy(channel.m_Label, target->getAnimeName());
+    s32 id = signal->m_Owner->GetEffectSignalId(target, name);
+    if (id != -1) {
+        channel.m_Data = data::GetEffectSignalData(id, false);
+        channel.m_IsLooped = target->isEnd();
+        if (channel.m_Data != nullptr && channel.m_Data->entryNum > 0) {
+            channel.m_ElementNum = channel.m_Data->entryNum;
+            Element* elements = static_cast<Element*>(Alloc(sizeof(Element) * channel.m_ElementNum, ALLOC_ALIGNMENT));
+            if (channel.m_Elements != nullptr) {
+                Free(channel.m_Elements);
+            }
+            channel.m_Elements = elements;
+            memset(elements, 0, sizeof(Element) * channel.m_ElementNum);
+        }
+        signal->m_ActiveChannels |= 1 << (index & 0x1f);
+        signal->m_Owner->ActivateEffectSignal(signal);
+        channel.m_Frame = -1.0f;
+        signal->m_DebugState = 0;
+        signal->m_DebugName[0] = '\0';
+    }
+    if (channel.m_Data == nullptr) {
+        StopAnime(signal, index, false);
+        return;
+    }
+    channel.m_IsRestarted = true;
+    channel.m_IsLooped = target->isEnd();
+    signal->m_ActiveChannels |= 1 << (index & 0x1f);
+    signal->m_Owner->ActivateEffectSignal(signal);
+}
+
+// 0x710002ad88
+void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
+    if (index >= signal->m_ChannelNum) {
+        return;
+    }
+    Channel& channel = signal->m_Channels[index];
+    for (s32 i = 0; i < channel.m_ElementNum; i++) {
+        Element& element = channel.m_Elements[i];
+        if (element.m_Effect == nullptr) {
+            continue;
+        }
+        if (element.m_Effect->isAlive()) {
+            if (kill) {
+                element.m_Effect->kill();
+            } else if (element.m_Entry != nullptr && element.m_Entry->killsOnStop) {
+                element.m_Effect->fade();
+            }
+        }
+        signal->m_Factory->destroy(element.m_Effect);
+        element.m_Effect = nullptr;
+    }
+    if (channel.m_Elements != nullptr) {
+        Element* elements = channel.m_Elements;
+        channel.m_Elements = nullptr;
+        Free(elements);
+    }
+    channel.m_ElementNum = 0;
+    channel.m_Data = nullptr;
+    channel.m_Frame = -1.0f;
+    channel.m_IsLooped = false;
+    channel.m_Label[0] = '\0';
+    signal->m_DebugState = 0;
+    signal->m_DebugName[0] = '\0';
+    if (channel.m_TriggerSet.isValid()) {
+        signal->m_Owner->m_TriggerManager->DestroyTriggerSet(channel.m_TriggerSet);
+        channel.m_TriggerSet.clear();
+    }
+    if (channel.m_Action.isValid()) {
+        signal->m_Owner->m_ActionManager->DestroyActionSet(channel.m_Action);
+        channel.m_Action.clear();
+    }
+    signal->m_ActiveChannels &= ~(1u << (index & 0x1f));
+    if (signal->m_ActiveChannels == 0) {
+        signal->m_Owner->DeactivateEffectSignal(signal);
+    }
+    signal->m_IsTriggerDisabled = false;
+}
+
+// 0x710002afd8
+void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
+    if (index >= signal->m_ChannelNum) {
+        return;
+    }
+    Channel& channel = signal->m_Channels[index];
+    channel.m_Frame = frame;
+    if (frame >= 0.0f || channel.m_Data == nullptr) {
+        return;
+    }
+    // Going back before the start: the effects of the first frame play again.
+    for (s32 i = 0; i < channel.m_Data->entryNum; i++) {
+        if (channel.m_Data->entries[i].kind != data::EffectSignalEntry::KIND_EFFECT) {
+            continue;
+        }
+        Element& element = channel.m_Elements[i];
+        element.m_IsStarted = false;
+        if (element.m_Effect != nullptr && element.m_Effect->isAlive()) {
+            element.m_Effect->kill();
+            signal->m_Factory->destroy(element.m_Effect);
+            element.m_Effect = nullptr;
+        }
+    }
+    channel.m_IsRestarted = true;
+}
+
+// 0x710002b0e8
+void EffectSignal::EnableTrigger() { m_IsTriggerDisabled = false; }
+
+// 0x710002b0f0
+EffectTarget* EffectSignal::CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry) {
+    if (entry->isDisabled) {
+        return element->m_Effect;
+    }
+    // TODO: the label buffer (sp+0x18) is filled from the entry's name before the call.
+    char label[0x40];
+    strcpy(label, channel->m_Label);
+    if (entry->atBone) {
+        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, entry->bone,
+                                              m_Target);
+        return element->m_Effect;
+    }
+    fnd::Vec3 pos;
+    if (entry->isAbsolute) {
+        pos = fnd::Vec3(entry->offset[0], entry->offset[1], entry->offset[2]);
+    } else {
+        pos = m_Target->getPosition();
+        if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
+            pos.x += entry->offset[0];
+            pos.y += entry->offset[1];
+            pos.z += entry->offset[2];
+        }
+    }
+    // FIXME: the factory's first argument is the channel's label here, not a SoundSignal.
+    element->m_Effect =
+        m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
+    return element->m_Effect;
+}
+
+// 0x710002b238: GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in the class.
+
+}  // namespace snd

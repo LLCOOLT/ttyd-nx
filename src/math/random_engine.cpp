@@ -1,11 +1,13 @@
 // The script random generator's state. The natives in random.cpp reach both objects through the
-// GOT, so the original defines them in a different file from the natives (which one is not known).
+// GOT, so the original defines them in a different file from the natives: the math library's
+// unit that ends with its static initialiser (0x71002867f0), after math::Quat.
 
 #include "math/random.h"
 
 namespace math {
 
+// 0x71002867f0 (_GLOBAL__sub_I_quat.cpp): opens "/dev/urandom" and seeds the engine from it.
 std::random_device g_RandomDevice;
-std::mt19937 g_RandomEngine;
+std::mt19937 g_RandomEngine(g_RandomDevice());
 
 }  // namespace math

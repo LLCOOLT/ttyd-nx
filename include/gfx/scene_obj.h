@@ -169,16 +169,20 @@ public:
     s32 m_CustomHeight = 0;    // 0x688
     bool m_HasOwnParams = false;      // 0x68c
     bool m_UsesAnisoSetting = false;  // 0x68d: "useAnisoSetting"
-    // Three rows of seven divisors (1, 2 and 4) set by _setup; their use is not traced
-    // (provisional name).
-    static const s32 DIVISOR_ROWS = 3;
-    static const s32 DIVISOR_COUNT = 7;
-    s32 m_Divisors[DIVISOR_ROWS][DIVISOR_COUNT];  // 0x690
+    // The anisotropic filtering level of each texture kind (ANISO_KIND_NAMES; the seventh is not
+    // exchanged) at the low, middle and high settings ("anisotropic_low_<kind>" ...): 1, 2 and 4 by
+    // default (provisional name).
+    static const s32 ANISO_ROWS = 3;
+    static const s32 ANISO_KINDS = 7;
+    static const s32 ANISO_EXCHANGED_KINDS = 6;
+    s32 m_AnisoLevels[ANISO_ROWS][ANISO_KINDS];  // 0x690
     u8 m_PassBits = 0x3f;  // 0x6e4: six bits set in every scene traced (provisional name)
 };
 
 class SceneObjForwardOpaque : public SceneObj {
 public:
+    // Inlined into wld::GfxObj::initialize.
+    explicit SceneObjForwardOpaque(Manager& manager) : SceneObj(manager) {}
     ~SceneObjForwardOpaque() override;  // 0x7100337c08 (deleting; the complete one is SceneObj's)
     s32 _pickupCore(const element::Manager* manager) override;  // 0x710033195c
 };
@@ -226,6 +230,8 @@ public:
 
 class SceneObjAfterPP2D : public SceneObjAfterPP, private UtilMixin {
 public:
+    // Inlined into wld::GfxObj::initialize ("fld2DAfterPP").
+    explicit SceneObjAfterPP2D(Manager& manager) : SceneObjAfterPP(manager), m_SourceScene(nullptr) { _setup(); }
     ~SceneObjAfterPP2D() override;  // 0x7100333320
     void calc() override;            // 0x7100333600
     void draw(CommandBuffer& buffer) override;  // 0x7100333604
@@ -242,11 +248,15 @@ public:
     // The scene whose elements of shader type 0x25 are drawn into the stencil before this scene
     // (provisional name).
     SceneObj* m_SourceScene;  // 0x868
+    // Freed by the destructor; its use is not traced (provisional name and element type).
+    std::vector<u32> m_Work;  // 0x870
 };
 
 // The scene drawn only while the renderer draws the reflection pass's follow-up.
 class SceneObjAfterReflection : public SceneObj {
 public:
+    // Inlined into wld::GfxObj::initialize ("AfterReflection").
+    explicit SceneObjAfterReflection(Manager& manager) : SceneObj(manager) {}
     ~SceneObjAfterReflection() override;  // 0x7100337d8c (deleting; the complete one is SceneObj's)
     void draw(CommandBuffer& buffer) override;  // 0x710033786c
     void prepareDraw() override;                // 0x71003378c8

@@ -4,47 +4,162 @@
 // path ("contents:/movie/<name>.webm"). Only the members the `mov` natives use are mapped; the
 // names of the movie class and of the members are invented (NAME_PROVENANCE.md).
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "mov/movie_audio_output_handler.h"
+#include "movie/Buffer.h"
+#include "nn/os/os_Event.h"
+#include "nn/os/os_LightMessageQueue.h"
+#include "nn/os/os_Thread.h"
+#include "snd/handle_ptr.h"
 #include "sys/proc/proc.h"
 #include "types.h"
 #include "wld/chr/handle.h"
+
+namespace fs {
+class File;
+}  // namespace fs
 
 namespace mov {
 
 class MovieDrawObj;
 
-// The sound of a movie (the object at Movie + 0x90; the class is not mapped).
-struct MovieSound {
-    u8 pad_0[0x2b8];
-    bool m_IsDone;  // 0x2b8: the sound has played to its end
+// A character the movies are drawn on, in its texture `m_Texture` (mov::AddRenderingTarget).
+struct RenderingTarget {
+    wld::chr::ChrHandle m_Chr;
+    std::string m_Texture;  // 0x20
 };
 
-// A movie the manager holds (the class name is not known; its code is from 0x7100952f20).
+// How a movie is played (Manager::playback builds it; 0x48 bytes).
+struct PlayParam {
+    bool m_HasTarget;     // 0x00: there are rendering targets or a target work
+    bool m_DisableAudio;  // 0x01
+    bool m_ChromakeyMask;  // 0x02: mov::Prepare's chromakey_mask
+    u8 pad_3[0x5 - 0x3];
+    bool m_Flag5;         // 0x05: true from mov::Prepare and PrepareBackground
+    bool m_Loop;          // 0x06: true from playback
+    bool m_Background;    // 0x07: true from mov::PrepareBackground
+    bool m_Flag8;         // 0x08: false from playback
+    u8 pad_9[0x10 - 0x9];
+    std::vector<RenderingTarget> m_RenderingTargets;  // 0x10
+    u64 m_Target;                                     // 0x28
+    std::string m_TargetTexture;                      // 0x30
+};
+
+// FIXME: the name the movie's audio output handler had here before its class was mapped.
+typedef MovieAudioOutputHandler MovieSound;
+
+// An event the movie owns (initialized and finalized with it).
+struct MovieEvent {
+    MovieEvent() { nn::os::InitializeEvent(&m_Event, false, nn::os::EventClearMode_ManualClear); }
+    ~MovieEvent() { nn::os::FinalizeEvent(&m_Event); }
+
+    nn::os::EventType m_Event;
+};
+
+// A message queue the movie owns, with its buffer (0x430 bytes).
+struct MovieQueue {
+    static const s32 CAPACITY = 0x80;
+
+    MovieQueue() { nn::os::InitializeLightMessageQueue(&m_Queue, m_Buffer, CAPACITY); }
+    ~MovieQueue() { nn::os::FinalizeLightMessageQueue(&m_Queue); }
+
+    uintptr_t m_Buffer[CAPACITY];          // 0x000
+    nn::os::LightMessageQueueType m_Queue;  // 0x400
+};
+
+// A thread of the movie and its stack (0x1c8 bytes).
+struct MovieThread {
+    nn::os::ThreadType m_Thread;   // 0x000
+    std::unique_ptr<u8[]> m_Stack;  // 0x1c0
+};
+
+// A movie the manager holds (the class name is not known; its code is from 0x7100951954).
+// The extractor splits the file into the samples of its video and audio tracks; one thread per
+// track (videoExtractorThread, audioExtractorThread) hands them to the track's decoder when the
+// decoder has a free input buffer, and eventThread waits for the decoders' events.
 class Movie {
 public:
-    ~Movie();     // 0x7100952f20
-    void stop();  // 0x71009531d8
+    // What the extractor threads' queues are sent: 0 to read the next sample, 1 to quit.
+    static const uintptr_t COMMAND_READ = 0;
+    static const uintptr_t COMMAND_QUIT = 1;
+    // The size of each thread's stack.
+    static const size_t THREAD_STACK_SIZE = 0x40000;
 
-    u8 pad_0[0x8];
+    Movie();      // 0x7100952dc4
+    ~Movie();     // 0x7100952f20
+    // Stops the threads and the decoders, gives the targets their textures back and releases
+    // the file (0x71009531d8).
+    void stop();
+    // Starts playing the movie at `path` (0x7100953968).
+    void play(const char* path, const PlayParam& param);
+    // Plays the movie again from its start once it has ended (0x7100953738; name invented).
+    void restart();
+
+    // The threads (0x7100954458, 0x71009546d4, 0x7100954950; `arg` is the movie).
+    static void videoExtractorThread(void* arg);
+    static void audioExtractorThread(void* arg);
+    static void eventThread(void* arg);
+
+    fs::File* m_File = nullptr;  // 0x00: the movie file, open while it plays
     std::string m_Path;  // 0x08
-    u8 pad_20[0x25 - 0x20];
-    bool m_Held;  // 0x25: the movie waits; cleared by mov::Start and StartAndPause
-    u8 pad_26[0x28 - 0x26];
-    bool m_Paused;  // 0x28: mov::StartAndPause sets it, Restart clears it
-    u8 pad_29[0x80 - 0x29];
-    MovieDrawObj* m_DrawObj;  // 0x80
-    u8 pad_88[0x90 - 0x88];
-    MovieSound* m_Sound;  // 0x90
-    u8 pad_98[0x1880 - 0x98];
-    f32 m_Volume;  // 0x1880 (mov::SetVolume)
+    // 0x20-0x28: the first members of the PlayParam the movie was played with.
+    bool m_HasTarget = false;      // 0x20
+    bool m_DisableAudio = false;   // 0x21
+    bool m_ChromakeyMask = false;  // 0x22
+    bool m_Loop = false;  // 0x23: Manager::exec restarts the movie once it has ended
+    u8 pad_24 = 0;
+    bool m_Held = false;  // 0x25: the movie waits; cleared by mov::Start and StartAndPause
+    bool m_Flag6 = true;  // 0x26: PlayParam::m_Loop
+    bool m_Background = false;  // 0x27
+    bool m_Paused = false;  // 0x28: mov::StartAndPause sets it, Restart clears it
+    u8 pad_29[0x30 - 0x29];
+    std::vector<RenderingTarget> m_RenderingTargets;  // 0x30
+    u64 m_Target = 0;                                 // 0x48: PlayParam::m_Target
+    std::string m_TargetTexture;                      // 0x50
+    std::unique_ptr<movie::Extractor> m_Extractor;    // 0x68
+    std::unique_ptr<movie::Decoder> m_VideoDecoder;   // 0x70
+    std::unique_ptr<movie::Decoder> m_AudioDecoder;   // 0x78
+    MovieDrawObj* m_DrawObj = nullptr;                // 0x80: owned by the renderer
+    std::unique_ptr<MovieClock> m_Clock;              // 0x88
+    std::unique_ptr<MovieAudioOutputHandler> m_Sound;  // 0x90
+    s32 m_SampleRate = 0;    // 0x98: of the audio track
+    s32 m_ChannelCount = 0;  // 0x9c
+    s32 m_VideoTrack = -1;   // 0xa0
+    s32 m_AudioTrack = -1;   // 0xa4
+    bool m_IsEnded = false;  // 0xa8: set by eventThread (provisional name)
+    snd::Handle m_SeHandle;  // 0xb0: stopped with the movie
+    movie::DecoderEvents m_VideoEvents;  // 0xc0: point at m_VideoDecoderEvents
+    MovieEvent m_VideoDecoderEvents[4];  // 0xe0
+    movie::DecoderEvents m_AudioEvents;  // 0x180
+    MovieEvent m_AudioDecoderEvents[4];  // 0x1a0
+    MovieEvent m_QuitEvent;              // 0x240: ends eventThread
+    MovieThread m_VideoExtractorThread;  // 0x268
+    MovieThread m_AudioExtractorThread;  // 0x430
+    MovieThread m_EventThread;           // 0x5f8
+    MovieQueue m_VideoCommands;  // 0x7c0: what videoExtractorThread is told
+    MovieQueue m_AudioCommands;  // 0xbf0
+    // The input buffers of the decoders that are free, by index.
+    MovieQueue m_VideoInputBuffers;  // 0x1020
+    MovieQueue m_AudioInputBuffers;  // 0x1450
+    f32 m_Volume = 1.0f;      // 0x1880 (mov::SetVolume)
+    f32 m_PlayVolume = 1.0f;  // 0x1884: set with m_Volume by play (provisional name)
 };
 
 class Manager : public sys::proc::Proc {
 public:
     ~Manager() override;  // 0x7100847a44
+
+    // Stops the movies before the application exits (0x7100847bf0, provisional name): stops
+    // and deletes the movies, releases the preloaded files and forgets the targets.
+    void stopForExit();
+    // Restarts the looping movies that have ended (0x7100847da8).
+    bool exec() override;
+    // Creates a movie and plays the movie at `path` with `param` (0x7100848164).
+    void prepare(const char* path, const PlayParam& param);
 
     // Plays the movie at `path`, without its sound when `disableAudio` is set (0x7100847e0c).
     void playback(const char* path, bool disableAudio);
@@ -65,7 +180,8 @@ public:
     }
 
     std::vector<std::unique_ptr<Movie>> m_Movies;  // 0x58
-    u8 pad_70[0xa0 - 0x70];
+    std::map<std::string, fs::File*> m_Preloads;   // 0x70: the files preload loads, by path
+    std::vector<RenderingTarget> m_RenderingTargets;  // 0x88
     u64 m_Target;                 // 0xa0 (mov::SetTarget)
     std::string m_TargetTexture;  // 0xa8
 };
@@ -73,4 +189,23 @@ public:
 // The movie manager (0x7102525088).
 extern Manager* g_Manager;
 
+// The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the
+// memory manager (0x71008494d8, 0x71008494f4, 0x7100849524; names invented).
+void* MovieAllocate(size_t size, size_t alignment, void* userData);
+void MovieFree(void* p, void* userData);
+void* MovieReallocate(void* p, size_t size, void* userData);
+
 }  // namespace mov
+
+static_assert(offsetof(mov::Movie, m_SeHandle) == 0xb0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoEvents) == 0xc0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoDecoderEvents) == 0xe0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_AudioEvents) == 0x180, "Movie layout");
+static_assert(offsetof(mov::Movie, m_QuitEvent) == 0x240, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoExtractorThread) == 0x268, "Movie layout");
+static_assert(offsetof(mov::Movie, m_EventThread) == 0x5f8, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoCommands) == 0x7c0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_AudioCommands) == 0xbf0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoInputBuffers) == 0x1020, "Movie layout");
+static_assert(offsetof(mov::Movie, m_AudioInputBuffers) == 0x1450, "Movie layout");
+static_assert(offsetof(mov::Movie, m_Volume) == 0x1880, "Movie layout");

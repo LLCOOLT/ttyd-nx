@@ -375,6 +375,7 @@ CScriptArray &CScriptArray::operator=(const CScriptArray &other)
 }
 
 // TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+// 0x71000b9830
 #line 403
 CScriptArray::CScriptArray(asITypeInfo *ti, void *buf)
 {
@@ -470,6 +471,7 @@ CScriptArray::CScriptArray(asITypeInfo *ti, void *buf)
 }
 
 // TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+// 0x71000ba1d8
 #line 500
 CScriptArray::CScriptArray(asUINT length, asITypeInfo *ti)
 {
@@ -526,6 +528,7 @@ CScriptArray::CScriptArray(const CScriptArray &other)
 }
 
 // TTYD: FAKE: the game's copy of this file has more lines; keep assert line numbers equal.
+// 0x71000ba3dc
 #line 558
 CScriptArray::CScriptArray(asUINT length, void *defVal, asITypeInfo *ti)
 {

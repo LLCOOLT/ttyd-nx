@@ -1,13 +1,26 @@
 // The script namespace `chr`: a character's collision (hit size and offset, hit checks, the map
 // under and beside it, water surfaces).
 
+#include <vector>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/relay_point.h"
+#include "collision/hit/shape_obj_ctrl.h"
+#include "collision/hit/shape_obj_manager.h"
+#include "global/c_collision_scene.h"
 #include "math/vector.h"
+#include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/manager.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
@@ -197,6 +210,7 @@ static void DisableHitShapeForPlayer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// 0x71005bcab0
 static void EnableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     bool separate = chr->isSeparateHammerHit();
@@ -205,6 +219,7 @@ static void EnableStopHammer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// 0x71005bcbd0
 static void DisableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     bool separate = chr->isSeparateHammerHit();
@@ -238,17 +253,165 @@ static void ForceHitMapFoot(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
-HIDDEN bool CheckHitPlaceFlgs(ChrHandle, s32);
-HIDDEN bool CheckHitPlaceFlgsAtoB(ChrHandle, ChrHandle, s32);
-HIDDEN void SetHitShape(ChrHandle, s32);
-HIDDEN f32 GetFloorHeight(f32, f32, f32, f32);
-HIDDEN bool HitCheck(ChrHandle, ChrHandle);
-HIDDEN void SetHitOffsetPos(ChrHandle, math::Vec3);
-HIDDEN void EnableChrPush(ChrHandle);
-HIDDEN bool IsInBranch(ChrHandle, as::string&, as::string&);
-HIDDEN bool IsHitChrPlayer(ChrHandle);
-HIDDEN ChrHandle GetHitChr(ChrHandle);
+// Whether a part of `shape` touches a part of `target` at hit place `place` this frame.
+static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
+    for (std::vector<wld::chr::HitShape::Contact*>::iterator it = shape->contacts.begin(),
+                                                             end = shape->contacts.end();
+         it != end; ++it) {
+        wld::chr::HitShape::Contact* contact = *it;
+        if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
+            contact->other == nullptr) {
+            continue;
+        }
+        wld::chr::HitShape::Part::Shape* other = contact->other->shape;
+        if (other != nullptr && other->owner == target) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Hit places 0x1a to 0x1f are where the player touches the character; 0x1a to 0x1d are tested
+// against the partner that follows the player.
+const s32 HIT_PLACE_PARTY_FIRST = 0x1a;
+const s32 HIT_PLACE_PLAYER_FIRST = 0x1e;
+
+// Whether the character was hit at place `place` this frame (by the player, the
+// partner or the map).
+// 0x71005baae0
+static bool CheckHitPlaceFlgs(ChrHandle handle, s32 place) {
+    Chr* toucher = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    Chr* chr = handle.get();
+    as::Context::current()->done();
+    if ((place & ~1) != HIT_PLACE_PLAYER_FIRST) {
+        if (static_cast<u32>(place - HIT_PLACE_PARTY_FIRST) < 4) {
+            toucher = wld::fld::g_Manager->m_PartyManager->m_Following;
+        }
+        if (toucher != chr) {
+            return IsTouching(chr->m_HitShape, place, toucher);
+        }
+    }
+    return (chr->m_DrawFlags >> (place & 0x1f)) & 1;
+}
+
+// Whether `b` touches `a` at hit place `place` this frame.
+// 0x71005bacb0
+static bool CheckHitPlaceFlgsAtoB(ChrHandle a, ChrHandle b, s32 place) {
+    Chr* chrA = a.get();
+    Chr* chrB = b.get();
+    as::Context::current()->done();
+    return IsTouching(chrB->m_HitShape, place, chrA);
+}
+
+// Gives the character the shape controller of kind `kind` (-1: none) and builds its
+// hit shape again.
+// 0x71005bb330
+static void SetHitShape(ChrHandle handle, s32 kind) {
+    if (Chr* chr = handle.get()) {
+        chr->m_HitShapeKind = kind;
+        collision::hit::ShapeObjManager* shapes = g_Wld->m_ShapeObjManager;
+        collision::hit::ShapeObjCtrl* ctrl = kind == -1 ? shapes->m_NoShapeCtrl : shapes->m_Ctrls[kind];
+        // FIXME: HitObject is the shape controller (collision::hit::ShapeObjCtrl).
+        chr->m_HitObject = reinterpret_cast<wld::chr::HitObject*>(ctrl);
+        chr->m_HitObject->setupShape(chr->m_HitShape, chr);
+        chr->refreshHitShape();
+    }
+    as::Context::current()->done();
+}
+
+// The height of the floor under (x, z), searched from one unit above `y` down for
+// `length` units; `y` when there is none.
+// The collision of the map's own mesh: main tests segments on the object at 0x20 of the field's
+// CollisionMap (its octree, m_Tree).
+// FIXME: CheckCTree is not a CollisionWorld; the class main calls checkSegmentScene on is not mapped.
+static inline CollisionWorld* GetMapMeshCollision() {
+    return reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get());
+}
+
+// 0x71005bb640
+static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
+    f32 top = y + 1.0f;
+    as::Context::current()->done();
+    static const math::Vec3 s_Up = math::Vec3Static::UnitY();
+    CollisionSegment segment;
+    segment.m_Start = math::Vec3(x, top, z);
+    segment.m_End = segment.m_Start + s_Up * -length;
+    CollisionResult result;
+    if (CollisionWorld* world = GetMapMeshCollision()) {
+        u64 filter = 0;
+        world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
+        if (result.m_Object != nullptr) {
+            return result.m_Pos.get_y();
+        }
+    }
+    return y;
+}
+
+// Whether the main parts of the two characters overlap.
+// 0x71005bbac0
+static bool HitCheck(ChrHandle a, ChrHandle b) {
+    as::Context::current()->done();
+    wld::chr::HitShape* shapeB = b->m_HitShape;
+    wld::chr::HitShape::Part* partA = a->m_HitShape->findPart(".");
+    wld::chr::HitShape::Part* partB = shapeB->findPart(".");
+    return partA->isHitting(partB);
+}
+
+// 0x71005bc680
+static void SetHitOffsetPos(ChrHandle handle, math::Vec3 pos) {
+    Chr* chr = handle.unchecked();
+    chr->setHammerHitOffsetPos(pos);
+    chr->m_HitOffsetPos.set_x(pos.get_x());
+    chr->m_HitOffsetPos.set_y(pos.get_y());
+    chr->m_HitOffsetPos.set_z(pos.get_z());
+    as::Context::current()->done();
+}
+
+// Lets the character be pushed again (partners keep their own push).
+// 0x71005bcde0
+static void EnableChrPush(ChrHandle handle) {
+    as::Context::current()->done();
+    Chr* chr = handle.operator->();
+    if (wld::chr::DynamicCast<wld::fld::party::Party>(chr) == nullptr) {
+        wld::chr::HitShape::Part* part = chr->m_HitShape->findPart(".");
+        if (part->reactionActive) {
+            part->reaction = 0xffffffff;
+        }
+    }
+}
+
+// Whether the character stands in the node `node` of the relay branch `branch`.
+// 0x71005bd370
+static bool IsInBranch(ChrHandle handle, as::string& branch, as::string& node) {
+    Chr* chr = handle.get();
+    bool in = collision::hit::CheckBranch(chr, branch.c_str(), node.c_str());
+    as::Context::current()->done();
+    return in;
+}
+
+// Whether the character hit last is a player.
+// 0x71005bdb00
+static bool IsHitChrPlayer(ChrHandle handle) {
+    Chr* chr = handle.get();
+    if (Chr* hit = chr->m_HitChr.get()) {
+        if (wld::chr::DynamicCast<wld::fld::player::Player>(hit) != nullptr) {
+            return true;
+        }
+    }
+    as::Context::current()->done();
+    return false;
+}
+
+// The character hit last, or an empty handle.
+// 0x71005bdcf0
+static ChrHandle GetHitChr(ChrHandle handle) {
+    Chr* chr = handle.get();
+    if (Chr* hit = chr->m_HitChr.get()) {
+        return ChrHandle(hit);
+    }
+    as::Context::current()->done();
+    return ChrHandle();
+}
 
 static as::RegisterGlobalFunction s_CheckHitPlaceFlgs("chr", asFUNCTION(CheckHitPlaceFlgs), "bool CheckHitPlaceFlgs(Handle handle, int hit_place)");
 static as::RegisterGlobalFunction s_CheckHitPlaceFlgsAtoB("chr", asFUNCTION(CheckHitPlaceFlgsAtoB), "bool CheckHitPlaceFlgsAtoB(Handle handleA, Handle handleB, int hit_place)");

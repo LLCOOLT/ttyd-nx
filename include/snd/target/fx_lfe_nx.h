@@ -28,7 +28,7 @@ public:
     f32 GetCenterVolume() override { return GetEffect()->m_TargetCenterVolume; }
     void ResetFilter(s32 index) override;
     void SetFilterParam(s32 index, u16 frequency, f32 q, f32 bandwidth, bool use_bandwidth) override;
-    void SetMuteOthers(bool mute) override { GetEffect()->m_IsMuteOthers = mute; }
+    void SetMuteOthers(bool mute) override;
 
     nn::atk::FxLFE* GetEffect() const { return static_cast<nn::atk::FxLFE*>(m_Target->m_Aux.get()); }
 };

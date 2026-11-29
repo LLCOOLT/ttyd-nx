@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fade/sound_signal_target.h"
 #include "fs/elf_file.h"
 #include "fs/file.h"
 #include "fs/gfx_file.h"
@@ -26,9 +27,16 @@
 #include "sys/proc/proc.h"
 #include "types.h"
 
+namespace gfx {
+class Camera;
+class PlanarShadowReceiver;
+class SceneObjOrthoClipZ;
+}  // namespace gfx
+
 namespace fade {
 
 class Fade;
+class NowLoading;
 
 // The objects a FadeSub shows (graphics objects whose classes have no header yet).
 class FadeObj {
@@ -119,16 +127,30 @@ public:
     // script's Fadeout, Fadein and Run; 0x710022e794).
     void runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center);
 
+    // Opens the fade data and creates the fade camera and scenes, then starts the field
+    // channel's first fade (0x710022df28).
+    Manager();
+
     Fade* m_Fades[CHANNEL_COUNT];  // 0x00
-    u8 pad_30[0x50 - 0x30];
+    gfx::SceneObjOrthoClipZ* m_Scene;            // 0x30: "fade_scene"
+    gfx::SceneObjOrthoClipZ* m_SceneNear;        // 0x38: "fade_scene_near"
+    gfx::PlanarShadowReceiver* m_ShadowReceiver;  // 0x40: "PlanarShadowReceiver_Fade"
+    gfx::Camera* m_Camera;                       // 0x48: "fade_camera"
+
     bool m_HasNextRun;          // 0x50
     s32 m_NextRunChannel;       // 0x54
     std::string m_NextRunName;  // 0x58
     s32 m_NextRunMsec;          // 0x70
     u8 pad_74[0x80 - 0x74];
     fs::ElfFile* m_DataFile;    // 0x80: the fade data (fade::s_data)
-    u8 pad_88[0x90 - 0x88];
+    NowLoading* m_NowLoading;      // 0x88: the "now loading" process of the last wait
     bool m_NoNowLoading;        // 0x90: the next wait shows no "now loading" model
+
+    // Starts the "now loading" process, shown after `delay` (0x710022f7e0), unless the next
+    // wait was marked to show none.
+    void startNowLoading(f32 delay);
+    // The process start-up binds as "g_Fade->main": nothing to do (0x710022e78c).
+    bool main();
 };
 
 // The manager in use (0x7102525060).
@@ -157,9 +179,15 @@ public:
     ~NowLoading() override;   // 0x710022fb88
     bool exec() override;     // 0x710022fc7c
 
-    FadeObj* m_Obj;           // 0x58: the model shown
+    NowLoading(f32 delay) : m_Obj(nullptr), m_File(nullptr), m_Delay(delay) {
+        m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Load.bfres", &fs::g_Memory);
+    }
+
+    gfx::models::DefaultObj* m_Obj;  // 0x58: the model shown
     fs::File* m_File;         // 0x60: its resource file
-    u8 pad_68[0x70 - 0x68];
+    f32 m_Delay;              // 0x68: frames before the model shows
+    bool m_IsShown;           // 0x6c: the model was created
+    u8 pad_6d[0x70 - 0x6d];
 };
 
 class FadeSub : public sys::proc::Proc {
@@ -305,6 +333,8 @@ public:
 
     // Creates the model once its file is loaded (0x7100231728).
     void initModel();
+    // Places the model: at its depth, or over Mario for a fade that follows him (0x7100231e7c).
+    void updateModel();
     // Whether the model exists, creating it if its file has loaded.
     bool prepareModel() {
         if (!m_IsModelCreated) {
@@ -337,11 +367,18 @@ public:
     bool m_IsKilled;         // 0xc1
     bool m_IsSkipped;        // 0xc2
     bool m_HasGfxFilter;     // 0xc3: the name has "GfxFilter" in it
-    void* m_SoundSignal;     // 0xc8
+    SoundSignalTarget* m_SoundSignal;  // 0xc8
     snd::Handle m_Sound;     // 0xd0
     snd::Handle m_Sound2;    // 0xe0
-    bool m_IsFileReady;      // 0xf0
-    u8 m_Work[0x130 - 0xf1]; // 0xf1
+    union {
+        // FIXME: the destructor copies the sound signal's last label to 0xf0, where the
+        // constructor clears a flag and work bytes; which view is right is not traced.
+        struct {
+            bool m_IsFileReady;       // 0xf0
+            u8 m_Work[0x130 - 0xf1];  // 0xf1
+        };
+        char m_SoundSignalName[0x40];  // 0xf0
+    };
 };
 
 class Fade : public sys::proc::Proc {

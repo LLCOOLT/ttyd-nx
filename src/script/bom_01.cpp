@@ -1,47 +1,216 @@
 // The script namespace `bom_01`.
 
+#include <cmath>
+#include <cstring>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
+#include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
+#include "mem/manager.h"
+#include "pouch/gsw_event.h"
 #include "script/game.h"
+#include "snd/snd.h"
 #include "wld/fld/nannpc.h"
-
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
-namespace bom_01_native {
-HIDDEN void bom_fall();
-HIDDEN void evt_bom1000();
-HIDDEN void check_bom1000_all_stay();
-HIDDEN void bom1000_jump();
-HIDDEN void bom1000_all_jump();
-HIDDEN void bom1000_minnnanokoe();
-HIDDEN void evt_ext_reset();
-}  // namespace bom_01_native
-
-using namespace bom_01_native;
 
 namespace bom_01 {
 
-// The bob-ombs' display (its first member: the flags).
-struct BomDisp {
-    u16 m_Flags;  // BOM_DISP_OFF hides them
+// The bob-ombs' motions: each distinct motion of the crowd's entries, and the entries that use it.
+struct BomAnime {
+    char m_Name[0xc];
+    s32 m_First;  // 0xc
+    s32 m_Last;   // 0x10
 };
+
+// One bob-omb of the crowd (0x50 bytes), next to its MassNpc.
+struct BomOne {
+    u8 m_State;      // 0x0: BOM_STATE_*
+    u8 m_NextState;  // 0x1: taken when a jump lands
+    u8 pad_2[0x10 - 0x2];
+    math::Vec3 m_Target;  // 0x10: where a jump lands
+    f32 m_Speed;     // 0x20: on the XZ plane, per frame
+    f32 m_Gravity;   // 0x24
+    s16 m_Frames;    // 0x28: the frames a jump has left
+    u8 pad_2a[0x2c - 0x2a];
+    f32 m_SpeedY;    // 0x2c
+    f32 m_Wait;      // 0x30
+    u8 pad_34[0x40 - 0x34];
+    bool m_Turn;     // 0x40: the bob-omb turns while it jumps
+    u8 pad_41;
+    s16 m_TurnFrames;  // 0x42
+    f32 m_TurnRotY;    // 0x44: the roll it starts the turn with
+    f32 m_TurnDir;     // 0x48: the direction it turns to
+    f32 m_TurnFrom;    // 0x4c: the direction it turns from
+};
+static_assert(sizeof(BomOne) == 0x50, "BomOne layout");
+
+// The bob-ombs' states.
+const u8 BOM_STATE_STAY = 6;      // check_bom1000_all_stay waits for all of them
+const u8 BOM_STATE_JUMP = 100;
+const u8 BOM_STATE_WALK = 0x7e;   // round the route (evt_bom1000)
+const u8 BOM_STATE_FALL = 0x7f;   // falling in (bom_fall)
+
+const s32 BOM_MAX = 1000;
+const s32 BOM_ANIME_MAX = 8;
+
+// The bob-ombs' work (0x13930 bytes; the crowd's set-up allocates it).
+struct BomWork {
+    u16 m_Flags;  // BOM_DISP_OFF hides them
+    u8 pad_2[0x4 - 0x2];
+    s32 m_Num;    // 0x4
+    BomAnime m_Animes[BOM_ANIME_MAX];  // 0x8
+    s32 m_AnimeNum;  // 0xa8
+    u8 pad_ac[0xb0 - 0xac];
+    BomOne m_Boms[BOM_MAX];  // 0xb0
+};
+static_assert(sizeof(BomWork) == 0x13930, "BomWork layout");
 
 const u16 BOM_DISP_OFF = 1;
 
+// A block of the script nodes' table (0x710254cc30, 0x10 bytes each).
 struct Bom {
-    BomDisp* m_Disp;
+    BomWork* m_Disp;
+    s32 m_Used;
 };
 
-// 0x710260c160. Hidden: the bob-ombs' code, not decompiled yet, is in this file in main.
+// 0x710260c160. Hidden: the bob-ombs' code is in this file in main.
 extern __attribute__((visibility("hidden"))) Bom* g_Bom;
+// FIXME: the script nodes' table, whose layout src/unknown/71003fd520.cpp gives as 0x20 bytes.
+extern __attribute__((visibility("hidden"))) Bom g_ScriptNodes[0x400];
+
+// The crowd's hooks (evt_bom1000 and bom1000_minnnanokoe).
+void prepareCrowd();
+void updateCrowd();
+void prepareStayCrowd();
+// Jumps bob-omb `index` to (`x`, `y`, `z`) at `speed`, then it takes the state `next`.
+void JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 next);
+// Jumps bob-omb `index` in place, then it stays.
+void Hop(s32 index);
 
 }  // namespace bom_01
+
+// The crowd's entries (0x710260c168), filled by the events that set the crowd up.
+static wld::fld::nannpc::Entry s_Entries[51];
+// The route the walking bob-ombs go round (0x710260be40), ended by a zero point, and the point
+// the staying ones gather round (0x710260be30).
+static math::Vec3 s_Route[] = {
+    math::Vec3(-4.3f, 0.0f, 20.2f),  math::Vec3(-4.3f, 0.0f, -20.2f), math::Vec3(24.3f, 0.0f, -48.85f),
+    math::Vec3(60.3f, 0.0f, -48.85f), math::Vec3(93.3f, 0.0f, -20.2f), math::Vec3(93.3f, 0.0f, 20.2f),
+    math::Vec3(65.1f, 0.0f, 49.23f), math::Vec3(23.7f, 0.0f, 49.23f), math::Vec3(-4.3f, 0.0f, 20.2f),
+    math::Vec3(0.0f, 0.0f, 0.0f),
+};
+static math::Vec3 s_StayCenter(44.5f, 0.0f, 0.0f);
+
+static const char* const BOM_NAME = "ボム兵";
+static const char* const PARA_BOM_NAME = "パラシュートボム";
+
+// A random number from `min` to `max` in 32768 steps.
+static inline f32 RandStep(f32 min, f32 max) {
+    return (math::Randi(0, 0x7fff) * (max - min)) / 32767.0f + min;
+}
+
+// A random frame of motion `anime` for the crowd NPC `npc`.
+static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
+    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    for (s32 i = 0; i < work->m_AnimeNum; i++) {
+        bom_01::BomAnime& entry = work->m_Animes[i];
+        if (std::strcmp(entry.m_Name, anime) == 0) {
+            npc.texId = math::Randi(entry.m_First, entry.m_Last);
+            break;
+        }
+    }
+}
+
+// Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
+static bom_01::BomWork* AllocWork() {
+    s32 i = 0;
+    bom_01::Bom* node = bom_01::g_ScriptNodes;
+    while (node->m_Disp != nullptr) {
+        node++;
+        i++;
+    }
+    bom_01::BomWork* work =
+        static_cast<bom_01::BomWork*>(mem::g_Manager->Alloc(sizeof(bom_01::BomWork) + 0x10, 0x20, 0));
+    node->m_Disp = work;
+    bom_01::g_ScriptNodes[i].m_Used = 1;
+    bom_01::g_Bom = node;
+    std::memset(work, 0, sizeof(bom_01::BomWork));
+    work->m_Num = wld::fld::nannpc::GetMassWork().num;
+
+    char name[8];
+    name[0] = '\0';
+    work->m_AnimeNum = -1;
+    s32 count = 0;
+    if (s_Entries[0].chr != nullptr) {
+        s32 first = 0;
+        s32 index = -1;
+        for (s32 i = 0; s_Entries[i].chr != nullptr; i++) {
+            if (std::strcmp(s_Entries[i].anime, name) != 0) {
+                std::strcpy(name, s_Entries[i].anime);
+                index = ++work->m_AnimeNum;
+                first = i;
+            }
+            std::strcpy(work->m_Animes[index].m_Name, name);
+            index = work->m_AnimeNum;
+            work->m_Animes[index].m_First = first;
+            work->m_Animes[index].m_Last = i;
+        }
+        count = index + 1;
+    }
+    work->m_AnimeNum = count;
+    return work;
+}
+
+// 0x7100a484f0
+static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
+    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    for (s32 i = 0; i < work->m_Num; i++) {
+        work->m_Boms[i].m_State = bom_01::BOM_STATE_FALL;
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        f32 x = math::Randf(vPosA.get_x(), vPosB.get_x());
+        f32 y = math::Randf(vPosA.get_y(), vPosB.get_y());
+        f32 z = math::Randf(vPosA.get_z(), vPosB.get_z());
+        npc.rotY = 0.0f;
+        npc.pos = math::Vec3(x, y, z);
+        npc.dir = math::Randf(1000.0f) >= 500.0f ? 270.0f : 90.0f;
+        SetRandomAnime(npc, "N_WaitB1");
+    }
+    as::Context::current()->done();
+}
+
+// Sets up the crowd of 1000 walking bob-ombs.
+// 0x7100a489f0
+static void evt_bom1000() {
+    std::memset(&s_Entries[0].frame, 0, sizeof(s_Entries) - 0x10);
+    for (s32 i = 0; i < 10; i++) {
+        s_Entries[i] = {BOM_NAME, "N_RunA1", i * 2.0f};
+    }
+    for (s32 i = 0; i < 20; i++) {
+        s_Entries[10 + i] = {PARA_BOM_NAME, "N_WaitB1", i * 6.0f};
+    }
+    for (s32 i = 0; i < 20; i++) {
+        s_Entries[30 + i] = {BOM_NAME, "N_WaitA1", i * 2.0f};
+    }
+    s_Entries[50].chr = nullptr;
+    wld::fld::nannpc::SetupWithCount(bom_01::BOM_MAX, s_Entries, bom_01::prepareCrowd, bom_01::updateCrowd, nullptr);
+    as::Context::current()->done();
+}
+
+// 0x7100a48d90
+static bool check_bom1000_all_stay() {
+    as::Context::current()->done();
+    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    for (s32 i = 0; i < work->m_Num; i++) {
+        if (work->m_Boms[i].m_State != bom_01::BOM_STATE_STAY) {
+            return false;
+        }
+    }
+    return true;
+}
+
 
 // The position of the bob-omb that speaks next, from the left (`mode` 0) or right half of the
 // crowd, and the next speaker of that half (`x`, among 14).
@@ -66,6 +235,240 @@ static void bom_01_bom_disp_off() {
 static void bom_01_bom_disp_on() {
     bom_01::g_Bom->m_Disp->m_Flags &= ~bom_01::BOM_DISP_OFF;
     as::Context::current()->done();
+}
+
+// A random bob-omb that is not jumping hops.
+// 0x7100a49020
+static void bom1000_jump() {
+    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    s32 index = math::Randi(0, 0x7fff) % work->m_Num;
+    if (work->m_Boms[index].m_State != bom_01::BOM_STATE_JUMP) {
+        bom_01::Hop(index);
+    }
+    as::Context::current()->done();
+}
+
+// Every `nDivide`th bob-omb from `nNumber` that is not jumping hops.
+// 0x7100a49120
+static void bom1000_all_jump(const s32& nDivide, const s32& nNumber) {
+    bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
+    for (s32 i = nNumber; i < work->m_Num; i += nDivide) {
+        if (work->m_Boms[i].m_State != bom_01::BOM_STATE_JUMP) {
+            bom_01::Hop(i);
+        }
+    }
+    as::Context::current()->done();
+}
+
+// Sets up the crowd of 250 bob-ombs gathered round the centre.
+// 0x7100a49240
+static void bom1000_minnnanokoe() {
+    for (s32 i = 0; i < 10; i++) {
+        s_Entries[i] = {BOM_NAME, "N_WaitA1", i * 4.0f};
+    }
+    for (s32 i = 0; i < 20; i++) {
+        s_Entries[10 + i] = {BOM_NAME, "N_RunA1", i * 2.0f};
+    }
+    s_Entries[30].chr = nullptr;
+    wld::fld::nannpc::SetupWithCount(250, s_Entries, bom_01::prepareStayCrowd, bom_01::updateCrowd, nullptr);
+    as::Context::current()->done();
+}
+
+// 0x7100a494a0
+static void evt_ext_reset() {
+    wld::fld::nannpc::ReleaseWithCount();
+    as::Context::current()->done();
+}
+
+// Each bob-omb walks round the route from a random point of it, hidden below the map.
+// 0x7100a49560
+void bom_01::prepareCrowd() {
+    BomWork* work = AllocWork();
+    for (s32 i = 0; i < work->m_Num; i++) {
+        BomOne& bom = work->m_Boms[i];
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        bom.m_SpeedY = 0.0f;
+        bom.m_Gravity = 0.0f;
+        bom.m_State = 0;
+        npc.flags |= 7;
+        npc.mtx = math::Mtx44::Identity();
+        bom.m_State = BOM_STATE_WALK;
+        bom.m_Wait = RandStep(0.0f, 133.33333f);
+
+        // A random point along the route.
+        f32 rate = RandStep(0.0f, 1.0f);
+        if (rate >= 0.0f) {
+            while (rate >= 1.0f) {
+                rate -= 1.0f;
+            }
+        } else {
+            do {
+                rate += 1.0f;
+            } while (rate < 0.0f);
+        }
+        f32 length = 0.0f;
+        for (s32 j = 0; !(s_Route[j] == math::Vec3::Zero()) && !(s_Route[j + 1] == math::Vec3::Zero()); j++) {
+            length += (s_Route[j + 1] - s_Route[j]).Length();
+        }
+        s32 segment = -1;
+        f32 from = 0.0f;
+        f32 to = 0.0f;
+        for (;;) {
+            from = to;
+            if (s_Route[segment + 1] == math::Vec3::Zero() || s_Route[segment + 2] == math::Vec3::Zero()) {
+                from = 0.0f;
+                to = (s_Route[1] - s_Route[0]).Length();
+                segment = 0;
+                break;
+            }
+            to = from + (s_Route[segment + 2] - s_Route[segment + 1]).Length();
+            segment++;
+            if (to > rate * length) {
+                break;
+            }
+        }
+        f32 t = (rate * length - from) / (to - from);
+        const math::Vec3& a = s_Route[segment];
+        const math::Vec3& b = s_Route[segment + 1];
+        npc.pos = math::Vec3(a.get_x() + t * (b.get_x() - a.get_x()), -1000.0f,
+                             a.get_z() + t * (b.get_z() - a.get_z()));
+        SetRandomAnime(npc, "N_RunA1");
+    }
+}
+
+// TODO: the crowd's frame (0x23b4 bytes): the walking bob-ombs follow the route and the falling
+// ones drop; each jumping one (BOM_STATE_JUMP) moves along its jump, turning if m_Turn, and lands
+// on m_Target in m_NextState; states 0 to 5 pick the next jumps (JumpTo) onto the stage and round
+// s_StayCenter, with "SFX_STG7_BOMB_FALL1" on landing, and state 5 sets BOM_STATE_STAY.
+// 0x7100a49b10
+void bom_01::updateCrowd() {
+    BomWork* work = g_Bom->m_Disp;
+    for (s32 i = 0; i < work->m_Num; i++) {
+        BomOne& bom = work->m_Boms[i];
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        if (bom.m_State == BOM_STATE_JUMP) {
+            // TODO: the step along the jump and the turn.
+            bom.m_Frames--;
+            if (bom.m_Frames < 0) {
+                npc.pos = bom.m_Target;
+                if (bom.m_Turn) {
+                    npc.rotY = bom.m_TurnRotY;
+                    npc.dir = bom.m_TurnDir;
+                }
+                bom.m_State = bom.m_NextState;
+            }
+            continue;
+        }
+        switch (bom.m_State) {
+        case 0:
+            JumpTo(s_StayCenter.get_x(), npc.pos.get_y(), s_StayCenter.get_z(), 0.0f,
+                   RandStep(0.01f, 0.02f), i, 4);
+            break;
+        case 4: {
+            // A free point on the stage, away from the others.
+            // TODO: the stage's segment test and the retry.
+            f32 x = RandStep(45.25f, 69.25f);
+            f32 y = RandStep(32.0f, 56.0f);
+            f32 z = RandStep(-12.0f, 12.0f);
+            JumpTo(x, y, z, RandStep(3.0f, 3.0f) * 0.1f, RandStep(0.1f, 0.1f) * 0.1f, i, 5);
+            BomOne& jumping = g_Bom->m_Disp->m_Boms[i];
+            jumping.m_Turn = true;
+            jumping.m_TurnFrames = jumping.m_Frames;
+            jumping.m_TurnRotY = math::Randf(-180.0f, 180.0f);
+            jumping.m_TurnDir = math::Randf(1000.0f) >= 500.0f ? 270.0f : 90.0f;
+            jumping.m_TurnFrom = npc.dir;
+            break;
+        }
+        case 5:
+            SetRandomAnime(npc, "N_WaitA1");
+            bom.m_State = BOM_STATE_STAY;
+            break;
+        default:
+            // TODO: states 1 to 3, BOM_STATE_WALK and BOM_STATE_FALL.
+            break;
+        }
+    }
+}
+
+// 0x7100a4bed0
+void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 next) {
+    BomWork* work = g_Bom->m_Disp;
+    BomOne& bom = work->m_Boms[index];
+    wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
+    bom.m_Gravity = gravity;
+    bom.m_Target = math::Vec3(x, y, z);
+    bom.m_Speed = speed;
+    f32 dx = x - npc.pos.get_x();
+    f32 dz = z - npc.pos.get_z();
+    f32 dist = std::sqrt(dx * dx + dz * dz);
+    bom.m_Turn = false;
+    bom.m_NextState = next;
+    s32 frames = static_cast<s32>(dist / bom.m_Speed);
+    bom.m_State = BOM_STATE_JUMP;
+    bom.m_Frames = frames;
+    bom.m_SpeedY = (y - npc.pos.get_y()) / frames + bom.m_Gravity * frames * 0.5f;
+    math::Vec3 pos = npc.pos;
+    npc.dir = math::AngleABf(x, z, pos.get_x(), pos.get_z());
+    if (index % 20 == 0 && (work->m_Flags & BOM_DISP_OFF) == 0) {
+        snd::se::PlayPos("SFX_STG7_BOMB_TOGETHER2", "", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+}
+
+// 0x7100a4c1d0
+void bom_01::Hop(s32 index) {
+    wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
+    BomOne& bom = g_Bom->m_Disp->m_Boms[index];
+    bom.m_Speed = 0.0f;
+    bom.m_Gravity = 0.01f;
+    bom.m_SpeedY = 0.15f;
+    bom.m_Frames = 30;
+    bom.m_Target = npc.pos;
+    bom.m_State = BOM_STATE_JUMP;
+    bom.m_NextState = BOM_STATE_STAY;
+    if (pouch::GswEvent().CompareNE("STG8_16") && index % 5 == 0) {
+        snd::se::PlayPos("SFX_STG7_BOMB_TOGETHER2", "",
+                         snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()), snd::Fade(0.0f),
+                         0.0f, 1.0f);
+    }
+}
+
+// Each bob-omb stays round the centre, 7 to 20.5 away, apart from the ones before it.
+// 0x7100a4c350
+void bom_01::prepareStayCrowd() {
+    BomWork* work = AllocWork();
+    for (s32 i = 0; i < work->m_Num; i++) {
+        BomOne& bom = work->m_Boms[i];
+        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        bom.m_SpeedY = 0.0f;
+        bom.m_Gravity = 0.0f;
+        bom.m_State = BOM_STATE_STAY;
+        npc.flags |= 3;
+        npc.mtx = math::Mtx44::Identity();
+        f32 dx;
+        f32 dz;
+        bool free;
+        do {
+            f32 dist;
+            do {
+                dx = math::Randf(-20.5f, 20.5f);
+                dz = math::Randf(-20.5f, 20.5f);
+                dist = dx * dx + dz * dz;
+            } while (!(dist >= 49.0f && dist < 420.25f));
+            free = true;
+            math::Vec3 pos(s_StayCenter.get_x() + dx, s_StayCenter.get_y(), s_StayCenter.get_z() + dz);
+            for (s32 j = 0; j < i; j++) {
+                math::Vec3 diff = pos - wld::fld::nannpc::GetMassWork().table[j].pos;
+                if (diff.LengthSquared() < 1.5625f) {
+                    free = false;
+                    break;
+                }
+            }
+        } while (!free);
+        npc.pos = math::Vec3(s_StayCenter.get_x() + dx, s_StayCenter.get_y() + 0.0f, s_StayCenter.get_z() + dz);
+        npc.dir = dx >= 0.0f ? 90.0f : 270.0f;
+        SetRandomAnime(npc, "N_WaitA1");
+    }
 }
 
 

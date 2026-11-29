@@ -20,10 +20,12 @@ struct OverWriteColorConstants {
 
 }  // namespace
 
+// 0x71009ec7b0
 OverWriteColorComponent::~OverWriteColorComponent() {
     m_UniformBuffer.finalize();
 }
 
+// 0x71009ec8a8
 void OverWriteColorComponent::calc() {
     OverWriteColorConstants* constants = m_UniformBuffer.map<OverWriteColorConstants>();
     nn::util::VectorStore(&constants->m_Albedo, m_Albedo);
@@ -35,6 +37,7 @@ void OverWriteColorComponent::calc() {
     m_UniformBuffer.unmap();
 }
 
+// 0x71009ec93c
 void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
     if (!m_Enable) {
         return;

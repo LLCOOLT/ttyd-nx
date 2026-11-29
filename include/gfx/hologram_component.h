@@ -36,8 +36,20 @@ public:
         ShaderParams m_Shader;    // 0x08
     };
 
+    // The constants of the hologram's draw (CONSTANTS_SIZE bytes).
+    struct Constants {
+        ShaderParams m_Shader;  // 0x00: the level's, the last value replaced by the hide rate
+        f32 m_Position[3];      // 0x20: the model's translation
+        f32 m_Values[2];        // 0x2c: the level's
+    };
+
     HologramComponent();            // 0x7100951280
     ~HologramComponent() override;  // 0x71009514e0
+    // Finds the "hologram" texture, advances the fade and writes the constants (0x710095163c).
+    void calc() override;
+    // Binds the shader, the texture and the constants for the draws of type 9 and 11
+    // (0x7100951794).
+    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
 
     // Binds the component to `model` and gives it its constants; the model casts no shadow while
     // it is a hologram (inlined into DefaultObj::getComponent).

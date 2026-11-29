@@ -16,6 +16,7 @@
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
@@ -26,6 +27,11 @@ class Manager;
 class Shader;
 
 namespace shadow {
+
+// One edge of a clipped body (0x20 bytes; only its size is known).
+struct Edge {
+    nn::util::Vector3fType m_Points[2];
+};
 
 class Shadow : public Finalizer {
 public:
@@ -41,10 +47,26 @@ public:
     // m_GetTextureSlot(m_Index) of the pixel and compute stages (0x7100921304).
     void bindMap(CommandBuffer& buffer, bool second);
 
-    // The constants of m_Params (constant buffer 2 of the vertex and pixel stages; 0x1f0 bytes,
-    // not mapped yet).
+    // The constants of m_Params (constant buffer 2 of the vertex and pixel stages). Only what
+    // initialize writes is mapped; the member names are provisional.
     struct Params {
-        u8 pad_00[0x1f0];
+        Params() {
+            nn::util::MatrixStore(&m_Views[0], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+            nn::util::MatrixStore(&m_Views[1], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+            nn::util::MatrixStore(&m_Projection, nn::util::MatrixRowMajor4x4f::ConstantIdentity);
+            nn::util::MatrixStore(&m_ViewProjections[0], nn::util::MatrixRowMajor4x4f::ConstantIdentity);
+            nn::util::MatrixStore(&m_ViewProjections[1], nn::util::MatrixRowMajor4x4f::ConstantIdentity);
+            nn::util::VectorStore(&m_Direction, nn::util::Vector3f::ConstantZero);
+        }
+
+        nn::util::FloatColumnMajor4x3 m_Views[2];            // 0x00
+        u8 pad_60[0x90 - 0x60];
+        nn::util::FloatColumnMajor4x4 m_Projection;          // 0x90
+        u8 pad_d0[0x110 - 0xd0];
+        nn::util::FloatColumnMajor4x4 m_ViewProjections[2];  // 0x110
+        u8 pad_190[0x1d0 - 0x190];
+        nn::util::Float3 m_Direction;                        // 0x1d0
+        u8 pad_1dc[0x1f0 - 0x1dc];
     };
 
     // Sets up the draw of the map: binds m_Params, the states, clears the map once a frame
@@ -56,6 +78,17 @@ public:
     void beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target);
     // Sets the viewport and scissor to the size of `target`. Only inlined copies exist.
     void setViewport(CommandBuffer& buffer, const FrameBuffer* target);
+    // Works out the light's view and projection for this frame (a light space perspective
+    // shadow map unless the shadow is number 3), the view-projection into `viewProj`, the
+    // corners and planes of the light's volume (m_Vectors, m_RenderView), and writes the
+    // matrices to m_Params (0x7100920ac4; the argument names are provisional). What
+    // DepthShadowObj::calc passes, against the types of main's mangled name: the camera's view
+    // and projection matrices, its eye followed by its direction, the light's direction, the
+    // distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume.
+    void calcMatrices(const nn::util::Vector3fType& cameraView, const nn::util::Vector3fType& cameraProjection,
+                      const nn::util::Vector3fType& eye, const nn::util::Vector4fType& lightDir,
+                      const nn::util::Vector3fType& range, nn::util::MatrixRowMajor4x4fType* viewProj,
+                      bool flag, const void* volume);
 
     Manager* m_Manager;                         // 0x18
     std::unique_ptr<FrameBuffer> m_FrameBuffers[2];  // 0x20: the second only with initialize's third argument
@@ -71,7 +104,10 @@ public:
     nn::gfx::util::ViewportScissorStateHolder<1> m_Viewport;  // 0xa8
     nn::gfx::DescriptorSlot m_SamplerSlot;      // 0xf8
     nn::gfx::Sampler m_Sampler;                 // 0x100
-    u8 pad_178[0x200 - 0x178];
+    u8 pad_178[0x180 - 0x178];
+    // The light's view and projection; initialize makes both the identity (provisional names).
+    nn::util::MatrixRowMajor4x3fType m_View;        // 0x180
+    nn::util::MatrixRowMajor4x4fType m_Projection;  // 0x1c0
     // The shadow's number, which m_GetTextureSlot turns into a texture slot.
     s32 m_Index = 0;                            // 0x200
     // initialize's fourth argument; picks the other image format for the map (provisional name).
@@ -81,9 +117,12 @@ public:
     UniformBuffer m_Params;                     // 0x208
     UniformBuffer m_SecondParams;               // 0x2a8
     std::shared_ptr<Shader> m_Shader;           // 0x348: "filter"
-    u8 pad_358[0x380 - 0x358];
+    u8 pad_358[0x370 - 0x358];
+    // Set by DepthShadowObj before calcMatrices, which writes it to m_SecondParams (provisional
+    // name).
+    nn::util::Vector4fType m_SecondValue;       // 0x370
     cam::RenderView m_RenderView;               // 0x380: the light's view
-    nn::util::Vector4fType m_Vectors[8];        // 0x470
+    nn::util::Vector3fType m_Vectors[8];        // 0x470: zero after initialize
     // The texture slot the map is bound to for a shadow number (by default 8 past it).
     std::function<int(int)> m_GetTextureSlot;   // 0x4f0
     // Set by DepthShadowObj's update; the second makes _drawCommon draw through another path

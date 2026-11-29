@@ -2,6 +2,9 @@
 
 #include "gfx/ssao_obj.h"
 
+#include "gfx/camera.h"
+#include "gfx/extra_materials.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "gfx/util/state.h"
@@ -34,6 +37,7 @@ void SetStencilEqual(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 write
 
 }  // namespace
 
+// 0x710037fbcc
 SsaoObj::SsaoObj(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_Shader = std::make_shared<Shader>("posteft", "ssao");
@@ -76,6 +80,118 @@ SsaoObj::SsaoObj(Manager& manager)
 
 SsaoObj::~SsaoObj() {
     m_Finalizer.finalize();
+}
+
+// 0x710038062c
+void SsaoObj::calc() {
+    ScreenSpaceObj::calc();
+    Params* params = m_UniformBuffer.map<Params>();
+    params->m_ScreenSize[0] = m_Manager->m_Width;
+    params->m_ScreenSize[1] = m_Manager->m_Height;
+    const cam::Projection* projection = m_Camera->m_Projection;
+    f32 far = projection->m_Far;
+    f32 near = projection->m_Near;
+    params->m_DepthScale[0] = (far - near) / (near * far);
+    params->m_DepthScale[1] = -1.0f / near;
+    nn::util::FloatColumnMajor4x4 proj;
+    nn::util::MatrixStore(&proj, m_Camera->m_ProjMtx);
+    params->m_ViewScale[0] = -2.0f / proj.m[0][0];
+    params->m_ViewScale[1] = -2.0f / proj.m[1][1];
+    params->m_ViewOffset[0] = (1.0f - proj.m[2][0]) / proj.m[0][0];
+    params->m_ViewOffset[1] = (1.0f - proj.m[2][1]) / proj.m[1][1];
+    params->m_Radius = m_Radius;
+    params->m_Bias = m_Bias;
+    params->m_PowerExponent = m_PowerExponent;
+    params->m_Intensity = m_Intensity;
+    m_UniformBuffer.unmap();
+}
+
+// 0x7100380770
+void SsaoObj::draw(CommandBuffer& buffer) {
+    drawEx(buffer, false);
+}
+
+// 0x7100380778
+void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
+    if (!afterReflection) {
+        buffer.current().ClearColor(m_Occlusion.m_Texture->m_Targets.get(), 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+        m_IsOcclusionCleared = false;
+    }
+    if (!((m_AppliesOnlyToAR && !afterReflection) || m_IsHidden || m_Intensity <= 0.001f)) {
+        nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
+        nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+        nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->getSlot();
+        nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
+
+        // With the stencil the pass draws into the occlusion over the scene's depth.
+        bool usesStencil;
+        if ((m_UsesStencil && m_AppliesOnlyToChara) || afterReflection) {
+            if (m_UsesStencil && m_AppliesOnlyToChara) {
+                buffer.current().SetDepthStencilState(&m_StencilTests[afterReflection]);
+            } else {
+                buffer.current().SetDepthStencilState(&m_CharaStencilTest);
+            }
+            const nn::gfx::ColorTargetView* target = m_Occlusion.m_Texture->m_Targets.get();
+            nn::gfx::DepthStencilView* depth =
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->m_Targets.get();
+            buffer.current().SetRenderTargets(1, &target, depth);
+            m_Manager->setScreenViewport(buffer);
+            usesStencil = true;
+        } else {
+            m_Occlusion.setRenderTarget(buffer, true);
+            usesStencil = false;
+        }
+
+        if (!m_UsesStencil && m_AppliesOnlyToChara) {
+            m_CharaShader->load(buffer.current());
+            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+            nn::gfx::GpuAddress address;
+            materials->m_Buffer.getGpuAddress(&address);
+            buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+        } else {
+            m_Shader->load(buffer.current());
+        }
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
+        {
+            nn::gfx::GpuAddress address;
+            m_UniformBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+        }
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, normalSlot, m_PointSampler.m_Slot);
+        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_LinearSampler.m_Slot);
+        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, albedoSlot, m_LinearSampler.m_Slot);
+        buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, materialSlot, m_PointSampler.m_Slot);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        buffer.current().SetBlendState(&m_Blend);
+        if (usesStencil) {
+            buffer.current().SetRasterizerState(&m_Rasterizer);
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+            // In the after-reflection pass the characters' occlusion is cleared again where the
+            // stencil marks the reflection.
+            if (afterReflection && m_UsesStencil && m_AppliesOnlyToChara && m_IsOcclusionCleared) {
+                buffer.current().SetDepthStencilState(&m_ARStencilTest);
+                m_ClearShader->load(buffer.current());
+                nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+            }
+        } else {
+            buffer.current().SetDepthStencilState(&m_DepthStencil);
+            buffer.current().SetRasterizerState(&m_Rasterizer);
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+        m_IsOcclusionCleared = true;
+        Renderer* renderer = m_Manager->m_Renderer;
+        renderer->m_HasSsao = true;
+        renderer->m_HasSsaoCharaOnly = m_AppliesOnlyToChara;
+    }
+    buffer.current().SetTextureAndSampler(15, nn::gfx::ShaderStage_Pixel, m_Occlusion.m_TextureSlot,
+                                          m_Occlusion.m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(15, nn::gfx::ShaderStage_Compute, m_Occlusion.m_TextureSlot,
+                                          m_Occlusion.m_SamplerSlot);
 }
 
 bool SsaoObj::onEvent(s32 event, const void* arg) {

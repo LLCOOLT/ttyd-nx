@@ -20,6 +20,7 @@ static void DestructQuat(Quat* self) { self->~Quat(); }
 
 namespace math {
 
+// 0x71002e2c10
 Quat Quat::FromRotationMatrix(const Mtx43& value) { return Quat(nn::util::neon::QuaternionFromMatrix(value._m)); }
 
 Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
@@ -86,12 +87,18 @@ static as::RegisterObjectMethod s_Quat_ToAxisAngle("math", "Quat", asMETHOD(Quat
 static as::RegisterObjectMethod s_Quat_ToEulerianAngle("math", "Quat", asMETHODPR(Quat, ToEulerianAngle, () const, Vec3), "Vec3 ToEulerianAngle() const", asCALL_THISCALL);
 static as::RegisterObjectMethod s_Quat_ToEulerianAngle2("math", "Quat", asMETHODPR(Quat, ToEulerianAngle, (f32&, f32&, f32&) const, void), "void ToEulerianAngle(as_f32& yaw, as_f32& pitch, as_f32& roll) const", asCALL_THISCALL);
 static as::RegisterGlobalFunction s_Dot("math::Quat", asFUNCTIONPR(Quat::Dot, (const Quat&, const Quat&), f32), "f32 Dot(const Quat& a, const Quat& b)");
+// Quat::Normalize(const Quat&) is emitted here from its inline definition in math/quat.h:
+// 0x71002e2910 (Quat::Normalize(const Quat&))
 static as::RegisterGlobalFunction s_Normalize("math::Quat", asFUNCTIONPR(Quat::Normalize, (const Quat&), Quat), "Quat Normalize(const Quat& value)");
 static as::RegisterGlobalFunction s_Inverse("math::Quat", asFUNCTIONPR(Quat::Inverse, (const Quat&), Quat), "Quat Inverse(const Quat& value)");
 static as::RegisterGlobalFunction s_Lerp("math::Quat", asFUNCTION(Quat::Lerp), "Quat Lerp(const Quat& a, const Quat& b, f32 t)");
 static as::RegisterGlobalFunction s_Slerp("math::Quat", asFUNCTION(Slerp), "Quat Slerp(const Quat& a, const Quat& b, f32 t)");
 static as::RegisterGlobalFunction s_Squad("math::Quat", asFUNCTION(Squad), "Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t)");
 static as::RegisterGlobalFunction s_FromYawPitchRoll("math::Quat", asFUNCTION(FromYawPitchRoll), "Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll)");
+// Quat::FromEulerianAngle(f32, f32, f32) and Quat::FromEulerianAngle(const Vec3&) are emitted
+// here from their inline definitions in math/quat.h:
+// 0x71002e2a10 (Quat::FromEulerianAngle(f32, f32, f32))
+// 0x71002e2b10 (Quat::FromEulerianAngle(const Vec3&))
 static as::RegisterGlobalFunction s_FromEulerianAngle("math::Quat", asFUNCTIONPR(Quat::FromEulerianAngle, (f32, f32, f32), Quat), "Quat FromEulerianAngle(const f32 yaw, const f32 pitch, const f32 roll)");
 static as::RegisterGlobalFunction s_FromEulerianAngle2("math::Quat", asFUNCTIONPR(Quat::FromEulerianAngle, (const Vec3&), Quat), "Quat FromEulerianAngle(const Vec3& rot)");
 static as::RegisterGlobalFunction s_FromRotationMatrix("math::Quat", asFUNCTION(Quat::FromRotationMatrix), "Quat FromRotationMatrix(const Mtx43& value)");

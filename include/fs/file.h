@@ -57,6 +57,8 @@ public:
         FLAG_READY = 1 << 2,
         // The last reference was released before the file was ready: it is dropped once loaded.
         FLAG_DISCARD = 1 << 3,
+        // The data is registered with the graphics code (a GfxFile or font file's setup).
+        FLAG_REGISTERED = 1 << 4,
         // The data on disk is zstd-compressed (the `.zst` file exists).
         FLAG_COMPRESSED = 1 << 5,
         // Created by the manager and queued for loading.
@@ -120,6 +122,8 @@ public:
 private:
     // Reads a zstd file in chunks and waits until the decode threads have filled m_Data.
     void _uncompZst(nn::fs::FileHandle& handle);
+
+protected:
     // Deletes cache copies, least recently used first, until `size` bytes fit (0x71003028bc).
     void _reserveCache(s64 size);
 };

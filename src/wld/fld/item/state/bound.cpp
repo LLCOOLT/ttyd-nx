@@ -1,6 +1,7 @@
 // A field item's Bound state (wld::fld::item::state::Bound).
 
 #include "wld/fld/item/state.h"
+#include "wld/fld/item/state_inline.h"
 
 #include "sys/system.h"
 
@@ -24,6 +25,42 @@ void Bound::update(Item* item) {
 
 void Bound::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
+}
+
+// 0x7100555824
+void Bound::enter(Item* item) {
+    f32 speed = item->m_JumpParams[0];
+    item->setBoundJump();
+    // Once the bound has slowed to half the speed it came with, it gets the jump's extra push.
+    if (-speed < item->m_JumpParams[0] * 0.5f && !item->m_JumpStarted) {
+        item->m_JumpStarted = true;
+        f32 next = item->m_JumpParams[0] + item->m_JumpData->boundAdd;
+        if (next <= 0.0f) {
+            next = 0.0f;
+        }
+        item->m_JumpParams[0] = next;
+    }
+    item->m_FallStartY = item->m_Position.get_y();
+    item->setCheckMapWaterSurface(true);
+}
+
+// 0x710055591c
+void Bound::postCollision(Item* item) {
+    if (IsSystemStopped(item)) {
+        return;
+    }
+    if (CheckWaterFall(item)) {
+        return;
+    }
+    if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
+        PlayBoundSE(item);
+        item->m_MoveSpeed = 0.0f;
+        item->m_StateManager->change(ITEM_STATE_WAIT);
+    }
+    CheckCeiling(item);
+    if (IsTouchedByMario(item) && CanGetNow(item)) {
+        GetByTouch(item);
+    }
 }
 
 }  // namespace state

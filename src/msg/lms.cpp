@@ -12,6 +12,7 @@ static const LMS_BlockHeader* LMSi_GetBlockHeader(const LMS_Binary* binary, size
     return reinterpret_cast<const LMS_BlockHeader*>(binary->file + offset);
 }
 
+// 0x7100287850
 void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     binary->encoding = LMSi_GetFileHeader(binary)->encoding;
     binary->numBlocks = LMSi_GetFileHeader(binary)->numBlocks;
@@ -91,6 +92,7 @@ static inline s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, co
     return -1;
 }
 
+// 0x7100287960
 LMS_MessageBinary* LMS_InitMessage(const void* file) {
     LMS_MessageBinary* msg = static_cast<LMS_MessageBinary*>(LMSi_Malloc(sizeof(LMS_MessageBinary)));
     msg->common.file = static_cast<const u8*>(file);
@@ -175,14 +177,17 @@ s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     return static_cast<s32>(p - text);
 }
 
-static s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
+s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     if (msg->lbl1 == -1) {
         return -2;
     }
     return LMSi_SearchLabelByName(&msg->common, msg->lbl1, label);
 }
 
-const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) {
+// 0x7100287cb0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
         return nullptr;
@@ -197,7 +202,10 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
     return static_cast<const s32*>(msg->common.blocks[msg->tsy1].data)[index];
 }
 
-s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
+// 0x7100287df0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
         return index;
@@ -205,6 +213,7 @@ s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     return LMS_GetStyleIndex(msg, index);
 }
 
+// 0x7100287f40
 LMS_ProjectBinary* LMS_InitProject(const void* file) {
     LMS_ProjectBinary* prj = static_cast<LMS_ProjectBinary*>(LMSi_Malloc(sizeof(LMS_ProjectBinary)));
     prj->common.file = static_cast<const u8*>(file);
@@ -231,6 +240,7 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     return LMSi_SearchLabelByName(&prj->common, prj->clb1, label);
 }
 
+// 0x71002883d0
 s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Color* color) {
     return LMS_GetColor(prj, LMS_GetColorIndexByLabel(prj, label), color);
 }
@@ -265,6 +275,7 @@ static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 att
     return reinterpret_cast<const char*>(list) + list->offsets[index];
 }
 
+// 0x7100288550
 const char* LMS_GetAttrListItemNameByLabel(const LMS_ProjectBinary* prj, const char* label, s32 index) {
     s32 attr = LMS_GetAttrIndexByLabel(prj, label);
     if (attr < 0) {

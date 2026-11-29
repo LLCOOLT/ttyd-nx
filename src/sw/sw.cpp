@@ -1,5 +1,7 @@
 // The script namespace `sw`: the save word and flag types and their natives.
 
+#include <stdio.h>
+
 #include <new>
 
 #include "as/context.h"
@@ -7,10 +9,45 @@
 #include "pouch/gsw_event.h"
 #include "pouch/switch.h"
 #include "sw/sw.h"
+#include "snd/fnd/crc32.h"
+#include "snd/fnd/string_find.h"
+
+namespace pouch {
+// The numbers of the story events by name (src/pouch/script.cpp).
+extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
+}  // namespace pouch
 
 namespace sw {
 
 const as::string& SwitchName::GetName() const { return m_Name; }
+
+// The index as the name writes it.
+static as::basic_string IndexText(s32 index) {
+    char text[16];
+    snprintf(text, sizeof(text), "%d", index);
+    return as::basic_string(text);
+}
+
+// The name is `base`, then "_A<ia>", "B<ib>" and "C<ic>" for each index that is not negative.
+// FIXME: the game tests the three indices first and takes one of several paths; the order of the
+// parts is taken from the strings it appends.
+// 0x710086ddd8
+void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
+    as::basic_string name(base.c_str());
+    if (ia >= 0) {
+        name.append("_A");
+        name.append(IndexText(ia).c_str());
+    }
+    if (ib >= 0) {
+        name.append("B");
+        name.append(IndexText(ib).c_str());
+    }
+    if (ic >= 0) {
+        name.append("C");
+        name.append(IndexText(ic).c_str());
+    }
+    m_Name = as::string(name);
+}
 
 bool SwitchName::IsValid() const { return m_Name != ""; }
 
@@ -116,6 +153,7 @@ static void ClearGroup(const as::string& group) {
     pouch::g_Switch->clearGroup(group.c_str());
 }
 
+// 0x710086ee30
 static void ConstructGswEvent(pouch::GswEvent* self) {
     new (self) pouch::GswEvent();
 }
@@ -124,10 +162,26 @@ static void DestructGswEvent(pouch::GswEvent* self) {
     self->~GswEvent();
 }
 
-// FAKE: not decompiled yet (the story event table's lookup); declared with hidden visibility so
-// the registration takes their addresses with adrp/add, as from this file.
-__attribute__((visibility("hidden"))) s32 ConvertNo(const as::string& v);
-__attribute__((visibility("hidden"))) s32 ConvertNo(const as::string& v, s32 offset);
+// The number of the story event called `v`, which must exist.
+// 0x710086ee60
+static s32 ConvertNo(const as::string& v) {
+    const char* name = v.c_str();
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                 pouch::s_GswEventTable.m_Count, hash, name, 0))
+                ->m_Data;
+}
+
+// The number of the story event called `v`, plus `offset`.
+// 0x710086eec0
+static s32 ConvertNo(const as::string& v, s32 offset) {
+    const char* name = v.c_str();
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                 pouch::s_GswEventTable.m_Count, hash, name, 0))
+                ->m_Data +
+           offset;
+}
 
 // The script API of namespace `sw`.
 static as::RegisterNamespace s_Namespace("sw");

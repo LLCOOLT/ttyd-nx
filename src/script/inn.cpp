@@ -7,18 +7,12 @@
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "wld/fld/npc/npc.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
 // their addresses with adrp/add as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
-
-namespace inn_native {
-HIDDEN void Setup();
-HIDDEN void CheckMaxPower();
-}  // namespace inn_native
-
-using namespace inn_native;
 
 namespace inn {
 
@@ -28,6 +22,7 @@ public:
     InnInfo() : m_RefCount(0) {}
     ~InnInfo();
 
+    // 0x7100699790
     void AddRef() { asAtomicInc(m_RefCount); }
     void Release();
 
@@ -63,8 +58,10 @@ public:
 };
 static_assert(sizeof(InnInfo) == 0x110, "InnInfo layout");
 
+// 0x710069a7dc
 InnInfo::~InnInfo() {}
 
+// 0x7100699798
 void InnInfo::Release() {
     if (asAtomicDec(m_RefCount) == 0) {
         if (m_MsgLabel != nullptr) {
@@ -81,6 +78,7 @@ extern __attribute__((visibility("hidden"))) InnInfo* g_Inn;
 
 using inn::InnInfo;
 using inn::g_Inn;
+using pouch::g_PouchData;
 
 const s32 INN_MSG_0 = 0;
 const s32 INN_MSG_1 = 1;
@@ -97,12 +95,14 @@ const s32 INN_MSG_11 = 11;
 const s32 INN_MSG_12 = 12;
 const s32 INN_MSG_13 = 13;
 
+// 0x71006994a0
 static InnInfo* CreateInnInfo() {
     InnInfo* info = new InnInfo();
     info->AddRef();
     return info;
 }
 
+// 0x7100699530
 static InnInfo* CreateInnInfoWith(as::string houseId, as::string breakfast, math::Vec3 breakfastPos, s32 coin,
                                   math::Vec3 bed, math::Vec3 bed_side, math::Vec3 camPt, math::Vec3 camAt,
                                   f32 camFovy, f32 bedDeg, math::Vec3 npctalk, as::string name,
@@ -137,6 +137,18 @@ static InnInfo* CreateInnInfoWith(as::string houseId, as::string breakfast, math
     return info;
 }
 
+// 0x7100699960
+// Makes `data` the inn being stayed at and gives its innkeeper the inn's talk event.
+static void Setup(InnInfo* data) {
+    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(data->m_Name.c_str(), wld::fld::npc::NpcHandle());
+    if (npc.get() != nullptr) {
+        npc->setTalkEvent("inn::kinopio_house_talk_evt", as::ScriptHandle(as::Context::current()->m_Script.get()));
+    }
+    g_Inn = data;
+    data->Release();
+    as::Context::current()->done();
+}
+
 static s32 GetRyoukin() {
     as::Context::current()->done();
     return g_Inn->m_Coin;
@@ -150,6 +162,21 @@ static as::string GetNpcName() {
 static as::string GetMsg(s32 msg_id) {
     as::Context::current()->done();
     return *static_cast<as::string*>(g_Inn->m_MsgLabel->At(msg_id));
+}
+
+// 0x7100699e20
+// Whether Mario's HP, FP and star power and every partner's HP are full.
+static bool CheckMaxPower() {
+    bool partiesFull = true;
+    for (s32 i = 0; i < pouch::PARTY_COUNT; i++) {
+        const pouch::PouchParty& party = g_PouchData->party[i];
+        if (party.joined && party.hp != party.maxHp) {
+            partiesFull = false;
+        }
+    }
+    as::Context::current()->done();
+    return g_PouchData->hp == g_PouchData->maxHp && g_PouchData->fp == g_PouchData->maxFp &&
+           (partiesFull & (g_PouchData->ap == g_PouchData->maxAp));
 }
 
 static as::string GetToBedEvent() {

@@ -1,6 +1,15 @@
 // An NPC's Talkable state (wld::fld::npc::state::Talkable).
 
+#include <cmath>
+
+#include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
+#include "math/angle.h"
+#include "wld/cam/manager.h"
+#include "wld/system.h"
 #include "wld/fld/npc/state.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
@@ -20,6 +29,100 @@ void Talkable::enter(Npc* npc) {
     m_Locked = true;
     npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0.0f, 0, false, false);
     npc->m_TalkablePhase = 0;
+}
+
+// The player's action flags that hold the NPC's attention (0x86 of the low byte).
+static const u32 TALKABLE_ACTION_MASK = 0x86;
+
+// 0x7100548388
+void Talkable::update(Npc* npc) {
+    if (npc->m_TalkStarted) {
+        return;
+    }
+    player::Player* mario = player::GetMario();
+    if (!npc->m_FixDirOnTalk) {
+        f32 dir;
+        if (npc->m_Direction.m_PeraType == 5) {
+            math::Vec3 from = npc->m_Position;
+            math::Vec3 to = mario->m_Position;
+            dir = math::AngleABf(from, to);
+        } else {
+            // Face the side of the camera the player stands on.
+            // FIXME: main reads the eye through the camera manager (+0x8, its camera at 0x18 or
+            // 0xb8 by the flag at 0x480, the eye at +0x208), not through the field's 3D camera.
+            math::Vec3 eye = cam::GetCamera()->m_View->m_Eye;
+            math::Vec3 npcPos = npc->m_Position;
+            math::Vec3 marioPos = mario->m_Position;
+            f32 npcAngle = math::AngleABf(npcPos, eye);
+            f32 marioAngle = math::AngleABf(marioPos, eye);
+            npcAngle = std::fmod(std::fmod(npcAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
+            marioAngle = std::fmod(std::fmod(marioAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
+            if (std::fabs(marioAngle - npcAngle) >= 180.0f) {
+                marioAngle += npcAngle <= marioAngle ? -360.0f : 360.0f;
+            }
+            f32 diff = marioAngle - npcAngle;
+            dir = GetCamDir() + (diff < 0.0f ? -90.0f : 90.0f);
+        }
+        npc->m_Dir = dir;
+    }
+    bool held = (mario->m_Flags->action & TALKABLE_ACTION_MASK) != 0;
+    if (npc->m_TalkablePhase == 1) {
+        if (!held) {
+            npc->m_TalkablePhase = 2;
+        }
+    } else if (npc->m_TalkablePhase == 0) {
+        if (held) {
+            npc->m_TalkablePhase = 1;
+        }
+    }
+}
+
+// Whether the NPC can still be talked to: its access offers a talk, or the player touches it
+// (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
+static inline bool IsStillTalkable(Npc* npc) {
+    const chr::Access* access = npc->m_Access;
+    if (access != nullptr && ((access->flags_c & 0xff) != 0 || (access->flags_c >> 8) != 0) &&
+        access->balloonSubType == 2) {
+        return true;
+    }
+    u32 touch = npc->m_DrawFlags & 0x9004;
+    return touch != 0 && (npc->m_StatusFlags & 8) != 0 && (npc->m_ReactionFlags & touch) == 0;
+}
+
+// 0x710054855c
+void Talkable::postCollision(Npc* npc) {
+    if (npc->m_TalkStarted) {
+        npc->m_TalkStarted = false;
+        return;
+    }
+    u32 drawFlags = npc->m_DrawFlags;
+    u32 reactionFlags = npc->m_ReactionFlags;
+    bool talk = player::g_Manager->m_Param->canAccess(0);
+    if ((drawFlags & 0x2000) != 0 && talk) {
+        m_Locked = false;
+        npc->changeState(NPC_STATE_TALKING, false);
+        return;
+    }
+    u32 reaction = reactionFlags & drawFlags;
+    if (reaction != 0) {
+        m_Locked = false;
+        npc->startReaction(reaction, nullptr);
+        return;
+    }
+    if (!npc->m_Direction.isPeraEnd()) {
+        return;
+    }
+    if (npc->m_TalkablePhase == 2) {
+        if (IsStillTalkable(npc)) {
+            npc->m_TalkablePhase = 0;
+            return;
+        }
+    } else if (npc->m_TalkablePhase != 0 || IsStillTalkable(npc)) {
+        return;
+    }
+    m_Locked = false;
+    npc->popActionPrev(true, !npc->m_FixDirOnTalk, true, true);
+    npc->changeState(NPC_STATE_NORMAL, false);
 }
 
 void Talkable::exit(Npc* npc) {

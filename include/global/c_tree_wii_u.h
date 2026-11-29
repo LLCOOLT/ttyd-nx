@@ -67,6 +67,9 @@ public:
 
 class CTreeWiiU : public CTreeOT {
 public:
+    // The size of m_Work, which MeshData makes once the tree is read.
+    static const u32 WORK_SIZE = 0x7d4;
+
     CTreeWiiU() : m_Work(nullptr) {}
     virtual ~CTreeWiiU();
 

@@ -3,7 +3,11 @@
 
 #include "gfx/srt.h"
 
+#include <cmath>
 #include <new>
+
+#include "gfx/cam/viewproj.h"
+#include "nn/util/util_MathEst.h"
 
 namespace gfx {
 
@@ -14,6 +18,37 @@ inline nn::util::MatrixRowMajor4x3fType MakeTranslate(float32x4_t v) {
     nn::util::MatrixRowMajor4x3fType m = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     m._m.val[3] = v;
     return m;
+}
+
+// The matrix that rotates by `degree` about the X, Y or Z axis (the sine and cosine of the SDK's
+// estimate), applied after `matrix`; nothing for 0.
+inline void MulRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f32 degree) {
+    if (degree == 0.0f) {
+        return;
+    }
+    f32 s;
+    f32 c;
+    nn::util::SinCosEst(&s, &c, degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180));
+    float32x4x4_t r;
+    switch (axis) {
+    case 0:
+        r.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
+        r.val[1] = float32x4_t{0.0f, c, s, 0.0f};
+        r.val[2] = float32x4_t{0.0f, -s, c, 0.0f};
+        break;
+    case 1:
+        r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
+        r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
+        r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
+        break;
+    default:
+        r.val[0] = float32x4_t{c, s, 0.0f, 0.0f};
+        r.val[1] = float32x4_t{-s, c, 0.0f, 0.0f};
+        r.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
+        break;
+    }
+    r.val[3] = vdupq_n_f32(0.0f);
+    matrix->_m = nn::util::neon::MatrixMultiply4x3(matrix->_m, r);
 }
 
 // Builds an order of type T for `owner`, in `buffer` if there is one.
@@ -32,6 +67,15 @@ T* NewOrder(void* buffer, Srt* owner, Args... args) {
 
 }  // namespace
 
+Srt::Srt() : m_KeepMatrix(false) {
+    m_IsDirty = true;
+    m_IsMatrixSet = false;
+    m_Billboard = nullptr;
+    m_BillboardType = 0;
+    m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    m_IsIdentity = true;
+}
+
 Srt::~Srt() { clearOrders(); }
 
 SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
@@ -39,6 +83,7 @@ SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
     public:
         SrtOrderSetTranslateVec3(Srt* owner)
             : SrtOrderVec3(owner, vdupq_n_f32(0.0f)) { m_Name = "SetTranslateVec3"; }
+        // 0x710024d9ec
         void apply() override { m_Matrix->_m.val[3] = m_Vec; }
     };
     return NewOrder<SrtOrderSetTranslateVec3>(nullptr, this);
@@ -61,6 +106,7 @@ SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* transl
     public:
         SrtOrderMulTranslateVec3Inverse(Srt* owner, const SrtOrderVec3* ref)
             : SrtOrderVec3Ref(owner, ref) { m_Name = "MulTranslateVec3Inverse"; }
+        // 0x710024daac
         void apply() override {
             float32x4_t v = vdupq_n_f32(0.0f);
             v = vsetq_lane_f32(-m_Ref->m_Vec[0], v, 0);
@@ -76,6 +122,7 @@ SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
     class SrtOrderSetMtx43 : public SrtOrderMtx43 {
     public:
         SrtOrderSetMtx43(Srt* owner) : SrtOrderMtx43(owner) { m_Name = "SetMtx43"; }
+        // 0x710024db58
         void apply() override { *m_Matrix = m_Mtx; }
     };
     return NewOrder<SrtOrderSetMtx43>(nullptr, this);
@@ -85,6 +132,7 @@ SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
     class SrtOrderMulMtx43 : public SrtOrderMtx43 {
     public:
         SrtOrderMulMtx43(Srt* owner) : SrtOrderMtx43(owner) { m_Name = "MulMtx43"; }
+        // 0x710024dba8
         void apply() override { m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Mtx._m, m_Matrix->_m); }
     };
     return NewOrder<SrtOrderMulMtx43>(buffer, this);
@@ -113,6 +161,100 @@ SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     return NewOrder<SrtOrderMulScaleVec3>(buffer, this);
 }
 
+// 0x710024d4dc
+SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer) {
+    class SrtOrderMulRotateVec3 : public SrtOrderRotateVec3 {
+    public:
+        SrtOrderMulRotateVec3(Srt* owner, s32 axisOrder)
+            : SrtOrderRotateVec3(owner, axisOrder) { m_Name = "MulRotateVec3"; }
+        // The rotation in degrees about each axis, in the order m_AxisOrder picks.
+        // 0x710024dce8
+        void apply() override {
+            f32 x = m_Vec[0];
+            f32 y = m_Vec[1];
+            f32 z = m_Vec[2];
+            switch (m_AxisOrder) {
+            case 0:
+                MulRotate(m_Matrix, 0, x);
+                MulRotate(m_Matrix, 1, y);
+                MulRotate(m_Matrix, 2, z);
+                break;
+            case 1:
+                MulRotate(m_Matrix, 2, z);
+                MulRotate(m_Matrix, 1, y);
+                MulRotate(m_Matrix, 0, x);
+                break;
+            case 2:
+                MulRotate(m_Matrix, 1, y);
+                MulRotate(m_Matrix, 0, x);
+                MulRotate(m_Matrix, 2, z);
+                break;
+            case 3:
+                MulRotate(m_Matrix, 2, z);
+                MulRotate(m_Matrix, 0, x);
+                MulRotate(m_Matrix, 1, y);
+                break;
+            default:
+                break;
+            }
+        }
+    };
+    return NewOrder<SrtOrderMulRotateVec3>(buffer, this, axisOrder);
+}
+
+// 0x710024d6bc
+bool Srt::update() {
+    if (!m_IsDirty) {
+        return false;
+    }
+    m_IsDirty = false;
+    if (m_IsMatrixSet) {
+        if (!m_KeepMatrix) {
+            m_IsMatrixSet = false;
+        }
+        m_IsDirty = g_SrtAlwaysDirty;
+        return true;
+    }
+    m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    for (SrtOrder& order : m_Orders) {
+        order.apply();
+    }
+    bool billboarded = false;
+    if (m_Billboard != nullptr) {
+        const cam::Viewproj* camera = static_cast<const cam::Viewproj*>(m_Billboard);
+        if (m_BillboardType == 2) {
+            // Face the camera: the rotation of its inverse view before the orders' (the
+            // translation is kept).
+            float32x4x4_t inverse = camera->m_InvViewMtx._m;
+            inverse.val[3] = vdupq_n_f32(0.0f);
+            m_WorldMatrix._m = nn::util::neon::MatrixMultiply4x3(inverse, m_WorldMatrix._m);
+            billboarded = true;
+        } else if (m_BillboardType == 1) {
+            // Turn about Y only, towards the camera's view direction on the XZ plane.
+            f32 vx = camera->m_ViewMtx._m.val[0][0];
+            f32 vz = camera->m_ViewMtx._m.val[2][0];
+            f32 length = std::sqrt(vx * vx + vz * vz);
+            if (length != 0.0f) {
+                length = 1.0f / length;
+            }
+            f32 c = vx * length;
+            f32 s = -vz * length;
+            float32x4x4_t r;
+            r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
+            r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
+            r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
+            r.val[3] = vdupq_n_f32(0.0f);
+            m_WorldMatrix._m = nn::util::neon::MatrixMultiply4x3(r, m_WorldMatrix._m);
+            billboarded = true;
+        }
+    }
+    // A billboard follows the camera: the matrix is rebuilt every frame.
+    m_IsDirty |= billboarded;
+    m_IsIdentity = isIdentity();
+    return true;
+}
+
+// 0x710024d5d4
 void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     m_IsDirty = true;
     m_IsMatrixSet = true;

@@ -30,6 +30,7 @@ static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeI
     draw->m_ParamsWriteCount = 2;
 }
 
+// 0x71009cecf8
 void AuroraSheetComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());

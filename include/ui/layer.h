@@ -18,12 +18,16 @@
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "ui/sound_signal_target.h"
 #include "ui/ui.h"
 
+namespace msg {
+class TextWriter;
+}
 namespace fs {
 class File;
 }
@@ -63,6 +67,9 @@ public:
 };
 static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
 
+// The text locator setup build() gives each part's "Txt_" node (0x71002e9fec; name invented).
+void SetupTextUI(UI* ui, const UIModelData::Part* part);
+
 class Layer {
 public:
     // What a part of the layout points at: the flags a refresh sets live at 0x68.
@@ -97,6 +104,21 @@ public:
                  s32 value4);
     // Sets the text of node `node` from message `msgLabel` (0x71002ed60c).
     void setText(const char* node, const char* msgLabel);
+    // The same with four or five texts for the message's values (0x71002ed6d4, 0x71002edb3c).
+    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
+                 const char* text2, const char* text3);
+    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
+                 const char* text2, const char* text3, const char* text4);
+    // Prints message `msgLabel` at (x, y) of node `node`, and message `msgLabel2` (if any) on the
+    // line below (0x71002ee8cc). FAKE: the parameter order of the two floats is a guess.
+    void setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y);
+    // The four- and five-text setText, printed from (x, y) (0x71002eea08, 0x71002eee68).
+    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
+                 const char* text2, const char* text3, f32 x, f32 y);
+    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
+                 const char* text2, const char* text3, const char* text4, f32 x, f32 y);
+    // setPartText with one value for the message (0x71002ee678).
+    void setPartText(const char* part, const char* node, const char* msgLabel, s32 value);
     // The same with the node as a path, "part/node" for a node of the model on locator `part`
     // (0x71002ef348).
     void setText(const std::string& node, const std::string& msgLabel);
@@ -118,7 +140,16 @@ public:
         }
         return it->second;
     }
-    // Turns the node `node` (null: the whole layout) towards the camera (0x71002f044c).
+    // Sets the text of node `node` ("part/node" as in setText) from message `msgLabel` with one
+    // value (0x71002eff70), or with the print starting at `origin`, the two print options and
+    // the style `style` (0x71002efaac).
+    void setText(const std::string& node, const std::string& msgLabel, s32 value);
+    void setTextBox(const std::string& node, const std::string& msgLabel, const math::Vec2& origin,
+                    s32 option0, s32 option1, const std::string& style);
+    // The text writer of the node `path` of setText's paths (inline in both).
+    msg::TextWriter* findTextWriter(const std::string& path);
+    // Turns the model on locator `node` (null: the layout's own model) towards the field's
+    // camera (0x71002f044c).
     void setBillboard(const char* node);
     // Clips the layout between the two locators (0x71002ed488).
     void setScissor(const char* top, const char* bottom);
@@ -205,6 +236,14 @@ public:
 
     // The locator node called `name` on `model`.
     UI* findUI(BindModel* model, const char* name);
+
+    // Makes the model of layout file `file` (0x71002ea6f0; name invented).
+    std::unique_ptr<BindModel> createModel(fs::File* file);
+
+    // Prints `text` (or `label` then `text`) on node `node` ("part/node" for a part's) from
+    // `pos`, within width and height (0x71002ef6d8; name and parameter names invented).
+    void printText(const std::string& node, const std::string& text, const nn::util::Float2& pos, s32 width,
+                   s32 height, const char* label);
 
     std::list<std::unique_ptr<Attachment> > m_Attachments;  // 0x00
     SceneNode* m_Root = nullptr;       // 0x18

@@ -1,0 +1,621 @@
+// gfx::anim::Anim, gfx::ModelAnimSet and gfx::CameraController (one unit in main: 0x7100237fa4-
+// 0x710023bf84).
+
+#include "gfx/anim/anim_set.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "gfx/anim/skeletal_blend.h"
+#include "gfx/camera.h"
+#include "gfx/models/default_obj.h"
+#include "mem/manager.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_MathEst.h"
+#include "nn/util/util_MathTypes.h"
+#include "sys/time/manager.h"
+#include "wld/cam/manager.h"
+
+namespace gfx {
+
+// The 32-bit hash the animation table is keyed by (0x7100000860; an SDK routine, seed 0).
+u32 CalcNameHash(u32 seed, const char* data, size_t length);
+
+namespace anim {
+
+namespace {
+
+// Frees a model animation work buffer (they come from the manager second heap).
+inline void FreeAnimBuffer(void* buffer) {
+    if (buffer != nullptr) {
+        mem::g_Manager->Free(buffer);
+    }
+}
+
+// Unbinds a non-skeletal model animation and frees its buffer.
+inline void ReleaseAnimObj(nn::g3d::ModelAnimObj& anim) {
+    anim.ResetResource();
+    FreeAnimBuffer(anim.m_pBufferPtr);
+}
+
+// Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
+// mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
+// from a ResBone).
+// FAKE: main computes the three sines and cosines in one four-lane estimate.
+inline void ResetLocalMtx(nn::g3d::LocalMtx* local, const nn::g3d::ResBone& bone) {
+    local->flag = bone.GetFlag() & 0x0f870000;
+    nn::util::VectorLoad(&local->scale, bone.GetScale());
+
+    const nn::util::Float4& rotate = bone.GetRotate();
+    f32 sx, cx, sy, cy, sz, cz;
+    nn::util::SinCosEst(&sx, &cx, rotate.x);
+    nn::util::SinCosEst(&sy, &cy, rotate.y);
+    nn::util::SinCosEst(&sz, &cz, rotate.z);
+    const nn::util::Float3& translate = bone.GetTranslate();
+    local->mtx._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy, 0.0f);
+    local->mtx._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy, 0.0f);
+    local->mtx._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy, 0.0f);
+    local->mtx._m.val[3] = nn::util::neon::VectorSet(translate.x, translate.y, translate.z, 0.0f);
+}
+
+// Frees the buffers of `count` material animations, then the array.
+inline void ReleaseMaterialAnims(nn::g3d::MaterialAnimObj*& anims, s32 count) {
+    for (s32 i = 0; i < count; i++) {
+        void* buffer = anims[i].m_pBufferPtr;
+        anims[i].m_pRes = nullptr;
+        FreeAnimBuffer(buffer);
+    }
+}
+
+}  // namespace
+
+// 0x7100237fa4
+Anim::Anim(const CreateArg& arg) : m_Owner(arg.m_Owner) {
+    // TODO: 3320 bytes, not drafted. Copies arg.m_Name (or "<noname>"), looks the animation up
+    // in each resource anim dictionary of arg.m_ResFile (skeletal, bone visibility, shape,
+    // shader parameter, texture pattern, material visibility, scene visibility), sizes and
+    // allocates each anim object's buffer (0x71001e8d24-0x71001e9ef4, 0x71001f16b4-0x71001f24d4,
+    // 0x71001f8e30-0x71001f9320), binds it to arg.m_ModelObj and sets up m_FrameCtrl with the
+    // table's frame range (arg.m_StartFrame...) and the play policy (PlayPolicy_Onetime unless
+    // the resource loops); registers the model locator (0x710026d2c8).
+    m_FrameCtrl = nullptr;
+    m_Speed = 1.0f;
+    m_IsPaused = false;
+    m_IsEnded = false;
+    m_IsLooped = false;
+    m_BoundFrames = 0;
+    m_CollectBoxIndex = -1;
+}
+
+// 0x7100238c9c
+Anim::~Anim() {
+    ReleaseMaterialAnims(m_MatVisibilityAnims, m_MatVisibilityAnimCount);
+    ReleaseMaterialAnims(m_TexPatternAnims, m_TexPatternAnimCount);
+    ReleaseMaterialAnims(m_ShaderParamAnims, m_ShaderParamAnimCount);
+    ReleaseAnimObj(m_VisibilityAnim);
+    ReleaseAnimObj(m_ShapeAnim);
+    ReleaseAnimObj(m_BoneVisibilityAnim);
+    // The skeletal animation (its buffer at 0xd8, its resource at 0xf0, its flags at 0xe8).
+    // TODO: SkeletalAnimObj does not map those members yet.
+    delete[] m_MatVisibilityAnims;
+    m_MatVisibilityAnims = nullptr;
+    delete[] m_TexPatternAnims;
+    m_TexPatternAnims = nullptr;
+    delete[] m_ShaderParamAnims;
+    m_ShaderParamAnims = nullptr;
+}
+
+// 0x7100238f98
+void Anim::calc() {
+    if (m_BoneVisibilityAnim.HasResource()) {
+        m_BoneVisibilityAnim.Calculate();
+    }
+    if (m_ShapeAnim.HasResource()) {
+        m_ShapeAnim.Calculate();
+    }
+    if (m_VisibilityAnim.HasResource()) {
+        m_VisibilityAnim.Calculate();
+    }
+    for (s32 i = 0; i < m_ShaderParamAnimCount; i++) {
+        if (m_ShaderParamAnims[i].HasResource()) {
+            m_ShaderParamAnims[i].Calculate();
+        }
+    }
+    for (s32 i = 0; i < m_TexPatternAnimCount; i++) {
+        if (m_TexPatternAnims[i].HasResource()) {
+            m_TexPatternAnims[i].Calculate();
+        }
+    }
+    for (s32 i = 0; i < m_MatVisibilityAnimCount; i++) {
+        if (m_MatVisibilityAnims[i].HasResource()) {
+            m_MatVisibilityAnims[i].Calculate();
+        }
+    }
+}
+
+// 0x71002390e8
+void Anim::unbind() {
+    // TODO: 1924 bytes, not drafted. Restores the model state each bound animation changed:
+    // the skeleton's local matrices from the resource bind pose (memcpy per bone), the bone
+    // visibility (unbindVisibleBones), the shapes' blend weights and the materials' shader
+    // parameters and textures (0x71001eac28, 0x71001eafbc, 0x71001f4638).
+    if (m_BoneVisibilityAnim.HasResource()) {
+        unbindVisibleBones();
+    }
+}
+
+// 0x710023986c
+void Anim::unbindVisibleBones() {
+    for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+        s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
+        if (boneIndex == 0x7fff || !m_ModelObj->IsBoneVisible(boneIndex)) {
+            continue;
+        }
+        const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
+        ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+    }
+}
+
+}  // namespace anim
+
+// 0x7100239b40
+// Incomplete: the skeletal blend and the binding of the file's animations are not written.
+ModelAnimSet::ModelAnimSet(const CreateArg& arg)
+    : m_Model(arg.m_Model),
+      m_ResFile(arg.m_ResFile),
+      m_ModelObj(arg.m_Model->getG3dModel()),
+      m_Anims(8, nullptr),
+      m_Alphas(8, 1.0f),
+      m_SkeletalBlend(nullptr),
+      m_Callbacks(),
+      m_Timer(&sys::time::g_Manager->m_Timers[1]),
+      m_Table(nullptr) {
+    // TODO: main first takes the table of the object at m_Model + 0x5e0 (its + 0x3e0) when the
+    // model has one (a model of a group shares the group's table); that object is not mapped.
+    if (m_Table == nullptr) {
+        m_Table = new AnimTable(nullptr, m_Model->m_G3dFile);
+    }
+    // TODO: main then builds the skeletal blend inline (0x30 bytes: the set, and a blender with
+    // one 0x50-byte result per bone of the skeleton) and binds every skeletal, material, bone
+    // visibility and shape animation of the model's nn::g3d::ResFile to the model.
+}
+
+// 0x7100239ebc
+ModelAnimSet::~ModelAnimSet() {
+    if (m_Model->m_GobjGroup == nullptr) {
+        delete m_Table;
+    }
+    m_Callbacks.clear();
+    m_Callbacks.shrink_to_fit();
+    anim::SkeletalBlend* blend = m_SkeletalBlend;
+    m_SkeletalBlend = nullptr;
+    delete blend;
+    for (ModelAnim*& anim : m_Anims) {
+        ModelAnim* old = anim;
+        anim = nullptr;
+        delete old;
+    }
+}
+
+// 0x710023a0ac
+void ModelAnimSet::calc() {
+    for (ModelAnim* anim : m_Anims) {
+        if (anim == nullptr) {
+            continue;
+        }
+        if (anim->m_BoundFrames != 2) {
+            anim->m_BoundFrames++;
+        }
+        AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
+        if (ctrl == nullptr) {
+            continue;
+        }
+        anim->m_IsLooped = false;
+        f32 frame = ctrl->m_Frame;
+        f32 end = ctrl->m_EndFrame;
+        f32 speed = anim->m_IsPaused ? 0.0f : anim->m_Speed;
+        f32 step = speed * anim->m_Owner->m_Timer->m_Rate;
+        if (ctrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime) {
+            bool ended = speed >= 0.0f ? end <= frame : frame <= ctrl->m_StartFrame;
+            if (ended) {
+                anim->m_IsEnded = true;
+                anim->m_IsLooped = true;
+            }
+        } else if (frame < end && end <= frame + step) {
+            anim->m_IsEnded = true;
+            anim->m_IsLooped = true;
+        }
+        ctrl->m_Step = step;
+        ctrl = anim->m_FrameCtrl;
+        ctrl->m_Frame = ctrl->m_PlayPolicy(ctrl->m_Frame + ctrl->m_Step, ctrl->m_StartFrame, ctrl->m_EndFrame,
+                                           ctrl->m_UserData);
+    }
+    for (AnimChannelCallback& callback : m_Callbacks) {
+        if (!callback.m_Func || callback.m_Channel < 0 || m_Anims[callback.m_Channel] == nullptr) {
+            callback.m_Channel = -1;
+        } else {
+            callback.m_Func(callback);
+        }
+    }
+}
+
+// 0x710023a224
+ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
+    static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetSkeleton()->ClearLocalMtx();
+    if (m_Anims[index] != nullptr) {
+        m_Anims[index]->unbind();
+        ModelAnim* old = m_Anims[index];
+        m_Anims[index] = nullptr;
+        delete old;
+    }
+    anim::Anim::CreateArg arg;
+    arg.m_Owner = this;
+    arg.m_Model = m_Model;
+    arg.m_ModelObj = m_ModelObj;
+    arg.m_ResFile = reinterpret_cast<fs::File*>(m_ResFile);
+    arg.m_Name = name;
+    arg.m_StartFrame = -1;
+    arg.m_EndFrame = -1;
+    arg.m_LoopFrame = -1;
+    arg.m_BlendFrame = -1;
+    arg.m_Flags = -1;
+    std::unordered_map<u32, AnimTableEntry*>::iterator it = m_Table->m_Entries.find(CalcNameHash(0, name, strlen(name)));
+    if (it == m_Table->m_Entries.end()) {
+        return nullptr;
+    }
+    const AnimTableEntry* entry = it->second;
+    if ((flags & 1) == 0) {
+        arg.m_StartFrame = entry->m_StartFrame;
+    }
+    if ((flags & 2) == 0) {
+        arg.m_EndFrame = entry->m_EndFrame;
+    }
+    if ((flags & 4) == 0) {
+        arg.m_LoopFrame = entry->m_LoopFrame;
+    }
+    if ((flags & 8) == 0) {
+        arg.m_BlendFrame = entry->m_BlendFrame;
+    }
+    if ((flags & 0x10) == 0) {
+        arg.m_Flags = entry->m_Flags;
+    }
+    m_Alphas[index] = 1.0f;
+    ModelAnim* anim = new ModelAnim(arg);
+    ModelAnim* old = m_Anims[index];
+    m_Anims[index] = anim;
+    delete old;
+    // The first callback waiting for a channel follows this one.
+    for (AnimChannelCallback& callback : m_Callbacks) {
+        if (callback.m_Channel == -1) {
+            if (callback.m_Func) {
+                callback.m_Frame = 0;
+                callback.m_Channel = index;
+                callback.m_Func(callback);
+            }
+            break;
+        }
+    }
+    // A model whose bounds follow its animation has its locators recomputed.
+    if (m_Anims[index]->m_SkeletalAnim.HasResource() &&
+        m_Model->m_BoundingType == models::DefaultObj::BOUNDING_TYPE_DEFAULT) {
+        m_Model->m_LocatorChanged = true;
+    }
+    return m_Anims[index];
+}
+
+// 0x710023a4fc
+bool ModelAnimSet::hasAnime(const char* name) {
+    return m_Table->m_Entries.find(CalcNameHash(0, name, strlen(name))) != m_Table->m_Entries.end();
+}
+
+// 0x710023a634
+bool ModelAnimSet::hasCollectBox(s32 index) const {
+    const ModelAnim* anim = m_Anims[0];
+    if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
+        static_cast<u32>(anim->m_CollectBoxIndex) >= m_Table->m_CollectBoxes.size()) {
+        return false;
+    }
+    const std::vector<AnimCollectBox>& boxes = m_Table->m_CollectBoxes[anim->m_CollectBoxIndex].m_Boxes;
+    if (static_cast<size_t>(index) >= boxes.size()) {
+        return false;
+    }
+    return boxes[index].m_IsValid;
+}
+
+// 0x710023a6ac
+void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
+    const ModelAnim* anim = m_Anims[0];
+    if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
+        static_cast<u32>(anim->m_CollectBoxIndex) >= m_Table->m_CollectBoxes.size()) {
+        return;
+    }
+    const std::vector<AnimCollectBox>& boxes = m_Table->m_CollectBoxes[anim->m_CollectBoxIndex].m_Boxes;
+    if (static_cast<size_t>(index) >= boxes.size() || !boxes[index].m_IsValid) {
+        return;
+    }
+    box[0] = math::Vec3(boxes[index].m_Min);
+    box[1] = math::Vec3(boxes[index].m_Max);
+}
+
+// 0x710023a760
+void ModelAnimSet::setChannelCount(s32 count) {
+    while (m_Anims.size() > static_cast<size_t>(count)) {
+        ModelAnim* anim = m_Anims.back();
+        m_Anims.pop_back();
+        delete anim;
+    }
+    m_Anims.resize(count, nullptr);
+    m_Anims.shrink_to_fit();
+    m_Alphas.resize(count, 1.0f);
+    m_Alphas.shrink_to_fit();
+}
+
+namespace {
+
+// One blended vector of the camera controller (CameraController::VectorBlend).
+struct CameraLook : public CameraController::VectorBlend {};
+
+// 0x710023bd20
+// Takes the view's look-at point when it moved on its own, then, while the free camera is
+// driving this blender (`state` is its input), moves the offset by the input: up with the
+// lift, otherwise along the camera's right and forward directions on the ground.
+void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state, f32 step) {
+    look->follow(camera->m_View->m_At._v);
+    if (!look->m_Blending || state == nullptr) {
+        return;
+    }
+    const CameraController::Input* input = static_cast<const CameraController::Input*>(state);
+    f32 scale = (input->m_Flags & CameraController::Input::FLAG_FAST) ? 3.0f : 1.0f;
+    float32x4_t offset = look->m_Offset._v;
+    if (input->m_Flags & CameraController::Input::FLAG_LIFT_ZOOM) {
+        f32 lift = (input->m_Move.y * *look->m_Speed * 0.1f) * 50.0f;
+        offset = vsetq_lane_f32(vgetq_lane_f32(offset, 1) + scale * ((step * 0.5f) * lift), offset, 1);
+    } else {
+        // The camera's right and forward directions on the ground, from its view matrix.
+        const float32x4_t row0 = camera->m_ViewMtx._m.val[0];
+        const float32x4_t row2 = camera->m_ViewMtx._m.val[2];
+        math::Vec3 right(vgetq_lane_f32(row0, 0), 0.0f, vgetq_lane_f32(row2, 0));
+        if (!right.Normalize()) {
+            right = math::Vec3(1.0f, 0.0f, 0.0f);
+        }
+        math::Vec3 forward(vgetq_lane_f32(row0, 2), 0.0f, vgetq_lane_f32(row2, 2));
+        if (!forward.Normalize()) {
+            forward = math::Vec3(0.0f, 0.0f, -1.0f);
+        }
+        f32 sideways = input->m_Move.x;
+        f32 ahead = input->m_Move.y;
+        f32 moveX = right.get_x() * sideways - forward.get_x() * ahead;
+        f32 moveZ = right.get_z() * sideways - forward.get_z() * ahead;
+        f32 half = step * 0.5f;
+        f32 x = vgetq_lane_f32(offset, 0) + scale * (half * (((*look->m_Speed * moveX) * 0.1f) * 50.0f));
+        offset = vsetq_lane_f32(x, offset, 0);
+        f32 z = vgetq_lane_f32(offset, 2) + scale * (half * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f));
+        offset = vsetq_lane_f32(z, offset, 2);
+        offset = vsetq_lane_f32(0.0f, offset, 3);
+    }
+    look->m_Offset._v = offset;
+}
+
+// The blended look-at point, target rotation and distance, remade from the view after it was
+// rebuilt: the offsets absorb the change.
+inline void TakeViewLook(CameraController::Blend* blend, const cam::View* view) {
+    blend->m_At.m_Value._v = view->m_At._v;
+    blend->m_TargetRot.m_Value._v = view->m_TargetRotDeg._v;
+    blend->m_Distance.m_Value = view->m_TargetDistance;
+    blend->m_At.m_Offset._v = vsubq_f32(blend->m_At.m_Value._v, blend->m_At.m_Target._v);
+    blend->m_TargetRot.m_Offset._v = vsubq_f32(blend->m_TargetRot.m_Value._v, blend->m_TargetRot.m_Target._v);
+    blend->m_Distance.m_Adjust = blend->m_Distance.m_Value / blend->m_Distance.m_Target;
+}
+
+// The view's rotation in radians from the one in degrees.
+inline nn::util::Vector3f RotationRad(const nn::util::Vector3f& deg) {
+    f32 toRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    nn::util::Vector3f rad;
+    rad._v = nn::util::neon::VectorSet(deg.GetX() * toRad, deg.GetY() * toRad, deg.GetZ() * toRad);
+    return rad;
+}
+
+// The squared length of all four lanes of a difference.
+inline f32 LengthSquared4(float32x4_t a, float32x4_t b) {
+    float32x4_t d = vsubq_f32(a, b);
+    d = vmulq_f32(d, d);
+    return vgetq_lane_f32(d, 2) + vgetq_lane_f32(d, 0) + vgetq_lane_f32(d, 3) + vgetq_lane_f32(d, 1);
+}
+
+}  // namespace
+
+// 0x710023ad80
+void CameraController::setMode(u32 mode) {
+    m_Mode = mode;
+    if (mode <= 1 || mode == 3 || mode == 2) {
+        // Mode 2 (the field camera) starts blending from where the camera is; 0, 1 and 3 jump.
+        bool blends = mode == 2;
+        if (blends) {
+            m_Target = nullptr;
+        }
+        m_Blend->m_At.m_Blending = blends;
+        m_Blend->m_TargetRot.m_Blending = blends;
+        m_Blend->m_Distance.m_Blending = blends;
+        m_Blend->m_Aim.m_Blending = blends;
+        m_Blend->m_Rot.m_Blending = blends;
+        m_IsBlending = blends;
+    }
+    if (m_State != nullptr) {
+        m_State->reset(0);
+    }
+    m_Blend->m_At.reset();
+    m_Blend->m_Distance.reset();
+    m_Blend->m_TargetRot.reset();
+    m_Blend->m_Aim.reset();
+    m_Blend->m_Rot.reset();
+    m_Blend->m_Fovy.reset();
+    m_Blend->m_Near.reset();
+    m_Blend->m_Far.reset();
+}
+
+// 0x710023af60
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void CameraController::update(f32 step) {
+    f32 frameStep = sys::time::g_TimeManager->m_Timers[0].m_Rate;
+    if (m_IsBlending && m_Target != nullptr) {
+        if (m_BlendFrames >= 30.0f) {
+            // The free camera's buttons have been held for 30 frames: start over from the state.
+            if (m_State != nullptr) {
+                m_State->reset(0);
+            }
+            m_Blend->m_At.reset();
+            m_Blend->m_Distance.reset();
+            m_Blend->m_TargetRot.reset();
+            m_Blend->m_Aim.reset();
+            m_Blend->m_Rot.reset();
+            m_Blend->m_Fovy.reset();
+            m_Blend->m_Near.reset();
+            m_Blend->m_Far.reset();
+        }
+        u32 held = Input::FLAG_LIFT_ZOOM;
+        m_BlendFrames = (m_Target->m_Flags & held) == held ? m_BlendFrames + frameStep : 0.0f;
+    }
+    if (m_Mode == 3) {
+        if (m_Source != nullptr) {
+            m_Camera->copyTo(m_Source);
+        }
+        return;
+    }
+    if (m_Mode != 2) {
+        return;
+    }
+
+    Input* input = m_Target;
+    // The free camera moves the look-at point, or aims it when FLAG_AIM is set.
+    const Input* moveInput = input != nullptr && !(input->m_Flags & Input::FLAG_AIM) ? input : nullptr;
+    UpdateCameraLook(static_cast<CameraLook*>(&m_Blend->m_At), m_Camera, moveInput, frameStep);
+
+    // The values the state or the natives changed on the view become the new targets, and the
+    // input moves the offsets.
+    m_Blend->m_TargetRot.follow(m_Camera->m_View->m_TargetRotDeg._v);
+    if (m_Blend->m_TargetRot.m_Blending && input != nullptr && !(input->m_Flags & Input::FLAG_LIFT_ZOOM)) {
+        u32 flags = input->m_Flags;
+        if ((flags & Input::FLAG_LOOK_DOWN) == Input::FLAG_LOOK_DOWN) {
+            float32x4_t offset = m_Blend->m_TargetRot.m_Offset._v;
+            m_Blend->m_TargetRot.m_Offset._v = vsetq_lane_f32(89.0f, vsetq_lane_f32(0.0f, offset, 1), 0);
+        } else if (!(flags & Input::FLAG_TURN_VIEW)) {
+            // Turns the camera around the look-at point; the pitch stays within 89 degrees.
+            f32 turn = (frameStep * 0.5f) * *m_Blend->m_TargetRot.m_Speed;
+            float32x4_t offset = m_Blend->m_TargetRot.m_Offset._v;
+            f32 pitchOffset = vgetq_lane_f32(offset, 0) + turn * (input->m_Look.y * 2.0f);
+            float32x4_t rotated = vsetq_lane_f32(pitchOffset, offset, 0);
+            rotated = vsetq_lane_f32(vgetq_lane_f32(offset, 1) + turn * (input->m_Look.x * 2.0f), rotated, 1);
+            f32 pitch = (pitchOffset + vgetq_lane_f32(m_Blend->m_TargetRot.m_Target._v, 0)) +
+                        vgetq_lane_f32(m_Blend->m_TargetRot.m_Extra._v, 0);
+            if (!(pitch > -89.0f && pitch < 89.0f)) {
+                rotated = vsetq_lane_f32(vgetq_lane_f32(offset, 0), rotated, 0);
+            }
+            m_Blend->m_TargetRot.m_Offset._v = rotated;
+        }
+    }
+    m_Blend->m_Distance.follow(m_Camera->m_View->m_TargetDistance);
+    if (m_Blend->m_Distance.m_Blending && input != nullptr && (input->m_Flags & Input::FLAG_LIFT_ZOOM) != 0) {
+        // Zooms by scaling the distance, never to nothing.
+        f32 factor = (-0.5f * frameStep) * *m_Blend->m_Distance.m_Speed * (input->m_Look.y * 0.02f) + 1.0f;
+        m_Blend->m_Distance.m_Adjust = fmaxf(m_Blend->m_Distance.m_Adjust * fmaxf(factor, 0.00001f), 0.001f);
+    }
+    // With FLAG_AIM the input moves the look-at point's second blender.
+    const Input* aimInput = input != nullptr && (input->m_Flags & Input::FLAG_AIM) ? input : nullptr;
+    UpdateCameraLook(static_cast<CameraLook*>(&m_Blend->m_Aim), m_Camera, aimInput, frameStep);
+    m_Blend->m_Rot.follow(m_Camera->m_View->m_RotDeg._v);
+    if (m_Blend->m_Rot.m_Blending && input != nullptr && !(input->m_Flags & Input::FLAG_LIFT_ZOOM) &&
+        (input->m_Flags & Input::FLAG_LOOK_DOWN) != Input::FLAG_LOOK_DOWN && (input->m_Flags & Input::FLAG_TURN_VIEW)) {
+        // Turns the camera on the spot.
+        f32 turn = (frameStep * 0.5f) * *m_Blend->m_Rot.m_Speed;
+        float32x4_t offset = m_Blend->m_Rot.m_Offset._v;
+        offset = vsetq_lane_f32(vgetq_lane_f32(offset, 0) + turn * (input->m_Look.y * 2.0f), offset, 0);
+        offset = vsetq_lane_f32(vgetq_lane_f32(offset, 1) - turn * (input->m_Look.x * 2.0f), offset, 1);
+        m_Blend->m_Rot.m_Offset._v = offset;
+    }
+    m_Blend->m_Fovy.follow(m_Camera->m_Projection->m_FovyDeg);
+    m_Blend->m_Near.follow(m_Camera->m_Projection->m_Near);
+    m_Blend->m_Far.follow(m_Camera->m_Projection->m_Far);
+
+    // The state moves the view, and the blended values are rebuilt from it.
+    m_State->update(step);
+    m_Blend->m_At.m_Target._v = m_Camera->m_View->m_At._v;
+    m_Blend->m_TargetRot.m_Target._v = m_Camera->m_View->m_TargetRotDeg._v;
+    m_Blend->m_Distance.m_Target = m_Camera->m_View->m_TargetDistance;
+    m_Blend->m_Fovy.m_Target = m_Camera->m_Projection->m_FovyDeg;
+    m_Blend->m_Near.m_Target = m_Camera->m_Projection->m_Near;
+    m_Blend->m_Far.m_Target = m_Camera->m_Projection->m_Far;
+
+    m_Blend->m_At.compose();
+    m_Camera->m_View->m_At._v = m_Blend->m_At.m_Value._v;
+    float32x4_t atTarget = m_Blend->m_At.m_Target._v;
+    float32x4_t atValue = m_Blend->m_At.m_Value._v;
+    m_Blend->m_Distance.m_Value = m_Blend->m_Distance.m_Target * m_Blend->m_Distance.m_Adjust;
+    m_Camera->m_View->m_TargetDistance = m_Blend->m_Distance.m_Value;
+    f32 distanceTarget = m_Blend->m_Distance.m_Target;
+    f32 distanceValue = m_Blend->m_Distance.m_Value;
+    m_Blend->m_TargetRot.compose();
+    m_Camera->m_View->m_TargetRotDeg._v = m_Blend->m_TargetRot.m_Value._v;
+    if (LengthSquared4(m_Blend->m_TargetRot.m_Target._v, m_Blend->m_TargetRot.m_Value._v) != 0.0f ||
+        distanceTarget != distanceValue || LengthSquared4(atTarget, atValue) != 0.0f) {
+        m_Camera->m_View->calcTargetDeg();
+    }
+
+    // The aim: the second look-at blender moves the look-at point without the eye, so the up
+    // vector is made again from the new direction.
+    m_Blend->m_Aim.m_Target._v = m_Camera->m_View->m_At._v;
+    m_Blend->m_Aim.compose();
+    m_Camera->m_View->m_At._v = m_Blend->m_Aim.m_Value._v;
+    if (m_Blend->m_Aim.moved()) {
+        math::Vec3 direction = math::Vec3(m_Camera->m_View->m_At) - math::Vec3(m_Camera->m_View->m_Eye);
+        math::Vec3 side(-direction.get_z(), 0.0f, direction.get_x());
+        side.Normalize();
+        math::Vec3 up = side.Cross(direction);
+        up.Normalize();
+        m_Camera->m_View->m_Up = up;
+        m_Camera->m_View->calcLookAt(true);
+        TakeViewLook(m_Blend, m_Camera->m_View);
+        m_Blend->m_Aim.m_Target._v = m_Camera->m_View->m_At._v;
+        m_Blend->m_Aim.reset();
+        m_Camera->m_View->calcTargetDeg();
+    }
+
+    // The rotation: the view's own, turned by its blender.
+    m_Blend->m_Rot.m_Target._v = m_Camera->m_View->m_RotDeg._v;
+    m_Blend->m_Rot.compose();
+    m_Camera->m_View->m_RotDeg._v = m_Blend->m_Rot.m_Value._v;
+    if (m_Blend->m_Rot.moved()) {
+        m_Camera->m_View->m_RotRad = RotationRad(m_Camera->m_View->m_RotDeg);
+        m_Camera->m_View->calcRotCam();
+        TakeViewLook(m_Blend, m_Camera->m_View);
+        m_Blend->m_Rot.m_Target._v = m_Camera->m_View->m_RotDeg._v;
+        m_Blend->m_Rot.reset();
+        m_Camera->m_View->calcTargetDeg();
+    }
+
+    // The projection: the fovy stays within 1 to 180 degrees.
+    f32 fovy = m_Blend->m_Fovy.m_Target + m_Blend->m_Fovy.m_Adjust;
+    if (fovy <= 0.0f || fovy > 180.0f) {
+        f32 limit = fovy <= 0.0f ? 1.0f : 180.0f;
+        m_Blend->m_Fovy.m_Adjust = limit - m_Blend->m_Fovy.m_Target;
+        fovy = m_Blend->m_Fovy.m_Target + m_Blend->m_Fovy.m_Adjust;
+    }
+    m_Blend->m_Fovy.m_Value = fovy;
+    m_Camera->m_Projection->m_FovyDeg = fovy;
+    m_Blend->m_Near.m_Value = m_Blend->m_Near.m_Target + m_Blend->m_Near.m_Adjust;
+    m_Camera->m_Projection->m_Near = m_Blend->m_Near.m_Value;
+    m_Blend->m_Far.m_Value = m_Blend->m_Far.m_Target + m_Blend->m_Far.m_Adjust;
+    m_Camera->m_Projection->m_Far = m_Blend->m_Far.m_Value;
+    if (m_Blend->m_Far.m_Target != m_Blend->m_Far.m_Value || m_Blend->m_Near.m_Target != m_Blend->m_Near.m_Value ||
+        m_Blend->m_Fovy.m_Target != m_Blend->m_Fovy.m_Value) {
+        if (m_Camera->m_Projection->m_IsPerspective) {
+            m_Camera->m_Projection->m_FovyRad = m_Camera->m_Projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+            m_Camera->m_Projection->setTypeToPerspective(false);
+        } else {
+            m_Camera->m_Projection->setTypeToOrtho(true);
+        }
+    }
+}
+
+}  // namespace gfx

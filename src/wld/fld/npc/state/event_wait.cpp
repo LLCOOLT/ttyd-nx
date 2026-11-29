@@ -1,6 +1,8 @@
 // An NPC's EventWait state (wld::fld::npc::state::EventWait).
 
 #include "wld/fld/npc/state.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
@@ -19,6 +21,24 @@ void EventWait::enter(Npc* npc) {
 
 void EventWait::update(Npc* npc) {
     npc->updateFreeFall();
+}
+
+// 0x7100545868
+void EventWait::postCollision(Npc* npc) {
+    if (npc->m_DrawFlags & 0x80) {
+        npc->m_FallSpeed = 0.0f;
+    }
+    if (npc->m_EventWaitKeep) {
+        return;
+    }
+    if (!player::GetMario()->isFreeMove()) {
+        m_Count = 0;
+        return;
+    }
+    if (m_Count++ > 0) {
+        npc->popActionPrev(true, true, true, true);
+        npc->changeState(NPC_STATE_NORMAL, false);
+    }
 }
 
 }  // namespace state

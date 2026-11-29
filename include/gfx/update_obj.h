@@ -4,14 +4,24 @@
 // unit is not decompiled; the virtual names are invented after RenderObj's slots 2 and 3, which
 // SceneObj's update calls the same way (NAME_PROVENANCE.md).
 
+#include "types.h"
+
 namespace gfx {
 
 class UpdateObj {
 public:
+    // Inlined into wld::base::Model's constructor (0x71003c7354).
+    explicit UpdateObj(const char* name = nullptr) : m_State(0) { setName(name); }
     virtual ~UpdateObj();  // 0x71003c91bc
     virtual bool destroy() = 0;
     // The per-frame update; the scene's update tasks call it.
     virtual void calc() = 0;
+
+    // Copies at most 31 characters of `name` ("<noname>" for null) into m_Name (0x71003c8eac).
+    void setName(const char* name);
+
+    char m_Name[0x20];  // 0x08
+    u32 m_State;        // 0x28: cleared by the constructor
 };
 
 }  // namespace gfx

@@ -8,6 +8,8 @@
 // dbg::Graph that are defined here in main, are declared with hidden visibility (HIDDEN): the
 // registration records take their addresses with adrp/add, as from the file that defines them.
 
+#include <math.h>
+
 #include <algorithm>
 #include <list>
 #include <vector>
@@ -18,6 +20,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "dbg/debug_window.h"
+#include "dbg/draw_manager.h"
 #include "dbg/graph.h"
 #include "dbg/mobj_key.h"
 #include "math/vector.h"
@@ -131,6 +134,7 @@ __attribute__((always_inline)) inline void CallSetter(asIScriptFunction* setter,
 }
 
 // A vector getter starts from the zero vector.
+// 0x710089cc80
 template <>
 template <>
 math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -205,9 +209,72 @@ namespace dbg {
 
 std::vector<GraphData*> g_Graphs;
 
-// The windows and buttons that EntryWindow and EntryButton add to the system root menu.
-static std::list<DebugWindow*> s_EntryWindows;
-static std::list<DebugWindow*> s_EntryButtons;
+// The windows and buttons that EntryWindow, EntryButton and EntrySimpleButton add to the system
+// root menu: those of the script "dbg_common" (0x71025f2d08) and those of the other scripts
+// (0x71025f2d20).
+// FAKE: the lists' element type is DebugWindow* (the only std::list instantiation in the binary,
+// 0x710088055c), though the entries are ChildWindows; the casts below are ours.
+static std::list<DebugWindow*> s_CommonEntries;
+static std::list<DebugWindow*> s_Entries;
+
+// The release build keeps only the path of an entry with a function: it builds the path and drops
+// the function.
+static void AddButtonEntry(const std::string& path, std::function<void()> func) {}
+static void AddLabelEntry(const std::string& path, std::function<void(ui::CanvasRenderer*)> draw) {}
+static void AddWindowEntry(const std::string& path, const std::string& name, std::function<void()> open,
+                           std::function<void(ui::Window*)> close) {}
+
+// Empties the system root menu (0x71008805f0; wld::fld::Manager::releaseMap calls it).
+// 0x71008805f0
+void ClearEntries() {
+    for (std::list<DebugWindow*>::iterator it = s_CommonEntries.begin(); it != s_CommonEntries.end(); ++it) {
+        delete reinterpret_cast<ChildWindow*>(*it);
+    }
+    s_CommonEntries.clear();
+    for (std::list<DebugWindow*>::iterator it = s_Entries.begin(); it != s_Entries.end(); ++it) {
+        delete reinterpret_cast<ChildWindow*>(*it);
+    }
+    s_Entries.clear();
+}
+
+// Runs a child window's function (or its destructor callback) with the window and its argument in
+// a new context of `script`, until the context ends.
+// 0x7100898b40
+void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, DebugWindow* const& window,
+                    CScriptAny* const& arg) {
+    if (script.get() == nullptr) {
+        return;
+    }
+    const char* decl = func->GetDeclaration(true, true, false);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, func, 0, 0x8000, 2);
+    asIScriptContext* context = ArgScriptContext(handle);
+    context->SetArgAddress(0, window);
+    context->SetArgObject(1, arg);
+    as::g_Manager->executeContext(handle);
+    for (;;) {
+        as::Context* running = handle.get();
+        if (running == nullptr || running->m_State != as::Context::STATE_RUNNING) {
+            break;
+        }
+        as::g_Manager->update();
+        as::g_Manager->updateEnd();
+    }
+}
+
+ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
+                         ui::ColorType displayColorType, DebugWindow* window)
+    : m_Func(func), m_Arg(arg), m_DestructorCallback(destructorCallback), m_DisplayColorType(displayColorType),
+      m_Window(window), m_WindowId(0) {
+    m_Name = "";
+    m_Func->AddRef();
+    if (m_Arg != nullptr) {
+        m_Arg->AddRef();
+    }
+    if (m_DestructorCallback != nullptr) {
+        m_DestructorCallback->AddRef();
+    }
+    m_Window->AddRef();
+}
 
 const u32 DebugWindow::ScriptRootWindowID = 0;
 const u32 DebugWindow::InvalidWindowID = 0xffffffff;
@@ -307,6 +374,7 @@ inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name
     AddComponentEntry(std::string((path + dir + "z").c_str()), [&value]() { return value.get_z(); });
 }
 
+// 0x7100899f60
 void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt, s32& value, s32& max_value,
                ui::ColorType displayColorType) {
     if (fmt != "") {
@@ -328,6 +396,7 @@ DebugWindow::DebugWindow() : m_ParentDebugWindow(nullptr) {
     m_IsDeleted = false;
 }
 
+// 0x7100880c78
 DebugWindow::DebugWindow(const as::string& windowName, u32 windowId)
     : m_ParentDebugWindow(nullptr) {
     m_WindowId = windowId;
@@ -343,12 +412,160 @@ DebugWindow* DebugWindow::Create() {
     return new DebugWindow();
 }
 
+// 0x7100881300
 DebugWindow* DebugWindow::Create(const as::string& windowName) {
     return new DebugWindow(windowName, InvalidWindowID);
 }
 
 void DebugWindow::AddRef() {
     m_RefCount++;
+}
+
+// 0x7100880b44
+ChildWindow::~ChildWindow() {
+    m_Func->Release();
+    if (m_Arg != nullptr) {
+        m_Arg->Release();
+    }
+    if (m_DestructorCallback != nullptr) {
+        m_DestructorCallback->Release();
+    }
+    m_Window->Release();
+}
+
+// 0x7100880bfc
+void DebugWindow::Release() {
+    if (--m_RefCount == 0) {
+        delete this;
+    }
+}
+
+// 0x7100880b30
+void DebugWindow::Update() {}
+
+// 0x7100899110
+DebugWindow::~DebugWindow() {
+    for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
+        delete *it;
+    }
+    m_ChildWindows.clear();
+    for (CallbackIterator it = m_Callbacks.begin(); it != m_Callbacks.end(); ++it) {
+        delete *it;
+    }
+    m_Callbacks.clear();
+    IsCreateWindow();
+    AddEntry((GetFullPath() + "_f").c_str());
+}
+
+// 0x71008988c0
+DebugWindow::CallbackIterator DebugWindow::AddCallback(const as::string& name, s32 kind, asIScriptFunction* func,
+                                                       CScriptAny* arg, ui::ColorType displayColorType) {
+    for (CallbackIterator it = m_Callbacks.begin(); it != m_Callbacks.end(); ++it) {
+        if ((*it)->m_Kind == kind && (*it)->m_Name == name) {
+            delete *it;
+            m_Callbacks.erase(it);
+            break;
+        }
+    }
+    ScriptCallback* callback = new ScriptCallback(func, arg, displayColorType);
+    callback->m_Name = name;
+    callback->m_Kind = kind;
+    callback->m_Func->AddRef();
+    if (callback->m_Arg != nullptr) {
+        callback->m_Arg->AddRef();
+    }
+    m_Callbacks.push_back(callback);
+    return --m_Callbacks.end();
+}
+
+// 0x71008807a0
+void DebugWindow::AddButton(const as::string& button_name, asIScriptFunction* func, CScriptAny* func_arg,
+                            ui::ColorType displayColorType) {
+    CallbackIterator button = AddCallback(button_name, 0, func, func_arg, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    // The release build drops the button's function (it would run (*button)->m_Func).
+    (void)button;
+    (void)script;
+    AddEntry(GetButtonPath(button_name).c_str());
+    func->Release();
+    if (func_arg != nullptr) {
+        func_arg->Release();
+    }
+}
+
+// 0x710088090c
+void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFunction* simple_func,
+                                  ui::ColorType displayColorType) {
+    CallbackIterator button = AddCallback(button_name, 0, simple_func, nullptr, displayColorType);
+    // A button whose function still runs is left as it is.
+    as::Context* running = (*button)->m_Context.get();
+    if (running == nullptr || running->m_State != as::Context::STATE_RUNNING) {
+        as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+        as::string name = button_name;
+        AddButtonEntry(std::string(GetButtonPath(button_name).c_str()),
+                       [name, button, script]() { (void)name; CallWindowFunc((*button)->m_Func, *script, nullptr, (*button)->m_Arg); });
+    }
+    simple_func->Release();
+}
+
+// The label shows the name's last part, after its last '/'.
+// 0x710088165c
+void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f color, f32 scale) {
+    as::string label = button_name;
+    size_t slash = label.find_last_of('/');
+    if (slash != as::string::npos) {
+        label = label.substr(slash + 1, -1);
+    }
+    AddLabelEntry(std::string(GetButtonPath(button_name).c_str()),
+                  [color, scale, label](ui::CanvasRenderer* renderer) {});
+}
+
+// Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the
+// window cannot be a child.
+// 0x7100883a9c
+u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
+                                asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
+    AddEntry((GetFullPath() + "_f").c_str());
+    u32 windowId = InvalidWindowID;
+    for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
+        if ((*it)->m_Window->m_WindowName == window_name) {
+            windowId = (*it)->m_Window->m_WindowId;
+            delete *it;
+            m_ChildWindows.erase(it);
+            break;
+        }
+    }
+    DebugWindow* window = new DebugWindow(window_name, windowId);
+    m_ChildWindows.push_back(new ChildWindow(func, func_arg, destructor_callback, displayColorType, window));
+    std::list<ChildWindow*>::iterator child = --m_ChildWindows.end();
+    window = (*child)->m_Window;
+    if (window->m_WindowId == ScriptRootWindowID || window->m_ParentDebugWindow != nullptr) {
+        window->Release();
+        delete *child;
+        m_ChildWindows.erase(child);
+        return InvalidWindowID;
+    }
+    window->m_ParentDebugWindow = this;
+    if (window->m_WindowId == InvalidWindowID) {
+        window->m_WindowId = GenerateWindowID();
+    }
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    std::function<void(ui::Window*)> close;
+    if ((*child)->m_DestructorCallback != nullptr) {
+        close = [child, script, this](ui::Window*) {
+            if (!m_ChildWindows.empty()) {
+                CallWindowFunc((*child)->m_DestructorCallback, *script, (*child)->m_Window, (*child)->m_Arg);
+            }
+        };
+    }
+    AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->m_WindowName.c_str()),
+                   [child, script]() { CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg); },
+                   close);
+    // TODO: the rest of 0x7100883a9c (from about 0x71008841ec): drop the creation reference and
+    // return the window's ID.
+    u32 id = window->m_WindowId;
+    window->Release();
+    return id;
 }
 
 as::string DebugWindow::GetWindowName() const {
@@ -440,6 +657,7 @@ void DebugWindow::AddWatch(const as::string& button_name, f32& value, ui::ColorT
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
 
+// 0x7100882060
 void DebugWindow::AddWatch(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType) {
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
@@ -616,6 +834,7 @@ inline void DebugWindow::AddEdit(const as::string& button_name, const std::funct
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
+// 0x71008aaee8
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                                        const std::function<void(const math::Vec3&)>& setter,
                                        ui::ColorType displayColorType, bool& is_editable) {
@@ -623,6 +842,7 @@ inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std:
                       [&is_editable]() { return is_editable; });
 }
 
+// 0x71008acf78
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                                        const std::function<void(const math::Vec3&)>& setter,
                                        ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
@@ -1706,25 +1926,83 @@ static bool IsNoEnemyFind() {
     return false;
 }
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color);
+// The release build draws nothing: the natives only set the style of the line.
+// 0x7100881110
+static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
+    dbg::DrawManager* manager = dbg::g_DrawManager;
+    manager->m_Style->m_Enabled = true;
+    manager->m_Style->m_Segments = 5;
+    manager->m_Style->m_Mode = 1;
+    manager->m_Style->m_Color = color;
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color);
+// 0x7100881160
+static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
+    dbg::DrawManager* manager = dbg::g_DrawManager;
+    manager->m_Style2D->m_Enabled = false;
+    manager->m_Style2D->m_Segments = 3;
+    manager->m_Style2D->m_Color = color;
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 scale, f32 dirDeg);
+// False when the arrow has no length.
+// 0x71008811a0
+static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 scale, f32 dirDeg) {
+    math::Vec3 dir = end - start;
+    f32 angle = fmodf(fmodf(dirDeg, 360.0f) + 360.0f, 360.0f);
+    (void)angle;
+    f32 length = dir.Length();
+    if (length > 0.0f) {
+        Line(start, end, color);
+    }
+    return length > 0.0f;
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void EntryWindow(asIScriptFunction* func, CScriptAny* funcArg);
+// Adds an entry of the calling script to the system root menu: a new script root window of the
+// script, held by a child window entry that runs `func` with `funcArg`. The entries of the script
+// "dbg_common" go to their own list.
+static inline void AddSystemRootEntry(const char* name, const as::string* buttonName, asIScriptFunction* func,
+                                      CScriptAny* funcArg, dbg::ui::ColorType displayColorType) {
+    as::Context* context = as::g_Manager->getCurrentContext();
+    // TODO: the calling context's AngelScript context gets a call at vtable offset 0x1c8 with 1,
+    // and the std::function the context keeps at 0xa30 is cleared; neither is declared yet.
+    (void)context;
+    dbg::DebugWindow* window = new dbg::DebugWindow();
+    window->m_Script = as::g_Manager->getCurrentContext()->m_Script;
+    window->m_IsCommon = strcmp(as::g_Manager->getCurrentContext()->m_Script.get()->m_Name, "dbg_common") == 0;
+    dbg::ChildWindow* entry = new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window);
+    if (buttonName != nullptr) {
+        entry->m_Name = *buttonName;
+    } else {
+        entry->m_Name = name;
+    }
+    if (window->GetScriptRoot()->m_IsCommon) {
+        dbg::s_CommonEntries.push_back(reinterpret_cast<dbg::DebugWindow*>(entry));
+    } else {
+        dbg::s_Entries.push_back(reinterpret_cast<dbg::DebugWindow*>(entry));
+    }
+    func->Release();
+    if (funcArg != nullptr) {
+        funcArg->Release();
+    }
+    window->Release();
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void EntryButton(const as::string& buttonName, asIScriptFunction* func, CScriptAny* funcArg,
-                        dbg::ui::ColorType displayColorType);
+// 0x7100884660
+static void EntryWindow(asIScriptFunction* func, CScriptAny* funcArg) {
+    AddSystemRootEntry("", nullptr, func, funcArg, dbg::ui::COLOR_TYPE_NUM);
+}
 
-// FAKE: not decompiled yet (see the note at the top).
-HIDDEN void EntrySimpleButton(const as::string& buttonName, asIScriptFunction* simpleFunc,
-                              dbg::ui::ColorType displayColorType);
+// 0x7100884a00
+static void EntryButton(const as::string& buttonName, asIScriptFunction* func, CScriptAny* funcArg,
+                        dbg::ui::ColorType displayColorType) {
+    AddSystemRootEntry(nullptr, &buttonName, func, funcArg, displayColorType);
+}
+
+// 0x7100884db0
+static void EntrySimpleButton(const as::string& buttonName, asIScriptFunction* simpleFunc,
+                              dbg::ui::ColorType displayColorType) {
+    AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType);
+}
 
 static bool IsShowSystemRootMenu() {
     as::Context::current()->done();
@@ -2182,6 +2460,7 @@ static bool IsReleaseRsRight() {
 
 namespace dbg {
 
+// 0x7100889580
 Graph* Graph::Create() {
     Graph* graph = new Graph;
     graph->m_Data = new GraphData;

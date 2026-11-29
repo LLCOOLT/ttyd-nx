@@ -2,13 +2,11 @@
 
 // nn::os::LightEventType from the NintendoSDK, its imports and the SDK's inline wrapper class.
 
+#include "nn/os/os_EventCommon.h"
+#include "nn/os/os_Tick.h"
+
 namespace nn {
 namespace os {
-
-enum EventClearMode {
-    EventClearMode_ManualClear = 0,
-    EventClearMode_AutoClear = 1,
-};
 
 struct LightEventType {
     unsigned char storage[0xc];
@@ -20,6 +18,7 @@ void SignalLightEvent(LightEventType* event);
 void WaitLightEvent(LightEventType* event);
 bool TryWaitLightEvent(LightEventType* event);
 void ClearLightEvent(LightEventType* event);
+bool TimedWaitLightEvent(LightEventType* event, TimeSpan timeout);
 
 class LightEvent {
 public:

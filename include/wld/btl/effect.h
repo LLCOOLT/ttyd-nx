@@ -1,0 +1,287 @@
+#pragma once
+
+// A battle effect (RTTI wld::btl::effect::Effect): one eft effect that the battle places and
+// shows, named by an effect::EffectHandle. Only what the status effects (BattleStatusEffectMain)
+// read and write is mapped.
+
+#include <string>
+
+#include "collision/fast_alloc.h"
+#include "eft/handle.h"
+#include "math/vector.h"
+#include "nn/util/util_IntrusiveList.h"
+#include "types.h"
+#include "util/handle.h"
+#include "wld/btl/handle.h"
+#include "wld/handle.h"
+
+namespace eft {
+class ModelEmitter;
+}
+
+namespace wld {
+namespace btl {
+namespace unit {
+class UNITPARTS;
+}
+namespace item {
+class Item;
+}
+namespace mobj {
+class Mobj;
+}
+
+namespace effect {
+
+class Effect;
+
+// The node of an effect's class in the type tree (Effect::getType); the root has no parent.
+struct EffectType {
+    const EffectType* m_Parent;
+};
+
+// What owns the battle's effects (RTTI wld::btl::effect::Manager; BattleWork::m_EffectManager).
+class Manager {
+public:
+    virtual ~Manager();  // 0x71007ace48 (deleting 0x71007acf9c)
+
+    // The effect called `name`, or null (0x71007ad068; main also has it inline in
+    // btl::EffectHandle's name constructor).
+    Effect* find(const char* name);
+
+    // What the effects are made for (copied to Effect::m_Owner; not mapped).
+    void* m_Owner;  // 0x8
+    // The effects, linked through their node at Effect + 0x10.
+    nn::util::IntrusiveList<Effect, nn::util::IntrusiveListBaseNodeTraits<Effect>> m_List;  // 0x10
+    // FIXME: the effects' pool (FastAllocLite's vtable at 0x20, its pool at 0x28); the two
+    // counts below are its m_Used and m_Capacity, read by ui::UIDamage.
+    union {
+        util::FastAllocLite<Effect, 0> m_Alloc;  // 0x20
+        struct {
+            u8 pad_20[0x38 - 0x20];
+            // The effects alive and the most the pool holds (ui::UIDamage starts no more within
+            // 100 of the limit).
+            u16 m_EffectCount;  // 0x38
+            u16 m_EffectMax;    // 0x3a
+        };
+    };
+};
+// The name the rest of the battle code knows the manager by.
+typedef Manager EffectManager;
+
+// Effect::m_MoveMode: no move, a move of the btl::effect move natives.
+const s32 EFFECT_MOVE_MODE_NONE = 0;
+const s32 EFFECT_MOVE_MODE_MOVE = 1;
+
+class Effect : public HandlePtr, public nn::util::IntrusiveListBaseNode<Effect> {
+public:
+    // An effect of `manager`, not started yet (0x71007a9734; Entry places it in the pool).
+    explicit Effect(Manager* manager);
+    ~Effect() override;  // 0x71007a9b20 (deleting 0x71007a9c40)
+
+    // Slots 2-5 (0x71007acb2c, 0x71007a9c84, 0x71007a9f7c, 0x71007abab4; names invented): the
+    // type node; the check that ends the effect once what it follows is gone, its time is over
+    // or its eft effect ended (m_IsEnd); the frame; and the end that unlinks the effect and frees
+    // it into the manager's pool (btl::effect::Delete).
+    virtual const EffectType* getType();
+    // The node of Effect in the type tree (a function-local static; Manager::find casts with it).
+    static const EffectType* GetStaticType() {
+        static const EffectType s_Type = {nullptr};
+        return &s_Type;
+    }
+    virtual void checkEnd();
+    virtual void update();
+    virtual void destroy();
+    // Slots 6-54 follow ui::UIModel's slots 13-59 (names taken from there where the bodies
+    // agree; the locator, bone, shader, bounding and shadow ones are empty here).
+    virtual bool isReady();                                         // 0x71007acb80: true
+    virtual void changeAnime(const char* name, s32 ch, bool force);  // 0x71007abd98
+    virtual void deleteAnime(s32 ch);                               // 0x71007abe9c
+    virtual bool isAnimeLooped(s32 ch);                             // 0x71007abf88
+    virtual bool isAnimeLoopTiming(s32 ch);                         // 0x71007ac05c
+    virtual void setAnimeSpeed(f32 speed, s32 ch);                  // 0x71007ac120
+    virtual void setAnimeFrame(f32 frame, s32 ch);                  // 0x71007ac1e0
+    virtual f32 getAnimeFrame(s32 ch);                              // 0x71007ac2c0
+    virtual f32 getAnimeEndFrame(s32 ch);                           // 0x71007ac38c
+    virtual void setAnimeAlpha(f32 alpha, s32 ch);                  // 0x71007ac458
+    virtual const char* getAnimeName(s32 ch);                       // 0x71007acb88: null
+    // Sets m_Hold (0x71007abb44; the flag's use is not traced).
+    virtual void setHold(bool hold);
+    virtual void setDefaultRotateOrder();                           // 0x71007abb50
+    virtual void* createLocator(const char* name);                  // 0x71007acb90: null
+    virtual void* findLocator(const char* name);                    // 0x71007acb98: null
+    virtual void showLocator(const char* name);                     // 0x71007acba0
+    virtual void hideLocator(const char* name);                     // 0x71007acba4
+    virtual bool isLocatorVisible(const char* name);                // 0x71007acba8: false
+    virtual void showBone(const char* name);                        // 0x71007acbb0
+    virtual void hideBone(const char* name);                        // 0x71007acbb4
+    virtual bool isBoneVisible(const char* name);                   // 0x71007acbb8: false
+    virtual math::Vec3 getLocatorWorldPos(const char* name);        // 0x71007acbc0: zero
+    virtual math::Vec3 getLocatorWorldRotate(const char* name);     // 0x71007acc44: zero
+    virtual void setLocatorScale(const char* name, const math::Vec3& scale);    // 0x71007accc8
+    virtual void setLocatorScale(const char* name, f32 x, f32 y, f32 z);        // 0x71007acccc
+    virtual math::Vec3 getLocatorScale(const char* name);                       // 0x71007accd0: zero
+    virtual void setLocatorTranslate(const char* name, const math::Vec3& pos);  // 0x71007acd54
+    virtual void setLocatorTranslate(const char* name, f32 x, f32 y, f32 z);    // 0x71007acd58
+    virtual math::Vec3 getLocatorTranslate(const char* name);                   // 0x71007acd5c: zero
+    virtual void setLocatorRotate(const char* name, const math::Vec3& rot);     // 0x71007acde0
+    virtual void setLocatorRotate(const char* name, f32 x, f32 y, f32 z);       // 0x71007acde4
+    // FIXME: main's body is a bare return (no value is made).
+    virtual math::Vec3 getLocatorRotate(const char* name);                      // 0x71007acde8
+    virtual void enableLocator(const char* name);                   // 0x71007acdec
+    virtual void setShaderParam(f32 value, const char* name);       // 0x71007acdf0
+    virtual void setShaderParam(const char* name, const math::Vec3& value);  // 0x71007acdf4
+    virtual void setBoundingTypeDynamic();                          // 0x71007acdf8
+    virtual void setBoundingTypeDefault();                          // 0x71007acdfc
+    virtual void setOpaque();                                       // 0x71007ace00
+    virtual void disableShadow();                                   // 0x71007ace04
+    virtual void enableShadow();                                    // 0x71007ace08
+    virtual void calcAnimNow();                                     // 0x71007ace0c
+    virtual void setDisplayTypeLayer();                             // 0x71007abc6c
+    // Draws the eft effect in the layer view (eft::SetDrawViewFlag 0x100; 0x71007abd70).
+    virtual void setDrawViewLayer();
+    virtual void enableUpdateOptimize();                            // 0x71007ace10
+    virtual void disableUpdateOptimize();                           // 0x71007ace14
+    // An empty slot between disableUpdateOptimize and enableSoundSignal (0x71007ace18).
+    virtual void resetUpdateOptimize();
+    // Give the eft effect a sound signal target, and delete it (0x71007ac93c, 0x71007aca1c).
+    virtual void enableSoundSignal();
+    virtual void disableSoundSignal();
+    virtual void setSoundSignalAddName(const char* name);           // 0x71007ace1c
+    // Sets m_IsBehind while the effect is past m_BehindDepth in the camera's view
+    // (0x71007aca64).
+    virtual void updateBehind();
+
+    // Makes the effect follow the unit `unit` (0x71007ac534).
+    void setFollowUnit(HandlePtr* unit, bool follow, bool arg2, bool arg3);
+    // Makes the effect follow the locator `locator` of a unit's part, of a battle item or of a
+    // map object (0x71007ac5b4, 0x71007ac74c, 0x71007ac844).
+    void setFollowParts(unit::UNITPARTS* parts, const char* locator, bool posOnly, bool arg3, bool arg4);
+    void setFollowItem(item::Item* item, const char* locator, bool posOnly, bool arg3);
+    void setFollowMobj(mobj::Mobj* mobj, const char* locator, bool posOnly, bool arg3);
+    // Fades the eft effect out and forgets it (0x71007a9f34).
+    void kill();
+
+    // The first emitter of the eft effect that shows a model, or null.
+    eft::ModelEmitter* getModelEmitter() const;
+
+    // 0x10: the node in the manager's list (Manager::m_List)
+    u8 pad_20[0x30 - 0x20];
+    // Where the effect is, in display units (ui::g_DispScale).
+    math::Vec3 m_Position;  // 0x30
+    math::Vec3 m_OffsetPosition;  // 0x40
+    u8 pad_50[0xc0 - 0x50];
+    math::Vec3 m_Scale;  // 0xc0
+    u8 pad_d0[0xe0 - 0xd0];
+    math::Vec3 m_Rotate;  // 0xe0
+    u8 pad_f0[0x6a8 - 0xf0];
+    // The manager's owner (Manager + 0x8) and the manager.
+    void* m_Owner;       // 0x6a8
+    Manager* m_Manager;  // 0x6b0
+    u8 pad_6b8[0x760 - 0x6b8];
+    // The name the effect is found by (Manager::find; "none" until Entry names it) and the
+    // label of the eft effect.
+    char m_Name[0x40];   // 0x760
+    char m_Label[0x40];  // 0x7a0
+    // Set once the effect is over (checkEnd); the manager destroys it.
+    bool m_IsEnd;    // 0x7e0
+    bool m_Visible;  // 0x7e1
+    u8 pad_7e2[0x7e8 - 0x7e2];
+    // The eft effect itself.
+    eft::Handle m_Handle;  // 0x7e8 (0x18 bytes)
+    // The animation played on each channel of the model the effect shows (changeAnime).
+    char m_AnimeNames[16][0x40];  // 0x800
+    bool m_Hold;      // 0xc00 (setHold)
+    bool m_IsBehind;  // 0xc01 (updateBehind)
+    u8 pad_c02[0xc04 - 0xc02];
+    f32 m_BehindDepth;  // 0xc04
+    bool m_CheckBehind;  // 0xc08
+    bool m_NoCheckBehind;  // 0xc09
+    u8 pad_c0a[0xc0c - 0xc0a];
+    // The frames left before the effect fades out, when above 0.
+    f32 m_LifeTime;  // 0xc0c
+    u8 pad_c10[0xc70 - 0xc10];
+    // The effect this one follows, and whether it follows it.
+    util::HandleBase m_FollowEffect;  // 0xc70
+    u8 pad_c90[0xc98 - 0xc90];
+    bool m_FollowEffectOn;  // 0xc98
+    u8 pad_c99[0xca0 - 0xc99];
+    // The unit the effect follows, and whether it follows it.
+    util::HandleBase m_FollowUnit;  // 0xca0
+    bool m_Follow;                  // 0xcc0
+    bool m_FollowScale;             // 0xcc1
+    bool m_FollowUnitArg2;          // 0xcc2 (setFollowUnit's third argument; meaning not traced)
+    bool m_FollowUnitArg3;          // 0xcc3
+    u8 pad_cc4[0xcc8 - 0xcc4];
+    // The unit's part the effect follows, the locator of its model, and the flags.
+    util::HandleBase m_FollowParts;  // 0xcc8 (a unit::PartsHandle)
+    void* m_FollowPartsLocator;      // 0xce8: a gfx::lct::Locator
+    bool m_FollowPartsOn;            // 0xcf0
+    bool m_FollowPartsPosOnly;       // 0xcf1
+    bool m_FollowPartsArg3;          // 0xcf2
+    bool m_FollowPartsArg4;          // 0xcf3: set by the constructor
+    u8 pad_cf4[0xcf8 - 0xcf4];
+    // Two more followed objects checked by checkEnd (classes not traced).
+    util::HandleBase m_FollowOther0;  // 0xcf8
+    u8 pad_d18[0xd20 - 0xd18];
+    bool m_FollowOther0On;  // 0xd20
+    u8 pad_d21[0xd28 - 0xd21];
+    util::HandleBase m_FollowOther1;  // 0xd28
+    u8 pad_d48[0xd50 - 0xd48];
+    bool m_FollowOther1On;  // 0xd50
+    u8 pad_d51[0xd58 - 0xd51];
+    // The battle item the effect follows, whether it follows it and its scale, and whether only
+    // its position (the item's Init state sets them).
+    util::HandleBase m_FollowItem;  // 0xd58
+    void* m_FollowItemLocator;      // 0xd78: a gfx::lct::Locator
+    // Set to the locator's name when the item has no model yet.
+    std::string m_FollowItemLocatorName;  // 0xd80
+    bool m_FollowItemOn;       // 0xd98
+    bool m_FollowItemScale;    // 0xd99
+    bool m_FollowItemPosOnly;  // 0xd9a
+    u8 pad_d9b[0xda0 - 0xd9b];
+    // The same for a map object.
+    util::HandleBase m_FollowMobj;  // 0xda0
+    void* m_FollowMobjLocator;      // 0xdc0
+    std::string m_FollowMobjLocatorName;  // 0xdc8
+    bool m_FollowMobjOn;       // 0xde0
+    bool m_FollowMobjScale;    // 0xde1
+    bool m_FollowMobjPosOnly;  // 0xde2
+    u8 pad_de3[0xe00 - 0xde3];
+    // Added to the followed place, and the scale given with it (SetFollowPos, SetFollowScale).
+    math::Vec3 m_FollowPos;        // 0xe00
+    math::Vec3 m_FollowScaleRate;  // 0xe10
+    // The move of the btl::effect move natives (JumpPosition ... DivePosition): where it
+    // started, where the effect is on it and where it ends; the frames left, the speeds, the
+    // fall acceleration, the direction (degrees) and the distance on the ground, and -1 or 1 for
+    // a move to the left or the right.
+    math::Vec3 m_MoveStart;     // 0xe20
+    math::Vec3 m_MovePosition;  // 0xe30
+    math::Vec3 m_MoveTarget;    // 0xe40
+    f32 m_MoveFrame;      // 0xe50
+    f32 m_MoveSpeed;      // 0xe54
+    f32 m_FallAccel;      // 0xe58
+    f32 m_JumpSpeed;      // 0xe5c
+    f32 m_MoveAngle;      // 0xe60
+    f32 m_MoveDistance;   // 0xe64
+    // The frames played of a dive (DivePosition).
+    f32 m_MoveCount;      // 0xe68
+    s32 m_MoveDirection;  // 0xe6c
+    u8 pad_e70[0xea0 - 0xe70];
+    // EFFECT_MOVE_MODE_*
+    s32 m_MoveMode;  // 0xea0
+    u8 pad_ea4[0xeb0 - 0xea4];
+};
+
+// Starts the effect `label` under the name `name` at `pos` (display units), rotated by `rot`,
+// scaled by `scale` (0x71007ad14c).
+EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* label,
+                   const math::Vec3& pos, const math::Vec3& rot);
+// Starts the effect `label` under the name `name` on the locator `locator` of `parts`
+// (0x71007ad388).
+EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UNITPARTS* parts,
+                   const char* locator);
+
+}  // namespace effect
+}  // namespace btl
+}  // namespace wld
