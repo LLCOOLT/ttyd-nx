@@ -912,7 +912,7 @@ struct PuniScriptWork {
     // and the second every frame.
     void (*m_Update)();  // 0x28
     void (*m_Draw)();    // 0x30
-    void (*m_Init)();    // 0x38
+    u8 pad_38[0x3c - 0x38];
     s32 m_FadeDisabled;  // 0x3c: FadeOn, FadeOff
     // The characters' model names, 0x44 bytes each (CreatePunis's table).
     const char (*m_ModelNames)[0x44];  // 0x40

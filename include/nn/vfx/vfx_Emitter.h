@@ -83,7 +83,7 @@ public:
     // Number of live particles (0x71001c1e38).
     s32 GetParticleCount() const;
     // Draws the emitter in view `flag` (0x71001c1dcc).
-    void SetDrawViewFlag(s32 flag) { m_DrawViewFlag = flag; }
+    void SetDrawViewFlag(s32 flag);  // 0x71001c1dcc
 
     u8 pad_000[0x70];
     // Two scale values of the emitter (its fade and the like) that eft's lights follow.

@@ -2277,3 +2277,4 @@ direct g_SinTableDeg
 local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 # data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
 direct _ZN3wld3btl4data15g_NozzleDataResE
+direct _ZN3wld3chr16s_FootprintsDataE

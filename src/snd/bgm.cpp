@@ -387,26 +387,26 @@ void BGM::SetVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
-    if (!m_Stack.back().m_IsTimer) {
-        Channel& channel = m_Stack.back().GetChannel(ch);
-        Voice* voice = channel.m_Voice.Get<Voice>();
-        if (voice != nullptr) {
-            voice->SetVolume(vol, Fade(fade));
+    if (m_Stack.back().m_IsTimer) {
+        // Under the timer's music the volume only reaches music that is muted or paused.
+        if (m_Stack.size() == 1) {
+            return;
         }
-        channel.m_Volume = vol;
+        Entry& entry = m_Stack[m_Stack.size() - 2];
+        if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
+            Voice* voice = entry.GetChannel(ch).m_Voice.Get<Voice>();
+            if (voice != nullptr) {
+                voice->SetVolume(vol, Fade(fade));
+            }
+        }
         return;
     }
-    // Under the timer's music the volume only reaches music that is muted or paused.
-    if (m_Stack.size() == 1) {
-        return;
+    Channel& channel = m_Stack.back().GetChannel(ch);
+    Voice* voice = channel.m_Voice.Get<Voice>();
+    if (voice != nullptr) {
+        voice->SetVolume(vol, Fade(fade));
     }
-    Entry& entry = m_Stack[m_Stack.size() - 2];
-    if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
-        Voice* voice = entry.GetChannel(ch).m_Voice.Get<Voice>();
-        if (voice != nullptr) {
-            voice->SetVolume(vol, Fade(fade));
-        }
-    }
+    channel.m_Volume = vol;
 }
 
 // 0x710007357c
@@ -440,23 +440,30 @@ void BGM::SetVolumeEx(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
-    Entry* entry = &m_Stack.back();
-    if (entry->m_IsTimer) {
+    Entry& top = m_Stack.back();
+    if (top.m_IsTimer) {
         if (m_Stack.size() == 1) {
             return;
         }
-        entry = &m_Stack[m_Stack.size() - 2];
-        if (!entry->m_IsMutedForFF && !entry->m_IsMuted && !entry->m_IsPaused && !entry->m_IsPaused2) {
-            return;
+        Entry& entry = m_Stack[m_Stack.size() - 2];
+        if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
+            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+                Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
+                if (voice != nullptr) {
+                    voice->SetVolumeExEx(vol, fade);
+                }
+            }
         }
+        return;
     }
     for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-        Voice* voice = entry->m_Channels[i].m_Voice.Get<Voice>();
+        Channel& channel = top.m_Channels[i];
+        Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
             voice->SetVolumeExEx(vol, fade);
         }
+        channel.m_VolumeEx = vol;
     }
-    // TODO: check whether the tail (past 0x7100073300) stores the volume in the entry.
 }
 
 // 0x71000717e8
@@ -501,7 +508,7 @@ void BGM::PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, 
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
         voice->SetVolume(vol, Fade(0.0f));
-        voice->SetHold(true);
+        voice->SetFlags(1);
         channel.m_LpfBase = voice->GetLpf();
         channel.m_Volume = vol;
         channel.m_TrackVolume = 1.0f;
@@ -525,9 +532,9 @@ void BGM::PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol) {
             if (voice == nullptr) {
                 return;
             }
-            f32 time = voice->GetPlayTime(false);
+            s32 time = static_cast<s32>(voice->GetPlayTime(false));
             Stop(fade, false);
-            PlaySyncNew(list, fade, dly, vol, static_cast<s32>(time));
+            PlaySyncNew(list, fade, dly, vol, time);
             m_Stack.back().m_StartOnPrepared = true;
             return;
         }
@@ -572,7 +579,7 @@ void BGM::PlayAddSyncNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 v
     channel.m_Voice = se::Play("BGM", flag_name, Fade(fade), dly, 1.0f, skip_time);
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
-        voice->SetHold(true);
+        voice->SetFlags(1);
         channel.m_LpfBase = voice->GetLpf();
         voice->SetVolume(vol, Fade(0.0f));
         channel.m_Volume = vol;
@@ -590,10 +597,10 @@ s32 BGM::CalcBeat(Handle& voice, s32 bpm, s32 beats) {
     Voice* ptr = voice.Get<Voice>();
     if (ptr != nullptr && ptr->IsActive()) {
         f32 time = ptr->GetPlayTime(false) + 66.0f;
-        if (time > 66.0f) {
-            s32 beat = static_cast<s32>(time / (60000.0f / static_cast<f32>(bpm)));
-            return beats != 0 ? beat % beats : beat;
+        if (time <= 66.0f) {
+            return -1;
         }
+        return static_cast<s32>(time / (60000.0f / static_cast<f32>(bpm))) % beats;
     }
     return -1;
 }
@@ -623,7 +630,10 @@ bool BGM::IsPrepared() {
 
 // 0x7100070c90
 bool BGM::Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
-    if ((m_Stack.size() != 0 && m_Stack.back().m_IsTimer) || flag_name == nullptr) {
+    if (IsActiveTimer()) {
+        return false;
+    }
+    if (flag_name == nullptr) {
         return false;
     }
     bgm::NameList list;
@@ -933,7 +943,7 @@ void BGM::UpdateCtrlBGM() {
                 bridge = se::Play("BGM_Bridge", name, Fade(0.0f), 0.0f, 1.0f);
             }
             if (bridge.isValid()) {
-                bridge.Get<Voice>()->SetHold(true);
+                bridge.Get<Voice>()->SetFlags(1);
             }
             entry.m_FadeOutWait = entry.m_CtrlData->m_FadeOutBeats[cur];
             entry.m_ChangeWait = entry.m_CtrlData->m_ChangeBeats[cur];
@@ -1066,7 +1076,7 @@ void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 
         if (voice != nullptr) {
             // Only the first channel is heard at first.
             f32 channel_vol = i == 0 ? vol : 0.0f;
-            voice->SetHold(true);
+            voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
             voice->SetVolume(channel_vol, Fade(0.0f));
             channel.m_Volume = channel_vol;
@@ -1100,7 +1110,7 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
             f32 channel_vol = i == 0 ? vol : 0.0f;
-            voice->SetHold(true);
+            voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
             voice->SetVolume(channel_vol, Fade(0.0f));
             channel.m_Volume = channel_vol;
@@ -1180,7 +1190,7 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
 
 // 0x7100070fd4
 void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
-    if (m_Stack.size() != 0 && m_Stack.back().m_IsTimer) {
+    if (IsActiveTimer()) {
         return;
     }
     if (id == nullptr) {
@@ -1193,15 +1203,23 @@ void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time)
     if (m_Stack.size() != 0) {
         Entry& top = m_Stack.back();
         if (top.m_IsMutedForFF || top.m_IsMuted || top.m_IsPaused || top.m_IsPaused2) {
-            if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
+            const char* name = ctrl->m_Names[0];
+            if (strcmp(top.m_Channels[0].m_FlagName, name) == 0) {
                 return;
             }
-        } else {
-            if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
-                return;
-            }
-            Stop(500.0f, false);
+            bgm::NameList list;
+            list.Add(name);
+            PrepareNew(list, fade, dly, vol, skip_time, -1);
+            Entry& entry = m_Stack.back();
+            entry.m_IsBeat = true;
+            entry.m_CtrlData = ctrl;
+            entry.m_Time = ctrl->m_Beats;
+            return;
         }
+        if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
+            return;
+        }
+        Stop(500.0f, false);
     }
     bgm::NameList list;
     list.Add(ctrl->m_Names[0]);
@@ -1214,7 +1232,7 @@ void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time)
 
 // 0x710007112c
 void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
-    if (m_Stack.size() != 0 && m_Stack.back().m_IsTimer) {
+    if (IsActiveTimer()) {
         return;
     }
     if (id == nullptr) {
@@ -1227,15 +1245,24 @@ void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (m_Stack.size() != 0) {
         Entry& top = m_Stack.back();
         if (top.m_IsMutedForFF || top.m_IsMuted || top.m_IsPaused || top.m_IsPaused2) {
-            if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
+            const char* name = ctrl->m_Names[0];
+            if (strcmp(top.m_Channels[0].m_FlagName, name) == 0) {
                 return;
             }
-        } else {
-            if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
-                return;
-            }
-            Stop(500.0f, false);
+            bgm::NameList list;
+            list.Add(name);
+            PrepareNew(list, fade, dly, vol, skip_time, -1);
+            Entry& entry = m_Stack.back();
+            entry.m_StartOnPrepared = true;
+            entry.m_IsBeat = true;
+            entry.m_CtrlData = ctrl;
+            entry.m_Time = ctrl->m_Beats;
+            return;
         }
+        if (strcmp(top.m_Channels[0].m_FlagName, ctrl->m_Names[0]) == 0) {
+            return;
+        }
+        Stop(500.0f, false);
     }
     bgm::NameList list;
     list.Add(ctrl->m_Names[0]);
@@ -1258,7 +1285,7 @@ void BGM::PlaySyncNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
             f32 channel_vol = i == 0 ? vol : 0.0f;
-            voice->SetHold(true);
+            voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
             voice->SetVolume(channel_vol, Fade(0.0f));
             channel.m_Volume = channel_vol;
@@ -1276,29 +1303,29 @@ void BGM::SetVolume(f32 vol, f32 fade) {
         return;
     }
     Entry& top = m_Stack.back();
-    if (!top.m_IsTimer) {
-        for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-            Channel& channel = top.m_Channels[i];
-            Voice* voice = channel.m_Voice.Get<Voice>();
-            if (voice != nullptr) {
-                voice->SetVolume(vol, Fade(fade));
+    if (top.m_IsTimer) {
+        // Under the timer's music the volume only reaches music that is muted or paused.
+        if (m_Stack.size() == 1) {
+            return;
+        }
+        Entry& entry = m_Stack[m_Stack.size() - 2];
+        if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
+            for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+                Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
+                if (voice != nullptr) {
+                    voice->SetVolume(vol, Fade(fade));
+                }
             }
-            channel.m_Volume = vol;
         }
         return;
     }
-    // Under the timer's music the volume only reaches music that is muted or paused.
-    if (m_Stack.size() == 1) {
-        return;
-    }
-    Entry& entry = m_Stack[m_Stack.size() - 2];
-    if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
-        for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-            Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
-            if (voice != nullptr) {
-                voice->SetVolume(vol, Fade(fade));
-            }
+    for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+        Channel& channel = top.m_Channels[i];
+        Voice* voice = channel.m_Voice.Get<Voice>();
+        if (voice != nullptr) {
+            voice->SetVolume(vol, Fade(fade));
         }
+        channel.m_Volume = vol;
     }
 }
 
@@ -1332,7 +1359,7 @@ void BGM::PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
         voice->SetVolume(vol, Fade(0.0f));
-        voice->SetHold(true);
+        voice->SetFlags(1);
         channel.m_LpfBase = voice->GetLpf();
         channel.m_Volume = vol;
         channel.m_TrackVolume = 1.0f;
@@ -1356,8 +1383,9 @@ void SetInstance(BGM* bgm) {
     s_Instance = bgm;
 }
 
-void Create() {
+BGM* Create() {
     s_Instance = new BGM;
+    return s_Instance;
 }
 
 void Destroy() {

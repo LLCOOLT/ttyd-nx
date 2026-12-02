@@ -23,6 +23,7 @@ public:
 
     static const u16 KIND = 0x3c;
 
+    DarknessEventComponent();
     ~DarknessEventComponent() override;  // 0x71009f38d0
 
     // Gives every shape of the model a mask type (inlined into DefaultObj::getComponent).

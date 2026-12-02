@@ -1207,8 +1207,9 @@ void GfxObj::applyGlowFilter(const std::function<void(gfx::GlowFilter&)>& func) 
 // The argument of the renderer's event 1, which the render objects reset on (only its name
 // member is known to be a string).
 struct ResetEventArg {
-    u8 pad_00[0x30] = {};
-    std::string m_Name;  // 0x30
+    u8 pad_00[0x2c] = {};
+    u64 unk_30 = 0;      // 0x30
+    std::string m_Name;  // 0x38
 };
 
 // 0x7100361ccc
@@ -1288,9 +1289,11 @@ void GfxObj::beginBattle() {
     }
     if (gfx::filters::Silhouette* silhouette = m_PlayerSilhouette) {
         silhouette->m_SavedThresholdBegin = silhouette->m_ThresholdBegin;
+        bool visible = (silhouette->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
+        f32 thresholdEnd = silhouette->m_ThresholdEnd;
         silhouette->m_SavedFixMode = silhouette->m_FixMode;
-        silhouette->m_SavedIsVisible = (silhouette->m_HideFlags & gfx::RenderObj::HIDE_BY_SCRIPT) == 0;
-        silhouette->m_SavedThresholdEnd = silhouette->m_ThresholdEnd;
+        silhouette->m_SavedIsVisible = visible;
+        silhouette->m_SavedThresholdEnd = thresholdEnd;
     }
     gfx::g_Manager->m_Renderer->clearOtherRenderParams();
     if (m_EventFog != nullptr) {
@@ -1332,10 +1335,11 @@ void GfxObj::endBattle() {
     if (m_DistortionFilter != nullptr) {
         m_DistortionFilter->setHiddenByScript(!m_WasDistortionShown);
     }
-    gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
-    if (shadow != nullptr && shadow->m_HasSavedParams) {
-        shadow->m_HasSavedParams = false;
-        shadow->m_AppliedParams = shadow->m_SavedParams;
+    if (gfx::DepthShadowObj* shadow = m_DynamicObjShadow) {
+        if (shadow->m_HasSavedParams) {
+            shadow->m_AppliedParams = shadow->m_SavedParams;
+            shadow->m_HasSavedParams = false;
+        }
     }
     if (gfx::filters::Silhouette* silhouette = m_PlayerSilhouette) {
         silhouette->m_ThresholdBegin = silhouette->m_SavedThresholdBegin;
@@ -1401,20 +1405,20 @@ u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep)
     // The cast-box shadow takes the scene's box: the map collision's in the field, the fixed
     // battle box otherwise.
     _refreshShadowVolume(static_cast<Category>(scene));
-    if (scene == CATEGORY_BTL) {
-        // A battle stage: the dynamic shadow takes the battle cascade preset and the battle box,
-        // and the coating's environment is the battle's specular cube.
-        gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
-        if (shadow != nullptr) {
-            shadow->m_UsesExtNewMethod = true;
-            m_DynamicObjShadow->changePreset("BattleMap(New)");
-            shadow = m_DynamicObjShadow;
-            if (!shadow->m_Params.m_UsesFixedSceneAabb) {
-                shadow->m_Params.m_UsesFixedSceneAabb = true;
-                shadow->m_Params.m_FixedSceneAabbPreset = 1;
-                shadow->m_FixedShadowVolume = gfx::DepthShadowObj::s_FixedSceneAabbs[1].m_Aabb;
-            }
+    // A battle stage: the dynamic shadow takes the battle cascade preset and the battle box,
+    // and the coating's environment is the battle's specular cube.
+    gfx::DepthShadowObj* shadow = m_DynamicObjShadow;
+    if (shadow != nullptr && scene == CATEGORY_BTL) {
+        shadow->m_UsesExtNewMethod = true;
+        m_DynamicObjShadow->changePreset("BattleMap(New)");
+        shadow = m_DynamicObjShadow;
+        if (!shadow->m_Params.m_UsesFixedSceneAabb) {
+            shadow->m_Params.m_UsesFixedSceneAabb = true;
+            shadow->m_Params.m_FixedSceneAabbPreset = 1;
+            shadow->m_FixedShadowVolume = gfx::DepthShadowObj::s_FixedSceneAabbs[1].m_Aabb;
         }
+    }
+    if (scene == CATEGORY_BTL) {
         if (gfx::DeferredCoating* coating = gfx::g_Manager->m_Renderer->find<gfx::DeferredCoating>("DeferredCoating")) {
             coating->m_EnvTexture.assign("Env0_Specular-CC");
         }

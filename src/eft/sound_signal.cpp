@@ -142,7 +142,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) { return 0.0f; }
 
 f32 SoundSignalTarget::getAnimeSpeed(s32 index) { return 0.0f; }
 
-bool SoundSignalTarget::isVisible() { return false; }
+bool SoundSignalTarget::isVisible(s32 index) { return false; }
 
 const char* SoundSignalTarget::getName() { return ""; }
 
@@ -175,13 +175,12 @@ void EffectTarget::kill() {
 // 0x71003bb504
 void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
     Effect* effect = m_Handle.m_Effect;
+    nn::util::Vector3fType v;
+    v._v = nn::util::neon::VectorSet(pos.x, pos.y, pos.z);
     for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-        Emitter* emitter = static_cast<s32>(i) < effect->m_EmitterCount ? effect->m_Emitters[i] : nullptr;
+        Emitter* emitter = effect->getEmitter(i);
         if (emitter != nullptr) {
-            gfx::SrtOrderVec3* translate = emitter->m_Translate;
-            translate->setX(pos.x);
-            translate->setY(pos.y);
-            translate->setZ(pos.z);
+            emitter->m_Translate->set(v);
         }
     }
 }
@@ -193,9 +192,9 @@ EffectSignal::~EffectSignal() {}
 // 0x71003bb5c4
 snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, f32 x, f32 y,
                                         f32 z) {
-    EffectTarget* target = new (mem::g_Manager->Alloc(sizeof(EffectTarget), 0x10, 0)) EffectTarget(m_Manager);
-    nn::util::Vector3fType pos = {{x, y, z}};
-    target->m_Handle = m_Manager->entry(label, pos, nn::util::Vector3f::ConstantZero, 1.0f, false);
+    EffectTarget* target = new EffectTarget(m_Manager);
+    target->m_Handle = m_Manager->entry(label, nn::util::Vector3fType{{x, y, z}},
+                                        nn::util::Vector3f::ConstantZero, 1.0f, false);
     return target;
 }
 
@@ -203,10 +202,11 @@ snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* la
 // 0x71003bb684
 snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, const char* bone,
                                         void* model) {
-    EffectTarget* target = new (mem::g_Manager->Alloc(sizeof(EffectTarget), 0x10, 0)) EffectTarget(m_Manager);
+    EffectTarget* target = new EffectTarget(m_Manager);
     wld::base::SoundSignalTarget* owner = static_cast<wld::base::SoundSignalTarget*>(model);
-    gfx::Handle<gfx::models::DefaultObj> obj(owner->m_Model->getCurrentObj());
-    target->m_Handle = m_Manager->entry(label, obj, bone, nn::util::Vector3f::ConstantZero, 1.0f);
+    target->m_Handle = m_Manager->entry(
+        label, gfx::Handle<gfx::models::DefaultObj>(owner->m_Model->getCurrentObj()), bone,
+        nn::util::Vector3f::ConstantZero, 1.0f);
     return target;
 }
 

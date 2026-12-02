@@ -29,6 +29,10 @@ class MovieDrawObj;
 
 // A character the movies are drawn on, in its texture `m_Texture` (mov::AddRenderingTarget).
 struct RenderingTarget {
+    RenderingTarget() = default;
+    RenderingTarget(const wld::chr::ChrHandle& chr, const char* texture)
+        : m_Chr(chr), m_Texture(texture) {}
+
     wld::chr::ChrHandle m_Chr;
     std::string m_Texture;  // 0x20
 };

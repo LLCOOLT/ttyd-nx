@@ -43,7 +43,12 @@ public:
     };
     static const Kind s_Kinds[KIND_COUNT];
 
-    StartupData() { g_StartupData = this; }
+    StartupData() {
+        g_StartupData = this;
+        for (s32 i = 0; i < KIND_COUNT; i++) {
+            m_Files[i] = nullptr;
+        }
+    }
     ~StartupData();  // 0x71003afc0c
 
     // Opens the eight files that exist (0x71003afce8).
@@ -60,7 +65,7 @@ public:
     // Whether `kind` has a set called `name` (0x71003b0254).
     bool hasProperty(s32 kind, const char* name, size_t length) const;
 
-    fs::ArchivePropertyFile* m_Files[KIND_COUNT] = {};  // 0x00
+    fs::ArchivePropertyFile* m_Files[KIND_COUNT];  // 0x00
 };
 
 // The start-up data (0x71025250e0).

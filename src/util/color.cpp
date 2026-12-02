@@ -23,7 +23,7 @@ inline u8 ToElement(f32 value) { return static_cast<u8>(Saturate(value) * 255.0f
 
 inline u8 GammaElement(u8 value, f32 gamma) { return ToElement(std::pow(value / 255.0f, gamma)); }
 
-inline u8 LerpElement(u8 a, u8 b, f32 t) { return static_cast<u8>((b - a) * t + a); }
+inline u8 LerpElement(u8 a, u8 b, f32 t) { return static_cast<u8>(a + (b - a) * t); }
 
 }  // namespace
 

@@ -29,7 +29,7 @@ inline nn::os::MutexType* GetAudioMutex() { return &snd::target::AudioSystem::Ge
 EffectCompressor::EffectCompressor()
     : EffectBase(), m_AttackTime(TimeSpan::FromNanoSeconds(20000)), m_ReleaseTime(TimeSpan::FromMilliSeconds(300)),
       m_Threshold(0.0f), m_Ratio(1.0f), m_OutGain(0.0f), m_IsMakeupGainEnabled(false), m_IsEnabled(false),
-      m_AddedFrame(0), m_Compressor(), m_ChannelMode(ChannelMode_6Ch) {
+      m_AddedFrame(0), m_ChannelMode(ChannelMode_6Ch) {
     for (int i = 0; i < 6; i++) {
         m_Channels[i] = i;
     }
@@ -38,14 +38,18 @@ EffectCompressor::EffectCompressor()
 // 0x71000a8a84
 size_t EffectCompressor::GetRequiredMemSize() const {
     int channels = ConvertChannelModeToInt(m_ChannelMode);
+    int sampleRate;
     switch (m_SampleRate) {
     case SampleRate_32000:
-        return static_cast<size_t>(channels * 32000) * sizeof(int32_t);
+        sampleRate = 32000;
+        break;
     case SampleRate_48000:
-        return static_cast<size_t>(channels * 48000) * sizeof(int32_t);
+        sampleRate = 48000;
+        break;
     default:
         NN_UNEXPECTED_DEFAULT;
     }
+    return static_cast<size_t>(sampleRate * channels) * sizeof(int32_t);
 }
 
 // 0x71000a8ae0
@@ -62,11 +66,11 @@ bool EffectCompressor::AddEffect(void* config, void* mixer) {
     OutputMixer* output = static_cast<OutputMixer*>(mixer);
     int result;
     switch (output->GetMixType()) {
-    case 1:
-        result = nn::audio::AddCompressor(renderer, &m_Compressor, &output->m_FinalMix, channels);
-        break;
     case 0:
         result = nn::audio::AddCompressor(renderer, &m_Compressor, &output->m_SubMix, channels);
+        break;
+    case 1:
+        result = nn::audio::AddCompressor(renderer, &m_Compressor, &output->m_FinalMix, channels);
         break;
     default:
         NN_UNEXPECTED_DEFAULT;
@@ -106,11 +110,11 @@ void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     nn::audio::AudioRendererConfig* renderer = static_cast<nn::audio::AudioRendererConfig*>(config);
     OutputMixer* output = static_cast<OutputMixer*>(mixer);
     switch (output->GetMixType()) {
-    case 1:
-        nn::audio::RemoveCompressor(renderer, &m_Compressor, &output->m_FinalMix);
-        break;
     case 0:
         nn::audio::RemoveCompressor(renderer, &m_Compressor, &output->m_SubMix);
+        break;
+    case 1:
+        nn::audio::RemoveCompressor(renderer, &m_Compressor, &output->m_FinalMix);
         break;
     default:
         NN_UNEXPECTED_DEFAULT;
@@ -134,16 +138,16 @@ bool EffectCompressor::IsRemovable() const {
 
 // 0x71000a8e0c
 bool EffectCompressor::SetChannelMode(ChannelMode mode) {
-    int channels[6] = {0, 1, 2, 3, 4, 5};
+    unsigned int channels[6] = {0, 1, 2, 3, 4, 5};
     int count = ConvertChannelModeToInt(mode);
-    if (m_IsActive || mode > ChannelMode_6Ch) {
-        return false;
+    bool ok = !m_IsActive && static_cast<unsigned int>(mode) < 4;
+    if (ok) {
+        m_ChannelMode = mode;
+        if (count >= 1) {
+            memcpy(m_Channels, channels, count * sizeof(unsigned int));
+        }
     }
-    m_ChannelMode = mode;
-    if (count > 0) {
-        memcpy(m_Channels, channels, count * sizeof(int));
-    }
-    return true;
+    return ok;
 }
 
 // 0x71000a8ea4
@@ -232,14 +236,13 @@ void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
 bool EffectCompressor::IsEnabled() const { return m_IsEnabled; }
 
 // 0x71000a9190
-bool EffectCompressor::SetEnabled(bool enabled) {
+void EffectCompressor::SetEnabled(bool enabled) {
     m_IsEnabled = enabled;
     if (m_IsActive) {
         nn::os::LockMutex(GetAudioMutex());
         nn::audio::SetCompressorEnabled(&m_Compressor, m_IsEnabled);
         nn::os::UnlockMutex(GetAudioMutex());
     }
-    return true;
 }
 
 // 0x71000a91e8

@@ -273,7 +273,7 @@ class ModelFadeComponent : public ModelComponent {
 public:
     static const u16 KIND = 6;
 
-    ModelFadeComponent() : m_Model(nullptr), m_Rate(0.0f), m_Step(0.0f), m_IsFadeType4(false) {}
+    ModelFadeComponent();
     ~ModelFadeComponent() override;  // 0x71003a9f80
     // Takes the model and gives the constants their buffers, zeroed (inlined into
     // ModelObj::getComponent; chr::ForceEnableFollowFade).
@@ -497,6 +497,7 @@ class MonitorComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x26;
 
+    MonitorComponent();
     ~MonitorComponent() override;  // 0x71009de304
     // Writes the filter to shape m_ShapeIndex's parameters and m_ScreenParams to the constants
     // (0x71009de464).

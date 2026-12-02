@@ -225,13 +225,13 @@ public:
     Handle m_Link;      // 0xa28
     bool m_LinkActive;  // 0xa38
     u8 pad_a39[0xa40 - 0xa39];
-    // Its place in its slot's voice list (Slot::m_Voices); sequence and vibration voices have a
-    // second one at 0xa50.
-    fnd::LinkNode<Voice> m_SlotNode;  // 0xa40
 };
 
 class Voice : public VoiceBase {
 public:
+    // Its place in its slot's voice list (Slot::m_Voices); sequence and vibration voices have a
+    // second one at 0xa50.
+    fnd::LinkNode<Voice> m_SlotNode;  // 0xa40
     // FIXME: these two are not in the function list; the no-data voice takes a parent
     // (0x7100059cc4, below).
     Voice(Manager* owner, const char* name, const PlayParam& param, Listener* listener);

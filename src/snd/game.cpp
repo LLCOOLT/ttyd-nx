@@ -59,8 +59,8 @@ const s64 RESET_WAIT_MSEC = 20;
 // The group control the field's dispositions are loaded under.
 const char* const FIELD_CTRL = "field";
 
-void WaitGroupLoaded(GroupCtrl* ctrl) {
-    while (!ctrl->IsLoaded()) {
+void WaitGroupLoaded(const Game* game) {
+    while (!game->m_GroupCtrl->IsLoaded()) {
         nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(LOAD_POLL_MSEC));
     }
 }
@@ -86,29 +86,6 @@ Listener* GetListener() {
     return Manager::s_Instance->GetListenerHandle().Get<Listener>();
 }
 
-// Destroys the events, sound triggers and action sets SetupEvent started (inlined into
-// SetupEvent and ResetField).
-void DestroyDisposEvents(Game& game) {
-    for (s32 i = 0; i < Game::DISPOS_EVENT_COUNT; i++) {
-        if (game.m_Events[i].isValid()) {
-            Manager::GetInstance()->m_EvtManager->DestroyEvent(game.m_Events[i]);
-            game.m_Events[i].clear();
-        }
-    }
-    for (s32 i = 0; i < Game::DISPOS_EVENT_COUNT; i++) {
-        if (game.m_Triggers[i].isValid()) {
-            Manager::GetInstance()->m_TriggerManager->DestroyTriggerSet(game.m_Triggers[i]);
-            game.m_Triggers[i].clear();
-        }
-    }
-    for (s32 i = 0; i < Game::DISPOS_EVENT_COUNT; i++) {
-        if (game.m_ActionSets[i].isValid()) {
-            Manager::GetInstance()->m_ActionManager->DestroyActionSet(game.m_ActionSets[i]);
-            game.m_ActionSets[i].clear();
-        }
-    }
-}
-
 }  // namespace
 
 // 0x7100085cd0
@@ -126,10 +103,7 @@ void Game::Initialize() {
     if (m_Initialized) {
         return;
     }
-    // TODO: bgm::Create returns the new BGM (x0), which is stored here; its declaration still
-    // returns void.
-    bgm::Create();
-    m_BGM = bgm::GetInstance();
+    m_BGM = bgm::Create();
     m_EnvBGM = envbgm::Create();
     m_Wind = wind::Create();
     m_FF = ff::Create();
@@ -167,7 +141,7 @@ void Game::Reset() {
         Manager::s_Instance->Update();
         Update();
         nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(RESET_WAIT_MSEC));
-        WaitGroupLoaded(m_GroupCtrl);
+        WaitGroupLoaded(this);
         Manager::s_Instance->m_Effect->Change(0, "None");
         Manager::s_Instance->m_Bus->Change(1, "None");
         m_Effect = data::GetEffectData("None");
@@ -193,15 +167,17 @@ void Game::Update() {
     }
     m_FF->Update();
     m_BGM->Update();
-    // TODO: 0x71000891b4 (GroupCtrl::Initialize, empty) is called with the GroupCtrl in x0, so it
-    // is a member, not static.
     m_GroupCtrl->Initialize();
     UpdateMasterSlots();
     if (m_FinalMix.DynamicCast<fx::FxFinalMix>() == nullptr) {
         return;
     }
-    if (m_FinalMixEnabled && !m_Headphone) {
-        m_FinalMix.DynamicCast<fx::FxFinalMix>()->Start();
+    if (m_FinalMixEnabled) {
+        if (!m_Headphone) {
+            m_FinalMix.DynamicCast<fx::FxFinalMix>()->Start();
+        } else {
+            m_FinalMix.DynamicCast<fx::FxFinalMix>()->Stop();
+        }
     } else {
         m_FinalMix.DynamicCast<fx::FxFinalMix>()->Stop();
     }
@@ -209,14 +185,10 @@ void Game::Update() {
 
 // 0x7100086074
 void Game::UpdateMasterSlots() {
-    SlotHandle bgmHandle = Manager::s_Instance->GetSlotHandle(GetBGMSlotName());
-    Slot* bgm = bgmHandle.Get<Slot>();
-    SlotHandle seHandle = Manager::s_Instance->GetSlotHandle(GetSESlotName());
-    Slot* se = seHandle.Get<Slot>();
-    SlotHandle ambHandle = Manager::s_Instance->GetSlotHandle(GetAmbSlotName());
-    Slot* amb = ambHandle.Get<Slot>();
-    SlotHandle ffHandle = Manager::s_Instance->GetSlotHandle(GetFFSlotName());
-    Slot* ff = ffHandle.Get<Slot>();
+    Slot* bgm = Manager::s_Instance->GetSlotHandle(GetBGMSlotName()).Get<Slot>();
+    Slot* se = Manager::s_Instance->GetSlotHandle(GetSESlotName()).Get<Slot>();
+    Slot* amb = Manager::s_Instance->GetSlotHandle(GetAmbSlotName()).Get<Slot>();
+    Slot* ff = Manager::s_Instance->GetSlotHandle(GetFFSlotName()).Get<Slot>();
 
     if (bgm != nullptr) {
         f32 vol;
@@ -414,7 +386,24 @@ void Game::ResetField() {
     m_Env->RemoveAllGroups();
     m_EnvBGM->RemoveAllGroups();
     m_Wind->RemoveAllGroups();
-    DestroyDisposEvents(*this);
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (m_Events[i].isValid()) {
+            Manager::GetInstance()->m_EvtManager->DestroyEvent(m_Events[i]);
+            m_Events[i].clear();
+        }
+    }
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (m_Triggers[i].isValid()) {
+            Manager::GetInstance()->m_TriggerManager->DestroyTriggerSet(m_Triggers[i]);
+            m_Triggers[i].clear();
+        }
+    }
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (m_ActionSets[i].isValid()) {
+            Manager::GetInstance()->m_ActionManager->DestroyActionSet(m_ActionSets[i]);
+            m_ActionSets[i].clear();
+        }
+    }
 
     Manager* manager = Manager::s_Instance;
     // TODO: it clears the word at Effect+0x350 first; that member is not declared yet.
@@ -442,11 +431,10 @@ void Game::ResetField() {
 
 // 0x710008763c
 void Game::Setup() {
-    Manager* manager = Manager::s_Instance;
-    if (manager->IsSuspended()) {
+    if (Manager::s_Instance->IsSuspended()) {
         return;
     }
-    m_FinalMix = manager->CreateFx("FxFinalMix", 6, 6, false);
+    m_FinalMix = Manager::s_Instance->CreateFx("FxFinalMix", 6, 6, false);
     m_FinalMix.DynamicCast<fx::FxFinalMix>()->SetData("Common");
     GetListener()->SetSurround("DEFAULT_FIELD");
     m_Surround = data::GetSurroundData("DEFAULT_FIELD");
@@ -457,7 +445,7 @@ void Game::Setup() {
 
 // 0x7100087730
 void Game::SetupEffect(const char* id) {
-    WaitGroupLoaded(m_GroupCtrl);
+    WaitGroupLoaded(this);
     if (m_Effect != nullptr && std::strcmp(m_Effect->name, id) == 0) {
         return;
     }
@@ -489,36 +477,31 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     }
     SlotHandle handle = Manager::s_Instance->GetSlotHandle(GetAmbSlotName());
     Slot* amb = handle.Get<Slot>();
-    bool move = true;
-    if (amb != nullptr) {
+    if (amb == nullptr) {
+        m_ListenerPos.x = x;
+        m_ListenerPos.y = y;
+        m_ListenerPos.z = z;
+        m_ListenerDir = dir;
+    } else {
         if (m_Jumping) {
-            if (amb->GetVolumeEx() > m_JumpVolume) {
-                // Still going down: the listener stays where it was.
-                move = false;
-            } else {
+            if (amb->GetVolumeEx() <= m_JumpVolume) {
                 amb->SetVolumeEx(m_JumpVolume, 0.0f);
                 amb->SetVolumeEx(1.0f, m_JumpFadeIn);
                 m_Jumping = false;
+            }
+        }
+        if (!m_Jumping) {
+            f32 dist = CalcDistance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
+            if (dist < JUMP_DIST_MAX && m_JumpDist <= dist) {
+                amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
+                m_Jumping = true;
+            } else {
                 m_ListenerPos.x = x;
                 m_ListenerPos.y = y;
                 m_ListenerPos.z = z;
                 m_ListenerDir = dir;
             }
         }
-        if (move) {
-            f32 dist = CalcDistance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-            if (dist < JUMP_DIST_MAX && m_JumpDist <= dist) {
-                amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
-                m_Jumping = true;
-                move = false;
-            }
-        }
-    }
-    if (move) {
-        m_ListenerPos.x = x;
-        m_ListenerPos.y = y;
-        m_ListenerPos.z = z;
-        m_ListenerDir = dir;
     }
     SetListenerPos(m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
     SetListenerDir(m_ListenerDir);
@@ -544,12 +527,23 @@ void Game::PlayBGM(const char* name, f32 fade) {
         return;
     }
     bgm::NameList list;
-    for (s32 i = 0; i < data::DisposData::BGM_COUNT && dispos->bgm[i] != nullptr; i++) {
+    s32 i = 0;
+    do {
         list.Add(dispos->bgm[i]);
-    }
-    f32 volFade = m_BGM->Play(list, fade, 0.0f, 1.0f, 0, 0) ? DISPOS_BGM_FADE : 0.0f;
-    for (s32 ch = 0; ch < data::DisposData::BGM_COUNT && dispos->bgm[ch] != nullptr; ch++) {
-        m_BGM->SetVolume(ch, dispos->bgmVolume[ch], volFade);
+        i++;
+    } while (i < data::DisposData::BGM_COUNT && dispos->bgm[i] != nullptr);
+    if (m_BGM->Play(list, fade, 0.0f, 1.0f, 0, 0)) {
+        s32 ch = 0;
+        do {
+            m_BGM->SetVolume(ch, dispos->bgmVolume[ch], DISPOS_BGM_FADE);
+            ch++;
+        } while (ch < data::DisposData::BGM_COUNT && dispos->bgm[ch] != nullptr);
+    } else {
+        s32 ch = 0;
+        do {
+            m_BGM->SetVolume(ch, dispos->bgmVolume[ch], 0.0f);
+            ch++;
+        } while (ch < data::DisposData::BGM_COUNT && dispos->bgm[ch] != nullptr);
     }
 }
 
@@ -574,14 +568,22 @@ void Game::SetupAuxBus(const char* name) {
             SetupEffect(dispos->effect);
             return;
         }
+        if (Manager::s_Instance->IsSuspended()) {
+            return;
+        }
+        WaitGroupLoaded(this);
+        m_PrevAuxBus = m_AuxBus;
+        m_AuxBus = data::GetAuxBusData("None");
+        Manager::s_Instance->m_Bus->Change(1, m_AuxBus);
+    } else {
+        if (Manager::s_Instance->IsSuspended()) {
+            return;
+        }
+        WaitGroupLoaded(this);
+        m_PrevAuxBus = m_AuxBus;
+        m_AuxBus = data::GetAuxBusData("None");
+        Manager::s_Instance->m_Bus->Change(1, m_AuxBus);
     }
-    if (Manager::s_Instance->IsSuspended()) {
-        return;
-    }
-    WaitGroupLoaded(m_GroupCtrl);
-    m_PrevAuxBus = m_AuxBus;
-    m_AuxBus = data::GetAuxBusData("None");
-    Manager::s_Instance->m_Bus->Change(1, m_AuxBus);
 }
 
 // 0x7100087d78
@@ -636,23 +638,40 @@ void Game::RestoreSurround() {
 // 0x7100087f44
 void Game::SetupEvent(const char* name) {
     const data::DisposData* dispos = data::GetDisposData(name);
-    if (dispos == nullptr) {
-        DestroyDisposEvents(*this);
-        return;
-    }
-    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-        if (dispos->events[i] != nullptr) {
-            m_Events[i] = Manager::GetInstance()->m_EvtManager->Run(dispos->events[i]);
+    if (dispos != nullptr) {
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (dispos->events[i] != nullptr) {
+                m_Events[i] = Manager::GetInstance()->m_EvtManager->Run(dispos->events[i]);
+            }
         }
-    }
-    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-        if (dispos->triggers[i] != nullptr) {
-            m_Triggers[i] = Manager::GetInstance()->m_TriggerManager->CreateTriggerSet(dispos->triggers[i], nullptr);
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (dispos->triggers[i] != nullptr) {
+                m_Triggers[i] = Manager::GetInstance()->m_TriggerManager->CreateTriggerSet(dispos->triggers[i], nullptr);
+            }
         }
-    }
-    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-        if (dispos->actionSets[i] != nullptr) {
-            m_ActionSets[i] = Manager::GetInstance()->m_ActionManager->CreateActionSet(dispos->actionSets[i], nullptr);
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (dispos->actionSets[i] != nullptr) {
+                m_ActionSets[i] = Manager::GetInstance()->m_ActionManager->CreateActionSet(dispos->actionSets[i], nullptr);
+            }
+        }
+    } else {
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (m_Events[i].isValid()) {
+                Manager::GetInstance()->m_EvtManager->DestroyEvent(m_Events[i]);
+                m_Events[i].clear();
+            }
+        }
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (m_Triggers[i].isValid()) {
+                Manager::GetInstance()->m_TriggerManager->DestroyTriggerSet(m_Triggers[i]);
+                m_Triggers[i].clear();
+            }
+        }
+        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+            if (m_ActionSets[i].isValid()) {
+                Manager::GetInstance()->m_ActionManager->DestroyActionSet(m_ActionSets[i]);
+                m_ActionSets[i].clear();
+            }
         }
     }
 }

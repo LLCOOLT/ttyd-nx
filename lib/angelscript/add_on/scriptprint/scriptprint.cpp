@@ -44,6 +44,8 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 	args[8] = p8;
 	args[9] = p9;
 
+	// TTYD: s_Work is referenced before s_Format so BSS layout matches.
+	char *spec = s_Work;
 	const char *src = fmt.c_str();
 	char *out = s_Format;
 	int arg = 0;
@@ -60,51 +62,51 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 		}
 
 		// Copy the conversion into s_Work up to its type character
-		char *spec = s_Work;
-		for( ;; )
+		spec = s_Work;
+		do
 		{
-			spec[0] = *src;
+			*spec++ = *src;
 			bool done = true;
 			switch( *src )
 			{
 			case 'c':
 			case 'd':
-				spec[1] = '\0';
+				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%d", &s_IntValue);
 				sprintf(s_Args[arg], s_Work, s_IntValue);
 				break;
 			case 'X':
 			case 'x':
-				spec[1] = '\0';
+				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%x", &s_HexValue);
 				sprintf(s_Args[arg], s_Work, s_HexValue);
 				break;
 			case 'u':
-				spec[1] = '\0';
+				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%u", &s_UIntValue);
 				sprintf(s_Args[arg], s_Work, s_UIntValue);
 				break;
 			case 'f':
-				spec[1] = '\0';
+				spec[0] = '\0';
 				sscanf(args[arg].c_str(), "%f", &s_FloatValue);
 				sprintf(s_Args[arg], s_Work, s_FloatValue);
 				break;
 			case 's':
-				spec[1] = '\0';
+				spec[0] = '\0';
 				sprintf(s_Args[arg], s_Work, args[arg].c_str());
 				break;
 			case 'l':
 				// The game reads the bytes after the 'l' in s_Work, not in the format
-				if( spec[1] == 'l' && spec[2] == 'x' )
+				if( spec[0] == 'l' && spec[1] == 'x' )
 				{
-					spec[1] = '\0';
+					spec[0] = '\0';
 					sscanf(args[arg].c_str(), "%llx", &s_LongValue);
 					sprintf(s_Args[arg], s_Work, s_LongValue);
 					break;
 				}
-				if( spec[1] == 'x' )
+				if( spec[0] == 'x' )
 				{
-					spec[1] = '\0';
+					spec[0] = '\0';
 					sscanf(args[arg].c_str(), "%lx", &s_HexValue);
 					sprintf(s_Args[arg], s_Work, s_HexValue);
 					break;
@@ -117,12 +119,7 @@ static void FormatArgs(const string &fmt, const string &p0, const string &p1, co
 			}
 			if( done )
 				break;
-
-			src++;
-			spec++;
-			if( *src == '\0' )
-				break;
-		}
+		} while( *++src != '\0' );
 
 		// The output takes the formatted argument in place of the conversion
 		arg++;
@@ -171,14 +168,15 @@ static void ScriptSprintf(string &str, const string &fmt, string p0, string p1, 
 // 0x71000c56e0
 void RegisterScriptPrint_Native(asIScriptEngine *engine)
 {
-	engine->RegisterGlobalFunction("void put(const string&)", asFUNCTION(PutString), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void put(int)", asFUNCTION(PutInt), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void put(uint)", asFUNCTION(PutUInt), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void put(uint64)", asFUNCTION(PutUInt64), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void put(float)", asFUNCTION(PutFloat), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void put(bool)", asFUNCTION(PutBool), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void printf(" PRINTF_PARAMS, asFUNCTION(ScriptPrintf), asCALL_CDECL);
-	engine->RegisterGlobalFunction("void sprintf(string& str, " PRINTF_PARAMS, asFUNCTION(ScriptSprintf), asCALL_CDECL);
+	// TTYD: registered with asCALL_STDCALL in the game binary.
+	engine->RegisterGlobalFunction("void put(const string&)", asFUNCTION(PutString), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void put(int)", asFUNCTION(PutInt), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void put(uint)", asFUNCTION(PutUInt), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void put(uint64)", asFUNCTION(PutUInt64), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void put(float)", asFUNCTION(PutFloat), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void put(bool)", asFUNCTION(PutBool), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void printf(" PRINTF_PARAMS, asFUNCTION(ScriptPrintf), asCALL_STDCALL);
+	engine->RegisterGlobalFunction("void sprintf(string& str, " PRINTF_PARAMS, asFUNCTION(ScriptSprintf), asCALL_STDCALL);
 }
 
 // 0x71000c5d30

@@ -596,8 +596,8 @@ public:
     };
     s32 m_UpDownPP;
     // The star power the last act's cheer gave (ActCheer: m_UpDownPP, at most 800).
-    s32 m_CheerPP;  // 0x2f358
-    u8 pad_2f35c[0x2f360 - 0x2f35c];
+    s32 m_CheerPP;       // 0x2f358
+    s32 m_UpDownPPTotal; // 0x2f35c
     // The last AP report inviteApInfoReport took.
     AudienceApInfoReport m_LastApInfoReport;  // 0x2f360 (0x28 bytes)
     // The good acts in a row (up to 2) and the bad ones (up to 5) perAct counts (GameCube

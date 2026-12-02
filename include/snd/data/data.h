@@ -38,17 +38,74 @@ public:
         const char* m_SoundLabel;
         const char* m_File;
     };  // 0x38
-    u8 pad_40[0x70 - 0x40];
+    s32 m_PlayType;        // 0x40
+    s32 m_SeqLoop;         // 0x44
+    s32 m_NoSound;         // 0x48
+    s32 m_Loop;            // 0x4c
+    f32 m_Volume;          // 0x50
+    f32 m_VolumeMode1;     // 0x54
+    f32 m_VolumeMode2;     // 0x58
+    f32 m_OutputVolume[3]; // 0x5c
+    f32 m_PositionVolume;  // 0x68
+    s32 m_SlotLimit;       // 0x6c
     const char* flagName;  // 0x70
     s32 flagId;            // 0x78
-    u8 pad_7c[0x98 - 0x7c];
+    s32 m_Priority;        // 0x7c
+    s32 m_KeepOldest;      // 0x80
+    s32 m_UseSwitch;       // 0x84
+    f32 m_DecimationTime;  // 0x88
+    f32 m_DecimationRange; // 0x8c
+    f32 m_DecimationVolume;// 0x90
+    f32 m_DecimationLpf;   // 0x94
     // Its stream type (0: in memory, the only kind the caches load).
     s32 m_StreamType;  // 0x98
     // In a sequence's elements: how the delay is chosen, and the delay in milliseconds (the upper
     // bound of a random delay).
     s32 delayType;  // 0x9c
     f32 delay;      // 0xa0
-    u8 pad_a4[0x200 - 0xa4];
+    f32 m_Pitch;             // 0xa4
+    f32 m_Pan;               // 0xa8
+    f32 m_Span;              // 0xac
+    f32 m_Delay;             // 0xb0
+    f32 m_StartOffset;       // 0xb4
+    f32 m_RandomOffset;      // 0xb8
+    f32 m_MaxTime;           // 0xbc
+    f32 m_Envelope[5];       // 0xc0
+    f32 m_RandomVolume[2];   // 0xd4
+    f32 m_RandomPitch[2];    // 0xdc
+    f32 m_RandomPan[2];      // 0xe4
+    f32 m_RandomSpan[2];     // 0xec
+    f32 m_RandomDelay[2];    // 0xf4
+    f32 m_VolumeSwing[4];    // 0xfc
+    f32 m_PitchSwing[4];     // 0x10c
+    f32 m_SpanSwing[4];      // 0x11c
+    f32 m_Lpf;               // 0x12c
+    s32 m_BiquadType;        // 0x130
+    f32 m_Biquad;            // 0x134
+    f32 m_OutputScale;       // 0x138
+    f32 m_SendAuxA;          // 0x13c
+    f32 m_SendAuxB;          // 0x140
+    f32 m_SendAuxC;          // 0x144
+    f32 m_SubMixSendA;       // 0x148
+    f32 m_SubMixSendB;       // 0x14c
+    s32 m_3DVolume;          // 0x150
+    s32 m_3DPan;             // 0x154
+    s32 m_3DSpan;            // 0x158
+    s32 m_3DBiquad;          // 0x15c
+    s32 m_3DPriority;        // 0x160
+    s32 m_DecayCurve;        // 0x164
+    f32 m_DecayRatio[2];     // 0x168
+    s32 m_DopplerFactor;     // 0x170
+    s32 m_UserParam;         // 0x174
+    f32 m_ActorParam[2];     // 0x178
+    const char* m_EffectSignalName; // 0x180
+    s32 m_EffectSignalId;           // 0x188
+    const char* m_EventName;        // 0x190
+    s32 m_EventId;                  // 0x198
+    const char* m_SignalName;       // 0x1a0
+    s32 m_SignalOffset;             // 0x1a8
+    s32 m_SignalOffsetMode;         // 0x1ac
+    s32 m_Options[20];              // 0x1b0
 };
 
 // An entry of "snd::data::s_seqVoiceDataList": the sequence's own voice data and its elements.
@@ -225,7 +282,8 @@ struct EffectSignalEntry {
     bool killsOnStop;
     bool isLooped;
     s32 console;
-    u8 pad_10[0x18 - 0x10];
+    const char* name;
+    u8 pad_18[0x18 - 0x18];
     s32 frame;
     s32 endFrame;
     bool atBone;
@@ -244,7 +302,9 @@ public:
 
 class VibrationData {
 public:
+    u8 pad_00[0x10];
     const char* name;
+    u8 pad_18[0x28 - 0x18];
 };
 
 // The per-entry state of the vibration data: both start as 200000 plus the entry's position;
@@ -261,7 +321,7 @@ public:
         s32 m_DataIndex;
         s32 m_Index;
     };
-    u8 pad_08[0x10 - 0x08];
+    const VibrationData* data;
 };
 
 // An entry of "snd::data::s_replaceFlagDataList": the replacements of a name under the badge
@@ -283,6 +343,7 @@ typedef ReplaceFlagData ReplaceData;
 SoundSignalData* GetSoundSignalData(u32 id, bool unsorted);
 
 struct SettingData;
+struct ReplaceFlagData;
 class CategoryData;
 class SlotData;
 
@@ -291,6 +352,7 @@ class SlotData;
 extern const SlotData s_DefaultSlotData;
 extern const SettingData s_DefaultSettingData;
 extern const CategoryData s_DefaultCategoryData;
+extern const ReplaceFlagData s_DefaultReplaceFlagData;
 
 // An entry of "snd::data::s_defineDataList": a named number.
 struct DefineData {
@@ -365,6 +427,9 @@ public:
         struct {
             s32 index;
             f32 volume;
+            f32 lpf;
+            f32 hpf;
+            s32 filterCount;
         };
     };  // 0x10
     // The sound signals (the first four) and the effect signals the slot starts.

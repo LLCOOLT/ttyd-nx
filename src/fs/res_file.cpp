@@ -30,8 +30,8 @@ ResFile::~ResFile() {
     if (getData() != nullptr) {
         if (isFlag(FLAG_REGISTERED)) {
             gfx::UnregisterResFile(nn::g3d::ResFile::ResCast(getData()));
-            nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
             nn::g3d::ResFile::ResCast(getData())->ReleaseTexture();
+            nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
             nn::g3d::ResFile::ResCast(getData())->ReleaseMemoryPool();
             offFlag(FLAG_REGISTERED);
             for (std::map<std::string, void*>::iterator it = m_EmbeddedFiles.begin(); it != m_EmbeddedFiles.end();

@@ -85,6 +85,7 @@ public:
     // The key of the component in gfx::ModelObj::m_Components.
     static const u16 KIND = 2;
 
+    DecalComponent();
     ~DecalComponent() override;  // 0x71003a7b28
 
     // Adds the decals of shape `shapeIndex` of `model`, from its material's user data; the first

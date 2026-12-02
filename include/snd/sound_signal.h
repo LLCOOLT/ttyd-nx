@@ -29,7 +29,15 @@ public:
 
     // What a channel plays for one entry of its data.
     struct Entry {
-        Entry() : data(nullptr), emitter(nullptr), frame(0), played(false), looped(false) {}
+        Entry() {
+            data = nullptr;
+            emitter = nullptr;
+            voice.Invalidate();
+            frame = 0;
+            played = false;
+            looped = false;
+            effect.Invalidate();
+        }
 
         const data::SoundSignalEntryData* data;
         SoundSignalEffectEmitter* emitter;
@@ -43,10 +51,15 @@ public:
     // One anime the signal follows: its data, the entries' state, the anime's name and frame, a
     // voice played without data, and the trigger and action sets it started.
     struct Channel {
-        Channel()
-            : data(nullptr), entries(nullptr), frame(-1.0f), range(0.0f), entryCount(0), stopOnDestroy(false),
-              active(false), surround(false) {
+        Channel() : frame(-1.0f), active(false), surround(false) {
             name[0] = '\0';
+            data = nullptr;
+            entries = nullptr;
+            range = 0.0f;
+            entryCount = 0;
+            stopOnDestroy = false;
+            triggerSet.clear();
+            actionSet.clear();
         }
 
         const data::SoundSignalData* data;

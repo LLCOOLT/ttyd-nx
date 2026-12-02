@@ -76,7 +76,7 @@ MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment)
 
 namespace scene {
 
-StartupData* g_StartupData;
+// g_StartupData is reached through the GOT from this unit, so it lives in another TU.
 StartupData g_StartupDataInstance;
 
 // 0x71003afc0c

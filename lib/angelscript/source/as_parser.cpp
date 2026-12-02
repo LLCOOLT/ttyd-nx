@@ -2451,7 +2451,8 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 				node->AddChildLast(ParseInterface());
 			else if( t1.type == ttFuncDef )
 				node->AddChildLast(ParseFuncDef());
-			else if( t1.type == ttConst || t1.type == ttScope || t1.type == ttAuto || IsDataType(t1) ||
+			// TTYD: checks tStart instead of t1 here
+			else if( tStart.type == ttConst || tStart.type == ttScope || tStart.type == ttAuto || IsDataType(tStart) ||
 				// TTYD: 'shared' followed by a type
 				(IdentifierIs(tStart, SHARED_TOKEN) && tNext.type == ttConst) ||
 				(IdentifierIs(tStart, SHARED_TOKEN) && tNext.type == ttScope) ||
@@ -2475,34 +2476,6 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 				return node;
 			else if( inBlock && t1.type == ttEndStatementBlock )
 				return node;
-			// TTYD: the keywords 'exported', 'survey' and 'global' are skipped here, as is 'public' before ':'
-			else if( tStart.type == ttExported )
-				GetToken(&tNext);
-			else if( tStart.type == ttSurvey )
-				GetToken(&tNext);
-			else if( tStart.type == ttGlobal )
-				GetToken(&tNext);
-			else if( tStart.type == ttPublic && tNext.type == ttColon )
-				GetToken(&tNext);
-			// TTYD: an unrecognized token followed by 'import', 'convert' or 'switch' is skipped with the next two tokens
-			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttImport )
-			{
-				GetToken(&tStart);
-				GetToken(&tNext);
-				GetToken(&tStart);
-			}
-			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttConvert )
-			{
-				GetToken(&tStart);
-				GetToken(&tNext);
-				GetToken(&tStart);
-			}
-			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttSwitch )
-			{
-				GetToken(&tStart);
-				GetToken(&tNext);
-				GetToken(&tStart);
-			}
 			// TTYD: 'using namespace' adds the namespace to the builder's list of used namespaces
 			else if( tStart.type == ttUsing && tNext.type == ttNamespace )
 			{
@@ -2540,6 +2513,34 @@ asCScriptNode *asCParser::ParseScript(bool inBlock)
 				}
 				else
 					RewindTo(&tNext);
+			}
+			// TTYD: the keywords 'exported', 'survey' and 'global' are skipped here, as is 'public' before ':'
+			else if( tStart.type == ttExported )
+				GetToken(&tNext);
+			else if( tStart.type == ttSurvey )
+				GetToken(&tNext);
+			else if( tStart.type == ttGlobal )
+				GetToken(&tNext);
+			else if( tStart.type == ttPublic && tNext.type == ttColon )
+				GetToken(&tNext);
+			// TTYD: an unrecognized token followed by 'import', 'convert' or 'switch' is skipped with the next two tokens
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttSwitch )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
+			}
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttConvert )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
+			}
+			else if( tStart.type == ttUnrecognizedToken && tNext.type == ttImport )
+			{
+				GetToken(&tStart);
+				GetToken(&tNext);
+				GetToken(&tStart);
 			}
 			else
 			{

@@ -19,7 +19,7 @@ inline f32 Random(f32 a, f32 b) {
     f32 high = a > b ? a : b;
     f32 low = a > b ? b : a;
     f32 range = fabsf(high - low);
-    return low + range * (static_cast<f32>(rand()) * (1.0f / 2147483648.0f));
+    return low + (static_cast<f32>(rand()) * (1.0f / 2147483648.0f)) * range;
 }
 
 inline f32 RandomIfRange(f32 min, f32 max) {
@@ -40,15 +40,7 @@ inline void StartSwing(Fade::CtrlTypeTime& ctrl, Param::Swing& param, f32 min, f
     param.max = max;
     param.timeMin = timeMin;
     param.timeMax = timeMax;
-    f32 target = min;
-    if (min != max) {
-        target = Random(min, max);
-    }
-    f32 time = timeMin;
-    if (timeMin != timeMax) {
-        time = Random(timeMin, timeMax);
-    }
-    ctrl.Set(target, time);
+    ctrl.Set(RandomIfRange(min, max), RandomIfRange(timeMin, timeMax));
 }
 
 }  // namespace
@@ -233,6 +225,9 @@ void Param::UpdateAfterDelay(f32 time) {
 }
 
 // 0x710004182c
-void Param::UpdateVolume(f32 time) { m_Volume.Update(ToFrames(time)); }
+void Param::UpdateVolume(f32 time) {
+    f32 frames = ToFrames(time);
+    m_Volume.Update(frames);
+}
 
 }  // namespace snd

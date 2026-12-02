@@ -41,7 +41,16 @@ struct SlotBuffer {
     char m_Name[0x40];
     char m_ParentName[0x40];
     // The five numbers of the slot data, in its order.
-    u32 m_DataValues[5];
+    union {
+        u32 m_DataValues[5];
+        struct {
+            s32 m_VoiceLimit;
+            f32 m_SlotVolume;
+            f32 m_LpfOffset;
+            f32 m_HpfOffset;
+            s32 m_FilterCount;
+        };
+    };
     // The sound signals (the first four) and the effect signals the slot starts.
     char m_SignalNames[SIGNAL_COUNT][0x80];
 };

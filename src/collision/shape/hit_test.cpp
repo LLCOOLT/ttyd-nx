@@ -176,31 +176,32 @@ bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.ra
 // 0x71008cf780
 bool IsHit(const Sphere& a, const AACylinder& b) {
     const math::Vec3& center = b.center;
-    f32 top = center.get_y() + b.height;
+    f32 top = b.height + center.get_y();
     math::Vec3 d;
     if (a.center.get_y() > top) {
         d = a.center - math::Vec3(center.get_x(), top, center.get_z());
     } else {
-        math::Vec3 diff = a.center - center;
-        d = diff;
-        if (!(a.center.get_y() < center.get_y())) {
+        d = a.center - center;
+        if (a.center.get_y() < center.get_y()) {
+        } else {
             d.set_y(0.0f);
         }
-        d.set_z(diff.get_z());
     }
     f32 radius = a.radius;
-    if (!(radius > 0.0f)) {
-        return false;
+    if (radius > 0.0f) {
+        if (std::fabs(d.get_y()) <= radius) {
+            f32 bRadius = b.radius;
+            if (d.get_y() != 0.0f) {
+                radius = std::sqrt(radius * radius - d.get_y() * d.get_y());
+            }
+            d.set_y(0.0f);
+            f32 sum = bRadius + radius;
+            if (d.LengthSquared() <= sum * sum) {
+                return true;
+            }
+        }
     }
-    if (std::fabs(d.get_y()) > radius) {
-        return false;
-    }
-    if (d.get_y() != 0.0f) {
-        radius = std::sqrt(radius * radius - d.get_y() * d.get_y());
-    }
-    d.set_y(0.0f);
-    f32 sum = b.radius + radius;
-    return d.LengthSquared() <= sum * sum;
+    return false;
 }
 
 bool IsHit(const Sphere& a, const YAOBB& b) {

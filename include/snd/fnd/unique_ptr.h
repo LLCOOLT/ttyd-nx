@@ -18,6 +18,7 @@ template <typename T>
 class UniquePtr {
 public:
     UniquePtr() : m_Ptr(nullptr) {}
+    explicit UniquePtr(T* ptr) : m_Ptr(ptr) {}
     ~UniquePtr() { reset(nullptr); }
 
     T* get() const { return m_Ptr; }

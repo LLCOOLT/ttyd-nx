@@ -5,13 +5,13 @@
 // mapped where the decompiled code uses them, with invented names (NAME_PROVENANCE.md).
 
 #include <memory>
-#include <vector>
 
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
 #include "gfx/texture.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
+#include "gfx/util/state.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
 
@@ -93,8 +93,7 @@ public:
     nn::gfx::Buffer m_IndexBuffer;               // 0x830
     s32 m_VertexCount;                           // 0x878
     s32 m_IndexCount;                            // 0x87c
-    std::vector<u8> m_VertexData;                // 0x880 (provisional name and type)
-    nn::gfx::VertexState m_VertexState;          // 0x898
+    util::VertexLayout m_VertexLayout;           // 0x880
     f32 m_NearStart;              // 0x8b8
     f32 m_NearEnd;                // 0x8bc
     f32 m_FarStart;               // 0x8c0

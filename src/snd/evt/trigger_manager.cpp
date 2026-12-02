@@ -75,7 +75,7 @@ void TriggerManager::Collect() {
     nn::os::LockMutex(&m_Mutex);
     TriggerSet* set = m_TriggerSets.GetFirst();
     while (set != nullptr) {
-        TriggerSet* next = m_TriggerSets.GetNext(set);
+        TriggerSet* next = set->m_Link.next;
         if (set->m_Released) {
             set->Release();
         }
@@ -86,7 +86,7 @@ void TriggerManager::Collect() {
     nn::os::LockMutex(&m_Mutex);
     Trigger* trigger = m_Triggers.GetFirst();
     while (trigger != nullptr) {
-        Trigger* next = m_Triggers.GetNext(trigger);
+        Trigger* next = trigger->m_Link.next;
         if (trigger->m_Released) {
             trigger->Release();
         }
@@ -96,12 +96,15 @@ void TriggerManager::Collect() {
 
     trigger = m_Triggers.GetFirst();
     while (trigger != nullptr) {
-        Trigger* next = m_Triggers.GetNext(trigger);
+        Trigger* next = trigger->m_Link.next;
         trigger->CleanActions();
         trigger = next;
     }
-    for (set = m_TriggerSets.GetFirst(); set != nullptr; set = m_TriggerSets.GetNext(set)) {
+    set = m_TriggerSets.GetFirst();
+    while (set != nullptr) {
+        TriggerSet* next = set->m_Link.next;
         set->Collect();
+        set = next;
     }
 }
 
@@ -109,12 +112,15 @@ void TriggerManager::Collect() {
 void TriggerManager::Update(f32 frames) {
     Trigger* trigger = m_Triggers.GetFirst();
     while (trigger != nullptr) {
-        Trigger* next = m_Triggers.GetNext(trigger);
+        Trigger* next = trigger->m_Link.next;
         trigger->Update(frames);
         trigger = next;
     }
-    for (TriggerSet* set = m_TriggerSets.GetFirst(); set != nullptr; set = m_TriggerSets.GetNext(set)) {
+    TriggerSet* set = m_TriggerSets.GetFirst();
+    while (set != nullptr) {
+        TriggerSet* next = set->m_Link.next;
         set->Update(frames);
+        set = next;
     }
 }
 
@@ -126,7 +132,7 @@ Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     if (data == nullptr) {
         return Handle();
     }
-    Trigger* trigger = m_TriggerPool.Create(this, static_cast<const char*>(nullptr));
+    Trigger* trigger = m_TriggerPool.Create(this);
     trigger->SetData(data);
     nn::os::LockMutex(&m_Mutex);
     m_Triggers.PushBack(trigger);
@@ -149,7 +155,7 @@ void TriggerManager::DestroyTrigger(Handle& handle) {
 void TriggerManager::DestroyAllTriggers() {
     Trigger* trigger = m_Triggers.GetFirst();
     while (trigger != nullptr) {
-        Trigger* next = m_Triggers.GetNext(trigger);
+        Trigger* next = trigger->m_Link.next;
         DestroyTrigger(trigger);
         trigger = next;
     }
@@ -170,9 +176,7 @@ Handle TriggerManager::CreateTriggerSet(const data::TriggerSetData* data, const 
     nn::os::LockMutex(&m_Mutex);
     m_TriggerSets.PushBack(set);
     nn::os::UnlockMutex(&m_Mutex);
-    Handle handle;
-    handle.Set(set);
-    return handle;
+    return Handle(set);
 }
 
 // 0x7100095244
@@ -187,7 +191,7 @@ void TriggerManager::DestroyTriggerSet(Handle& handle) {
 void TriggerManager::DestroyAllTriggerSets() {
     TriggerSet* set = m_TriggerSets.GetFirst();
     while (set != nullptr) {
-        TriggerSet* next = m_TriggerSets.GetNext(set);
+        TriggerSet* next = set->m_Link.next;
         DestroyTriggerSet(set);
         set = next;
     }
@@ -195,7 +199,7 @@ void TriggerManager::DestroyAllTriggerSets() {
 
 // 0x71000952bc
 void TriggerManager::AttachActionSet(Handle& handle) {
-    for (TriggerSet* set = m_TriggerSets.GetFirst(); set != nullptr; set = m_TriggerSets.GetNext(set)) {
+    for (TriggerSet* set = m_TriggerSets.GetFirst(); set != nullptr; set = set->m_Link.next) {
         set->AttachActionSet(handle);
     }
 }
@@ -203,23 +207,32 @@ void TriggerManager::AttachActionSet(Handle& handle) {
 // 0x71000952f8
 f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u32 mask, const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
-    for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = m_Triggers.GetNext(trigger)) {
-        if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
-            continue;
-        }
-        f32 distance;
-        if (!use_height) {
-            fnd::Vec3 target(trigger->m_Pos.x, trigger->m_Pos.y, trigger->m_Pos.z);
-            distance = fnd::Distance(pos, target);
-        } else {
+    if (use_height) {
+        for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
+            if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
+                continue;
+            }
             f32 y = trigger->m_Pos.y;
             if (!(min_y <= y && y <= max_y)) {
                 continue;
             }
-            distance = fnd::Distance(pos.x, pos.z, trigger->m_Pos.x, trigger->m_Pos.z);
+            f32 z = trigger->m_Pos.z;
+            f32 x = trigger->m_Pos.x;
+            f32 distance = fnd::Distance(pos.x, pos.z, x, z);
+            if (distance < nearest) {
+                nearest = distance;
+            }
         }
-        if (distance < nearest) {
-            nearest = distance;
+    } else {
+        for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
+            if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
+                continue;
+            }
+            fnd::Vec3 target = trigger->m_Pos;
+            f32 distance = fnd::Distance(pos, target);
+            if (distance < nearest) {
+                nearest = distance;
+            }
         }
     }
     return nearest;
@@ -229,18 +242,19 @@ f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u3
 f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32 max_y, u32 mask,
                                             const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
-    for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = m_Triggers.GetNext(trigger)) {
+    for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
         if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
             continue;
         }
-        fnd::Vec3 target(trigger->m_Pos.x, trigger->m_Pos.y, trigger->m_Pos.z);
+        fnd::Vec3 target = trigger->m_Pos;
         if (!(min_y <= target.y && target.y <= max_y)) {
             continue;
         }
-        if (!(pos.x - width <= target.x && target.x <= pos.x + width)) {
+        // The original checks the box bounds with >= and <= inverted.
+        if (!(pos.x - width >= target.x && pos.x + width <= target.x)) {
             continue;
         }
-        if (!(pos.z - depth <= target.z && target.z <= pos.z + depth)) {
+        if (!(pos.z - depth >= target.z && pos.z + depth <= target.z)) {
             continue;
         }
         f32 distance = fnd::Distance(pos, target);

@@ -4,6 +4,7 @@
 // fields the decompiled element filters read are mapped; the names are invented
 // (NAME_PROVENANCE.md).
 
+#include "gfx/handle.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -18,15 +19,13 @@ class DefaultObj;
 
 // Something that draws a shape in place of its own draw (DefaultObj::drawShape calls slot 4 of
 // each; Shape's destructor deletes them). Not mapped further.
-class ShapeDrawer {
+class ShapeDrawer : public HandlePtr {
 public:
-    virtual ~ShapeDrawer();
-    virtual void unknownSlot2();
-    virtual void unknownSlot3();
+    virtual ~ShapeDrawer() = default;
+    virtual void update() {}
     // Draws the shape into `buffer` (slot 4).
-    virtual void draw(class CommandBuffer& buffer);
+    virtual void draw(class CommandBuffer& buffer) {}
 
-    u8 pad_8[0x10 - 0x8];
     nn::util::IntrusiveListNode m_Node;  // 0x10
 };
 

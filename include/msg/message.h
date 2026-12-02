@@ -118,6 +118,17 @@ struct Toge {
     bool m_FixLong;
     // The frames the target's talk animation runs before the voice moves on (startTalk).
     s32 m_TalkWait;
+    std::string m_TalkAnime;  // the speaker's animations while the text prints and waits
+    std::string m_StayAnime;
+    std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
+    u8 pad_108[0x110 - 0x108];
+    // The locator of a fixed tail (Toge + 0x110; what finds it is not known).
+    gfx::lct::Locator* m_TailLocator;
+    // The tail's locators (Tail_U, Tail_D, Tail_L, Tail_R) and the MulTranslateVec3 orders
+    // added to them (Toge + 0x118 and + 0x138).
+    gfx::lct::Locator* m_TailLocators[4];
+    gfx::SrtOrderVec3* m_TailOrders[4];
+    u8 pad_158[0x160 - 0x158];
 };
 
 class Message : private HandlePtr, public nn::util::IntrusiveListBaseNode<Message> {
@@ -506,18 +517,6 @@ public:
     bool m_SelectDefaultCursorSet;
     u8 pad_2441[0x2450 - 0x2441];
     Toge m_Toge;
-    std::string m_TalkAnime;  // the speaker's animations while the text prints and waits
-    std::string m_StayAnime;
-    std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
-    u8 pad_2558[0x2560 - 0x2558];
-    // The locator of a fixed tail (Toge + 0x110; what finds it is not known).
-    gfx::lct::Locator* m_TailLocator;
-    // The tail's locators (Tail_U, Tail_D, Tail_L, Tail_R) and the MulTranslateVec3 orders
-    // added to them. Toge::createTails fills them at Toge + 0x118 and + 0x138, so the Toge
-    // probably extends over the strings above.
-    gfx::lct::Locator* m_TailLocators[4];
-    gfx::SrtOrderVec3* m_TailOrders[4];
-    u8 pad_25a8[0x25b0 - 0x25a8];
     Star m_Star;
     s32 m_ShakeCount;  // the shakes left
     f32 m_ShakeAmpX;
@@ -611,7 +610,7 @@ public:
 // A message window that offers choices (RTTI msg::SelectMessage). Only its result is mapped.
 class SelectMessage : public Message {
 public:
-    u8 pad_end[0x2a0c - sizeof(Message)];
+    u8 pad_29e8[0x24];
     s32 m_Result;  // the choice made
 };
 

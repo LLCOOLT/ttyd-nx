@@ -46,7 +46,7 @@ public:
     struct ReleaseInfo {
         uint32_t pad_00;
         float release;
-        bool isExponential;
+        uint8_t isExponential;
         uint8_t pad_09[7];
     };
 
@@ -57,8 +57,8 @@ public:
     uint32_t GetItemFileId(ItemId id) const;
     bool ReadFileInfo(uint32_t fileId, FileInfo* info) const;
     int32_t GetGroupState(ItemId id) const;
-    bool ReadSoundInfo(ItemId id, SoundInfo* info) const;
-    bool ReadReleaseInfo(ItemId id, ReleaseInfo* info) const;
+    bool ReadSoundInfo(SoundInfo* info, ItemId id) const;
+    bool ReadReleaseInfo(ReleaseInfo* info, ItemId id) const;
     // The label of an item (0x710017f9c8); a user parameter of a sound (0x710017fae4); a stream
     // sound's parameters, from the archive or its parameters hook (0x710017fcc0; the back end's
     // StartInfoNX::Params).
@@ -145,9 +145,9 @@ public:
     void AddAddonSoundArchive(const char* name, const AddonSoundArchive* archive, const void* dataManager);
     // Takes it off again (0x71001811e8).
     void RemoveAddonSoundArchive(const AddonSoundArchive* archive);
-    int32_t StartSound(SoundHandle* handle, SoundArchive::ItemId id);
-    int32_t HoldSound(SoundHandle* handle, SoundArchive::ItemId id, const void* info, bool hold);
-    int32_t PrepareSound(SoundHandle* handle);
+    int32_t StartSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
+    int32_t HoldSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
+    int32_t PrepareSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
 
     uint8_t pad_00[0x310];
 };
@@ -236,8 +236,8 @@ class SubMix {
 public:
     bool AppendEffect(EffectBase* effect, int bus, void* buffer, size_t size);
     bool AppendEffect(EffectAux* effect, int bus, void* buffer, size_t size);
-    void RemoveEffect(EffectBase* effect, int bus);
-    void RemoveEffect(EffectAux* effect, int bus);
+    bool RemoveEffect(EffectBase* effect, int bus);
+    bool RemoveEffect(EffectAux* effect, int bus);
     bool ClearEffect(int bus);
 
     // OutputReceiver's interface: the receiver's kind, its channels and its buses (slots 0-2).

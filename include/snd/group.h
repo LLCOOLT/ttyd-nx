@@ -33,7 +33,7 @@ public:
     };
 
     struct Command {
-        explicit Command(s32 type_) : type(type_), id(-1), archive(0), wait(0) { name[0] = '\0'; }
+        Command() : type(COMMAND_LOAD_ITEM), id(-1), archive(0), wait(0), name() {}
 
         s32 type;
         // The item and its archive (COMMAND_LOAD_ITEM).

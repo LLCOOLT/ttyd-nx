@@ -49,7 +49,7 @@ public:
     void LoadNow() override;  // 0x71003c0ce4
     bool IsLoaded() override;   // 0x71003c0d54
     void* GetData() override;   // 0x71003c0d64
-    size_t GetSize() override;  // 0x71003c0d7c
+    u32 GetSize() override;  // 0x71003c0d7c
 
     fs::File* m_File;  // 0xb0
     Memory m_Memory;   // 0xb8
@@ -68,7 +68,7 @@ public:
     void LoadNow() override;  // 0x71003c0f04
     bool IsLoaded() override;   // 0x71003c0f74
     void* GetData() override;   // 0x71003c0f84
-    size_t GetSize() override;  // 0x71003c0f9c
+    u32 GetSize() override;  // 0x71003c0f9c
     // The symbol `name`, and the qualified C++ name `name`, of the module; the module is
     // relocated on the first lookup (0x71003c0fb4, 0x71003c104c).
     void* FindSymbol(const char* name) override;

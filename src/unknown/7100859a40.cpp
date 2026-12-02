@@ -30,7 +30,8 @@ static inline bool UpdateJump(Puni* puni, s32 time) {
         }
     }
     f32 t = msec / static_cast<f32>(time);
-    puni->m_Pos.set_y(puni->m_JumpBaseY + t * (t * puni->m_JumpA + puni->m_JumpB));
+    f32 dy = t * (t * puni->m_JumpA + puni->m_JumpB);
+    puni->m_Pos.set_y(puni->m_JumpBaseY + dy);
     return false;
 }
 
@@ -61,7 +62,7 @@ void puniModeAwayjump(Puni* puni) {
             puni->m_RouteEnd = 1;
             puni->m_Anim = POSE_RUN2_NUM;
         }
-        if (msec >= static_cast<s32>(PUNI_AWAY_JUMP_TIME)) {
+        if (msec > static_cast<s32>(PUNI_AWAY_JUMP_TIME) - 1) {
             puni->m_Mode = PUNI_MODE_AWAY;
             puni->m_Anim = POSE_RUN2_NUM;
             puni->m_SubMode = 0;
@@ -71,7 +72,8 @@ void puniModeAwayjump(Puni* puni) {
         }
     }
     f32 t = msec / PUNI_AWAY_JUMP_TIME;
-    puni->m_Pos.set_y(puni->m_JumpBaseY + t * (t * puni->m_JumpA + puni->m_JumpB));
+    f32 dy = t * (t * puni->m_JumpA + puni->m_JumpB);
+    puni->m_Pos.set_y(puni->m_JumpBaseY + dy);
 }
 
 // 0x7100859b90
@@ -175,26 +177,20 @@ void puniModeAway(Puni* puni) {
 // 0x710085a160
 void puniModeHop(Puni* puni) {
     if (puni->m_SubMode == 0) {
-        puni->m_StartTime = pouch::g_PouchData->fieldTime;
-        puni->m_RouteEnd = 0;
-        puni->m_JumpFrame = 0;
-        puni->m_JumpBaseY = puni->m_Pos.get_y();
-        puni->m_JumpA = -1.8f;
-        puni->m_JumpB = 1.8f;
-        puni->m_SubMode = 1;
-        puni->m_Anim = POSE_RUN_NUM;
+        StartJump(puni, 0.45000002f, POSE_RUN_NUM);
         // A hop of 0.06 a frame in a random direction.
         std::uniform_real_distribution<f32> angle(0.0f, 360.0f);
         f32 radian = nn::util::DegreeToRadian(angle(math::g_RandomEngine));
         f32 s = std::sin(radian);
         f32 c = std::cos(radian);
         puni->m_Flags |= PUNI_FLAG_PoseCount;
-        puni->m_Velocity = math::Vec3(c * 0.0f - s * 0.06f, 0.0f, s * 0.0f + c * 0.06f);
+        puni->m_Velocity = math::Vec3(c * 0.0f - s * (0.6f * 0.1f), 0.0f,
+                                      s * 0.0f + c * (0.6f * 0.1f));
     } else if (puni->m_SubMode != 1) {
         return;
     }
     if (UpdateJump(puni, 200)) {
-        puni->m_SearchDistance = PUNI_NONE_PARAM;
+        puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
         puni->m_SubMode = 0;
@@ -213,7 +209,7 @@ void puniModeJump(Puni* puni) {
         return;
     }
     if (UpdateJump(puni, 200)) {
-        puni->m_SearchDistance = PUNI_NONE_PARAM;
+        puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
         puni->m_SubMode = 0;
@@ -232,7 +228,7 @@ void puniModeHighJump(Puni* puni) {
         return;
     }
     if (UpdateJump(puni, 300)) {
-        puni->m_SearchDistance = PUNI_NONE_PARAM;
+        puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
         puni->m_SubMode = 0;

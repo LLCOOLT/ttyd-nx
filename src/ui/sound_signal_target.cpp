@@ -35,16 +35,15 @@ f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
 }
 
 // 0x71003bb904
-bool SoundSignalTarget::isVisible() { return true; }
+bool SoundSignalTarget::isVisible(s32 index) { return true; }
 
 // 0x71003bb90c
 const char* SoundSignalTarget::getName() { return m_Model->m_Obj->m_Name; }
 
 // 0x71003bb91c
 const char* SoundSignalTarget::getAnimeName() {
-    // TODO: DefaultObj+0x5f0 is not mapped yet. The name is that object's +0x30 entry's
-    // nn::util::BinString (+0x20) text: null when the entry is null.
-    return nullptr;
+    const nn::g3d::ResDic* dic = m_Model->m_Obj->m_G3dFile->GetModelDic();
+    return dic != nullptr ? dic->GetKeyString(0) : nullptr;
 }
 
 // 0x71003bb944
@@ -55,19 +54,20 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
 
 // 0x71003bb968
 snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
+    snd::fnd::Vec3 result;
     gfx::models::DefaultObj* obj = m_Model->m_Obj;
     if (gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, bone) != -1) {
         gfx::lct::Locator* locator = m_Model->findLocator(bone);
         if (locator == nullptr) {
-            locator = m_Model->createLocator(bone);
+            locator = m_Model->m_Obj->m_Locators->find(bone);
             m_Model->m_Obj->calcAnimOnce();
         }
         if (locator != nullptr) {
             const nn::util::Float3& pos = locator->m_WorldPos;
-            return snd::fnd::Vec3(pos.x, pos.y, pos.z);
+            result = snd::fnd::Vec3(pos.x, pos.y, pos.z);
         }
     }
-    return snd::fnd::Vec3();
+    return result;
 }
 
 // 0x71003bba7c

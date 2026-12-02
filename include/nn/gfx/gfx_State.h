@@ -249,7 +249,7 @@ public:
     void Finalize(TDevice<TTarget>* device);  // 0x7100205f08
 
 private:
-    u8 m_Storage[0x28];
+    alignas(8) u8 m_Storage[0x28];
 };
 
 template <class TTarget>

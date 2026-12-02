@@ -22,6 +22,7 @@ static_assert(offsetof(DecalComponent::Decal, m_LightParam) == 0x80, "");
 static_assert(offsetof(DecalComponent::Decal, m_UsesDistanceAtten) == 0x84, "");
 
 // 0x71003a7b28
+DecalComponent::DecalComponent() = default;
 DecalComponent::~DecalComponent() {}
 
 // TODO: stays U. Main inlines ResBone::FindUserData into the six flag lookups (not into the

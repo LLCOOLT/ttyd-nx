@@ -569,7 +569,7 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
 // 0x7100963984
 void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights,
                                 s32 omniMode, bool usesSsao) {
-    u32 index = sunStatic && sunDynamic ? 2 : 0;
+    s32 index = sunStatic && sunDynamic ? 2 : 0;
     if (m_HasLocalLights && localLights) {
         if (m_UsesPointLight[0]) {
             index |= 4;
@@ -599,7 +599,8 @@ void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunD
     if (!usesSsao) {
         index |= 0x400;
     }
-    m_Shaders[index]->load(buffer.current());
+    Shader* shader = m_Shaders[index].get();
+    shader->load(buffer.current());
 }
 
 // 0x7100963a58

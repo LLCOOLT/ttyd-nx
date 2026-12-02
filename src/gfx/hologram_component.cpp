@@ -67,7 +67,7 @@ void HologramComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShad
         shader = m_FadeShader.get();
     } else {
         // FIXME: main compares the variant, not the type, with 11 here.
-        shader = variant != 11 ? m_Shader.get() : m_FadeShader.get();
+        shader = variant == 11 ? m_FadeShader.get() : m_Shader.get();
     }
     shader->m_Program->Load(&buffer.current());
     if (m_TextureSlot.IsValid()) {

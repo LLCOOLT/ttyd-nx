@@ -914,12 +914,11 @@ void Emitter::destroyLight(u64 id) {
     if (it == m_Lights.end()) {
         return;
     }
-    gfx::LightGroup* group = m_Scene->m_LightGroup;
-    if (it->m_PointLight.isValid() && group != nullptr) {
-        group->destroyLight(it->m_PointLight);
+    if (it->m_PointLight.isValid() && m_Scene->m_LightGroup != nullptr) {
+        m_Scene->m_LightGroup->destroyLight(it->m_PointLight);
     }
-    if (it->m_SpotLight.isValid() && group != nullptr) {
-        group->destroyLight(it->m_SpotLight);
+    if (it->m_SpotLight.isValid() && m_Scene->m_LightGroup != nullptr) {
+        m_Scene->m_LightGroup->destroyLight(it->m_SpotLight);
     }
     m_Lights.erase(it);
 }

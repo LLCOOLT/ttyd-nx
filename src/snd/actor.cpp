@@ -107,7 +107,7 @@ void Actor::UpdateActor(f32 frames) {
 
 // 0x71000284e8
 void Actor::ApplyScale(f32& x, f32& y, f32& z) {
-    Listener* listener = m_Owner->GetListener(m_Target->m_ListenerIndex);
+    Listener* listener = m_Owner->GetListener(m_Target->m_Index);
     if (listener == nullptr) {
         return;
     }
@@ -128,7 +128,7 @@ void Actor::ApplyScale(f32& x, f32& y, f32& z) {
     f32 scaleY = m_ScaleY * listener->GetScaleY();
     if (scaleY != 1.0f) {
         fnd::Vec3 center = listener->GetListenerPos();
-        y = center.y + scaleY * (y - center.y);
+        y = scaleY * (y - center.y) + center.y;
     }
 }
 
@@ -142,7 +142,7 @@ void Actor::UpdateTarget() {
         m_IsPosReset = false;
         m_Target->ResetPos();
     }
-    fnd::Vec3 pos(m_TargetPos.x, m_TargetPos.y, m_TargetPos.z);
+    fnd::Vec3 pos = m_TargetPos;
     m_Target->SetPos(pos);
 }
 
@@ -174,18 +174,14 @@ void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
 // 0x7100028840
 void Actor::MovePos(const fnd::Vec3& pos) {
     m_IsWarp = false;
-    m_MovePos.x = pos.x;
-    m_MovePos.y = pos.y;
-    m_MovePos.z = pos.z;
+    m_MovePos = pos;
     m_IsMoving = true;
     m_IsActive = true;
 }
 
 // 0x7100028864
 void Actor::WarpPos(const fnd::Vec3& pos) {
-    m_MovePos.x = pos.x;
-    m_MovePos.y = pos.y;
-    m_MovePos.z = pos.z;
+    m_MovePos = pos;
     m_IsWarp = true;
     m_IsMoving = true;
     m_IsActive = true;

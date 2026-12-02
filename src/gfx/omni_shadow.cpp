@@ -655,7 +655,8 @@ void OmniShadow::draw(CommandBuffer& buffer) {
     }
     buffer.current().SetRasterizerState(&m_Rasterizer);
     buffer.current().SetDepthStencilState(&m_NoDepthState);
-    m_BlurShader->load(buffer.current());
+    Shader* blurShader = m_BlurShader.get();
+    blurShader->load(buffer.current());
     for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
         if (entry.m_Kind != -1) {
             entry.m_Renderer->blur(buffer, *m_ShadowMap, *m_BlurMap, m_Sampler);

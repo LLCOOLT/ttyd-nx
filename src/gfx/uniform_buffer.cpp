@@ -129,7 +129,9 @@ void TextureSet::setRenderTarget(CommandBuffer& buffer, bool setViewport) {
     const nn::gfx::ColorTargetView* view = &m_Texture->m_Targets[0];
     buffer.current().SetRenderTargets(1, &view, nullptr);
     if (setViewport) {
-        g_Manager->setViewport(buffer, m_Width, m_Height);
+        f32 width = m_Width;
+        f32 height = m_Height;
+        g_Manager->setViewport(buffer, width, height);
     }
 }
 

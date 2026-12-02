@@ -28,6 +28,12 @@
 #include "wld/chr/style_mode.h"
 #include "wld/chr/talk_anim.h"
 #include "wld/chr/wind.h"
+
+namespace wld {
+namespace chr {
+class SyncBones;
+}  // namespace chr
+}  // namespace wld
 #include "wld/handle.h"
 #include "wld/res/res.h"
 
@@ -737,8 +743,14 @@ struct HitShape {
     // part's shape at 0x30; the class is not mapped): the shared shape data it refers to, then
     // its placement.
     struct PartDesc {
+        PartDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true),
+                     extra(0.0f, 0.0f, 0.0f) {}
         std::weak_ptr<void> data;  // 0x00
-        u8 placement[0x40 - 0x10];  // 0x10
+        math::Vec3 offset;         // 0x10
+        f32 radius;                // 0x20
+        bool enabled;              // 0x24
+        u8 pad_25[0x30 - 0x25];    // 0x25
+        math::Vec3 extra;          // 0x30
     };
     // Adds the part `name` described by `desc` with the group and mask given (0x710043fb04, in
     // the map objects' code; Mobj::init, the player's setup).
@@ -767,7 +779,8 @@ struct HitShape {
     // vector m_Units); hitInfos() gives it until the two are merged.
     collision::hit::HitInfoList& hitInfos() { return *reinterpret_cast<collision::hit::HitInfoList*>(pad_38); }
 
-    u8 pad_0[0x20];
+    std::string name;  // 0x00
+    u8 pad_18[0x20 - 0x18];
     std::vector<Part*> parts;  // 0x20
     u8 pad_38[0x60 - 0x38];
     std::vector<Contact*> contacts;  // 0x60
@@ -1836,7 +1849,7 @@ public:
     EmotionBalloon m_EmotionBalloon;  // 0x6b8 (Chr::bikkuri, hatena)
     // The collision mesh of the map the character is in (collision::hit::CheckBranch).
     std::shared_ptr<collision::mesh::MeshData> m_MapMesh;  // 0x6e0
-    u8 pad_6f0[0x6f8 - 0x6f0];
+    SyncBones* m_SyncBones;                                // 0x6f0
     char m_Name[0x40];  // 0x6f8
     // 3 from the constructor; the managers' character lists (chr::Manager::getChrList,
     // party::Manager::getActivePartyList) leave out EXIST_STATE_REMOVED.

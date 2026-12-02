@@ -8,6 +8,7 @@
 #include <cstring>
 #include <random>
 
+#include "math/angle.h"
 #include "math/interp.h"
 #include "math/random.h"
 #include "mem/manager.h"
@@ -189,7 +190,9 @@ f32 CosRad(f32 radian) {
 
 // 0x71003feaf0
 void SinCosf(f32 degree, f32* outSin, f32* outCos) {
-    nn::util::SinCosEst(outSin, outCos, degree * 3.1415927f / 180.0f);
+    f32 rad = degree * 3.1415927f / 180.0f;
+    *outSin = nn::util::SinEst(rad);
+    *outCos = -nn::util::CosEst(rad);
 }
 
 // 0x71003fec70
@@ -199,9 +202,9 @@ f32 Atan2(f32 y, f32 x) {
 
 // 0x71003ff030
 void MovePos(f32 dist, f32 degree, f32* x, f32* z) {
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, degree * 6.2831855f / 360.0f);
+    f32 rad = degree * 6.2831855f / 360.0f;
+    f32 c = nn::util::CosEst(rad);
+    f32 s = nn::util::SinEst(rad);
     *x += s * dist;
     *z -= c * dist;
 }
@@ -237,9 +240,9 @@ void InitializeNodeHeaps() {
     s_NodeHeap = mem::g_Manager->Alloc(NODE_HEAP_SIZE, 0x10, 0);
     g_ScriptAllocator.Initialize(g_ScriptHeap, NODE_HEAP_SIZE);
     s_NodeAllocator.Initialize(s_NodeHeap, NODE_HEAP_SIZE);
-    for (WorkBlock& block : g_WorkBlocks) {
-        block.ptr = nullptr;
-        block.lifetime = WORK_BLOCK_FREE;
+    for (s32 i = 0; i < WORK_BLOCK_NUM; i++) {
+        g_WorkBlocks[i].ptr = nullptr;
+        g_WorkBlocks[i].lifetime = WORK_BLOCK_FREE;
     }
 }
 }  // namespace base
@@ -278,7 +281,7 @@ s32 GetSeq() {
 // 0x71003ffc40
 f32 GetCamDir() {
     const gfx::cam::View* view = g_Wld->m_GfxObj->getCamera3d()->m_View;
-    return AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
+    return math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
 }
 
 }  // namespace wld

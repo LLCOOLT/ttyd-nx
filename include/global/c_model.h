@@ -44,6 +44,7 @@ static_assert(sizeof(CModel) == 0x60, "CModel layout");
 
 class CModelWiiU : public CModel {
 public:
+    virtual ~CModelWiiU() {}
     virtual void Allocate(u32 count);     // 0x7100211b6c
     virtual void Load(void* stream);      // 0x7100211c58
     virtual CMeshT* GetMesh(u32 index);   // 0x7100211d20: a function-local static mesh

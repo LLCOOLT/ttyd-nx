@@ -77,10 +77,10 @@ struct EnvElementData {
     s32 m_Type;
     u8 pad_14[0x18 - 0x14];
     // Places the voice with Actor::SetPosFixed instead of Actor::SetPos.
-    u8 m_FixedPos;
+    bool m_FixedPos;
     u8 pad_19;
     // Not started with the group; PlayElement starts it.
-    u8 m_Manual;
+    bool m_Manual;
     u8 pad_1b;
     // The fade of the music an ELEMENT_BGM_* element plays or stops.
     f32 m_BGMFade;
@@ -142,6 +142,10 @@ public:
     // A placement: one of PosType, two corners.
     class Pos {
     public:
+        Pos() = default;
+        Pos(s32 type, const fnd::Vec3& pos1, const fnd::Vec3& pos2)
+            : m_Type(type), m_Pos1(pos1), m_Pos2(pos2) {}
+
         s32 m_Type;
         fnd::Vec3 m_Pos1;
         fnd::Vec3 m_Pos2;
@@ -497,6 +501,10 @@ public:
     // A point of an element's path (0x38 bytes, pool of 128).
     class Pos {
     public:
+        Pos() = default;
+        Pos(s32 type, const fnd::Vec3& start, const fnd::Vec3& end)
+            : m_Type(type), m_Start(start), m_End(end) {}
+
         // Whether the path ignores the height: its points span from -100 to 100 or more, so the
         // sound follows the listener's height.
         bool IsFlat() const { return m_Start.y <= -100.0f && 100.0f <= m_End.y; }

@@ -69,9 +69,9 @@ public:
     // The back end's item the start info names, and the label of its sound.
     char m_ItemName[0x40];    // 0x148
     char m_SoundLabel[0x40];  // 0x188
-    u8 pad_1c8[0x1cc - 0x1c8];
+    s32 m_PlayType;           // 0x1c8
     // FIXME: SeqVoice reads 0x1cc as its loop flag (0x7100044324); Voice reads m_Loop at 0x1d4.
-    u8 pad_1cc[0x1d0 - 0x1cc];
+    s32 m_SeqLoop;            // 0x1cc
     // Set for a voice with no sound of its own (it only drives its children), and for a voice
     // that loops. FIXME: also read as the two conditions of its auto release.
     union {
@@ -114,7 +114,8 @@ public:
     f32 m_DecimationRange;   // 0x24c
     f32 m_DecimationVolume;  // 0x250
     f32 m_DecimationLpf;     // 0x254
-    u8 pad_258[0x260 - 0x258];
+    s32 m_StreamType;        // 0x258
+    s32 m_DelayType;         // 0x25c
     f32 m_BaseVolume;  // 0x260
     f32 m_Pitch;       // 0x264
     f32 m_Pan;         // 0x268
@@ -208,10 +209,12 @@ public:
     // the event (Voice) and as the sound and effect signal (SeqVoice); the voice's destructor
     // gives back a trigger set and an action set.
     union {
-        char m_EffectSignalName[0x84];
-        char m_SoundSignalName[0x84];
+        char m_EffectSignalName[0x80];
+        char m_SoundSignalName[0x80];
     };  // 0x340
-    char m_EventName[0x84];  // 0x3c4
+    s32 m_EffectSignalId;    // 0x3c0
+    char m_EventName[0x80];  // 0x3c4
+    s32 m_EventId;           // 0x444
     // The event flag of the voice (an event-driven sequence's element waits for its value), the
     // value it adds to the flag and how (1 subtracts, 2 adds; for a sequence, how it counts).
     union {

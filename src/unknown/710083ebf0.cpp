@@ -16,6 +16,8 @@
 
 namespace mri {
 
+PuniSystem* g_PuniSystem = nullptr;
+
 // Switches of the current map's puni layout (0x71025e1f70, 0x71025e1f74, 0x71025e1fa8,
 // 0x71025e1fa0, 0x71025e1fa4); not traced to their setters. Hidden: main reaches them directly.
 // The punis join the line whenever Mario is near (under 30 instead of 15).
@@ -57,13 +59,13 @@ void puniHagureFollows(Puni* puni) {
 // Moves every character behind `puni` in its line one place forward (0x7100843240).
 // 0x7100843240
 void puniShiftOrderAfter(Puni* puni) {
-    if (Puni* follower = puni->m_Follower) {
-        follower->m_Order--;
-        puniShiftOrderAfter(follower);
+    if (puni->m_Follower != nullptr) {
+        puni->m_Follower->m_Order--;
+        puniShiftOrderAfter(puni->m_Follower);
     }
-    if (Puni* target = puni->m_Target) {
-        target->m_Order--;
-        puniShiftOrderAfter(target);
+    if (puni->m_Target != nullptr) {
+        puni->m_Target->m_Order--;
+        puniShiftOrderAfter(puni->m_Target);
     }
 }
 
@@ -165,8 +167,10 @@ bool puniCheckJoin(Puni* puni) {
 // 0x710083f040
 void puniReturnHamari(Puni* puni) {
     puni->m_Pos = g_PuniSystem->m_HamariPos;
-    puni->m_Pos.set_x(puni->m_Pos.get_x() + RandRange(-1.0f, 1.0f) * 0.1f);
-    puni->m_Pos.set_z(puni->m_Pos.get_z() + RandRange(-1.0f, 1.0f) * 0.1f);
+    f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
+    puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
+    f32 dz = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
+    puni->m_Pos.set_z(puni->m_Pos.get_z() + dz);
     puni->m_PrevPos = puni->m_Pos;
 }
 
@@ -287,13 +291,16 @@ void DrawPuniCallback(Puni* /* puni */) {
 // square turned by 45 degrees (0x7100843430).
 // 0x7100843430
 bool IsInCrossArea(f32 size, f32 x, f32 z) {
+    bool inX = (35.0f - size <= x) & (x <= size + 35.0f);
+    bool inZ = (0.0f - size <= z) & (z <= size + 0.0f);
     f32 angle = nn::util::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
     f32 s = sinf(angle);
     f32 c = cosf(angle);
-    f32 rx = ((x - 35.0f) * c - s * z) + 35.0f;
+    f32 rx = (x - 35.0f) * c - s * z + 35.0f;
     f32 rz = (x - 35.0f) * s + c * z + 0.0f;
-    return rz <= size + 0.0f && 0.0f - size <= rz && rx <= size + 35.0f && 35.0f - size <= rx &&
-           z <= size + 0.0f && 0.0f - size <= z && x <= size + 35.0f && 35.0f - size <= x;
+    bool inRotX = (35.0f - size <= rx) & (rx <= size + 35.0f);
+    bool inRotZ = (0.0f - size <= rz) & (rz <= size + 0.0f);
+    return inRotX & inRotZ & inZ & inX;
 }
 
 // Shows the puni counter of the HUD with the numbers `numbers` (the count in the high half,

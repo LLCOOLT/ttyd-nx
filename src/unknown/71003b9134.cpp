@@ -131,8 +131,8 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
     m_Header = reinterpret_cast<Header*>(m_HeaderFile->getData());
     // The probes follow the header (0x60 bytes), 0x50 bytes each.
     const Probe* probes = reinterpret_cast<const Probe*>(m_Header + 1);
-    for (u32 i = 0; i < static_cast<u32>(m_Header->m_ProbeCount); i++) {
-        ProbeRef ref = {&probes[i], probes[i].m_IsEnabled != 0};
+    for (u32 i = 0; i < static_cast<u32>(m_Header->m_ProbeCount); i++, probes++) {
+        ProbeRef ref = {probes, probes->m_IsEnabled != 0};
         m_Probes.push_back(ref);
     }
 

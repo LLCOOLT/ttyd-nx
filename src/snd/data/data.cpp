@@ -76,12 +76,13 @@ inline void DestroyFind(Find*& find) {
 // The entry of the list `list` called `name`, or null.
 template <typename T>
 inline const T* FindByName(const DataList<T>* list, const char* name) {
-    if (list == nullptr) {
+    if (list == nullptr || list->num <= 0) {
         return nullptr;
     }
-    for (s32 i = 0; i < list->num; i++) {
-        if (strcmp(list->data[i].name, name) == 0) {
-            return &list->data[i];
+    const T* entry = list->data;
+    for (s32 i = list->num; i > 0; i--, entry++) {
+        if (strcmp(entry->name, name) == 0) {
+            return entry;
         }
     }
     return nullptr;
@@ -102,26 +103,21 @@ inline s32 RandomIndex(s32 count) {
 Handle s_SoundSignalFile;
 Handle s_EffectSignalFile;
 
-// The category names and their number (0x71024d41c8, 0x71024d41b0).
-const char* const* s_CategoryData;
-s32 s_CategoryDataNum;
-
-// The name indexes (0x71024d0178-0x71024d41c0).
+// The state of each voice, sequence voice and vibration entry (0x7100f20178, 0x7100fe0178,
+// 0x71024d0198).
 SlotFind* s_SlotFind;
 SoundSignalFind* s_SoundSignalFind;
 EffectSignalFind* s_EffectSignalFind;
 VibrationFind* s_VibrationFind;
-ReplaceFlagFind* s_ReplaceFlagFind[2];
-VoiceFind* s_VoiceFind;
-SeqVoiceFind* s_SeqVoiceFind;
-// Whether InitializeTriggerData has run (0x71024d41a8).
-bool s_IsTriggerDataReady;
-
-// The state of each voice, sequence voice and vibration entry (0x7100f20178, 0x7100fe0178,
-// 0x71024d0198).
 VoiceInfo s_VoiceInfo[VOICE_INFO_MAX];
 SeqVoiceInfo s_SeqVoiceInfo[SEQ_VOICE_INFO_MAX];
 VibrationInfo s_VibrationInfo[VIBRATION_INFO_MAX];
+ReplaceFlagFind* s_ReplaceFlagFind[2];
+bool s_IsTriggerDataReady;
+s32 s_CategoryDataNum;
+VoiceFind* s_VoiceFind;
+SeqVoiceFind* s_SeqVoiceFind;
+const char* const* s_CategoryData;
 
 // The group of the voice or sequence voice whose flag is `flagId`, or null.
 inline const s32* FindLinkIndex(s32 flagId) {
@@ -163,13 +159,13 @@ void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
 
 // 0x71000183e0
 void LoadSoundSignalFile(const char* path) {
-    s_SoundSignalFile = Manager::GetInstance()->m_FileManager->OpenFile(path, 0x40);
+    s_SoundSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_SoundSignalFile.GetPtr())->LoadNow();
 }
 
 // 0x7100018450
 void LoadEffectSignalFile(const char* path) {
-    s_EffectSignalFile = Manager::GetInstance()->m_FileManager->OpenFile(path, 0x40);
+    s_EffectSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_EffectSignalFile.GetPtr())->LoadNow();
 }
 
@@ -377,13 +373,21 @@ VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     if (s_VoiceFind == nullptr) {
         InitializeVoiceData();
     }
-    if (id == 0xffffffff || s_VoiceFind->m_Sorted == nullptr) {
+    if (id == 0xffffffff) {
         return nullptr;
     }
-    const VoiceFind::SearchData* entry =
-        unsorted ? &s_VoiceFind->m_SearchData[id & 0xffffff] : s_VoiceFind->m_Sorted[id & 0xffffff];
-    *info = entry->m_Info;
-    return entry->m_Data;
+    if (unsorted) {
+        if (s_VoiceFind->m_Sorted == nullptr) {
+            return nullptr;
+        }
+        *info = s_VoiceFind->m_SearchData[id & 0xffffff].m_Info;
+        return s_VoiceFind->m_SearchData[id & 0xffffff].m_Data;
+    }
+    if (s_VoiceFind->m_Sorted == nullptr) {
+        return nullptr;
+    }
+    *info = s_VoiceFind->m_Sorted[id & 0xffffff]->m_Info;
+    return s_VoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
 // 0x710001a040
@@ -523,11 +527,14 @@ SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     if (s_SoundSignalFind == nullptr) {
         InitializeSoundSignalData();
     }
+    if (unsorted) {
+        if (s_SoundSignalFind->m_Sorted == nullptr) {
+            return nullptr;
+        }
+        return s_SoundSignalFind->m_SearchData[id & 0xffffff].m_Data;
+    }
     if (s_SoundSignalFind->m_Sorted == nullptr) {
         return nullptr;
-    }
-    if (unsorted) {
-        return s_SoundSignalFind->m_SearchData[id & 0xffffff].m_Data;
     }
     return s_SoundSignalFind->m_Sorted[id & 0xffffff]->m_Data;
 }
@@ -581,11 +588,14 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     if (s_EffectSignalFind == nullptr) {
         InitializeEffectSignalData();
     }
+    if (unsorted) {
+        if (s_EffectSignalFind->m_Sorted == nullptr) {
+            return nullptr;
+        }
+        return s_EffectSignalFind->m_SearchData[id & 0xffffff].m_Data;
+    }
     if (s_EffectSignalFind->m_Sorted == nullptr) {
         return nullptr;
-    }
-    if (unsorted) {
-        return s_EffectSignalFind->m_SearchData[id & 0xffffff].m_Data;
     }
     return s_EffectSignalFind->m_Sorted[id & 0xffffff]->m_Data;
 }
@@ -610,13 +620,16 @@ void InitializeVibrationData() {
     if (list == nullptr || list->num == 0) {
         return;
     }
+    memset(s_VibrationInfo, 0, sizeof(VibrationInfo) * list->num);
     for (s32 i = 0; i < list->num; i++) {
         s_VibrationInfo[i].id = 200000 + i;
         s_VibrationInfo[i].linkId = 200000 + i;
     }
     s_VibrationFind = CreateFind<VibrationFind>(list->num);
+    list = FindList<VibrationData>("snd::data::s_vibrationDataList");
     for (s32 i = 0; i < list->num; i++) {
         s_VibrationFind->Push(list->data[i].name, &list->data[i], &s_VibrationInfo[i]);
+        s_VibrationInfo[i].data = &list->data[i];
     }
     if (s_VibrationFind->m_Sorted != nullptr) {
         s_VibrationFind->Sort();
@@ -664,13 +677,21 @@ VibrationData* GetVibrationData(u32 id, VibrationInfo** info, bool unsorted) {
     if (s_VibrationFind == nullptr) {
         InitializeVibrationData();
     }
-    if (s_VibrationFind == nullptr || id == 0xffffffff || s_VibrationFind->m_Sorted == nullptr) {
+    if (s_VibrationFind == nullptr || id == 0xffffffff) {
         return nullptr;
     }
-    const VibrationFind::SearchData* entry =
-        unsorted ? &s_VibrationFind->m_SearchData[id & 0xffffff] : s_VibrationFind->m_Sorted[id & 0xffffff];
-    *info = entry->m_Info;
-    return entry->m_Data;
+    if (unsorted) {
+        if (s_VibrationFind->m_Sorted == nullptr) {
+            return nullptr;
+        }
+        *info = s_VibrationFind->m_SearchData[id & 0xffffff].m_Info;
+        return s_VibrationFind->m_SearchData[id & 0xffffff].m_Data;
+    }
+    if (s_VibrationFind->m_Sorted == nullptr) {
+        return nullptr;
+    }
+    *info = s_VibrationFind->m_Sorted[id & 0xffffff]->m_Info;
+    return s_VibrationFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
 // 0x710001c650
@@ -695,8 +716,12 @@ void InitializeReplaceFlagData() {
 // 0x710001caf0
 void FinalizeReplaceFlagData() {
     if (s_ReplaceFlagFind[0] != nullptr) {
-        DestroyFind(s_ReplaceFlagFind[0]);
-        DestroyFind(s_ReplaceFlagFind[1]);
+        s_ReplaceFlagFind[0]->~ReplaceFlagFind();
+        Free(s_ReplaceFlagFind[0]);
+        s_ReplaceFlagFind[0] = nullptr;
+        s_ReplaceFlagFind[1]->~ReplaceFlagFind();
+        Free(s_ReplaceFlagFind[1]);
+        s_ReplaceFlagFind[1] = nullptr;
     }
 }
 

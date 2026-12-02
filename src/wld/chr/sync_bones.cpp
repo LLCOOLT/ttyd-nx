@@ -136,18 +136,19 @@ void SyncBones::update(const void* matrices, bool sleep, bool force) {
 // 0x71003d87a8
 void SyncBones::updateVisible(const void* chrState, bool hidden) {
     const ChrState* state = static_cast<const ChrState*>(chrState);
-    u8 mode;
-    bool hide;
+    u8 mode = 1;
+    bool hide = true;
     if (!hidden) {
         hide = (state->m_StatusFlags & 0x80110000) != 0;
-        mode = hide ? 2 : 1;
+        if (hide) {
+            mode = 2;
+        }
         if (!hide && (state->m_StyleFlags & 3) == 1) {
             // By bone: each body is shown as its bone is.
             m_VisibleMode = 0;
             for (size_t i = 0; i < m_Bones.size(); i++) {
                 Bone* bone = m_Bones[i];
-                Body* body = bone->m_Body;
-                if (body == nullptr) {
+                if (bone->m_Body == nullptr) {
                     continue;
                 }
                 u32 bit = 0;
@@ -155,13 +156,12 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
                     !bone->m_Locator->m_Manager->isBoneVisible(bone->m_Locator->m_BoneIndex, true)) {
                     bit = 2;
                 }
-                body->m_Flags = (body->m_Flags & ~2u) | bit;
+                bone->m_Body->m_Flags = (bone->m_Body->m_Flags & ~2u) | bit;
             }
             return;
         }
     } else {
         mode = 2;
-        hide = true;
     }
     if (m_VisibleMode == mode) {
         return;

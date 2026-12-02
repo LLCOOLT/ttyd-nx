@@ -33,7 +33,7 @@ const char* const GROUP_FIELD = "field";
 const char* const GROUP_FIELD_SUB = "fieldSub";
 
 // The distance the env elements use for "unplaced" and "far away".
-const f32 FAR_DISTANCE = 10000.0f;
+const f32 FAR_DISTANCE = 9999.0f;
 
 // Parks the voice of `element` in a free keep slot, for an element of the same id in the next
 // sound, unless a force stop was asked for.
@@ -203,13 +203,13 @@ void Env::StartGroup(Group* group) {
     }
     fnd::Vec3 listenerPos = listener.Get<Listener>()->GetPos();
     fnd::Vec3 pos = GetListenerPos();
-    if (!(listenerPos.y > -100000.0f)) {
+    if (listenerPos.y <= -100000.0f) {
         return;
     }
 
     // The nearest return gain element applies; the others wait.
     Element* nearest = nullptr;
-    f32 nearestDistance = FAR_DISTANCE;
+    f32 nearestDistance = 9999.0f;
     for (Element*& element : group->m_Elements) {
         if (element->m_Type == ELEMENT_RETURN_GAIN) {
             fnd::Vec3 elementPos;
@@ -224,24 +224,26 @@ void Env::StartGroup(Group* group) {
     if (nearest != nullptr) {
         for (Element*& element : group->m_Elements) {
             if (element->m_Type == ELEMENT_RETURN_GAIN) {
-                bool isNearest = element == nearest;
-                if (isNearest) {
-                    Manager::GetInstance()->m_Effect->SetParamAll(effect::PARAM_RETURN_GAIN, element->m_Value, 0.0f);
+                if (element == nearest) {
+                    Manager::GetInstance()->m_Effect->SetParamAll(effect::PARAM_RETURN_GAIN,
+                                                                  element->m_Value, 0.0f);
+                    element->m_Stopped = false;
+                } else {
+                    element->m_Stopped = true;
                 }
-                element->m_Stopped = !isNearest;
             }
         }
     }
 
     // The same for the env level.
-    pos = GetListenerPos();
+    fnd::Vec3 pos2 = GetListenerPos();
     nearest = nullptr;
-    nearestDistance = FAR_DISTANCE;
+    nearestDistance = 9999.0f;
     for (Element*& element : group->m_Elements) {
         if (element->m_Type == ELEMENT_ENV_LEVEL) {
             fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, pos);
-            f32 distance = fnd::CalcDistance(pos, elementPos);
+            CalcElementPos(element, elementPos, pos2);
+            f32 distance = fnd::CalcDistance(pos2, elementPos);
             if (distance < nearestDistance) {
                 nearest = element;
                 nearestDistance = distance;
@@ -251,11 +253,12 @@ void Env::StartGroup(Group* group) {
     if (nearest != nullptr) {
         for (Element*& element : group->m_Elements) {
             if (element->m_Type == ELEMENT_ENV_LEVEL) {
-                bool isOther = element != nearest;
-                if (!isOther) {
+                if (element == nearest) {
                     Manager::GetInstance()->m_Effect->m_EnvLevel = element->m_Value;
+                    element->m_Stopped = false;
+                } else {
+                    element->m_Stopped = true;
                 }
-                element->m_Stopped = isOther;
             }
         }
     }
@@ -504,7 +507,9 @@ void Env::RemoveGroup(const char* name) {
 void Env::StopGroup(Group* group, f32 fade, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
-            KeepElementVoice(this, element);
+            if (!m_ForceStop && element->m_Positions.size() != 0) {
+                KeepElementVoice(this, element);
+            }
         }
         if (Voice* voice = element->m_Voice.Get<Voice>()) {
             voice->Stop(Fade(fade), true);
@@ -532,14 +537,12 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
         if (m_CurrentSub != nullptr && strcmp(m_CurrentSub->m_Name, data->m_Name) == 0) {
             return;
         }
-        m_LastSub = data;
-        m_CurrentSub = data;
+        m_LastSub = m_CurrentSub = data;
     } else {
         if (m_Current != nullptr && strcmp(m_Current->m_Name, data->m_Name) == 0) {
             return;
         }
-        m_Last = data;
-        m_Current = data;
+        m_Last = m_Current = data;
     }
 
     for (s32 i = 0; i < data->m_ElementCount; i++) {
@@ -562,10 +565,9 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
             if (posData.m_Type == 0) {
                 continue;
             }
-            Pos* pos = m_PosAlloc.m_List.Take();
-            pos->m_Type = posData.m_Type;
-            new (&pos->m_Pos1) fnd::Vec3(posData.m_X1, posData.m_Y1, posData.m_Z1);
-            new (&pos->m_Pos2) fnd::Vec3(posData.m_X2, posData.m_Y2, posData.m_Z2);
+            Pos* pos = m_PosAlloc.Create(posData.m_Type,
+                                         fnd::Vec3(posData.m_X1, posData.m_Y1, posData.m_Z1),
+                                         fnd::Vec3(posData.m_X2, posData.m_Y2, posData.m_Z2));
             element->m_Positions.emplace_back(pos);
         }
         const char* name = elementData.m_Name;
@@ -675,6 +677,7 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
         fnd::Vec3 point;
         switch (pos->m_Type) {
         case POS_GLOBAL:
+            point = listener;
             break;
         case POS_HEIGHT: {
             // The listener's spot, at the band's nearest height.
@@ -684,8 +687,7 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
                 low = pos->m_Pos2.y;
                 high = pos->m_Pos1.y;
             }
-            point.x = listener.x;
-            point.z = listener.z;
+            point = pos->m_Pos1;
             if (listener.y < low) {
                 point.y = low;
             } else if (listener.y > high) {
@@ -700,6 +702,7 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
             break;
         case POS_BOX: {
             // The listener held inside the box.
+            point = pos->m_Pos1;
             f32 minX = pos->m_Pos1.x;
             f32 maxX = pos->m_Pos2.x;
             if (minX > maxX) {
@@ -712,25 +715,37 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
                 minZ = pos->m_Pos2.z;
                 maxZ = pos->m_Pos1.z;
             }
+            f32 halfX = (maxX - minX) * 0.5f;
+            f32 halfZ = (maxZ - minZ) * 0.5f;
+            f32 cx = minX + halfX;
+            f32 cz = minZ + halfZ;
+            f32 boxMinX = cx - halfX;
+            f32 boxMaxX = cx + halfX;
+            f32 boxMinZ = cz - halfZ;
+            f32 boxMaxZ = cz + halfZ;
+            point.x = listener.x < boxMinX ? boxMinX : (listener.x > boxMaxX ? boxMaxX : listener.x);
+            point.z = listener.z < boxMinZ ? boxMinZ : (listener.z > boxMaxZ ? boxMaxZ : listener.z);
             f32 minY = pos->m_Pos1.y;
             f32 maxY = pos->m_Pos2.y;
             if (minY > maxY) {
                 minY = pos->m_Pos2.y;
                 maxY = pos->m_Pos1.y;
             }
-            point.x = listener.x < minX ? minX : (listener.x > maxX ? maxX : listener.x);
-            point.z = listener.z < minZ ? minZ : (listener.z > maxZ ? maxZ : listener.z);
-            point.y = listener.y < minY ? minY : (listener.y > maxY ? maxY : listener.y);
+            if (listener.y < minY) {
+                point.y = minY;
+            } else if (listener.y > maxY) {
+                point.y = maxY;
+            } else {
+                point.y = listener.y;
+            }
             break;
         }
         case POS_CIRCLE:
             CalcCirclePos(pos, listener, point);
             break;
         }
-        if (fnd::CalcDistance(point, listener) < fnd::CalcDistance(out, listener)) {
-            out.x = point.x;
-            out.y = point.y;
-            out.z = point.z;
+        if (fnd::CalcDistance(out, listener) > fnd::CalcDistance(point, listener)) {
+            out = point;
         }
     }
     if (element->m_Type == ELEMENT_OVERHEAD) {
@@ -750,11 +765,11 @@ void Env::ClearGroup(Group* group) {
             m_PosAlloc.m_List.Give(element->m_Positions.back());
             element->m_Positions.pop_back();
         }
-        std::vector<Pos*>().swap(element->m_Positions);
+        element->m_Positions.shrink_to_fit();
         m_ElementAlloc.Free(element);
         group->m_Elements.pop_back();
     }
-    std::vector<Element*>().swap(group->m_Elements);
+    group->m_Elements.shrink_to_fit();
 }
 
 // 0x7100079e58
@@ -910,10 +925,12 @@ void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& ou
     f32 x = pos->m_Pos1.x;
     f32 y1 = pos->m_Pos1.y;
     f32 z = pos->m_Pos1.z;
+    f32 x2 = pos->m_Pos2.x;
     f32 y2 = pos->m_Pos2.y;
+    f32 z2 = pos->m_Pos2.z;
     f32 distance = fnd::CalcDistance2D(x, z, listener.x, listener.z);
-    f32 radius = fnd::CalcDistance2D(x, z, pos->m_Pos2.x, pos->m_Pos2.z);
-    if (radius <= distance) {
+    f32 radius = fnd::CalcDistance2D(x, z, x2, z2);
+    if (!(distance < radius)) {
         // Outside: the circle's edge towards the listener.
         f32 angle = fnd::CalcAngle(x, z, listener.x, listener.z);
         out.x = x;
@@ -1001,7 +1018,8 @@ void ForceStopRequest() {
 void ClearKeepVoices() {
     Env* env = s_Instance;
     for (s32 i = 0; i < Env::KEEP_VOICE_COUNT; i++) {
-        env->m_KeepVoices[i].Clear();
+        env->m_KeepVoices[i].m_Id = 0;
+        env->m_KeepVoices[i].m_Voice.Invalidate();
     }
 }
 

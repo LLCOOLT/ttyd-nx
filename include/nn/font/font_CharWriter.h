@@ -12,6 +12,11 @@
 namespace nn {
 namespace font {
 
+struct DispStringBuffer {
+    uint8_t pad_00[0x30];
+    bool m_Visible;  // 0x30
+};
+
 class CharWriter {
 public:
     // Empty in this build (0x71001b8d40).
@@ -61,6 +66,8 @@ public:
     void SetLineSpace(float space) { m_LineSpace = space; }
     void SetDrawFlag(uint32_t flag) { m_DrawFlag = flag; }
 
+    DispStringBuffer* GetDispStringBuffer() const { return m_pDispStringBuffer; }
+
 private:
     nn::util::Color4u8 m_TextColors[2];  // 0x0: the top and bottom colours
     uint8_t pad_8[0xc - 0x8];
@@ -80,7 +87,9 @@ private:
     // TextWriterBase draw flags: 0x1/0x2 centre/right the lines, 0x10/0x20 the origin, 0x100 the
     // vertical middle).
     uint32_t m_DrawFlag;  // 0x50
-    uint8_t pad_54[0x68 - 0x54];
+    uint8_t pad_54[0x58 - 0x54];
+    DispStringBuffer* m_pDispStringBuffer;  // 0x58
+    uint8_t pad_60[0x68 - 0x60];
 };
 
 }  // namespace font

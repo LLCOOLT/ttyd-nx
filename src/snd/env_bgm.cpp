@@ -97,12 +97,12 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
             continue;
         }
         s32 type = posData.m_Type;
-        fnd::Vec3 pos1(posData.m_X1, posData.m_Y1, posData.m_Z1);
         fnd::Vec3 pos2(posData.m_X2, posData.m_Y2, posData.m_Z2);
+        fnd::Vec3 pos1(posData.m_X1, posData.m_Y1, posData.m_Z1);
         EnvBGM::Pos* pos = envBGM->m_PosAlloc.Create();
         pos->m_Type = type;
-        pos->m_Pos1 = pos1;
         pos->m_Pos2 = pos2;
+        pos->m_Pos1 = pos1;
         element->m_Positions.emplace_back(pos);
     }
 }
@@ -1089,10 +1089,13 @@ f32 EnvBGM::CalcMixRate(Element* element, const fnd::Vec3& pos, const fnd::Vec3&
         }
         f32 value = 1.0f - outside / width;
         nearestDistance = distance;
-        if (value < 0.0f) {
-            continue;
+        if (value >= 0.0f) {
+            if (value > 1.0f) {
+                rate = 1.0f;
+            } else {
+                rate = value;
+            }
         }
-        rate = value <= 1.0f ? value : 1.0f;
     }
     return rate;
 }
@@ -1112,18 +1115,20 @@ bool EnvBGM::IsInside(Element* element, const fnd::Vec3& pos) {
             if (distance <= fnd::Distance(x, z, rimX, rimZ)) {
                 f32 low = y1 > y2 ? y2 : y1;
                 f32 high = y1 > y2 ? y1 : y2;
-                inside = ((low <= pos.y) & (high >= pos.y)) | inside;
+                inside |= (low <= pos.y) & (high >= pos.y);
             }
         } else if (area->m_Type == Env::POS_BOX) {
             f32 x1 = area->m_Pos1.x;
-            f32 x2 = area->m_Pos2.x;
-            f32 minX = x1 > x2 ? x2 : x1;
-            f32 maxX = x1 > x2 ? x1 : x2;
             f32 z1 = area->m_Pos1.z;
+            f32 x2 = area->m_Pos2.x;
             f32 z2 = area->m_Pos2.z;
-            f32 minZ = z1 > z2 ? z2 : z1;
+            f32 pz = pos.z;
+            f32 maxX = x1 > x2 ? x1 : x2;
+            f32 minX = x1 > x2 ? x2 : x1;
             f32 maxZ = z1 > z2 ? z1 : z2;
+            f32 minZ = z1 > z2 ? z2 : z1;
             // The ground rectangle as a centre and half sizes.
+            f32 px = pos.x;
             f32 halfX = (maxX - minX) * 0.5f;
             f32 halfZ = (maxZ - minZ) * 0.5f;
             f32 centerX = minX + halfX;
@@ -1132,12 +1137,12 @@ bool EnvBGM::IsInside(Element* element, const fnd::Vec3& pos) {
             f32 highX = centerX + halfX;
             f32 lowZ = centerZ - halfZ;
             f32 highZ = centerZ + halfZ;
-            if (pos.x >= lowX && pos.x <= highX && pos.z >= lowZ && pos.z <= highZ) {
+            if (px >= lowX && px <= highX && pz >= lowZ && pz <= highZ) {
                 f32 y1 = area->m_Pos1.y;
                 f32 y2 = area->m_Pos2.y;
                 f32 low = y1 > y2 ? y2 : y1;
                 f32 high = y1 > y2 ? y1 : y2;
-                inside = ((low <= pos.y) & (high >= pos.y)) | inside;
+                inside |= (low <= pos.y) & (high >= pos.y);
             }
         }
     }
@@ -1153,8 +1158,8 @@ void EnvBGM::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& o
     f32 y2 = pos->m_Pos2.y;
     f32 z2 = pos->m_Pos2.z;
     // The listener projected on the line in the ground plane, as a fraction of the segment.
-    f32 dx = x2 - x1;
     f32 dz = z2 - z1;
+    f32 dx = x2 - x1;
     f32 t = (dx * (listener.x - x1) + dz * (listener.z - z1)) / (dx * dx + dz * dz);
     if (t >= 0.0f && t <= 1.0f) {
         out.x = x2 * t + x1 * (1.0f - t);

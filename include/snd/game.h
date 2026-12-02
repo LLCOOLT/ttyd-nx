@@ -117,11 +117,12 @@ public:
     FF* m_FF;                      // 0x20
     Env* m_Env;                    // 0x28
     GroupCtrl* m_GroupCtrl;        // 0x30
-    u8 pad_38[0x48 - 0x38];
+    void* m_Reserved38;            // 0x38
+    void* m_Reserved40;            // 0x40
     bool m_Initialized;            // 0x48
     // The final mix (snd::fx::FxFinalMix) and its filter: on only for the speakers.
     Handle m_FinalMix;             // 0x50
-    u8 pad_60[0x70 - 0x60];
+    Handle m_FinalMixFilter;       // 0x60
     // The master slots silenced: the music, the ambience, the sound effects and the fanfares;
     // the music only lowered.
     bool m_MuteBGM;                // 0x70
@@ -142,7 +143,7 @@ public:
     // The set-ups in use (the entries of "snd::data::s_effectDataList", "s_auxBusDataList",
     // "s_surroundDataList" and "s_groupDataList") and the ones before them.
     const data::EffectData* m_Effect;              // 0x80
-    u8 pad_88[0x90 - 0x88];
+    void* m_Reserved88;                            // 0x88
     const data::BusData* m_AuxBus;                 // 0x90
     const data::SurroundData* m_Surround;          // 0x98
     const data::SurroundData* m_VibrationSurround; // 0xa0
@@ -160,7 +161,8 @@ public:
     Handle m_ActionSets[DISPOS_EVENT_COUNT];  // 0x160
     // ExitField clears the music.
     bool m_CheckStopBGM;           // 0x1a0
-    u8 pad_1a1[0x1a8 - 0x1a1];
+    u8 pad_1a1[0x1a4 - 0x1a1];
+    s32 m_OutputChannels;          // 0x1a4
     // Signalled when the audio output device changes.
     nn::os::SystemEvent m_AudioDeviceEvent;  // 0x1a8
     // The listener and the ducking of the ambience when it jumps: a jump of `m_JumpDist` to 1000

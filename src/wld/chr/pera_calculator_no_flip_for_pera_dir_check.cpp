@@ -294,7 +294,10 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
 // 0x71005109f0
 math::Vec3 Param::getDirVec() const {
     f32 angle = nn::util::DegreeToRadian(m_Dir);
-    return math::Vec3(nn::util::SinEst(angle), 0.0f, nn::util::CosEst(angle));
+    math::Vec3 dir(0.0f, 0.0f, 0.0f);
+    dir.set_x(nn::util::SinEst(angle));
+    dir.set_z(-nn::util::CosEst(angle));
+    return dir;
 }
 
 // 0x7100510ec0

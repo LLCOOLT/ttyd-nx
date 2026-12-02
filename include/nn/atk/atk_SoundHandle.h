@@ -10,6 +10,7 @@
 
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_IntrusiveList.h"
+#include "nn/util/util_VectorApi.h"
 
 namespace nn {
 namespace atk {
@@ -55,6 +56,10 @@ public:
     void Stop(int fadeFrames);
     void Mute(bool mute, int fadeFrames);
     void Pause(bool pause, int fadeFrames);
+    virtual ~BasicSound();
+    virtual void vfunc2();
+    virtual void vfunc3();
+    virtual void vfunc4();
     virtual bool IsPrepared() const;
     // The sound's id.
     uint32_t GetId() const;
@@ -131,6 +136,7 @@ struct SoundInfo {
     int32_t sampleRate;
     int64_t loopStart;
     int64_t loopEnd;
+    uint8_t pad_18[0x10];
 };
 
 // The toolkit's sounds of each kind (detail classes, as the references above name them).
@@ -257,16 +263,16 @@ public:
     Sound3DListener();
     // (0x710017f198)
     void SetMatrix(const float matrix[4][4]);
-    void SetInteriorSize(float size) { m_InteriorSize = size; }
-    void SetMaxVolumeDistance(float distance) { m_MaxVolumeDistance = distance; }
-    void SetUnitDistance(float distance) { m_UnitDistance = distance; }
-    void SetMaxBiquadFilterValue(float value) { m_MaxBiquadFilterValue = value; }
+    void SetInteriorSize(float size);
+    void SetMaxVolumeDistance(float distance);
+    void SetUnitDistance(float distance);
+    void SetMaxBiquadFilterValue(float value);
 
     uint8_t pad_00[0x40];
     float m_Position[4];  // 0x40
     uint8_t pad_50[0x60 - 0x50];
-    float m_InteriorSize;
     float m_MaxVolumeDistance;
+    float m_InteriorSize;
     float m_UnitDistance;
     uint8_t pad_6c[0x70 - 0x6c];
     float m_MaxBiquadFilterValue;
@@ -284,8 +290,8 @@ public:
     Sound3DActor(void* soundArchivePlayer, void* sound3DManager);
     virtual ~Sound3DActor();
     // (0x710017e7e8, 0x710017e78c, 0x710017e7d4)
-    void SetPosition(const float position[3]);
-    void SetVelocity(const float velocity[3]);
+    void SetPosition(const nn::util::Vector3fType& position);
+    void SetVelocity(const nn::util::Vector3fType& velocity);
     void ResetPosition();
     // Starts sound `soundId` of the add-on archive `addon` (null: the main archive) with the
     // toolkit's start info (0x7100183888).
@@ -294,8 +300,8 @@ public:
     uint8_t pad_08[0xe8 - 0x08];
     uint32_t m_UserParam;
     uint8_t pad_ec[0xf0 - 0xec];
-    float m_Velocity[4];
-    float m_Position[4];
+    nn::util::Vector3fType m_Velocity;
+    nn::util::Vector3fType m_Position;
     // 0x120 bytes: Sound3DActorNX allocates that much.
     uint8_t pad_110[0x120 - 0x110];
 };

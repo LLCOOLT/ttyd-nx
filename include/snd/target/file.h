@@ -37,7 +37,7 @@ public:
     virtual void LoadNow();
     virtual bool IsLoaded();
     virtual void* GetData();
-    virtual size_t GetSize();
+    virtual u32 GetSize();
 
     // Its place in the file manager's list (FileManager::m_Files).
     fnd::ListNode<File> m_Node;  // 0x10
@@ -60,7 +60,7 @@ public:
     void LoadNow() override;
     bool IsLoaded() override;
     void* GetData() override;
-    size_t GetSize() override;
+    u32 GetSize() override;
     // The address of the symbol and of the function `name` in the loaded module (slots 10, 11).
     virtual void* FindSymbol(const char* name);
     virtual void* FindFunction(const char* name);

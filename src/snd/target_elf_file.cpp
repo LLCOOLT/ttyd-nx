@@ -40,7 +40,7 @@ bool TargetElfFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
 void* TargetElfFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
 
 // 0x71003c0f9c
-size_t TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
+u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
 
 // 0x71003c0fb4
 void* TargetElfFile::FindSymbol(const char* name) {

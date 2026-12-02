@@ -3,7 +3,10 @@
 #include <cmath>
 #include <random>
 
+#include "eft/manager.h"
+#include "gfx/cam/viewproj.h"
 #include "math/random.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/fade.h"
@@ -14,6 +17,8 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/effect.h"
 #include "wld/btl/ui/ui.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace btl {
@@ -39,13 +44,13 @@ void UIElementAP::entry() {
     m_State = 0;
     for (s32 i = 0; i < 100; i++) {
         Star* star = &m_Stars[i];
-        star->m_Active = false;
+        star->m_Active = 0;
         star->m_State = ELEMENT_AP_STAR_APPEAR;
-        star->m_Position = math::Vec3();
-        star->m_Speed = math::Vec3();
-        star->m_From = math::Vec3();
-        star->m_To = math::Vec3();
-        star->m_Scale = math::Vec3();
+        star->m_Position = math::Vec3::Zero();
+        star->m_Speed = math::Vec3::Zero();
+        star->m_From = math::Vec3::Zero();
+        star->m_To = math::Vec3::Zero();
+        star->m_Scale = math::Vec3::Zero();
         star->m_Ap = 0;
         star->m_Angle = 0.0f;
         star->m_AngleSpeed = 0.0f;
@@ -82,7 +87,7 @@ void UIElementAP::update() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     // The star power gauge, where the stars fly to (the constant at 0x7100c36960; the vortex
     // takes its distances from (98, 493)).
-    const math::Vec3 gauge(98.0f, 493.0f, 0.0f);
+    const math::Vec3 gauge(94.0f, 493.0f, 0.0f);
     m_Target = gauge;
     if ((audience->m_BaseFlags & 0x100002) != 2) {
         s_GainedAp = 0;
@@ -114,13 +119,15 @@ void UIElementAP::update() {
                 m_StarGetSe.clear();
             }
             audience->m_UpDownPP = 0;
-            // TODO: AudienceWork 0x2f35c = 0.
+            audience->m_UpDownPPTotal = 0;
             g_BattleWork->m_StatusWindowAPRecovery = false;
             g_BattleWork->updateStatusWindow();
             ::ui::hud::StatusFlash(false, false, false, m_LastAp != pouch::g_PouchData->ap);
             return;
         }
-        // TODO: AudienceWork 0x2f35c takes m_UpDownPP here while it is 0.
+        if (audience->m_UpDownPPTotal == 0) {
+            audience->m_UpDownPPTotal = audience->m_UpDownPP;
+        }
         if (audience->m_UpDownPP > pouch::MAX_AP_MAX) {
             audience->m_UpDownPP = pouch::MAX_AP_MAX;
         }
@@ -141,12 +148,12 @@ void UIElementAP::update() {
             }
             s32 ap = 1;
             if (count != 0) {
-                star->m_Active = false;
+                star->m_Active = 0;
                 star->m_State = ELEMENT_AP_STAR_APPEAR;
-                star->m_Position = math::Vec3();
-                star->m_Speed = math::Vec3();
-                star->m_From = math::Vec3();
-                star->m_To = math::Vec3();
+                star->m_Position = math::Vec3::Zero();
+                star->m_Speed = math::Vec3::Zero();
+                star->m_From = math::Vec3::Zero();
+                star->m_To = math::Vec3::Zero();
                 star->m_Alpha = 0x80;
                 star->m_Ap = 0;
                 star->m_Angle = 0.0f;
@@ -155,21 +162,25 @@ void UIElementAP::update() {
                 star->m_Duration = 0.0f;
                 star->m_Radius = 0.0f;
                 star->m_RadiusStart = 0.0f;
-                star->m_Active = true;
+                star->m_Active = 1;
                 star->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
                 std::uniform_int_distribution<s32> pick(0, std::abs(count) - 1);
                 AudienceMember* member = &audience->m_Members[members[pick(math::g_RandomEngine)]];
                 star->m_Position.set_x(member->m_Position.get_x());
                 star->m_Position.set_y(member->m_Position.get_y() + 20.0f);
                 star->m_Position.set_z(member->m_Position.get_z() + 1.0f);
-                // TODO: AudienceMember 0x158 = true.
-                // TODO: the place of the member on the screen. Main scales m_Position by
-                // g_DispScale, asks the screen camera (Viewproj::calcScreenPos) and takes
-                // (x * 1920 * 0.5, y * 1080 * 0.5), or (0, 0, 0) when the place is off screen.
-                // A star left at the origin gets a random place instead.
-                math::Vec3 screen;
+                member->m_GreatCheersStop = true;
+                math::Vec3 world = star->m_Position * g_DispScale;
+                math::Vec3 screen(0.0f, 0.0f, 0.0f);
+                if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+                    screen.set_x(screen.get_x() * 1920.0f * 0.5f);
+                    screen.set_y(screen.get_y() * 1080.0f * 0.5f);
+                    screen.set_z(0.0f);
+                } else {
+                    screen = math::Vec3(0.0f, 0.0f, 0.0f);
+                }
                 star->m_Position = screen;
-                if (screen.get_x() == 0.0f && screen.get_y() == 0.0f && screen.get_z() == 0.0f) {
+                if (screen.get_x() == 0.0f && screen.get_y() == 0.0f) {
                     std::uniform_real_distribution<f32> wide(-1.0f, 1.0f);
                     star->m_Position.set_x(wide(math::g_RandomEngine) * 1920.0f * 0.5f);
                     std::uniform_real_distribution<f32> high(-500.0f, -300.0f);
@@ -181,17 +192,17 @@ void UIElementAP::update() {
                 star->m_Speed.set_y(static_cast<f32>(dist(math::g_RandomEngine)) * 10.0f / 32767.0f);
                 star->m_Speed.set_z(0.0f);
                 star->m_From = star->m_Position;
-                // TODO: m_To takes the constant at 0x7100c35000.
-                // TODO: m_Effect = the effect owner (BattleWork 0x25b8) create 0x71007ad14c with
-                // ("", "Eff_CMN_BTL_Starpower", m_Position, a zero vector, 1.0f).
-                // TODO: `total` is AudienceWork 0x2f35c.
-                s32 total = audience->m_UpDownPP;
+                star->m_To = math::Vec3(-96.0f, 106.0f, 0.0f);
+                *star->m_Effect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
+                                                star->m_Position, math::Vec3());
+                s32 total = audience->m_UpDownPPTotal;
                 ap = audience->m_UpDownPP <= total / 100 ? 1 : total / 100 + 1;
                 star->m_Ap = ap;
             }
             if (ap != 0) {
-                // TODO: the cheers only play when m_UpDownPP equals AudienceWork 0x2f358.
-                audience->soundGreatCheers();
+                if (audience->m_UpDownPP == audience->m_CheerPP) {
+                    audience->soundGreatCheers();
+                }
                 s32 rest = audience->m_UpDownPP - ap;
                 audience->m_UpDownPP = rest < 0 ? 0 : rest;
             }
@@ -253,7 +264,7 @@ void UIElementAP::update() {
                 star->m_From = star->m_Position;
                 star->m_To = gauge;
                 star->m_Duration = static_cast<f32>(frames * 2 + 40);
-                f32 x = star->m_Position.get_x() + -98.0f;
+                f32 x = star->m_Position.get_x() + -94.0f;
                 f32 y = star->m_Position.get_y() + -493.0f;
                 f32 radius = std::sqrt(x * x + y * y);
                 star->m_RadiusStart = radius;
@@ -280,11 +291,17 @@ void UIElementAP::update() {
             break;
         }
         case ELEMENT_AP_STAR_VORTEX: {
-            // TODO: while m_Time is above 0 main creates the effect again if its handle is no
-            // longer valid; at 0 it kills the effect (eft::Manager::killEffect on the effect
-            // at 0x7e8 of the handle's object, id at 0x7f0) and resets the handle.
             if (!(star->m_Time > 0.0f)) {
+                if (effect::Effect* eff = static_cast<effect::Effect*>(star->m_Effect->get())) {
+                    if (eff->m_Handle.isValid()) {
+                        eft::g_Manager->killEffect(eff->m_Handle.m_Effect);
+                        eff->m_Handle.m_Effect = nullptr;
+                    }
+                }
                 star->m_Effect->reset();
+            } else if (!star->m_Effect->isValid()) {
+                *star->m_Effect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Starpower",
+                                                star->m_Position, math::Vec3());
             }
             star->m_Time += pouch::g_PouchData->fieldTimeStep;
             f32 radius = IntplValue(star->m_RadiusStart, 0.0f, 4, static_cast<s32>(star->m_Time),
@@ -295,9 +312,10 @@ void UIElementAP::update() {
                 angle += 6.2831855f;
             }
             star->m_Angle = angle;
-            // Main inlines the SDK's sine and cosine estimate (nn::util SinCosEst) here.
-            star->m_Position.set_x(star->m_To.get_x() + radius * std::cos(angle));
-            star->m_Position.set_y(star->m_To.get_y() + radius * std::sin(angle));
+            f32 sinVal, cosVal;
+            nn::util::SinCosEst(&sinVal, &cosVal, angle);
+            star->m_Position.set_x(star->m_To.get_x() + radius * cosVal);
+            star->m_Position.set_y(star->m_To.get_y() + radius * sinVal);
             if (star->m_Time >= star->m_Duration) {
                 star->m_Time = 0.0f;
                 star->m_State = ELEMENT_AP_STAR_FADE;
@@ -311,7 +329,7 @@ void UIElementAP::update() {
             star->m_Alpha = static_cast<u8>(static_cast<s32>(IntplValue(
                 128.0f, 0.0f, 4, static_cast<s32>(star->m_Time), static_cast<s32>(star->m_Duration), false)));
             if (star->m_Time >= star->m_Duration) {
-                star->m_Active = false;
+                star->m_Active = 0;
                 if (!(g_BattleWork->m_BattleFlags & 0x200000) && !(g_BreakSlotFlags & 0x10)) {
                     pouch::PouchData* data = pouch::g_PouchData;
                     s16 ap = static_cast<s16>(data->ap + static_cast<s16>(star->m_Ap));
@@ -326,7 +344,12 @@ void UIElementAP::update() {
                 }
                 star->m_State = ELEMENT_AP_STAR_END;
             }
-            // TODO: fades the effect (eft::Manager::fadeEffect) if its handle is still valid.
+            if (effect::Effect* eff = static_cast<effect::Effect*>(star->m_Effect->get())) {
+                if (eff->m_Handle.isValid()) {
+                    eft::g_Manager->fadeEffect(eff->m_Handle.m_Effect);
+                    eff->m_Handle.m_Effect = nullptr;
+                }
+            }
             break;
         }
         default:

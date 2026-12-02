@@ -881,6 +881,8 @@ static const char* GetPartyIcon(const std::string& kind) {
 // "MARIO_WEAPON_NORMAL_JUMP" and on.
 extern const char* g_MarioWeaponHammer[3];
 extern const char* g_MarioWeaponJump[3];
+extern const char* g_ItemWeaponCookingItem;
+extern const char* const g_SuperActionWeapons[16];
 // The badges that add a hammer move (9, from "ITEM_BADGE_GATSUN_NAGURI") and a jump move (8, from
 // "ITEM_BADGE_GATSUN_JUMP") to the menus (0x7100edd2f8, 0x7100edd2b8; names invented).
 extern const char* const g_HammerBadges[9];
@@ -949,6 +951,9 @@ static inline void SetBadgeWeapon(CommandWeapon* entry, s32 index, const char* b
 s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = GetActUnit();
+    if (static_cast<u32>(kind) > 16) {
+        return 0;
+    }
     pouch::PouchData* pouch = pouch::g_PouchData;
     CommandCursor* cursor = nullptr;
     s32 num = 0;
@@ -978,9 +983,6 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     }
     case seq::ACTCLASS_JUMP: {
         cursor = &m_Cursors[COMMAND_CURSOR_JUMP];
-        // TODO: read from the hammer's case it mirrors (0x71006c6564 on): the jumps of the boots'
-        // level ("ICON_ID_EQUIP_*BOOTS"), the lecture's jump (data entry 0x4b, under
-        // BATTLEFLAG_LECTURE_JUMP | _FREE), then the 8 jump badges.
         for (s32 lv = 1; lv <= 3 && pouch->bootsLv >= lv; lv++) {
             SetMarioWeapon(&m_Weapons[num], data::GetWeapon(g_MarioWeaponJump[lv - 1]),
                            GetEquipBootsIcon(pouch->bootsLv));
@@ -999,28 +1001,100 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
         }
         break;
     }
-    case seq::ACTCLASS_ITEM:
+    case seq::ACTCLASS_ITEM: {
         cursor = &m_Cursors[COMMAND_CURSOR_ITEM];
-        // TODO: the pouch's items (PouchData::haveItems from 0xc48) that can be used in battle
-        // (the item data's byte at 0x4b), each with its slot, its id, its weapon (item data
-        // +0x58) and its icon; with none, the "OTHER_WEAPON_DUMMY_NOITEM" entry with
-        // "ICON_ID_BATTLE_NONE" (0x71006c73b0 on, the code from 0x71006c6628 for the partners).
+        for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
+            const char* itemId = pouch->haveItems[i].c_str();
+            const fld::item::ItemData* itemData = fld::data::GetItemData(itemId);
+            if (itemId != nullptr && std::strcmp(itemId, "ITEM_NULL") != 0 && itemData->statBattle) {
+                CommandWeapon* entry = &m_Weapons[num];
+                entry->m_ItemIndex = i;
+                std::strcpy(entry->m_ItemId, itemId);
+                data::WEAPON* weapon = data::GetWeapon(fld::data::GetItemData(itemId)->weapon);
+                entry->m_Weapon = weapon;
+                entry->m_Enable = false;
+                entry->m_Disable = 0;
+                if (weapon == nullptr) {
+                    entry->m_Weapon = data::GetWeapon(g_ItemWeaponCookingItem);
+                    std::strcpy(entry->m_Name, fld::data::GetItemData(itemId)->labelName);
+                    entry->m_Icon = fld::data::GetItemData(itemId)->icon;
+                } else {
+                    entry->m_Icon = fld::data::GetItemData(itemId)->icon;
+                    const char* name = entry->m_Weapon->m_MsgName;
+                    if (name == nullptr) {
+                        name = fld::data::GetItemData(entry->m_Weapon->m_ItemId)->labelName;
+                    }
+                    std::strcpy(entry->m_Name, name);
+                }
+                num++;
+                if (num >= 20) {
+                    break;
+                }
+            }
+        }
+        if (num == 0) {
+            CommandWeapon* entry = &m_Weapons[0];
+            entry->m_Disable = 0;
+            entry->m_ItemIndex = -1;
+            std::strcpy(entry->m_ItemId, "ITEM_NULL");
+            data::WEAPON* weapon = data::GetWeapon("OTHER_WEAPON_DUMMY_NOITEM");
+            entry->m_Weapon = weapon;
+            entry->m_Enable = false;
+            entry->m_Icon = "ICON_ID_BATTLE_NONE";
+            entry->m_Disable = 0;
+            const char* name = weapon->m_MsgName;
+            if (name == nullptr) {
+                name = fld::data::GetItemData(weapon->m_ItemId)->labelName;
+            }
+            std::strcpy(entry->m_Name, name);
+            num = 1;
+        }
         break;
-    case seq::ACTCLASS_SUPER_ACTION:
+    }
+    case seq::ACTCLASS_SUPER_ACTION: {
         cursor = &m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-        // TODO: the special moves of the crystal stars taken (0x71006c76dc on).
+        for (s32 i = 0; i < 16; i++) {
+            if ((pouch->starStones & (1 << i)) != 0 && g_SuperActionWeapons[i] != nullptr) {
+                CommandWeapon* entry = &m_Weapons[num];
+                entry->m_ItemIndex = -1;
+                entry->m_Disable = 0;
+                std::strcpy(entry->m_ItemId, "ITEM_NULL");
+                entry->m_Weapon = data::GetWeapon(g_SuperActionWeapons[i]);
+                entry->m_Enable = false;
+                entry->m_Icon = data::GetWeapon(g_SuperActionWeapons[i])->m_Icon;
+                entry->m_Disable = 0;
+                const char* name = entry->m_Weapon->m_MsgName;
+                if (name == nullptr) {
+                    name = fld::data::GetItemData(entry->m_Weapon->m_ItemId)->labelName;
+                }
+                std::strcpy(entry->m_Name, name);
+                num++;
+                if (num >= 20) {
+                    break;
+                }
+            }
+        }
         break;
-    case seq::ACTCLASS_PARTY_TECH:
+    }
+    case seq::ACTCLASS_PARTY_TECH: {
         cursor = &m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-        // TODO: the partner's MakeWeaponTable from its data table (0x71006c7358 on).
+        auto makeWeaponTable = reinterpret_cast<void (*)(CommandWork*, s32*)>(unit->getData(1));
+        makeWeaponTable(this, &num);
         break;
+    }
     default:
-        // TODO: the other kinds (the jump table at 0x7100d32c98 for 0-16) are not read.
         return 0;
     }
-    (void)unit;
-    (void)cursor;
-    // TODO: where main stores the count in the cursor is not read.
+    if (num <= 0) {
+        return 0;
+    }
+    cursor->m_Num = num;
+    if (cursor->m_Index >= num) {
+        cursor->m_Index = num - 1;
+    }
+    while (cursor->m_Top > 0 && num < cursor->m_Top + 6) {
+        cursor->m_Top--;
+    }
     updateSelectWeaponTable(kind);
     return num;
 }

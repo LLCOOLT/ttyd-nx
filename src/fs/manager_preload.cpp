@@ -34,7 +34,7 @@ namespace fs {
 namespace {
 
 // The files of a map's model, by extension, under "contents:/<directory>/<model name>.".
-const char* const s_ModelExtensions[] = {
+const char* s_ModelExtensions[] = {
     "bfres", "cam", "csb", "ctb", "light.bfres", "probe.bntx", "probe.data", "probe.header",
 };
 

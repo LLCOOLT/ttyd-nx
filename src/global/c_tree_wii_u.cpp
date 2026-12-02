@@ -117,16 +117,18 @@ void CTreeWiiU::Load(const FileHeader* data) {
         }
     }
 
-    u32 childCount = m_IsOctree == 1 ? 8 : 4;
     const Node* cursor = nodes;
     const u32* faces = reinterpret_cast<const u32*>(src);
     if (m_Root == nullptr) {
+        u32 childCount = m_IsOctree == 1 ? 8 : 4;
         m_Root = new CTreeNode;
         s32 nodeIndex = 0;
         ReadNode(&cursor, m_Root, childCount, &nodeIndex);
         ReadFaces(&faces, m_Root, childCount);
     }
-    delete[] nodes;
+    if (nodes != nullptr) {
+        delete[] nodes;
+    }
 }
 
 void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s32* nodeIndex) {
@@ -201,25 +203,6 @@ static u32 CalcCellCode(const CCollisionScene::FaceLists* lists, const math::Vec
     f32 cellMaxA = std::fmin(std::max(maxA / sizeA * resolution, 0.0f), last);
     return (static_cast<s32>(cellMinA) & 0xff) | (static_cast<s32>(cellMaxA) & 0xff) << 8 |
            (static_cast<s32>(cellMinB) & 0xff) << 16 | static_cast<s32>(cellMaxB) << 24;
-}
-
-// 0x710021c5b0
-void CCollisionScene::CreateFaceLists(u32 dimension) {
-    DeleteFaceLists();
-    FaceLists* lists = new FaceLists;
-    m_FaceLists = lists;
-    lists->m_Dimension = dimension == 2 ? 2 : dimension == 1;
-    lists->m_Depth = 4;
-    lists->m_Resolution = 0x10;
-    lists->m_Max = m_Mesh.m_Max;
-    lists->m_Min = m_Mesh.m_Min;
-    lists->m_Size = lists->m_Max - lists->m_Min;
-    // One list per cell of the five levels: 1 + 4 + 16 + 64 + 256.
-    lists->m_Lists.resize(0x155);
-    for (std::vector<FaceLists::List>::iterator it = lists->m_Lists.begin();
-         it != lists->m_Lists.end(); ++it) {
-        it->clear();
-    }
 }
 
 // 0x710021c820

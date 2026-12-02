@@ -204,7 +204,7 @@ namespace bgm {
 // The library's BGM: set (0x710006eda0), created (0x710006edac), destroyed (0x710006ede4), read
 // (0x710006ee18).
 void SetInstance(BGM* bgm);
-void Create();
+BGM* Create();
 void Destroy();
 BGM* GetInstance();
 

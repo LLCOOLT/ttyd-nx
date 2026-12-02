@@ -8,6 +8,8 @@
 
 namespace gfx {
 
+ModelFadeComponent::ModelFadeComponent() : m_Model(nullptr), m_Rate(0.0f), m_Step(0.0f), m_IsFadeType4(false) {}
+
 // 0x71003a9f80 (the deleting destructor is 0x71003aa06c)
 ModelFadeComponent::~ModelFadeComponent() {
     m_Constants.finalize();

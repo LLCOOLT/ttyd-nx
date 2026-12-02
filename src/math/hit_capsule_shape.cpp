@@ -68,13 +68,15 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
 // The point of the axis closest to `b_pos`.
 Vec3 HitCapsuleShape::Line_Pos_Length(Vec3 b_pos) {
     f32 t = m_Vec.Dot(b_pos - m_Pos) / m_LenSquared;
+    Vec3 res;
     if (t <= 0.0f) {
-        return m_Pos;
+        res = m_Pos;
+    } else if (t >= 1.0f) {
+        res = m_EndPos;
+    } else {
+        res = m_Pos + m_Vec * t;
     }
-    if (t >= 1.0f) {
-        return m_EndPos;
-    }
-    return m_Pos + m_Vec * t;
+    return Vec3(vsetq_lane_f32(0.0f, res._v, 3));
 }
 
 Vec3 HitCapsuleShape::GetPos() const { return m_Pos; }

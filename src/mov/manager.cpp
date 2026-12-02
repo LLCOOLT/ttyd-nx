@@ -10,8 +10,13 @@
 #include "fs/file.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
+#include "gfx/model_obj.h"
 #include "mem/manager.h"
 #include "mov/movie_draw_obj.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "wld/base/model.h"
+#include "wld/chr/chr.h"
 
 namespace mov {
 
@@ -55,7 +60,7 @@ bool Manager::exec() {
 // 0x7100847e0c
 void Manager::playback(const char* path, bool disableAudio) {
     std::unique_ptr<Movie> movie(new Movie());
-    PlayParam param;
+    PlayParam param = {};
     param.m_HasTarget = !m_RenderingTargets.empty() || m_Target != 0;
     param.m_DisableAudio = disableAudio;
     param.m_Loop = true;
@@ -76,22 +81,13 @@ void Manager::prepare(const char* path, const PlayParam& param) {
 
 // 0x710084821c
 void Manager::stop(const char* path) {
-    std::vector<std::unique_ptr<Movie>>::iterator it = m_Movies.begin();
-    for (; it != m_Movies.end(); ++it) {
-        if ((*it)->m_Path.compare(path) == 0) {
-            break;
+    for (std::unique_ptr<Movie>& movie : m_Movies) {
+        if (movie->m_Path.compare(path) == 0) {
+            movie->stop();
+            m_Movies.erase(std::remove(m_Movies.begin(), m_Movies.end(), movie), m_Movies.end());
+            return;
         }
     }
-    if (it == m_Movies.end()) {
-        return;
-    }
-    (*it)->stop();
-    Movie* movie = it->get();
-    m_Movies.erase(std::remove_if(m_Movies.begin(), m_Movies.end(),
-                                  [movie](const std::unique_ptr<Movie>& entry) {
-                                      return entry.get() == movie;
-                                  }),
-                   m_Movies.end());
 }
 
 // 0x7100848410
@@ -126,17 +122,13 @@ bool Manager::isReadyPreloadAll() {
 
 // 0x7100848a2c
 void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
-    std::vector<RenderingTarget>::iterator it = m_RenderingTargets.begin();
-    for (; it != m_RenderingTargets.end(); ++it) {
-        if (it->m_Chr.get() == handle.get() && it->m_Texture.compare(texture) == 0) {
-            break;
-        }
-    }
+    std::vector<RenderingTarget>::iterator it = std::find_if(
+        m_RenderingTargets.begin(), m_RenderingTargets.end(),
+        [handle, texture](const RenderingTarget& target) {
+            return target.m_Chr.get() == handle.get() && target.m_Texture.compare(texture) == 0;
+        });
     if (it == m_RenderingTargets.end()) {
-        RenderingTarget target;
-        target.m_Chr = handle;
-        target.m_Texture = texture;
-        m_RenderingTargets.push_back(target);
+        m_RenderingTargets.emplace_back(handle, texture);
     }
     for (std::unique_ptr<Movie>& movie : m_Movies) {
         if (&movie->m_RenderingTargets != &m_RenderingTargets) {
@@ -147,17 +139,28 @@ void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture
 
 // 0x7100848ec0
 void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
-    std::vector<RenderingTarget>::iterator it = m_RenderingTargets.begin();
-    for (; it != m_RenderingTargets.end(); ++it) {
-        if (it->m_Chr.get() == handle.get() && it->m_Texture.compare(texture) == 0) {
-            break;
+    wld::chr::Chr* chr = handle.get();
+    if (chr != nullptr) {
+        nn::g3d::ModelObj* model =
+            static_cast<nn::g3d::ModelObj*>(chr->m_ModelLoads.m_Model.get()->getObj()->getG3dModel());
+        s32 materialCount = model->GetMaterialCount();
+        for (s32 i = 0; i < materialCount; i++) {
+            nn::g3d::MaterialObj* material = model->GetMaterial(i);
+            const nn::g3d::ResMaterial* res = material->GetResource();
+            for (s32 j = 0; j < res->GetTextureCount(); j++) {
+                if (strcmp(texture, res->GetTextureName(j)) == 0) {
+                    material->SetTexture(j, res->GetTexture(j));
+                }
+            }
         }
     }
-    if (it != m_RenderingTargets.end()) {
-        // TODO: main erases every entry equal to the one found (std::remove with the element's
-        // handle and texture compared, then erase).
-        m_RenderingTargets.erase(it);
-    }
+    m_RenderingTargets.erase(
+        std::remove_if(m_RenderingTargets.begin(), m_RenderingTargets.end(),
+                       [handle, texture](const RenderingTarget& target) {
+                           return target.m_Chr.get() == handle.get() &&
+                                  target.m_Texture.compare(texture) == 0;
+                       }),
+        m_RenderingTargets.end());
     for (std::unique_ptr<Movie>& movie : m_Movies) {
         if (&movie->m_RenderingTargets != &m_RenderingTargets) {
             movie->m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());

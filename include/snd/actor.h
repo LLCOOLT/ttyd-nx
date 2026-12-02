@@ -31,12 +31,16 @@ class Sound3DActorNX;
 class ActorTarget {
 public:
     virtual ~ActorTarget();
+    virtual void Slot2();
+    virtual void Slot3();
+    virtual void Slot4();
     // Slot 5: takes the actor's position; slot 7: forgets the last one; slot 8: applies them now.
     virtual void SetPos(const fnd::Vec3& pos);
+    virtual void Slot6();
     virtual void ResetPos();
     virtual void Sync();
 
-    u32 pad_08;
+    s32 m_Index;
     // The listener whose scales apply.
     s32 m_ListenerIndex;
 };

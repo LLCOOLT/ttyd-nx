@@ -104,19 +104,24 @@ A_Logo::A_Logo(Manager* manager)
     gfx::SceneObjOrthoClipZ* scene = new gfx::SceneObjOrthoClipZ(*renderer->m_Manager);
     renderer->add(scene, "logo_scene", 0xe8);
     m_Scene = scene;
-    scene->m_Camera = m_Camera;
-    scene->m_FrameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
-    scene->m_CollectMask = 0x3ff;
-    scene->m_Pass = 10;
-    scene->m_ElementManager->m_DepthTest = false;
-    for (s32 i = 0; i < 3; i++) {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(scene->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
+    m_Scene->m_Camera = m_Camera;
+    {
+        std::shared_ptr<gfx::FrameBuffer> frameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
+        m_Scene->m_FrameBuffer = frameBuffer;
     }
-    scene->m_UsesSharedTarget = true;
-    scene->m_DrawsAlone = false;
-    scene->m_ClipDepthMax = 100.0f;
-    scene->m_ClipDepthMin = -300.0f;
-    scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
+    m_Scene->m_CollectMask = 0x3ff;
+    m_Scene->m_Pass = 10;
+    gfx::element::Manager* elementManager = m_Scene->m_ElementManager.get();
+    elementManager->m_DepthTest = false;
+    for (s32 i = 0; i < 3; i++) {
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(elementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
+    }
+    m_Scene->m_UsesSharedTarget = true;
+    m_Scene->m_DrawsAlone = false;
+    gfx::SceneObjOrthoClipZ* clipScene = static_cast<gfx::SceneObjOrthoClipZ*>(m_Scene);
+    clipScene->m_ClipDepthMax = 100.0f;
+    clipScene->m_ClipDepthMin = -300.0f;
+    m_Scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
 
     // The screen starts dark.
     fade::g_Manager->clear(0);

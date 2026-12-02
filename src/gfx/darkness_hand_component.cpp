@@ -4,6 +4,11 @@
 
 namespace gfx {
 
+DarknessHandComponent::DarknessHandComponent() {
+    m_Shader = std::make_shared<Shader>("forward", "darkness_hand");
+    m_Shader->selectProgram();
+}
+
 // 0x71009f86dc
 DarknessHandComponent::~DarknessHandComponent() {}
 

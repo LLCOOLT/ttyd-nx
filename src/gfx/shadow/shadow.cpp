@@ -180,8 +180,8 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
         if (!clearsColor) {
             frame->clearDepthStencil(buffer);
         } else {
-            nn::gfx::ColorTargetView* view = const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]);
-            buffer.current().ClearColor(view, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+            buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]), 1.0f, 1.0f,
+                                        1.0f, 1.0f, nullptr);
         }
         m_IsCleared = true;
     }
@@ -219,7 +219,8 @@ void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
     } else {
         m_FrameBuffers[1]->clearDepthStencil(buffer);
         FrameBuffer* frame = m_FrameBuffers[1].get();
-        if (m_UsesColor) {
+        bool usesColor = m_UsesColor;
+        if (usesColor) {
             nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
             const nn::gfx::ColorTargetView* const* targets = frame->m_ColorTargets;
             s32 count = frame->m_ColorCount;

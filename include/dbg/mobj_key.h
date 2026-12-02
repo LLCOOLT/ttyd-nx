@@ -31,7 +31,11 @@ struct ObjectKey {
     u8 pad_c8[0xc9 - 0xc8];
     // The object is erased by the house the camera is in (Mobj::updateVisibility).
     bool distErase;  // 0xc9
-    u8 pad_ca[0x118 - 0xca];
+    u8 pad_ca[0x108 - 0xca];
+    // The start animation and whether it starts at a random frame (Mobj::runInit).
+    const char* startAnime;  // 0x108
+    bool startAnimeRandom;   // 0x110
+    u8 pad_111[0x118 - 0x111];
     // The record's own script functions of the map object's init, main and action, or null
     // (wld::fld::mobj::Mobj::runInit, runMain, runAction look them up before the kind's).
     const char* funcInit;    // 0x118

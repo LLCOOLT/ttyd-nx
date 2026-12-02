@@ -1,6 +1,7 @@
 #include <new>
 
 #include "snd/fx/fx_base.h"
+#include "snd/fx/fx_multi_bridge.h"
 #include "snd/manager.h"
 #include "snd/name.h"
 #include "snd/proxy.h"
@@ -63,8 +64,8 @@ void Bus::Change(s32 mode, const data::BusData* data) {
             state.m_Effects[line.bus][j] = last;
         }
         // Each line's effects follow the last effect made so far.
-        if (last.GetPtr() != nullptr) {
-            prev = last.Get<fx::FxBase>();
+        if (last.DynamicCast<fx::FxMultiBridge>() != nullptr) {
+            prev = last.DynamicCast<fx::FxMultiBridge>();
         }
     }
 }

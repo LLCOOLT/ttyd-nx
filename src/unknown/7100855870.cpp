@@ -13,7 +13,7 @@ void puniModeNormal(Puni* puni) {
         puni->m_Floor = g_PuniSystem->m_KururinFloor;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
-            puni->m_WindSe = snd::se::PlayPos("SE_EVT_mri_Bubble_Voice1", "", puni->m_Pos.get_x(),
+            puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
                                               puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
                                               0.0f, 1.0f);
         }

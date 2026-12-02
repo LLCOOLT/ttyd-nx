@@ -25,7 +25,7 @@ namespace {
 // (T records, a null id ending them).
 template <class T>
 inline const T* FindRecord(fs::ElfFile* file, const char* symbol, const char* id) {
-    auto it = file->m_Lookup.find(std::string_view(id, strlen(id)));
+    auto it = file->m_Lookup.find(std::string_view(id));
     if (it != file->m_Lookup.end() && it->second != nullptr) {
         return static_cast<const T*>(it->second);
     }
@@ -57,11 +57,14 @@ namespace data {
 
 // The number of entries of the data table "wld::fld::data::s_data" of `file`, from its
 // "_num" symbol (0 without one).
-// 0x71005678e0
-s32 GetDataNum(fs::ElfFile* file) {
-    std::string name = std::string("wld::fld::data::s_data") + "_num";
+static inline s32 GetNum(const std::string& name, fs::ElfFile* file) {
     const s32* num = static_cast<const s32*>(file->getSymbol(name.c_str()));
     return num != nullptr ? *num : 0;
+}
+
+// 0x71005678e0
+s32 GetDataNum(fs::ElfFile* file) {
+    return GetNum(std::string("wld::fld::data::s_data") + std::string("_num"), file);
 }
 
 // 0x7100567c60
@@ -109,12 +112,12 @@ const ModelData* FindModelPlayer(const char* id) {
 
 // 0x71005680c0
 const npc::NpcData* FindNpcData(const char* id) {
-    return FindRecord<npc::NpcData>(g_Wld->m_NpcData, "wld::fld::data::s_npcData", id);
+    return FindRecord<npc::NpcData>(g_Wld->m_NpcData.getAs<res::ResElf>()->m_File, "wld::fld::data::s_npcData", id);
 }
 
 // 0x7100568170
 const PartyData* FindPartyData(const char* id) {
-    return FindRecord<PartyData>(g_Wld->m_PartyData, "wld::fld::data::s_partyData", id);
+    return FindRecord<PartyData>(g_Wld->m_PartyData.getAs<res::ResElf>()->m_File, "wld::fld::data::s_partyData", id);
 }
 
 }  // namespace data

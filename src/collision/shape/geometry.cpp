@@ -155,7 +155,7 @@ bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, const math::V
     s = inverse.Transform(localStart);
     math::Vec3 e;
     e = inverse.Transform(localEnd);
-    math::Vec3 mid = (s + e) * 0.5f;
+    math::Vec3 mid = (e + s) * 0.5f;
     math::Vec3 half = e - mid;
     return HitSegmentCenteredBox(mid, half, extent, 1.0e-4f);
 }

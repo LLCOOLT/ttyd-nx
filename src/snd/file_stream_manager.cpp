@@ -43,13 +43,14 @@ void FileStreamManager::Update() {
             continue;
         }
         m_StreamCount++;
-        File* file = stream.m_File;
-        if (file != nullptr && file->m_Handle.isValid() && file->m_Handle.Get<target::File>()->IsLoaded() &&
-            stream.m_Release) {
-            file->m_RefCount--;
-            stream.m_Name[0] = '\0';
-            stream.m_File = nullptr;
-            stream.m_Release = false;
+        if (stream.m_File != nullptr) {
+            Handle& handle = stream.m_File->m_Handle;
+            if (handle.isValid() && handle.Get<target::File>()->IsLoaded() && stream.m_Release) {
+                stream.m_File->m_RefCount--;
+                stream.m_Name[0] = '\0';
+                stream.m_File = nullptr;
+                stream.m_Release = false;
+            }
         }
     }
 
@@ -62,7 +63,7 @@ void FileStreamManager::Update() {
         m_FileCount++;
         if (!file.m_Handle.isValid()) {
             char path[0x80];
-            snprintf(path, sizeof(path), "%s%s", g_Proxy->GetStreamDirectory(), file.m_Name);
+            Sprintf(path, sizeof(path), "%s%s", g_Proxy->GetStreamDirectory(), file.m_Name);
             if (file.m_Load) {
                 file.m_Handle = m_Manager->m_FileManager->OpenFile(path, 0x40);
                 file.m_Handle.Get<target::File>()->Load();
@@ -78,7 +79,7 @@ void FileStreamManager::Update() {
         File& file = m_Files[i];
         if (file.m_RefCount < 1 && file.m_Handle.isValid()) {
             m_Manager->m_FileManager->CloseFile(file.m_Handle);
-            file = File();
+            memset(&file, 0, sizeof(File));
         }
     }
     m_Mutex.Unlock();
@@ -128,8 +129,9 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
 // 0x710004008c
 bool FileStreamManager::IsStreamReady(Stream* stream) {
     m_Mutex.Lock();
-    if (stream->m_File != nullptr && stream->m_File->m_Handle.isValid()) {
-        bool loaded = stream->m_File->m_Handle.Get<target::File>()->IsLoaded();
+    File* file = stream->m_File;
+    if (file != nullptr && file->m_Handle.isValid()) {
+        bool loaded = file->m_Handle.Get<target::File>()->IsLoaded();
         m_Mutex.Unlock();
         return loaded;
     }

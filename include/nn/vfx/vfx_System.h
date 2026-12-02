@@ -204,6 +204,9 @@ public:
     // back (0x71001d4958, 0x71001d4c64).
     void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
     void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);
+
+    u8 pad_00[0x09];
+    bool m_IsSetup;  // 0x09
 };
 
 class System {
@@ -238,7 +241,9 @@ public:
     // The layout between is not mapped: only these members are named.
     u8 pad_08[0x35 - 0x08];
     bool m_HasStreamOutEmitter;  // 0x35
-    u8 pad_36[0x7a8 - 0x36];
+    u8 pad_36[0x98 - 0x36];
+    Resource** m_pResources;     // 0x98
+    u8 pad_a0[0x7a8 - 0xa0];
     s64 m_CustomShaderUserParam;  // 0x7a8 (of the first processing block)
     s64 m_CustomActionUserParam;  // 0x7b0
     u8 pad_7b8[0x8c8 - 0x7b8];
@@ -255,7 +260,10 @@ public:
     void ClearResource(Heap* heap, s32 resourceId);
     // Resource `resourceId`, or null while it is not set up (inline in the SDK: the resource array
     // at 0x98 and the resource's flag at 0x09).
-    Resource* GetResource(s32 resourceId) const;
+    Resource* GetResource(s32 resourceId) const {
+        Resource* resource = m_pResources[resourceId];
+        return resource->m_IsSetup ? resource : nullptr;
+    }
     // The id of the emitter set called `name` in resource `resourceId`, or -1 (0x71001dfd24).
     s32 SearchEmitterSetId(const char* name, s32 resourceId) const;
     // Creates emitter set `emitterSetId` of resource `resourceId` in group `groupId` and points

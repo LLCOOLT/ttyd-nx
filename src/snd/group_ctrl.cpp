@@ -22,7 +22,8 @@ const s32 DATA_FILE_ALIGNMENT = 0x40;
 
 // Unloads the control `name`: pops its heap levels, waits until the groups have let go and
 // forgets the user groups loaded under it.
-void UnloadCtrl(GroupCtrl& ctrl, const char* name) {
+// FAKE: always_inline forces UnloadCtrl to inline into UnloadCommon, UnloadBoot, and Pop.
+__attribute__((always_inline)) inline void UnloadCtrl(GroupCtrl& ctrl, const char* name) {
     Manager::GetInstance()->m_Group->Pop(name);
     Manager::GetInstance()->m_VibrationGroup->Unload(name);
     while (!Manager::GetInstance()->m_Group->IsDone()) {

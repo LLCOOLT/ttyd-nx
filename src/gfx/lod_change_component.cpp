@@ -60,8 +60,8 @@ bool LodChangeComponent::isChanging(s32 shapeIndex) const {
 
 // 0x710096613c
 void LodChangeComponent::calc() {
-    m_SecondConstants.m_Current ^= 1;
     m_Constants.m_Current ^= 1;
+    m_SecondConstants.m_Current ^= 1;
     if (!m_Enable) {
         return;
     }

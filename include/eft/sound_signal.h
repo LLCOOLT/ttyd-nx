@@ -54,7 +54,7 @@ public:
     bool isEffect() override;                     // 0x71003bb40c
     f32 getAnimeFrame(s32 index) override;        // 0x71003bb414
     f32 getAnimeSpeed(s32 index) override;        // 0x71003bb41c
-    bool isVisible() override;                    // 0x71003bb434
+    bool isVisible(s32 index) override;           // 0x71003bb434
     const char* getName() override;               // 0x71003bb43c
     const char* getAnimeName() override;          // 0x71003bb448
     snd::fnd::Vec3 getPosition() override;        // 0x71003bb208

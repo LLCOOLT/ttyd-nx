@@ -3,6 +3,7 @@
 
 #include "wld/chr/chr.h"
 
+#include "collision/object/obj_root.h"
 #include "eft/manager.h"
 #include "gfx/anim/anim_set.h"
 #include "nn/util/util_MathEst.h"
@@ -429,7 +430,9 @@ static bool IsEqual(const std::string& str, const char* text, size_t len) {
 }
 
 // 0x7100419df8
-void Chr::updateHitAfter() {}
+void Chr::updateHitAfter() {
+    updateHitShapeMtx();
+}
 
 // 0x7100410f6c
 void Chr::attach() {
@@ -455,7 +458,15 @@ void Chr::notifyEvent(const std::function<void(ModelLoads&)>& func) {
 // as bit 16 was (both clear here), and forgets the pushes of the collision object.
 // 0x710041a4a0
 void Chr::forceHitMapFoot(bool) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'HIT_RESULT_FORCE_FOOT').
+    u32 flags = m_HitResultFlags;
+    if (flags & 0x10000) {
+        return;
+    }
+    m_HitResultFlags = ((flags & ~0x70000u) | (((flags >> 16) & 1u) << 17)) ^ 0x30000u;
+    if (m_HitObj != nullptr) {
+        m_HitObj->m_Airborne = false;
+        m_HitObj->m_Rising = false;
+    }
 }
 
 // 0x710041a04c
@@ -507,8 +518,14 @@ bool Chr::isFootstepsTiming() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Chr::getLocatorPos(math::Vec3* pos, const char* name) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'getBoneCount' in 'nn::g3d::SkeletonObj'; did you mean 'GetBoneCount'?).
-    return false;
+    gfx::lct::Manager* locators = m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
+    s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
+    if (index < 0 || index >= locators->m_Skeleton->GetBoneCount() ||
+        locators->m_Skeleton->GetWorldMtxArray() == nullptr) {
+        return false;
+    }
+    *pos = math::Vec3(locators->m_Skeleton->GetWorldMtxArray()[index]._m.val[3]);
+    return true;
 }
 
 // The name of the animation `name` of the motion for the current model style, or null.
@@ -527,7 +544,8 @@ const char* Chr::getMotionAnimeName(const char* name) {
 // 0x7100415aec
 void Chr::setDirFromCamera(bool finish) {
     bool left = m_Direction.isLeft();
-    m_Dir = (left ? 270.0f : 90.0f) + getCameraAngle();
+    f32 angle = getCameraAngle();
+    m_Dir = (left ? 270.0f : 90.0f) + angle;
     if (finish) {
         applyDir(true, true);
         m_Direction.finishTurn();
@@ -537,8 +555,9 @@ void Chr::setDirFromCamera(bool finish) {
 // The unit vector of that direction on the ground (x = sin, z = cos).
 // 0x71004169fc
 math::Vec3 Chr::getCameraSideVec() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'SinCos' in namespace 'math').
-    return {};
+    f32 dir = (m_Direction.isLeft() ? 270.0f : 90.0f) + m_ModelLoads.m_Model->getCameraAngle();
+    f32 rad = nn::util::DegreeToRadian(dir);
+    return math::Vec3(nn::util::SinEst(rad), 0.0f, -nn::util::CosEst(rad));
 }
 
 // Plays the effect that the model's sound signal asked for this frame, at its bone.
@@ -550,7 +569,24 @@ void Chr::updateModelAnime() {
 // Pauses the animations of `sub` while one of the character's system flags is in effect.
 // 0x71004110b4
 void Chr::applySystemFlag(const ModelLoads* sub) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_Paused' in 'gfx::anim::Anim'; did you mean 'm_IsPaused'?).
+    if (m_SystemFlag == 0) {
+        return;
+    }
+    bool paused = (sys::GetActiveSystemFlags() & m_SystemFlag) != 0;
+    gfx::models::DefaultObj* obj = sub->m_Model->getCurrentObj();
+    for (s32 i = 0; i < static_cast<s32>(obj->m_AnimSet->m_Anims.size()); i++) {
+        gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[i];
+        if (anim != nullptr) {
+            anim->m_IsPaused = paused;
+        }
+    }
+    if (obj->m_LightAnim != nullptr && obj->m_LightAnim->m_Anims[0].m_IsPlaying) {
+        obj->m_LightAnim->m_Anims[0].m_IsPaused = paused;
+    }
+    gfx::models::DefaultObj* obj2 = sub->m_Model->getCurrentObj();
+    if (obj2->m_LightAnim != nullptr && obj2->m_LightAnim->m_Anims[1].m_IsPlaying) {
+        obj2->m_LightAnim->m_Anims[1].m_IsPaused = paused;
+    }
 }
 
 // The sound effects of the character when they are on; the voice follows the hiding sound
@@ -574,6 +610,9 @@ __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* name, const c
 // Starts the effect `label` on the character (offset by `offset`) when the effect data has it.
 // 0x7100417120
 eft::Handle Chr::entryEffect(const char* label, const math::Vec3& offset) {
+    if (label == nullptr || label[0] == '\0') {
+        return eft::Handle();
+    }
     eft::Manager* manager = eft::g_Manager;
     if (manager->m_DataTable->find(label) == nullptr) {
         return eft::Handle();
@@ -683,7 +722,17 @@ __attribute__((noinline)) void Chr::setAccessBalloonOffsHeight(f32 height) {
 // unrotated at the position.
 // 0x7100412cd4
 void Chr::updateHitShapeMtx() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_RotRows' in 'gfx::Srt').
+    static const nn::util::MatrixRowMajor4x3fType s_Identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    math::Vec3 pos = m_Position;
+    s32 peraType = m_Direction.m_PeraType;
+    const nn::util::MatrixRowMajor4x3fType& rot =
+        (peraType == PeraType_3D || peraType == PeraType_Nothing) ? m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix : s_Identity;
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    root->m_Matrix._m.val[0] = rot._m.val[0];
+    root->m_Matrix._m.val[1] = rot._m.val[1];
+    root->m_Matrix._m.val[2] = rot._m.val[2];
+    root->m_Matrix._m.val[3] = pos._v;
+    root->updateBounds();
 }
 
 // 0x710041a8d0
@@ -700,7 +749,8 @@ void Chr::setGroundPart(u32 part) {
 // Slot 3: the system flag's pause of the animations, the paper style, the action counts and the
 // breath effect.
 // 0x7100410f80
-void Chr::updateVisibility() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
+__attribute__((noinline)) void Chr::updateVisibility() {
     // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_Paused' in 'gfx::anim::Anim'; did you mean 'm_IsPaused'?).
 }
 

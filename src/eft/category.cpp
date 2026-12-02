@@ -29,17 +29,16 @@ void Category::reset() {
     m_IsSuspended = false;
     for (Effect& effect : m_Effects) {
         effect.m_IsSuspended = false;
-        for (u32 i = 0; i < effect.m_EmitterCount; i++) {
+        for (size_t i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
             Emitter* emitter = effect.m_Emitters[i];
-            if (emitter == nullptr) {
-                continue;
-            }
-            if (emitter->m_IsSuspended) {
-                emitter->m_IsSuspended = false;
-            } else {
-                // Created while the category was suspended.
-                g_Manager->m_Categories[emitter->m_Category]->m_Emitters.erase(*emitter);
-                delete emitter;
+            if (emitter != nullptr) {
+                if (emitter->m_IsSuspended) {
+                    emitter->m_IsSuspended = false;
+                } else {
+                    // Created while the category was suspended.
+                    g_Manager->m_Categories[emitter->m_Category]->m_Emitters.erase(*emitter);
+                    delete emitter;
+                }
             }
         }
     }

@@ -71,14 +71,13 @@ __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, s32 color) {
 
 // 0x710095c850
 s32 GetBadgeColor() {
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    if (pouch->isLWEmblemEquipped()) {
+    if (pouch::g_PouchData->isLWEmblemEquipped()) {
         return 3;
     }
-    if (pouch->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_L") > 0) {
+    if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_L") > 0) {
         return 1;
     }
-    return pouch->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0 ? 2 : 0;
+    return pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0 ? 2 : 0;
 }
 
 namespace {

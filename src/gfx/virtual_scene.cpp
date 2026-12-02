@@ -141,7 +141,9 @@ bool VirtualScene::destroy() {
     m_BlurTexture.finalize();
     m_Constants.finalize();
     m_Finalizer.finalize();
-    m_Models.clear();
+    if (!m_Models.empty()) {
+        m_Models.clear();
+    }
     SceneObj::destroy();
     m_IsBegun = false;
     return false;
@@ -193,7 +195,9 @@ static f32 FindMonitorAspect(SceneObj* scene) {
 
 // 0x71009db3e0
 void VirtualScene::calc() {
-    m_Models.clear();
+    if (!m_Models.empty()) {
+        m_Models.clear();
+    }
     if (!m_IsBegun) {
         return;
     }

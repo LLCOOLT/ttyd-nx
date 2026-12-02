@@ -10,17 +10,25 @@
 
 #include "as/context.h"
 #include "gfx/cam/viewproj.h"
+#include "math/angle.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/game.h"
 #include "snd/manager.h"
+#include "snd/snd.h"
+#include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 #include "wld/gfx_obj.h"
@@ -824,55 +832,314 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
 
 // 0x7100452ae8
 void BattleCamera::main() {
-    gfx::cam::View* view = GetView();
     f32 dX = 0.0f;
     f32 dY = 0.0f;
     f32 dZ = 0.0f;
     f32 dAtX = 0.0f;
     f32 dAtY = 0.0f;
     f32 dAtZ = 0.0f;
-    // TODO: the start (0x7100452ae8-0x7100452c70) keeps the last frame's eye and at, sets the
-    // view's near plane (25) and clears the move-to timer outside the free mode.
+    if (m_Mode != 3) {
+        m_MoveToCount = 0.0f;
+    }
+    gfx::cam::Viewproj* vp = g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d;
+    gfx::cam::View* view = vp->m_View;
+    gfx::cam::Projection* proj = vp->m_Projection;
+    view->m_Eye.SetX(m_Pos.get_x() * ui::g_DispScale);
+    view->m_Eye.SetY(m_Pos.get_y() * ui::g_DispScale);
+    view->m_Eye.SetZ(m_Pos.get_z() * ui::g_DispScale);
+    view->m_At.SetX(m_At.get_x() * ui::g_DispScale);
+    view->m_At.SetY(m_At.get_y() * ui::g_DispScale);
+    view->m_At.SetZ(m_At.get_z() * ui::g_DispScale);
+    proj->m_Near = 25.0f;
+    proj->m_FovyRad = nn::util::DegreeToRadian(proj->m_FovyDeg);
+    proj->setTypeToPerspective(false);
+
+    f32 invScale = 1.0f / ui::g_DispScale;
+    m_PrevPos = math::Vec3(view->m_Eye.GetX() * invScale, view->m_Eye.GetY() * invScale, view->m_Eye.GetZ() * invScale);
+    m_PrevAt = math::Vec3(view->m_At.GetX() * invScale, view->m_At.GetY() * invScale, view->m_At.GetZ() * invScale);
+
+    unit::BTLUNIT* units[2];
+    unit::UNITPARTS* parts[2];
     switch (m_Mode) {
     case 0:
         moveTo(1, 1, m_DefaultPos[0], m_DefaultPos[1], m_DefaultPos[2], m_DefaultAt[0], m_DefaultAt[1],
                m_DefaultAt[2], &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　でふぉると");
         break;
     case 1:
         moveTo(1, 1, m_DefaultPos[0], m_DefaultPos[1], m_DefaultPos[2] - m_Zoom * 0.5f, m_DefaultAt[0],
                m_DefaultAt[1], m_DefaultAt[2] - m_Zoom * 0.5f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　でふぉるとズーム");
         break;
     case 2:
         moveTo(1, 1, 0.0f, 160.0f, 750.0f, 0.0f, 110.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　かーそるがうえに");
         break;
+    case 3:
+        modeMoveTo(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 4: {
+        math::Vec3 eye;
+        math::Vec3 at;
+        if (m_ModeReset) {
+            eye = math::Vec3(view->m_Eye.GetX() * invScale, view->m_Eye.GetY() * invScale,
+                             view->m_Eye.GetZ() * invScale);
+            m_MoveToStartEye = eye;
+            at = math::Vec3(view->m_At.GetX() * invScale, view->m_At.GetY() * invScale,
+                            view->m_At.GetZ() * invScale);
+            m_MoveToEye = at;
+        } else {
+            eye = m_MoveToStartEye;
+            at = m_MoveToEye;
+        }
+        moveTo(0, 0, eye.get_x(), eye.get_y(), eye.get_z(), at.get_x(), at.get_y(), at.get_z(), &dX, &dY, &dZ, &dAtX,
+               &dAtY, &dAtZ);
+        m_ModeReset = false;
+        std::strcpy(m_ModeName, "かめら　ふぃっくす");
+        break;
+    }
     case 5:
-        // Backstage.
         moveTo(1, 1, 0.0f, 110.0f, -750.0f, 0.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　ぶたいうら");
         break;
     case 6:
         moveTo(1, 1, 0.0f, 400.0f, -617.0f, 0.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　ぶたいうら２");
         break;
-    case 0xf:
-        moveTo(1, 0, 0.0f, 79.0f, 717.0f, 0.0f, 30.0f, -32.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
-        break;
-    case 0x12:
-        moveTo(1, 1, 0.0f, 110.0f, 500.0f, 0.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
-        break;
-    case 0x13:
-        moveTo(1, 1, -100.0f, 110.0f, 500.0f, -100.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
-        break;
-    case 0x17:
-        moveTo(1, 1, -100.0f, 100.0f, 400.0f, -100.0f, 50.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
-        break;
-    // TODO: modes 3, 4, 7-14, 16, 17 and 20-22 and those after 23 (the free move-to with
-    // IntplSub, the homing on units, parts and audience members, the battle's opening, victory,
-    // defeat and escape), each copying its debug name into the camera as the GameCube game's
-    // does; then the zoom, the axis locks, the offsets and the shakes, and the listener of the
-    // sound (0x7100452c70-0x7100453e84).
-    default:
+    case 7: {
+        static const f32 s_StageSetDistance[3] = {830.0f, 920.0f, 1000.0f};
+        s32 set = pouch::g_PouchData->batStageSet - 1;
+        f32 z = static_cast<u32>(set) < 3 ? s_StageSetDistance[set] : 717.0f;
+        moveTo(1, 1, 0.0f, 109.0f, z, 0.0f, 60.0f, -32.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　かんきゃく");
         break;
     }
-    (void)view;
+    case 8:
+        modeHomingUnit(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 9:
+        modeHomingUnit2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 10:
+        modeZoomUnit2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 11:
+        modeHomingParts(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 12:
+        modeHomingParts2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 13: {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[m_HomingAudience];
+        f32 x = member->m_Position.get_x();
+        f32 z = member->m_Position.get_z();
+        moveTo(1, 0, x, 200.0f, z + 400.0f, x, 0.0f, z, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　かんきゃくずーむついび");
+        break;
+    }
+    case 14: {
+        AudienceMember* member = &g_BattleWork->m_Audience->m_Members[m_HomingAudience];
+        f32 y = member->m_Position.get_y() + g_AudienceKindParams[member->m_Kind].m_ItemOffsetY;
+        moveTo(1, 0, member->m_Position.get_x(), y + 49.0f, member->m_Position.get_z() + 200.0f,
+               member->m_Position.get_x(), y, member->m_Position.get_z(), &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　かんきゃくついび");
+        break;
+    }
+    case 15:
+        moveTo(1, 0, 0.0f, 79.0f, 717.0f, 0.0f, 30.0f, -32.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　かんきゃくものなげ");
+        break;
+    case 16:
+        modeHomingUnitAudience(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 17:
+        modeEntry(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        break;
+    case 18:
+        m_MoveSpeedLv = 3;
+        m_ZoomSpeedLv = 3;
+        moveTo(1, 1, 0.0f, 110.0f, 500.0f, 0.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　うまくはいった");
+        break;
+    case 19:
+        m_MoveSpeedLv = 3;
+        m_ZoomSpeedLv = 3;
+        moveTo(1, 1, -100.0f, 110.0f, 500.0f, -100.0f, 60.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　だめにはいった");
+        break;
+    case 20:
+    case 21: {
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        f32 x, y, z;
+        if (party != nullptr) {
+            x = (mario->m_Position.get_x() + party->m_Position.get_x()) * 0.5f;
+            y = (mario->m_Position.get_y() + party->m_Position.get_y()) * 0.5f;
+            z = (mario->m_Position.get_z() + party->m_Position.get_z()) * 0.5f;
+            if (m_Mode == 21) {
+                y -= 20.0f;
+            }
+        } else {
+            x = mario->m_Position.get_x();
+            y = mario->m_Position.get_y();
+            z = mario->m_Position.get_z();
+        }
+        moveTo(0, 1, x, y + 100.0f, z + 350.0f, x, y + 50.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　しょうり");
+        break;
+    }
+    case 22:
+        std::strcpy(m_ModeName, "かめら　はいぼく");
+        break;
+    case 23:
+        m_MoveSpeedLv = 2;
+        m_ZoomSpeedLv = 2;
+        moveTo(1, 1, -100.0f, 100.0f, 400.0f, -100.0f, 50.0f, 0.0f, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
+        std::strcpy(m_ModeName, "かめら　にげてる");
+        break;
+    default:
+        std::strcpy(m_ModeName, "かめら　おかしい");
+        break;
+    }
+
+    if (view->m_Eye.GetZ() >= ui::g_DispScale * 1000.0f) {
+        view->m_Eye.SetZ(ui::g_DispScale * 1000.0f);
+    }
+    if (m_Flags & CAMERA_FLAG_NO_MOVE_X) {
+        view->m_Eye.SetX(ui::g_DispScale * m_PrevPos.get_x());
+        view->m_At.SetX(ui::g_DispScale * m_PrevAt.get_x());
+        dX = 0.0f;
+        dAtX = 0.0f;
+    }
+    if (m_Flags & CAMERA_FLAG_NO_MOVE_Y) {
+        view->m_Eye.SetY(ui::g_DispScale * m_PrevPos.get_y());
+        view->m_At.SetY(ui::g_DispScale * m_PrevAt.get_y());
+        dY = 0.0f;
+        dAtY = 0.0f;
+    }
+    if (m_Flags & CAMERA_FLAG_NO_MOVE_Z) {
+        view->m_Eye.SetZ(ui::g_DispScale * m_PrevPos.get_z());
+        view->m_At.SetZ(ui::g_DispScale * m_PrevAt.get_z());
+        dZ = 0.0f;
+        dAtZ = 0.0f;
+    }
+
+    m_Pos = math::Vec3(view->m_Eye.GetX() / ui::g_DispScale, view->m_Eye.GetY() / ui::g_DispScale,
+                       view->m_Eye.GetZ() / ui::g_DispScale);
+    m_At = math::Vec3(view->m_At.GetX() / ui::g_DispScale, view->m_At.GetY() / ui::g_DispScale,
+                      view->m_At.GetZ() / ui::g_DispScale);
+    m_MoveSpeed = math::Vec3(dX, dY, dZ);
+    m_AtMoveSpeed = math::Vec3(dAtX, dAtY, dAtZ);
+
+    f32 listenerDir;
+    math::Vec3 listenerPos;
+    if (!m_DirectListener) {
+        m_ListenerPos = math::Vec3(m_At.get_x() * ui::g_DispScale, m_At.get_y() * ui::g_DispScale,
+                                   m_At.get_z() * ui::g_DispScale);
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+            m_ListenerPos.set_y(m_ListenerPos.get_y() + ui::g_DispScale * -50.0f);
+            m_ListenerPos.set_z(ui::g_DispScale * 180.0f);
+        } else if (m_Mode == 7 || m_Mode == 16) {
+            m_ListenerPos.set_z(m_ListenerPos.get_z() + (ui::g_DispScale * 120.0f - m_ListenerPos.get_z()) / 3.0f);
+        } else if (m_Mode != 3) {
+            m_ListenerPos.set_z(ui::g_DispScale * 0.0f);
+        }
+        listenerDir = math::AngleABf(m_Pos, m_ListenerPos);
+        listenerPos = m_ListenerPos;
+    } else {
+        listenerDir = math::AngleABf(m_Pos, m_ListenerPos);
+        listenerPos = m_DirectListenerPos;
+    }
+    wld::fld::Manager* field = wld::fld::g_Manager;
+    if (field != nullptr && (field->m_InBattle || !field->m_NpcManager->m_BattleEntries.empty() ||
+                             field->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck)) {
+        snd::Game::s_Instance->SetListener(listenerPos.get_x(), listenerPos.get_y(), listenerPos.get_z(), listenerDir);
+        if (!m_DirectListener) {
+            snd::SetPlayerPos(m_ListenerPos.get_x(), m_ListenerPos.get_y(), m_ListenerPos.get_z());
+        } else {
+            snd::SetPlayerPos(m_DirectListenerPos.get_x(), m_DirectListenerPos.get_y(), m_DirectListenerPos.get_z());
+        }
+    }
+    if (!m_DirectListener) {
+        snd::Game::s_Instance->SetSubListener(m_ListenerPos.get_x(), m_ListenerPos.get_y(), m_ListenerPos.get_z(),
+                                              listenerDir);
+    } else {
+        snd::Game::s_Instance->SetSubListener(m_DirectListenerPos.get_x(), m_DirectListenerPos.get_y(),
+                                              m_DirectListenerPos.get_z(), listenerDir);
+    }
+
+    if (m_Flags & CAMERA_FLAG_SHAKE_W) {
+        s32 prevMove = m_MoveSpeedLv;
+        s32 prevZoom = m_ZoomSpeedLv;
+        s32 step = m_ShakeFrameW - static_cast<s32>(m_ShakeCountW);
+        m_MoveSpeedLv = 3;
+        m_ZoomSpeedLv = 3;
+        f32 from = (step & 4) ? m_ShakeW0 : m_ShakeW1;
+        f32 to = (step & 4) ? m_ShakeW1 : m_ShakeW0;
+        f32 total = static_cast<f32>(m_ShakeFrameW) * 100.0f;
+        m_ShakePosX = IntplValue(from, to, m_ShakeTypeW, static_cast<s32>((total - m_ShakeCountW * 100.0f) * 0.25f),
+                                 static_cast<s32>(total * 0.25f), false);
+        if (m_ShakeCountW <= 0.0f) {
+            m_Flags &= ~CAMERA_FLAG_SHAKE_W;
+        } else {
+            f32 eyeX = view->m_Eye.GetX() / ui::g_DispScale;
+            f32 atX = view->m_At.GetX() / ui::g_DispScale;
+            if (step & 2) {
+                eyeX -= m_ShakePosX;
+                atX -= m_ShakePosX;
+            } else {
+                eyeX += m_ShakePosX;
+                atX += m_ShakePosX;
+            }
+            moveTo(0, 0, eyeX, view->m_Eye.GetY() / ui::g_DispScale, view->m_Eye.GetZ() / ui::g_DispScale, atX,
+                   view->m_At.GetY() / ui::g_DispScale, view->m_At.GetZ() / ui::g_DispScale, &dX, &dY, &dZ, &dAtX,
+                   &dAtY, &dAtZ);
+        }
+        m_MoveSpeedLv = prevMove;
+        m_ZoomSpeedLv = prevZoom;
+        m_ShakeCountW -= pouch::g_PouchData->fieldTimeStep;
+    }
+
+    if (m_Flags & CAMERA_FLAG_SHAKE_H) {
+        s32 prevMove = m_MoveSpeedLv;
+        s32 prevZoom = m_ZoomSpeedLv;
+        s32 step = m_ShakeFrameH - static_cast<s32>(m_ShakeCountH);
+        m_MoveSpeedLv = 3;
+        m_ZoomSpeedLv = 3;
+        f32 from = (step & 1) ? m_ShakeH0 : m_ShakeH1;
+        f32 to = (step & 1) ? m_ShakeH1 : m_ShakeH0;
+        f32 total = static_cast<f32>(m_ShakeFrameH) * 100.0f;
+        m_ShakePosY = IntplValue(from, to, m_ShakeTypeH, static_cast<s32>((total - m_ShakeCountH * 100.0f) * 0.25f),
+                                 static_cast<s32>(total * 0.25f), false);
+        if (m_ShakeCountH <= 0.0f) {
+            m_Flags &= ~CAMERA_FLAG_SHAKE_H;
+        } else {
+            f32 eyeY = view->m_Eye.GetY() / ui::g_DispScale;
+            f32 atY = view->m_At.GetY() / ui::g_DispScale;
+            if (step & 2) {
+                eyeY -= m_ShakePosY;
+                atY -= m_ShakePosY;
+            } else {
+                eyeY += m_ShakePosY;
+                atY += m_ShakePosY;
+            }
+            moveTo(0, 0, view->m_Eye.GetX() / ui::g_DispScale, eyeY, view->m_Eye.GetZ() / ui::g_DispScale,
+                   view->m_At.GetX() / ui::g_DispScale, atY, view->m_At.GetZ() / ui::g_DispScale, &dX, &dY, &dZ,
+                   &dAtX, &dAtY, &dAtZ);
+        }
+        m_MoveSpeedLv = prevMove;
+        m_ZoomSpeedLv = prevZoom;
+        m_ShakeCountH -= pouch::g_PouchData->fieldTimeStep;
+    }
+
+    f32 rad = nn::util::DegreeToRadian(m_ViewR);
+    f32 s = std::sin(rad);
+    f32 c = std::cos(rad);
+    view->m_Up.SetX(-s);
+    view->m_Up.SetY(c);
+    view->m_Up.SetZ(0.0f);
+    view->calcLookAt(false);
+    m_ViewAngle = math::CalcDir(view->m_At.GetX() - view->m_Eye.GetX(), view->m_At.GetZ() - view->m_Eye.GetZ());
 }
 
 }  // namespace btl

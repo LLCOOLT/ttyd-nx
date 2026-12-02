@@ -10,6 +10,8 @@
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "msg/manager.h"
+#include "msg/message.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -28,10 +30,13 @@
 #include "wld/btl/battle_set_data.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/event.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/status_effect.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
+#include "wld/btl/ui/ui_guard.h"
 #include "wld/btl/unit/lecture/constants.h"
 #include "wld/btl/unit/model.h"
 #include "wld/fld/data/item_data.h"
@@ -2517,24 +2522,283 @@ static inline void StepGuardTime(f32& time) {
 
 // 0x71007225c4
 void BattleActionCommandGuardMain(ACWork* ac) {
-    // TODO (5380 bytes): only the frame steps of the mash times are written. For Mario (side
-    // 0; the shell UNITKIND_MARIO_KOURA guarding him counts too) and then the partner, main
-    // reads the guard and counter window lengths from the "MARIO_WEAPON_DEFENCE" and
-    // "MARIO_WEAPON_COUNTER" WeaponAC rows by the difficulty (m_BadgeAcDifficult -
-    // m_BadgeAcEasy + 3, 0 to 6), steps the window times and their mash times, and on a press
-    // of A (guard) or B (counter) while the unit's damage event runs (or a guard or counter
-    // lecture asks for it) opens the window (half as long for a bad press), stops the unit's
-    // events (KillEvent), plays its guard pose (UNITPARTS::changePoseTypeForceHold 0x36) and
-    // sets the mash time of a press too early. With the lecture's guard or counter button
-    // mode it also closes the lecture's button display (ui getUI 0x71006a8ca8).
     data::WeaponAC* defence = data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     data::WeaponAC* counter = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
-    (void)defence;
-    (void)counter;
-    StepGuardTime(ac->m_MarioGuard.m_CounterMashTime);
-    StepGuardTime(ac->m_MarioGuard.m_GuardMashTime);
+    s32 guardFrames[7];
+    s32 counterFrames[7];
+    s32 guardMashFrames[7];
+    s32 counterMashFrames[7];
+    for (s32 i = 0; i < 7; i++) {
+        guardFrames[i] = defence->m_Params[i][0];
+        counterFrames[i] = counter->m_Params[i][0];
+        guardMashFrames[i] = counter->m_Params[i][1];
+        counterMashFrames[i] = counter->m_Params[i][1];
+    }
+    s32 defenceMash = defence->m_Params[3][0];
+
+    BattleWork* wp = g_BattleWork;
+    unit::BTLUNIT* mario = nullptr;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        unit::BTLUNIT* u = wp->m_Units[i];
+        if (u != nullptr && u->m_KindId == unit::KIND_ID_MARIO && u->m_Belong == unit::BTL_BELONG_PLAYER) {
+            mario = u;
+            break;
+        }
+    }
+    if (mario != nullptr) {
+        s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
+        if (level < 0) {
+            level = 0;
+        }
+        if (level > 5) {
+            level = 6;
+        }
+        s32 gFrames = guardFrames[level];
+        s32 cFrames = counterFrames[level];
+        s32 cMash = counterMashFrames[level];
+        s32 gMash = guardMashFrames[level];
+
+        bool canGuard = mario->m_Kind != "UNITKIND_MARIO_KOURA" && mario->m_Status.m_SleepTurn == 0 &&
+                        mario->m_Status.m_StopTurn == 0 && mario->m_Status.m_FreezeTurn == 0 &&
+                        mario->m_Status.m_KoTurn == 0 && !(mario->m_StatusFlags & unit::STATUSFLAG_TURN) &&
+                        mario->m_Hp > 0 && !(mario->m_Attribute & unit::UNITATTR_KouraGuardEnable);
+
+        StepGuardTime(ac->m_MarioGuard.m_CounterMashTime);
+        StepGuardTime(ac->m_MarioGuard.m_GuardMashTime);
+
+        bool cancelGuard = false;
+        u32 dmgDiff = static_cast<u32>(mario->m_DamagePattern) - 0x28;
+        bool active = false;
+        if (!unit::IsRunningEvent(mario->m_DamageEventContext)) {
+            active = canGuard;
+        } else {
+            cancelGuard = (mario->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
+            active = (cancelGuard || dmgDiff < 3) && canGuard;
+        }
+
+        if (active && ac->m_MarioGuard.m_CounterMashTime <= 0.0f && ac->m_MarioGuard.m_GuardMashTime <= 0.0f) {
+            if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
+                ac->m_MarioGuard.m_CounterTime -= pouch::g_PouchData->fieldTimeStep;
+                if (ac->m_MarioGuard.m_CounterTime <= 0.0f) {
+                    ac->m_MarioGuard.m_CounterMashTime =
+                        cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
+                    if (!unit::IsRunningEvent(mario->m_DataEventChildContext) &&
+                        (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext))) {
+                        unit::UNITPARTS* parts = mario->findBodyParts();
+                        if (mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                            parts->changePoseType(0x24);
+                        } else if (mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
+                            parts->changePoseType(0x2a);
+                        } else {
+                            parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                            parts->m_MotionSpeed = 1.0f;
+                        }
+                    }
+                }
+            }
+            if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
+                ac->m_MarioGuard.m_GuardTime -= pouch::g_PouchData->fieldTimeStep;
+                if (ac->m_MarioGuard.m_GuardTime <= 0.0f) {
+                    ac->m_MarioGuard.m_GuardMashTime =
+                        cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
+                    unit::UNITPARTS* parts = mario->findBodyParts();
+                    parts->setPoseSpeedRate(1.0f);
+                    if (!(mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
+                        (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext)) &&
+                        !(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                        unit::UNITPARTS* body = mario->findBodyParts();
+                        body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                        body->m_MotionSpeed = 1.0f;
+                    }
+                }
+            }
+            if (wp->m_BattleFlags & BATTLE_FLAG_GUARD) {
+                bool guardEnabled = true;
+                bool counterEnabled = true;
+                if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                    if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+                        counterEnabled = false;
+                    } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+                        guardEnabled = false;
+                    }
+                }
+                if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
+                    guardEnabled = false;
+                    counterEnabled = false;
+                } else {
+                    for (msg::Message& msg : msg::g_Manager->m_Messages) {
+                        if (!msg.isSmallTalk()) {
+                            guardEnabled = false;
+                            counterEnabled = false;
+                            break;
+                        }
+                    }
+                }
+                if (ac->m_GuardLectureMode || ac->m_CounterLectureMode) {
+                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isShow()) {
+                        wp->m_UIManager->getUI<ui::UIGuard>()->start();
+                    }
+                    guardEnabled = ac->m_GuardLectureMode;
+                    counterEnabled = ac->m_CounterLectureMode;
+                }
+                if (ac->m_GuardButtonMode || ac->m_CounterButtonMode) {
+                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isShow()) {
+                        wp->m_UIManager->getUI<ui::UIGuard>()->start();
+                    }
+                }
+                if (ac->m_MarioGuard.m_CounterTime <= 0.0f && ac->m_MarioGuard.m_GuardTime <= 0.0f &&
+                    counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
+                    ac->m_MarioGuard.m_CounterTime = static_cast<f32>(cFrames);
+                    ac->m_MarioGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
+                    if (!unit::IsRunningEvent(mario->m_DataEventChildContext)) {
+                        unit::KillEvent(mario->m_DamageEventContext);
+                        mario->m_RotDir = 0.0f;
+                    }
+                    mario->findBodyParts()->changePoseTypeForceHold(0x36);
+                }
+                if (ac->m_MarioGuard.m_CounterTime <= 0.0f && ac->m_MarioGuard.m_GuardTime <= 0.0f &&
+                    guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+                    ac->m_MarioGuard.m_GuardTime = static_cast<f32>(gFrames);
+                    ac->m_MarioGuard.m_GuardMashTime = static_cast<f32>(defenceMash);
+                    unit::KillEvent(mario->m_DamageEventContext);
+                    if (!(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                        mario->findBodyParts()->changePoseTypeForce(0x24);
+                        mario->findBodyParts()->setPoseSpeedRate(3.0f);
+                        mario->m_RotDir = 0.0f;
+                    }
+                }
+            }
+        }
+    }
+
+    unit::BTLUNIT* party = nullptr;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        unit::BTLUNIT* u = wp->m_Units[i];
+        if (u != nullptr && !(u->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
+            u->m_KindId == unit::KIND_ID_PARTY && u->m_Belong == unit::BTL_BELONG_PLAYER) {
+            party = u;
+            break;
+        }
+    }
+    if (party == nullptr) {
+        return;
+    }
+    s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
+    if (level < 0) {
+        level = 0;
+    }
+    if (level > 5) {
+        level = 6;
+    }
+    s32 gFrames = guardFrames[level];
+    s32 cFrames = counterFrames[level];
+    s32 cMash = counterMashFrames[level];
+    s32 gMash = guardMashFrames[level];
+
+    bool canGuard = party->m_Kind != "UNITKIND_MARIO_KOURA" && party->m_Status.m_SleepTurn == 0 &&
+                    party->m_Status.m_StopTurn == 0 && party->m_Status.m_FreezeTurn == 0 &&
+                    party->m_Status.m_KoTurn == 0 && !(party->m_StatusFlags & unit::STATUSFLAG_TURN) &&
+                    party->m_Hp > 0 && !(party->m_Attribute & unit::UNITATTR_KouraGuardEnable);
+
     StepGuardTime(ac->m_PartyGuard.m_CounterMashTime);
     StepGuardTime(ac->m_PartyGuard.m_GuardMashTime);
+
+    bool cancelGuard = false;
+    u32 dmgDiff = static_cast<u32>(party->m_DamagePattern) - 0x28;
+    if (!unit::IsRunningEvent(party->m_DamageEventContext)) {
+        if (!canGuard) {
+            return;
+        }
+    } else {
+        cancelGuard = (party->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
+        if (!((cancelGuard || dmgDiff < 3) && canGuard)) {
+            return;
+        }
+    }
+    if (ac->m_PartyGuard.m_CounterMashTime > 0.0f || ac->m_PartyGuard.m_GuardMashTime > 0.0f) {
+        return;
+    }
+
+    if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
+        ac->m_PartyGuard.m_CounterTime -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_PartyGuard.m_CounterTime <= 0.0f) {
+            ac->m_PartyGuard.m_CounterMashTime =
+                cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
+            if (!unit::IsRunningEvent(party->m_DataEventChildContext) &&
+                (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext))) {
+                unit::UNITPARTS* parts = party->findBodyParts();
+                if (party->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                    parts->changePoseType(0x24);
+                } else if (party->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
+                    parts->changePoseType(0x2a);
+                } else {
+                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                    parts->m_MotionSpeed = 1.0f;
+                }
+            }
+        }
+    }
+    if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
+        ac->m_PartyGuard.m_GuardTime -= pouch::g_PouchData->fieldTimeStep;
+        if (ac->m_PartyGuard.m_GuardTime <= 0.0f) {
+            ac->m_PartyGuard.m_GuardMashTime =
+                cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
+            unit::UNITPARTS* parts = party->findBodyParts();
+            parts->setPoseSpeedRate(1.0f);
+            if (!(party->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
+                (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext)) &&
+                !(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                unit::UNITPARTS* body = party->findBodyParts();
+                body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                body->m_MotionSpeed = 1.0f;
+            }
+        }
+    }
+    if (!(wp->m_BattleFlags & BATTLE_FLAG_GUARD)) {
+        return;
+    }
+    bool guardEnabled = true;
+    bool counterEnabled = true;
+    if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+        if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+            counterEnabled = false;
+        } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+            guardEnabled = false;
+        }
+    }
+    if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
+        guardEnabled = false;
+        counterEnabled = false;
+    } else {
+        for (msg::Message& msg : msg::g_Manager->m_Messages) {
+            if (!msg.isSmallTalk()) {
+                guardEnabled = false;
+                counterEnabled = false;
+                break;
+            }
+        }
+    }
+    if (ac->m_PartyGuard.m_CounterTime <= 0.0f && ac->m_PartyGuard.m_GuardTime <= 0.0f &&
+        counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
+        ac->m_PartyGuard.m_CounterTime = static_cast<f32>(cFrames);
+        ac->m_PartyGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
+        if (!unit::IsRunningEvent(party->m_DataEventChildContext)) {
+            unit::KillEvent(party->m_DamageEventContext);
+            party->m_RotDir = 0.0f;
+        }
+        party->findBodyParts()->changePoseTypeForceHold(0x36);
+    }
+    if (ac->m_PartyGuard.m_CounterTime <= 0.0f && ac->m_PartyGuard.m_GuardTime <= 0.0f &&
+        guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+        ac->m_PartyGuard.m_GuardTime = static_cast<f32>(gFrames);
+        ac->m_PartyGuard.m_GuardMashTime = static_cast<f32>(defenceMash);
+        unit::KillEvent(party->m_DamageEventContext);
+        if (!(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+            party->findBodyParts()->changePoseTypeForce(0x24);
+            party->findBodyParts()->setPoseSpeedRate(3.0f);
+            party->m_RotDir = 0.0f;
+        }
+    }
 }
 
 // 0x7100723ac8

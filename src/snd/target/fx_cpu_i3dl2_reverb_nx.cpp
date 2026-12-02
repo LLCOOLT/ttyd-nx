@@ -24,22 +24,23 @@ FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 typ
     m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
     m_Work = BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
     NN_ABORT_UNLESS_NOT_NULL(m_Work);
+    static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get())->m_ChannelCount = type;
     nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
-    aux->m_ChannelCount = type;
     aux->m_SampleRate = g_Proxy->GetRendererSampleRate();
     SetParam(1.0f, param);
-    m_BufferSize = aux->GetRequiredBufferSize();
+    m_BufferSize = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get())->GetRequiredBufferSize();
     m_Buffer = BaseNX::GetInstance()->AllocFxBuffer(m_BufferSize, 0);
     NN_ABORT_UNLESS_NOT_NULL(m_Buffer);
-    aux->Setup(m_Buffer, m_BufferSize);
+    static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get())->Setup(m_Buffer, m_BufferSize);
     m_Target->m_Aux->SetEnabled(true);
 }
 
 // 0x710009b004
 void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
+    f32 roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
+                                 nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
     nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
-    aux->m_Param.roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
-                                          nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
+    aux->m_Param.roomGain = roomGain;
     aux->m_Param.roomHfGain = fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
                                             nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f);
     aux->m_Param.lateReverbDecayTime = static_cast<f32>(param->lateReverbDecayTime) / 1000.0f;
@@ -54,7 +55,7 @@ void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     aux->m_Param.density = param->lateReverbDensity;
     aux->m_Param.hfReference = param->hfReference;
     aux->m_Param.dryGain = param->dryGain * rate;
-    aux->ApplyParam();
+    static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get())->ApplyParam();
 }
 
 FxCpuI3dl2ReverbNX::~FxCpuI3dl2ReverbNX() {

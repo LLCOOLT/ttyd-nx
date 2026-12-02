@@ -15,12 +15,10 @@ void ExtraEmissionComponent::calc() {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     size_t count = g3dModel->GetShapeCount();
     for (size_t i = 0; i < count; i++) {
-        f32 emission = m_Emission;
-        f32 colorBlend = m_ColorBlend;
-        m_Model->setShapeEffectParams(i, emission, colorBlend, 0.0f);
+        nn::util::Vector3fType value = {nn::util::neon::VectorSet(m_Emission, m_ColorBlend, 0.0f)};
+        m_Model->setShapeEffectParams(i, m_Emission, m_ColorBlend, 0.0f);
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
         s32 materialIndex = model->GetShape(i)->GetResource()->GetMaterialIndex();
-        nn::util::Vector3fType value = {nn::util::neon::VectorSet(emission, colorBlend, 0.0f)};
         util::SetMaterialParam(m_Model, m_Model->m_Materials[materialIndex]->m_Res->GetName(), "emission", value);
     }
 }

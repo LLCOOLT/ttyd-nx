@@ -21,14 +21,14 @@ namespace wld {
 namespace chr {
 
 // The kinds of footprints (0x7100eef6b0); defined with the data of a unit not decompiled yet.
-extern const Footprints::Data s_FootprintsData[];
+extern __attribute__((visibility("hidden"))) const Footprints::Data s_FootprintsData[];
 
 namespace {
 
 // The scene the world draws its models in now (the battle's in a battle).
 inline gfx::SceneObj* GetWorldScene() {
     GfxObj* gfxObj = g_Wld->m_GfxObj;
-    return gfxObj->m_Scenes[gfxObj->m_SceneIndex].m_SceneObj;
+    return gfxObj->m_SceneIndex == 0 ? gfxObj->m_Scenes[0].m_SceneObj : gfxObj->m_Scenes[1].m_SceneObj;
 }
 
 }  // namespace
@@ -74,7 +74,7 @@ void Footprints::init(u32 type) {
         scene->addModel(model);
         print->m_Model = model;
         model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
-        m_Free.push_front(print);
+        m_Free.push_back(print);
         side ^= 1;
     }
     m_Initialized = true;
@@ -137,14 +137,13 @@ void Footprints::update() {
     if (!m_Initialized) {
         return;
     }
-    const Data& data = s_FootprintsData[m_Type];
     for (std::list<Print*>::iterator it = m_Shown.begin(); it != m_Shown.end();) {
         Print* print = *it;
         print->m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 16.666666f;
-        print->m_Alpha = intplGetValue(0, 1.0f, 0.0f, print->m_Time, data.m_FadeMsec);
+        print->m_Alpha = intplGetValue(0, 1.0f, 0.0f, print->m_Time, s_FootprintsData[m_Type].m_FadeMsec);
         if (print->m_Alpha <= 0.0f) {
             it = m_Shown.erase(it);
-            m_Free.push_front(print);
+            m_Free.push_back(print);
         } else {
             ++it;
         }

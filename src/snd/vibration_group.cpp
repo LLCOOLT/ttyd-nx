@@ -6,27 +6,19 @@
 
 #include "script/game.h"
 #include "snd/data/data.h"
+#include "snd/file_manager.h"
 #include "snd/manager.h"
 #include "snd/proxy.h"
 #include "snd/slot.h"
-#include "snd/voice.h"
-#include "snd/file_manager.h"
+#include "snd/target/file.h"
 #include "snd/vib_voice.h"
+#include "snd/voice.h"
 
 namespace snd {
 
 VibrationGroup* g_VibrationGroup;
 
 namespace {
-
-// TODO: the loaded file is a snd::target::File (slots 5, 7 and 8 of its vtable start the load,
-// tell whether it has loaded and give its data); declare it and call those.
-inline void RequestFileLoad(HandlePtr* file) { (void)file; }
-inline bool IsFileLoaded(HandlePtr* file) { return file != nullptr; }
-inline const u8* GetFileData(HandlePtr* file) {
-    (void)file;
-    return nullptr;
-}
 
 // The table at the start of a group file: the count, then each vibration's offset and size (its
 // name included).
@@ -113,23 +105,27 @@ bool VibrationGroup::IsLoaded() {
     for (s32 i = 0; i < m_GroupCount; i++) {
         Group& group = m_Groups[i];
         for (s32 j = 0; j < group.fileCount; j++) {
-            if (!IsFileLoaded(group.files[j].GetPtr())) {
+            if (!group.files[j].Get<target::File>()->IsLoaded()) {
                 return false;
             }
             if (group.states[j] != FILE_STATE_LOADING) {
                 continue;
             }
-            const u8* data = GetFileData(group.files[j].GetPtr());
-            const GroupFileHeader* header = reinterpret_cast<const GroupFileHeader*>(GetFileData(group.files[j].GetPtr()));
-            for (s32 k = 0; k < header->count; k++) {
-                s32 offset = header->entries[k].offset;
-                s32 size = header->entries[k].size;
+            const u8* data = static_cast<const u8*>(group.files[j].Get<target::File>()->GetData());
+            const GroupFileHeader* header =
+                static_cast<const GroupFileHeader*>(group.files[j].Get<target::File>()->GetData());
+            s32 count = header->count;
+            const GroupFileEntry* entry = header->entries;
+            for (s32 k = 0; k < count; k++) {
+                const u8* name = &data[entry->offset];
+                s32 size = entry->size;
+                entry++;
                 for (s32 v = 0; v < VIBRATION_COUNT; v++) {
                     Vibration& vibration = m_Vibrations[v];
                     if (!vibration.file.isValid()) {
                         vibration.file = group.files[j];
-                        vibration.name = reinterpret_cast<const char*>(&data[offset]);
-                        vibration.data = &data[offset + VIBRATION_NAME_SIZE];
+                        vibration.name = reinterpret_cast<const char*>(name);
+                        vibration.data = name + VIBRATION_NAME_SIZE;
                         vibration.size = size - VIBRATION_NAME_SIZE;
                         break;
                     }
@@ -143,16 +139,15 @@ bool VibrationGroup::IsLoaded() {
 
 // 0x7100056520
 void VibrationGroup::AddGroup(const char* name) {
-    s32 count = m_GroupCount;
-    for (s32 i = 0; i < count; i++) {
+    for (s32 i = 0; i < m_GroupCount; i++) {
         if (std::strcmp(m_Groups[i].name, name) == 0) {
             return;
         }
     }
-    Group& group = m_Groups[count];
+    Group& group = m_Groups[m_GroupCount];
     std::strcpy(group.name, name);
     group.fileCount = 0;
-    m_GroupCount = count + 1;
+    m_GroupCount++;
 }
 
 // 0x71000565ac
@@ -160,9 +155,9 @@ void VibrationGroup::LoadFile(const char* name) {
     Group& group = m_Groups[m_GroupCount - 1];
     s32 index = group.fileCount;
     char path[0x80];
-    std::snprintf(path, sizeof(path), "%s%s.bnvib.group.bin", g_Proxy->GetVibrationDirectory(), name);
+    Sprintf(path, sizeof(path), "%s%s.bnvib.group.bin", g_Proxy->GetVibrationDirectory(), name);
     group.files[index] = m_Owner->m_FileManager->OpenFile(path, ALLOC_ALIGNMENT);
-    RequestFileLoad(group.files[index].GetPtr());
+    group.files[index].Get<target::File>()->Load();
     group.states[index] = FILE_STATE_LOADING;
     group.fileCount = index + 1;
 }

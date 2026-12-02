@@ -75,7 +75,21 @@ struct LightPoint {
 };
 
 // The table the octant arctangent below scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+static const f32 s_AtanOctantTable[91] = {
+    1.0f,        1.27318704f, 1.27303004f, 1.27276802f, 1.27240205f, 1.27193201f, 1.27135801f,
+    1.27068102f, 1.26990199f, 1.26902103f, 1.26803803f, 1.26695597f, 1.26577401f, 1.26449394f,
+    1.263116f,   1.26164305f, 1.26007497f, 1.25841296f, 1.25665903f, 1.25481498f, 1.25288105f,
+    1.25085902f, 1.248752f,   1.24655998f, 1.24428499f, 1.24192905f, 1.23949397f, 1.23698103f,
+    1.234393f,   1.23173106f, 1.22899699f, 1.226192f,   1.22332001f, 1.22038198f, 1.21737897f,
+    1.21431506f, 1.21118903f, 1.20800602f, 1.20476604f, 1.20147097f, 1.19812405f, 1.19472694f,
+    1.19128096f, 1.18778706f, 1.18425f,    1.18066895f, 1.17704701f, 1.17338598f, 1.16968703f,
+    1.16595197f, 1.162184f,   1.15838397f, 1.15455306f, 1.15069306f, 1.146806f,   1.14289296f,
+    1.13895702f, 1.13499796f, 1.13101804f, 1.12701905f, 1.12300205f, 1.11896896f, 1.11492002f,
+    1.11085796f, 1.10678303f, 1.10269701f, 1.09860098f, 1.09449601f, 1.09038401f, 1.08626604f,
+    1.082142f,   1.07801402f, 1.07388306f, 1.06974995f, 1.06561601f, 1.06148195f, 1.05734801f,
+    1.05321598f, 1.04908705f, 1.04496002f, 1.040838f,   1.03672099f, 1.03261006f, 1.02850401f,
+    1.02440596f, 1.020316f,   1.01623404f, 1.01215994f, 1.00809705f, 1.00404298f, 1.0f,
+};
 
 // The angle (0 to 360 degrees) of the direction (dx, dz) on the ground, by the octant
 // approximation the field uses.
@@ -84,42 +98,42 @@ f32 GetAngleXZ(f32 dx, f32 dz) {
     f32 az = __builtin_fabsf(dz);
     f32 angle;
     f32 base;
-    if (ax <= az) {
-        if (dz == 0.0f) {
-            return 0.0f;
-        }
-        angle = (ax / az) * 45.0f;
+    if (ax > az) {
+        angle = (az / ax) * 45.0f;
         f32 t = angle + angle;
-        s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
-        angle *= g_AtanOctantTable[index];
-        if (dz < 0.0f) {
-            if (dx >= 0.0f) {
-                return angle;
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+        angle *= s_AtanOctantTable[index];
+        if (dx >= 0.0f) {
+            base = 90.0f;
+            if (dz >= 0.0f) {
+                return angle + base;
             }
-            return 360.0f - angle;
+            return base - angle;
         }
-        base = 180.0f;
-        if (dx < 0.0f) {
-            return angle + base;
-        }
-        return base - angle;
-    }
-    angle = (az / ax) * 45.0f;
-    f32 t = angle + angle;
-    s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
-    angle *= g_AtanOctantTable[index];
-    if (dx >= 0.0f) {
-        base = 90.0f;
-        if (dz < 0.0f) {
+        base = 270.0f;
+        if (dz >= 0.0f) {
             return base - angle;
         }
         return angle + base;
     }
-    base = 270.0f;
-    if (dz < 0.0f) {
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    angle = (ax / az) * 45.0f;
+    f32 t = angle + angle;
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+    angle *= s_AtanOctantTable[index];
+    if (dz >= 0.0f) {
+        base = 180.0f;
+        if (dx >= 0.0f) {
+            return base - angle;
+        }
         return angle + base;
     }
-    return base - angle;
+    if (dx >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
 }
 
 }  // namespace
@@ -391,7 +405,10 @@ f32 Model::getCameraAngle() {
         return -m_CamManager->current()->m_ViewAngleY;
     }
     const gfx::cam::View* view = m_Scene->m_Camera->m_View;
-    return GetAngleXZ(view->m_At._v[0] - view->m_Eye._v[0], view->m_At._v[2] - view->m_Eye._v[2]);
+    float32x4_t eye = view->m_Eye._v;
+    float32x4_t at = view->m_At._v;
+    float32x4_t diff = vsubq_f32(at, eye);
+    return GetAngleXZ(diff[0], diff[2]);
 }
 
 // 0x71003c8e18
@@ -440,17 +457,18 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
 }
 
 // 0x71003c93d4
-bool SoundSignalTarget::isVisible() { return true; }
+bool SoundSignalTarget::isVisible(s32 index) { return true; }
 
 // 0x71003c93dc
 const char* SoundSignalTarget::getName() { return m_Model->getCurrentObj()->m_Name; }
 
 // 0x71003c940c
 const char* SoundSignalTarget::getAnimeName() {
-    // TODO: main reads DefaultObj + 0x5f0 (not mapped; a resource whose +0x30 points to an object
-    // with a length-prefixed name at +0x20) and returns the name past its two-byte length, or
-    // null when the +0x30 pointer is null.
-    return nullptr;
+    const nn::g3d::ResDic* dic = m_Model->getObj()->m_G3dFile->GetModelDic();
+    if (dic == nullptr) {
+        return nullptr;
+    }
+    return dic->GetKeyString(0);
 }
 
 // 0x71003c9440
@@ -469,21 +487,22 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
                 return snd::fnd::Vec3(pos.x, pos.y, pos.z);
             }
         }
-    } else {
-        gfx::models::DefaultObj* obj = m_Model->getObj();
-        if (gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, bone) != -1) {
-            gfx::lct::Locator* locator = obj->m_Locators->findLocator(bone);
-            if (locator == nullptr) {
-                locator = obj->m_Locators->find(bone);
-                obj->calcAnimOnce();
-            }
-            if (locator != nullptr) {
-                const nn::util::Float3& pos = locator->m_WorldPos;
-                return snd::fnd::Vec3(pos.x, pos.y, pos.z);
-            }
-        }
+        return snd::fnd::Vec3();
     }
-    return snd::fnd::Vec3();
+    gfx::models::DefaultObj* obj = m_Model->getObj();
+    if (gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, bone) == -1) {
+        return snd::fnd::Vec3();
+    }
+    gfx::lct::Locator* locator = obj->m_Locators->findLocator(bone);
+    if (locator == nullptr) {
+        locator = obj->m_Locators->find(bone);
+        obj->calcAnimOnce();
+    }
+    if (locator == nullptr) {
+        return snd::fnd::Vec3();
+    }
+    const nn::util::Float3& pos = locator->m_WorldPos;
+    return snd::fnd::Vec3(pos.x, pos.y, pos.z);
 }
 
 // 0x71003c95e4

@@ -3,6 +3,7 @@
 // the map.
 
 #include <algorithm>
+#include <cmath>
 
 #include "pouch/pouch.h"
 #include "wld/fld/map/mri.h"
@@ -24,6 +25,9 @@ void puniModeExit(Puni* puni) {
         }
         math::Vec3 offset = system->m_WinStart - puni->m_Pos;
         f32 distance = offset.LengthSquared();
+        if (std::isnan(distance)) {
+            distance = 0.0f;
+        }
         if (distance > system->m_WinStartSpeed) {
             offset.XZ_Normalize();
             offset.set_y(0.0f);
@@ -59,7 +63,11 @@ void puniModeExit(Puni* puni) {
             }
         }
         math::Vec3 offset = system->m_WinEnd - puni->m_Pos;
-        if (offset.LengthSquared() > system->m_WinEndSpeed) {
+        f32 distance = offset.LengthSquared();
+        if (std::isnan(distance)) {
+            distance = 0.0f;
+        }
+        if (distance > system->m_WinEndSpeed) {
             offset.XZ_Normalize();
             offset.set_y(0.0f);
             puni->m_Velocity = puni->m_Velocity + offset * PUNI_EXIT_SPEED2;

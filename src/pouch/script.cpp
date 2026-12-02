@@ -50,8 +50,8 @@ inline s32 GetCurrentEventNo() {
 // Moves the story progress to the event called `name`. The progress never goes back: an earlier
 // event only builds a warning (whose print is compiled out).
 static void SetGswEvent(const char* name) {
+    char message[0x80];
     if (GetEventNo(g_PouchData->gswEvent) > GetEventNo(name)) {
-        char message[0x80];
         sprintf(message, "#警告...進行フラグは戻せません！(%s->%s)", g_PouchData->gswEvent, name);
         std::string warning(message);
         return;
@@ -100,11 +100,11 @@ bool GswEvent::CompareLE(const as::string& v) const {
 
 // 0x71006594dc
 bool GswEvent::CompareBW(const as::string& s, const as::string& e) const {
-    as::string start(s.c_str());
-    s32 fromStart = CompareNo(start.c_str());
-    as::string end(e.c_str());
-    s32 fromEnd = CompareNo(end.c_str());
-    return (fromStart == 0 || fromStart == 1) && (fromEnd == -1 || fromEnd == 0);
+    s32 fromStart = CompareNo(as::string(s.c_str()).c_str());
+    s32 fromEnd = CompareNo(as::string(e.c_str()).c_str());
+    bool beforeEnd = (fromEnd == -1 || fromEnd == 0);
+    bool afterStart = (fromStart == 0 || fromStart == 1);
+    return afterStart && beforeEnd;
 }
 
 // 0x71006595c0
@@ -127,17 +127,19 @@ bool GswEvent::CompareS(const as::string& v) const { return CompareNo(v.c_str())
 
 // 0x710065968c
 bool GswEvent::CompareBW(const as::string& s, s32 e) const {
-    as::string start(s.c_str());
-    s32 fromStart = CompareNo(start.c_str());
-    return (fromStart == 0 || fromStart == 1) && get_no() <= e;
+    s32 fromStart = CompareNo(as::string(s.c_str()).c_str());
+    bool afterStart = (fromStart == 0 || fromStart == 1);
+    bool beforeEnd = get_no() <= e;
+    return afterStart && beforeEnd;
 }
 
 // 0x7100659730
 bool GswEvent::CompareBW(s32 s, const as::string& e) const {
-    bool afterStart = get_no() >= s;
-    as::string end(e.c_str());
-    s32 fromEnd = CompareNo(end.c_str());
-    return afterStart && (fromEnd == -1 || fromEnd == 0);
+    s32 cur = get_no();
+    s32 fromEnd = CompareNo(as::string(e.c_str()).c_str());
+    bool beforeEnd = (fromEnd == -1 || fromEnd == 0);
+    bool afterStart = cur >= s;
+    return afterStart && beforeEnd;
 }
 
 bool GswEvent::CompareSE(s32 v) const { return get_no() <= v; }
@@ -176,12 +178,13 @@ void SetupDataCounts() {
         s_GswEventTable.m_Sorted[i] = nullptr;
     }
     s_GswEventTable.m_Count = 0;
-    std::string last;
+    std::string last = "";
     const s32* count = static_cast<const s32*>(
         g_Wld->m_EventFlagData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::kNum"));
     if (count != nullptr && *count > 0) {
         s32 no = 0;
-        for (s32 i = 0; i < *count; i++) {
+        s32 n = *count;
+        for (s32 i = 0; i < n; i++) {
             const char* const* names = static_cast<const char* const*>(
                 g_Wld->m_EventFlagData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_data"));
             const char* const* name = names != nullptr ? &names[i] : nullptr;

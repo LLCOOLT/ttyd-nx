@@ -156,7 +156,7 @@ void Incoming::update() {
         if (m_Layer.m_Model != nullptr && m_Layer.m_Root != nullptr) {
             if (UI* ui = m_Layer.findUI("Txt_SenderTitle")) {
                 m_TextWidth = 0.0f;
-                // TODO: main sets the text pane's byte at 0x200 first.
+                ui->m_TextPane.get()->m_Clip = true;
                 msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
                 math::Vec2 size;
                 if (mail->subject != nullptr) {

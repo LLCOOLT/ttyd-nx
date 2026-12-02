@@ -96,10 +96,14 @@ void Mtx43::SetRotate(const Quat& v) {
 // The rotation part from angles in radians about x, then y, then z (the SDK's
 // MatrixSetRotateXyz, inlined); the translation stays.
 void Mtx43::SetRotate(const Vec3& v) {
-    f32 sx, cx, sy, cy, sz, cz;
-    nn::util::SinCosEst(&sx, &cx, v.get_x());
-    nn::util::SinCosEst(&sy, &cy, v.get_y());
-    nn::util::SinCosEst(&sz, &cz, v.get_z());
+    float32x4_t s, c;
+    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
     _m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
     _m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
     _m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
@@ -110,33 +114,48 @@ void Mtx43::SetRotate(const Vec3& v) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     Mtx43 m;
+    m._m.val[3] = nn::util::neon::VectorZero();
     m.SetRotate(radian);
     return m;
 }
+
+namespace {
+
+inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
+    f32 radian = nn::util::DegreeToRadian(degree);
+    f32 s = std::sin(radian);
+    f32 c = std::cos(radian);
+    f32 lengthSquared;
+    float32x4_t u = nn::util::neon::VectorNormalize(&lengthSquared, axis._v);
+    f32 t = 1.0f - c;
+    m._m.val[3] = nn::util::neon::VectorZero();
+    f32 ux = vgetq_lane_f32(u, 0);
+    f32 uy = vgetq_lane_f32(u, 1);
+    f32 uz = vgetq_lane_f32(u, 2);
+    m._m.val[0] = nn::util::neon::VectorSet(c + t * (ux * ux), t * ux * uy + s * uz, t * ux * uz - s * uy);
+    m._m.val[1] = nn::util::neon::VectorSet(t * ux * uy - s * uz, c + t * (uy * uy), t * uy * uz + s * ux);
+    m._m.val[2] = nn::util::neon::VectorSet(t * ux * uz + s * uy, t * uy * uz - s * ux, c + t * (uz * uz));
+}
+
+}  // namespace
 
 // 0x7100283430
 // The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (either case); any
 // other axis leaves the identity.
 void Mtx43::SetRotateAxis(char axis, f32 degree) {
     *this = Identity();
-    f32 radian = nn::util::DegreeToRadian(degree);
-    f32 s = std::sin(radian);
-    f32 c = std::cos(radian);
     switch (axis) {
     case 'X':
     case 'x':
-        _m.val[1] = nn::util::neon::VectorSet(0.0f, c, s);
-        _m.val[2] = nn::util::neon::VectorSet(0.0f, -s, c);
+        SetRotateAxisAngle(*this, Vec3(1.0f, 0.0f, 0.0f), degree);
         break;
     case 'Y':
     case 'y':
-        _m.val[0] = nn::util::neon::VectorSet(c, 0.0f, -s);
-        _m.val[2] = nn::util::neon::VectorSet(s, 0.0f, c);
+        SetRotateAxisAngle(*this, Vec3(0.0f, 1.0f, 0.0f), degree);
         break;
     case 'Z':
     case 'z':
-        _m.val[0] = nn::util::neon::VectorSet(c, s, 0.0f);
-        _m.val[1] = nn::util::neon::VectorSet(-s, c, 0.0f);
+        SetRotateAxisAngle(*this, Vec3(0.0f, 0.0f, 1.0f), degree);
         break;
     }
 }

@@ -12,6 +12,8 @@
 
 namespace gfx {
 
+DecalShieldComponent::DecalShieldComponent() = default;
+
 // 0x71009f0d68
 DecalShieldComponent::~DecalShieldComponent() {}
 

@@ -198,19 +198,21 @@ void VertexLayout::initialize(s32 stride) {
         attribute.SetOffset(offset);
         attribute.SetFormat(m_Attributes[i].m_Format);
         attribute.SetShaderSlot(m_Attributes[i].m_Location);
+        s32 size = 0;
         switch (m_Attributes[i].m_Format) {
         case nn::gfx::AttributeFormat_32_32_Float:
-            offset += 8;
+            size = 8;
             break;
         case nn::gfx::AttributeFormat_32_32_32_32_Float:
-            offset += 16;
+            size = 16;
             break;
         case nn::gfx::AttributeFormat_32_32_32_Float:
-            offset += 12;
+            size = 12;
             break;
         default:
             break;
         }
+        offset += size;
     }
     nn::gfx::VertexBufferStateInfo buffer;
     buffer.SetDefault();

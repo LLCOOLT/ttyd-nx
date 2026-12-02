@@ -44,7 +44,7 @@ s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fal
 // 0x71003947b8
 LightResFile::~LightResFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
-        nn::g3d::ResFile::ResCast(getData())->ReleaseTexture();
+        nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
         nn::g3d::ResFile::ResCast(getData())->ReleaseMemoryPool();
         offFlag(FLAG_REGISTERED);
     }

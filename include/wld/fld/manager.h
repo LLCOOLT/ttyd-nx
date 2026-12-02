@@ -220,13 +220,14 @@ public:
     bool m_CinemaOut;
     bool m_CinemaQuick;
     bool m_CinemaIsOut;
-    u8 pad_204;
+    bool m_CinemaSaved;  // 0x204
     // The house fade (HouseIn, HouseOut).
     bool m_HouseIn;
     bool m_HouseOut;
     bool m_HouseQuick;
     bool m_HouseIsOut;
-    u8 pad_209[0x20b - 0x209];
+    bool m_HouseSaved;    // 0x209
+    bool m_HouseChanged;  // 0x20a
     // gmap::Exit, ExitEvent: the next map change does not start a cut scene by itself.
     bool m_DisableNoAutoCinema;  // 0x20b
     // gmap::DisablePushDeathGroupLog: the next map change keeps no log of the death groups.

@@ -249,7 +249,7 @@ void Silhouette::calc() {
     }
     ScreenSpaceObj::calc();
     m_Uniform.m_Current ^= 1;
-    if (static_cast<u32>(m_FixMode - 1) < 2) {
+    if (static_cast<u32>(m_FixMode - 1) < 3) {
         m_FixMode = m_FixMode - 1;
     } else if (m_FixMode == 0) {
         if (!m_DrawsFill) {
@@ -257,7 +257,7 @@ void Silhouette::calc() {
         } else {
             if (m_FadeState < 1) {
                 m_FadeAlpha = m_Manager->m_Renderer->m_SilhouetteVisibility;
-                if (m_ThresholdBegin < 0.01f && !m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
+                if (m_ThresholdBegin < 0.01f && m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
                     u8* data = m_FillUniform.map<u8>();
                     if (data != nullptr) {
                         for (s32 id : m_MaskIds) {

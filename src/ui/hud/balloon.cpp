@@ -5,9 +5,21 @@
 
 #include <cstring>
 
+#include "fs/file.h"
+#include "fs/manager.h"
 #include "gfx/anim/anim_set.h"
+#include "gfx/camera.h"
+#include "gfx/scene_obj.h"
+#include "gfx/shapes/text_pane.h"
+#include "msg/text_writer.h"
+#include "ui/ui.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace ui {
 namespace hud {
@@ -26,29 +38,72 @@ static const char* ButtonAnimeName(const char* name) {
         return "Info_Access_Type_A_S";
     }
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    // FIXME: the partner (field manager + 0x28, + 0x68) and the screen projection of the world's
-    // camera (GfxObj + 0x18, or + 0xb8 in a battle) are not mapped.
-    void* party = nullptr;
+    wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
     if (party == nullptr || mario == nullptr) {
         return "Info_Access_Type_X_R";
     }
-    f32 partyX = 1920.0f;
-    f32 marioX = 1920.0f;
-    // TODO: partyX and marioX are the screen x (pixels) of the partner and Mario
-    // (gfx::cam::Viewproj::calcScreenPos, x * 960 + 960).
-    if (!(partyX <= marioX)) {
+    gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    math::Vec3 partyPos(1920.0f, 1080.0f, 0.0f);
+    if (camera->calcScreenPos(&screen, party->m_Position)) {
+        partyPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+    }
+    math::Vec3 marioPos(1920.0f, 1080.0f, 0.0f);
+    if (camera->calcScreenPos(&screen, mario->m_Position)) {
+        marioPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+    }
+    if (!(partyPos.get_x() <= marioPos.get_x())) {
         return "Info_Access_Type_X_R";
     }
     return "Info_Access_Type_X_L";
 }
 
+// Finds the UI locator named `name` on `node` for `model`, or null.
+inline UI* FindBalloonUI(SceneNode* node, gfx::models::DefaultObj* model, const char* name) {
+    UI* ui = node->m_UIs;
+    if (model == nullptr) {
+        while (ui != nullptr) {
+            if (strcmp(ui->m_Name, name) == 0) {
+                return ui;
+            }
+            ui = ui->m_Next;
+        }
+    } else {
+        while (ui != nullptr) {
+            if (ui->m_Owner == model && strcmp(ui->m_Name, name) == 0) {
+                return ui;
+            }
+            ui = ui->m_Next;
+        }
+    }
+    return nullptr;
+}
+
 // 0x71006a0660
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-// optnone also keeps link-time optimisation from inferring that the cut body does nothing and deleting its calls.
-__attribute__((noinline, optnone)) void Balloon::build() {
-    // TODO: 748 bytes not drafted: once the file Info_Access.bfres has loaded, creates the model
-    // "access" in the HUD's scene, hides it and sets m_Prepared.
+void Balloon::build() {
+    if (m_Prepared || !m_File->isFlag(fs::File::FLAG_READY)) {
+        return;
+    }
+    gfx::models::DefaultObj::CreateArg arg;
+    arg.m_Name = "access";
+    arg.m_File = m_File;
+    arg.m_Option = nullptr;
+    arg.m_Flags = 0;
+    arg.m_MemoryPoolSet = nullptr;
+    gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+    scene->addModel(model);
+    m_Model = model;
+    m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    m_Node = g_SceneNodes->addNode("balloon");
+    m_Node->addUIs(m_Model);
+    m_ActionUI = FindBalloonUI(m_Node, m_Model, "Txt_Action");
+    m_KeyUI = FindBalloonUI(m_Node, m_Model, "Txt_Key");
+    m_ActionUI->m_TextPane.get()->m_Clip = false;
+    m_ActionUI->m_TextPane.get()->m_Writer->GetDispStringBuffer()->m_Visible = false;
+    m_ActionUI->m_TextPane.get()->m_NarrowStyle = true;
+    m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    m_Prepared = true;
 }
 
 // 0x71006a094c
@@ -62,9 +117,23 @@ void Balloon::open(const char* button, const char* label, wld::fld::player::Play
     m_State = BALLOON_STATE_OPEN;
 }
 
+inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
+    if (node != nullptr && ui != nullptr) {
+        node->removeUI(ui);
+    }
+}
+
 // 0x71006a10a4
 Balloon::~Balloon() {
-    // TODO: 824 bytes not drafted: releases the model and the file Info_Access.bfres.
+    RemoveBalloonUI(m_Node, m_ActionUI);
+    RemoveBalloonUI(m_Node, m_KeyUI);
+    if (m_Node != nullptr) {
+        g_SceneNodes->removeNode(m_Node);
+    }
+    delete m_Model;
+    if (m_File != nullptr) {
+        m_File->m_Manager->release(m_File);
+    }
 }
 
 // 0x71006a1420

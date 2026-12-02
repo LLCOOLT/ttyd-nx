@@ -30,7 +30,7 @@ void Group::Clear() {
     }
     m_Mutex.Lock();
     while (m_Commands.size() != 0) {
-        m_Commands.front().reset();
+        m_Commands.front().reset(nullptr);
         m_Commands.pop_front();
     }
     m_Mutex.Unlock();
@@ -96,14 +96,14 @@ void Group::Update() {
                         file.Get<target::File>()->GetData(), level.sizes[index], 0));
                     level.loadFlags[index] = 0;
                     GroupData* data = level.data[index];
-                    for (s32 i = 0; i < data->count; i++) {
-                        s32 offset = data->items[i].offset;
-                        s32 size = data->items[i].size;
+                    s32 count = data->count;
+                    const GroupData::Item* item = data->items;
+                    for (s32 i = 0; i < count; i++, item++) {
                         m_Owner->m_Mutex.Lock();
                         // FIXME: slot 25 takes (data, size, archive) here; Base declares it
                         // (s32* id, void* heap, s32 archive).
-                        target::g_Target->LoadDataTo(reinterpret_cast<s32*>(reinterpret_cast<u8*>(data) + offset),
-                                                     reinterpret_cast<void*>(static_cast<intptr_t>(size)),
+                        target::g_Target->LoadDataTo(reinterpret_cast<s32*>(reinterpret_cast<u8*>(data) + item->offset),
+                                                     reinterpret_cast<void*>(static_cast<intptr_t>(item->size)),
                                                      level.loadFlags[index]);
                         m_Owner->m_Mutex.Unlock();
                     }
@@ -121,10 +121,9 @@ void Group::Update() {
                 m_LevelCount++;
                 break;
             case COMMAND_POP: {
-                s32 count = m_LevelCount;
                 Level* level;
                 do {
-                    level = &m_Levels[count - 1];
+                    level = &m_Levels[m_LevelCount - 1];
                     // Frees one group file per update, so a pop takes several.
                     for (s32 i = 0; i < level->fileCount; i++) {
                         if (level->data[i] != nullptr) {
@@ -145,13 +144,12 @@ void Group::Update() {
                         target::g_Target->LoadHeapLevel(level->heapLevel);
                         m_Owner->m_Mutex.Unlock();
                     }
-                    count--;
-                    m_LevelCount = count;
+                    m_LevelCount--;
                 } while (strcmp(level->name, command->name) != 0);
                 break;
             }
             }
-            m_Commands.front().reset();
+            m_Commands.front().reset(nullptr);
             m_Commands.pop_front();
         }
     done:
@@ -162,15 +160,16 @@ void Group::Update() {
 
 // 0x710002c040
 bool Group::IsDone() {
-    if (static_cast<target::BaseNX*>(target::g_Target)->m_Finalized) {
-        return true;
+    bool done = true;
+    if (!static_cast<target::BaseNX*>(target::g_Target)->m_Finalized) {
+        if (m_Mutex.TryLock()) {
+            done = m_Commands.size() == 0;
+            m_Mutex.Unlock();
+        } else {
+            done = false;
+        }
     }
-    if (!m_Mutex.TryLock()) {
-        return false;
-    }
-    size_t count = m_Commands.size();
-    m_Mutex.Unlock();
-    return count == 0;
+    return done;
 }
 
 // 0x710002c0c4
@@ -188,11 +187,11 @@ void Group::PushLevel(const char* name) {
         }
     }
     m_Mutex.Unlock();
-    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command(COMMAND_PUSH);
+    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+    command->type = COMMAND_PUSH;
     strcpy(command->name, name);
     m_Mutex.Lock();
-    m_Commands.emplace_back();
-    m_Commands.back().reset(command);
+    m_Commands.emplace_back(command);
     m_Mutex.Unlock();
 }
 
@@ -207,11 +206,11 @@ void Group::PopLevel(const char* name) {
     for (s32 i = 0; i < m_LevelCount; i++) {
         if (strcmp(m_Levels[i].name, name) == 0) {
             m_Mutex.Unlock();
-            Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command(COMMAND_POP);
+            Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+            command->type = COMMAND_POP;
             strcpy(command->name, name);
             m_Mutex.Lock();
-            m_Commands.emplace_back();
-            m_Commands.back().reset(command);
+            m_Commands.emplace_back(command);
             m_Mutex.Unlock();
             return;
         }
@@ -222,27 +221,27 @@ void Group::PopLevel(const char* name) {
 // 0x710002c314
 void Group::LoadItem(const char* name) {
     s32 archive;
-    void* data = nullptr;
+    void* data;
     s32 id = target::g_Target->GetItemIdArchive(name, &archive, &data);
     if (data != nullptr || id == -1) {
         return;
     }
-    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command(COMMAND_LOAD_ITEM);
+    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+    command->type = COMMAND_LOAD_ITEM;
     command->id = id;
     command->archive = archive;
     m_Mutex.Lock();
-    m_Commands.emplace_back();
-    m_Commands.back().reset(command);
+    m_Commands.emplace_back(command);
     m_Mutex.Unlock();
 }
 
 // 0x710002c434
 void Group::LoadGroup(const char* name) {
-    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command(COMMAND_LOAD_GROUP);
+    Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
+    command->type = COMMAND_LOAD_GROUP;
     strcpy(command->name, name);
     m_Mutex.Lock();
-    m_Commands.emplace_back();
-    m_Commands.back().reset(command);
+    m_Commands.emplace_back(command);
     m_Mutex.Unlock();
 }
 

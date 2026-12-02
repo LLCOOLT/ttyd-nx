@@ -5,13 +5,19 @@
 // For the drafts from 0x710043ffb0.
 #include <cstdio>
 #include <cstring>
-#include <new>
 #include <functional>
+#include <new>
+#include <random>
+#include <sstream>
 #include <string>
 
 #include "as/context.h"
 #include "as/manager.h"
+#include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
+#include "gfx/manager.h"
+#include "gfx/scene_obj.h"
+#include "math/random.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "wld/fld/find_function.h"
@@ -250,22 +256,36 @@ void Mobj::drawDebugInfo() {
     if (set == nullptr) {
         return;
     }
-    std::string text = std::string(m_Name) + "  [" + set->id + "]";
-    std::string countName;
-    countName.append("Switch_");
-    countName.append(m_Dispos->mapId);
-    countName.append("_");
-    countName.append(m_Dispos->disposId);
-    countName.append("_ItemCount");
-    s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(countName.c_str())
-                                  : pouch::g_Switch->getLsw("COURCE", countName.c_str());
+    std::string text = std::string(m_Name) + "  [" + m_Data->id + "]";
+    pouch::Switch* sw = pouch::g_Switch;
+    s32 count;
+    if (m_ItemCountGlobal) {
+        const dbg::mobj::ObjectKey* dispos = m_Dispos;
+        std::string countName;
+        countName.append("Switch_");
+        countName.append(dispos->mapId);
+        countName.append("_");
+        countName.append(dispos->disposId);
+        countName.append("_ItemCount");
+        count = sw->getGsw(countName.c_str());
+    } else {
+        const dbg::mobj::ObjectKey* dispos = m_Dispos;
+        std::string countName;
+        countName.append("Switch_");
+        countName.append(dispos->mapId);
+        countName.append("_");
+        countName.append(dispos->disposId);
+        countName.append("_ItemCount");
+        count = sw->getLsw("COURCE", countName.c_str());
+    }
+    text.append("\r\n");
     text.append("[");
-    text.append(countName);
+    text.append(set->id);
     text.append("] ");
-    text.append(std::to_string(count));
+    text.append(std::to_string(count).c_str());
     math::Vec3 pos = m_Position;
     math::Vec3 screen;
-    GetSceneCamera(m_ModelLoads.m_Model.get())->calcScreenPos(&screen, pos);
+    m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, pos);
 }
 
 // 0x71004392cc
@@ -508,7 +528,14 @@ static inline as::ScriptHandle FindEventScript(Mobj* mobj, const char* decl) {
             return script;
         }
     }
-    // TODO: the loaded scripts are walked for "mobj_default".
+    as::g_Manager->m_ScriptMutex.Lock();
+    for (as::Script* s = as::g_Manager->m_Scripts; s != nullptr; s = s->m_Next) {
+        if (s->m_BuildState >= 0 && strcmp(s->m_Name, "mobj_default") == 0) {
+            as::g_Manager->m_ScriptMutex.Unlock();
+            return as::ScriptHandle(s);
+        }
+    }
+    as::g_Manager->m_ScriptMutex.Unlock();
     return as::ScriptHandle();
 }
 
@@ -545,9 +572,23 @@ void Mobj::runInit() {
         script = FindEventScript(this, decl.c_str());
     }
     RunEvent(this, nullptr, script, func, "init");
-    // TODO: the end of the body (+0x5a0): with the record's start animation (ObjectKey 0x108)
-    // the model changes to it (Chr::changeAnime) and starts at a random frame
-    // (uniform_int_distribution, base::Model::setAnimeFrame); 0x7100508ce0 is called first.
+    if (m_Dispos == nullptr) {
+        return;
+    }
+    if (m_Dispos->startAnime != nullptr &&
+        m_ModelLoads.hasAnime(m_Dispos->startAnime, m_ModelLoads.m_ModelStyle, true)) {
+        changeAnime(m_Dispos->startAnime, 0.0f, 0, false, false);
+    }
+    if (m_Dispos->startAnimeRandom) {
+        s32 endFrame = 0;
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+            if (anim->m_FrameCtrl != nullptr) {
+                endFrame = static_cast<s32>(anim->m_FrameCtrl->m_EndFrame);
+            }
+        }
+        std::uniform_int_distribution<s32> dist(0, endFrame);
+        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(dist(math::g_RandomEngine)), 0);
+    }
 }
 
 // 0x71004415c0
@@ -676,11 +717,38 @@ void Mobj::setMultimapTexture(const as::string& textureName) {
 
 // 0x7100443a18
 void Mobj::setMultimapTextureDirect(const as::string& materialName, const as::string& textureName) {
-    // TODO: the 1 KB body: the material `materialName` (nn::g3d::ModelObj::FindMaterial) gets
-    // the texture named `textureName` + "_MM" (built with a std::stringstream), found in the
-    // gfx::TextureLibrary.
-    (void)materialName;
-    (void)textureName;
+    nn::g3d::ModelObj* g3dModel =
+        static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
+    if (g3dModel == nullptr) {
+        return;
+    }
+    nn::g3d::MaterialObj* material = g3dModel->FindMaterial(materialName.c_str());
+    if (material == nullptr) {
+        return;
+    }
+    const nn::g3d::ResMaterial* res = material->GetResource();
+    for (s32 i = 0; i < res->GetTextureCount(); i++) {
+        const char* name = res->GetTextureName(i);
+        size_t len = strlen(name);
+        const char* dot = strchr(name, '.');
+        if (dot != nullptr) {
+            const char* next;
+            while ((next = strchr(dot + 1, '.')) != nullptr) {
+                dot = next;
+            }
+            len = static_cast<size_t>(dot - name);
+        }
+        if (strncmp(&name[len - 3], "_MM", 3) == 0 &&
+            textureName.compare(textureName.size() - 3, 3, "_MM") == 0) {
+            std::stringstream ss;
+            ss << textureName;
+            nn::g3d::TextureRef ref =
+                gfx::g_Manager->m_TextureLibrary->findTextureRef(4, ss.str(), std::string());
+            if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                material->SetTexture(i, ref);
+            }
+        }
+    }
 }
 
 }  // namespace mobj

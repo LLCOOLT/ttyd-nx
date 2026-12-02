@@ -41,14 +41,14 @@ u32 Variable::getHex() const {
 
 // 0x7100208360
 f32 Variable::getFloat() const {
-    if (m_Type == TYPE_BOOL) {
-        return m_Value.boolean ? 1.0f : 0.0f;
+    if (m_Type == TYPE_INT) {
+        return static_cast<f32>(m_Value.i);
     }
     if (m_Type == TYPE_HEX) {
         return static_cast<f32>(m_Value.hex);
     }
-    if (m_Type == TYPE_INT) {
-        return static_cast<f32>(m_Value.i);
+    if (m_Type == TYPE_BOOL) {
+        return static_cast<f32>(m_Value.boolean);
     }
     return m_Value.f;
 }

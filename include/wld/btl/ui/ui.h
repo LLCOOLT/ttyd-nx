@@ -1120,7 +1120,7 @@ public:
 
     // One star flying from an audience member to the star power gauge.
     struct Star {
-        bool m_Active;
+        u32 m_Active;
         s32 m_State;  // ELEMENT_AP_STAR_*
         u8 pad_8[0x10 - 0x8];
         math::Vec3 m_Position;  // 0x10

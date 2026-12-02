@@ -13,10 +13,12 @@ Event::~Event() {
     if (m_Condition.GetPtr() != nullptr) {
         fnd::Delete(static_cast<IEvent*>(m_Condition.GetPtr()));
     }
-    m_Condition = Handle();
+    m_Condition.clear();
     if (m_Script != nullptr) {
         Manager* manager = m_Manager;
         Handle script;
+        // FAKE: Invalidate() orders m_Index before m_Serial.
+        script.Invalidate();
         script.Set(m_Script->GetHandlePtr());
         manager->DestroyScript(script);
         m_Script = nullptr;

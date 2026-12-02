@@ -15,7 +15,7 @@ void AuroraFilmComponent::calc() {
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
         s32 materialIndex = (g3dModel->GetShape(0) + i)->GetResource()->GetMaterialIndex();
         std::string name(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShadingModelName());
-        if (m_ShadingModel == name) {
+        if (name == m_ShadingModel) {
             m_Model->setShapeEffectParams(i, m_Phase, 0.0f, 0.0f);
         }
     }

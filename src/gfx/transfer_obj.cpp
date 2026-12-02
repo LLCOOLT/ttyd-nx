@@ -81,8 +81,9 @@ std::vector<std::shared_ptr<Shader>>& ShaderVariations::build(Manager* manager, 
 void ShaderVariations::setOptions(const Combination& combination, s32 level) {
     if (static_cast<size_t>(level) >= m_Options.size()) {
         // Every option has its value: give them to the combination's shader.
+        s32 index = combination.m_Index;
         for (size_t i = 0; m_Options.size() > i; i++) {
-            m_Shaders[combination.m_Index]->addOption(m_Options[i].m_Name, combination.m_Values[i]);
+            m_Shaders[index]->addOption(m_Options[i].m_Name, combination.m_Values[i]);
         }
     } else {
         const Option& option = m_Options[level];

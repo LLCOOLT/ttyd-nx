@@ -29,6 +29,7 @@ public:
         std::vector<std::string> m_Names;  // 0x10: the "Tag" values of the bone's "DecalShield" data
     };
 
+    DecalShieldComponent();
     ~DecalShieldComponent() override;  // 0x71009f0d68
     // Adds shape `shapeIndex` of `model` with the tags of its bone (0x71009f1004; name invented,
     // called by DefaultObj::_createComponents).

@@ -163,7 +163,6 @@ struct YuuRanking {
     s32 rank;
     f32 record;
     s32 monte;
-    u8 pad_c[0x10 - 0xc];
     std::string date;
 };
 const s32 YUU_RANKING_COUNT = 5;
@@ -206,6 +205,9 @@ struct PouchEventName {
 // Mario's status and belongings: the part of the pouch at 0x18 that the save data writes as one
 // object (the key of a field is in its comment where the name differs).
 struct PouchStatus {
+    ~PouchStatus();  // 0x71002ae008
+    PouchStatus& operator=(const PouchStatus& other);  // 0x71002af3d0
+
     // Hands every field to a save archive (include "pouch/serialize.h" to use it).
     template <class Archive>
     void serialize(Archive& archive);
@@ -253,7 +255,6 @@ struct PouchStatus {
     // The record of consecutive jumps (btl RecordRenzokuJumpCount; "renzokuJumpMaxCount").
     u16 renzokuJumpRecord;
     s16 escapeRate;
-    u8 pad_4a[0x50 - 0x4a];
     std::string keyItems[KEY_ITEM_COUNT];
     std::string haveItems[HAVE_ITEM_COUNT];
     std::string keepItems[KEEP_ITEM_COUNT];
@@ -275,7 +276,6 @@ struct PouchStatus {
     s8 majinaiLeft;  // "majinai_turn_count"
     u8 majinaiUsed;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
-    u8 pad_4784[0x4788 - 0x4784];
 };
 
 // The maps of the last game overs, as the save data writes them ("deathInfo").
@@ -338,8 +338,36 @@ struct PouchData : PouchEventName, PouchStatus {
     struct FollowerWork;
     struct KoopaWork;
     struct NextFadeInfo;
-    struct YuugijouWork;
+    struct YuugijouWork {
+        ~YuugijouWork();  // 0x71002adbd4
+        YuugijouWork& operator=(const YuugijouWork& other);  // 0x71002af770
 
+        // Clears the records (0x71002a7650).
+        void init();
+
+        // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+        template <class Archive>
+        void serialize(Archive& archive);
+
+        u32 flag;  // "flag"
+        s32 monteKeep;  // "montemedal_keep"
+        s32 monte;  // "montemedal"
+        u32 monteCount;  // "montemedal_count"
+        s32 monteDisp;  // "montemedal_disp"
+        // The records of the yuu minigames (yuu_00, yuu_01, yuu_02, yuu_03): how often each was
+        // played and its best results.
+        s32 yuu00PlayCount;
+        YuuRanking<0> yuu00Ranking[YUU_RANKING_COUNT];
+        s32 yuu01PlayCount;
+        YuuRanking<1> yuu01Ranking[YUU_RANKING_COUNT];
+        s32 yuu02PlayCount;
+        YuuRanking<2> yuu02Ranking[YUU_RANKING_COUNT];
+        s32 yuu03PlayCount;
+        YuuRanking<3> yuu03Ranking[YUU_RANKING_COUNT];
+    };
+
+    PouchData();  // 0x71002a6fa8
+    ~PouchData();  // 0x71002a6a04
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 
     // How many of item `id` the pouch holds (0x71002abae0).
@@ -452,6 +480,7 @@ struct PouchData : PouchEventName, PouchStatus {
         mails[count] = id;
     }
 
+    u8 pad_4784[0x4788 - 0x4784];
     PouchParty party[PARTY_COUNT];
     s32 followingParty;
     s32 exParty;
@@ -604,25 +633,7 @@ struct PouchData : PouchEventName, PouchStatus {
     BadgeShopWork badgeShopWork;
     u8 pad_54d4[0x54d8 - 0x54d4];
     // The casino's records (the save data writes them and the yuu minigames' as "yuugijouWork").
-    u32 yuugijouFlag;     // "flag"
-    s32 monteKeep;        // "montemedal_keep"
-    s32 monte;            // "montemedal"
-    u32 monteCount;       // "montemedal_count"
-    s32 monteDisp;        // "montemedal_disp"
-
-    // The records of the yuu minigames (yuu_00, yuu_01, yuu_02): how often each was played and
-    // its best results.
-    s32 yuu00PlayCount;
-    YuuRanking<0> yuu00Ranking[YUU_RANKING_COUNT];
-    s32 yuu01PlayCount;
-    u8 pad_55bc[0x55c0 - 0x55bc];
-    YuuRanking<1> yuu01Ranking[YUU_RANKING_COUNT];
-    s32 yuu02PlayCount;
-    u8 pad_568c[0x5690 - 0x568c];
-    YuuRanking<2> yuu02Ranking[YUU_RANKING_COUNT];
-    s32 yuu03PlayCount;
-    u8 pad_575c[0x5760 - 0x575c];
-    YuuRanking<3> yuu03Ranking[YUU_RANKING_COUNT];
+    YuugijouWork yuugijouWork;
     JohoyaSaveData johoyaSaveData;
     u8 pad_584f;
     s32 gobjItemCount;
@@ -643,8 +654,7 @@ static_assert(offsetof(PouchData, battleSetData) == 0x4b90, "PouchData layout");
 static_assert(offsetof(PouchData, battleResult) == 0x4fe8, "PouchData layout");
 static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
 static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
-static_assert(offsetof(PouchData, monteKeep) == 0x54dc, "PouchData layout");
-static_assert(offsetof(PouchData, yuu00PlayCount) == 0x54ec, "PouchData layout");
+static_assert(offsetof(PouchData, yuugijouWork) == 0x54d8, "PouchData layout");
 static_assert(offsetof(PouchData, johoyaSaveData) == 0x5828, "PouchData layout");
 static_assert(offsetof(PouchData, gobjItemCount) == 0x5850, "PouchData layout");
 static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");

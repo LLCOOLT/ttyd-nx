@@ -23,6 +23,7 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
       m_IsTriggerDisabled(false), m_IgnoresConsole(false), m_IsReleasing(false), m_ActiveChannels(0),
       m_ChannelNum(channelNum), m_Factory(factory) {
     m_DebugName[0] = '\0';
+    m_Suffix[0] = '\0';
     m_Channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
     for (s32 i = 0; i < m_ChannelNum; i++) {
         Channel& channel = m_Channels[i];
@@ -61,7 +62,7 @@ void EffectSignal::Release() {
 // 0x710002a580
 void EffectSignal::Update() {
     if (m_IsReleasing) {
-        m_Owner->ReleaseEffectSignal(this);
+        m_Owner->StopEffectSignal(this);
         return;
     }
     if (m_ActiveChannels != 0 && m_Target != nullptr) {
@@ -224,9 +225,9 @@ void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, c
     signal->m_Target = target;
     Channel& channel = signal->m_Channels[index];
     channel.m_Data = nullptr;
-    // TODO: the label is the target's name copied (0x710002abdc) before the lookup.
-    strcpy(channel.m_Label, target->getAnimeName());
-    s32 id = signal->m_Owner->GetEffectSignalId(target, name);
+    strcpy(channel.m_Label, name);
+    const char* signalName = signal->m_Owner->MakeEffectSignalName(target->getAnimeName(), name, -1);
+    s32 id = signal->m_Owner->FindEffectSignalData(signalName);
     if (id != -1) {
         channel.m_Data = data::GetEffectSignalData(id, false);
         channel.m_IsLooped = target->isEnd();
@@ -261,20 +262,30 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
         return;
     }
     Channel& channel = signal->m_Channels[index];
-    for (s32 i = 0; i < channel.m_ElementNum; i++) {
-        Element& element = channel.m_Elements[i];
-        if (element.m_Effect == nullptr) {
-            continue;
-        }
-        if (element.m_Effect->isAlive()) {
-            if (kill) {
+    if (kill) {
+        for (s32 i = 0; i < channel.m_ElementNum; i++) {
+            Element& element = channel.m_Elements[i];
+            if (element.m_Effect == nullptr) {
+                continue;
+            }
+            if (element.m_Effect->isAlive()) {
                 element.m_Effect->kill();
-            } else if (element.m_Entry != nullptr && element.m_Entry->killsOnStop) {
+            }
+            signal->m_Factory->destroy(element.m_Effect);
+            element.m_Effect = nullptr;
+        }
+    } else {
+        for (s32 i = 0; i < channel.m_ElementNum; i++) {
+            Element& element = channel.m_Elements[i];
+            if (element.m_Effect == nullptr) {
+                continue;
+            }
+            if (element.m_Effect->isAlive() && element.m_Entry != nullptr && element.m_Entry->killsOnStop) {
                 element.m_Effect->fade();
             }
+            signal->m_Factory->destroy(element.m_Effect);
+            element.m_Effect = nullptr;
         }
-        signal->m_Factory->destroy(element.m_Effect);
-        element.m_Effect = nullptr;
     }
     if (channel.m_Elements != nullptr) {
         Element* elements = channel.m_Elements;
@@ -298,7 +309,7 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     }
     signal->m_ActiveChannels &= ~(1u << (index & 0x1f));
     if (signal->m_ActiveChannels == 0) {
-        signal->m_Owner->DeactivateEffectSignal(signal);
+        signal->m_Owner->ReleaseEffectSignal(signal);
     }
     signal->m_IsTriggerDisabled = false;
 }
@@ -333,33 +344,31 @@ void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
 void EffectSignal::EnableTrigger() { m_IsTriggerDisabled = false; }
 
 // 0x710002b0f0
-EffectTarget* EffectSignal::CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry) {
-    if (entry->isDisabled) {
-        return element->m_Effect;
-    }
-    // TODO: the label buffer (sp+0x18) is filled from the entry's name before the call.
+void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry) {
     char label[0x40];
-    strcpy(label, channel->m_Label);
+    Sprintf(label, sizeof(label), "%s%s", entry->name, m_Suffix);
+    if (entry->isDisabled) {
+        return;
+    }
     if (entry->atBone) {
         element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, entry->bone,
                                               m_Target);
-        return element->m_Effect;
+        return;
     }
-    fnd::Vec3 pos;
     if (entry->isAbsolute) {
-        pos = fnd::Vec3(entry->offset[0], entry->offset[1], entry->offset[2]);
-    } else {
-        pos = m_Target->getPosition();
-        if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
-            pos.x += entry->offset[0];
-            pos.y += entry->offset[1];
-            pos.z += entry->offset[2];
-        }
+        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
+                                              entry->offset[0], entry->offset[1], entry->offset[2]);
+        return;
     }
-    // FIXME: the factory's first argument is the channel's label here, not a SoundSignal.
-    element->m_Effect =
-        m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
-    return element->m_Effect;
+    fnd::Vec3 pos = m_Target->getPosition();
+    if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
+        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
+                                              pos.x + entry->offset[0], pos.y + entry->offset[1],
+                                              pos.z + entry->offset[2]);
+    } else {
+        element->m_Effect =
+            m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
+    }
 }
 
 // 0x710002b238: GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in the class.

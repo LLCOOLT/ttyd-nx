@@ -87,9 +87,9 @@ public:
     void ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const;
     Vec3 ToEulerianAngle() const;
 
-    // Sets the shortest rotation that turns the unit vector `from` into `to` (0x71002864b0); the
+    // Returns the shortest rotation that turns the unit vector `from` into `to` (0x71002864b0); the
     // identity when they point opposite ways.
-    void SetRotationArc(const Vec3& from, const Vec3& to);
+    static Quat SetRotationArc(const Vec3& from, const Vec3& to);
 
     // Script namespace `math::Quat`.
     static f32 Dot(const Quat& a, const Quat& b) { return vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0); }
@@ -129,10 +129,11 @@ inline Quat Quat::FromEulerianAngle(f32 yaw, f32 pitch, f32 roll) {
     f64 cosPitch = std::cos(pitch * 0.5);
     f64 sinPitch = std::sin(pitch * 0.5);
     f64 w = cosYaw * cosRoll * cosPitch + sinYaw * sinRoll * sinPitch;
-    f64 y = sinYaw * sinRoll * cosPitch + cosYaw * cosRoll * sinPitch;
-    f64 x = cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch;
-    f64 z = sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch;
-    return Quat(static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z), static_cast<f32>(w));
+    f32 fy = static_cast<f32>(cosYaw * cosRoll * sinPitch + sinYaw * sinRoll * cosPitch);
+    f32 fx = static_cast<f32>(cosYaw * sinRoll * cosPitch - sinYaw * cosRoll * sinPitch);
+    f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
+    f32 fw = static_cast<f32>(w);
+    return Quat(fx, fy, fz, fw);
 }
 
 inline Quat Quat::FromEulerianAngle(const Vec3& rot) { return FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x()); }

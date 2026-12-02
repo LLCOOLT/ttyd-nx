@@ -288,23 +288,31 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
     f32 diff = WrapDeg(dir - camDir);
     f32 margin = fld::player::g_Manager->m_HammerPeraMargin;
     f32 angle = WrapDeg(diff);
-    s32 side;
     if (margin + 0.0f <= angle && angle < 80.0f) {
-        side = 3;
+        m_CurrentSide = 3;
+        m_TargetSide = 3;
+        m_Rest = diff + -90.0f;
     } else if (angle >= 80.0f && angle < 180.0f - margin) {
-        side = 0;
+        m_CurrentSide = 0;
+        m_TargetSide = 0;
+        m_Rest = diff + -90.0f;
     } else if (180.0f - margin <= angle && angle < margin + 180.0f) {
-        side = 4;
+        m_CurrentSide = 4;
+        m_TargetSide = 4;
+        m_Rest = diff + -180.0f;
     } else if (margin + 180.0f <= angle && angle < 280.0f) {
-        side = 1;
+        m_CurrentSide = 1;
+        m_TargetSide = 1;
+        m_Rest = diff + -270.0f;
     } else if (angle >= 280.0f && angle < 360.0f - margin) {
-        side = 2;
+        m_CurrentSide = 2;
+        m_TargetSide = 2;
+        m_Rest = diff + -270.0f;
     } else {
-        side = 5;
+        m_CurrentSide = 5;
+        m_TargetSide = 5;
+        m_Rest = diff + -360.0f;
     }
-    m_CurrentSide = side;
-    m_TargetSide = side;
-    m_Rest = diff + HammerSideOffset(side);
     f32 rot = (camDir - baseAngle) + m_Rest;
     f32 target = WrapDeg(rot);
     f32 cam = WrapDeg(camDir);
@@ -585,26 +593,28 @@ u32 Direction::calcSide(f32 angle) const {
 // 0x710050d310
 void Direction::updateFlip() {
     f32 prev = m_FlipScale;
-    u32 flags = m_Flags & ~DIRECTION_FLIP_MASK;
+    u32 flipFlag;
     if (m_Flags & DIRECTION_SIDE_FROM_ANGLE) {
         m_FlipScale = 1.0f;
         m_BaseFlipScale = 1.0f;
-        if (prev != 1.0f) {
-            m_Flags = flags | 1;
+        if (prev == 1.0f) {
+            return;
         }
+        flipFlag = 1;
     } else {
         f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(m_Angle));
-        m_FlipScale = !(sin >= 0.0f) ? 1.0f : -1.0f;
-        m_BaseFlipScale = !(nn::util::SinEst(nn::util::DegreeToRadian(m_TargetAngle)) >= 0.0f) ? 1.0f : -1.0f;
+        m_FlipScale = sin < 0.0f ? 1.0f : -1.0f;
+        m_BaseFlipScale = nn::util::SinEst(nn::util::DegreeToRadian(m_TargetAngle)) < 0.0f ? 1.0f : -1.0f;
         if (prev == m_FlipScale) {
             return;
         }
-        if (sin >= 0.0f) {
-            m_Flags = flags | 2;
-            return;
+        if (sin < 0.0f) {
+            flipFlag = 1;
+        } else {
+            flipFlag = 2;
         }
-        m_Flags = flags | 1;
     }
+    m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | flipFlag;
 }
 
 // The target angle of a model at `angle` from the camera: its side's angle in `sideAngles`,
@@ -940,11 +950,12 @@ void Direction::update(f32 camDir, f32 dir, f32 viewAngle, Chr* chr, const math:
     if (!paused) {
         m_FrameCount += chr->m_Owner->m_Clock->m_Frames;
     }
+    const math::Vec3& v = view;
+    const math::Vec3& p = pos;
     for (;;) {
         m_FrameStep = !paused && m_FrameCount >= 2.0f ? 1.0f : 0.0f;
         if (m_Pera == nullptr) {
-            // Not matched: main keeps pos in the lower of the two spill slots.
-            (this->*m_Calc)(camDir, dir, viewAngle, pos, view, fix);
+            (this->*m_Calc)(camDir, dir, viewAngle, p, v, fix);
         } else {
             m_FrameCount = 0.0f;
             f32 frames = chr->m_Owner->m_Clock->m_Frames * 0.5f;
@@ -1311,27 +1322,23 @@ void TalkAnim::startLoop(Chr* chr, const char* name) {
     if (m_State != 0) {
         return;
     }
-    switch (m_Type) {
-    case TYPE_ALPHA_WAIT:
+    if (m_Type == TYPE_ALPHA_WAIT) {
         if (GetAnimSet(chr)->m_Anims[m_AlphaIndex] == nullptr) {
             m_FadeState = 0;
             return;
         }
         m_Anime = name;
         m_Frame = 0.0f;
-        break;
-    case TYPE_ALPHA:
+    } else if (m_Type == TYPE_ALPHA) {
         chr->changeAnime(name, 0.0f, 0, false, false);
         m_Frame = 0.0f;
-        break;
-    case TYPE_WAIT:
+    } else if (m_Type == TYPE_WAIT) {
         if (GetAnimSet(chr)->m_Anims[0] != nullptr && chr->m_ModelLoads.m_AnimeNames[0] == name) {
             m_FadeState = 0;
             return;
         }
         m_Anime = name;
-        break;
-    default:
+    } else {
         m_FadeState = 0;
         return;
     }
@@ -1688,7 +1695,10 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
 // 0x7100504174
 bool Ride::isFlipped() const {
     Chr* ridden = chr.get();
-    return ridden != nullptr && ridden->m_ModelLoads.m_ModelKind == 1;
+    if (ridden != nullptr && ridden->m_ModelLoads.m_ModelKind == 1) {
+        return true;
+    }
+    return false;
 }
 
 // 0x71005041cc
@@ -2157,7 +2167,7 @@ void ModelLoads::setFlip(bool flip) {
 
 // 0x7100507b4c
 void ModelLoads::reload() {
-    for (u32 i = 0; i < m_AnimeNames.size(); i++) {
+    for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         std::string& name = m_AnimeNames[i];
         if (name == "") {
             m_Model->destroyAnime(i);
@@ -2196,7 +2206,7 @@ bool ModelLoads::setMotion(const char* name, bool check) {
         return false;
     }
     m_MotionName = name;
-    for (u32 i = 0; i < m_AnimeNames.size(); i++) {
+    for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         std::string& anime = m_AnimeNames[i];
         if (!anime.empty()) {
             anime = "";
@@ -2230,7 +2240,7 @@ inline void ModelLoads::selectObj(const AnimeEntry* anime, s32 index) {
         return;
     }
     model->destroyAllAnime();
-    for (u32 i = 0; i < m_AnimeNames.size(); i++) {
+    for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         if (static_cast<s32>(i) != index) {
             m_AnimeNames[i] = "";
         }
@@ -2335,7 +2345,7 @@ s32 ModelLoads::changeObjAnime(std::string_view model, std::string_view name, s3
         ModelSet::Load& load = m_Set->loads.at(obj);
         if (load.model.handle.get() != nullptr) {
             base->destroyAllAnime();
-            for (u32 i = 0; i < m_AnimeNames.size(); i++) {
+            for (size_t i = 0; m_AnimeNames.size() > i; i++) {
                 if (static_cast<s32>(i) != index) {
                     m_AnimeNames[i] = "";
                 }
@@ -2377,49 +2387,59 @@ bool ModelLoads::hasAnime(const char* name, s32 style, bool fallback) {
     return GetObjAnimSet(m_Model.get())->hasAnime(name);
 }
 
-// The motion entry of the current motion, or null (inlined into the style tests).
-inline const ModelLoads::Motion* ModelLoads::findMotion() const {
-    for (const Motion& motion : m_Motions) {
-        if (motion.name == m_MotionName) {
-            return &motion;
+// The motion entry of the current motion, or end (inlined into the style tests).
+static inline std::vector<ModelLoads::Motion>::const_iterator FindMotionIt(
+    const std::vector<ModelLoads::Motion>& motions, const std::string& name) {
+    if (motions.empty()) {
+        return motions.end();
+    }
+    for (auto it = motions.begin(); it != motions.end(); ++it) {
+        if (it->name == name) {
+            return it;
         }
     }
-    return nullptr;
+    return motions.end();
+}
+
+inline const ModelLoads::Motion* ModelLoads::findMotion() const {
+    auto it = FindMotionIt(m_Motions, m_MotionName);
+    return it != m_Motions.end() ? &*it : nullptr;
 }
 
 // 0x7100508dd0
 bool ModelLoads::hasBackModel() {
-    const Motion* motion = findMotion();
-    return motion != nullptr && !motion->styles[1].empty();
+    auto it = FindMotionIt(m_Motions, m_MotionName);
+    return it != m_Motions.end() && !it->styles[1].empty();
 }
 
 // 0x7100508ec8
 bool ModelLoads::hasNoBackModel() {
-    const Motion* motion = findMotion();
-    return motion != nullptr && !motion->styles[2].empty();
+    auto it = FindMotionIt(m_Motions, m_MotionName);
+    return it != m_Motions.end() && !it->styles[2].empty();
 }
 
 // 0x7100508fc0
 bool ModelLoads::hasAltModel() {
-    const Motion* motion = findMotion();
-    return motion != nullptr && !motion->styles[3].empty();
+    auto it = FindMotionIt(m_Motions, m_MotionName);
+    return it != m_Motions.end() && !it->styles[3].empty();
 }
 
 // 0x71005090b8
 bool ModelLoads::hasAltBackModels() {
-    const Motion* motion = findMotion();
-    return motion != nullptr && !motion->styles[4].empty() && !motion->styles[5].empty();
+    auto it = FindMotionIt(m_Motions, m_MotionName);
+    return it != m_Motions.end() && !it->styles[4].empty() && !it->styles[5].empty();
 }
 
 // 0x71005091bc
 bool ModelLoads::hasMotion() {
-    return findMotion() != nullptr;
+    return FindMotionIt(m_Motions, m_MotionName) != m_Motions.end();
 }
 
 // Adds a render object for each load that has loaded to `model`, with its texture
 // and its light animations.
 // 0x710050a65c
-void ModelSet::build(base::Model* model, const char* name, s32 type) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
+__attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type) {
     // TODO: write the body (the draft in da205d98 did not compile: no member named 'GetTextureFile' in namespace 'gfx::util').
 }
 

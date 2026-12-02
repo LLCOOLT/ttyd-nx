@@ -178,36 +178,17 @@ struct PouchData::NextFadeInfo {
     s32 msec;
 };
 
-struct PouchData::YuugijouWork {
-    // Clears the records (0x71002a7650).
-    void init();
-
-    template <class Archive>
-    void serialize(Archive& archive) {
-        using save::data::NameValue;
-        archive & NameValue("flag", flag) & NameValue("montemedal_keep", monteKeep)
-                & NameValue("montemedal", monte) & NameValue("montemedal_count", monteCount)
-                & NameValue("montemedal_disp", monteDisp) & NameValue("yuu00Play", yuu00PlayCount)
-                & NameValue("yuu00Rank", yuu00Ranking) & NameValue("yuu01Play", yuu01PlayCount)
-                & NameValue("yuu01Rank", yuu01Ranking) & NameValue("yuu02Play", yuu02PlayCount)
-                & NameValue("yuu02Rank", yuu02Ranking) & NameValue("yuu03Play", yuu03PlayCount)
-                & NameValue("yuu03Rank", yuu03Ranking);
-    }
-
-    u32 flag;  // PouchData::yuugijouFlag
-    s32 monteKeep;
-    s32 monte;
-    u32 monteCount;
-    s32 monteDisp;
-    s32 yuu00PlayCount;
-    YuuRanking<0> yuu00Ranking[YUU_RANKING_COUNT];
-    s32 yuu01PlayCount;
-    YuuRanking<1> yuu01Ranking[YUU_RANKING_COUNT];
-    s32 yuu02PlayCount;
-    YuuRanking<2> yuu02Ranking[YUU_RANKING_COUNT];
-    s32 yuu03PlayCount;
-    YuuRanking<3> yuu03Ranking[YUU_RANKING_COUNT];
-};
+template <class Archive>
+void PouchData::YuugijouWork::serialize(Archive& archive) {
+    using save::data::NameValue;
+    archive & NameValue("flag", flag) & NameValue("montemedal_keep", monteKeep)
+            & NameValue("montemedal", monte) & NameValue("montemedal_count", monteCount)
+            & NameValue("montemedal_disp", monteDisp) & NameValue("yuu00Play", yuu00PlayCount)
+            & NameValue("yuu00Rank", yuu00Ranking) & NameValue("yuu01Play", yuu01PlayCount)
+            & NameValue("yuu01Rank", yuu01Ranking) & NameValue("yuu02Play", yuu02PlayCount)
+            & NameValue("yuu02Rank", yuu02Ranking) & NameValue("yuu03Play", yuu03PlayCount)
+            & NameValue("yuu03Rank", yuu03Ranking);
+}
 
 template <class Archive>
 void PouchData::serialize(Archive& archive) {
@@ -234,7 +215,7 @@ void PouchData::serialize(Archive& archive) {
     archive & NameValue("playTime", playTime);
     archive & NameValue("time", fieldTime);
     archive & NameValue("badgeShopWork", badgeShopWork);
-    archive & NameValue("yuugijouWork", *reinterpret_cast<YuugijouWork*>(&yuugijouFlag));
+    archive & NameValue("yuugijouWork", yuugijouWork);
     archive & NameValue("johoyaSaveData", johoyaSaveData);
     archive & NameValue("year", year);
     archive & NameValue("month", month);

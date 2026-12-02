@@ -75,7 +75,7 @@ public:
     // The frame's work on every active channel (0x710002a5b0), and the start of one effect
     // (0x710002b0f0).
     void UpdateChannels();
-    EffectTarget* CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry);
+    void CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry);
 
     // The links of the manager's list of signals.
     fnd::ListNode<EffectSignal> m_Node;  // 0x8a0
@@ -84,7 +84,7 @@ public:
     // Set to 1 when a debug entry reports m_DebugName.
     s32 m_DebugState;         // 0x8c0
     char m_DebugName[0x40];   // 0x8c4
-    u8 pad_904[0x944 - 0x904];
+    char m_Suffix[0x40];      // 0x904
     bool m_IsTriggerDisabled;  // 0x944
     // Starts the effects for both consoles' modes.
     bool m_IgnoresConsole;

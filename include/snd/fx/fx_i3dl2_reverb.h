@@ -27,8 +27,10 @@ struct I3dl2ReverbParam {
 
 // Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
 // (inlined in the effects' SetParam).
-inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
-    f32 scale = nn::util::SinEst(nn::util::DegreeToRadian(rate * 90.0f));
+// FAKE: always_inline (docs/FAKES.md).
+__attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
+    f32 scale = nn::util::SinEst(rate * 90.0f * 3.1415927f / 180.0f);
+    scale = nn::util::SinEst(scale * 90.0f * 3.1415927f / 180.0f);
     if (max == 0.0f) {
         return min * (1.0f - (1.0f - gain / min) * scale);
     }

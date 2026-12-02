@@ -522,8 +522,7 @@ void DepthShadowObj::draw(CommandBuffer& buffer) {
     if (renderer->m_EnablesDepthShadow && m_IsEnabled && (m_Manager->m_UpdateFlags & 0x20) != 0) {
         renderer->m_UsesDrawCache[renderer->m_Manager->getDrawThreadIndex()] = false;
         for (s32 i = 0; i < CASCADE_COUNT; i++) {
-            cam::RenderView& view = m_Renderer->m_Views[i];
-            view = m_Cascades[i]->m_RenderView;
+            m_Renderer->m_Views[i] = m_Cascades[i]->m_RenderView;
         }
         nn::os::SignalLightEvent(&m_RecordStartEvents[0]);
         nn::os::SignalLightEvent(&m_RecordStartEvents[1]);

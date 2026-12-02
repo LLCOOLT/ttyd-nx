@@ -36,7 +36,8 @@ LasStarPlaneComponent::LasStarPlaneComponent() : m_MinEmission(FLT_MAX), m_MaxEm
 
 // 0x71009f21c0
 LasStarPlaneComponent::~LasStarPlaneComponent() {
-    m_Sampler.Finalize(&g_Manager->m_Device);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    m_Sampler.Finalize(device);
     for (s32 i = 0; i < m_UniformCount; i++) {
         m_Uniforms[i].finalize();
     }

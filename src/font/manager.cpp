@@ -56,15 +56,15 @@ Manager::Manager() {
 // 0x7100232438
 void Manager::load() {
     for (s32 i = 0; i < FONT_FILE_COUNT; i++) {
-        u32 index = static_cast<u32>(sys::g_Language) - 1 < 16 ? static_cast<s32>(sys::g_Language) : 0;
-        const FontFileEntry& entry = g_LanguageFonts[index].files[i];
+        const FontFileEntry& entry = GetLanguageFonts(sys::g_Language).files[i];
         if (entry.name == nullptr) {
             m_Files[i] = nullptr;
             continue;
         }
         snprintf(s_Path, sizeof(s_Path), "contents:/font/%s", entry.name);
         size_t length = strlen(s_Path);
-        if (strcmp(s_Path + length - 6, ".bffnt") == 0) {
+        // FAKE: ptrtoint + add with length on the left to match `add x8, x0, x20`.
+        if (strcmp(reinterpret_cast<const char*>(length + reinterpret_cast<uintptr_t>(s_Path)) - 6, ".bffnt") == 0) {
             s32 param = entry.param;
             BitmapFontFile* file = fs::g_Manager->open<BitmapFontFile>(s_Path, &fs::g_Memory);
             m_Files[i] = file;
@@ -139,8 +139,9 @@ void Manager::main() {
 
 // 0x710023320c
 const nn::font::Font* Manager::getFont(u32 index) {
-    if (index - 10 < 8) {
-        index = c_StyleFontAliases[index - 10];
+    s32 i = static_cast<s32>(index);
+    if (i >= 10 && i < 18) {
+        index = c_StyleFontAliases[i - 10];
     }
     if (static_cast<u32>(sys::g_Language) <= 16 &&
         ((1u << static_cast<u32>(sys::g_Language)) & PAIR_FONT_LANGUAGES) != 0) {
@@ -177,7 +178,7 @@ const nn::font::Font* Manager::getFont(u32 index) {
             return &pairFont(7);
         }
     }
-    u32 file = index < FONT_FILE_COUNT ? index : 0;
+    u32 file = index > FONT_FILE_COUNT - 1 ? 0 : index;
     if (file == 1) {
         return &pairFont(2);
     }
@@ -188,3 +189,8 @@ const nn::font::Font* Manager::getFont(u32 index) {
 }
 
 }  // namespace font
+
+template __attribute__((visibility("default"))) font::BitmapFontFile* fs::Manager::open<font::BitmapFontFile>(
+    const char*, nn::MemoryResource*);
+template __attribute__((visibility("default"))) font::ScalableFontFile* fs::Manager::open<font::ScalableFontFile>(
+    const char*, nn::MemoryResource*);

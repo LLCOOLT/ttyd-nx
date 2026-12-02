@@ -537,7 +537,7 @@ public:
                 return;
             }
             value = rate * step + value;
-            if (step >= 0.0f ? target < value : value < target) {
+            if (step < 0.0f ? value < target : value > target) {
                 value = target;
                 step = 0.0f;
             }

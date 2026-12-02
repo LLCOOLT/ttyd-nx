@@ -25,7 +25,7 @@ public:
     // memory).
     struct Children {
         // (0x710004b7a8)
-        Children() {}
+        Children() : m_ParallelLoop{}, m_ParallelEnded{}, m_SequenceIndex(0), m_EventStarted{} {}
 
         Handle m_Random;
         Handle m_Shuffle;
@@ -63,7 +63,7 @@ public:
 
     void ReleaseIfStopped() override;
     // FIXME: no base virtual of this name; likely the override of Voice::UpdateParam's slot.
-    bool IsPlayable(f32 frames);
+    void IsPlayable(f32 frames);
     f32 GetDistance() const override;
     void StopFrom(const Fade& fade, Actor* actor, bool force) override;
     void Stop(const Fade& fade, bool force) override;

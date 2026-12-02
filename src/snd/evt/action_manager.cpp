@@ -143,13 +143,13 @@ Handle ActionManager::CreateActionSet(const data::ActionSetData* data, const cha
     if (data == nullptr) {
         return Handle();
     }
-    // FastAlloc<ActionSet, 0>::Alloc with arguments (0x710008ac74).
-    ActionSet* set = new (m_ActionSetPool.m_List.Take()) ActionSet(this, name);
+    ActionSet* set = m_ActionSetPool.Create(this, name);
     set->SetData(data);
     m_Mutex.Lock();
     m_ActionSets.PushBack(set);
     m_Mutex.Unlock();
-    Handle handle(set->GetHandlePtr());
+    Handle handle;
+    handle.Set(set->GetHandlePtr());
     m_Owner->m_TriggerManager->AttachActionSet(handle);
     return handle;
 }
@@ -173,13 +173,13 @@ void ActionManager::DestroyAllActionSets() {
 
 // 0x710008ad9c
 void ActionManager::RegisterTrigger(const Handle& trigger) {
-    HandlePtr* ptr = const_cast<Handle&>(trigger).GetPtr();
-    if (ptr == nullptr) {
+    Trigger* obj = const_cast<Handle&>(trigger).Get<Trigger>();
+    if (obj == nullptr) {
         return;
     }
     for (ActionSet* set = m_ActionSets.Front(); set != nullptr; set = set->m_Link.next) {
         for (s32 i = 0; i < set->m_ActionCount; i++) {
-            static_cast<Trigger*>(ptr)->AttachAction(set->m_Actions[i]);
+            obj->AttachAction(set->m_Actions[i]);
         }
     }
 }

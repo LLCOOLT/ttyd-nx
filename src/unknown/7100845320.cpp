@@ -188,20 +188,22 @@ MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::Event
 
     m_AudioOut = new MovieAudioOut();
 
-    m_ThreadStack = mem::g_Manager->Alloc(m_ThreadStackSize, 0x1000, 0);
+    size_t stackSize = m_ThreadStackSize;
+    m_ThreadStack = mem::g_Manager->Alloc(stackSize, 0x1000, 0);
     if (m_ThreadStack == nullptr) {
         return MOVIE_STATUS_OUT_OF_MEMORY;
     }
     nn::Result result = nn::os::CreateThread(&m_Thread, ThreadFunc, this, m_ThreadStack,
-                                             m_ThreadStackSize, 0x10);
+                                             stackSize, 0x10);
     m_ThreadCreated = true;
     if (result.IsSuccess()) {
         nn::os::SetThreadName(&m_Thread, "MovieAudioOutputHandlerThread");
     }
-    m_AudioOut->m_FrameSize = 2;
-    m_AudioOut->m_ChannelCount = 0;
-    m_AudioOut->m_Position = 0;
-    m_AudioOut->m_SampleByteSize = 0x10;
+    MovieAudioOut* audioOut = m_AudioOut;
+    audioOut->m_FrameSize = 2;
+    audioOut->m_ChannelCount = 0;
+    audioOut->m_Position = 0;
+    audioOut->m_SampleByteSize = 0x10;
     return MOVIE_STATUS_OK;
 }
 

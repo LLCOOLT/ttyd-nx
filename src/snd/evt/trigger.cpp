@@ -63,21 +63,20 @@ void Trigger::CleanActions() {
     ActionNode* prev = nullptr;
     ActionNode* node = m_Actions;
     while (node != nullptr) {
-        ActionNode* next = node->m_Next;
-        if (!node->m_Action.isValid()) {
-            if (prev != nullptr) {
-                prev->m_Next = next;
-            } else {
-                m_Actions = next;
-            }
-            snd::Free(node);
-            // The walk starts over from the head.
-            prev = nullptr;
-            node = m_Actions;
+        if (node->m_Action.isValid()) {
+            prev = node;
+            node = node->m_Next;
             continue;
         }
-        prev = node;
-        node = next;
+        if (prev != nullptr) {
+            prev->m_Next = node->m_Next;
+        } else {
+            m_Actions = node->m_Next;
+        }
+        snd::Free(node);
+        // The walk starts over from the head.
+        prev = nullptr;
+        node = m_Actions;
     }
     nn::os::UnlockMutex(&m_Mutex);
 }
@@ -346,7 +345,7 @@ void Trigger::AttachAction(Handle& handle) {
         if (action->GetId() != m_Data->actions[i]) {
             continue;
         }
-        ActionNode* node = static_cast<ActionNode*>(snd::Alloc(sizeof(ActionNode), 0x20));
+        ActionNode* node = new (snd::Alloc(sizeof(ActionNode), ALLOC_ALIGNMENT)) ActionNode();
         node->m_Action = handle;
         node->m_Next = nullptr;
         nn::os::LockMutex(&m_Mutex);
@@ -374,11 +373,7 @@ void Trigger::AttachAction(Handle& handle) {
 }
 
 // 0x7100094348
-void Trigger::SetPos(const fnd::Vec3& pos) {
-    m_Pos.x = pos.x;
-    m_Pos.y = pos.y;
-    m_Pos.z = pos.z;
-}
+void Trigger::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 
 // 0x710009435c
 void Trigger::SetHeight(f32 min, f32 max) {

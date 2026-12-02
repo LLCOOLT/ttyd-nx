@@ -34,8 +34,9 @@ public:
     // (0x71002000a8).
     void SetTextureView(s32 index, const TTextureView<TTarget>* view);
     void SetImage(s32 index, const TTextureView<TTarget>* view);
-    // The slot of descriptor `index` (0x71002000c4).
+    // The slot of descriptor `index` (0x71002000c4), and the index of `slot` (0x7100200108).
     void GetDescriptorSlot(DescriptorSlot* outSlot, s32 index) const;
+    s32 GetDescriptorSlotIndex(const DescriptorSlot& slot) const;
 
     // The pool's data (the SDK's ToData()); the NVN pool sits at 0x10.
     struct Data {

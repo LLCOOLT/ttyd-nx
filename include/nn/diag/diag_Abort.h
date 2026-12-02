@@ -52,9 +52,9 @@ bool NotNullImpl(unsigned long pointer);
 
 namespace nn {
 namespace detail {
-[[noreturn]] void UnexpectedDefaultImpl(const char* condition, const char* function, const char* file, int line);
+[[noreturn]] void UnexpectedDefaultImpl();
 }  // namespace detail
 }  // namespace nn
 
 // The SDK's NN_UNEXPECTED_DEFAULT: aborts from a default case that cannot be reached.
-#define NN_UNEXPECTED_DEFAULT ::nn::detail::UnexpectedDefaultImpl("", "", "", 0)
+#define NN_UNEXPECTED_DEFAULT ::nn::detail::UnexpectedDefaultImpl()

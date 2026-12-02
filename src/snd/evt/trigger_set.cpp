@@ -39,6 +39,7 @@ void TriggerSet::SetData(const data::TriggerSetData* data) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
         if (trigger != nullptr) {
             Handle self;
+            self.Invalidate();  // FAKE: match m_Index/m_Serial init order
             self.Set(this);
             trigger->SetTriggerSet(self);
         }
@@ -182,33 +183,45 @@ const f32 ATAN_SCALE[91] = {
 };
 
 inline s32 Round(f32 value) {
-    if (value < 0.0f) {
-        return -static_cast<s32>(0.5f - value);
+    if (value >= 0.0f) {
+        return static_cast<s32>(value + 0.5f);
     }
-    return static_cast<s32>(value + 0.5f);
+    return -static_cast<s32>(0.5f - value);
 }
 
 // The angle of (dx, dz) in degrees, 0 towards -z and growing towards +x, from the table.
 inline f32 AngleOf(f32 dx, f32 dz) {
-    f32 ax = dx < 0.0f ? -dx : dx;
-    f32 az = dz < 0.0f ? -dz : dz;
-    if (ax <= az) {
-        if (dz == 0.0f) {
-            return 0.0f;
-        }
-        f32 angle = ax / az * 45.0f;
+    f32 ax = fabsf(dx);
+    f32 az = fabsf(dz);
+    if (ax > az) {
+        f32 angle = az / ax * 45.0f;
         angle *= ATAN_SCALE[Round(angle + angle)];
-        if (dz < 0.0f) {
-            return dx >= 0.0f ? angle : 360.0f - angle;
+        if (dx >= 0.0f) {
+            if (dz >= 0.0f) {
+                return 90.0f + angle;
+            }
+            return 90.0f - angle;
         }
-        return dx >= 0.0f ? 180.0f - angle : 180.0f + angle;
+        if (dz >= 0.0f) {
+            return 270.0f - angle;
+        }
+        return 270.0f + angle;
     }
-    f32 angle = az / ax * 45.0f;
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    f32 angle = ax / az * 45.0f;
     angle *= ATAN_SCALE[Round(angle + angle)];
-    if (dx >= 0.0f) {
-        return dz < 0.0f ? 90.0f - angle : 90.0f + angle;
+    if (dz >= 0.0f) {
+        if (dx >= 0.0f) {
+            return 180.0f - angle;
+        }
+        return 180.0f + angle;
     }
-    return dz >= 0.0f ? 270.0f - angle : 270.0f + angle;
+    if (dx >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
 }
 
 inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
@@ -231,12 +244,7 @@ f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
 }
 
 // 0x71000971c0
-f32 Distance(const Vec3& a, const Vec3& b) {
-    f32 dx = b.x - a.x;
-    f32 dy = b.y - a.y;
-    f32 dz = b.z - a.z;
-    return sqrtf(dx * dx + dy * dy + dz * dz);
-}
+f32 Distance(const Vec3& a, const Vec3& b) { return Distance(a.x, a.y, a.z, b.x, b.y, b.z); }
 
 // 0x7100097210
 f32 NormalizeAngle(f32 angle) {
@@ -256,22 +264,22 @@ f32 NormalizeAngle(f32 angle) {
 f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
 
 // 0x7100097380
-f32 Angle(const Vec3& a, const Vec3& b) { return AngleOf(b.x - a.x, b.z - a.z); }
+f32 Angle(const Vec3& a, const Vec3& b) { return Angle(a.x, a.z, b.x, b.z); }
 
 // 0x71000974a0
 void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
-    f32 sin;
-    f32 cos;
-    nn::util::SinCosEst(&sin, &cos, ToRadians(angle));
+    f32 rad = ToRadians(angle);
+    f32 sin = nn::util::SinEst(rad);
+    f32 cos = nn::util::CosEst(rad);
     *x += sin * distance;
     *z -= cos * distance;
 }
 
 // 0x7100097630
 void Rotate(f32 angle, f32* x, f32* z) {
-    f32 sin;
-    f32 cos;
-    nn::util::SinCosEst(&sin, &cos, ToRadians(angle));
+    f32 rad = ToRadians(angle);
+    f32 sin = nn::util::SinEst(rad);
+    f32 cos = nn::util::CosEst(rad);
     f32 old_x = *x;
     f32 old_z = *z;
     *x = old_x * cos - sin * old_z;

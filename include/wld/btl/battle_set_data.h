@@ -16,15 +16,19 @@ struct BattleSetGroup;
 
 // The setup of the battle being fought (FieldBattleInfo::m_SetData).
 struct BattleSetData {
+    ~BattleSetData();  // 0x71002aea5c
+    BattleSetData& operator=(const BattleSetData& other);  // 0x71002afbec
+
     // Empties the setup: no group, and "ITEM_NULL" in every item string (0x71002af190).
     void clear();
 
-    bool m_IsSet;
-    u8 pad_1[0x40 - 0x1];
+    union {
+        bool m_IsSet;
+        char m_Name[0x40];
+    };
     const BgSetAttackData* m_BgSetAttack;
     // BATTLESET_FLAG_*
     u32 m_Flags;
-    u8 pad_4c[0x50 - 0x4c];
     // Two more item strings of the setup (what they hold is not known).
     std::string m_SetItems[2];
     union {

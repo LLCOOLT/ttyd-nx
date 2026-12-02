@@ -109,7 +109,8 @@ using BgSetMobj = StageObjectFixData;
 struct BgSetAttackData {
     // The stage the set belongs to (the btl native GetBattleSetStageName).
     const char* m_StageName;
-    u8 pad_8[0x28 - 0x8];
+    u8 pad_8[0x20 - 0x8];
+    const char* m_StageId;  // 0x20
     // The map objects the set places.
     u32 m_MobjNum;       // 0x28
     // FIXME: StageWork::init writes the side belonging it resolves back into the entries.
@@ -218,6 +219,7 @@ struct FieldBattleInfo {
     s32 m_RuleKeepResult;  // 0x494
     u32 m_RuleParam;       // 0x498
     u32 m_RuleParam2;      // 0x49c
+    std::string m_StageModelName;  // 0x4a0
 };
 
 // Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item

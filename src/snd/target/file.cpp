@@ -35,7 +35,7 @@ bool File::IsLoaded() { return true; }
 // 0x710006ec20
 void* File::GetData() { return nullptr; }
 // 0x710006ec28
-size_t File::GetSize() { return 0; }
+u32 File::GetSize() { return 0; }
 
 // 0x710006ec30
 void ElfFile::Load() {}
@@ -46,7 +46,7 @@ bool ElfFile::IsLoaded() { return true; }
 // 0x710006ec40
 void* ElfFile::GetData() { return nullptr; }
 // 0x710006ec48
-size_t ElfFile::GetSize() { return 0; }
+u32 ElfFile::GetSize() { return 0; }
 // 0x710006ec50
 void* ElfFile::FindSymbol(const char* name) { return nullptr; }
 // 0x710006ec58

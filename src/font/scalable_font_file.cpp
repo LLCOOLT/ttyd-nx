@@ -7,6 +7,7 @@
 
 #include "gfx/manager.h"
 #include "mem/manager.h"
+#include "nn/os/os_Thread.h"
 #include "script/game.h"
 
 namespace font {
@@ -23,7 +24,10 @@ void FreeMemory(void* ptr, void* userData) {
 // 0x7100233ce0
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData) {
-    gfx::g_Manager->freeTextureSlot(*slot);
+    s32 index = gfx::g_Manager->m_TexturePool.GetDescriptorSlotIndex(*slot);
+    gfx::Manager* mgr = gfx::g_Manager;
+    std::lock_guard<nn::os::Mutex> lock(mgr->m_DescriptorMutex);
+    mgr->m_TextureSlotBits.release(index - mgr->m_TextureSlotBase);
 }
 
 // 0x7100233d64
@@ -34,7 +38,28 @@ void* AllocateMemory(size_t size, size_t alignment, void* userData) {
 // 0x7100233d80
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
-    gfx::g_Manager->allocTextureSlot(view, slot);
+    gfx::Manager* mgr = gfx::g_Manager;
+    s32 index;
+    {
+        std::lock_guard<nn::os::Mutex> lock(mgr->m_DescriptorMutex);
+        s32 bit = 0;
+        s32 count = mgr->m_TextureSlotBits.m_Count;
+        u64* words = mgr->m_TextureSlotBits.m_Words;
+        for (s32 i = 0; i < count; i++) {
+            u64 mask = 1ull << (i & 63);
+            if ((words[i >> 6] & mask) == 0) {
+                words[i >> 6] |= mask;
+                bit = i;
+                break;
+            }
+        }
+        index = mgr->m_TextureSlotBase + bit;
+    }
+    nn::gfx::DescriptorPool& pool = gfx::g_Manager->m_TexturePool;
+    pool.BeginUpdate();
+    pool.SetTextureView(index, &view);
+    pool.EndUpdate();
+    pool.GetDescriptorSlot(slot, index);
     return true;
 }
 
@@ -75,12 +100,53 @@ ScalableFontFile::~ScalableFontFile() {
 void ScalableFontFile::_setupTask() {
     if (getData() != nullptr && !isFlag(fs::File::FLAG_DISCARD | fs::File::FLAG_REGISTERED)) {
         nn::gfx::TDevice<nn::gfx::DefaultApi>* device = gfx::g_Manager->getDevice();
-        // TODO: the init argument's fields are written by offset in the original: the allocator
-        // (AllocateMemory), the texture size, the bit mask of the 64 font faces, the font data
-        // (m_Data and m_Size), the per-language glyph set (a jump table on the language at
-        // 0x710251c740: 2, 3, 6 or 7) and the format from GetFontFormat(getName()).
         nn::font::TextureCache::InitArg* arg = new nn::font::TextureCache::InitArg();
         arg->SetDefault();
+        arg->allocate = AllocateMemory;
+        arg->threadCount = 0;
+        u64 coreMask = nn::os::GetThreadAvailableCoreMask();
+        for (s32 i = 0; i < 64; i++) {
+            if ((coreMask >> i) & 1) {
+                arg->threadCount++;
+            }
+        }
+        arg->useMultiThread = true;
+        arg->fontData[0] = getData();
+        arg->fontDataSize[0] = getSize();
+        switch (static_cast<s32>(sys::g_Language)) {
+        case 0:
+            break;
+        case 6:
+        case 15:
+            arg->characterSet[0] = 2;
+            arg->disableBorder[0] = true;
+            break;
+        case 7:
+            arg->characterSet[0] = 7;
+            break;
+        case 11:
+        case 16:
+            arg->characterSet[0] = 6;
+            break;
+        default:
+            arg->characterSet[0] = 3;
+            break;
+        }
+        const char* name = getName();
+        // FAKE: ptrtoint + add with length on the left to match `add x26, x0, x22`.
+        const char* end = reinterpret_cast<const char*>(strlen(name) + reinterpret_cast<uintptr_t>(name));
+        if (strcmp(end - 4, ".ttf") == 0) {
+            arg->fontFormat[0] = 0;
+        }
+        if (strcmp(end - 4, ".otf") == 0) {
+            arg->fontFormat[0] = 1;
+        }
+        if (strcmp(end - 6, ".bfttf") == 0) {
+            arg->fontFormat[0] = 2;
+        }
+        if (strcmp(end - 6, ".bfotf") == 0) {
+            arg->fontFormat[0] = 3;
+        }
         m_TextureCache.Initialize(device, arg, nullptr, 0, 0);
         m_TextureCache.RegisterTextureViewToDescriptorPool(RegisterTextureView, const_cast<char*>(getName()));
         delete arg;
@@ -90,8 +156,16 @@ void ScalableFontFile::_setupTask() {
         fontArg.textureCache = &m_TextureCache;
         fontArg.fontSize = 50;
         m_Font.Initialize(fontArg);
-        if (!IsBorderLanguage(sys::g_Language)) {
+        switch (static_cast<s32>(sys::g_Language)) {
+        case 6:
+        case 7:
+        case 11:
+        case 15:
+        case 16:
+            break;
+        default:
             m_UsesLanguageFont = false;
+            break;
         }
         onFlag(fs::File::FLAG_REGISTERED);
     }

@@ -38,7 +38,7 @@ static f32 BubbleRandom() {
 // The bubble bursts: the puni shows its won pose for 20 frames, then holds on (PUNI_MODE_FUNBARI).
 // 0x71008644f0
 void puniModeBubbleBreak(Puni* puni) {
-    f32 step = pouch::g_PouchData->fieldTimeStep;
+    f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
     case 0:
         snd::se::PlayPos("", "SE_EVT_mri_Bubble_Break", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
@@ -146,13 +146,13 @@ void puniModeBubbleFloat(Puni* puni) {
     case 2: {
         math::Vec3 back = puni->m_LastVelocity;
         back.Normalize();
-        back = back * -2.0f;
+        math::Vec3 dest = puni->m_Pos + back * -2.0f;
         puni->m_JumpBaseY = -8.0f;  // FIXME: the hop's t*t factor
         puni->m_SubMode = 3;
         puni->m_StartTime = pouch::g_PouchData->fieldTime;
         puni->m_MoveStart = puni->m_Pos;
-        puni->m_SafePos.set_x(puni->m_Pos.get_x() + back.get_x());
-        puni->m_SafePos.set_z(puni->m_Pos.get_z() + back.get_z());
+        puni->m_SafePos.set_x(dest.get_x());
+        puni->m_SafePos.set_z(dest.get_z());
         puni->m_JumpA = (puni->m_SafePos.get_y() - puni->m_Pos.get_y()) + 8.0f;  // FIXME: the hop's t factor
     }
         // fall through
@@ -161,11 +161,12 @@ void puniModeBubbleFloat(Puni* puni) {
             nn::os::ConvertToTimeSpan(nn::os::Tick(pouch::g_PouchData->fieldTime - puni->m_StartTime))
                 .GetMilliSeconds());
         if (time < 30) {
-            f32 x = IntplValue(puni->m_MoveStart.get_x(), puni->m_SafePos.get_x(), 0, time, 30, false);
-            f32 z = IntplValue(puni->m_MoveStart.get_z(), puni->m_SafePos.get_z(), 0, time, 30, false);
             f32 t = static_cast<f32>(time) / 30.0f;
+            puni->m_Pos.set_x(IntplValue(puni->m_MoveStart.get_x(), puni->m_SafePos.get_x(), 0, time, 30, false));
+            f32 z = IntplValue(puni->m_MoveStart.get_z(), puni->m_SafePos.get_z(), 0, time, 30, false);
             f32 y = t * (t * puni->m_JumpBaseY + puni->m_JumpA) + puni->m_MoveStart.get_y();
-            puni->m_Pos = math::Vec3(x, y, z);
+            puni->m_Pos.set_y(y);
+            puni->m_Pos.set_z(z);
             puni->m_PrevPos = puni->m_Pos;
             return;
         }

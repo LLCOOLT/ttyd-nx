@@ -222,26 +222,26 @@ static void AddStarPiece(s32 num) {
 
 static s32 GetMonte() {
     as::Context::current()->done();
-    return g_PouchData->monte;
+    return g_PouchData->yuugijouWork.monte;
 }
 
 static void SetMonte(s32 num) {
-    g_PouchData->monte = std::min(std::max(num, 0), pouch::COIN_MAX);
+    g_PouchData->yuugijouWork.monte = std::min(std::max(num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 
 static void AddMonte(s32 num) {
-    g_PouchData->monte = std::min(std::max(g_PouchData->monte + num, 0), pouch::COIN_MAX);
+    g_PouchData->yuugijouWork.monte = std::min(std::max(g_PouchData->yuugijouWork.monte + num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 
 static s32 GetMonteKeep() {
     as::Context::current()->done();
-    return g_PouchData->monteKeep;
+    return g_PouchData->yuugijouWork.monteKeep;
 }
 
 static void SetMonteKeep(s32 num) {
-    g_PouchData->monteKeep = std::min(std::max(num, 0), pouch::COIN_MAX);
+    g_PouchData->yuugijouWork.monteKeep = std::min(std::max(num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 

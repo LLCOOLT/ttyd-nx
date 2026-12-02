@@ -40,7 +40,9 @@ public:
     u8 pad_00b[0x7c - 0x00b];
     // The shape tests go through the step's grid (when it has one) instead of every pair.
     bool m_UseShapeGrid;  // 0x7c
-    u8 pad_07d[0xc4 - 0x07d];
+    u8 pad_07d[0xa0 - 0x07d];
+    f32 m_DownDokanStep;  // 0xa0: step size toward downDokanPos (Walk::update; name invented)
+    u8 pad_0a4[0xc4 - 0x0a4];
     // Half the most faces the hammer's swing collects from the map (wld::col::HitHammerMesh).
     u32 m_HammerFaceMax;  // 0xc4
     u8 pad_0c8[0xf0 - 0x0c8];

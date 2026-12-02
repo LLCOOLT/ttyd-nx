@@ -9,6 +9,7 @@
 #include "gfx/command_buffer.h"
 #include "gfx/model_obj.h"
 #include "gfx/shader.h"
+#include "gfx/uniform_buffer.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/util/util_Color.h"
@@ -38,9 +39,7 @@ public:
     nn::gfx::DepthStencilState m_DepthStencilState;  // 0x670
     nn::gfx::RasterizerState m_RasterizerState;      // 0x68c
     u8 pad_6bc[0x6c0 - 0x6bc];
-    s32 m_ConstantBufferIndex;                  // 0x6c0: the one written this frame
-    size_t m_ConstantBufferSize;                // 0x6c8
-    nn::gfx::Buffer m_ConstantBuffers[CommandBuffer::BUFFER_COUNT];  // 0x6d0
+    UniformBuffer m_ConstantBuffer;             // 0x6c0
     nn::gfx::Buffer m_IndexBuffer;              // 0x760: the quad's four indices
     nn::util::Color4f m_Color;                  // 0x7b0: black until set
     u8 pad_7c0[0x7c8 - 0x7c0];

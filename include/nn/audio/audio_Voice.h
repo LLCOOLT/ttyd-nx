@@ -37,8 +37,10 @@ struct WaveBuffer {
     s32 endSampleOffset;
     bool loop;
     bool isEndOfStream;
+    u8 pad_1a[6];
     const void* pContext;
     size_t contextSize;
+    u8 pad_30[0x10];
 };
 
 enum SampleFormat : s32 {

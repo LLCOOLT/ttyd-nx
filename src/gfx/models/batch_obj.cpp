@@ -50,6 +50,11 @@ const u64 UPDATE_CULLS_BY_FRUSTUM = 1 << 14;
 // The collect type the batch draws for.
 const CollectType COLLECT_BATCH = static_cast<CollectType>(9);
 
+// FAKE: always_inline so both setCullDistance and setGroupFlag inline it (docs/FAKES.md).
+inline __attribute__((always_inline)) bool StartsWith(const char* str, const char* prefix) {
+    return std::string(str).find(prefix) == 0;
+}
+
 }  // namespace
 
 // 0x7100388aec
@@ -217,13 +222,8 @@ void BatchObj::draw(CommandBuffer& buffer) {
     if (m_Shader != nullptr) {
         m_Shader->m_Program->Load(&buffer.current());
     }
-    nn::gfx::GpuAddress address;
-    m_Matrices.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(9, nn::gfx::ShaderStage_Vertex, address, 0xc000);
-    buffer.current().SetConstantBuffer(9, nn::gfx::ShaderStage_Pixel, address, 0xc000);
-    m_Materials.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(10, nn::gfx::ShaderStage_Vertex, address, 0x6000);
-    buffer.current().SetConstantBuffer(10, nn::gfx::ShaderStage_Pixel, address, 0x6000);
+    m_Matrices.bindVertexPixel(buffer, 9, 0xc000);
+    m_Materials.bindVertexPixel(buffer, 10, 0x6000);
     m_Model->drawShapes(buffer, m_InstanceCount);
 }
 
@@ -280,8 +280,7 @@ void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaque
         if (bone == nullptr) {
             continue;
         }
-        std::string name(bone);
-        if (name.find(bonePrefix) == 0) {
+        if (StartsWith(bone, bonePrefix)) {
             group.m_CullDistance = distance;
             group.m_CullsByDistance = true;
         }
@@ -298,8 +297,7 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
         if (bone == nullptr) {
             continue;
         }
-        std::string name(bone);
-        if (name.find(bonePrefix) == 0) {
+        if (StartsWith(bone, bonePrefix)) {
             group.m_Flag = flag;
         }
     }

@@ -52,16 +52,15 @@ public:
     }
 
     void Erase(T* obj) {
-        LinkNode<T>& node = NodeOf(obj);
-        if (node.prev == nullptr) {
-            m_Head = node.next;
+        if (NodeOf(obj).prev == nullptr) {
+            m_Head = NodeOf(obj).next;
         } else {
-            NodeOf(node.prev).next = node.next;
+            NodeOf(NodeOf(obj).prev).next = NodeOf(obj).next;
         }
-        if (node.next == nullptr) {
-            m_Tail = node.prev;
+        if (NodeOf(obj).next == nullptr) {
+            m_Tail = NodeOf(obj).prev;
         } else {
-            NodeOf(node.next).prev = node.prev;
+            NodeOf(NodeOf(obj).next).prev = NodeOf(obj).prev;
         }
         NodeOf(obj).prev = nullptr;
         NodeOf(obj).next = nullptr;
@@ -70,7 +69,7 @@ public:
 private:
     // The list only knows its node by offset, as the original does.
     LinkNode<T>& NodeOf(T* obj) const {
-        return *reinterpret_cast<LinkNode<T>*>(reinterpret_cast<u8*>(obj) + m_Offset);
+        return *reinterpret_cast<LinkNode<T>*>(m_Offset + reinterpret_cast<uintptr_t>(obj));
     }
 
     T* m_Head;

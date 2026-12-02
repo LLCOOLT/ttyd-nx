@@ -33,6 +33,9 @@ struct RoadCamera {
     fs::ElfFile* m_File;            // 0x18
 
     RoadCamera() : m_Loaded(false), m_Data(nullptr), m_Copy(nullptr), m_File(nullptr) {}
+    // FAKE: class operator delete keeps the m_File / m_Loaded clears before the free (same
+    // precedent as sys::proc::Proc).
+    static void operator delete(void* ptr) { ::operator delete(ptr); }
 };
 
 class MapBase : public chr::Chr {

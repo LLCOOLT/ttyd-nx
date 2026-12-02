@@ -29,6 +29,8 @@ public:
     void SetDryGain(float gain);
     bool IsEnabled() const;
     bool SetEnabled(bool enabled);
+
+    uint8_t pad_20[0x98 - 0x20];
 };
 
 }  // namespace atk

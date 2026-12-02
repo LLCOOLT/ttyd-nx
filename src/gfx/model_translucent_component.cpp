@@ -119,7 +119,7 @@ bool ModelTranslucentComponent::isTranslucent() const {
     if (ctrl->m_UsesAlpha && !ctrl->m_IsOpaque && ctrl->calcAlpha() < 1.0f) {
         return true;
     }
-    return ctrl->m_ForceTranslucent[0] || ctrl->m_ForceTranslucent[1];
+    return (ctrl->m_ForceTranslucent[1] | ctrl->m_ForceTranslucent[0]) != 0;
 }
 
 ModelTranslucentComponent::ModelTranslucentComponent()
@@ -226,7 +226,7 @@ void ModelTranslucentComponent::bindUniforms(CommandBuffer& buffer) {
 
 // 0x7100a8a588
 void ModelTranslucentComponent::drawTranslucent(CommandBuffer& buffer) {
-    m_Renderer->m_Shaders[2]->load(buffer.current());
+    m_Renderer->m_Shaders[2]->m_Program->Load(&buffer.current());
     bindUniforms(buffer);
     const util::TextureSet& target = m_Ctrl->m_Target;
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, target.m_TextureSlot, target.m_SamplerSlot);

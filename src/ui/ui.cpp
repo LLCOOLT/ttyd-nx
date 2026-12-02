@@ -72,17 +72,15 @@ UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
       m_Callbacks(),
       m_Unknown208(),
+      m_Owner(static_cast<gfx::models::DefaultObj*>(m_Manager->m_Model)),
       m_TextPane(),
       m_Unknown248(0),
       m_HasCursor(0),
       m_Cursor(nullptr),
-      m_BoneEntry(nullptr),
+      m_BoneEntry(&m_Skeleton->GetWorldMtxArray()[m_BoneIndex]),
       m_Priority(priority),
       m_Node(node),
-      m_Unknown290(0) {
-    // TODO: m_BoneEntry is the bone's 0x40-byte record, m_BoneIndex into the table at
-    // *(this + 0x98) + 0x20 (Locator + 0x98 is not mapped yet).
-}
+      m_Unknown290(0) {}
 
 // The callbacks and the locator base are released by the compiler.
 // 0x71002e856c (complete-object destructor)
@@ -91,12 +89,13 @@ UI::~UI() {}
 
 // 0x71002e8468
 void UI::createTextPane(s32 fontSize) {
-    gfx::models::DefaultObj* model = m_Owner;
-    gfx::Shape* shape = m_ShapeIndex < 0 ? nullptr : model->m_Shapes[m_ShapeIndex];
-    gfx::shapes::TextPane* pane = new gfx::shapes::TextPane(shape, model, this, fontSize);
-    // TODO: links the pane at the front of the shape's object list (Shape + 0x678; the pane's
-    // node is at +0x10).
-    m_TextPane = gfx::Handle<gfx::shapes::TextPane>(pane);
+    gfx::Shape* shape = nullptr;
+    if (m_ShapeIndex >= 0) {
+        shape = m_Owner->m_Shapes[m_ShapeIndex];
+    }
+    gfx::shapes::TextPane* pane = new gfx::shapes::TextPane(shape, m_Owner, this, fontSize);
+    shape->m_Drawers.push_back(*pane);
+    m_TextPane.set(pane);
 }
 
 // The three addUIs differ only in the text size of a "Txt_" bone: walks the bones, makes a text

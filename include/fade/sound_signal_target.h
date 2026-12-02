@@ -24,7 +24,7 @@ public:
     f32 getAnimeSpeed(s32 index) override;       // 0x7100868e54
     f32 getAnimeStartFrame(s32 index) override;          // 0x7100868e7c
     f32 getAnimeEndFrame(s32 index) override;          // 0x7100868e84
-    bool isVisible() override;                   // 0x7100868e8c
+    bool isVisible(s32 index) override;          // 0x7100868e8c
     const char* getName() override;              // 0x7100868e94
     const char* getAnimeName() override;         // 0x7100868ea0
     snd::fnd::Vec3 getPosition() override;       // 0x7100868ec4

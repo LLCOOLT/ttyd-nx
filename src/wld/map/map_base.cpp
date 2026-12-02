@@ -4,23 +4,30 @@
 
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <string>
 
+#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "fs/elf_file.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
 #include "mem/manager.h"
+#include "script/game.h"
+#include "wld/chr/sync_bones.h"
 #include "wld/fld/manager.h"
 
 namespace wld {
 namespace map {
 
 inline void RoadCamera::setup() {
-    m_Data = static_cast<const RoadCameraData*>(m_File->getSymbol("data::fld::roadcam::data"));
+    const RoadCameraData* data = static_cast<const RoadCameraData*>(m_File->getSymbol("data::fld::roadcam::data"));
+    m_Data = data;
     m_Loaded = true;
-    m_Copy = static_cast<RoadCameraData*>(mem::g_Manager->Alloc(sizeof(RoadCameraData), 0x10, 0));
-    std::memset(m_Copy, 0, sizeof(RoadCameraData));
-    std::memcpy(m_Copy, m_Data, sizeof(RoadCameraData));
+    RoadCameraData* copy = static_cast<RoadCameraData*>(mem::g_Manager->Alloc(sizeof(RoadCameraData), 0x10, 0));
+    std::memset(copy, 0, sizeof(RoadCameraData));
+    m_Copy = copy;
+    std::memcpy(copy, data, sizeof(RoadCameraData));
 }
 
 inline RoadCamera::~RoadCamera() {
@@ -84,12 +91,38 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     updateAttached();
     if (!fld::g_Manager->m_ViewerMode) {
-        // TODO: about 1.6 KB: builds "contents:/" + dir + "/" + model + ".csb"/".ctb", opens both
-        // at once (fs::Manager::openNow<fs::File>), makes m_MapMesh from them
-        // (collision::mesh::MeshData::Create) and releases them; sets the map's collision tree
-        // (CollisionMap::setTree, 0x71002122bc) from a new 0x28-byte check tree, adds the map's
-        // hit part to m_HitShape (HitShape::addPart, 0x710043fb04) and sets up its sync bones
-        // (SyncBones::setup / update, 0x71003d7ec4 / 0x71003d83b8).
+        std::string csbPath = std::string("contents:/") + dir + "/" + model + ".csb";
+        std::string ctbPath = std::string("contents:/") + dir + "/" + model + ".ctb";
+        fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
+        fs::File* ctb = fs::g_Manager->openNow<fs::File>(ctbPath.c_str(), &fs::g_Memory);
+        m_MapMesh = collision::mesh::MeshData::Create(*csb, *ctb, nullptr);
+        fs::g_Manager->release(ctb);
+        fs::g_Manager->release(csb);
+        bool isBattle = false;
+        if (m_MapMesh == nullptr) {
+            if (std::string("map/battle") == dir) {
+                m_MapMesh = collision::mesh::MeshData::CreateEmpty();
+                isBattle = true;
+            }
+        }
+        std::shared_ptr<collision::hit::CheckCTree> tree =
+            std::make_shared<collision::hit::CheckCTree>(m_MapMesh);
+        g_CollisionScene->m_Scene->setTree(tree);
+        chr::HitShape::PartDesc desc;
+        desc.data = m_MapMesh;
+        m_HitShape->addPart("mesh", desc, 0x100, 0x21);
+        m_HitShape->name = "map";
+        g_CollisionScene->m_MapHitShape = m_HitShape;
+        if (!isBattle) {
+            chr::SyncBones* sync = new chr::SyncBones();
+            sync->setup(&m_MapMesh, m_ModelLoads.m_Model.get()->getCurrentObj());
+            delete m_SyncBones;
+            m_SyncBones = sync;
+            nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix;
+            mtx._m.val[3] = m_Position._v;
+            m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
+        }
+        m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
     }
     char path[0x100];
     std::sprintf(path, "contents:/%s/%s.cam", dir, model);
@@ -99,6 +132,7 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
         camera->setup();
     }
     m_Direction.setPeraType(0);
+    m_UpdateEnabled = true;
 }
 
 // 0x71005444a8
@@ -148,8 +182,7 @@ bool MapBase::updateLoad() {
     m_CsbFile = nullptr;
     fs::g_Manager->release(m_CtbFile);
     m_CtbFile = nullptr;
-    // TODO: sets a flag of the model's current model object (+0x8f9 of the object the model's
-    // table at +0x100, index +0xf8, points at); base::Model is not mapped that far.
+    m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
     updateAttached();
     m_StateReady = true;
     m_UpdateEnabled = true;

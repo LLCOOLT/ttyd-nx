@@ -218,6 +218,7 @@ void SlitModelCtrl::setMode(s32 mode) {
 
 // 0x7100a86d18
 bool SlitModelCtrl::hasAnime(std::string_view name) {
+    s32 prevMode = m_Mode;
     s32 mode;
     if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist" ||
         name == "Slit_Twist_R") {
@@ -231,7 +232,7 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     } else {
         return false;
     }
-    if (m_Mode != mode) {
+    if (prevMode != mode) {
         setMode(mode);
     }
     return true;

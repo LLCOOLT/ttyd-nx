@@ -4,6 +4,7 @@
 // Only what the game calls is declared; the info layouts are read off the game's inlined setters.
 
 #include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -374,7 +375,18 @@ public:
     // Builds the file's memory pool, textures and views on `device`, and destroys them (only
     // inlined copies exist).
     void Initialize(TDevice<DefaultApi>* device);
-    void Finalize(TDevice<DefaultApi>* device);
+    void Finalize(TDevice<DefaultApi>* device) {
+        int count = GetTextureCount();
+        for (int i = 0; i < count; i++) {
+            ResTexture* texture = GetResTexture(i);
+            texture->GetTexture()->Finalize(device);
+            texture->GetTextureView()->Finalize(device);
+        }
+        if (m_pMemoryPool == m_pOwnedMemoryPool) {
+            m_pMemoryPool->Finalize(device);
+        }
+        m_pMemoryPool = nullptr;
+    }
 
     int GetTextureCount() const { return m_pTextureDic->GetCount(); }
     ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }
@@ -388,7 +400,9 @@ private:
     u8 m_Reserved00[0x28];
     ResTexture** m_pTextureArray;      // 0x28
     u8 m_Reserved30[0x38 - 0x30];
-    const g3d::ResDic* m_pTextureDic;  // 0x38
+    const g3d::ResDic* m_pTextureDic;       // 0x38
+    TMemoryPool<DefaultApi>* m_pOwnedMemoryPool;  // 0x40
+    TMemoryPool<DefaultApi>* m_pMemoryPool;       // 0x48
 };
 
 }  // namespace gfx

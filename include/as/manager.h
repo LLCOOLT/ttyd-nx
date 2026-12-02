@@ -307,7 +307,7 @@ public:
     bool m_ThreadBuildOn;
     bool m_ThreadBuildOff;
     // Set while a script's imported functions are bound: no context runs meanwhile.
-    bool m_ExecuteBlocked;
+    volatile bool m_ExecuteBlocked;
     u8 pad_12be[0x12c0 - 0x12be];
     // The lock of the script list, of the engine's module calls, of AngelScript (taken through
     // as::ProxyAS::Lock), and one that nothing in main takes. All four are recursive.

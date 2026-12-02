@@ -1,5 +1,6 @@
 #include "snd/voice.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 #include "snd/actor.h"
@@ -102,7 +103,7 @@ void Voice::UpdateParam(f32 frames) {
             return;
         }
     }
-    UpdateAfterDelay(frames);
+    Param::UpdateAfterDelay(frames);
     if (m_Sound != nullptr) {
         m_Sound->Update();
     }
@@ -128,14 +129,10 @@ void Voice::StopRelease(f32 time, bool force) {
         return;
     }
     m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
-    if (!force) {
-        f32 frames = time / g_Proxy->GetFrameMilliSeconds();
-        f32 release = m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds();
-        if (frames <= release) {
-            return;
-        }
+    if (force || time / g_Proxy->GetFrameMilliSeconds() >
+                     m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
+        m_Envelope.SetRelease(time);
     }
-    m_Envelope.SetRelease(time);
 }
 
 // 0x710005b174
@@ -671,10 +668,10 @@ void Voice::ResumePause(f32 fade) {
         return;
     }
     m_Paused = false;
+    m_PausePending = false;
     if (m_Paused2) {
         return;
     }
-    m_PausePending = false;
     m_Sound->Pause(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
@@ -694,11 +691,7 @@ void Voice::Pause2(f32 fade) {
     if (m_Paused) {
         return;
     }
-    if (m_Sound->IsAttached()) {
-        m_Sound->Pause(true, fade / g_Proxy->GetFrameMilliSeconds());
-        return;
-    }
-    m_PausePending = true;
+    m_Sound->Pause(true, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
 // 0x710005ce04
@@ -717,7 +710,6 @@ void Voice::ResumePause2(f32 fade) {
     if (m_Paused) {
         return;
     }
-    m_PausePending = false;
     m_Sound->Pause(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
@@ -744,20 +736,26 @@ void Voice::ApplyPauseVolume(f32 vol, f32 fade) {
 
 // 0x710005d090
 bool Voice::IsActiveFrom(Actor* actor) {
-    if (m_Stopped || m_Invalid || m_Actor.Get<Actor>() != actor) {
-        return false;
+    if (!m_Stopped && !m_Invalid && m_Actor.Get<Actor>() == actor) {
+        if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
+            !IsEnvelopeDone()) {
+            if (!m_TimeOver) {
+                return true;
+            }
+        } else {
+            if (static_cast<u32>(m_State - VOICE_STATE_CREATED) <
+                VOICE_STATE_PLAYING - VOICE_STATE_CREATED) {
+                return true;
+            }
+            if (m_Data->m_NoSound != 0 && m_Data->m_Loop != 0) {
+                return true;
+            }
+            if (m_Sound->IsAttached()) {
+                return true;
+            }
+        }
     }
-    if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
-        !IsEnvelopeDone()) {
-        return !m_TimeOver;
-    }
-    if (static_cast<u32>(m_State - VOICE_STATE_CREATED) < VOICE_STATE_PLAYING - VOICE_STATE_CREATED) {
-        return true;
-    }
-    if (m_Data->m_NoSound != 0 && m_Data->m_Loop != 0) {
-        return true;
-    }
-    return m_Sound->IsAttached();
+    return false;
 }
 
 // 0x710005d198
@@ -782,7 +780,7 @@ f32 Voice::GetChildVolume(u32 index) {
     if (index != 0) {
         return 0.0f;
     }
-    return Param::GetVolume();
+    return GetVolume();
 }
 
 // 0x710005d260
@@ -801,19 +799,11 @@ f32 Voice::GetPlayTime(bool total) {
     if (m_Stopped) {
         return 0.0f;
     }
-    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing) || m_Caching) {
+    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
         return 0.0f;
     }
-    if (!m_Prepared) {
-        if (m_Sound == nullptr) {
-            return 0.0f;
-        }
-        if (!m_Sound->IsAttached() || m_Sound->IsPrepared()) {
-            m_Preparing = false;
-            m_Prepared = true;
-        } else if (!m_Prepared) {
-            return 0.0f;
-        }
+    if (!IsPrepared()) {
+        return 0.0f;
     }
     if (m_Sound == nullptr || !m_Sound->IsAttached()) {
         return 0.0f;
@@ -825,20 +815,14 @@ f32 Voice::GetPlayTime(bool total) {
 
 // 0x710005d364
 bool Voice::IsPlayStarted() {
-    if (m_Stopped || (m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing) ||
-        m_Caching) {
+    if (m_Stopped) {
         return false;
     }
-    if (!m_Prepared) {
-        if (m_Sound == nullptr) {
-            return false;
-        }
-        if (!m_Sound->IsAttached() || m_Sound->IsPrepared()) {
-            m_Preparing = false;
-            m_Prepared = true;
-        } else if (!m_Prepared) {
-            return false;
-        }
+    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+        return false;
+    }
+    if (!IsPrepared()) {
+        return false;
     }
     if (m_Sound == nullptr || !m_Sound->IsAttached()) {
         return false;
@@ -848,20 +832,14 @@ bool Voice::IsPlayStarted() {
 
 // 0x710005d430
 void Voice::UpdatePlayState() {
-    if (m_Stopped || (m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing) ||
-        m_Caching) {
+    if (m_Stopped) {
         return;
     }
-    if (!m_Prepared) {
-        if (m_Sound == nullptr) {
-            return;
-        }
-        if (!m_Sound->IsAttached() || m_Sound->IsPrepared()) {
-            m_Preparing = false;
-            m_Prepared = true;
-        } else if (!m_Prepared) {
-            return;
-        }
+    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+        return;
+    }
+    if (!IsPrepared()) {
+        return;
     }
     if (m_Sound != nullptr && m_Sound->IsAttached()) {
         m_Sound->ResetDuration();
@@ -870,20 +848,14 @@ void Voice::UpdatePlayState() {
 
 // 0x710005d4f8
 bool Voice::IsPlayFinished() {
-    if (m_Stopped || (m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing) ||
-        m_Caching) {
+    if (m_Stopped) {
         return false;
     }
-    if (!m_Prepared) {
-        if (m_Sound == nullptr) {
-            return false;
-        }
-        if (!m_Sound->IsAttached() || m_Sound->IsPrepared()) {
-            m_Preparing = false;
-            m_Prepared = true;
-        } else if (!m_Prepared) {
-            return false;
-        }
+    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+        return false;
+    }
+    if (!IsPrepared()) {
+        return false;
     }
     if (m_Sound == nullptr || !m_Sound->IsAttached()) {
         return false;
@@ -908,10 +880,10 @@ f32 Voice::CalcVolume() const {
     f32 volume = Param::CalcVolume() * m_Data->m_Volume;
     if (!g_Proxy->IsMonoOutput()) {
         s32 mode = g_Proxy->GetOutputMode();
-        if (mode == 2) {
-            volume *= m_Data->m_ModeVolume[1];
-        } else if (mode == 1) {
+        if (mode == 1) {
             volume *= m_Data->m_ModeVolume[0];
+        } else if (mode == 2) {
+            volume *= m_Data->m_ModeVolume[1];
         }
     }
     Slot* slot = self->m_Slot.Get<Slot>();
@@ -930,24 +902,28 @@ f32 Voice::CalcVolume() const {
     Voice* parent = self->m_Parent.Get<Voice>();
     f32 result;
     if (parent == nullptr) {
-        result = m_Data->IsOption(data::VoiceBuffer::OPTION_HALF_PARENT_VOLUME) ? volume * 0.5f
-                                                                               : volume;
+        result = IsHalfParentVolume() ? volume * 0.5f : volume;
     } else {
         // The parent is a sequence voice.
         result = volume * static_cast<SeqVoice*>(parent)->CalcVolume(slot);
-        if (parent->m_Data->IsOption(data::VoiceBuffer::OPTION_HALF_PARENT_VOLUME)) {
+        if (IsHalfParentVolume() && !parent->IsHalfParentVolume()) {
             result *= 0.5f;
         }
     }
     if (Voice* link = self->m_Link.Get<Voice>()) {
         result *= link->CalcVolume();
     }
+    result *= m_EnvVolume.GetValue();
     // The event's volume, moved there over 500 ms.
     if (evt::Event* event = self->m_Event.Get<evt::Event>()) {
-        self->m_EventVolume.Set(event->GetVolume(), 0.0f);
+        f32 evVol = event->GetVolume();
+        self->m_EventVolume.Set(evVol, 0.0f);
         self->m_EventVolume.Set(1.0f, 500.0f);
+        result *= evVol;
+    } else {
+        result *= m_EventVolume.GetValue();
     }
-    return result * m_EnvVolume.GetValue() * m_EventVolume.GetValue();
+    return result;
 }
 
 // 0x710005d83c
@@ -1046,21 +1022,24 @@ f32 Voice::CalcBiquad() const {
     if (Slot* slot = self->m_Slot.Get<Slot>()) {
         // A slot with its own filter makes the voice's type 2 until the filter falls to 0.
         bool slotBiquad = slot->IsFilterActive();
-        slotFilter = slotBiquad;
+        bool wasType2 = type == 2;
         if (slotBiquad) {
             m_Data->m_BiquadType = 2;
         }
         f32 slotValue = slot->CalcBiquad();
-        f32 slotFade = 0.0f;
-        if (slotBiquad || type == 2) {
-            slotFade = slot->CalcBiquadFade();
-            slotBiquad = slotBiquad && slotFade == 0.0f;
+        if (slotBiquad || wasType2) {
+            f32 slotFade = slot->CalcHpf();
+            biquad += slotValue + slotFade;
+            if (slotBiquad && slotFade == 0.0f) {
+                m_Data->m_BiquadType = m_BiquadType;
+                slotFilter = false;
+            } else {
+                slotFilter = true;
+            }
+        } else {
+            biquad += slotValue;
+            slotFilter = false;
         }
-        if (slotBiquad) {
-            m_Data->m_BiquadType = m_BiquadType;
-        }
-        slotFilter = !slotBiquad && (slotFilter || type == 2);
-        biquad += slotValue + slotFade;
     }
     if (Slot* slot = self->m_SubSlot.Get<Slot>()) {
         biquad += slot->CalcBiquad();
@@ -1175,7 +1154,7 @@ f32 Voice::CalcSubMixSendA() const {
     if (Voice* link = self->m_Link.Get<Voice>()) {
         send += link->CalcSubMixSendA();
     }
-    return send + m_OffsetB.GetValue();
+    return send * m_OffsetB.GetValue();
 }
 
 // 0x710005e4f4
@@ -1278,7 +1257,7 @@ bool Voice::IsSwitch4() {
 
 // 0x710005e858
 f32 Voice::CalcLevel() {
-    f32 level = m_Levels[0] <= 0.0f ? 0.0f : m_Levels[0];
+    f32 level = fmaxf(m_Levels[0], 0.0f);
     for (s32 i = 1; i < LEVEL_COUNT; i++) {
         if (m_Levels[i] > level) {
             level = m_Levels[i];

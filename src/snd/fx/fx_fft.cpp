@@ -232,14 +232,15 @@ void FFT::Initialize(s32 size, s32 window) {
         table[i + half] = -table[i];
     }
 
+    s32 count = m_Size;
     s32* bitReverse = m_BitReverse.get();
     bitReverse[0] = 0;
     s32 j = 0;
-    for (s32 i = 1; i < m_Size; i++) {
-        s32 k = m_Size;
+    for (s32 i = 1; i < count; i++) {
+        s32 k = count;
         for (;;) {
             k /= 2;
-            if (j - k < 0) {
+            if (j < k) {
                 break;
             }
             j -= k;
@@ -313,13 +314,12 @@ void FFT::MakeWindow(s32 type) {
 // 0x71000aad08
 void FFT::Transform(f32* real, f32* imag) {
     s32 n = m_Size;
+    const f32* window = m_Window.get();
     s32 quarter = n / 4;
     const f32* table = m_SinTable.get();
     const s32* bitReverse = m_BitReverse.get();
-    const f32* window = m_Window.get();
-    f32 sum = m_WindowSum;
     for (s32 i = 0; i < n; i++) {
-        real[i] *= window[i] / sum;
+        real[i] *= window[i] / m_WindowSum;
         imag[i] = 0.0f;
     }
     for (s32 i = 0; i < n; i++) {
@@ -335,8 +335,8 @@ void FFT::Transform(f32* real, f32* imag) {
         s32 step = n / k2;
         s32 h = 0;
         for (s32 j = 0; j < k; j++, h += step) {
-            f32 s = table[h];
             f32 c = table[h + quarter];
+            f32 s = table[h];
             for (s32 i = j; i < n; i += k2) {
                 s32 ik = i + k;
                 f32 dx = s * imag[ik] + c * real[ik];

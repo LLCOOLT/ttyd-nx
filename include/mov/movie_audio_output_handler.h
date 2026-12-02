@@ -57,7 +57,7 @@ public:
     MovieAudioOut()
         : m_ChannelCount(-1), m_SampleRate(-1), m_InputChannelCount(-1), m_FrameSize(0),
           m_Started(false), m_Opened(false), m_Position(0), m_SampleByteSize(0),
-          m_BufferSize(0x8000), m_Buffers(), m_SampleFormat(), m_Data(), m_ResamplerWork(nullptr),
+          m_BufferSize(0x8000), m_Buffers(), m_Data(), m_ResamplerWork(nullptr),
           m_ResampledData(), m_Resample(false), m_InputSampleRate(48000), m_InputChannels(2),
           m_ResampledSize(0) {}
 

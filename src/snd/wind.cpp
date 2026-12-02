@@ -68,7 +68,7 @@ fnd::Vec3 GetListenerPos() {
 // 0x7100082bb8
 Wind::~Wind() {
     Stop(0.0f);
-    while (!m_Groups.empty()) {
+    while (m_Groups.size() != 0) {
         m_GroupAlloc.Free(m_Groups.back());
         m_Groups.pop_back();
     }
@@ -106,9 +106,9 @@ void Wind::AddGroup(const char* name) {
     if (found != nullptr) {
         return;
     }
-    Group* group = m_GroupAlloc.Alloc();
+    Group* group = m_GroupAlloc.Create();
     std::strcpy(group->m_Name, name);
-    m_Groups.push_back(group);
+    m_Groups.emplace_back(group);
 }
 
 // 0x71000834fc
@@ -126,7 +126,7 @@ void Wind::RemoveGroup(const char* name) {
 
 // 0x710008360c
 void Wind::Stop(Group* group, f32 fade) {
-    for (Element* element : group->m_Elements) {
+    for (Element*& element : group->m_Elements) {
         if (Voice* voice = element->m_Voice.Get<Voice>()) {
             voice->Stop(Fade(fade), true);
         }
@@ -142,7 +142,7 @@ void Wind::Stop(Group* group, f32 fade) {
 
 // 0x7100083710
 void Wind::RemoveAllGroups() {
-    while (!m_Groups.empty()) {
+    while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
     }
     m_Last = nullptr;
@@ -160,24 +160,23 @@ void Wind::Play(const data::WindData* data) {
         if (elementData.name == nullptr) {
             continue;
         }
-        Element* element = m_ElementAlloc.Alloc();
+        Element* element = m_ElementAlloc.Create();
         element->m_Type = elementData.type;
         element->m_Speed = elementData.speed;
         element->m_RateMin = elementData.rateMin / 100.0f;
         element->m_RateMax = elementData.rateMax / 100.0f;
+        element->m_RatePeriod = elementData.ratePeriod / FRAME_MSEC;
         element->m_Rate = 1.0f;
         element->m_RateStep = 0.0f;
-        element->m_RatePeriod = elementData.ratePeriod / FRAME_MSEC;
         element->m_Tag = static_cast<s32>(elementData.tag);
         for (const data::WindPosData& posData : elementData.positions) {
             if (posData.type == 0) {
                 continue;
             }
-            Pos* pos = m_PosAlloc.Alloc();
-            pos->m_Type = posData.type;
-            pos->m_Start = fnd::Vec3(posData.start[0], posData.start[1], posData.start[2]);
-            pos->m_End = fnd::Vec3(posData.end[0], posData.end[1], posData.end[2]);
-            element->m_Positions.push_back(pos);
+            Pos* pos = m_PosAlloc.Create(posData.type,
+                                         fnd::Vec3(posData.start[0], posData.start[1], posData.start[2]),
+                                         fnd::Vec3(posData.end[0], posData.end[1], posData.end[2]));
+            element->m_Positions.emplace_back(pos);
         }
         AddElement(elementData.name, element, Manager::GetInstance()->GetSlotHandle(elementData.slotName));
     }
@@ -185,7 +184,7 @@ void Wind::Play(const data::WindData* data) {
 
 // 0x7100083a7c
 void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
-    if (m_Groups.empty()) {
+    if (m_Groups.size() == 0) {
         return;
     }
     std::strcpy(element->m_Name, name);
@@ -193,22 +192,22 @@ void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
     element->m_Range = 0.0f;
     element->m_OutOfRange = false;
     element->m_State = Element::STATE_START;
-    m_Groups.back()->m_Elements.push_back(element);
+    m_Groups.back()->m_Elements.emplace_back(element);
 }
 
 // 0x7100083bcc
 void Wind::ClearGroup(Group* group) {
-    while (!group->m_Elements.empty()) {
+    while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
-        while (!element->m_Positions.empty()) {
+        while (element->m_Positions.size() != 0) {
             m_PosAlloc.Free(element->m_Positions.back());
             element->m_Positions.pop_back();
         }
-        std::vector<Pos*>().swap(element->m_Positions);
+        element->m_Positions.shrink_to_fit();
         m_ElementAlloc.Free(element);
         group->m_Elements.pop_back();
     }
-    std::vector<Element*>().swap(group->m_Elements);
+    group->m_Elements.shrink_to_fit();
 }
 
 // 0x7100083d70

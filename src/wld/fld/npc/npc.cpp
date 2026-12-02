@@ -632,7 +632,7 @@ void Npc::resumeMainAction() {
 
 // 0x710040c220
 void Npc::forceRunPreEntry() {
-    std::string flag = PreEntryFlag(this, "_FLAG");
+    std::string flag = PreEntryFlag(this, "_FIN_FLAG");
     if (!isState(NPC_STATE_ENTRY_WAIT)) {
         return;
     }

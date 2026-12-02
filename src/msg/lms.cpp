@@ -36,15 +36,6 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     }
 }
 
-static bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
-    for (s32 i = 0; i < size; i++) {
-        if (a[i] != b[i]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
     s32 index = -1;
     for (u16 i = 0; i < binary->numBlocks; i++) {
@@ -54,42 +45,6 @@ static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
         }
     }
     return index;
-}
-
-static u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
-    u32 hash = 0;
-    while (*label != '\0') {
-        hash = hash * 0x492 + static_cast<signed char>(*label);
-        label++;
-    }
-    return hash % numSlots;
-}
-
-// The hash table of a label block: a slot count, then {label count, offset} per slot. At each
-// offset are the slot's labels: a length byte, the characters, the item index.
-static inline s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
-    u32 length = 0;
-    while (label[length++] != '\0') {
-    }
-    const u32* table = static_cast<const u32*>(binary->blocks[block].data);
-    const u8* bytes = reinterpret_cast<const u8*>(table);
-    u32 slot = LMSi_GetHashTableIndexFromLabel(label, table[0]);
-    s32 countIndex = slot * 2 + 1;
-    u32 count = table[countIndex];
-    if (count == 0) {
-        return -1;
-    }
-    s32 offsetIndex = slot * 2 + 2;
-    u32 offset = table[offsetIndex];
-    for (u32 i = 0; i < count; i++) {
-        u8 labelLength = bytes[offset];
-        if (labelLength + 1 == length &&
-            LMSi_MemCmp(label, reinterpret_cast<const char*>(bytes + offset + 1), length - 1)) {
-            return *reinterpret_cast<const u32*>(bytes + offset + 1 + labelLength);
-        }
-        offset += labelLength + 5;
-    }
-    return -1;
 }
 
 // 0x7100287960
@@ -177,17 +132,8 @@ s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     return static_cast<s32>(p - text);
 }
 
-s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
-    if (msg->lbl1 == -1) {
-        return -2;
-    }
-    return LMSi_SearchLabelByName(&msg->common, msg->lbl1, label);
-}
-
 // 0x7100287cb0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) {
+const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
         return nullptr;

@@ -65,7 +65,8 @@ void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 variant, Mode
 // 0x71009ecd84
 void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeIndex) {
     m_Model = model;
-    m_Shapes.resize(static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount());
+    size_t count = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
+    m_Shapes.resize(count);
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
     s32 materialIndex = res->GetShape(shapeIndex)->GetMaterialIndex();
     const nn::g3d::ResMaterial* material =

@@ -140,7 +140,7 @@ public:
     // (0x71000891b4).
     static GroupCtrl* Create();
     static void Destroy();
-    static void Initialize();
+    void Initialize();
 
     // Load and unload the "Boot" and "Common" controls (0x71000891b8, 0x71000893cc, 0x7100088fd8,
     // 0x7100088ee0).

@@ -11,17 +11,19 @@
 #include <cwctype>
 
 #include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
 #include "script/game.h"
 #include "wld/chr/chr.h"
 #include "util/split.h"
+#include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 #include "fs/memory.h"
 
 // The file's destructors reach the hooks directly: they belong to this unit.
 extern "C" {
-LMS_MallocFunc LMSi_MallocFunc;
-LMS_FreeFunc LMSi_FreeFunc;
+__attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
+__attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 }
 
 // An entry of the field's parameter table and its lookup (src/script/field.cpp).
@@ -504,14 +506,14 @@ __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
 bool Manager::isTogeOverLimit(const wld::chr::ChrHandle& chr) {
     f32 border = GetParameter("UI_PARAM_TOGE_CHECK_BORDER_Y", 0)->m_Float;
     wld::chr::Chr* target = chr.get();
-    math::Vec3 top(target->m_Position.get_x(), target->m_Position.get_y() + target->m_HitHeight,
-                   target->m_Position.get_z());
+    math::Vec3 top = target->m_Position + math::Vec3(0.0f, target->m_HitHeight, 0.0f);
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    // TODO: the view belongs to the object behind GOT 0x7100f0bf10 (its +8; the view at +0xb8
-    // while the flag at +0x480 is set, else at +0x18); not traced.
-    gfx::cam::Viewproj* view = nullptr;
-    bool visible = view->calcScreenPos(&screen, top);
-    return static_cast<f32>(static_cast<s32>(border)) < (visible ? screen.get_y() : 0.0f) * 1080.0f * 0.5f;
+    gfx::cam::Viewproj* view = g_Wld->m_GfxObj->getCamera3d();
+    if (!view->calcScreenPos(&screen, top)) {
+        screen = math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    f32 y = screen.get_y() * 1080.0f * 0.5f;
+    return y > static_cast<f32>(static_cast<s32>(border));
 }
 
 MessageFile::~MessageFile() { LMS_CloseMessage(m_Binary); }

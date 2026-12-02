@@ -53,21 +53,23 @@ Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
 void Archive::Finalize() {
     for (s32 index = 0; index < GROUP_COUNT; index++) {
         Group& group = m_Groups[index];
-        Group& other = m_Groups[index ^ 1];
         if (group.GetMain().m_State == Entry::STATE_OPEN) {
             for (s32 i = 1; i < ENTRY_COUNT; i++) {
                 Entry& entry = group.m_Entries[i];
                 if (entry.m_State != Entry::STATE_OPEN) {
                     continue;
                 }
-                // The group the additional archive went into: this one, or the other one if it
-                // has the same main archive.
+                // The group the additional archive went into: the first open group with the same
+                // main archive name.
                 Group* owner = nullptr;
-                if (group.GetMain().m_State != Entry::STATE_NONE) {
-                    owner = &group;
-                } else if (other.GetMain().m_State != Entry::STATE_NONE &&
-                           strcmp(other.GetMain().m_Name, group.GetMain().m_Name) == 0) {
-                    owner = &other;
+                if (m_Groups[0].GetMain().m_State != Entry::STATE_NONE &&
+                    (index == 0 ||
+                     strcmp(m_Groups[0].GetMain().m_Name, group.GetMain().m_Name) == 0)) {
+                    owner = &m_Groups[0];
+                } else if (m_Groups[1].GetMain().m_State != Entry::STATE_NONE &&
+                           (index == 1 ||
+                            strcmp(m_Groups[1].GetMain().m_Name, group.GetMain().m_Name) == 0)) {
+                    owner = &m_Groups[1];
                 }
                 if (owner == nullptr) {
                     g_Proxy->PrintError("#SoundLibrary error : Can't open SoundArchive [%s]\n",
@@ -81,7 +83,7 @@ void Archive::Finalize() {
                     } else {
                         m_Manager->RemoveAdditionalArchive(owner->GetMain().m_Name, added->m_Name);
                         m_Manager->m_FileManager->CloseFile(added->m_File.Get<target::File>());
-                        added->m_File.clear();
+                        added->m_File.Invalidate();
                         added->m_State = Entry::STATE_NONE;
                     }
                 }
@@ -111,8 +113,10 @@ void Archive::UpdateGroup(Group& group) {
         }
         target::File* file = entry.m_File.Get<target::File>();
         if (file->IsLoaded()) {
-            m_Manager->AddArchiveFromMemory(group.GetMain().m_Name, entry.m_File.Get<target::File>()->GetData(),
-                                            entry.m_File.Get<target::File>()->GetSize(), entry.m_Name);
+            m_Manager->AddArchiveFromMemory(group.GetMain().m_Name,
+                                            entry.m_File.Get<target::File>()->GetData(),
+                                            entry.m_File.Get<target::File>()->GetSize(),
+                                            entry.m_Name);
             entry.m_State = Entry::STATE_OPEN;
         }
     }

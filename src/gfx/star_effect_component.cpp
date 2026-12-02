@@ -17,12 +17,10 @@ void StarEffectComponent::calc() {
     if (m_State == STATE_NONE) {
         return;
     }
-    f32 time = m_Time;
     if (!m_IsPaused) {
-        time += sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
-        m_Time = time;
+        m_Time += sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
     }
-    if (m_Duration <= time) {
+    if (m_Time >= m_Duration) {
         m_Time = m_Duration;
         if (m_State == STATE_RUN_RESET) {
             m_Model->m_DisplayType = 0;
@@ -30,7 +28,7 @@ void StarEffectComponent::calc() {
         m_State = STATE_NONE;
         return;
     }
-    f32 pulse = cosf(m_Phase + m_Cycles * (time / m_Duration) * (nn::util::FloatPi + nn::util::FloatPi));
+    f32 pulse = cosf(((m_Time / m_Duration) * (nn::util::FloatPi + nn::util::FloatPi)) * m_Cycles + m_Phase);
     pulse = pulse * 0.5f + 0.5f;
     if (m_IsOff) {
         pulse = 0.0f;

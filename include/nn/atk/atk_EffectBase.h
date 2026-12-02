@@ -24,6 +24,7 @@ public:
         ChannelMode_6Ch,
     };
 
+    EffectBase();
     virtual ~EffectBase();
     // The memory the effect needs on its bus.
     virtual size_t GetRequiredMemSize() const;

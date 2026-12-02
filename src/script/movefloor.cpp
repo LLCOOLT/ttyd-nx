@@ -226,7 +226,7 @@ static f32 BarrelBob(const Work* w) {
     }
     s32 vCount = g_PouchData->vCount;
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
-    s32 phase = (dist(math::g_RandomEngine) + vCount) & 0x3f;
+    u32 phase = (dist(math::g_RandomEngine) + vCount) & 0x3f;
     return g_SinTableDeg[(s32)((f32)phase * 5.625f)] * 3.0f;
 }
 

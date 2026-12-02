@@ -5,9 +5,11 @@
 #include <memory>
 
 #include "gfx/filters/silhouette_resolver.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shader.h"
+#include "gfx/texture.h"
 
 namespace gfx {
 namespace filters {
@@ -68,11 +70,29 @@ void SilhouetteResolver::calc() {
 
 // 0x7100968030
 void SilhouetteResolver::draw(CommandBuffer& buffer) {
-    // TODO: 720 bytes. Invalidates the texture cache; the first time (m_IsTargetCleared clear)
-    // binds m_Target alone, clears it to 0 and unbinds it. Then binds the current colour target
-    // of the manager's frame, loads m_Shader, binds m_Target through m_Sampler and m_Constants
-    // to the pixel stage, sets the object's blend, depth and rasterizer states and draws a
-    // full-screen triangle.
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    if (!m_IsTargetCleared) {
+        const nn::gfx::ColorTargetView* target = m_Target->m_Targets.get();
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        buffer.current().SetRenderTargets(1, &target, nullptr);
+        f32 zero = 0.0f;
+        nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
+        const nn::gfx::ColorTargetView* nullTarget = nullptr;
+        buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
+        m_IsTargetCleared = true;
+    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
+    m_Manager->setScreenViewport(buffer);
+    m_Shader->load(buffer.current());
+    nn::gfx::GpuAddress address = m_Constants.gpuAddress();
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    nn::gfx::DescriptorSlot slot = m_Target->getSlot();
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    m_IsTargetCleared = false;
 }
 
 // 0x7100968300

@@ -26,6 +26,16 @@ static_assert(offsetof(Dof, m_NearStart) == 0x8b8, "");
 
 namespace {
 
+const nn::util::Float3 BOX_VERTICES[8] = {
+    {-0.5f, 0.5f, -0.5f},  {-0.5f, 0.5f, 0.5f},  {0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, 0.5f},
+    {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f},
+};
+
+const u32 BOX_INDICES[36] = {
+    0, 1, 2, 2, 1, 3, 1, 5, 3, 3, 5, 7, 3, 7, 2, 2, 7, 6,
+    0, 4, 1, 1, 4, 5, 2, 6, 4, 2, 4, 0, 5, 4, 6, 5, 6, 7,
+};
+
 // Lets `setup` write both buffers of `buffer`.
 void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
@@ -35,15 +45,45 @@ void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>
     }
 }
 
+void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, GpuMemory* memory, size_t size, s32 gpuAccessFlags) {
+    nn::gfx::BufferInfo info = {};
+    info.SetDefault();
+    info.SetSize(size);
+    info.SetGpuAccessFlags(gpuAccessFlags);
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
+    ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+    buffer->Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
+    return buffer->Map();
+}
+
 }  // namespace
 
-// Incomplete: the shaders, the sampler, the rasterizer state and the vertex buffers are not
-// written yet, only the constant buffer and the depth-stencil states, so the function stays U.
 // 0x7100912390
 Dof::Dof(Manager& manager)
-    : ScreenSpaceObj(manager, {0, true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal, false}) {
-    m_ParamBuffer.initialize(m_Manager->m_BufferMemory, 0x20);
+    : ScreenSpaceObj(manager, {0, true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal, false}),
+      m_Camera(nullptr),
+      m_NearStart(0.0f),
+      m_NearEnd(10.0f),
+      m_FarStart(100.0f),
+      m_FarEnd(1000.0f),
+      m_BlurSize(4.0f),
+      m_OnlyFarOptimization(false) {
+    for (s32 i = 0; i < SHADER_COUNT; i++) {
+        m_Shaders[i] = std::make_shared<Shader>("posteft", "dof");
+        m_Shaders[i]->addOption("phase", i);
+        m_Shaders[i]->addOption("res", 0);
+        m_Shaders[i]->selectProgram();
+    }
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_ParamBuffer.initialize(memory, 0x20);
     FillBuffers(m_ParamBuffer, [](void* data, size_t size) { std::memset(data, 0, size); });
+    {
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        m_Sampler.m_Sampler.Initialize(&m_Manager->m_Device, info);
+        m_Sampler.m_Slot = m_Manager->registerSampler(&m_Sampler.m_Sampler);
+    }
     util::InitializeDepthStencilState(&m_StencilWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
@@ -61,6 +101,28 @@ Dof::Dof(Manager& manager)
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
     });
+    {
+        nn::gfx::RasterizerStateInfo info = {};
+        info.SetDefault();
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetCullMode(nn::gfx::CullMode_Front);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetDepthClipEnabled(false);
+        info.SetScissorEnabled(true);
+        m_MaskRasterizer.Initialize(&m_Manager->m_Device, info);
+    }
+    m_VertexCount = 8;
+    m_IndexCount = 36;
+    void* vertices =
+        InitializeStaticBuffer(&m_VertexBuffer, memory, sizeof(BOX_VERTICES), nn::gfx::GpuAccess_VertexBuffer);
+    std::memcpy(vertices, BOX_VERTICES, sizeof(BOX_VERTICES));
+    m_VertexBuffer.Unmap();
+    void* indices =
+        InitializeStaticBuffer(&m_IndexBuffer, memory, sizeof(BOX_INDICES), nn::gfx::GpuAccess_IndexBuffer);
+    std::memcpy(indices, BOX_INDICES, sizeof(BOX_INDICES));
+    m_IndexBuffer.Unmap();
+    m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_Float);
+    m_VertexLayout.initialize(0xc);
 }
 
 // Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main), as
@@ -137,18 +199,18 @@ void EventDof::draw(CommandBuffer& buffer) {
 
 // 0x71009138ec
 Dof::~Dof() {
-    m_StencilWrite.Finalize(&g_Manager->m_Device);
-    m_NoDepth.Finalize(&g_Manager->m_Device);
+    m_StencilWrite.Finalize(&m_Manager->m_Device);
+    m_NoDepth.Finalize(&m_Manager->m_Device);
     m_Sampler.finalize();
     m_ParamBuffer.finalize();
-    m_IndexBuffer.Finalize(&g_Manager->m_Device);
-    m_VertexBuffer.Finalize(&g_Manager->m_Device);
-    void* memory = m_VertexState.GetMemory();
-    m_VertexState.Finalize(&g_Manager->m_Device);
+    m_IndexBuffer.Finalize(&m_Manager->m_Device);
+    m_VertexBuffer.Finalize(&m_Manager->m_Device);
+    void* memory = m_VertexLayout.m_State.GetMemory();
+    m_VertexLayout.m_State.Finalize(&m_Manager->m_Device);
     if (memory != nullptr) {
         mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
     }
-    m_MaskRasterizer.Finalize(&g_Manager->m_Device);
+    m_MaskRasterizer.Finalize(&m_Manager->m_Device);
 }
 
 // 0x7100912d04
@@ -192,7 +254,7 @@ void Dof::draw(CommandBuffer& buffer) {
         m_Shaders[SHADER_MASK]->load(buffer.current());
         buffer.current().SetDepthStencilState(&m_StencilWrite);
         buffer.current().SetRasterizerState(&m_MaskRasterizer);
-        buffer.current().SetVertexState(&m_VertexState);
+        buffer.current().SetVertexState(&m_VertexLayout.m_State);
         nn::gfx::GpuAddress vertices;
         m_VertexBuffer.GetGpuAddress(&vertices);
         buffer.current().SetVertexBuffer(0, vertices, 0xc, m_VertexCount * 0xc);

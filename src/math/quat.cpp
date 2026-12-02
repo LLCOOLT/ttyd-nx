@@ -92,15 +92,8 @@ Vec3 Quat::ToAxisAngle() const {
 }
 
 // 0x71002864b0
-void Quat::SetRotationArc(const Vec3& from, const Vec3& to) {
-    Vec3 cross = from.Cross(to);
-    f32 twiceCos = (from.Dot(to) + 1.0f) * 2.0f;
-    f32 s = std::sqrt(twiceCos);
-    if (twiceCos <= nn::util::detail::FloatUlp) {
-        Set(1.0f, 0.0f, 0.0f, 0.0f);
-        return;
-    }
-    Set(cross.get_x() / s, cross.get_y() / s, cross.get_z() / s, s * 0.5f);
+Quat Quat::SetRotationArc(const Vec3& from, const Vec3& to) {
+    return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }
 
 }  // namespace math

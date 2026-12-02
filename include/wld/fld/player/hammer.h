@@ -22,7 +22,7 @@ struct ResultMeshHit {
     math::Vec3 normal;  // 0x30
     u64 face;           // 0x40: cleared by entryMeshHit
     u64 flags;         // 0x48: the mesh's attribute bits
-    u8 attribute;      // 0x50
+    u32 attribute;     // 0x50
 };
 
 }  // namespace result

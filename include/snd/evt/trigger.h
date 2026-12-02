@@ -43,7 +43,7 @@ public:
         ActionNode* m_Next;
     };
 
-    Trigger(TriggerManager* manager, const char* name);
+    Trigger(TriggerManager* manager, const char* name = nullptr);
     ~Trigger() override;
 
     void SetData(const data::TriggerData* data);

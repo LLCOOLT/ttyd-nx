@@ -2,6 +2,7 @@
 
 #include "fs/gfx_file.h"
 #include "gfx/manager.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gfx {
 // The archive's registration with the graphics code (0x7100250240) and its removal by the manager
@@ -15,9 +16,9 @@ namespace fs {
 BntxFile::~BntxFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
         nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(getData());
-        gfx::g_Manager->unregisterTextureFile(file);
-        // TODO: the inlined part of ResTextureFile::Finalize (each texture's view and texture, then
-        // the memory pool).
+        gfx::Manager* manager = gfx::g_Manager;
+        manager->unregisterTextureFile(file);
+        file->Finalize(manager->getDevice());
         offFlag(FLAG_REGISTERED);
     }
 }

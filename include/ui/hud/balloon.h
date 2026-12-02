@@ -4,8 +4,11 @@
 // over Mario, a HUD item with a model of its own (the code at 0x71006a0658 onward). Only the
 // members the decompiled slots use are mapped; their names are invented (NAME_PROVENANCE.md).
 
+#include <string>
+
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
+#include "nn/font/font_TagProcessorBase.h"
 #include "types.h"
 #include "ui/hud/item.h"
 
@@ -22,6 +25,8 @@ class Player;
 }  // namespace wld
 
 namespace ui {
+struct SceneNode;
+class UI;
 namespace hud {
 
 class Balloon : public Item {
@@ -45,7 +50,14 @@ public:
 
     fs::File* m_File;                  // 0x60
     gfx::models::DefaultObj* m_Model;  // 0x68
-    u8 pad_70[0x948 - 0x70];
+    u8 pad_70[0x98 - 0x70];
+    SceneNode* m_Node;                 // 0x98
+    UI* m_ActionUI;                    // 0xa0: "Txt_Action"
+    UI* m_KeyUI;                       // 0xa8: "Txt_Key"
+    nn::font::TagProcessorBase<u16> m_TagProcessor;  // 0xb0
+    u8 pad_b8[0x918 - 0xb8];
+    std::string m_ActionText;          // 0x918
+    std::string m_KeyText;             // 0x930
     s32 m_State;  // 0x948: STATE_*
 };
 

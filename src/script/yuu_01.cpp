@@ -11,27 +11,27 @@ using pouch::g_PouchData;
 
 static s32 getPlayCount() {
     as::Context::current()->done();
-    return g_PouchData->yuu01PlayCount;
+    return g_PouchData->yuugijouWork.yuu01PlayCount;
 }
 
 static void setPlayCount(s32 v) {
-    g_PouchData->yuu01PlayCount = v;
+    g_PouchData->yuugijouWork.yuu01PlayCount = v;
     as::Context::current()->done();
 }
 
 static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& date) {
     as::Context::current()->done();
-    rank = g_PouchData->yuu01Ranking[idx].rank;
-    record = g_PouchData->yuu01Ranking[idx].record;
-    monte = g_PouchData->yuu01Ranking[idx].monte;
-    date = as::string(g_PouchData->yuu01Ranking[idx].date.c_str());
+    rank = g_PouchData->yuugijouWork.yuu01Ranking[idx].rank;
+    record = g_PouchData->yuugijouWork.yuu01Ranking[idx].record;
+    monte = g_PouchData->yuugijouWork.yuu01Ranking[idx].monte;
+    date = as::string(g_PouchData->yuugijouWork.yuu01Ranking[idx].date.c_str());
 }
 
 static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date) {
-    g_PouchData->yuu01Ranking[idx].rank = rank;
-    g_PouchData->yuu01Ranking[idx].record = record;
-    g_PouchData->yuu01Ranking[idx].monte = monte;
-    g_PouchData->yuu01Ranking[idx].date = std::string(date.c_str());
+    g_PouchData->yuugijouWork.yuu01Ranking[idx].rank = rank;
+    g_PouchData->yuugijouWork.yuu01Ranking[idx].record = record;
+    g_PouchData->yuugijouWork.yuu01Ranking[idx].monte = monte;
+    g_PouchData->yuugijouWork.yuu01Ranking[idx].date = std::string(date.c_str());
     as::Context::current()->done();
 }
 

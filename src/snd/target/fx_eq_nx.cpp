@@ -86,12 +86,10 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
                 coef->m_FadeInTime = FADE_IN_FRAMES;
             }
         }
-        f32 fadeIn = coef->m_FadeInTime;
         f32 fadeOutFrames = coef->m_FadeOutFrames;
         if ((off & bit) != 0) {
             f32 holdFrames = coef->m_HoldFrames;
-            if (fadeIn > 0.0f) {
-                fadeIn = 0.0f;
+            if (coef->m_FadeInTime > 0.0f) {
                 coef->m_FadeInTime = 0.0f;
                 coef->m_HoldTime = holdFrames;
             } else if (coef->m_On > 0.0f) {
@@ -99,10 +97,9 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
                 coef->m_HoldTime = holdFrames;
             }
         }
-        if (fadeIn > 0.0f) {
-            fadeIn -= frames;
-            coef->m_FadeInTime = fadeIn;
-            if (fadeIn <= 0.0f) {
+        if (coef->m_FadeInTime > 0.0f) {
+            coef->m_FadeInTime -= frames;
+            if (coef->m_FadeInTime <= 0.0f) {
                 coef->m_On = 1.0f;
             }
         } else if (coef->m_On <= 0.0f) {
@@ -120,8 +117,8 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
             mix = coef->m_FadeOutTime / fadeOutFrames;
         } else if (coef->m_HoldTime > 0.0f || coef->m_On > 0.0f) {
             mix = 1.0f;
-        } else if (fadeIn > 0.0f) {
-            mix = 1.0f - fadeIn / FADE_IN_FRAMES;
+        } else if (coef->m_FadeInTime > 0.0f) {
+            mix = 1.0f - coef->m_FadeInTime / FADE_IN_FRAMES;
         } else {
             mix = 0.0f;
         }

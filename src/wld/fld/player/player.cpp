@@ -2986,35 +2986,55 @@ void Manager::drawDebugName() {
     dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
     style->m_Mode = 0;
     style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
-    // TODO: the players are grouped by the place their text goes, as chr::Manager's (its
-    // GroupDebugChrs is inline here).
-    for (chr::Chr* chr : getChrList()) {
-        Player* player = static_cast<Player*>(chr);
-        math::Vec3 screen;
-        player->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, player->m_Position);
-        std::string state;
-        if (!player->isOnGround()) {
-            state += "Fly";
+    std::list<chr::Chr*> chrs = getChrList();
+    std::list<std::list<chr::Chr*>> groups;
+    for (chr::Chr* chr : chrs) {
+        if (!isDebugDrawRange(chr->m_Position) || !isDebugDrawTarget(chr)) {
+            continue;
         }
-        if (!player->m_ModelLoads.m_Model->m_Visible) {
-            if (!state.empty()) {
-                state += ", ";
+        bool joined = false;
+        for (std::list<chr::Chr*>& group : groups) {
+            math::Vec3 d = group.front()->m_Position - chr->m_Position;
+            if (d.LengthSquared() <= 1.0f) {
+                group.push_back(chr);
+                joined = true;
+                break;
             }
-            state += "Hide";
         }
-        if (!state.empty()) {
-            state = " - " + state;
+        if (!joined) {
+            std::list<chr::Chr*> group;
+            group.push_back(chr);
+            groups.push_front(group);
         }
-        std::string stateName = "State[";
-        s32 id = player->getStateId();
-        if (id >= 0) {
-            stateName += std::string(sStateNames[id]());
+    }
+    for (std::list<chr::Chr*>& group : groups) {
+        math::Vec3 screen;
+        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+            &screen, group.front()->m_Position);
+        for (chr::Chr* chr : group) {
+            Player* player = static_cast<Player*>(chr);
+            std::string state;
+            if (!player->isOnGround()) {
+                state += "Fly";
+            }
+            if (!player->m_ModelLoads.m_Model->m_Visible) {
+                if (!state.empty()) {
+                    state += ", ";
+                }
+                state += "Hide";
+            }
+            if (!state.empty()) {
+                state = " - " + state;
+            }
+            std::string stateName = "State[";
+            s32 id = player->getStateId();
+            if (id >= 0) {
+                stateName += std::string(sStateNames[id]());
+            }
+            stateName += "]";
+            std::string text = std::string(player->m_Name) + "  [" + player->getId() + "]" + state + "- " + stateName;
+            (void)text;
         }
-        stateName += "]";
-        // The text: the name, the script id in brackets, the flags and the state. The release
-        // build draws nothing with it.
-        std::string text = std::string(player->m_Name) + "  [" + player->getId() + "]" + state + "- " + stateName;
-        (void)text;
     }
 }
 
@@ -3142,22 +3162,44 @@ math::Vec3 Player::getRecoverPos() {
         f32 s = std::sin(angle);
         f32 c = std::cos(angle);
         math::Vec3 offset(c * 0.0f - s * 1.3f, 0.0f, s * 0.0f + c * 1.3f);
-        CollisionSegment segment(m_RecoverPos, m_RecoverPos + offset);
+        math::Vec3 start = m_RecoverPos + math::Vec3(0.0f, 1.5f, 0.0f);
+        CollisionSegment segment(start, start + offset);
         CollisionResult result;
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, getCollisionMask())) {
             continue;
         }
-        // TODO: the five positions tested (the end and four around it) are not worked out.
         math::Vec3 end = m_RecoverPos + offset;
-        if (!IsBadRecoverPos(end, nullptr)) {
+        math::Vec3 groundPos;
+        if (!IsBadRecoverPos(end, &groundPos) &&
+            !IsBadRecoverPos(end + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
+            !IsBadRecoverPos(end + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
+            !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
+            !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
             count++;
             push += offset;
         }
     }
-    // TODO: the average push is normalised and the position moved by it, then the same is done
-    // a second time from there (0x2c4-0x514).
     if (count > 0) {
         push *= 1.0f / static_cast<f32>(count);
+        push = push.XZ();
+        if (push.LengthSquared() > 1.0f) {
+            push.Normalize();
+        }
+        math::Vec3 offset = push * 1.3f;
+        math::Vec3 start = m_RecoverPos + math::Vec3(0.0f, 1.5f, 0.0f);
+        CollisionSegment segment(start, start + offset);
+        CollisionResult result;
+        if (!g_CollisionScene->checkSegment(&result, segment, nullptr, getCollisionMask())) {
+            math::Vec3 end = m_RecoverPos + offset;
+            math::Vec3 groundPos;
+            if (!IsBadRecoverPos(end, &groundPos) &&
+                !IsBadRecoverPos(end + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
+                !IsBadRecoverPos(end + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
+                !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
+                !IsBadRecoverPos(end + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
+                return groundPos;
+            }
+        }
     }
     return m_RecoverPos;
 }
@@ -4239,11 +4281,17 @@ namespace player {
 // 0x710053cf24
 void PlayerStateManager::updateStickDir(bool keep) {
     Player* player = m_Player;
-    bool noX = player->m_DisableMoveStickX || player->m_DisableMoveStickXSys;
-    bool noY = player->m_DisableMoveStickY || player->m_DisableMoveStickYSys;
+    bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
     // FIXME: the stick is read from the words the header calls the hit offsets.
-    f32 x = noX ? 0.0f : player->m_HitOffsetY;
-    f32 y = noY ? 0.0f : player->m_HitOffsetZ;
+    f32 x = 0.0f;
+    if (!noX) {
+        x = player->m_HitOffsetY;
+    }
+    bool noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
+    f32 y = 0.0f;
+    if (!noY) {
+        y = player->m_HitOffsetZ;
+    }
     SystemCtrl* ctrl = player->m_SystemCtrl;
     bool releasing = false;
     f32 dx;
@@ -4252,11 +4300,11 @@ void PlayerStateManager::updateStickDir(bool keep) {
         // A stick coming back to the centre keeps its last direction, shortened.
         if (x != 0.0f || y != 0.0f) {
             f32 length = std::sqrt(x * x + y * y);
-            f32 prev = std::sqrt(ctrl->stickX * ctrl->stickX + ctrl->stickY * ctrl->stickY);
+            f32 prev = math::Vec2(ctrl->stickX, ctrl->stickY).Length();
             if (prev > 0.0f && length < prev * 0.9f) {
                 player = m_Player;
-                noX = player->m_DisableMoveStickX || player->m_DisableMoveStickXSys;
-                noY = player->m_DisableMoveStickY || player->m_DisableMoveStickYSys;
+                noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
+                noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
                 x = noX ? 0.0f : (length / prev) * player->m_SystemCtrl->stickX;
                 y = noY ? 0.0f : (length / prev) * player->m_SystemCtrl->stickY;
                 releasing = true;
@@ -4278,8 +4326,8 @@ void PlayerStateManager::updateStickDir(bool keep) {
         m_Player->m_SystemCtrl->rawStickX = x;
         m_Player->m_SystemCtrl->rawStickY = y;
         player = m_Player;
-        noX = player->m_DisableMoveStickX || player->m_DisableMoveStickXSys;
-        noY = player->m_DisableMoveStickY || player->m_DisableMoveStickYSys;
+        noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
+        noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
         dx = noX ? 0.0f : player->m_SystemCtrl->stickX;
         dy = noY ? 0.0f : player->m_SystemCtrl->stickY;
     } else {

@@ -9,7 +9,10 @@
 #include <list>
 #include <string>
 
+#include "dbg/draw_manager.h"
 #include "dbg/mobj_key.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/scene_obj.h"
 #include "pouch/switch.h"
 #include "wld/fld/mobj/mobj.h"
 
@@ -73,7 +76,9 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    // TODO: the debug text writer is reset as in update.
+    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
+    style->m_Mode = 0;
+    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs;
     for (chr::Chr& chr : m_ChrList) {
         if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
@@ -85,16 +90,23 @@ void Manager::drawDebugName() {
     // only those without.
     std::list<std::list<Mobj*>> groups;
     for (Mobj* mobj : mobjs) {
-        if (!isDebugDrawRange(mobj->m_Position) || !isDebugDrawTarget(mobj)) {
+        math::Vec3 pos = mobj->m_Position;
+        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(mobj)) {
             continue;
         }
-        if (m_DrawDebugName == 3 ? !mobj->m_ItemCountGlobal : m_DrawDebugName == 2 && mobj->m_ItemCountGlobal) {
-            continue;
+        if (m_DrawDebugName == 3) {
+            if (!mobj->m_ItemCountGlobal) {
+                continue;
+            }
+        } else if (m_DrawDebugName == 2) {
+            if (mobj->m_ItemCountGlobal) {
+                continue;
+            }
         }
         bool joined = false;
         for (std::list<Mobj*>& group : groups) {
             math::Vec3 d = group.front()->m_Position - mobj->m_Position;
-            if (d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z() <= 1.0f) {
+            if (d.LengthSquared() <= 1.0f) {
                 group.push_back(mobj);
                 joined = true;
                 break;
@@ -107,10 +119,22 @@ void Manager::drawDebugName() {
         }
     }
     for (std::list<Mobj*>& group : groups) {
-        // TODO: the rest of the 2.3 KB body: the group's names are drawn one line each over the
-        // first map object's screen position (gfx::cam::Viewproj), the line of each with its
-        // id and state.
-        (void)group;
+        math::Vec3 screen;
+        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+            &screen, group.front()->m_Position);
+        for (Mobj* mobj : group) {
+            std::string state;
+            if (!mobj->m_ModelLoads.m_Model->m_Visible) {
+                state += "Hide";
+            }
+            if (!state.empty()) {
+                state = " - " + state;
+            }
+            const char* id = mobj->getId();
+            std::string text =
+                std::string(mobj->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
+            (void)text;
+        }
     }
 }
 
@@ -124,13 +148,11 @@ namespace mobj {
 namespace {
 
 // `name` in upper case.
-inline std::string ToUpper(const std::string& name) {
-    std::string upper(name);
-    char* out = &upper[0];
-    for (char c : name) {
-        *out++ = static_cast<char>(toupper(c));
+inline std::string ToUpper(std::string name) {
+    for (char& c : name) {
+        c = static_cast<char>(toupper(c));
     }
-    return upper;
+    return name;
 }
 
 // The flag or switch of a map object with no flag group: the map's name and the dispos name.
@@ -143,20 +165,31 @@ inline bool HasGroupPrefix(const char* group, const char* prefix) {
 // "GSWF_<MAP>_$$<name>": the global flag of the map object `name` of `map`.
 // 0x7100569780
 std::string MakeFlagName(const std::string& map, const std::string& name) {
-    return "GSWF_" + ToUpper(map) + "_$$" + name;
+    std::string upper(map);
+    for (char& c : upper) {
+        c = static_cast<char>(toupper(c));
+    }
+    return "GSWF_" + upper + "_$$" + name;
 }
 
 // "GSW_<MAP>_$$<name>": its global word.
 // 0x7100569920
 std::string MakeSwitchName(const std::string& map, const std::string& name) {
-    return "GSW_" + ToUpper(map) + "_$$" + name;
+    std::string upper(map);
+    for (char& c : upper) {
+        c = static_cast<char>(toupper(c));
+    }
+    return "GSW_" + upper + "_$$" + name;
 }
 
 // 0x7100569ac0
 void SetFlag(const ObjectKey* key, bool value) {
     // The map's name in upper case is made first and not used.
     std::string map(key->mapId);
-    std::string unused = ToUpper(map);
+    for (char& c : map) {
+        c = static_cast<char>(toupper(c));
+    }
+    std::string unused = "GSWF_" + map + "_$$" + key->disposId;
     (void)unused;
     const char* group = key->flagGroupId;
     if (group != nullptr) {

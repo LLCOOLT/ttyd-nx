@@ -24,14 +24,16 @@ std::string ScriptParserPrintMsg::GetName() const { return "print_msg"; }
 
 // 0x7100093428
 bool ScriptParserPrintMsg::Parse(Script* script, s32 phase, const std::string& arg) {
-    if (phase == 1) {
+    switch (phase) {
+    case 0:
+        script->AddFunc(new (snd::Alloc(sizeof(ScriptFuncPrintMsg), ALLOC_ALIGNMENT)) ScriptFuncPrintMsg(script));
+        return false;
+    case 1:
         static_cast<ScriptFuncPrintMsg*>(script->m_End)->m_Message = arg;
         return true;
+    default:
+        return false;
     }
-    if (phase == 0) {
-        script->AddFunc(new (snd::Alloc(sizeof(ScriptFuncPrintMsg), ALLOC_ALIGNMENT)) ScriptFuncPrintMsg(script));
-    }
-    return false;
 }
 
 // 0x7100093548
@@ -42,14 +44,18 @@ std::string ScriptParserPrintVal::GetName() const { return "print_val"; }
 
 // 0x7100093578
 bool ScriptParserPrintVal::Parse(Script* script, s32 phase, const std::string& arg) {
-    if (phase == 1) {
-        static_cast<ScriptFuncPrintVal*>(script->m_End)->m_Arg = script->ParseArg(arg.c_str());
+    switch (phase) {
+    case 0:
+        script->AddFunc(new (snd::Alloc(sizeof(ScriptFuncPrintVal), ALLOC_ALIGNMENT)) ScriptFuncPrintVal(script));
+        return false;
+    case 1: {
+        ScriptFuncPrintVal* func = static_cast<ScriptFuncPrintVal*>(script->m_End);
+        func->m_Arg = script->ParseArg(arg.c_str());
         return true;
     }
-    if (phase == 0) {
-        script->AddFunc(new (snd::Alloc(sizeof(ScriptFuncPrintVal), ALLOC_ALIGNMENT)) ScriptFuncPrintVal(script));
+    default:
+        return false;
     }
-    return false;
 }
 
 // 0x7100093630

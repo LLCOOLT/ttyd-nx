@@ -95,6 +95,7 @@ struct HitContactList {
 
 class CheckCTree {
 public:
+    explicit CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_MeshData(meshData) {}
     // Adds a ResultPair of `chr`'s shape "." and `mesh`'s shape "mesh" with a ResultMeshHit
     // named `name` and the place `place` to `results` (0x710021f864).
     static void entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,

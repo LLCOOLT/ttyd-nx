@@ -42,7 +42,7 @@ f32 SoundSignalTarget::getAnimeStartFrame(s32 index) { return 0.0f; }
 f32 SoundSignalTarget::getAnimeEndFrame(s32 index) { return 0.0f; }
 
 // 0x7100868e8c
-bool SoundSignalTarget::isVisible() { return true; }
+bool SoundSignalTarget::isVisible(s32 index) { return true; }
 
 // 0x7100868e94
 const char* SoundSignalTarget::getName() { return m_Model->m_Name; }

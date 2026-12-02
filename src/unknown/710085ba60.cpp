@@ -144,14 +144,18 @@ void puniModeAttack(Puni* puni) {
         return;
     }
     math::Vec3 offset = target->m_Pos - puni->m_Pos;
-    if ((math::Vec3::Zero() - offset).Length() <= puni->m_Opponent->m_AttackRange) {
+    f32 dist = (math::Vec3::Zero() - offset).Length();
+    if (std::isnan(dist)) {
+        dist = 0.0f;
+    }
+    if (dist <= puni->m_Opponent->m_AttackRange) {
         puniParaAttack(puni, puni->m_Opponent);
         return;
     }
     offset.Normalize();
     puni->m_Speed = PUNI_WALK_MAX_SPEED;
-    puni->m_Velocity = puni->m_Velocity + math::Vec3(offset.get_x() * PUNI_WALK_SPEED, 0.0f,
-                                                     offset.get_z() * PUNI_WALK_SPEED);
+    offset.set_y(0.0f);
+    puni->m_Velocity = puni->m_Velocity + offset * PUNI_WALK_SPEED;
 }
 
 // 0x710085be80
@@ -346,23 +350,22 @@ void puniModePiyori(Puni* puni) {
     case 2: {
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         puni->m_ModeWait -= step;
-        if (puni->m_ModeWait > 0.0f) {
-            return;
+        if (puni->m_ModeWait <= 0.0f) {
+            puni->m_Flags &= ~PUNI_FLAG_Piyori;
+            puni->m_Flags2 &= ~PUNI_FLAG2_PIYOPIYO;
+            puni->m_SubMode = 5;
         }
-        puni->m_Flags &= ~PUNI_FLAG_Piyori;
-        puni->m_Flags2 &= ~PUNI_FLAG2_PIYOPIYO;
-        puni->m_SubMode = 5;
         return;
     }
     case 5:
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
-            if (HpRate(puni) <= PUNI_DANGER_RATE) {
-                puni->m_Mode = PUNI_MODE_ESCAPE;
-                puni->m_Anim = POSE_RUN2_NUM;
-            } else {
+            if (puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE) {
                 puni->m_Mode = PUNI_MODE_NORMAL;
                 puni->m_Anim = POSE_NOM2_NUM;
+            } else {
+                puni->m_Mode = PUNI_MODE_ESCAPE;
+                puni->m_Anim = POSE_RUN2_NUM;
             }
         } else {
             puni->m_Mode = puni->m_PrevMode;

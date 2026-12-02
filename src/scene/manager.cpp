@@ -21,16 +21,19 @@ bool Manager::exec() {
         m_Scene = nullptr;
     }
     const s64 SECOND = 1000000000;
-    m_Tick += sys::time::g_TimeManager->m_DeltaTick;
-    nn::os::Tick tick = {m_Tick};
-    while (nn::os::ConvertToTimeSpan(tick).m_NanoSeconds >= SECOND) {
+    s64 tickVal = m_Tick + sys::time::g_TimeManager->m_DeltaTick;
+    while (true) {
+        m_Tick = tickVal;
+        nn::os::Tick tick = {tickVal};
+        if (nn::os::ConvertToTimeSpan(tick).m_NanoSeconds < SECOND) {
+            break;
+        }
         nn::TimeSpan second = {SECOND};
-        m_Tick -= nn::os::ConvertToTick(second).m_Value;
-        tick.m_Value = m_Tick;
+        tickVal = m_Tick - nn::os::ConvertToTick(second).m_Value;
     }
 
-    bool changeRequest = m_ChangeRequest;
     bool hasNextEntry = m_HasNextEntry;
+    bool changeRequest = m_ChangeRequest;
     while (m_ChangeRequest || m_HasNextEntry) {
         const SceneEntry* next;
         if (m_HasNextEntry) {
@@ -55,8 +58,9 @@ bool Manager::exec() {
         m_Scene = next->create(this, next->name);
     }
     if (changeRequest || hasNextEntry) {
+        Params* params = m_Params.get();
         for (s32 i = 0; i < Params::RECORD_COUNT; i++) {
-            m_Params->m_Records[i].name[0] = '\0';
+            params->m_Records[i].name[0] = '\0';
         }
     }
     return true;

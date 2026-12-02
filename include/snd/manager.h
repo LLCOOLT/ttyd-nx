@@ -210,6 +210,9 @@ static_assert(sizeof(Effect::Bus) == 0xd0, "Effect::Bus size");
 // snd::se functions (`mode`, `flags`, `id`) and whether it is only prepared. The fade is copied
 // member by member (the plain assignment), not with Fade::Assign.
 struct PlayParam {
+    PlayParam()
+        : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_Restart(false), m_Mode(0), m_Flags(0x10001), m_Id(0),
+          m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {}
     // (0x7100055da8)
     PlayParam(f32 fade, f32 delay, f32 volume, bool restart, s32 mode, u32 flags, s32 id);
     PlayParam(Fade fade, f32 delay, f32 volume, s32 mode, u32 flags, s32 id) : m_Fade(0.0f) {
@@ -416,8 +419,8 @@ public:
     // The names of the signals' sounds, printed into static buffers (0x710003a574-0x710003a6ac).
     static const char* MakeSoundSignalName(const char* type, const char* name, s32 index);
     static const char* MakeSoundSignalLoopName(const char* type, const char* name, s32 index);
-    static const char* MakeSoundSignalName(const char* name);
-    static const char* MakeEffectSignalName(const char* name);
+    const char* MakeSoundSignalName(const char* name);
+    const char* MakeEffectSignalName(const char* name);
     static const char* MakeEffectSignalName(const char* type, const char* name, s32 index);
     // The dummy surround data and the listener parameters (0x710003a70c-0x710003a83c).
     void SetDummySurround(const data::SurroundData& data);

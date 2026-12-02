@@ -10,6 +10,7 @@
 #include "as/manager.h"
 #include "as/string.h"
 #include "gfx/anim/anim_set.h"
+#include "gfx/script_targets.h"
 #include "gfx/lct/locator.h"
 #include "math/interp.h"
 #include "pouch/pouch.h"
@@ -62,23 +63,27 @@ PartySelect::~PartySelect() {
 void PartySelect::close() { m_Destroy = true; }
 
 // 0x71009b0220
-bool PartySelect::open() {
+void PartySelect::open() {
     collectParty();
     if (m_Count < 2) {
-        return false;
+        return;
     }
     m_State = 2;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario == nullptr) {
-        return false;
+        return;
     }
     sys::SetSystemFlag(0x10, true);
     mario->m_StopWait->silhouette = true;
-    // TODO: when the field camera (the object at 0x2f8 of g_Wld's graphics object) has any of
-    // bits 0-2 of its flags (0x58), main clears its 0x714, sets 0x70c to 1 and 0x724 to 2; then
-    // it clears bit 0 of those flags.
-    return mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true,
-                                          false);
+    gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
+    if (silhouette->isHidden()) {
+        silhouette->m_FadeAlpha = 1.0f;
+        silhouette->m_FadeTime = 0.0f;
+        silhouette->m_FadeElapsed = 0.0f;
+        silhouette->m_FadeState = 2;
+    }
+    silhouette->setHiddenByScript(false);
+    mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true, true);
 }
 
 // 0x71009b0320

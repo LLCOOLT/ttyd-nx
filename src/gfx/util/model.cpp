@@ -2,6 +2,7 @@
 
 #include "gfx/util/model.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -12,6 +13,8 @@
 #include "gfx/model_translucent_renderer.h"
 #include "gfx/models/default_obj.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/battle_set_data.h"
 
 // NintendoWare g3d's bone lookup, which main has out of line in this unit.
 namespace nn {
@@ -221,6 +224,7 @@ template <>
 ChargeComponent* ModelObj::addComponent<ChargeComponent>() {
     ChargeComponent* component = new ChargeComponent();
     m_Components.emplace(ChargeComponent::KIND, component);
+    component->m_Model = static_cast<models::DefaultObj*>(this);
     return component;
 }
 
@@ -232,14 +236,15 @@ namespace {
 inline bool EndsWith(const char* name, const char* suffix) {
     size_t length = std::strlen(name);
     size_t suffixLength = std::strlen(suffix);
-    return length >= suffixLength && std::strcmp(name + length - suffixLength, suffix) == 0;
+    return length >= suffixLength && std::memcmp(name + length - suffixLength, suffix, suffixLength) == 0;
 }
 
 // Binds library texture `texture` to the textures of material `material` whose names end in
 // `suffix`.
-inline void SetSuffixedTexture(ModelObj* model, const std::string& material, const std::string& texture,
-                               const char* suffix) {
-    nn::g3d::TextureRef ref = g_Manager->m_TextureLibrary->findTextureRef(6, texture, std::string());
+// FAKE: always_inline (docs/FAKES.md): clang keeps it a call when shared by three callers.
+__attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, const std::string& material,
+                                                              const std::string& texture, const char* suffix) {
+    nn::g3d::TextureRef ref = g_Manager->m_TextureLibrary->findTextureRef(6, texture, std::string(""));
     if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
         return;
     }
@@ -251,9 +256,9 @@ inline void SetSuffixedTexture(ModelObj* model, const std::string& material, con
     if (obj == nullptr) {
         return;
     }
-    const nn::g3d::ResMaterial* res = obj->GetResource();
-    for (s32 i = 0; i < res->GetTextureCount(); i++) {
-        if (EndsWith(res->GetTextureName(i), suffix)) {
+    s32 count = obj->GetResource()->GetTextureCount();
+    for (s32 i = 0; i < count; i++) {
+        if (EndsWith(obj->GetResource()->GetTextureName(i), suffix)) {
             obj->SetTexture(i, ref);
         }
     }
@@ -263,13 +268,75 @@ inline void SetSuffixedTexture(ModelObj* model, const std::string& material, con
 
 // 0x7100252920
 void SetupBattleStageTextures(ModelObj* model, bool flag) {
-    // TODO: not written yet. With a model and a battle stage whose name is "las_stg6" or holds
-    // "stg6", it builds per material "<stage>_<material, first 3 letters>..." names (the flag
-    // drops a part of them), looks each up in the texture library (group 6) with the "_MM",
-    // "_MM2" and "_DM" suffixes and binds what it finds to the material textures ending in them,
-    // as the setters below do.
-    (void)model;
-    (void)flag;
+    if (model == nullptr) {
+        return;
+    }
+    wld::btl::FieldBattleInfo* info = wld::btl::g_BattleWork->m_FieldBattleInfo;
+    if (info == nullptr) {
+        return;
+    }
+    wld::btl::BattleSetData* setData = info->m_SetData;
+    if (setData == nullptr) {
+        return;
+    }
+    const wld::btl::BgSetAttackData* bgSet = setData->m_BgSetAttack;
+    if (bgSet == nullptr) {
+        return;
+    }
+    const char* stageName = bgSet->m_StageName;
+    if (bgSet->m_StageId != nullptr && stageName != nullptr && std::strcmp(bgSet->m_StageId, "las_stg6") == 0) {
+        stageName = "stg6";
+    }
+    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+    const char* modelName = model->m_Name;
+    s32 matCount = g3d->GetMaterialCount();
+    for (s32 i = 0; i < matCount; i++) {
+        nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+        std::string baseName = std::string(setData->m_Name).substr(0, 3);
+        baseName += "_";
+        baseName += stageName;
+        if (!flag) {
+            baseName += "_";
+            baseName += modelName;
+        }
+        baseName += "_";
+        nn::g3d::MaterialObj* mat = g3d->GetMaterial(i);
+        baseName += mat->GetResource()->GetName();
+        std::string fullName = info->m_StageModelName + "_" + baseName;
+
+        const nn::g3d::ResMaterial* res = mat->GetResource();
+        s32 texCount = res->GetTextureCount();
+        for (s32 t = 0; t < texCount; t++) {
+            const char* texName = res->GetTextureName(t);
+            if (std::strlen(texName) >= 3 && std::strcmp(texName + std::strlen(texName) - 3, "_MM") == 0) {
+                nn::g3d::TextureRef ref = g_Manager->m_TextureLibrary->findTextureRef(6, fullName, "_MM");
+                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
+                    ref = g_Manager->m_TextureLibrary->findTextureRef(6, baseName, "_MM");
+                }
+                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                    mat->SetTexture(t, ref);
+                }
+            }
+            if (std::strlen(texName) >= 3 && std::strcmp(texName + std::strlen(texName) - 3, "_DM") == 0) {
+                nn::g3d::TextureRef ref = g_Manager->m_TextureLibrary->findTextureRef(7, fullName, "_DM");
+                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
+                    ref = g_Manager->m_TextureLibrary->findTextureRef(7, baseName, "_DM");
+                }
+                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                    mat->SetTexture(t, ref);
+                }
+            }
+            if (std::strlen(texName) >= 4 && std::strcmp(texName + std::strlen(texName) - 4, "_MM2") == 0) {
+                nn::g3d::TextureRef ref = g_Manager->m_TextureLibrary->findTextureRef(6, fullName, "_MM2");
+                if (ref.pTextureView == nullptr || !ref.descriptorSlot.IsValid()) {
+                    ref = g_Manager->m_TextureLibrary->findTextureRef(6, baseName, "_MM2");
+                }
+                if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                    mat->SetTexture(t, ref);
+                }
+            }
+        }
+    }
 }
 
 // 0x71002531f0
@@ -296,16 +363,10 @@ f32 CalcModelAlpha(ModelObj* model) {
         if (mode == 0) {
             alpha = fade->m_Model->m_DisplayType == models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE ? 0.0f : 1.0f;
         } else {
-            if (fade->m_FadeLength <= 1.1920929e-07f) {
-                alpha = 1.0f;
+            if (fade->m_FadeLength > 1.1920929e-07f) {
+                alpha = std::min(std::max(fade->m_FadeFrame / fade->m_FadeLength, 0.0f), 1.0f);
             } else {
-                alpha = fade->m_FadeFrame / fade->m_FadeLength;
-                if (alpha <= 0.0f) {
-                    alpha = 0.0f;
-                }
-                if (alpha > 1.0f) {
-                    alpha = 1.0f;
-                }
+                alpha = 1.0f;
             }
             if (mode == 2) {
                 alpha = 1.0f - std::pow(1.0f - alpha, 2.2f);

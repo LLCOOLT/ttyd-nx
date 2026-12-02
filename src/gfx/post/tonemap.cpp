@@ -53,8 +53,9 @@ Tonemap::Tonemap(Manager& manager)
 
 // 0x7100914228
 Tonemap::~Tonemap() {
+    nn::gfx::Device* device = &m_Manager->m_Device;
     m_ParamBuffer.finalize();
-    m_Sampler.Finalize(&g_Manager->m_Device);
+    m_Sampler.Finalize(device);
 }
 
 // Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main).

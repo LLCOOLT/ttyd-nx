@@ -938,7 +938,9 @@ static const u32 HIT_RESULT_CHASE_STOP = 0x100000;
 // The chase motion: running at the run speed or faster, else walking.
 static inline void ChangeChaseAnime(Chr* chr) {
     if (!chr->m_FixAnime) {
-        chr->changeAnime(chr->m_MoveSpeed < chr->m_RunSpeed ? "歩き" : "走り", 0.0f, 0, false, false);
+        // FAKE: the move speed read first, as main loads it.
+        f32 speed = chr->m_MoveSpeed;
+        chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0.0f, 0, false, false);
     }
 }
 
@@ -981,20 +983,20 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
     Chr* target = t_handle.get();
     if (as::Context::running()->isFirstCall()) {
         ChangeChaseAnime(chr);
-        as::Context::running()->wait();
-        return;
-    }
-    if ((chr->m_HitResultFlags & HIT_RESULT_CHASE_STOP) == 0) {
+    } else if ((chr->m_HitResultFlags & HIT_RESULT_CHASE_STOP) == 0) {
+        // FAKE: main looks the running context up here and drops it.
+        as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         math::Vec3 pos = chr->m_Position;
-        do {
+        for (;;) {
+            f32 tz = target->m_Position.get_z();
             f32 dx = target->m_Position.get_x() - pos.get_x();
-            f32 dz = target->m_Position.get_z() - pos.get_z();
-            f32 dy = target->m_Position.get_y() - pos.get_y() + y_offset;
-            f32 dist = std::sqrt(dz * dz + dx * dx + dy * dy);
+            f32 dy = target->m_Position.get_y() - pos.get_y();
+            f32 dz = tz - pos.get_z();
+            dy += y_offset;
+            f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (dist == 0.0f) {
-                as::Context::current()->done();
-                return;
+                goto done;
             }
             f32 vz = dz / dist;
             f32 vx = dx / dist;
@@ -1002,19 +1004,24 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
             if (LimitTurn(chr, angle)) {
                 f32 lengthXZ = std::sqrt(vx * vx + vz * vz);
                 f32 rad = nn::util::DegreeToRadian(angle);
-                vx = lengthXZ * nn::util::SinEst(rad);
-                vz = -lengthXZ * nn::util::CosEst(rad);
+                vx = nn::util::SinEst(rad) * lengthXZ;
+                vz = -nn::util::CosEst(rad) * lengthXZ;
             }
             f32 speed = chr->m_MoveSpeed;
             frames -= 1.0f;
             chr->m_Dir = angle;
             pos = math::Vec3(pos.get_x() + vx * speed, pos.get_y() + (dy / dist) * speed, pos.get_z() + vz * speed);
             chr->m_Position = pos;
-        } while (frames > 0.0f);
-        as::Context::running()->wait();
+            if (frames <= 0.0f) {
+                break;
+            }
+        }
+    } else {
+    done:
+        as::Context::current()->done();
         return;
     }
-    as::Context::current()->done();
+    as::Context::running()->wait();
 }
 
 // FIXME: the draw flag bit (Chr::m_DrawFlags) that ends ChaseForward; its meaning is not known.
@@ -1028,7 +1035,9 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
     Chr* target = t_handle.get();
     if (as::Context::running()->isFirstCall()) {
         if (!chr->m_FixAnime) {
-            const char* anime = chr->m_MoveSpeed < chr->m_RunSpeed ? "歩き" : "走り";
+            // FAKE: the move speed read first, as main loads it.
+            f32 speed = chr->m_MoveSpeed;
+            const char* anime = chr->m_RunSpeed <= speed ? "走り" : "歩き";
             gfx::ModelAnim* first = GetFirstAnime(chr);
             f32 animeSpeed = first != nullptr ? first->m_Speed : 1.0f;
             chr->changeAnime(anime, 0.0f, 0, false, false);
@@ -1037,25 +1046,28 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
                 first->m_Speed = animeSpeed;
             }
         }
-        as::Context::running()->wait();
-        return;
-    }
-    if ((chr->m_DrawFlags & DRAW_FLAG_CHASE_STOP) == 0) {
+    } else if ((chr->m_DrawFlags & DRAW_FLAG_CHASE_STOP) == 0) {
+        // FAKE: main looks the running context up here and drops it.
+        as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        math::Vec3 pos = chr->m_Position;
-        do {
+        for (;;) {
+            math::Vec3 pos = chr->m_Position;
             f32 targetDir = target->m_Dir;
             f32 tx = target->m_Position.get_x() - pos.get_x();
             f32 tz = target->m_Position.get_z() - pos.get_z();
             f32 rate = ::intplGetValue(0, 0.0f, 1.0f, std::sqrt(tx * tx + tz * tz), range);
-            rate = std::fmin(rate <= 0.0f ? 0.0f : rate, 1.0f);
             f32 rad = nn::util::DegreeToRadian(targetDir);
-            f32 dx = target->m_Position.get_x() + rate * nn::util::SinEst(rad) * dist - pos.get_x();
-            f32 dz = target->m_Position.get_z() - rate * nn::util::CosEst(rad) * dist - pos.get_z();
+            f32 sinVal = nn::util::SinEst(rad);
+            f32 cosVal = nn::util::CosEst(rad);
+            rate = std::fmin(rate, 1.0f);
+            if (rate <= 0.0f) {
+                rate = 0.0f;
+            }
+            f32 dx = target->m_Position.get_x() + rate * sinVal * dist - pos.get_x();
+            f32 dz = target->m_Position.get_z() - rate * cosVal * dist - pos.get_z();
             f32 len = std::sqrt(dx * dx + dz * dz);
             if (len == 0.0f) {
-                as::Context::current()->done();
-                return;
+                goto done;
             }
             f32 vz = dz / len;
             f32 vx = dx / len;
@@ -1067,14 +1079,18 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
             }
             frames -= 1.0f;
             chr->m_Dir = angle;
-            pos.set_x(pos.get_x() + vx * chr->m_MoveSpeed);
-            pos.set_z(pos.get_z() + vz * chr->m_MoveSpeed);
-            chr->m_Position = pos;
-        } while (frames > 0.0f);
-        as::Context::running()->wait();
+            chr->m_Position.set_x(pos.get_x() + vx * chr->m_MoveSpeed);
+            chr->m_Position.set_z(pos.get_z() + vz * chr->m_MoveSpeed);
+            if (frames <= 0.0f) {
+                break;
+            }
+        }
+    } else {
+    done:
+        as::Context::current()->done();
         return;
     }
-    as::Context::current()->done();
+    as::Context::running()->wait();
 }
 static void ChaseLoopInit(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
@@ -1099,11 +1115,10 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
     // FAKE: main looks the running context up here and drops it.
     as::Context::current();
     f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-    math::Vec3 pos = chr->m_Position;
     f32 dist;
     do {
-        f32 dx = target->m_Position.get_x() - pos.get_x();
-        f32 dz = target->m_Position.get_z() - pos.get_z();
+        f32 dx = target->m_Position.get_x() - chr->m_Position.get_x();
+        f32 dz = target->m_Position.get_z() - chr->m_Position.get_z();
         dist = std::sqrt(dx * dx + dz * dz);
         if (dist == 0.0f) {
             break;
@@ -1118,10 +1133,8 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
         }
         frames -= 1.0f;
         chr->m_Dir = angle;
-        pos.set_x(pos.get_x() + vx * chr->m_MoveSpeed);
-        pos.set_z(pos.get_z() + vz * chr->m_MoveSpeed);
-        chr->m_Position.set_x(pos.get_x());
-        chr->m_Position.set_z(pos.get_z());
+        chr->m_Position.set_x(chr->m_Position.get_x() + vx * chr->m_MoveSpeed);
+        chr->m_Position.set_z(chr->m_Position.get_z() + vz * chr->m_MoveSpeed);
     } while (frames > 0.0f);
     return dist != 0.0f;
 }
@@ -1150,11 +1163,12 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         s32 interval = dist(math::g_RandomEngine);
         as::Context::current()->m_NativeWork.setInt(interval);
         if ((chr->m_HitResultFlags & HIT_RESULT_CHASE_STOP) != 0) {
-            as::Context::current()->done();
-            return;
+            goto done;
         }
-        f32 dx = target->m_Position.get_x() - chr->m_Position.get_x();
-        f32 dz = target->m_Position.get_z() - chr->m_Position.get_z();
+        f32 x = chr->m_Position.get_x();
+        f32 z = chr->m_Position.get_z();
+        f32 dx = target->m_Position.get_x() - x;
+        f32 dz = target->m_Position.get_z() - z;
         f32 dist2 = std::sqrt(dx * dx + dz * dz);
         if (dist2 != 0.0f) {
             f32 angle = nn::util::RadianToDegree(nn::util::Atan2Est(dx / dist2, -dz / dist2)) + 180.0f;
@@ -1166,20 +1180,27 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         s32 count = as::Context::current()->m_NativeWork.refInt();
         as::Context::current()->m_NativeWork.setInt(count < 1 ? 0 : count - 1);
         if ((chr->m_HitResultFlags & HIT_RESULT_CHASE_STOP) != 0) {
-            as::Context::current()->done();
-            return;
+            goto done;
         }
     }
-    f32 x = chr->m_Position.get_x();
-    f32 z = chr->m_Position.get_z();
-    f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-    do {
-        math::MoveDir(x, z, chr->m_MoveSpeed, chr->m_Dir);
-        frames -= 1.0f;
-        chr->m_Position.set_x(x);
-        chr->m_Position.set_z(z);
-    } while (frames > 0.0f);
-    as::Context::running()->wait();
+    {
+        f32 x = chr->m_Position.get_x();
+        f32 z = chr->m_Position.get_z();
+        f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        for (;;) {
+            math::MoveDir(x, z, chr->m_MoveSpeed, chr->m_Dir);
+            frames -= 1.0f;
+            chr->m_Position.set_x(x);
+            chr->m_Position.set_z(z);
+            if (frames <= 0.0f) {
+                break;
+            }
+        }
+        as::Context::running()->wait();
+        return;
+    }
+done:
+    as::Context::current()->done();
 }
 // Turns the character to face the camera side it shows, at once.
 // 0x71005ae000

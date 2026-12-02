@@ -4,6 +4,7 @@
 // (0x71003c03c0): the nn::audio renderer configuration and the mutex that guards every call
 // into the renderer. Only the parts the back end's voices use are declared.
 
+#include <atomic>
 #include <stddef.h>
 
 #include "nn/audio/audio_Voice.h"
@@ -40,9 +41,8 @@ public:
     void SetBiquadFilterCallback(s32 type, const void* callback);
     void SetOutputMode(s32 mode, s32 device);
     void SetMasterVolume(f32 volume, s32 fadeFrames);
-    // TODO: the audio frame count, the u64 at +0xc8 (inside what m_RendererConfig covers now);
-    // the compressor reads it inline.
-    u64 GetFrameCount() const;
+    // The audio frame count (the u64 at +0xc8).
+    u64 GetFrameCount() const { return m_FrameCount.load(); }
     // TODO: members not placed yet: the final mix the sub mixes mix into (0x558 bytes in) and the
     // samples of one audio frame per channel (the s32 at 0x8e4).
     nn::atk::OutputReceiver* GetFinalMix();
@@ -61,7 +61,9 @@ public:
     union {
         nn::audio::AudioRendererConfig m_RendererConfig;  // 0x18
         struct {
-            u8 pad_18[0xe0 - 0x18];
+            u8 pad_18[0xc8 - 0x18];
+            std::atomic<u64> m_FrameCount;  // 0xc8
+            u8 pad_d0[0xe0 - 0xd0];
             s32 m_OutputMode;  // 0xe0
         };
     };
@@ -69,6 +71,7 @@ public:
 };
 
 static_assert(offsetof(AudioSystem, m_RendererConfig) == 0x18, "AudioSystem::m_RendererConfig");
+static_assert(offsetof(AudioSystem, m_FrameCount) == 0xc8, "AudioSystem::m_FrameCount");
 static_assert(offsetof(AudioSystem, m_OutputMode) == 0xe0, "AudioSystem::m_OutputMode");
 static_assert(offsetof(AudioSystem, m_Mutex) == 0x980, "AudioSystem::m_Mutex");
 

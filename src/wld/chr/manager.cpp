@@ -72,8 +72,7 @@ void Manager::updateBefore() {
     }
     // Lets go of the characters being removed (slot 2 hands them to their owner).
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
-        Chr& chr = *it;
-        ++it;
+        Chr& chr = *it++;
         if (chr.m_ExistState == EXIST_STATE_REMOVED || (chr.m_StatusFlags & STATUS_REMOVABLE) != 0) {
             chr.attach();
         }
@@ -312,7 +311,7 @@ void Wind::update() {
             }
         } else if (m_State == STATE_FADE_IN) {
             m_FadeTime += msec;
-            if (m_FadeMsec <= m_FadeTime) {
+            if (m_FadeTime >= m_FadeMsec) {
                 m_State = STATE_ON;
                 m_FadeTime = 0.0f;
                 m_FadeMsec = 0.0f;

@@ -11,13 +11,8 @@ namespace models {
 // 0x7100271ccc
 FillObj::~FillObj() {
     m_VertexState.Finalize(&g_Manager->m_Device);
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    for (nn::gfx::Buffer& buffer : m_ConstantBuffers) {
-        if (buffer.IsInitialized()) {
-            buffer.Finalize(device);
-        }
-    }
-    m_IndexBuffer.Finalize(device);
+    m_ConstantBuffer.finalize();
+    m_IndexBuffer.Finalize(&g_Manager->m_Device);
     m_RasterizerState.Finalize(&g_Manager->m_Device);
     m_DepthStencilState.Finalize(&g_Manager->m_Device);
     m_BlendState.Finalize(&g_Manager->m_Device);
@@ -49,30 +44,40 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
 
 // 0x7100271eb8
 void FillObj::draw(CommandBuffer& buffer) {
-    nn::gfx::CommandBuffer& commands = buffer.current();
-    commands.SetVertexState(&m_VertexState);
-    m_Shader->load(buffer.current());
+    buffer.current().SetVertexState(&m_VertexState);
+    Shader* shader = m_Shader.get();
+    shader->load(buffer.current());
     // The full-screen quad as a strip, each vertex in the fill colour.
     struct Vertex {
         f32 m_Pos[3];
-        nn::util::Color4f m_Color;
+        f32 m_Color[4];
     };
-    static const f32 kCorners[4][2] = {{-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, 1.0f}, {1.0f, -1.0f}};
-    m_ConstantBufferIndex ^= 1;
-    Vertex* vertices = static_cast<Vertex*>(m_ConstantBuffers[m_ConstantBufferIndex].Map());
+    static const Vertex kVertices[4] = {
+        {{-1.0f, 1.0f, 0.0f}, {}},
+        {{-1.0f, -1.0f, 0.0f}, {}},
+        {{1.0f, 1.0f, 0.0f}, {}},
+        {{1.0f, -1.0f, 0.0f}, {}},
+    };
+    Vertex* vertices = m_ConstantBuffer.map<Vertex>();
+    memcpy(vertices, kVertices, sizeof(kVertices));
     for (s32 i = 0; i < 4; i++) {
-        vertices[i].m_Pos[0] = kCorners[i][0];
-        vertices[i].m_Pos[1] = kCorners[i][1];
-        vertices[i].m_Pos[2] = 0.0f;
-        vertices[i].m_Color = m_Color;
+        vertices[i].m_Color[0] = m_Color.v[0];
+        vertices[i].m_Color[1] = m_Color.v[1];
+        vertices[i].m_Color[2] = m_Color.v[2];
+        vertices[i].m_Color[3] = m_Color.v[3];
     }
-    m_ConstantBuffers[m_ConstantBufferIndex].FlushMappedRange(0, sizeof(Vertex) * 4);
-    m_ConstantBuffers[m_ConstantBufferIndex].Unmap();
-    nn::gfx::GpuAddress address;
-    m_ConstantBuffers[m_ConstantBufferIndex].GetGpuAddress(&address);
-    buffer.current().SetVertexBuffer(0, address, sizeof(Vertex), sizeof(Vertex) * 4);
-    m_IndexBuffer.GetGpuAddress(&address);
-    buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleStrip, nn::gfx::IndexFormat_Uint32, address, 4, 0);
+    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].FlushMappedRange(0, m_ConstantBuffer.m_Size);
+    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].Unmap();
+    {
+        nn::gfx::GpuAddress address;
+        m_ConstantBuffer.getGpuAddress(&address);
+        buffer.current().SetVertexBuffer(0, address, sizeof(Vertex), sizeof(Vertex) * 4);
+    }
+    {
+        nn::gfx::GpuAddress address;
+        m_IndexBuffer.GetGpuAddress(&address);
+        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleStrip, nn::gfx::IndexFormat_Uint32, address, 4, 0);
+    }
 }
 
 }  // namespace models

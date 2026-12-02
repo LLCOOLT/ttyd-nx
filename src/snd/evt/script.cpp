@@ -63,12 +63,12 @@ void Script::SetActor(const Handle& actor) { m_Actor = actor; }
 // 0x710008f9f4
 s32 Script::ParseArg(const char* arg) {
     s32 value = 0;
-    if (arg[0] == '#') {
-        return FLAG_BASE - m_Manager->GetFlagIndex(arg + 1);
-    }
     if (arg[0] == '$') {
         sscanf(arg + 1, "%d", &value);
         return LOCAL_BASE - value;
+    }
+    if (arg[0] == '#') {
+        return FLAG_BASE - m_Manager->GetFlagIndex(arg + 1);
     }
     sscanf(arg, "%d", &value);
     return value;
@@ -77,12 +77,12 @@ s32 Script::ParseArg(const char* arg) {
 // 0x710008fa8c
 s32 Script::ReadArg(const char* arg) {
     s32 value = 0;
-    if (arg[0] == '#') {
-        return FLAG_BASE - m_Manager->GetFlagIndex(arg + 1);
-    }
     if (arg[0] == '$') {
         sscanf(arg + 1, "%d", &value);
         return LOCAL_BASE - value;
+    }
+    if (arg[0] == '#') {
+        return FLAG_BASE - m_Manager->GetFlagIndex(arg + 1);
     }
     sscanf(arg, "%d", &value);
     return value;
@@ -98,8 +98,9 @@ void Script::AddFunc(ScriptFuncBase* func) {
     if (func->IsReturn()) {
         // The end of a block: continue after the step that opened it.
         m_End->m_Next = func;
-        func->m_Return = m_End->m_Return;
-        m_End = m_End->m_Return;
+        ScriptFuncBase* ret = m_End->m_Return;
+        func->m_Return = ret;
+        m_End = ret;
     } else if (m_End->IsBlock()) {
         m_End->m_Jump = func;
         func->m_Return = m_End;
@@ -130,16 +131,15 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
         return std::string();
     }
     s_Token[0] = '\0';
-    const char* p = *cursor;
-    while (IsSeparator(*p)) {
-        *cursor = ++p;
+    while (IsSeparator(**cursor)) {
+        (*cursor)++;
     }
     s32 length = 0;
-    while (*p != '\0') {
-        u8 c = *p;
+    while (**cursor != '\0') {
+        u8 c = **cursor;
         if (c < 0x80) {
             if (IsSeparator(c)) {
-                *cursor = p + 1;
+                (*cursor)++;
                 break;
             }
             // A brace ends the word before it and is a word of its own.
@@ -147,20 +147,20 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
                 break;
             }
             s_Token[length++] = c;
-            p = ++*cursor;
+            (*cursor)++;
             if (c == '{' || c == '}') {
                 break;
             }
         } else if (!raw) {
             // The first byte of a two-byte character.
             s_Token[length] = c;
-            s_Token[length + 1] = (*cursor)[1];
+            (*cursor)++;
+            s_Token[length + 1] = **cursor;
+            (*cursor)++;
             length += 2;
-            *cursor += 2;
-            p = *cursor;
         } else {
             s_Token[length++] = c;
-            p = ++*cursor;
+            (*cursor)++;
         }
     }
     if (s_Token[0] == '\0') {

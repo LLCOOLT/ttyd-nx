@@ -809,8 +809,8 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
 
 // 0x7100825940: the registrations (the unit's static initialiser).
 static as::RegisterNamespace s_Namespace("btl::mobj");
-static as::RegisterGlobalFunction s_MineResBlendMM("btl::mobj", asFUNCTION(MineResBlendMM), "void MineResBlendMM(const MobjHandle& handle, const string& id_name)");
 static as::RegisterGlobalFunction s_BlendMM("btl::mobj", asFUNCTION(BlendMM), "void BlendMM(const MobjHandle& handle, const string& id_name)");
+static as::RegisterGlobalFunction s_MineResBlendMM("btl::mobj", asFUNCTION(MineResBlendMM), "void MineResBlendMM(const MobjHandle& handle, const string& id_name)");
 static as::RegisterGlobalFunction s_Entry("btl::mobj", asFUNCTION(Entry), "MobjHandle Entry(const string& name, const string& id)");
 static as::RegisterGlobalFunction s_WaitEntry("btl::mobj", asFUNCTION(WaitEntry), "void WaitEntry(const MobjHandle& handle)");
 static as::RegisterGlobalFunction s_Delete("btl::mobj", asFUNCTION(Delete), "void Delete(const MobjHandle& handle)");

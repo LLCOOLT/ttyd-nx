@@ -429,7 +429,10 @@ void Message::stateSelect() {
     if (SelectMessage* select = m_SelectMessage.get()) {
         m_SelectResult = select->m_Result;
         SelectMessage* message = m_SelectMessage.operator->();
-        message->m_Manager->m_Messages.erase(*message);
+        Manager* manager = message->m_Manager;
+        if (message->IsLinked()) {
+            manager->m_Messages.erase(*message);
+        }
         delete message;
     }
     if (m_Selector != nullptr && m_Selector->m_Decided) {
@@ -450,9 +453,9 @@ void Message::stateSelect() {
     if (m_PageWaitMsec > 0) {
         m_PageTimerMsec = m_PageWaitMsec;
         m_State = STATE_PAGE_TIMER;
-        return;
+    } else {
+        m_State = STATE_TEXT_END;
     }
-    m_State = STATE_TEXT_END;
 }
 
 void Message::stateScrollKey() {
@@ -676,9 +679,9 @@ void Message::setSpeaker(const char* name) {
         voice = g_Manager->getVoice(m_Label);
     } else {
         // What the characters' slot 80 returns for an NPC or a partner is their voice's name.
-        wld::chr::Chr* chr = npc.get();
+        wld::chr::Chr* chr = party.get();
         if (chr == nullptr) {
-            chr = party.get();
+            chr = npc.get();
             if (chr == nullptr) {
                 return;
             }
@@ -812,9 +815,9 @@ void Message::setMotion(const std::string& motion) {
         break;
     }
     if (found) {
-        m_Motion = motion.c_str();
-        if (!m_Motion.empty()) {
-            const char* name = m_Motion.c_str();
+        m_Toge.m_Motion = motion.c_str();
+        if (!m_Toge.m_Motion.empty()) {
+            const char* name = m_Toge.m_Motion.c_str();
             if (m_Toge.m_TargetType == TARGET_CHR) {
                 wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
                 if (chr != nullptr) {
@@ -844,8 +847,8 @@ void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
         break;
     }
     if (found) {
-        m_StayAnime = stayAnime;
-        m_TalkAnime = talkAnime;
+        m_Toge.m_StayAnime = stayAnime;
+        m_Toge.m_TalkAnime = talkAnime;
     }
 }
 
@@ -1089,23 +1092,25 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     }
     // Measure up to the next page break.
     const u16* p = start;
+    const u16* end = text + length;
     s32 printLength;
-    for (;;) {
-        if (p >= text + length) {
-            printLength = p - start;
-            break;
+    while (p < end) {
+        const u16* cur = p;
+        u16 c = *p++;
+        if (c == LMS_CHAR_TAG) {
+            if (IsPageBreak(cur)) {
+                printLength = cur - start;
+                return MeasureText(writer, start, printLength);
+            }
+            p = SkipChar(cur);
+        } else if (c == 0) {
+            printLength = (p - start) - 1;
+            return MeasureText(writer, start, printLength);
+        } else if (c == LMS_CHAR_TAG_END) {
+            p = SkipChar(cur);
         }
-        u16 c = *p;
-        if (c == LMS_CHAR_TAG && IsPageBreak(p)) {
-            printLength = p - start;
-            break;
-        }
-        if (c == 0) {
-            printLength = p + 1 - start;
-            break;
-        }
-        p = SkipChar(p);
     }
+    printLength = p - start;
     return MeasureText(writer, start, printLength);
 }
 
@@ -1168,29 +1173,30 @@ void Message::startTalk() {
         m_TalkState = TALK_PLAY;
         break;
     case TARGET_CHR: {
-        wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
-        if (chr == nullptr) {
+        if (m_Toge.m_TargetChr.get() == nullptr) {
             break;
         }
         m_TalkEndState = TALK_PLAY;
-        // TODO: slots 83 and 84 as main calls them (0x298 with the name, tested as a bool, and
-        // 0x2a0 giving the animation's length); chr.h names them stopAnime and getModelAlpha.
-        if (chr->hasTalkAnime(m_TalkAnime.c_str())) {
-            m_Toge.m_TargetChr.get()->startTalk(m_TalkAnime.c_str());
+        const char* anime = m_Toge.m_TalkAnime.c_str();
+        if (m_Toge.m_TargetChr.get()->hasTalkAnime(anime)) {
+            m_Toge.m_TargetChr.get()->startTalk(anime);
             m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
         }
         m_TalkState = TALK_PLAY;
         break;
     }
     case TARGET_UNIT: {
-        wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
-        if (unit == nullptr) {
+        if (m_Toge.m_TargetUnit.get() == nullptr) {
             break;
         }
         m_TalkEndState = TALK_PLAY;
-        s32 id = unit->m_TalkBodyId;
-        wld::btl::unit::UNITPARTS* parts = id == -1 ? unit->getBodyParts() : unit->getParts(id);
-        parts->changeTalkPose(m_TalkAnime.c_str(), 0, true);
+        const char* anime = m_Toge.m_TalkAnime.c_str();
+        wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
+        if (unit != nullptr) {
+            s32 id = unit->m_TalkBodyId;
+            wld::btl::unit::UNITPARTS* parts = id == -1 ? unit->getBodyParts() : unit->getParts(id);
+            parts->changeTalkPose(anime, 0, true);
+        }
         m_TalkState = TALK_PLAY;
         break;
     }
@@ -1230,7 +1236,13 @@ void Message::playVoice() {
     }
     m_VoiceCount++;
     m_VoicePlayed = true;
-    snd::VoiceHandle handle;
+    if (m_Voice.empty()) {
+        snd::VoiceHandle handle = snd::se::Play("", "SE_SYS_MSG_System", snd::Fade(0.0f), 0.0f, 1.0f);
+        if (m_VoicePan != 0.0f) {
+            snd::se::SetPan(handle, m_VoicePan, 0.0f);
+        }
+        return;
+    }
     if (m_Voice == "SE_SYS_MSG_Letter") {
         // The letter sound plays to its end before it starts again.
         if (m_VoiceHandle.isValid()) {
@@ -1238,11 +1250,8 @@ void Message::playVoice() {
         }
         m_VoiceHandle = snd::se::Play("", m_Voice.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
         return;
-    } else if (m_Voice.empty()) {
-        handle = snd::se::Play("", "SE_SYS_MSG_System", snd::Fade(0.0f), 0.0f, 1.0f);
-    } else {
-        handle = snd::se::Play("", m_Voice.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
     }
+    snd::VoiceHandle handle = snd::se::Play("", m_Voice.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
     if (m_VoicePan != 0.0f) {
         snd::se::SetPan(handle, m_VoicePan, 0.0f);
     }
@@ -1259,7 +1268,7 @@ const char* const TAIL_NAMES[] = {"Tail_U", "Tail_D", "Tail_L", "Tail_R"};
 void Toge::createTails() {
     // Unrolled in main, one block per tail.
     for (s32 i = 0; i < 4; i++) {
-        if (m_Owner->m_TailLocators[i] != nullptr) {
+        if (m_TailLocators[i] != nullptr) {
             continue;
         }
         gfx::models::DefaultObj* model = m_Owner->m_Model;
@@ -1269,10 +1278,10 @@ void Toge::createTails() {
             continue;
         }
         gfx::lct::Locator* locator = model->m_Locators->find(TAIL_NAMES[i]);
-        m_Owner->m_TailLocators[i] = locator;
+        m_TailLocators[i] = locator;
         if (locator != nullptr) {
             locator->m_IsEnabled = true;
-            m_Owner->m_TailOrders[i] = locator->createSrtOrder_MulTranslateVec3(nullptr);
+            m_TailOrders[i] = locator->createSrtOrder_MulTranslateVec3(nullptr);
         }
     }
 }
@@ -1300,30 +1309,17 @@ inline void ShowTail(gfx::lct::Locator* locator, bool show) {
 // automatic one (TOGE_FIX_AUTO) placed by where the target is on screen.
 const s32 TOGE_FIX_AUTO = 7;
 inline s32 TogeFixFrame(s32 fix) {
-    switch (fix) {
-    case 3:
-        return 4;
-    case 4:
-        return 2;
-    case 5:
-        return 3;
-    case 6:
-        return 2;
-    case 8:
-        return 0;
-    case 9:
-        return 5;
-    case 10:
-        return 9;
-    case 11:
-        return 6;
-    case 12:
-        return 8;
-    case 13:
-        return 7;
-    default:
-        return 1;
-    }
+    if (fix == 3) return 4;
+    if (fix == 4) return 2;
+    if (fix == 5) return 3;
+    if (fix == 6) return 2;
+    if (fix == 8) return 0;
+    if (fix == 9) return 5;
+    if (fix == 10) return 9;
+    if (fix == 11) return 6;
+    if (fix == 12) return 8;
+    if (fix == 13) return 7;
+    return 1;
 }
 
 }  // namespace
@@ -1337,39 +1333,42 @@ void Toge::updateFixed() {
             s32 frame;
             if (m_Fix == TOGE_FIX_AUTO) {
                 // Left, middle or right of the window by where the target is on screen.
-                static const math::Vec3 s_ScreenCenter = math::Vec3();
+                static const math::Vec3 s_ScreenCenter = nn::util::Vector3f::Zero();
                 gfx::Camera* camera = GetCamera3d();
                 math::Vec3 target;
                 getTargetPos(&target);
-                f32 x = 0.0f;
+                math::Vec3 pos(0.0f, 0.0f, 0.0f);
                 if (camera != nullptr) {
                     math::Vec3 screen;
                     if (camera->calcScreenPosForMessage(&screen, target)) {
-                        x = screen.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
-                        x = std::min(std::max(x, -960.0f), 960.0f);
+                        f32 x = screen.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
+                        f32 y = screen.get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y();
+                        pos.set_x(std::fmin(std::fmax(x, -960.0f), 960.0f));
+                        pos.set_y(std::fmin(std::fmax(y, -540.0f), 540.0f));
                     }
                 }
                 f32 windowX = m_Owner->m_Pos.get_x();
                 f32 margin = static_cast<f32>(g_Manager->m_TogeAutoMargin);
-                if (windowX < x) {
-                    frame = x <= windowX + margin ? 3 : 4;
+                if (windowX < pos.get_x()) {
+                    frame = pos.get_x() <= windowX + margin ? 3 : 4;
                 } else {
-                    frame = x < windowX - margin ? 1 : 2;
+                    frame = pos.get_x() < windowX - margin ? 1 : 2;
                 }
             } else {
                 frame = TogeFixFrame(m_Fix);
             }
             m_Owner->m_Model->m_AnimSet->play("Tail_Pos", 1, 0);
-            gfx::ModelAnim* anim = m_Owner->m_Model->m_AnimSet->m_Anims[1];
-            if (anim != nullptr) {
-                if (anim->m_FrameCtrl != nullptr) {
-                    anim->setFrame(static_cast<f32>(frame));
+            if (m_Owner->m_Model->m_AnimSet->m_Anims[1] != nullptr) {
+                if (m_Owner->m_Model->m_AnimSet->m_Anims[1]->m_FrameCtrl != nullptr) {
+                    m_Owner->m_Model->m_AnimSet->m_Anims[1]->setFrame(static_cast<f32>(frame));
                 }
-                anim->m_Speed = 0.0f;
+            }
+            if (m_Owner->m_Model->m_AnimSet->m_Anims[1] != nullptr) {
+                m_Owner->m_Model->m_AnimSet->m_Anims[1]->m_Speed = 0.0f;
             }
         }
     }
-    gfx::lct::Locator* locator = m_Owner->m_TailLocator;
+    gfx::lct::Locator* locator = m_TailLocator;
     if (locator != nullptr) {
         ShowTail(locator, m_Visible);
     }
@@ -1379,7 +1378,7 @@ void Toge::updateFixed() {
 void Toge::updateFree() {
     if (m_ShownDir == m_Dir) {
         for (s32 i = 0; i < 4; i++) {
-            gfx::lct::Locator* locator = m_Owner->m_TailLocators[i];
+            gfx::lct::Locator* locator = m_TailLocators[i];
             if (locator != nullptr) {
                 ShowTail(locator, m_ShownDir == i && m_Visible);
             }
@@ -1391,18 +1390,16 @@ void Toge::updateFree() {
         return;
     }
     for (s32 i = 0; i < 4; i++) {
-        gfx::lct::Locator* locator = m_Owner->m_TailLocators[i];
+        gfx::lct::Locator* locator = m_TailLocators[i];
         if (locator != nullptr) {
             ShowTail(locator, m_ShownDir == i && m_Visible);
         }
     }
-    gfx::ModelAnimSet* animSet = m_Owner->m_Model->m_AnimSet;
-    const char* anime = TAIL_NAMES[m_ShownDir];
-    if (!animSet->hasAnime(anime)) {
-        animSet->hasAnime("Tail_Off");
-        anime = "Tail_Off";
+    if (m_Owner->m_Model->m_AnimSet->hasAnime(TAIL_NAMES[m_ShownDir])) {
+        m_Owner->m_Model->m_AnimSet->play(TAIL_NAMES[m_ShownDir], 1, 0);
+    } else if (m_Owner->m_Model->m_AnimSet->hasAnime("Tail_Off")) {
+        m_Owner->m_Model->m_AnimSet->play("Tail_Off", 1, 0);
     }
-    m_Owner->m_Model->m_AnimSet->play(anime, 1, 0);
 }
 
 // The box of a text pane's text, from 0x7100254c64 on the pane's member at 0x30 (not named yet).

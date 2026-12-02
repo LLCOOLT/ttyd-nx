@@ -30,7 +30,8 @@ void* Elf::getSymbol(const char* name) const {
         for (s32 i = m_GlobalBegin; i < m_GlobalEnd; i++, symbol++) {
             if (symbol->st_name != 0 && ELF64_ST_BIND(symbol->st_info) == STB_GLOBAL && symbol->st_size != 0 &&
                 strcmp(name, strings + symbol->st_name) == 0) {
-                return reinterpret_cast<void*>(m_Base + symbol->st_value + m_Sections[symbol->st_shndx].sh_offset);
+                uintptr_t addr = m_Base + symbol->st_value;
+                return reinterpret_cast<void*>(addr + m_Sections[symbol->st_shndx].sh_offset);
             }
         }
     }

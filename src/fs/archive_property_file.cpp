@@ -40,7 +40,7 @@ void ArchiveProperties::Value::set(const char* format, ...) {
 ArchiveProperties::Value* ArchiveProperties::Property::add(s32 key) {
     std::unique_ptr<Value> value(new Value());
     Value* result = value.get();
-    m_Hashed.emplace(key, std::move(value));
+    m_Hashed.insert(std::make_pair(key, std::move(value)));
     return result;
 }
 

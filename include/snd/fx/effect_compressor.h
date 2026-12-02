@@ -4,6 +4,8 @@
 // from RTTI; the library puts it in the audio toolkit's namespace). Only the parts decompiled so
 // far are declared.
 
+#include <atomic>
+
 #include "nn/atk/atk_EffectBase.h"
 #include "nn/audio/audio_Compressor.h"
 #include "nn/os/os_Tick.h"
@@ -48,7 +50,7 @@ public:
     void SetMakeupGainEnabled(bool enabled);
     // (0x71000a9188, 0x71000a9190)
     bool IsEnabled() const;
-    bool SetEnabled(bool enabled);
+    void SetEnabled(bool enabled);
 
     uint8_t pad_20[0x30 - 0x20];
     TimeSpan m_AttackTime;
@@ -59,10 +61,10 @@ public:
     bool m_IsMakeupGainEnabled;
     bool m_IsEnabled;
     // The audio frame the effect was added in (snd::target::AudioSystem's frame count).
-    uint64_t m_AddedFrame;
+    std::atomic<uint64_t> m_AddedFrame;
     nn::audio::CompressorType m_Compressor;
     ChannelMode m_ChannelMode;
-    int m_Channels[6];
+    unsigned int m_Channels[6];
 };
 
 }  // namespace atk

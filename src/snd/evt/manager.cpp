@@ -93,8 +93,7 @@ EventHandle Manager::Run(const char* event) {
     EventHandle handle;
     const data::EventData* data = data::GetEventData(event);
     if (data != nullptr) {
-        // FastAlloc<Event, 0>::Alloc with arguments (0x710008e1f0).
-        Event* obj = new (m_EventPool.m_List.Take()) Event(this, nullptr);
+        Event* obj = m_EventPool.Create(this);
         obj->SetData(data);
         m_Events.PushBack(obj);
         handle.Set(obj->GetHandlePtr());
@@ -104,11 +103,10 @@ EventHandle Manager::Run(const char* event) {
 
 // 0x710008e370
 void Manager::DestroyEvent(const Handle& event) {
-    HandlePtr* ptr = const_cast<Handle&>(event).GetPtr();
-    if (ptr == nullptr) {
+    Event* obj = const_cast<Handle&>(event).Get<Event>();
+    if (obj == nullptr) {
         return;
     }
-    Event* obj = Event::FromHandlePtr(ptr);
     m_Events.Erase(obj);
     m_EventPool.Free(obj);
 }
@@ -207,8 +205,7 @@ s32 Manager::GetEventValue(const char* flag_name) {
 
 // 0x710008eabc
 Handle Manager::CreateScript(const char* name) {
-    // FastAlloc<Script, 0>::Alloc with arguments (0x710008eb70).
-    Script* script = new (m_ScriptPool.m_List.Take()) Script(this, name);
+    Script* script = m_ScriptPool.Create(this, name);
     m_Scripts.PushBack(script);
     Handle handle;
     if (script != nullptr) {
@@ -220,10 +217,10 @@ Handle Manager::CreateScript(const char* name) {
 // 0x710008ec24
 void Manager::DestroyScript(const Handle& script) {
     HandlePtr* ptr = const_cast<Handle&>(script).GetPtr();
-    if (ptr == nullptr) {
+    Script* obj = ptr != nullptr ? Script::FromHandlePtr(ptr) : nullptr;
+    if (obj == nullptr) {
         return;
     }
-    Script* obj = Script::FromHandlePtr(ptr);
     m_Scripts.Erase(obj);
     m_ScriptPool.Free(obj);
 }
@@ -234,7 +231,9 @@ Handle Manager::FindScript(const char* name) {
         for (Script* script = m_Scripts.Front(); script != nullptr;) {
             Script* next = script->m_Link.next;
             if (strcmp(script->GetName(), name) == 0) {
-                return Handle(script->GetHandlePtr());
+                Handle handle;
+                handle.Set(script->GetHandlePtr());
+                return handle;
             }
             script = next;
         }

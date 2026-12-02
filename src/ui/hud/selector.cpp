@@ -1107,7 +1107,7 @@ s32 Selector::getRowChoice(s32 row) {
             index++;
         }
     }
-    return -1;
+    return 0;
 }
 
 // 0x710097eb80

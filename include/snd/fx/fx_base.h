@@ -5,6 +5,7 @@
 // from that; the back-end object is m_Target. Like the other sound objects it joins snd::Obj,
 // snd::Param and snd::HandlePtr. Only the parts decompiled so far are declared.
 
+#include "snd/fnd/list.h"
 #include "snd/fnd/runtime_type_info.h"
 #include "snd/handle_ptr.h"
 #include "snd/name.h"
@@ -59,8 +60,7 @@ public:
     virtual void Disable();
     virtual bool IsRemovable();
 
-    u64 pad_8a0;
-    u64 pad_8a8;
+    fnd::ListNode<FxBase> m_Node;
     target::FxBase* m_Target;
     bool m_IsAux;
     s32 m_Bus;

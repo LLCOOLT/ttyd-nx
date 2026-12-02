@@ -8,6 +8,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -96,10 +97,10 @@ public:
 
     // An archive's textures (0x30 bytes).
     struct Entry {
-        fs::BntxFile* m_File = nullptr;  // 0x00
+        fs::BntxFile* m_File;            // 0x00
         nn::gfx::ResTextureFile* m_Archive = nullptr;  // 0x08: set by update once the file is ready
         std::string m_Path;              // 0x10
-        s32 m_Group = 0;                 // 0x28: what findTexture is asked for (8: the defaults)
+        s32 m_Group;                     // 0x28: what findTexture is asked for (8: the defaults)
         bool m_IsLoaded = false;         // 0x2c
     };
 
@@ -1130,11 +1131,26 @@ public:
     // The font files' inline form of the same: takes the first free slot of the texture pool's
     // bitmap under its lock and writes `view` into it (inline in 0x7100233714 and 0x7100233d80),
     // and clears the slot of `slot` again (inline in 0x7100233690 and 0x7100233ce0).
-    s32 allocTextureSlot(const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, nn::gfx::DescriptorSlot* slot);
-    void freeTextureSlot(const nn::gfx::DescriptorSlot& slot);
+    s32 allocTextureSlot(const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, nn::gfx::DescriptorSlot* slot) {
+        s32 index;
+        {
+            std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+            index = m_TextureSlotBase + m_TextureSlotBits.acquire();
+        }
+        m_TexturePool.BeginUpdate();
+        m_TexturePool.SetTextureView(index, &view);
+        m_TexturePool.EndUpdate();
+        m_TexturePool.GetDescriptorSlot(slot, index);
+        return index;
+    }
+    void freeTextureSlot(const nn::gfx::DescriptorSlot& slot) {
+        s32 index = m_TexturePool.GetDescriptorSlotIndex(slot);
+        std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+        m_TextureSlotBits.release(index - m_TextureSlotBase);
+    }
     // The device the font and effect resources are set up on: the manager's own address (the
     // device is its first member).
-    nn::gfx::TDevice<nn::gfx::DefaultApi>* getDevice();
+    nn::gfx::TDevice<nn::gfx::DefaultApi>* getDevice() { return &m_Device; }
     // Takes a texture archive's textures off the manager (0x710030d6c8).
     // Gives the texture view a slot in the texture descriptor pool (0x710030cd80) or the image
     // descriptor pool (0x710030d804), and takes it back (0x710030d43c; the image slot's release is

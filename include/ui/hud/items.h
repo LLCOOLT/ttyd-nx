@@ -421,7 +421,7 @@ public:
     void close() override;                   // 0x71009b0214
     // Opens the window when two partners or more can be chosen, stopping Mario for it
     // (0x71009b0220; name invented).
-    bool open();
+    void open();
     // Lists the partners that joined and are not away, in the window's order (0x71009b0320;
     // name invented).
     void collectParty();

@@ -19,6 +19,8 @@ static inline f32 SrgbToLinear(f32 value) {
     return powf((value + 0.055f) / 1.055f, 2.4f);
 }
 
+MonitorComponent::MonitorComponent() = default;
+
 // 0x71009de304
 MonitorComponent::~MonitorComponent() {
     m_Constants.finalize();
@@ -46,19 +48,17 @@ void MonitorComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShade
     if (m_ShapeIndex != shapeIndex) {
         return;
     }
-    Shader* shader = nullptr;
     if (m_FilterEnable) {
-        shader = m_TargetUi ? m_TargetUiFilterShader.get() : m_FilterShader.get();
+        (!m_TargetUi ? m_FilterShader : m_TargetUiFilterShader)->m_Program->Load(&buffer.current());
     } else if (m_TargetUi) {
-        shader = m_TargetUiShader.get();
+        m_TargetUiShader->m_Program->Load(&buffer.current());
     }
-    if (shader != nullptr) {
-        shader->load(buffer.current());
-    }
+    s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address;
     m_Constants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x10);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x10);
+    nn::gfx::CommandBuffer& cmd = buffer.m_Buffers[current];
+    cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x10);
+    cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x10);
 }
 
 // A "forward"/"monitor" shader with the static options of `assign`.

@@ -186,9 +186,6 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
         group = &scene->m_Parts.m_Groups[index];
     } else if ((index = scene->FindMesh(name)) >= 0) {
         scene->GetMesh(index)->m_Disabled = disable;
-        if (index >= (s32)scene->m_Model.m_MeshCount) {
-            return;
-        }
         group = &scene->GetMesh(index)->m_Group;
     } else {
         CBShapeData& data = scene->m_ShapeData;
@@ -350,10 +347,8 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
             continue;
         }
         const CBShapeData::Aabb* aabb = shape.m_Aabb;
-        f32 dx = aabb->m_Center.x - pos.get_x();
-        f32 dy = aabb->m_Center.y - pos.get_y();
-        f32 dz = aabb->m_Center.z - pos.get_z();
-        if (dx * dx + dy * dy + dz * dz < aabb->m_Radius * aabb->m_Radius) {
+        math::Vec3 center(aabb->m_Center.x, aabb->m_Center.y, aabb->m_Center.z);
+        if ((center - pos).LengthSquared() < aabb->m_Radius * aabb->m_Radius) {
             if (found >= max) {
                 return max;
             }
@@ -381,21 +376,20 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         f32 z = vgetq_lane_f32(local, 2);
         f32 x = vgetq_lane_f32(local, 0);
         f32 y = vgetq_lane_f32(local, 1);
-        if (z > vgetq_lane_f32(half, 2) || z < -vgetq_lane_f32(half, 2) ||
-            x > vgetq_lane_f32(half, 0) || x < -vgetq_lane_f32(half, 0) ||
-            y > vgetq_lane_f32(half, 1) || y < -vgetq_lane_f32(half, 1)) {
-            continue;
+        if (z <= vgetq_lane_f32(half, 2) && z >= -vgetq_lane_f32(half, 2) &&
+            x <= vgetq_lane_f32(half, 0) && x >= -vgetq_lane_f32(half, 0) &&
+            y <= vgetq_lane_f32(half, 1) && y >= -vgetq_lane_f32(half, 1)) {
+            if (found >= max) {
+                return max;
+            }
+            ShapeHit& hit = hits[found++];
+            hit.m_Kind = CCollisionScene::SHAPE_OBB;
+            hit.m_Index = i;
+            hit.m_Attribute = *shape.m_Attribute;
+            hit.m_Depth = -1.0f;
+            // The height of the point above the bottom of the box.
+            hit.m_Depth = pos.get_y() - (vgetq_lane_f32(obb->m_Center._v, 1) - vgetq_lane_f32(obb->m_HalfSize._v, 1));
         }
-        if (found >= max) {
-            return max;
-        }
-        ShapeHit& hit = hits[found++];
-        hit.m_Kind = CCollisionScene::SHAPE_OBB;
-        hit.m_Index = i;
-        hit.m_Attribute = *shape.m_Attribute;
-        hit.m_Depth = -1.0f;
-        // The height of the point above the bottom of the box.
-        hit.m_Depth = pos.get_y() - (vgetq_lane_f32(obb->m_Center._v, 1) - vgetq_lane_f32(obb->m_HalfSize._v, 1));
     }
 
     count = data.CountHulls();
@@ -408,7 +402,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         const nn::util::Vector3fType* normals = static_cast<const nn::util::Vector3fType*>(hull->m_Planes);
         const nn::util::Vector3fType* points = static_cast<const nn::util::Vector3fType*>(hull->m_Points);
         // The point is in the hull when it is behind every plane.
-        u64 plane;
+        u32 plane;
         for (plane = 0; plane < hull->m_PlaneCount; plane++) {
             float32x4_t offset = vsetq_lane_f32(0.0f, vsubq_f32(pos._v, points[plane]._v), 3);
             float32x4_t product = vmulq_f32(normals[plane]._v, offset);
@@ -435,7 +429,8 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
 // The face filters of the segment checks (CheckSegmentFiltered): true skips the face.
 // 0x710020a690
 bool IsNotFloorFace(const math::Vec3& normal) {
-    return normal.get_y() <= g_CollisionParam.m_FloorNormalY;
+    f32 y = normal.get_y();
+    return g_CollisionParam.m_FloorNormalY >= y;
 }
 
 // 0x710020a6b0
@@ -445,7 +440,9 @@ bool IsUpwardFace(const math::Vec3& normal) {
 
 // 0x710020a6c0
 bool IsNotWallFace(const math::Vec3& normal) {
-    return normal.get_y() > g_CollisionParam.m_FloorNormalY || normal.get_y() < -g_CollisionParam.m_FloorNormalY;
+    f32 y = normal.get_y();
+    f32 limit = g_CollisionParam.m_FloorNormalY;
+    return !(limit >= y) || !(y >= -limit);
 }
 
 // 0x710020a6f0
@@ -565,6 +562,7 @@ bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, 
         return false;
     }
     math::Vec3 e = delta.Cross(toStart);
+    e._v = vsetq_lane_f32(0.0f, e._v, 3);
     f32 v = ac.Dot(e);
     if (v < 0.0f || v > denom) {
         return false;
@@ -639,24 +637,24 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
 // moved, `t` gets the fraction.
 bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util::Vector3fType& a,
                         const nn::util::Vector3fType& b, const nn::util::Vector3fType& c,
-                        const nn::util::Vector3fType& normal, f32* t);
+                        const nn::util::Vector3fType& normal, f32* t, bool twoSided);
 
 // 0x710020bd70
 bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                      const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
-    math::Vec3 hitStart;
+    math::Vec3 hitStart = start;
+    f32 t = 0.0f;
     for (s32 index = *indices; index != -1; index = *++indices) {
         const CFaceHitQuery::Face& face = faces->m_Faces[index];
         u64 attribute = face.m_Info.m_Attribute;
-        if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
+        if (((attribute & exclude) != 0) | ((mask != 0) & ((attribute & mask) == 0))) {
             continue;
         }
         math::Vec3 from = start;
-        f32 t;
         if (HitSegmentTriangle(&from, end, face.m_Vertices[0], face.m_Vertices[1], face.m_Vertices[2],
-                               face.m_Normal, &t) &&
+                               face.m_Normal, &t, (attribute >> 5) & 1) &&
             t < nearest && t > 0.0f) {
             nearest = t;
             hit = &face;
@@ -667,9 +665,11 @@ bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQue
         return false;
     }
     result->m_Time = nearest;
-    result->m_Normal = hit->m_Normal;
-    result->m_Pos._v = (hitStart + (end - hitStart) * nearest)._v;
-    // The start the test returned is kept after the point.
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 0), result->m_Normal._v, 0);
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 1), result->m_Normal._v, 1);
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 2), result->m_Normal._v, 2);
+    result->m_Normal._v = vsetq_lane_f32(0.0f, result->m_Normal._v, 3);
+    result->m_Pos._v = vsetq_lane_f32(0.0f, (hitStart + (end - hitStart) * nearest)._v, 3);
     memcpy(result->m_Work, &hitStart, sizeof(result->m_Work));
     result->m_Info = hit->m_Info;
     return true;
@@ -680,45 +680,57 @@ static const char s_NoName[] = "";
 
 // 0x710020d8d0
 const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts) const {
-    u16 group = node.m_Group;
+    if (node.m_Kind == KIND_PART) {
+        s32 part = m_Parts.FindGroup(node.m_Group);
+        if (part < 0) {
+            return nullptr;
+        }
+        if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
+            return s_NoName;
+        }
+        if ((u32)part >= m_Parts.m_Count) {
+            part = m_Parts.m_Count - 1;
+        }
+        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+    }
     if (node.m_Kind == KIND_MESH) {
-        s32 mesh = FindMeshGroup(group);
+        s32 mesh = FindMeshGroup(node.m_Group);
         if (mesh >= 0) {
             return GetMesh(mesh)->m_Name;
         }
         if (!withParts) {
             return nullptr;
         }
-    } else if (node.m_Kind != KIND_PART) {
-        const CBShapeData& data = m_ShapeData;
-        if (data.m_Groups == nullptr) {
+        s32 part = m_Parts.FindGroup(node.m_Group);
+        if (part < 0) {
             return nullptr;
         }
-        s32 index;
-        if ((index = data.FindAabbGroup(group)) >= 0) {
-        } else if ((index = data.FindObbGroup(group)) >= 0) {
-            index += data.m_Aabbs.m_Count;
-        } else if ((index = data.FindHullGroup(group)) >= 0) {
-            index += data.m_Aabbs.m_Count + data.m_Obbs.m_Count;
-        } else {
-            return nullptr;
+        if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
+            return s_NoName;
         }
-        if ((u32)index >= data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count) {
-            return nullptr;
+        if ((u32)part >= m_Parts.m_Count) {
+            part = m_Parts.m_Count - 1;
         }
-        return data.m_NamePool + data.m_NameOffsets[index];
+        return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
     }
-    s32 part = m_Parts.FindGroup(group);
-    if (part < 0) {
+    const CBShapeData& data = m_ShapeData;
+    if (data.m_Groups == nullptr) {
         return nullptr;
     }
-    if (m_Parts.m_NamePool == nullptr || m_Parts.m_NameOffsets == nullptr) {
-        return s_NoName;
+    u16 group = node.m_Group;
+    s32 index;
+    if ((index = data.FindAabbGroup(group)) >= 0) {
+    } else if ((index = data.FindObbGroup(group)) >= 0) {
+        index += data.m_Aabbs.m_Count;
+    } else if ((index = data.FindHullGroup(group)) >= 0) {
+        index += data.m_Aabbs.m_Count + data.m_Obbs.m_Count;
+    } else {
+        return nullptr;
     }
-    if ((u32)part >= m_Parts.m_Count) {
-        part = m_Parts.m_Count - 1;
+    if ((u32)index >= data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count) {
+        return nullptr;
     }
-    return m_Parts.m_NamePool + m_Parts.m_NameOffsets[part];
+    return data.m_NamePool + data.m_NameOffsets[index];
 }
 
 // 0x710020dac0
@@ -797,25 +809,35 @@ void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** l
             continue;
         }
         f32 size = child->m_Size;
-        const math::Vec3& center = child->m_Center;
-        bool inX = !(x < center.get_x() - size || x > center.get_x() + size);
-        bool inY = !(y < center.get_y() - size || y > center.get_y() + size);
-        bool inZ = !(z < center.get_z() - size || z > center.get_z() + size);
-        bool inside;
         if (plane == 0) {
-            inside = inX && inZ;
-        } else if (plane == 1) {
-            inside = inX && inY;
-        } else if (plane == 2) {
-            inside = inZ && inY;
-        } else {
-            inside = inX && inY && inZ;
-        }
-        if (inside) {
-            FindTreeLeaf(x, y, z, plane, child, leaf);
-            if (*leaf != nullptr) {
-                return;
+            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
+                z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size) {
+                hasChild = true;
+                continue;
             }
+        } else if (plane == 1) {
+            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
+                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size) {
+                hasChild = true;
+                continue;
+            }
+        } else if (plane == 2) {
+            if (z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size ||
+                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size) {
+                hasChild = true;
+                continue;
+            }
+        } else {
+            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
+                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size ||
+                z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size) {
+                hasChild = true;
+                continue;
+            }
+        }
+        FindTreeLeaf(x, y, z, plane, child, leaf);
+        if (*leaf != nullptr) {
+            return;
         }
         hasChild = true;
     }

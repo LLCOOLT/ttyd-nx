@@ -3,6 +3,7 @@
 
 #include "gfx/charge_component.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "gfx/chara_env_obj.h"
@@ -21,15 +22,17 @@ void ChargeComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShader
         return;
     }
     // An empty list stands for every shape.
-    bool found = m_Shapes.empty();
-    for (s32 shape : m_Shapes) {
-        if (shape == shapeIndex) {
-            found = true;
-            break;
+    if (!m_Shapes.empty()) {
+        bool found = false;
+        for (s32 shape : m_Shapes) {
+            if (shape == shapeIndex) {
+                found = true;
+                break;
+            }
         }
-    }
-    if (!found) {
-        return;
+        if (!found) {
+            return;
+        }
     }
     CharaEnvObj* env = g_Manager->m_Renderer->find<CharaEnvObj>("CharaEnv");
     if (env == nullptr || !env->m_RainbowTexture.IsValid()) {

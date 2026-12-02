@@ -54,8 +54,10 @@ void ScissorObj::calc() {}
 
 // 0x7100960eb0
 void ScissorObj::draw(CommandBuffer& buffer) {
-    f32 scaleX = m_Scene->getWidth() / 1920.0f;
-    f32 scaleY = m_Scene->getHeight() / 1080.0f;
+    f32 width = m_Scene->getWidth();
+    f32 height = m_Scene->getHeight();
+    f32 scaleX = width / 1920.0f;
+    f32 scaleY = height / 1080.0f;
     nn::gfx::ViewportScissorState::Data* data = m_State.ToData();
     data->viewport[0] = 0.0f;
     data->viewport[1] = 0.0f;

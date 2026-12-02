@@ -755,7 +755,8 @@ public:
     std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
                                                                    u64 mask, u32 max);
 
-    CollisionMap* m_Scene;  // 0x00
+    CollisionMap* m_Scene;       // 0x00
+    wld::chr::HitShape* m_MapHitShape;  // 0x08
 };
 
 // The collision kinds the field's floor tests use.

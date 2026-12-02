@@ -149,7 +149,7 @@ ScriptFuncBase::Result ScriptFuncWait::Execute(bool first) {
         m_Time = static_cast<f32>(m_Script->GetVar(m_Arg));
     }
     m_Time -= g_Target->GetFrameCount();
-    return m_Time <= 0.0f ? RESULT_NEXT : RESULT_WAIT;
+    return m_Time > 0.0f ? RESULT_WAIT : RESULT_NEXT;
 }
 
 // 0x7100092eac

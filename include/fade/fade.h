@@ -61,7 +61,7 @@ struct FadeData {
     const char* m_File;   // 0x30: a model fade's resource (contents:/<m_File>.bfres)
     const char* m_Anim;   // 0x38: a model fade's animation; a colour fade's colour
     const char* m_Param;  // 0x40: handed to a model fade
-    u8 pad_48[0x50 - 0x48];
+    const char* m_Se;     // 0x48: sound effect played when an OFF_dokan fade starts
     bool m_Flag;          // 0x50: handed to a model fade
     bool m_LoadsAsync;    // 0x51: the model's file loads in the background (else at once)
     u8 pad_52[0x58 - 0x52];
@@ -179,7 +179,7 @@ public:
     ~NowLoading() override;   // 0x710022fb88
     bool exec() override;     // 0x710022fc7c
 
-    NowLoading(f32 delay) : m_Obj(nullptr), m_File(nullptr), m_Delay(delay) {
+    NowLoading() : m_Obj(nullptr), m_File(nullptr), m_Delay(0.0f), m_IsShown(false) {
         m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Load.bfres", &fs::g_Memory);
     }
 
@@ -256,19 +256,20 @@ public:
     }
     // `x` limited to 0 to 1.
     static f32 Clamp01(f32 x) {
+        f32 res = x;
         if (x < 0.0f) {
-            return 0.0f;
+            res = 0.0f;
+        } else if (x > 1.0f) {
+            res = 1.0f;
         }
-        if (x > 1.0f) {
-            return 1.0f;
-        }
-        return x;
+        return res;
     }
     // The colour's red, green and blue limited to 0 to 1, with alpha `alpha` (limited too).
     void setAlpha(f32 alpha) {
-        float32x4_t color = m_Color.v;
-        float32x4_t v = {Clamp01(color[0]), Clamp01(color[1]), Clamp01(color[2]), Clamp01(alpha)};
-        m_Color.v = v;
+        m_Color.v[0] = Clamp01(m_Color.v[0]);
+        m_Color.v[1] = Clamp01(m_Color.v[1]);
+        m_Color.v[2] = Clamp01(m_Color.v[2]);
+        m_Color.v[3] = Clamp01(alpha);
     }
     ~FadeSubColor() override;               // 0x7100230618
     bool exec() override;                   // 0x71002306e4

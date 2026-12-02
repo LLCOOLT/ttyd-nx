@@ -6,8 +6,10 @@
 #include <cstring>
 #include <limits>
 
-#include "gfx/script_targets.h"
+#include "collision/dbg/debug_flag.h"
 #include "fade/fade.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/script_targets.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/manager.h"
@@ -538,11 +540,14 @@ void Walk::update(Player* player) {
         SetWalkAnime(player);
     }
     if (IsMoonGravity()) {
-        // TODO: the model's object (m_Model -> 0x100[0xf8] -> 0x7a0 -> 0x18) takes
-        // g_MoveWork.moonGravityScale at 0x2f8 when there is one (not mapped).
+        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+            anim->m_Speed = g_MoveWork.moonSpeedScale;
+        }
     }
-    // FIXME: SystemCtrl::jumpCount is read here as a float timer that runs down by the frame.
-    // TODO: if (timer >= 0) timer -= sys::time::g_TimeManager's frame step (0xa0).
+    if (player->m_SystemCtrl->downDokanWait >= 0.0f) {
+        player->m_SystemCtrl->downDokanWait -=
+            sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    }
     PlayerStateManager* manager = player->m_StateManager;
     manager->checkModeChange();
     manager = player->m_StateManager;
@@ -577,10 +582,21 @@ void Walk::update(Player* player) {
         }
     }
     player->m_StateManager->checkArea(player);
-    // TODO: while SystemCtrl's byte 0x228 is set and its timer (0x22c) is positive, the player
-    // moves on the ground towards the position at 0x230, by at most the tuning value at
-    // collision::dbg::g_DebugFlag + 0xa0 a frame; the hit object's byte 0x17f65 tells whether it
-    // moved (not mapped).
+    SystemCtrl* ctrl = player->m_SystemCtrl;
+    if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
+        math::Vec3 diff = (ctrl->downDokanPos - player->m_Position).XZ();
+        f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;
+        if (diff.LengthSquared() > step) {
+            diff.Normalize();
+            diff *= step;
+        }
+        player->m_Position += diff;
+        if (player->m_HitObj != nullptr) {
+            player->m_HitObj->noStepWalls = true;
+        }
+    } else if (player->m_HitObj != nullptr) {
+        player->m_HitObj->noStepWalls = false;
+    }
 }
 
 }  // namespace state

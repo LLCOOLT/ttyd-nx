@@ -89,6 +89,13 @@ public:
     const class ResShaderAssign* GetShaderAssign() const { return m_pShaderAssign; }
     // The name of texture `textureIndex` of the material.
     const char* GetTextureName(int textureIndex) const { return m_pTextureNameArray[textureIndex]->chars; }
+    // The texture `textureIndex` of the material.
+    TextureRef GetTexture(int textureIndex) const {
+        TextureRef ref;
+        ref.pTextureView = m_pTextureArray[textureIndex];
+        ref.descriptorSlot = m_pTextureSlotArray[textureIndex];
+        return ref;
+    }
     int GetSamplerCount() const { return m_SamplerCount; }
     // The name of sampler `samplerIndex` of the material.
     const char* GetSamplerName(int samplerIndex) const { return m_pSamplerDic->GetKeyString(samplerIndex); }
@@ -112,7 +119,7 @@ private:
     const ResRenderInfo* m_pRenderInfoArray;  // 0x10
     const ResDic* m_pRenderInfoDic;            // 0x18
     const class ResShaderAssign* m_pShaderAssign;  // 0x20
-    u8 pad_28[0x30 - 0x28];
+    const nn::gfx::TextureView* const* m_pTextureArray;  // 0x28
     const nn::util::BinString* const* m_pTextureNameArray;  // 0x30
     const nn::gfx::Sampler* m_pSamplerArray;  // 0x38
     u8 pad_40[0x48 - 0x40];
@@ -124,7 +131,8 @@ private:
     const ResDic* m_pUserDataDic;         // 0x70
     u8 pad_78[0x88 - 0x78];
     nn::gfx::DescriptorSlot* m_pSamplerSlotArray;  // 0x88
-    u8 pad_90[0x9c - 0x90];
+    nn::gfx::DescriptorSlot* m_pTextureSlotArray;  // 0x90
+    u8 pad_98[0x9c - 0x98];
     u8 m_SamplerCount;  // 0x9c
     u8 m_TextureCount;  // 0x9d
     u8 pad_9e[0xa8 - 0x9e];

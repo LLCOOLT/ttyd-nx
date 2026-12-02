@@ -86,7 +86,7 @@ void VibVoice::UpdateParam(f32 frames) {
             return;
         }
     }
-    UpdateAfterDelay(frames);
+    Param::UpdateAfterDelay(frames);
 }
 
 // 0x7100057664
@@ -99,14 +99,10 @@ void VibVoice::StopRelease(f32 time, bool force) {
         return;
     }
     m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
-    if (!force) {
-        f32 frames = time / g_Proxy->GetFrameMilliSeconds();
-        f32 release = m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds();
-        if (frames <= release) {
-            return;
-        }
+    if (force || time / g_Proxy->GetFrameMilliSeconds() >
+                     m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
+        m_Envelope.SetRelease(time);
     }
-    m_Envelope.SetRelease(time);
 }
 
 // 0x71000577a4
@@ -322,18 +318,20 @@ bool VibVoice::AutoStopOutOfRange() {
 
 // 0x7100057fdc
 void VibVoice::LoadVibration() {
-    const char* name = m_Buffer->m_FileName;
-    if (name[0] == '\0') {
+    if (m_Buffer->m_FileName[0] == '\0') {
         return;
     }
     // FIXME: FindVibration hands the file back as bytes; m_FileData reads it as a VibrationFile.
-    if (m_Owner->m_VibrationGroup->FindVibration(name, reinterpret_cast<const u8**>(&m_FileData), &m_FileSize)) {
+    if (m_Owner->m_VibrationGroup->FindVibration(m_Buffer->m_FileName,
+                                                 reinterpret_cast<const u8**>(&m_FileData),
+                                                 &m_FileSize)) {
         m_Caching = false;
         m_Cached = true;
         return;
     }
     char path[0x80];
-    snprintf(path, sizeof(path), "%s%s.bnvib.bin", g_Proxy->GetVibrationDirectory(), name);
+    Sprintf(path, sizeof(path), "%s%s.bnvib.bin", g_Proxy->GetVibrationDirectory(),
+            m_Buffer->m_FileName);
     m_File = m_Owner->m_FileManager->OpenFile(path, 0x20);
     m_File.Get<TargetFile>()->Load();
     m_Caching = true;
@@ -516,23 +514,32 @@ void VibVoice::ResumePause2(f32 fade) {
 
 // 0x7100058824
 bool VibVoice::IsActiveFrom(Actor* actor) {
-    if (m_Stopped || m_Actor.Get<Actor>() != actor) {
-        return false;
+    if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
+        if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
+            !IsEnvelopeDone()) {
+            if (!m_TimeOver) {
+                return true;
+            }
+        } else {
+            if (static_cast<u32>(m_State - VOICE_STATE_CREATED) <
+                VOICE_STATE_PLAYING - VOICE_STATE_CREATED) {
+                return true;
+            }
+            if (m_Data->m_NoSound != 0 && m_Data->m_Loop != 0) {
+                return true;
+            }
+            if (m_StartDelay > 0) {
+                return true;
+            }
+            if (m_StopDelay > 0) {
+                return true;
+            }
+            if (m_Player->IsPlaying()) {
+                return true;
+            }
+        }
     }
-    if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
-        !IsEnvelopeDone()) {
-        return !m_TimeOver;
-    }
-    if (static_cast<u32>(m_State - VOICE_STATE_CREATED) < VOICE_STATE_PLAYING - VOICE_STATE_CREATED) {
-        return true;
-    }
-    if (m_Data->m_NoSound != 0 && m_Data->m_Loop != 0) {
-        return true;
-    }
-    if (m_StartDelay > 0 || m_StopDelay > 0) {
-        return true;
-    }
-    return m_Player->IsPlaying();
+    return false;
 }
 
 // 0x710005895c
@@ -558,10 +565,10 @@ f32 VibVoice::CalcVolume() const {
     f32 volume = Param::CalcVolume() * m_Data->m_Volume;
     if (!g_Proxy->IsMonoOutput()) {
         s32 mode = g_Proxy->GetOutputMode();
-        if (mode == 2) {
-            volume *= m_Data->m_ModeVolume[1];
-        } else if (mode == 1) {
+        if (mode == 1) {
             volume *= m_Data->m_ModeVolume[0];
+        } else if (mode == 2) {
+            volume *= m_Data->m_ModeVolume[1];
         }
     }
     Slot* slot = self->m_Slot.Get<Slot>();
@@ -578,14 +585,15 @@ f32 VibVoice::CalcVolume() const {
         volume *= actor->CalcActorVolume();
     }
     // Half of the volume, unless the parent already took half of its own.
-    Voice* parent = self->m_Parent.Get<Voice>();
-    if (parent == nullptr) {
-        return IsHalfParentVolume() ? volume * 0.5f : volume;
-    }
-    // TODO: the parent's share applies only when a flag of the parent's (0xa80 past the start of
-    // a larger voice class than Voice) is set.
-    volume *= static_cast<SeqVoice*>(parent)->CalcVolume(slot);
-    if (IsHalfParentVolume() && !parent->IsHalfParentVolume()) {
+    SeqVoice* parent = self->m_Parent.Get<SeqVoice>();
+    if (parent != nullptr) {
+        if (parent->m_Prepared) {
+            volume *= parent->CalcVibrationVolume(slot);
+        }
+        if (IsHalfParentVolume() && !parent->IsHalfParentVolume()) {
+            volume *= 0.5f;
+        }
+    } else if (IsHalfParentVolume()) {
         volume *= 0.5f;
     }
     return volume;
@@ -596,8 +604,8 @@ f32 VibVoice::CalcPan() const {
     VibVoice* self = const_cast<VibVoice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
     f32 pan = Param::CalcPan() + m_Data->m_Pan;
-    if (Voice* parent = self->m_Parent.Get<Voice>()) {
-        pan += parent->CalcPan();
+    if (SeqVoice* parent = self->m_Parent.Get<SeqVoice>()) {
+        pan += parent->CalcTotalPan();
     }
     return pan;
 }
@@ -616,8 +624,8 @@ f32 VibVoice::CalcPitch() const {
     if (Slot* slot = self->m_SubSlot2.Get<Slot>()) {
         pitch += slot->CalcPitch();
     }
-    if (Voice* parent = self->m_Parent.Get<Voice>()) {
-        pitch += parent->CalcPitch();
+    if (SeqVoice* parent = self->m_Parent.Get<SeqVoice>()) {
+        pitch += parent->CalcTotalPitch();
     }
     return pitch;
 }
@@ -674,43 +682,41 @@ VoiceBase::VoiceBase(Manager* owner, const char* name, bool restart, u32 playFla
 
 // 0x7100059058
 void Voice::PrintStartError(s32 result, const char* name) {
-    const char* format;
     switch (result) {
     case 0:
-        return;
+        break;
     case 1:
-        format = "#SoundLibrary error : LowPriority : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : LowPriority : %s\n", name);
         break;
     case 2:
-        format = "#SoundLibrary error : InvalidLabelString : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : InvalidLabelString : %s\n", name);
         break;
     case 3:
-        format = "#SoundLibrary error : InvalidSoundId : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : InvalidSoundId : %s\n", name);
         break;
     case 6:
-        format = "#SoundLibrary error : NotSequenceLoaded : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : NotSequenceLoaded : %s\n", name);
         break;
     case 7:
-        format = "#SoundLibrary error : NotBankLoaded : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : NotBankLoaded : %s\n", name);
         break;
     case 8:
-        format = "#SoundLibrary error : NotWsdLoaded : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : NotWsdLoaded : %s\n", name);
         break;
     case 9:
-        format = "#SoundLibrary error : NotWarcLoaded : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : NotWarcLoaded : %s\n", name);
         break;
     case 10:
-        format = "#SoundLibrary error : NotEnoughPlayerHeap : %s\n";
+        g_Proxy->PrintError("#SoundLibrary error : NotEnoughPlayerHeap : %s\n", name);
         break;
     case 0x80:
-        g_Proxy->PrintError("#SoundLibrary error : PlayLimitOver(%d) : %s\n", g_Proxy->GetPlayLimit(),
-                       name);
-        return;
+        g_Proxy->PrintError("#SoundLibrary error : PlayLimitOver(%d) : %s\n",
+                            g_Proxy->GetPlayLimit(), name);
+        break;
     default:
         g_Proxy->PrintError("#SoundLibrary error : ErrorCode[%d] : %s\n", result, name);
-        return;
+        break;
     }
-    g_Proxy->PrintError(format, name);
 }
 
 // 0x71000591b0
@@ -733,27 +739,29 @@ f32 Voice::CalcMaxDistance() {
     if (m_Invalid) {
         return 0.0f;
     }
-    f32 ratio = m_Data->m_DecayRatio[g_Proxy->GetOutputMode() == 1 ? 0 : 1];
+    Manager* owner = m_Owner;
+    const data::VoiceBuffer* data = m_Data;
+    f32 ratio = g_Proxy->GetOutputMode() == 1 ? data->m_DecayRatio[0] : data->m_DecayRatio[1];
     if (ratio == 1.0f) {
         return 999999.0f;
     }
-    Handle listenerHandle = m_Owner->GetListenerHandle(-1);
-    Listener* listener = listenerHandle.Get<Listener>();
+    Listener* listener = owner->GetListenerHandle(-1).Get<Listener>();
     f32 start = listener->GetMaxVolumeDistance();
     f32 step = listener->GetDecayDistance();
     // Steps away from the listener until the level falls below 1%.
-    f32 level = 1.0f;
     f32 distance = 0.0f;
-    if (m_Data->m_DecayCurve == 1) {
+    if (data->m_DecayCurve == 1) {
+        f32 level = 1.0f;
         do {
             level *= ratio;
             distance += step;
-        } while (level >= 0.01f);
+        } while (!(level < 0.01f));
     } else {
+        f32 level = 1.0f;
         do {
             level -= 1.0f - ratio;
             distance += step;
-        } while (level >= 0.01f);
+        } while (!(level < 0.01f));
     }
     return start + distance;
 }

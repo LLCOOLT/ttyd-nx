@@ -33,7 +33,7 @@ public:
     virtual f32 getAnimeSpeed(s32 index) = 0;
     virtual f32 getAnimeStartFrame(s32 index) { return 0.0f; }
     virtual f32 getAnimeEndFrame(s32 index) { return 0.0f; }
-    virtual bool isVisible() = 0;
+    virtual bool isVisible(s32 index) = 0;
     virtual const char* getName() = 0;
     virtual const char* getAnimeName() = 0;
     virtual fnd::Vec3 getPosition() = 0;

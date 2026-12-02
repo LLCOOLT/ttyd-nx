@@ -25,7 +25,7 @@ UseItem::UseItem(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("UseItem");
     m_Layer.setup("Wdw_Select_UseItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Layer.setOnLoaded([this] { m_Layer.hide(); });
-    m_Pos = math::Vec3(440.0f, 90.0f, 0.0f)._v;
+    m_Pos = math::Vec3(440.0f, 90.0f, 200.0f)._v;
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Window.attach("Lct_IO", &m_Layer);
     m_Window.setOnLoaded([this] {

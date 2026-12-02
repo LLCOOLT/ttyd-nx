@@ -223,10 +223,16 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     }
     const nn::gfx::ColorTargetView* colorView = color != nullptr ? &color->m_Targets[0] : nullptr;
     const nn::gfx::DepthStencilView* depthView = depth != nullptr ? &depth->m_Targets[0] : nullptr;
-    buffer.current().SetRenderTargets(colorView != nullptr ? 1 : 0, &colorView, depthView);
+    const nn::gfx::ColorTargetView* views[1] = {colorView};
+    s32 count = colorView != nullptr ? 1 : 0;
+    nn::gfx::CommandBuffer& cmd = buffer.current();
+    cmd.SetRenderTargets(count, views, depthView);
     if (setViewport) {
-        Texture* sized = color != nullptr ? static_cast<Texture*>(color) : static_cast<Texture*>(depth);
-        g_Manager->setViewport(buffer, sized->m_Info->GetWidth(), sized->m_Info->GetHeight());
+        if (color != nullptr) {
+            g_Manager->setViewport(buffer, color->m_Info->GetWidth(), color->m_Info->GetHeight());
+        } else {
+            g_Manager->setViewport(buffer, depth->m_Info->GetWidth(), depth->m_Info->GetHeight());
+        }
     }
 }
 

@@ -17,8 +17,9 @@ static inline bool IsScriptShape(const char* shapeName) { return strncmp(shapeNa
 // false for a shape the script does not place.
 // 0x71008c6068
 bool BoundingShapePositions::set(const char* mapName, const char* shapeName, const math::Vec3& pos) {
-    if (!IsScriptShape(shapeName)) {
-        return false;
+    bool ok = IsScriptShape(shapeName);
+    if (!ok) {
+        return ok;
     }
     for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
         if (strcmp(it->mapName, mapName) == 0 && strcmp(it->shapeName, shapeName) == 0) {

@@ -306,7 +306,8 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
 
 // 0x710023a4fc
 bool ModelAnimSet::hasAnime(const char* name) {
-    return m_Table->m_Entries.find(CalcNameHash(0, name, strlen(name))) != m_Table->m_Entries.end();
+    u32 hash = CalcNameHash(0, name, strlen(name));
+    return m_Table->m_Entries.find(hash) != m_Table->m_Entries.end();
 }
 
 // 0x710023a634
@@ -317,7 +318,7 @@ bool ModelAnimSet::hasCollectBox(s32 index) const {
         return false;
     }
     const std::vector<AnimCollectBox>& boxes = m_Table->m_CollectBoxes[anim->m_CollectBoxIndex].m_Boxes;
-    if (static_cast<size_t>(index) >= boxes.size()) {
+    if (boxes.size() <= static_cast<size_t>(index)) {
         return false;
     }
     return boxes[index].m_IsValid;

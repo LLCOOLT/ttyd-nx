@@ -135,13 +135,18 @@ void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
 
 // The box's centre through the matrix, half size and radius.
 inline void CMeshWiiU::UpdateBounds() {
-    math::Vec3 center = (m_Min + m_Max) * 0.5f;
+    math::Vec3 center;
+    center.set_x((m_Min.get_x() + m_Max.get_x()) * 0.5f);
+    center.set_y((m_Min.get_y() + m_Max.get_y()) * 0.5f);
+    center.set_z((m_Min.get_z() + m_Max.get_z()) * 0.5f);
     m_Center = center;
     if (m_IsTransformed || m_IsScaled) {
-        center = m_Matrix.Transform(center);
+        m_WorldCenter = m_Matrix.Transform(center);
+    } else {
+        m_WorldCenter = center;
     }
-    m_WorldCenter = center;
-    math::Vec3 half = (m_Max - m_Min) * 0.5f;
+    math::Vec3 half((m_Max.get_x() - m_Min.get_x()) * 0.5f, (m_Max.get_y() - m_Min.get_y()) * 0.5f,
+                    (m_Max.get_z() - m_Min.get_z()) * 0.5f);
     m_HalfSize = math::Vec3(std::fabs(half.get_x()), std::fabs(half.get_y()), std::fabs(half.get_z()));
     m_Radius = m_HalfSize.Length();
 }
@@ -155,20 +160,18 @@ void CMeshWiiU::SetBounds(const math::Vec3& min, const math::Vec3& max) {
 
 // 0x710020ffc8
 void CMeshWiiU::ApplyTranslate() {
-    math::Vec3 move = m_Translate;
-    if (move.get_x() == 0.0f && move.get_y() == 0.0f && move.get_z() == 0.0f) {
+    if (m_Translate.get_x() == 0.0f && m_Translate.get_y() == 0.0f && m_Translate.get_z() == 0.0f) {
         return;
     }
     for (u32 i = 0; i < m_VertexCount; i++) {
-        Vertex& vertex = m_Vertices[i];
-        vertex.m_Pos[0] += move.get_x();
-        vertex.m_Pos[1] += move.get_y();
-        vertex.m_Pos[2] += move.get_z();
+        float32x4_t pos = vld1q_f32(m_Vertices[i].m_Pos);
+        vst1q_f32(m_Vertices[i].m_Pos, vaddq_f32(m_Translate._v, pos));
     }
+    math::Vec3 move = m_Translate;
     m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Min = move + m_Min;
+    m_Max = move + m_Max;
     m_Origin -= move;
-    m_Min += move;
-    m_Max += move;
     UpdateBounds();
 }
 
@@ -199,7 +202,8 @@ void CModelWiiU::Allocate(u32 count) {
 void CModelWiiU::Load(void* stream) {
     CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
     reader->Skip(8);
-    u32 count = reader->ReadU32();
+    u32 count;
+    reader->Read(&count);
     reader->Skip(0x24 - 0xc);
     Allocate(count);
     for (u32 i = 0; i < m_MeshCount; i++) {

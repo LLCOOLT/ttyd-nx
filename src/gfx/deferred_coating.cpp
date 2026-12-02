@@ -34,9 +34,12 @@ void DeferredCoating::_resetParams() {
     m_Range[0] = 0.0f;
     m_Range[1] = 1.0f;
     m_Offset = nn::util::Vector3f::ConstantZero;
-    m_Min._v = vmulq_f32(nn::util::Vector4f::ConstantOne._v, vdupq_n_f32(-10.0f));
-    m_Max._v = vmulq_f32(nn::util::Vector4f::ConstantOne._v, vdupq_n_f32(10.0f));
-    m_Scale = nn::util::Vector4f::ConstantOne;
+    // FAKE: Vector3f::ConstantOne is Vector3fType in headers; cast to Vector4fType& for 16-byte load.
+    const nn::util::Vector4fType& one =
+        reinterpret_cast<const nn::util::Vector4fType&>(nn::util::Vector3f::ConstantOne);
+    m_Min._v = vmulq_f32(one._v, vdupq_n_f32(-10.0f));
+    m_Max._v = vmulq_f32(one._v, vdupq_n_f32(10.0f));
+    m_Scale = one;
     m_EnvTexture.clear();
 }
 

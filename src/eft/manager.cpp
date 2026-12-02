@@ -352,10 +352,11 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
     Effect* effect = handle.m_Effect;
     s32 count = effect->m_EmitterCount;
     for (s32 i = 0; i < count; i++) {
-        if (i >= count || effect->m_Emitters[i] == nullptr) {
+        Emitter* emitter = effect->getEmitter(i);
+        if (emitter == nullptr) {
             continue;
         }
-        gfx::ModelAnimSet* anims = GetAnimSet(effect->m_Emitters[i]);
+        gfx::ModelAnimSet* anims = GetAnimSet(emitter);
         if (anims == nullptr) {
             continue;
         }
@@ -369,11 +370,12 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
         }
         return anim->isEnd();
     }
-    if (index < count && effect->m_Emitters[index] != nullptr) {
-        EffectEmitter* emitter = dynamic_cast<EffectEmitter*>(effect->m_Emitters[index]);
-        if (emitter != nullptr && emitter->m_Handle.IsValid()) {
-            nn::vfx::EmitterSet* set = emitter->m_Handle.GetEmitterSet();
-            return set->m_EmitterCount < 1 || !set->m_IsReady;
+    Emitter* emitter = effect->getEmitter(index);
+    if (emitter != nullptr) {
+        EffectEmitter* effectEmitter = dynamic_cast<EffectEmitter*>(emitter);
+        if (effectEmitter != nullptr && effectEmitter->m_Handle.IsValid()) {
+            nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
+            return (set->m_EmitterCount < 1) | !set->m_IsReady;
         }
     }
     return true;
@@ -384,8 +386,9 @@ void SetAnimeFrame(const Handle& handle, f32 frame, s32 index) {
     if (!handle.isValid()) {
         return;
     }
-    for (s32 i = 0; i < handle.m_Effect->m_EmitterCount; i++) {
-        Emitter* emitter = handle.m_Effect->m_Emitters[i];
+    s32 count = handle.m_Effect->m_EmitterCount;
+    for (s32 i = 0; i < count; i++) {
+        Emitter* emitter = handle.m_Effect->getEmitter(i);
         if (emitter == nullptr) {
             continue;
         }
@@ -405,9 +408,8 @@ void ClearBind(const Handle& handle, bool replace) {
     if (!handle.isValid()) {
         return;
     }
-    Effect* effect = handle.m_Effect;
-    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-        Emitter* emitter = effect->m_Emitters[i];
+    for (s32 i = 0; i < handle.m_Effect->m_EmitterCount; i++) {
+        Emitter* emitter = handle.m_Effect->getEmitter(i);
         if (emitter == nullptr) {
             continue;
         }
@@ -415,9 +417,7 @@ void ClearBind(const Handle& handle, bool replace) {
             // Keep the emitter where the bind last put it.
             nn::util::Vector3fType pos;
             nn::util::MatrixGetAxisW(&pos, emitter->m_WorldMatrix);
-            SetOrderX(emitter->m_Translate, nn::util::VectorGetX(pos));
-            SetOrderY(emitter->m_Translate, nn::util::VectorGetY(pos));
-            SetOrderZ(emitter->m_Translate, nn::util::VectorGetZ(pos));
+            emitter->m_Translate->set(pos);
         }
         if (emitter->m_Bind != nullptr) {
             emitter->m_Bind->unbind();
@@ -444,11 +444,12 @@ void SetSoundSignal(const Handle& handle, bool enable) {
 
 // 0x710022b070
 void SetDrawViewFlag(Effect* effect, s32 flag) {
-    for (s32 i = 0; i < effect->m_EmitterCount && i < Effect::EMITTER_MAX; i++) {
-        if (effect->m_Emitters[i] == nullptr) {
+    for (s32 i = 0; i < Effect::EMITTER_MAX; i++) {
+        Emitter* base = effect->getEmitter(i);
+        if (base == nullptr) {
             continue;
         }
-        EffectEmitter* emitter = dynamic_cast<EffectEmitter*>(effect->m_Emitters[i]);
+        EffectEmitter* emitter = dynamic_cast<EffectEmitter*>(base);
         if (emitter == nullptr) {
             continue;
         }
@@ -462,9 +463,9 @@ void SetDrawViewFlag(Effect* effect, s32 flag) {
             if (vfxEmitter == nullptr) {
                 continue;
             }
-            vfxEmitter->m_DrawViewFlag = static_cast<s32>(log2(static_cast<f64>(flag)));
+            vfxEmitter->SetDrawViewFlag(static_cast<s32>(log2(static_cast<f64>(flag))));
             for (nn::vfx::Emitter* child = vfxEmitter->m_pChildHead; child != nullptr; child = child->m_pNextEmitter) {
-                child->m_DrawViewFlag = static_cast<s32>(log2(static_cast<f64>(flag)));
+                child->SetDrawViewFlag(static_cast<s32>(log2(static_cast<f64>(flag))));
             }
         }
     }
@@ -522,6 +523,7 @@ bool CheckEmitterCulling(void* arg) {
         nn::util::neon::QuaternionMakeVectorRotation(nn::util::Vector3f::ConstantUnitZ._v, heading._v);
     rotation = nn::util::neon::QuaternionInverse(rotation);
     math::Vec3 offset = math::Vec3(emitterSet->m_Position) - math::Vec3(view->m_Eye);
+    offset.set_y(0.0f);
     math::Vec3 local;
     local._v = nn::util::neon::VectorRotate(offset._v, rotation);
     return local.get_z() > emitter->m_CullDepth;
@@ -704,23 +706,28 @@ inline const char* GetCategoryName(const DataTable* table, s32 index) {
 // Whether the start-up textures and the effect data are there, which a resource needs to load.
 inline bool CanLoadResources() {
     gfx::TextureLibrary* library = gfx::g_Manager->m_TextureLibrary;
-    return library->isStartupLoaded() && g_Manager->m_DataTable->m_Data != nullptr;
+    if (library->m_Entries.empty()) {
+        return false;
+    }
+    if (!std::all_of(library->m_Entries.begin(), library->m_Entries.end(),
+                     [](const gfx::TextureLibrary::Entry& entry) { return entry.m_IsLoaded; })) {
+        return false;
+    }
+    return g_Manager->m_DataTable->m_Data != nullptr;
 }
 
 // Drops the files of a resource whose data did not come, once both are done.
 inline bool FinishLoad(Resource* resource) {
-    fs::File* particle = resource->m_Files[0];
-    fs::File* model = resource->m_Files[1];
-    if ((particle != nullptr && !particle->isFlag(fs::File::FLAG_READY)) ||
-        (model != nullptr && !model->isFlag(fs::File::FLAG_READY))) {
+    if ((resource->m_Files[0] != nullptr && !resource->m_Files[0]->isFlag(fs::File::FLAG_READY)) ||
+        (resource->m_Files[1] != nullptr && !resource->m_Files[1]->isFlag(fs::File::FLAG_READY))) {
         return false;
     }
-    if (model->getData() == nullptr) {
-        fs::g_Manager->release(model);
+    if (resource->m_Files[1]->getData() == nullptr) {
+        resource->m_Files[1]->m_Manager->release(resource->m_Files[1]);
         resource->m_Files[1] = nullptr;
     }
-    if (particle->getData() == nullptr) {
-        fs::g_Manager->release(particle);
+    if (resource->m_Files[0]->getData() == nullptr) {
+        resource->m_Files[0]->m_Manager->release(resource->m_Files[0]);
         resource->m_Files[0] = nullptr;
     }
     resource->m_IsLoaded = true;
@@ -729,7 +736,7 @@ inline bool FinishLoad(Resource* resource) {
 
 }  // namespace
 
-void ResourceManager::registerResource(Resource* resource) {
+inline void ResourceManager::registerResource(Resource* resource) {
     s32 index = resource->m_Index;
     m_RegisteredResources[index >> 6] |= 1ull << (index & 63);
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
@@ -739,7 +746,7 @@ void ResourceManager::registerResource(Resource* resource) {
     }
 }
 
-void ResourceManager::releaseResource(Resource* resource) {
+inline void ResourceManager::releaseResource(Resource* resource) {
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
         nn::vfx::System* system = m_Manager->m_System;
         s32 index = resource->m_Index;
@@ -758,7 +765,7 @@ void ResourceManager::releaseResource(Resource* resource) {
     delete resource;
 }
 
-bool ResourceManager::releaseOthers(s32 index) {
+inline bool ResourceManager::releaseOthers(s32 index) {
     bool found = false;
     for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
         Resource& resource = *it++;
@@ -811,7 +818,7 @@ void ResourceManager::update() {
         if (resource.loadAsync()) {
             registerResource(&resource);
             m_Pending.erase(resource);
-            m_Resources.push_front(resource);
+            m_Resources.push_back(resource);
         }
     }
     updateReload();

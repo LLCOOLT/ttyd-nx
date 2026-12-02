@@ -35,7 +35,7 @@ public:
 
     DrawManager();  // 0x7100301644
 
-    std::unique_ptr<Context> m_Context;  // 0x00
+    Context* m_Context;                  // 0x00
     Buffer* m_Buffer;                    // 0x08
     std::unique_ptr<Style> m_Style;      // 0x10
     std::unique_ptr<Style> m_Style2D;    // 0x18

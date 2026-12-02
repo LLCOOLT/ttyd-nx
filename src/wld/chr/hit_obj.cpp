@@ -714,18 +714,18 @@ static void SetFaceHit(FaceHit* hit, const CFaceHitQuery& query) {
 // switched-off part of `scene`; -1 after the last.
 static void SelectCeilings(const HitObj* obj, const CCollisionScene* scene, u64 exclude, s32* indices) {
     s32 count = 0;
-    for (u32 i = 0; i != obj->faceCount; i++) {
+    for (s32 i = 0; i != static_cast<s32>(obj->faceCount); i++) {
         indices[count] = -1;
         const CFaceHitQuery::Face& face = obj->faces[i];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
-            !(vgetq_lane_f32(face.m_Normal._v, 1) < 0.0f)) {
+            vgetq_lane_f32(face.m_Normal._v, 1) >= 0.0f) {
             continue;
         }
         if (static_cast<s16>(face.m_Info.m_Word10) == -1 &&
             IsFacePartDisabled(scene, static_cast<u32>(face.m_Info.m_Word08 >> 32))) {
             continue;
         }
-        indices[count++] = static_cast<s32>(i);
+        indices[count++] = i;
     }
     indices[count] = -1;
 }
@@ -1413,7 +1413,7 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
     f32 floorY = g_CollisionParam.m_FloorNormalY;
     f32 wallMinY = g_CollisionParam.m_WallMinNormalY;
     bool useWallMin = g_CollisionParam.m_UseWallMinNormalY;
-    for (u32 i = 0; i < obj->faceCount; i++) {
+    for (s32 i = 0; static_cast<u32>(i) < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces[i];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f) {
@@ -1438,7 +1438,7 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
             // of bit 33.
             f32 normalY = vgetq_lane_f32(face.m_Normal._v, 1);
             bool upright = (attribute & (1ull << 23)) != 0 ||
-                           (normalY <= floorY && (wallMinY <= normalY || !useWallMin));
+                           (floorY >= normalY && (!useWallMin || !(wallMinY > normalY)));
             if (!upright || (attribute & (1ull << 33))) {
                 continue;
             }
@@ -1461,10 +1461,11 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
     m_Faces = obj->faces;
     m_FaceMax = obj->faceMax;
     f32 floorY = g_CollisionParam.m_WalkFloorNormalY;
-    for (u32 i = 0; i < obj->faceCount; i++) {
+    for (s32 i = 0; static_cast<u32>(i) < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces[i];
-        if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) || vgetq_lane_f32(face.m_Normal._v, 1) < floorY) {
+        if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
+            !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY)) {
             continue;
         }
         s16 mesh = static_cast<s16>(face.m_Info.m_Word10);
@@ -2853,10 +2854,10 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
 
 // 0x71009070b0
 void HitFaceBounds::testBox(const math::Vec3& min, const math::Vec3& max) {
-    m_Above = m_BoxMax.get_y() < min.get_y();
-    m_Outside = false;
+    m_Above = min.get_y() > m_BoxMax.get_y();
     m_Below = max.get_y() < m_BoxMin.get_y();
-    if (m_Max.get_x() < min.get_x() || max.get_x() < m_Min.get_x() || m_Max.get_z() < min.get_z() ||
+    m_Outside = false;
+    if (min.get_x() > m_Max.get_x() || max.get_x() < m_Min.get_x() || min.get_z() > m_Max.get_z() ||
         max.get_z() < m_Min.get_z()) {
         m_Outside = true;
     }
@@ -2874,16 +2875,17 @@ void HitFaceBounds::checkFace(const math::Vec3& normal, u64 attribute, bool behi
     // the air when it is between the two.
     if (m_Outside && behind) {
         f32 angle = GetSlopeAngle(normal);
-        if (grounded ? g_CollisionParam.m_SlopeAngleMin <= angle
-                     : (g_CollisionParam.m_SlopeAngleMin <= angle && angle <= g_CollisionParam.m_SlopeAngleMax)) {
+        if (grounded ? angle >= g_CollisionParam.m_SlopeAngleMin
+                     : (angle >= g_CollisionParam.m_SlopeAngleMin && angle <= g_CollisionParam.m_SlopeAngleMax)) {
             m_LeftOut = true;
             return;
         }
     }
     // One above the move's box is left out when it faces up more than m_UpperFaceNormalY, one
     // below it when it is too steep to stand on.
-    if ((m_Above && normal.get_y() > g_CollisionParam.m_UpperFaceNormalY) ||
-        (m_Below && normal.get_y() < g_CollisionParam.m_WalkFloorNormalY)) {
+    if (m_Above && !(normal.get_y() <= g_CollisionParam.m_UpperFaceNormalY)) {
+        m_LeftOut = true;
+    } else if (m_Below && !(normal.get_y() >= g_CollisionParam.m_WalkFloorNormalY)) {
         m_LeftOut = true;
     }
 }

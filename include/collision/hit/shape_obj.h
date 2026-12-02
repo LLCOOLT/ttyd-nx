@@ -103,7 +103,7 @@ struct ShapeObj {
         if (m_ShapeKind != ShapeKindOf<T>::value) {
             MarkChanged();
             ClearShape();
-            new (m_Shape) T();
+            new (m_Shape) T;
             m_ShapeKind = ShapeKindOf<T>::value;
             m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
         }

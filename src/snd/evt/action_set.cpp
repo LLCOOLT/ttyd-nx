@@ -48,10 +48,13 @@ void ActionSet::SetData(const data::ActionSetData* data) {
         }
     }
     for (s32 i = 0; i < m_ActionCount; i++) {
-        HandlePtr* ptr = m_Actions[i].GetPtr();
-        if (ptr != nullptr) {
-            Handle self(GetHandlePtr());
-            Action::FromHandlePtr(ptr)->SetActionSet(self);
+        Action* action = m_Actions[i].Get<Action>();
+        if (action != nullptr) {
+            Handle self;
+            // FAKE: Invalidate() orders m_Index before m_Serial.
+            self.Invalidate();
+            self.Set(GetHandlePtr());
+            action->SetActionSet(self);
         }
     }
 }
@@ -112,9 +115,7 @@ void ActionSet::SetTag(s32 tag) {
 // 0x710008c690
 void ActionSet::SetPos(f32 x, f32 y, f32 z) {
     fnd::Vec3 pos(x, y, z);
-    m_Pos.x = x;
-    m_Pos.y = y;
-    m_Pos.z = z;
+    m_Pos = pos;
     for (s32 i = 0; i < m_ActionCount; i++) {
         HandlePtr* ptr = m_Actions[i].GetPtr();
         if (ptr != nullptr) {

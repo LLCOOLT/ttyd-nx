@@ -36,7 +36,7 @@ bool TargetFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
 void* TargetFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
 
 // 0x71003c0d7c
-size_t TargetFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
+u32 TargetFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
 
 // 0x71003c1160
 void TargetFile::Update() {}

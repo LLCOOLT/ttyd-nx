@@ -46,7 +46,6 @@ enum MovePosMode {
 // On the first call: the target, from x, y and z or the end of `rnsPos`.
 static inline void SetMovePosTarget(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
                                     f32 y, f32 z) {
-    as::Context* context = as::Context::current();
     if (rnsPos != nullptr) {
         if (mode == MOVE_POS_XZ) {
             FlattenPath(handle, *rnsPos);
@@ -56,9 +55,9 @@ static inline void SetMovePosTarget(s32 mode, ChrHandle handle, math::RoundedNon
         y = end.get_y();
         z = end.get_z();
     }
-    context->m_NativeWorks[3].setFloat(x);
-    context->m_NativeWorks[4].setFloat(y);
-    context->m_NativeWorks[5].setFloat(z);
+    as::Context::current()->m_NativeWorks[3].setFloat(x);
+    as::Context::current()->m_NativeWorks[4].setFloat(y);
+    as::Context::current()->m_NativeWorks[5].setFloat(z);
 }
 
 // On the first call: the duration and the start; false for a move of no time, which is done at once.
@@ -70,20 +69,19 @@ __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, f32 
     if (duration == 0) {
         return false;
     }
-    as::Context* context = as::Context::current();
-    context->m_NativeWork2.setInt(duration);
+    as::Context::current()->m_NativeWork2.setInt(duration);
     math::Vec3 start = chr->m_Position;
-    context->m_NativeWorks[0].setFloat(start.get_x());
-    context->m_NativeWorks[1].setFloat(start.get_y());
-    context->m_NativeWorks[2].setFloat(start.get_z());
+    as::Context::current()->m_NativeWorks[0].setFloat(start.get_x());
+    as::Context::current()->m_NativeWorks[1].setFloat(start.get_y());
+    as::Context::current()->m_NativeWorks[2].setFloat(start.get_z());
     return true;
 }
 
 // The target kept, relative to `target` when it names a character.
 static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
-    as::Context* context = as::Context::current();
-    math::Vec3 pos(context->m_NativeWorks[3].getFloat(), context->m_NativeWorks[4].getFloat(),
-                   context->m_NativeWorks[5].getFloat());
+    math::Vec3 pos(as::Context::current()->m_NativeWorks[3].getFloat(),
+                   as::Context::current()->m_NativeWorks[4].getFloat(),
+                   as::Context::current()->m_NativeWorks[5].getFloat());
     if (Chr* chr = target.get()) {
         pos = pos + chr->m_Position;
     }
@@ -91,9 +89,9 @@ static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
 }
 
 static inline math::Vec3 GetMovePosStart() {
-    as::Context* context = as::Context::current();
-    return math::Vec3(context->m_NativeWorks[0].getFloat(), context->m_NativeWorks[1].getFloat(),
-                      context->m_NativeWorks[2].getFloat());
+    return math::Vec3(as::Context::current()->m_NativeWorks[0].getFloat(),
+                      as::Context::current()->m_NativeWorks[1].getFloat(),
+                      as::Context::current()->m_NativeWorks[2].getFloat());
 }
 
 // Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes
@@ -162,10 +160,8 @@ static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
 
 // The milliseconds the move has run, kept for the next call; the first call starts at 0.
 static inline s32 StepMovePosTime() {
-    as::Context* context = as::Context::current();
-    s32 elapsed = context->m_NativeWork.getInt() +
-                  static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC);
-    return elapsed;
+    return as::Context::current()->m_NativeWork.getInt() +
+           static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC);
 }
 
 // The move by a math::MOVE_TYPE_* interpolation `type`, blended with the linear one when `pow` is
@@ -174,27 +170,26 @@ static inline s32 StepMovePosTime() {
 HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, s32 type, f32 x,
                           f32 y, f32 z, f32 msec, ChrHandle target, f32 pow) {
     Chr* chr = handle.get();
-    as::Context* context = as::Context::current();
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
         timed = SetMovePosStart(chr, msec);
         if (timed) {
-            context->m_NativeWorks[6].setInt(type);
-            context->m_NativeWorks[7].setFloat(pow);
+            as::Context::current()->m_NativeWorks[6].setInt(type);
+            as::Context::current()->m_NativeWorks[7].setFloat(pow);
         }
     } else {
         elapsed = StepMovePosTime();
     }
     math::Vec3 targetPos = GetMovePosTarget(target);
     if (timed) {
-        context->m_NativeWork.setInt(elapsed);
-        s32 duration = context->m_NativeWork2.getInt();
+        as::Context::current()->m_NativeWork.setInt(elapsed);
+        s32 duration = as::Context::current()->m_NativeWork2.getInt();
         if (elapsed < duration) {
             math::Vec3 start = GetMovePosStart();
-            s32 interpType = context->m_NativeWorks[6].getInt();
-            f32 power = context->m_NativeWorks[7].getFloat();
+            s32 interpType = as::Context::current()->m_NativeWorks[6].getInt();
+            f32 power = as::Context::current()->m_NativeWorks[7].getFloat();
             f32 time = static_cast<f32>(elapsed);
             f32 total = static_cast<f32>(duration);
             f32 linear = duration != 0 && time < total ? time / total : 1.0f;
@@ -220,26 +215,25 @@ HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpl
 HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
                             math::RoundedNonuniformSpline& rns, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
     Chr* chr = handle.get();
-    as::Context* context = as::Context::current();
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
         timed = SetMovePosStart(chr, msec);
         if (timed) {
-            context->m_NativeWorks[6].setPointer(&rns);
+            as::Context::current()->m_NativeWorks[6].setPointer(&rns);
         }
     } else {
         elapsed = StepMovePosTime();
     }
     math::Vec3 targetPos = GetMovePosTarget(target);
     if (timed) {
-        context->m_NativeWork.setInt(elapsed);
-        s32 duration = context->m_NativeWork2.getInt();
+        as::Context::current()->m_NativeWork.setInt(elapsed);
+        s32 duration = as::Context::current()->m_NativeWork2.getInt();
         if (elapsed < duration) {
             math::Vec3 start = GetMovePosStart();
             math::RoundedNonuniformSpline* curve =
-                static_cast<math::RoundedNonuniformSpline*>(context->m_NativeWorks[6].getPointer());
+                static_cast<math::RoundedNonuniformSpline*>(as::Context::current()->m_NativeWorks[6].getPointer());
             f32 time = static_cast<f32>(elapsed) / static_cast<f32>(duration);
             math::Vec3 first = curve->getPosition(curve->getDistance() * 0.0f);
             math::Vec3 last = curve->getPosition(curve->getDistance());
@@ -265,25 +259,25 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
 HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
                                 CScriptArray& bezierArray, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
     Chr* chr = handle.get();
-    as::Context* context = as::Context::current();
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
         timed = SetMovePosStart(chr, msec);
         if (timed) {
-            context->m_NativeWorks[6].setPointer(&bezierArray);
+            as::Context::current()->m_NativeWorks[6].setPointer(&bezierArray);
         }
     } else {
         elapsed = StepMovePosTime();
     }
     math::Vec3 targetPos = GetMovePosTarget(target);
     if (timed) {
-        context->m_NativeWork.setInt(elapsed);
-        s32 duration = context->m_NativeWork2.getInt();
+        as::Context::current()->m_NativeWork.setInt(elapsed);
+        s32 duration = as::Context::current()->m_NativeWork2.getInt();
         if (elapsed < duration) {
             math::Vec3 start = GetMovePosStart();
-            const CScriptArray& list = *static_cast<CScriptArray*>(context->m_NativeWorks[6].getPointer());
+            const CScriptArray& list =
+                *static_cast<CScriptArray*>(as::Context::current()->m_NativeWorks[6].getPointer());
             f32 rate = math::bezier::Curve(static_cast<f32>(elapsed), static_cast<f32>(duration), list);
             ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
             return;
@@ -297,26 +291,25 @@ HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonunif
 HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos,
                             math::bezier::EasingParam& bezier, f32 x, f32 y, f32 z, f32 msec, ChrHandle target) {
     Chr* chr = handle.get();
-    as::Context* context = as::Context::current();
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
         timed = SetMovePosStart(chr, msec);
         if (timed) {
-            context->m_NativeWorks[6].setPointer(&bezier);
+            as::Context::current()->m_NativeWorks[6].setPointer(&bezier);
         }
     } else {
         elapsed = StepMovePosTime();
     }
     math::Vec3 targetPos = GetMovePosTarget(target);
     if (timed) {
-        context->m_NativeWork.setInt(elapsed);
-        s32 duration = context->m_NativeWork2.getInt();
+        as::Context::current()->m_NativeWork.setInt(elapsed);
+        s32 duration = as::Context::current()->m_NativeWork2.getInt();
         if (elapsed < duration) {
             math::Vec3 start = GetMovePosStart();
             const math::bezier::EasingParam& curve =
-                *static_cast<math::bezier::EasingParam*>(context->m_NativeWorks[6].getPointer());
+                *static_cast<math::bezier::EasingParam*>(as::Context::current()->m_NativeWorks[6].getPointer());
             f32 rate = math::bezier::Curve(static_cast<f32>(elapsed), static_cast<f32>(duration), curve);
             ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
             return;
@@ -363,8 +356,10 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         return;
     }
     // The start: the character's position on the first call, else the one kept.
-    math::Vec3 start = chr->m_Position;
-    if (!as::Context::running()->isFirstCall()) {
+    math::Vec3 start;
+    if (as::Context::running()->isFirstCall()) {
+        start = chr->m_Position;
+    } else {
         start = math::Vec3(context->m_NativeWorks[3].getFloat(), context->m_NativeWorks[4].getFloat(),
                            context->m_NativeWorks[5].getFloat());
     }
@@ -373,9 +368,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
 
     if (as::Context::running()->isFirstCall()) {
         start = chr->m_Position;
-        f32 dx = start.get_x() - target.get_x();
-        f32 dz = start.get_z() - target.get_z();
-        f32 dist = std::sqrt(dz * dz + dx * dx + 0.0f);
+        f32 dist = (start - target).XZ_Length();
         if (dist != 0.0f && !chr->m_SetDirDisabled) {
             chr->m_Dir = math::AngleABf(start.get_x(), start.get_z(), target.get_x(), target.get_z());
         }
@@ -385,17 +378,14 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         f32 rise;
         if (type == JUMP_TYPE_JUMP) {
             if (height <= 0.0f) {
-                height = chr->m_HitHeight * 1.3333334f;
-                if (height <= dist * 0.7f) {
-                    height = dist * 0.7f;
-                }
+                height = std::max(chr->m_HitHeight * 1.3333334f, dist * 0.7f);
             }
             rise = targetY <= startY ? startY + height - targetY : targetY + height - startY;
         } else if (type == JUMP_TYPE_UP) {
-            rise = targetY - startY;
+            rise = (target - start).get_y();
             height = rise;
         } else {
-            rise = startY - targetY;
+            rise = (start - target).get_y();
             height = rise;
         }
         if (rise < 0.0f) {
@@ -1881,7 +1871,9 @@ public:
     math::bezier::EasingParam m_StartMove; // 0xb0
     math::bezier::EasingParam m_EndMove;   // 0xe8
     // The rates VerticalJump_core works out for the rise and the fall.
-    f32 m_Rates[3];                        // 0x120
+    f32 m_StartRate;                       // 0x120
+    f32 m_EndRate;                         // 0x124
+    f32 m_Speed;                           // 0x128
     math::Vec3 m_ControlPos;               // 0x130: the control point between the tops
     // What VerticalJump_core saves of the character's state before the jump and restores after.
     bool m_SavedState;                     // 0x140
@@ -1891,7 +1883,16 @@ public:
     math::RoundedNonuniformSpline m_RisePath;  // 0x180
     math::RoundedNonuniformSpline m_FallPath;  // 0x198
     math::bezier::EasingParam m_HeightCurve;   // 0x1b0
-    u8 pad_1e8[0x210 - 0x1e8];
+    f32 m_RiseDist;                        // 0x1e8
+    f32 m_FallDist;                        // 0x1ec
+    f32 m_RiseTime;                        // 0x1f0
+    f32 m_FallTime;                        // 0x1f4
+    f32 m_HalfRiseTime;                    // 0x1f8
+    f32 m_HalfFallTime;                    // 0x1fc
+    f32 m_Elapsed;                         // 0x200
+    bool m_IsFalling;                      // 0x204
+    bool m_FallStarted;                    // 0x205
+    u8 pad_206[0x210 - 0x206];
 };
 
 // 0x71005a0b28
@@ -1917,19 +1918,266 @@ void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos
     m_HeightCurve.SetParam(math::bezier::CurveType_Linear, math::bezier::EaseType_Custom);
 }
 
+static inline f32 Clamp01(f32 v) {
+    if (v < 0.0f) {
+        return 0.0f;
+    }
+    if (v > 1.0f) {
+        return 1.0f;
+    }
+    return v;
+}
+
 // Runs the jump that `param` describes, one step per call.
 // 0x7100590550
 HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     Chr* chr = param.m_Chr;
-    (void)chr;
-    // TODO: not drafted (5.7 KB). On the first call it saves the character's state
-    // (m_SavedState), works out m_StartPos, m_TopPos and m_EndTopPos from the adjust heights and
-    // limits, builds m_RisePath and m_FallPath (RoundedNonuniformSpline::addNode, build) and the
-    // rates m_Rates; each call then evaluates the form and move curves
-    // (math::bezier::Evaluate<float>), moves the character along the rise and then the fall,
-    // and changes its animation ("ジャンプ", "ジャンプ下り", "静止", when the model has them);
-    // a std::function (VerticalJump_core(VerticalJumpParam&)::$_2) is the context's abort
-    // handler, which restores the saved state.
+    if (as::Context::running()->isFirstCall()) {
+        param.m_SavedState = chr->isCheckToHitMapLower();
+        chr->setCheckToHitMapLower(false);
+        as::Context* context = as::Context::current();
+        context->m_AbortHandler = [chr, param]() {
+            if (param.m_SavedState) {
+                chr->setCheckToHitMapLower(true);
+            }
+        };
+        param.m_StartPos = chr->m_Position;
+        if (param.m_EndPos == math::Vec3::Zero()) {
+            param.m_EndPos = param.m_StartPos;
+        }
+        f32 dist = (param.m_EndPos - param.m_StartPos).XZ_Length();
+        if (dist > 0.0f) {
+            chr->m_Dir = math::AngleABf(param.m_StartPos, param.m_EndPos);
+        }
+        f32 minH = param.m_HeightLimitMin;
+        f32 maxH = param.m_HeightLimitMax;
+        if (minH >= 0.0f && maxH >= 0.0f && maxH < minH) {
+            param.m_HeightLimitMax = minH;
+            param.m_HeightLimitMin = maxH;
+            maxH = minH;
+            minH = param.m_HeightLimitMin;
+        }
+        f32 halfDist = dist * 0.5f;
+        f32 scaledH = halfDist * param.m_HeightRate;
+        f32 jumpH = (maxH >= 0.0f && scaledH >= maxH) ? maxH : scaledH;
+        f32 startAdj = param.m_StartAdjustBaseY > 0.0f ? param.m_StartAdjustBaseY : 0.0f;
+        f32 endAdj = param.m_EndAdjustBaseY > 0.0f ? param.m_EndAdjustBaseY : 0.0f;
+        f32 startTopY = param.m_StartPos.get_y() + startAdj;
+        f32 endTopY = param.m_EndPos.get_y() + endAdj;
+        f32 baseY = startTopY <= endTopY ? endTopY : startTopY;
+        f32 topY = baseY;
+        if (minH >= 0.0f && jumpH < minH) {
+            topY = (minH - jumpH) + baseY;
+        }
+        param.m_TopPos = math::Vec3(param.m_StartPos.get_x(), 0.0f, param.m_StartPos.get_z()) +
+                         math::Vec3(math::Vec3::UnitY()) * topY;
+        param.m_EndTopPos = math::Vec3(param.m_EndPos.get_x(), 0.0f, param.m_EndPos.get_z()) +
+                            math::Vec3(math::Vec3::UnitY()) * topY;
+        param.m_ControlPos = (param.m_TopPos + param.m_EndTopPos) * 0.5f + math::Vec3(math::Vec3::UnitY()) * jumpH;
+
+        f32 riseDy = param.m_ControlPos.get_y() - param.m_StartPos.get_y();
+        f32 fallDy = param.m_ControlPos.get_y() - param.m_EndPos.get_y();
+        math::bezier::EasingParam ease;
+        ease.SetParam(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut);
+        f32 r1 = 0.0f;
+        if (riseDy > 0.0f) {
+            f32 t = std::min(halfDist / riseDy * 0.5f, 1.0f);
+            r1 = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
+        }
+        f32 r2 = 0.0f;
+        if (fallDy > 0.0f) {
+            f32 t = std::min(halfDist / fallDy * 0.5f, 1.0f);
+            r2 = 1.0f - math::bezier::Evaluate<float>(t, 1.0f, ease);
+        }
+        f32 avg = r1 * 0.5f + r2 * 0.5f;
+        param.m_StartRate = avg;
+        param.m_EndRate = avg;
+
+        math::Vec3 startProj = math::Vec3(param.m_StartPos.get_x(), 0.0f, param.m_StartPos.get_z()) +
+                               math::Vec3(math::Vec3::UnitY()) * param.m_EndPos.get_y();
+        math::Vec3 endProj = math::Vec3(param.m_EndPos.get_x(), 0.0f, param.m_EndPos.get_z()) +
+                             math::Vec3(math::Vec3::UnitY()) * param.m_StartPos.get_y();
+
+        if (!(param.m_StartPos == param.m_TopPos)) {
+            param.m_RisePath.addNode(param.m_StartPos * 1.0f + param.m_TopPos * 0.0f);
+        } else {
+            param.m_RisePath.addNode(param.m_StartPos);
+        }
+        if (!(startProj == param.m_TopPos)) {
+            param.m_FallPath.addNode(startProj * 1.0f + param.m_TopPos * 0.0f);
+        } else {
+            param.m_FallPath.addNode(startProj);
+        }
+        if (!(param.m_StartPos == param.m_TopPos)) {
+            param.m_RisePath.addNode(param.m_StartPos * 0.5f + param.m_TopPos * 0.5f);
+        }
+        if (!(startProj == param.m_TopPos)) {
+            param.m_FallPath.addNode(startProj * 0.5f + param.m_TopPos * 0.5f);
+        }
+        if (!(param.m_StartPos == param.m_TopPos)) {
+            param.m_RisePath.addNode(param.m_StartPos * 0.0f + param.m_TopPos * 1.0f);
+        }
+        if (!(startProj == param.m_TopPos)) {
+            param.m_FallPath.addNode(startProj * 0.0f + param.m_TopPos * 1.0f);
+        }
+
+        for (s32 i = 1; i < 10; ++i) {
+            f32 t = static_cast<f32>(i);
+            f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
+            f32 f1 = math::bezier::Evaluate<float>(t, 9.0f, param.m_StartForm);
+            f32 w1 = 1.0f - h;
+            f32 fy1 = 1.0f - f1;
+            param.m_RisePath.addNode(math::Vec3(w1 * param.m_TopPos.get_x() + h * param.m_ControlPos.get_x(),
+                                                fy1 * param.m_TopPos.get_y() + f1 * param.m_ControlPos.get_y(),
+                                                w1 * param.m_TopPos.get_z() + h * param.m_ControlPos.get_z()));
+            f32 f2 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_EndForm);
+            f32 fy2 = 1.0f - f2;
+            param.m_FallPath.addNode(math::Vec3(w1 * param.m_TopPos.get_x() + h * param.m_ControlPos.get_x(),
+                                                fy2 * param.m_TopPos.get_y() + f2 * param.m_ControlPos.get_y(),
+                                                w1 * param.m_TopPos.get_z() + h * param.m_ControlPos.get_z()));
+        }
+        for (s32 i = 1; i < 9; ++i) {
+            f32 t = static_cast<f32>(i);
+            f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
+            f32 f1 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_StartForm);
+            f32 w1 = 1.0f - h;
+            f32 fy1 = 1.0f - f1;
+            param.m_RisePath.addNode(math::Vec3(w1 * param.m_ControlPos.get_x() + h * param.m_EndTopPos.get_x(),
+                                                fy1 * param.m_ControlPos.get_y() + f1 * param.m_EndTopPos.get_y(),
+                                                w1 * param.m_ControlPos.get_z() + h * param.m_EndTopPos.get_z()));
+            f32 f2 = math::bezier::Evaluate<float>(t, 9.0f, param.m_EndForm);
+            f32 fy2 = 1.0f - f2;
+            param.m_FallPath.addNode(math::Vec3(w1 * param.m_ControlPos.get_x() + h * param.m_EndTopPos.get_x(),
+                                                fy2 * param.m_ControlPos.get_y() + f2 * param.m_EndTopPos.get_y(),
+                                                w1 * param.m_ControlPos.get_z() + h * param.m_EndTopPos.get_z()));
+        }
+
+        if (!(param.m_EndTopPos == endProj)) {
+            param.m_RisePath.addNode(param.m_EndTopPos * 1.0f + endProj * 0.0f);
+        } else {
+            param.m_RisePath.addNode(param.m_EndTopPos);
+        }
+        if (!(param.m_EndTopPos == param.m_EndPos)) {
+            param.m_FallPath.addNode(param.m_EndTopPos * 1.0f + param.m_EndPos * 0.0f);
+        } else {
+            param.m_FallPath.addNode(param.m_EndTopPos);
+        }
+        if (!(param.m_EndTopPos == endProj)) {
+            param.m_RisePath.addNode(param.m_EndTopPos * 0.5f + endProj * 0.5f);
+        }
+        if (!(param.m_EndTopPos == param.m_EndPos)) {
+            param.m_FallPath.addNode(param.m_EndTopPos * 0.5f + param.m_EndPos * 0.5f);
+        }
+        if (!(param.m_EndTopPos == endProj)) {
+            param.m_RisePath.addNode(param.m_EndTopPos * 0.0f + endProj * 1.0f);
+        }
+        if (!(param.m_EndTopPos == param.m_EndPos)) {
+            param.m_FallPath.addNode(param.m_EndTopPos * 0.0f + param.m_EndPos * 1.0f);
+        }
+
+        param.m_RisePath.build();
+        param.m_FallPath.build();
+        param.m_RiseDist = param.m_RisePath.getDistance();
+        param.m_FallDist = param.m_FallPath.getDistance();
+
+        f32 move = param.m_Move;
+        if (param.m_Type == 1) {
+            if (move <= 0.0f) {
+                param.m_Speed = 0.3f;
+            } else {
+                param.m_Speed = (param.m_RisePath.getDistance() * 0.5f + param.m_FallPath.getDistance() * 0.5f) /
+                                (move / FRAME_TO_MSEC);
+            }
+        } else {
+            if (move <= 0.0f) {
+                param.m_Speed = 0.3f;
+            } else {
+                param.m_Speed = move;
+            }
+            f32 ry = std::sqrt(riseDy * 0.25f);
+            f32 fy = std::sqrt(fallDy * 0.25f);
+            f32 qd = halfDist * 0.25f;
+            f32 rd = std::sqrt(qd * qd + 0.0f + ry * ry + 0.0f);
+            f32 fd = std::sqrt(qd * qd + 0.0f + fy * fy + 0.0f);
+            if (rd + fd > 0.0f) {
+                f32 s1 = rd > 0.0f ? (param.m_RiseDist * 0.5f * 0.25f) / rd : 0.0f;
+                f32 s2 = fd > 0.0f ? (param.m_FallDist * 0.5f * 0.25f) / fd : 0.0f;
+                f32 w = rd / (rd + fd);
+                param.m_Speed = param.m_Speed * (s1 * w + (1.0f - w) * s2);
+            }
+        }
+
+        if (param.m_StartRate < 0.0f) {
+            param.m_StartRate = 0.0f;
+        } else if (param.m_StartRate > 1.0f) {
+            param.m_StartRate = 1.0f;
+        }
+        f32 speedMs = (param.m_Speed * 60.0f) / 1000.0f;
+        if (param.m_EndRate < 0.0f) {
+            param.m_EndRate = 0.0f;
+        } else if (param.m_EndRate > 1.0f) {
+            param.m_EndRate = 1.0f;
+        }
+        param.m_Elapsed = 0.0f;
+        param.m_IsFalling = false;
+        param.m_FallStarted = false;
+        param.m_RiseTime = param.m_RiseDist / speedMs;
+        param.m_FallTime = param.m_FallDist / speedMs;
+        param.m_HalfRiseTime = param.m_RiseTime * 0.5f;
+        param.m_HalfFallTime = param.m_FallTime * 0.5f;
+        ChangeJumpAnime(chr, "ジャンプ");
+        chr->updateHitShape();
+    }
+
+    as::Context::current();
+    param.m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC;
+    math::Vec3 pos;
+    if (!param.m_IsFalling) {
+        param.m_IsFalling = param.m_Elapsed >= param.m_HalfRiseTime;
+        if (param.m_IsFalling) {
+            goto fall;
+        }
+        f32 e1 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_StartMove);
+        f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_HeightCurve);
+        f32 rate = (e1 * param.m_StartRate + e2 * (1.0f - param.m_StartRate)) * 0.5f;
+        rate = std::min(rate, 1.0f);
+        if (rate <= 0.0f) {
+            rate = 0.0f;
+        }
+        pos = param.m_RisePath.getPosition(param.m_RisePath.getDistance() * rate);
+    } else {
+    fall:
+        if (!param.m_FallStarted) {
+            param.m_FallStarted = true;
+            param.m_Elapsed = (param.m_Elapsed * param.m_HalfFallTime) / param.m_HalfRiseTime;
+            ChangeJumpAnime(chr, "ジャンプ下り");
+        }
+        if (param.m_Elapsed > param.m_FallTime) {
+            param.m_Elapsed = param.m_FallTime;
+        }
+        f32 e1 = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
+                                               param.m_FallTime - param.m_HalfFallTime, param.m_EndMove);
+        f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
+                                               param.m_FallTime - param.m_HalfFallTime, param.m_HeightCurve);
+        f32 rate = (e1 * param.m_EndRate + e2 * (1.0f - param.m_EndRate)) * 0.5f + 0.5f;
+        rate = std::min(rate, 1.0f);
+        if (rate <= 0.0f) {
+            rate = 0.0f;
+        }
+        pos = param.m_FallPath.getPosition(param.m_FallPath.getDistance() * rate);
+    }
+    chr->m_Position = pos;
+    if (param.m_Elapsed < param.m_FallTime) {
+        as::Context::current()->wait();
+        return;
+    }
+    ChangeJumpAnime(chr, "静止");
+    chr->updateDispModel(true);
+    if (param.m_SavedState) {
+        chr->setCheckToHitMapLower(true);
+    }
+    as::Context::current()->done();
+    as::Context::current()->m_AbortHandler = nullptr;
 }
 
 // On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at

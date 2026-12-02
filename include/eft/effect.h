@@ -45,10 +45,10 @@ public:
         m_IsEmpty = false;
         m_IsVisible = true;
         m_IsGroupVisible = true;
-        m_EmitterCount = 0;
-        m_PauseFlags = PAUSE_FLAGS_DEFAULT;
         m_IsSuspended = false;
         m_IsSkip = false;
+        m_EmitterCount = 0;
+        m_PauseFlags = PAUSE_FLAGS_DEFAULT;
         m_Name[0] = '\0';
     }
 

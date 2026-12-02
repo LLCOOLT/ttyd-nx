@@ -489,8 +489,17 @@ const u32 WIN_KEY_BACK = 0x201;
 const u32 WIN_KEY_TAB_PREV = 0x5000;
 const u32 WIN_KEY_TAB_NEXT = 0xa000;
 
-inline const char* SettingLocator(u32 cursor) {
-    return cursor < WIN_SETTING_COUNT ? g_WinSettingLocators[cursor] : "";
+inline const char* SettingLocator(s32 cursor) {
+    switch (cursor) {
+    case 0:
+        return "Lct_Vibe";
+    case 1:
+        return "Lct_Bright";
+    case 2:
+        return "Lct_TitleBack";
+    default:
+        return "";
+    }
 }
 
 // Shows the thin black fade in front of the menu, at depth 130.
@@ -822,8 +831,16 @@ void winSettingInit(WinWork* wp) {
     page.playPartAnim("Lct_Bright", "Btn_Common_Default", 0, false, false, false);
     page.playPartAnim("Lct_TitleBack", "Btn_Common_Default", 0, false, false, false);
     page.playPartAnim(SettingLocator(wp->settingCursor), "Btn_Common_Select", 0, false, false, false);
-    if (static_cast<u32>(wp->settingCursor) < WIN_SETTING_COUNT) {
-        winExplainSet(wp, 0, g_WinSettingExplains[wp->settingCursor], "", "", -1);
+    switch (wp->settingCursor) {
+    case 0:
+        winExplainSet(wp, 0, "msg_menu_setting_vibe", "", "", -1);
+        break;
+    case 1:
+        winExplainSet(wp, 0, "msg_menu_setting_bright", "", "", -1);
+        break;
+    case 2:
+        winExplainSet(wp, 0, "msg_menu_setting_titleback", "", "", -1);
+        break;
     }
 }
 
@@ -2152,7 +2169,7 @@ void Status::monteOn(bool show, bool onlyLayout) {
         return;
     }
     m_TokenKind = TOKEN_KIND_MONTE;
-    m_MonteChanging = pouch::g_PouchData->monte;
+    m_MonteChanging = pouch::g_PouchData->yuugijouWork.monte;
     m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
     m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
     if (m_TokenState != TOKEN_STATE_SHOWN) {
@@ -2266,7 +2283,7 @@ void Status::update() {
     if (m_CountsHeld == 0) {
         switch (m_TokenKind) {
             case TOKEN_KIND_MONTE:
-                updateTokenCount(pouch::g_PouchData->monte);
+                updateTokenCount(pouch::g_PouchData->yuugijouWork.monte);
                 break;
             case TOKEN_KIND_STAR_PIECE:
                 updateTokenCount(pouch::g_PouchData->starPiece);

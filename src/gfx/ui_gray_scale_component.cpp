@@ -26,12 +26,13 @@ void UiGrayScaleComponent::calc() {
     if (!m_IsDirty) {
         return;
     }
-    for (size_t i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
-        m_Model->setShapeEffectParams(
-            i,
-            m_Rate != 0.0f ? m_Rate
-                           : m_MaterialRates[GetG3dModel(m_Model)->GetShape(i)->GetResource()->GetMaterialIndex()],
-            0.0f, 0.0f);
+    for (s32 i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
+        if (m_Rate != 0.0f) {
+            m_Model->setShapeEffectParams(i, m_Rate, 0.0f, 0.0f);
+        } else {
+            m_Model->setShapeEffectParams(
+                i, m_MaterialRates[GetG3dModel(m_Model)->GetShape(i)->GetResource()->GetMaterialIndex()], 0.0f, 0.0f);
+        }
     }
     m_IsDirty = false;
 }

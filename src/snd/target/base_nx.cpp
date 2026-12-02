@@ -11,6 +11,7 @@
 #include "snd/group.h"
 #include "nn/os/os_Tick.h"
 #include "nn/os/os_TimerEvent.h"
+#include "nn/util/util_MathTypes.h"
 #include "snd/data/data.h"
 #include "snd/fnd/fast_alloc.h"
 #include "snd/fnd/vec3.h"
@@ -798,8 +799,8 @@ void BaseNX::Initialize() {
 void BaseNX::OnPlayerHeapLoadFailed(s32 error, u32* id) {
     // Errors 1001 and 1002: a wave file could not be loaded.
     if (static_cast<u32>(error - 1001) < 2) {
-        g_Proxy->PrintError("#SoundLibrary error : Failed to PlayerHeap ... WaveFileLoadFailed : %s\n",
-                       s_Instance->m_Archives[0].GetSoundArchive()->GetItemLabel(*id));
+        const char* label = s_Instance->m_Archives[0].GetSoundArchive()->GetItemLabel(*id);
+        g_Proxy->PrintError("#SoundLibrary error : Failed to PlayerHeap ... WaveFileLoadFailed : %s\n", label);
     }
 }
 
@@ -851,7 +852,8 @@ void BaseNX::Start() {
         nn::os::SetThreadName(m_UpdateThread, "SND_Update");
         nn::os::StartThread(m_UpdateThread);
     }
-    AudioSystem::GetInstance()->SetOutputMode(g_Proxy->GetLimiterMode(), 0);
+    s32 mode = g_Proxy->GetLimiterMode();
+    AudioSystem::GetInstance()->SetOutputMode(mode, 0);
     m_LastTick = nn::os::GetSystemTick().m_Value;
 }
 
@@ -993,13 +995,11 @@ void BaseNX::UpdateFrameTime() {
     m_LastTick = nn::os::GetSystemTick().m_Value;
     nn::os::Tick elapsed = {static_cast<int64_t>(m_LastTick - last)};
     s64 nanoSeconds = nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds;
-    s64 microSeconds;
-    if (nanoSeconds < 999999976) {
-        microSeconds = nanoSeconds / 1000;
-    } else {
+    s64 microSeconds = nanoSeconds / 1000;
+    if (microSeconds > 1000000) {
         microSeconds = frameMicroSeconds;
     }
-    f32 time = s_FrameRemainder + static_cast<f32>(microSeconds) / 1000.0f;
+    f32 time = static_cast<f32>(microSeconds) / 1000.0f + s_FrameRemainder;
     f32 frameTime = static_cast<f32>(static_cast<s32>(time / 16.667f + 0.5f)) * 16.667f;
     s_FrameRemainder = time - frameTime;
     m_FrameTime = frameTime;
@@ -1055,7 +1055,8 @@ const void* BaseNX::FindDataList(const char* name, const void* arg1, const void*
         return g_Proxy->GetVibrationGroupDataList();
     }
     if (strcmp(name, "snd::data::s_replaceFlagDataList") == 0) {
-        return g_Proxy->GetReplaceFlagDataList();
+        list = g_Proxy->GetReplaceFlagDataList();
+        return list != nullptr ? list : &data::s_DefaultReplaceFlagData;
     }
     if (strcmp(name, "snd::data::s_defineDataList") == 0) {
         return g_Proxy->GetDefineDataList();
@@ -1399,22 +1400,19 @@ s32 BaseNX::GetItemIdArchive(const char* name, s32* archive, void** data) {
 
 // 0x710006985c
 void* BaseNX::GetFileAddress(u32 id, s32 archive) {
-    nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
+    nn::atk::SoundThreadLock lock;
     Archive& record = m_Archives[archive];
     record.GetSoundArchive()->GetGroupState(id);
     u32 fileId = record.GetSoundArchive()->GetItemFileId(id);
     nn::atk::SoundArchive::FileInfo info;
     record.GetSoundArchive()->ReadFileInfo(fileId, &info);
-    nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
     return const_cast<void*>(info.address);
 }
 
 // 0x7100069914
 bool BaseNX::IsLoadedInGroup(u32 id, s32 archive, const char* name) {
-    nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    s32 state = FindSoundArchive(m_Archives[archive], name)->GetGroupState(id);
-    nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    return state == 2;
+    nn::atk::SoundThreadLock lock;
+    return FindSoundArchive(m_Archives[archive], name)->GetGroupState(id) == 2;
 }
 
 // 0x7100069a1c
@@ -1569,28 +1567,26 @@ f32 BaseNX::GetReleaseTime(const char* name) {
     if (id != 0xffffffff) {
         const char* addonName = static_cast<const char*>(addon);
         nn::atk::SoundArchive::SoundInfo info;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(id, &info);
+        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(&info, id);
         nn::atk::SoundArchive::ReleaseInfo release;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(id, &release);
+        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(&release, id);
         if (release.release == 1.0f) {
             time = 999999.0f;
         } else {
-            Handle listener = m_Manager->GetListenerHandle(-1);
-            time = listener.Get<Listener>()->GetReleaseDelay();
-            listener = m_Manager->GetListenerHandle(-1);
-            f32 frameTime = listener.Get<Listener>()->GetReleaseFrameTime();
+            time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
+            f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
             f32 level = 1.0f;
             f32 total = 0.0f;
-            if (release.isExponential) {
+            if (release.isExponential == 1) {
                 do {
                     level *= release.release;
                     total += frameTime;
-                } while (level >= 0.01f);
+                } while (!(level < 0.01f));
             } else {
                 do {
                     level -= 1.0f - release.release;
                     total += frameTime;
-                } while (level >= 0.01f);
+                } while (!(level < 0.01f));
             }
             time += total;
         }
@@ -1611,40 +1607,42 @@ f32 BaseNX::GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) {
     if (id != 0xffffffff) {
         const char* addonName = static_cast<const char*>(addon);
         nn::atk::SoundArchive::SoundInfo info;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(id, &info);
+        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(&info, id);
         nn::atk::SoundArchive::ReleaseInfo release;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(id, &release);
-        Handle handle = m_Manager->GetListenerHandle(-1);
+        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(&release, id);
         f32 lx, ly, lz;
-        handle.Get<Listener>()->GetPosition(&lx, &ly, &lz);
+        m_Manager->GetListenerHandle(-1).Get<Listener>()->GetPosition(&lx, &ly, &lz);
         f32 distance = fnd::CalcDistance(lx, ly, lz, x, y, z);
-        handle = m_Manager->GetListenerHandle(-1);
-        f32 time = handle.Get<Listener>()->GetReleaseDelay();
-        handle = m_Manager->GetListenerHandle(-1);
-        f32 frameTime = handle.Get<Listener>()->GetReleaseFrameTime();
+        f32 time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
+        f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
         level = 1.0f;
         // TODO: the release is walked until it has covered `distance` (the sound's travel time);
         // the draft keeps the original's two curves.
-        if (distance >= time) {
-            if (release.isExponential) {
-                do {
+        if (!(distance < time)) {
+            if (release.isExponential == 1) {
+                while (true) {
                     time += frameTime;
                     level *= release.release;
                     if (distance <= time) {
                         break;
                     }
-                } while (level >= 0.01f);
+                    if (level < 0.01f) {
+                        level = 0.0f;
+                        break;
+                    }
+                }
             } else {
-                do {
+                while (true) {
                     time += frameTime;
                     level -= 1.0f - release.release;
                     if (distance <= time) {
                         break;
                     }
-                } while (level >= 0.01f);
-            }
-            if (level < 0.01f) {
-                level = 0.0f;
+                    if (level < 0.01f) {
+                        level = 0.0f;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -1661,46 +1659,36 @@ void BaseNX::SetSonicVelocity(s32 archive, s32 index, f32 velocity) {
 
 // 0x710006aad4
 s32 BaseNX::StartSound(SoundHandleNX* handle) {
-    nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    s32 result;
+    nn::atk::SoundThreadLock lock;
     if (GetActiveVoiceCount() < g_Proxy->GetPlayLimit() ||
         IsLoadedInGroup(handle->m_SoundId, handle->m_Archive, handle->m_GroupName)) {
-        result = m_Archives[handle->m_Archive].m_Player.StartSound(&handle->m_Handle, handle->m_SoundId);
-    } else {
-        // The toolkit's StartResult for a sound whose data is not loaded.
-        result = 0x80;
+        return m_Archives[handle->m_Archive].m_Player.StartSound(&handle->m_Handle, handle->m_SoundId,
+                                                                 handle->m_GroupName, nullptr);
     }
-    nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    return result;
+    // The toolkit's StartResult for a sound whose data is not loaded.
+    return 0x80;
 }
 
 // 0x710006ab9c
 s32 BaseNX::HoldSound(SoundHandleNX* handle) {
-    nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    s32 result;
+    nn::atk::SoundThreadLock lock;
     if (GetActiveVoiceCount() < g_Proxy->GetPlayLimit() ||
         IsLoadedInGroup(handle->m_SoundId, handle->m_Archive, handle->m_GroupName)) {
-        result = m_Archives[handle->m_Archive].m_Player.HoldSound(&handle->m_Handle, handle->m_SoundId,
-                                                                   handle->m_GroupName, false);
-    } else {
-        result = 0x80;
+        return m_Archives[handle->m_Archive].m_Player.HoldSound(&handle->m_Handle, handle->m_SoundId,
+                                                                handle->m_GroupName, nullptr);
     }
-    nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    return result;
+    return 0x80;
 }
 
 // 0x710006ac64
 s32 BaseNX::PrepareSound(SoundHandleNX* handle) {
-    nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    s32 result;
+    nn::atk::SoundThreadLock lock;
     if (GetActiveVoiceCount() < g_Proxy->GetPlayLimit() ||
         IsLoadedInGroup(handle->m_SoundId, handle->m_Archive, handle->m_GroupName)) {
-        result = m_Archives[handle->m_Archive].m_Player.PrepareSound(&handle->m_Handle);
-    } else {
-        result = 0x80;
+        return m_Archives[handle->m_Archive].m_Player.PrepareSound(&handle->m_Handle, handle->m_SoundId,
+                                                                   handle->m_GroupName, nullptr);
     }
-    nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
-    return result;
+    return 0x80;
 }
 
 namespace {
@@ -1925,7 +1913,8 @@ void BaseNX::UpdateVoice(Voice* voice) {
 
 // 0x710006bde8
 fx::FxReverb* BaseNX::CreateFxReverb(const char* name, s32 type, const fx::ReverbParam* param) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxReverbNX(m_Manager, name, type, param);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxReverbNX(manager, name, type, param);
 }
 
 // 0x710006be5c
@@ -1933,7 +1922,8 @@ void BaseNX::DestroyFxReverb(fx::FxReverb* fx) { fnd::Delete(fx); }
 
 // 0x710006bea0
 fx::FxCpuReverb* BaseNX::CreateFxCpuReverb(const char* name, s32 type, const fx::ReverbParam* param, s32 option) {
-    return new (snd::Alloc(0x8f0, 0x20)) FxCpuReverbNX(m_Manager, name, type, param, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f0, 0x20)) FxCpuReverbNX(manager, name, type, param, option);
 }
 
 // 0x710006bf1c
@@ -1941,7 +1931,8 @@ void BaseNX::DestroyFxCpuReverb(fx::FxCpuReverb* fx) { fnd::Delete(fx); }
 
 // 0x710006bf60
 fx::FxI3dl2Reverb* BaseNX::CreateFxI3dl2Reverb(const char* name, s32 type, const fx::I3dl2ReverbParam* param) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxI3dl2ReverbNX(m_Manager, name, type, param);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxI3dl2ReverbNX(manager, name, type, param);
 }
 
 // 0x710006bfd4
@@ -1949,7 +1940,8 @@ void BaseNX::DestroyFxI3dl2Reverb(fx::FxI3dl2Reverb* fx) { fnd::Delete(fx); }
 
 // 0x710006c018
 fx::FxCpuI3dl2Reverb* BaseNX::CreateFxCpuI3dl2Reverb(const char* name, s32 type, const fx::I3dl2ReverbParam* param, s32 option) {
-    return new (snd::Alloc(0x8f0, 0x20)) FxCpuI3dl2ReverbNX(m_Manager, name, type, param, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f0, 0x20)) FxCpuI3dl2ReverbNX(manager, name, type, param, option);
 }
 
 // 0x710006c094
@@ -1957,7 +1949,8 @@ void BaseNX::DestroyFxCpuI3dl2Reverb(fx::FxCpuI3dl2Reverb* fx) { fnd::Delete(fx)
 
 // 0x710006c0d8
 fx::FxDelay* BaseNX::CreateFxDelay(const char* name, s32 type, const fx::DelayParam* param) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxDelayNX(m_Manager, name, type, param);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxDelayNX(manager, name, type, param);
 }
 
 // 0x710006c14c
@@ -1965,7 +1958,8 @@ void BaseNX::DestroyFxDelay(fx::FxDelay* fx) { fnd::Delete(fx); }
 
 // 0x710006c190
 fx::FxCpuDelay* BaseNX::CreateFxCpuDelay(const char* name, s32 type, const fx::DelayParam* param, s32 option) {
-    return new (snd::Alloc(0x8f0, 0x20)) FxCpuDelayNX(m_Manager, name, type, param, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f0, 0x20)) FxCpuDelayNX(manager, name, type, param, option);
 }
 
 // 0x710006c20c
@@ -1973,7 +1967,8 @@ void BaseNX::DestroyFxCpuDelay(fx::FxCpuDelay* fx) { fnd::Delete(fx); }
 
 // 0x710006c250
 fx::FxCpuLimiter* BaseNX::CreateFxCpuLimiter(const char* name, s32 type, const fx::LimiterParam* param, s32 option) {
-    return new (snd::Alloc(0x8f0, 0x20)) FxCpuLimiterNX(m_Manager, name, type, param, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f0, 0x20)) FxCpuLimiterNX(manager, name, type, param, option);
 }
 
 // 0x710006c2cc
@@ -1981,7 +1976,8 @@ void BaseNX::DestroyFxCpuLimiter(fx::FxCpuLimiter* fx) { fnd::Delete(fx); }
 
 // 0x710006c310
 fx::FxLightLimiter* BaseNX::CreateFxLightLimiter(const char* name, s32 type, const fx::LightLimiterParam* param) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxLightLimiterNX(m_Manager, name, type, param);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxLightLimiterNX(manager, name, type, param);
 }
 
 // 0x710006c384
@@ -1989,7 +1985,8 @@ void BaseNX::DestroyFxLightLimiter(fx::FxLightLimiter* fx) { fnd::Delete(fx); }
 
 // 0x710006c3c8
 fx::FxCpuLightLimiter* BaseNX::CreateFxCpuLightLimiter(const char* name, s32 type, const fx::LightLimiterParam* param, s32 option) {
-    return new (snd::Alloc(0x8f0, 0x20)) FxCpuLightLimiterNX(m_Manager, name, type, param, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f0, 0x20)) FxCpuLightLimiterNX(manager, name, type, param, option);
 }
 
 // 0x710006c444
@@ -1997,7 +1994,8 @@ void BaseNX::DestroyFxCpuLightLimiter(fx::FxCpuLightLimiter* fx) { fnd::Delete(f
 
 // 0x710006c488
 fx::FxCompressor* BaseNX::CreateFxCompressor(const char* name, s32 type, const fx::CompressorParam* param) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxCompressorNX(m_Manager, name, type, param);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxCompressorNX(manager, name, type, param);
 }
 
 // 0x710006c4fc
@@ -2005,12 +2003,14 @@ void BaseNX::DestroyFxCompressor(fx::FxCompressor* fx) { fnd::Delete(fx); }
 
 // 0x710006c540
 fx::FxFFT* BaseNX::CreateFxFFT(const char* name, Handle eq, s32 type, s32 option) {
-    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(m_Manager, name, eq, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eq, type, option);
 }
 
 // 0x710006c5d8
 fx::FxFFT* BaseNX::CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 type, s32 option) {
-    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(m_Manager, name, eq, eq2, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eq, eq2, type, option);
 }
 
 // 0x710006c68c
@@ -2018,7 +2018,8 @@ void BaseNX::DestroyFxFFT(fx::FxFFT* fx) { fnd::Delete(fx); }
 
 // 0x710006c6d0
 fx::FxEQ* BaseNX::CreateFxEQ(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x928, 0x20)) FxEQNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x928, 0x20)) FxEQNX(manager, name, type, option);
 }
 
 // 0x710006c744
@@ -2026,7 +2027,8 @@ void BaseNX::DestroyFxEQ(fx::FxEQ* fx) { fnd::Delete(fx); }
 
 // 0x710006c788
 fx::FxMS* BaseNX::CreateFxMS(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e8, 0x20)) FxMSNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e8, 0x20)) FxMSNX(manager, name, type, option);
 }
 
 // 0x710006c7fc
@@ -2034,7 +2036,8 @@ void BaseNX::DestroyFxMS(fx::FxMS* fx) { fnd::Delete(fx); }
 
 // 0x710006c840
 fx::FxMSCtrl* BaseNX::CreateFxMSCtrl(const char* name, Handle handle, s32 type, s32 option) {
-    return new (snd::Alloc(0x8f8, 0x20)) FxMSCtrlNX(m_Manager, name, handle, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8f8, 0x20)) FxMSCtrlNX(manager, name, handle, type, option);
 }
 
 // 0x710006c8d8
@@ -2042,7 +2045,8 @@ void BaseNX::DestroyFxMSCtrl(fx::FxMSCtrl* fx) { fnd::Delete(fx); }
 
 // 0x710006c91c
 fx::FxMSEQ* BaseNX::CreateFxMSEQ(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e8, 0x20)) FxMSEQNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e8, 0x20)) FxMSEQNX(manager, name, type, option);
 }
 
 // 0x710006c990
@@ -2050,7 +2054,8 @@ void BaseNX::DestroyFxMSEQ(fx::FxMSEQ* fx) { fnd::Delete(fx); }
 
 // 0x710006c9d4
 fx::FxSpectrum* BaseNX::CreateFxSpectrum(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0xcc8, 0x20)) FxSpectrumNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0xcc8, 0x20)) FxSpectrumNX(manager, name, type, option);
 }
 
 // 0x710006ca48
@@ -2058,7 +2063,8 @@ void BaseNX::DestroyFxSpectrum(fx::FxSpectrum* fx) { fnd::Delete(fx); }
 
 // 0x710006ca8c
 fx::FxVib* BaseNX::CreateFxVib(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxVibNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxVibNX(manager, name, type, option);
 }
 
 // 0x710006cb00
@@ -2066,7 +2072,8 @@ void BaseNX::DestroyFxVib(fx::FxVib* fx) { fnd::Delete(fx); }
 
 // 0x710006cb44
 fx::FxFinalMix* BaseNX::CreateFxFinalMix(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxFinalMixNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxFinalMixNX(manager, name, type, option);
 }
 
 // 0x710006cbb8
@@ -2074,7 +2081,8 @@ void BaseNX::DestroyFxFinalMix(fx::FxFinalMix* fx) { fnd::Delete(fx); }
 
 // 0x710006cbfc
 fx::FxMute* BaseNX::CreateFxMute(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxMuteNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxMuteNX(manager, name, type, option);
 }
 
 // 0x710006cc70
@@ -2082,7 +2090,8 @@ void BaseNX::DestroyFxMute(fx::FxMute* fx) { fnd::Delete(fx); }
 
 // 0x710006ccb4
 fx::FxNone* BaseNX::CreateFxNone(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxNoneNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxNoneNX(manager, name, type, option);
 }
 
 // 0x710006cd28
@@ -2090,7 +2099,8 @@ void BaseNX::DestroyFxNone(fx::FxNone* fx) { fnd::Delete(fx); }
 
 // 0x710006cd6c
 fx::FxSurround* BaseNX::CreateFxSurround(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxSurroundNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxSurroundNX(manager, name, type, option);
 }
 
 // 0x710006cde0
@@ -2098,7 +2108,8 @@ void BaseNX::DestroyFxSurround(fx::FxSurround* fx) { fnd::Delete(fx); }
 
 // 0x710006ce24
 fx::FxLFE* BaseNX::CreateFxLFE(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxLFENX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxLFENX(manager, name, type, option);
 }
 
 // 0x710006ce98
@@ -2106,7 +2117,8 @@ void BaseNX::DestroyFxLFE(fx::FxLFE* fx) { fnd::Delete(fx); }
 
 // 0x710006cedc
 fx::FxSimpleLimiter* BaseNX::CreateFxSimpleLimiter(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxSimpleLimiterNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxSimpleLimiterNX(manager, name, type, option);
 }
 
 // 0x710006cf50
@@ -2114,7 +2126,8 @@ void BaseNX::DestroyFxSimpleLimiter(fx::FxSimpleLimiter* fx) { fnd::Delete(fx); 
 
 // 0x710006cf94
 fx::FxWaveform* BaseNX::CreateFxWaveform(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxWaveformNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxWaveformNX(manager, name, type, option);
 }
 
 // 0x710006d008
@@ -2122,7 +2135,8 @@ void BaseNX::DestroyFxWaveform(fx::FxWaveform* fx) { fnd::Delete(fx); }
 
 // 0x710006d04c
 fx::FxMultiBridge* BaseNX::CreateFxMultiBridge(const char* name, s32 type, s32 option, s32 count) {
-    return new (snd::Alloc(0x910, 0x20)) FxMultiBridgeNX(m_Manager, name, type, option, count);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x910, 0x20)) FxMultiBridgeNX(manager, name, type, option, count);
 }
 
 // 0x710006d0c8
@@ -2130,26 +2144,28 @@ void BaseNX::DestroyFxMultiBridge(fx::FxMultiBridge* fx) { fnd::Delete(fx); }
 
 // 0x710006d10c
 fx::FxSpeaker* BaseNX::CreateFxSpeaker(const char* name, s32 type, s32 option) {
-    return new (snd::Alloc(0x8e0, 0x20)) FxSpeakerNX(m_Manager, name, type, option);
+    Manager* manager = m_Manager;
+    return new (snd::Alloc(0x8e0, 0x20)) FxSpeakerNX(manager, name, type, option);
 }
 
 // 0x710006d180
 void BaseNX::DestroyFxSpeaker(fx::FxSpeaker* fx) { fnd::Delete(fx); }
 // 0x710006d1c4
 void BaseNX::AppendEffect(s32 bus, fx::FxBase* fx, s32 subMix) {
-    bool subMixEnabled = g_Proxy->IsAuxBusEnabled();
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    nn::atk::EffectBase* effect = target->m_Effect.get();
-    if (!subMixEnabled) {
-        if (effect != nullptr) {
-            nn::atk::SoundSystem::AppendEffect(bus, effect, fx->m_Work, fx->m_WorkSize);
-        } else if (target->m_Aux.get() != nullptr) {
-            nn::atk::SoundSystem::AppendEffect(bus, target->m_Aux.get(), fx->m_Work, fx->m_WorkSize);
+    if (!g_Proxy->IsAuxBusEnabled()) {
+        if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+            nn::atk::SoundSystem::AppendEffect(bus, static_cast<FxBase*>(fx->GetTarget())->m_Effect.get(),
+                                               fx->m_Work, fx->m_WorkSize);
+        } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+            nn::atk::SoundSystem::AppendEffect(bus, static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(),
+                                               fx->m_Work, fx->m_WorkSize);
         }
-    } else if (effect != nullptr) {
-        m_Listeners[subMix].AppendEffect(effect, bus + 1, fx->m_Work, fx->m_WorkSize);
-    } else if (target->m_Aux.get() != nullptr) {
-        m_Listeners[subMix].AppendEffect(target->m_Aux.get(), bus + 1, fx->m_Work, fx->m_WorkSize);
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+        m_Listeners[subMix].AppendEffect(static_cast<FxBase*>(fx->GetTarget())->m_Effect.get(), bus + 1,
+                                         fx->m_Work, fx->m_WorkSize);
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        m_Listeners[subMix].AppendEffect(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(), bus + 1,
+                                         fx->m_Work, fx->m_WorkSize);
     }
 }
 
@@ -2169,20 +2185,20 @@ void BaseNX::ClearEffect(s32 bus, s32 subMix) {
 
 // 0x710006d420
 void BaseNX::RemoveEffect(s32 bus, fx::FxBase* fx, s32 subMix) {
-    bool subMixEnabled = g_Proxy->IsAuxBusEnabled();
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    nn::atk::EffectBase* effect = target->m_Effect.get();
-    if (!subMixEnabled) {
-        if (effect != nullptr) {
-            nn::atk::SoundSystem::RemoveEffect(bus, effect);
-        } else if (target->m_Aux.get() != nullptr) {
-            nn::atk::SoundSystem::RemoveEffect(bus, target->m_Aux.get());
+    if (!g_Proxy->IsAuxBusEnabled()) {
+        if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+            nn::atk::SoundSystem::RemoveEffect(bus, static_cast<FxBase*>(fx->GetTarget())->m_Effect.get());
+        } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+            nn::atk::SoundSystem::RemoveEffect(bus, static_cast<FxBase*>(fx->GetTarget())->m_Aux.get());
         }
-    } else if (effect != nullptr) {
-        // TODO: the sub mix branch waits for the effect like ClearEffect; check 0x710006d420.
-        m_Listeners[subMix].RemoveEffect(effect, bus + 1);
-    } else if (target->m_Aux.get() != nullptr) {
-        m_Listeners[subMix].RemoveEffect(target->m_Aux.get(), bus + 1);
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+        while (!m_Listeners[subMix].RemoveEffect(static_cast<FxBase*>(fx->GetTarget())->m_Effect.get(), bus + 1)) {
+            Sleep(5);
+        }
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        while (!m_Listeners[subMix].RemoveEffect(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(), bus + 1)) {
+            Sleep(5);
+        }
     }
 }
 
@@ -2191,11 +2207,12 @@ void BaseNX::AppendSubMixEffect(s32 bus, fx::FxBase* fx, s32 subMix) {
     if (!g_Proxy->IsAuxBusEnabled()) {
         return;
     }
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    if (target->m_Effect.get() != nullptr) {
-        m_Listeners[subMix].AppendEffect(target->m_Effect.get(), bus, fx->m_Work, fx->m_WorkSize);
-    } else if (target->m_Aux.get() != nullptr) {
-        m_Listeners[subMix].AppendEffect(target->m_Aux.get(), bus, fx->m_Work, fx->m_WorkSize);
+    if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+        m_Listeners[subMix].AppendEffect(static_cast<FxBase*>(fx->GetTarget())->m_Effect.get(), bus,
+                                         fx->m_Work, fx->m_WorkSize);
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        m_Listeners[subMix].AppendEffect(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(), bus,
+                                         fx->m_Work, fx->m_WorkSize);
     }
 }
 
@@ -2214,19 +2231,23 @@ void BaseNX::RemoveSubMixEffect(s32 bus, fx::FxBase* fx, s32 subMix) {
     if (!g_Proxy->IsAuxBusEnabled()) {
         return;
     }
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    if (target->m_Effect.get() != nullptr) {
-        m_Listeners[subMix].RemoveEffect(target->m_Effect.get(), bus);
-    } else if (target->m_Aux.get() != nullptr) {
-        m_Listeners[subMix].RemoveEffect(target->m_Aux.get(), bus);
+    if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() != nullptr) {
+        while (!m_Listeners[subMix].RemoveEffect(static_cast<FxBase*>(fx->GetTarget())->m_Effect.get(), bus)) {
+            Sleep(5);
+        }
+    } else if (static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        while (!m_Listeners[subMix].RemoveEffect(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(), bus)) {
+            Sleep(5);
+        }
     }
 }
 
 // 0x710006d8f8
 void BaseNX::AppendFinalMixEffect(fx::FxBase* fx) {
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    if (target->m_Effect.get() == nullptr && target->m_Aux.get() != nullptr) {
-        nn::atk::SoundSystem::AppendEffectToFinalMix(target->m_Aux.get(), fx->m_Work, fx->m_WorkSize);
+    if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() == nullptr &&
+        static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        nn::atk::SoundSystem::AppendEffectToFinalMix(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get(),
+                                                      fx->m_Work, fx->m_WorkSize);
     }
 }
 
@@ -2240,9 +2261,9 @@ void BaseNX::ClearFinalMixEffect() {
 
 // 0x710006d9b4
 void BaseNX::RemoveFinalMixEffect(fx::FxBase* fx) {
-    FxBase* target = static_cast<FxBase*>(fx->GetTarget());
-    if (target->m_Effect.get() == nullptr && target->m_Aux.get() != nullptr) {
-        nn::atk::SoundSystem::RemoveEffectFromFinalMix(target->m_Aux.get());
+    if (static_cast<FxBase*>(fx->GetTarget())->m_Effect.get() == nullptr &&
+        static_cast<FxBase*>(fx->GetTarget())->m_Aux.get() != nullptr) {
+        nn::atk::SoundSystem::RemoveEffectFromFinalMix(static_cast<FxBase*>(fx->GetTarget())->m_Aux.get());
     }
 }
 
@@ -2342,7 +2363,13 @@ bool BaseNX::IsSubArchive(const char* name) {
     if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
         return false;
     }
-    return m_Archives[1].m_IsOpen && strcmp(m_Archives[1].m_Name, label) == 0;
+    if (!m_Archives[1].m_IsOpen) {
+        return false;
+    }
+    if (strcmp(m_Archives[1].m_Name, label) == 0) {
+        return true;
+    }
+    return false;
 }
 
 // 0x710006dd44
@@ -2436,10 +2463,11 @@ s32 SoundArchiveParametersHook::GetPanMode(const char* label) { return 0; }
 
 // 0x710006e098
 bool SoundArchiveParametersHook::ReadSound3DInfo(const char* label, void* info) {
-    if (m_Sound3DInfo != nullptr) {
-        *static_cast<nn::atk::SoundArchive::Sound3DInfo*>(info) = *m_Sound3DInfo;
+    const nn::atk::SoundArchive::Sound3DInfo* sound3DInfo = m_Sound3DInfo;
+    if (sound3DInfo != nullptr) {
+        *static_cast<nn::atk::SoundArchive::Sound3DInfo*>(info) = *sound3DInfo;
     }
-    return m_Sound3DInfo != nullptr;
+    return sound3DInfo != nullptr;
 }
 
 // 0x710006e0bc
@@ -2469,13 +2497,13 @@ void StartInfoNX::SetUserCallback(void* handle) {
 bool StartInfoNX::GetUserParamCallback(s32* param, void* handle) {
     Voice* voice = static_cast<Voice*>(handle);
     s32 pending = voice->m_PendingUserParam;
-    if (pending < 0) {
-        return false;
+    if (pending >= 0) {
+        *param = pending;
+        voice->m_UserParam = pending;
+        voice->m_PendingUserParam = -1;
+        return true;
     }
-    *param = pending;
-    voice->m_UserParam = pending;
-    voice->m_PendingUserParam = -1;
-    return true;
+    return false;
 }
 
 // 0x710005ffa8
@@ -2585,12 +2613,8 @@ SoundHandleNX::~SoundHandleNX() { m_Handle.DetachSound(); }
 
 // 0x7100060488
 bool SoundHandleNX::IsAttached() {
-    nn::atk::detail::BasicSound* sound;
-    {
-        nn::atk::SoundThreadLock lock;
-        sound = m_Handle.m_pSound;
-    }
-    return sound != nullptr;
+    nn::atk::SoundThreadLock lock;
+    return m_Handle.m_pSound != nullptr;
 }
 
 // 0x71000604cc
@@ -2602,7 +2626,10 @@ void SoundHandleNX::Detach() {
 // 0x7100060504
 bool SoundHandleNX::IsPrepared() {
     nn::atk::SoundThreadLock lock;
-    return m_Handle.m_pSound != nullptr && m_Handle.m_pSound->IsPrepared();
+    if (m_Handle.m_pSound != nullptr && m_Handle.m_pSound->IsPrepared()) {
+        return true;
+    }
+    return false;
 }
 
 // 0x7100060560
@@ -2659,6 +2686,7 @@ static f32 ToPlayMilliSeconds(f32 position, const nn::atk::SoundInfo& info) {
 
 // 0x710006070c
 f32 SoundHandleNX::GetPlayPosition(s32 offset) {
+    nn::atk::SoundThreadLock lock;
     nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
     nn::atk::SoundInfo info;
     if (sequence.m_Sound != nullptr) {
@@ -2682,6 +2710,7 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
 
 // 0x71000608f0
 bool SoundHandleNX::IsLoop() {
+    nn::atk::SoundThreadLock lock;
     nn::atk::SoundInfo info;
     {
         nn::atk::detail::StreamSoundRef stream(&m_Handle);
@@ -2699,7 +2728,10 @@ bool SoundHandleNX::IsLoop() {
 }
 
 // 0x71000609a8
-bool SoundHandleNX::IsHandleAttached(SoundHandle* handle) { return handle->IsAttached(); }
+bool SoundHandleNX::IsHandleAttached(SoundHandle* handle) {
+    nn::atk::SoundThreadLock lock;
+    return handle->IsAttached();
+}
 
 // 0x71000609f4
 void SoundHandleNX::ApplyPriority(s32 priority) {
@@ -2947,33 +2979,49 @@ s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voic
 
 // 0x7100061794
 fnd::Vec3 Sound3DActorNX::GetPosition() {
-    const f32* position = m_Actor->m_Position;
-    return fnd::Vec3(position[0], position[1], position[2]);
+    nn::atk::SoundThreadLock lock;
+    nn::util::Float3 position;
+    nn::util::VectorStore(&position, m_Actor->m_Position);
+    return fnd::Vec3(position.x, position.y, position.z);
 }
 
 // 0x71000617ec
 void Sound3DActorNX::SetPosition(const fnd::Vec3& pos) {
-    f32 position[3] = {pos.x, pos.y, pos.z};
+    nn::atk::SoundThreadLock lock;
+    nn::util::Float3 src = {pos.x, pos.y, pos.z};
+    nn::util::Vector3fType position;
+    nn::util::VectorLoad(&position, src);
     m_Actor->SetPosition(position);
 }
 
 // 0x7100061858
 void Sound3DActorNX::SetVelocity(const fnd::Vec3& velocity) {
-    f32 values[3] = {velocity.x, velocity.y, velocity.z};
+    nn::atk::SoundThreadLock lock;
+    nn::util::Float3 src = {velocity.x, velocity.y, velocity.z};
+    nn::util::Vector3fType values;
+    nn::util::VectorLoad(&values, src);
     m_Actor->SetVelocity(values);
 }
 
 // 0x71000618c4
 fnd::Vec3 Sound3DActorNX::GetVelocity() {
-    const f32* velocity = m_Actor->m_Velocity;
-    return fnd::Vec3(velocity[0], velocity[1], velocity[2]);
+    nn::atk::SoundThreadLock lock;
+    nn::util::Float3 velocity;
+    nn::util::VectorStore(&velocity, m_Actor->m_Velocity);
+    return fnd::Vec3(velocity.x, velocity.y, velocity.z);
 }
 
 // 0x710006191c
-void Sound3DActorNX::ResetPosition() { m_Actor->ResetPosition(); }
+void Sound3DActorNX::ResetPosition() {
+    nn::atk::SoundThreadLock lock;
+    m_Actor->ResetPosition();
+}
 
 // 0x7100061954
-void Sound3DActorNX::SetUserParam(s32 param) { m_Actor->m_UserParam = param; }
+void Sound3DActorNX::SetUserParam(s32 param) {
+    nn::atk::SoundThreadLock lock;
+    m_Actor->m_UserParam = param;
+}
 
 // 0x7100061990
 Sound3DEngineNX::Sound3DEngineNX(void* owner, s32 index, s32 archive)
@@ -3007,7 +3055,7 @@ bool SoundVoiceNX::AppendWaveBuffer(void* waveBuffer) {
             slot.m_WaveBuffer.buffer = data->m_Data;
             slot.m_WaveBuffer.size = data->m_Size;
             slot.m_WaveBuffer.startSampleOffset = 0;
-            slot.m_WaveBuffer.endSampleOffset = m_FrameSize != 0 ? data->m_Size / m_FrameSize : 0;
+            slot.m_WaveBuffer.endSampleOffset = data->m_Size / m_FrameSize;
             slot.m_WaveBuffer.isEndOfStream = false;
             slot.m_WaveBuffer.pContext = nullptr;
             slot.m_WaveBuffer.contextSize = 0;
@@ -3026,25 +3074,27 @@ bool SoundVoiceNX::AppendWaveBuffer(void* waveBuffer) {
             break;
         }
     }
-    if (slot == nullptr) {
-        return false;
+    bool found = false;
+    bool appended = false;
+    if (slot != nullptr) {
+        found = true;
+        memcpy(slot, data, sizeof(WaveData));
+        slot->m_WaveBuffer = {};
+        slot->m_WaveBuffer.buffer = data->m_Data;
+        slot->m_WaveBuffer.size = data->m_Size;
+        slot->m_WaveBuffer.startSampleOffset = 0;
+        slot->m_WaveBuffer.endSampleOffset = data->m_Size / m_FrameSize;
+        slot->m_WaveBuffer.isEndOfStream = false;
+        slot->m_WaveBuffer.pContext = nullptr;
+        slot->m_WaveBuffer.contextSize = 0;
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
+        appended = nn::audio::AppendWaveBuffer(&m_Voice, &slot->m_WaveBuffer);
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
+        if (!appended) {
+            slot->m_Data = nullptr;
+        }
     }
-    memcpy(slot, data, sizeof(WaveData));
-    slot->m_WaveBuffer = {};
-    slot->m_WaveBuffer.buffer = data->m_Data;
-    slot->m_WaveBuffer.size = data->m_Size;
-    slot->m_WaveBuffer.startSampleOffset = 0;
-    slot->m_WaveBuffer.endSampleOffset = m_FrameSize != 0 ? data->m_Size / m_FrameSize : 0;
-    slot->m_WaveBuffer.isEndOfStream = false;
-    slot->m_WaveBuffer.pContext = nullptr;
-    slot->m_WaveBuffer.contextSize = 0;
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    bool appended = nn::audio::AppendWaveBuffer(&m_Voice, &slot->m_WaveBuffer);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    if (!appended) {
-        slot->m_Data = nullptr;
-    }
-    return appended;
+    return found && appended;
 }
 
 // 0x7100061f30
@@ -3065,12 +3115,16 @@ void* SoundVoiceNX::GetReleasedWaveBuffer() {
         return nullptr;
     }
     // The slot of the samples it played.
-    for (s32 i = 0; i < 4; i++) {
-        if (m_WaveSlots[i].m_Data.m_Data == released->buffer) {
-            return &m_WaveSlots[i].m_Data;
-        }
+    if (m_WaveSlots[0].m_Data.m_Data == released->buffer) {
+        return &m_WaveSlots[0].m_Data;
     }
-    return nullptr;
+    if (m_WaveSlots[1].m_Data.m_Data == released->buffer) {
+        return &m_WaveSlots[1].m_Data;
+    }
+    if (m_WaveSlots[2].m_Data.m_Data == released->buffer) {
+        return &m_WaveSlots[2].m_Data;
+    }
+    return m_WaveSlots[3].m_Data.m_Data == released->buffer ? &m_WaveSlots[3].m_Data : nullptr;
 }
 
 }  // namespace target

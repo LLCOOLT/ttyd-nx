@@ -39,22 +39,30 @@ FxI3dl2ReverbNX::~FxI3dl2ReverbNX() {
 
 // 0x710009a608
 void FxI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
-    nn::atk::EffectI3dl2Reverb* effect = static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get());
     // The room gains are taken at the full rate.
-    effect->SetRoomGain(fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
-                                      nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f));
-    effect->SetRoomHfGain(fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
-                                        nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f));
-    effect->SetLateReverbDecayTime(nn::TimeSpan::FromMilliSeconds(param->lateReverbDecayTime));
-    effect->SetLateReverbHfDecayRatio(param->lateReverbHfDecayRatio);
-    effect->SetReflectionsGain(param->reflectionsGain);
-    effect->SetReflectionDelayTime(nn::TimeSpan::FromMilliSeconds(param->reflectionDelayTime));
-    effect->SetReverbGain(param->reverbGain * rate);
-    effect->SetLateReverbDelayTime(nn::TimeSpan::FromMilliSeconds(param->lateReverbDelayTime));
-    effect->SetLateReverbDiffusion(param->lateReverbDiffusion);
-    effect->SetLateReverbDensity(param->lateReverbDensity);
-    effect->SetHfReference(param->hfReference);
-    effect->SetDryGain(param->dryGain * rate);
+    f32 roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
+                                 nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetRoomGain(roomGain);
+    f32 roomHfGain = fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
+                                   nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetRoomHfGain(roomHfGain);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetLateReverbDecayTime(nn::TimeSpan::FromMilliSeconds(param->lateReverbDecayTime));
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetLateReverbHfDecayRatio(param->lateReverbHfDecayRatio);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetReflectionsGain(param->reflectionsGain);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetReflectionDelayTime(nn::TimeSpan::FromMilliSeconds(param->reflectionDelayTime));
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetReverbGain(param->reverbGain * rate);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetLateReverbDelayTime(nn::TimeSpan::FromMilliSeconds(param->lateReverbDelayTime));
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetLateReverbDiffusion(param->lateReverbDiffusion);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetLateReverbDensity(param->lateReverbDensity);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetHfReference(param->hfReference);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetDryGain(param->dryGain * rate);
 }
 
 void FxI3dl2ReverbNX::Enable() {

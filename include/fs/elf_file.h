@@ -19,6 +19,22 @@ namespace fs {
 
 class Elf {
 public:
+    Elf() {
+        m_GlobalEnd = 0;
+        m_GlobalBegin = 0;
+        m_SymbolCount = 0;
+        m_Symbols = nullptr;
+        m_SectionNames = nullptr;
+        m_StrtabSection = nullptr;
+        m_SymtabSection = nullptr;
+        m_DataSection = nullptr;
+        m_RelaDataSection = nullptr;
+        m_RodataSection = nullptr;
+        m_RelaRodataSection = nullptr;
+        m_Sections = nullptr;
+        m_Base = 0;
+    }
+
     // Finds the sections of `image` and applies the relocations of .rodata and .data (0x7100301798).
     void load(u8* image);
     // The address of the global object named `name` (0x7100301db0). A name with "::" is

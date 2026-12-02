@@ -32,6 +32,24 @@ void CCollisionScene::DeleteFaceLists() {
     m_FaceLists = nullptr;
 }
 
+// 0x710021c5b0
+void CCollisionScene::CreateFaceLists(u32 dimension) {
+    DeleteFaceLists();
+    m_FaceLists = new FaceLists();
+    m_FaceLists->m_Dimension = dimension == 2 ? 2 : dimension == 1;
+    m_FaceLists->m_Depth = 4;
+    m_FaceLists->m_Resolution = 0x10;
+    m_FaceLists->m_Max = m_Mesh.m_Max;
+    m_FaceLists->m_Min = m_Mesh.m_Min;
+    m_FaceLists->m_Size = m_FaceLists->m_Max - m_FaceLists->m_Min;
+    // One list per cell of the five levels: 1 + 4 + 16 + 64 + 256.
+    m_FaceLists->m_Lists.resize(0x155);
+    for (std::vector<FaceLists::List>::iterator it = m_FaceLists->m_Lists.begin();
+         it != m_FaceLists->m_Lists.end(); ++it) {
+        it->clear();
+    }
+}
+
 // 0x710020bf20
 // Draft (unbuilt): written from the disassembly of 0x710020bf20.
 bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, const math::Mtx43& mtx, u64 exclude) {

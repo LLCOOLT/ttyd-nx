@@ -142,8 +142,8 @@ typedef void (*LMS_FreeFunc)(void* ptr);
 // the inlined LMS_SetMemFuncs. Defined in src/msg/message_file.cpp, that constructor's unit; until
 // the constructor is written, data/lto_symbols.txt lists them as `extern` so that LTO does not
 // fold the never-stored pointers to null.
-extern LMS_MallocFunc LMSi_MallocFunc;
-extern LMS_FreeFunc LMSi_FreeFunc;
+__attribute__((visibility("hidden"))) extern LMS_MallocFunc LMSi_MallocFunc;
+__attribute__((visibility("hidden"))) extern LMS_FreeFunc LMSi_FreeFunc;
 
 // Reads the file header and the block list (0x7100287850).
 void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version);
@@ -152,8 +152,59 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version);
 LMS_MessageBinary* LMS_InitMessage(const void* file);
 // The size in bytes of text `index`, up to its terminator (0x7100287b80); -1 if there is none.
 s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index);
+inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
+    while (size > 0) {
+        if (*a++ != *b++) {
+            return false;
+        }
+        size--;
+    }
+    return true;
+}
+
+inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
+    u32 hash = 0;
+    while (*label != '\0') {
+        hash = hash * 0x492 + static_cast<signed char>(*label);
+        label++;
+    }
+    return hash % numSlots;
+}
+
+// The hash table of a label block: a slot count, then {label count, offset} per slot. At each
+// offset are the slot's labels: a length byte, the characters, the item index.
+inline s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
+    size_t length = 0;
+    do {
+    } while (label[length++] != '\0');
+    const u32* table = static_cast<const u32*>(binary->blocks[block].data);
+    const u8* bytes = reinterpret_cast<const u8*>(table);
+    u32 slot = LMSi_GetHashTableIndexFromLabel(label, table[0]);
+    s32 countIndex = slot * 2 + 1;
+    u32 count = table[countIndex];
+    if (count == 0) {
+        return -1;
+    }
+    s32 offsetIndex = slot * 2 + 2;
+    u32 offset = table[offsetIndex];
+    for (u32 i = 0; i < count; i++) {
+        u8 labelLength = bytes[offset];
+        if (labelLength + 1 == length &&
+            LMSi_MemCmp(label, reinterpret_cast<const char*>(bytes + offset + 1), labelLength)) {
+            return *reinterpret_cast<const u32*>(bytes + offset + 1 + labelLength);
+        }
+        offset += labelLength + 5;
+    }
+    return -1;
+}
+
 // The index of the text with this label: -1 not found, -2 no labels (inlined into every caller).
-s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label);
+inline s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
+    if (msg->lbl1 == -1) {
+        return -2;
+    }
+    return LMSi_SearchLabelByName(&msg->common, msg->lbl1, label);
+}
 // The text with this label (0x7100287cb0), or null.
 const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label);
 // The style index of the text with this label (0x7100287df0): -1 not found, -2 no labels,

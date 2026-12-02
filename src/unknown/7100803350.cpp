@@ -37,35 +37,39 @@ void GetLswData(const std::string& base, s32 index, LswData* data) {
     s32 high = pouch::g_Switch->getLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str());
     // The seven bytes of the data: four in the first word, three in the second.
     u8* bytes = reinterpret_cast<u8*>(data);
-    memcpy(bytes, &low, 4);
-    memcpy(bytes + 4, &high, 3);
+    bytes[0] = static_cast<u8>(low);
+    bytes[1] = static_cast<u8>(low >> 8);
+    bytes[2] = static_cast<u8>(low >> 16);
+    bytes[3] = static_cast<u8>(low >> 24);
+    bytes[4] = static_cast<u8>(high);
+    bytes[5] = static_cast<u8>(high >> 8);
+    bytes[6] = static_cast<u8>(high >> 16);
 }
 
 // 0x7100803780
 void SetLswData(const std::string& base, s32 index, const LswData* data) {
     const u8* bytes = reinterpret_cast<const u8*>(data);
     s32 low;
-    s32 high = 0;
     memcpy(&low, bytes, 4);
-    memcpy(&high, bytes + 4, 3);
+    s32 high = (bytes[6] << 16) | (bytes[5] << 8) | bytes[4];
     pouch::g_Switch->setLsw(LSW_GROUP, MakeLswName(base, index, 0).c_str(), low);
     pouch::g_Switch->setLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str(), high);
 }
 
 // 0x71008038d0
 f32 GetCloudWindRate(const math::Vec3& pos) {
+    f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-    if (mario == nullptr) {
-        return 0.0f;
+    if (mario != nullptr) {
+        math::Vec3 at(pos.get_x(), pos.get_y() + 1.0f, pos.get_z());
+        if (wld::fld::party::g_Manager->isInCloudWind(at)) {
+            f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(), pos.get_x(), pos.get_z());
+            f32 diff = std::fmod(angle - mario->m_Direction.m_Angle, 360.0f);
+            diff = std::fmod(diff + 360.0f, 360.0f);
+            rate = std::fabs(nn::util::CosEst((diff + 0.0f) * 3.1415927f / 180.0f)) * 100.0f;
+        }
     }
-    math::Vec3 at(pos.get_x(), pos.get_y() + 1.0f, pos.get_z());
-    if (!wld::fld::party::g_Manager->isInCloudWind(at)) {
-        return 0.0f;
-    }
-    f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(), pos.get_x(), pos.get_z());
-    f32 diff = std::fmod(angle - mario->m_Direction.m_Angle, 360.0f);
-    diff = std::fmod(diff + 360.0f, 360.0f);
-    return std::fabs(nn::util::CosEst((diff + 0.0f) * 3.1415927f / 180.0f)) * 100.0f;
+    return rate;
 }
 
 // The pose and the drawn character of `puni` for this frame: the frame of its animation (by the

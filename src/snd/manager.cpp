@@ -43,10 +43,12 @@
 #include "snd/listener.h"
 #include "snd/name.h"
 #include "snd/proxy.h"
+#include "snd/seq_voice.h"
 #include "snd/slot.h"
 #include "snd/sound_signal.h"
 #include "snd/target/base.h"
 #include "snd/target/base_nx.h"
+#include "snd/vib_voice.h"
 #include "snd/voice.h"
 #include "snd/archive.h"
 #include "snd/vibration_group.h"
@@ -246,14 +248,14 @@ void Manager::UpdateObjects() {
     for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
         for (s32 i = 0; i < FX_LIST_COUNT; i++) {
             for (fx::FxBase* fx = m_Fx[ch][i].Front(); fx != nullptr;) {
-                fx::FxBase* next = m_Fx[ch][i].GetNode(fx)->next;
+                fx::FxBase* next = fx->m_Node.next;
                 fx->Update();
                 fx = next;
             }
         }
     }
     for (fx::FxBase* fx = m_FinalMixFx.Front(); fx != nullptr;) {
-        fx::FxBase* next = m_FinalMixFx.GetNode(fx)->next;
+        fx::FxBase* next = fx->m_Node.next;
         fx->Update();
         fx = next;
     }
@@ -293,14 +295,14 @@ void Manager::UpdateParams(f32 frames) {
     for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
         for (s32 i = 0; i < FX_LIST_COUNT; i++) {
             for (fx::FxBase* fx = m_Fx[ch][i].Front(); fx != nullptr;) {
-                fx::FxBase* next = m_Fx[ch][i].GetNode(fx)->next;
+                fx::FxBase* next = fx->m_Node.next;
                 fx->UpdateTime(frames);
                 fx = next;
             }
         }
     }
     for (fx::FxBase* fx = m_FinalMixFx.Front(); fx != nullptr;) {
-        fx::FxBase* next = m_FinalMixFx.GetNode(fx)->next;
+        fx::FxBase* next = fx->m_Node.next;
         fx->UpdateTime(frames);
         fx = next;
     }
@@ -404,15 +406,13 @@ void Manager::AddArchive(const void* info, const char* path, bool content) {
 // 0x7100031c14
 Handle Manager::GetListenerHandle(s32 index) {
     s32 which = index != -1 ? index : m_ListenerIndex;
-    Listener* listener;
-    if (which == 1) {
-        listener = m_Listeners.Back();
-    } else if (which == 0) {
-        listener = m_Listeners.Front();
-    } else {
-        return Handle();
+    if (which == 0) {
+        return Handle(m_Listeners.Front());
     }
-    return Handle(listener);
+    if (which == 1) {
+        return Handle(m_Listeners.Back());
+    }
+    return Handle();
 }
 
 // 0x7100031c7c
@@ -633,21 +633,130 @@ void Manager::ReleaseSlot(Slot* slot) {
 
 // 0x7100032e44
 void Manager::ReleaseFxList(s32 list, s32 ch) {
-    if (static_cast<u32>(list) >= FX_LIST_COUNT) {
-        return;
-    }
-    while (m_Fx[ch][list].Back() != nullptr) {
-        ReleaseFx(m_Fx[ch][list].Back());
+    s64 channel = ch;
+    switch (list) {
+    case 0:
+        while (m_Fx[channel][0].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][0].Back());
+        }
+        break;
+    case 1:
+        while (m_Fx[channel][1].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][1].Back());
+        }
+        break;
+    case 2:
+        while (m_Fx[channel][2].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][2].Back());
+        }
+        break;
+    case 3:
+        while (m_Fx[channel][3].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][3].Back());
+        }
+        break;
+    case 4:
+        while (m_Fx[channel][4].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][4].Back());
+        }
+        break;
+    case 5:
+        while (m_Fx[channel][5].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][5].Back());
+        }
+        break;
+    case 6:
+        while (m_Fx[channel][6].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][6].Back());
+        }
+        break;
+    case 7:
+        while (m_Fx[channel][7].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][7].Back());
+        }
+        break;
+    case 8:
+        while (m_Fx[channel][8].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][8].Back());
+        }
+        break;
+    case 9:
+        while (m_Fx[channel][9].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][9].Back());
+        }
+        break;
+    case 10:
+        while (m_Fx[channel][10].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][10].Back());
+        }
+        break;
+    case 11:
+        while (m_Fx[channel][11].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][11].Back());
+        }
+        break;
     }
 }
 
 // 0x71000330c4
 void Manager::ReleaseBusFx(s32 bus, s32 ch) {
-    if (static_cast<u32>(bus) >= FX_LIST_COUNT - 1) {
-        return;
-    }
-    while (m_Fx[ch][bus + 1].Back() != nullptr) {
-        ReleaseFx(m_Fx[ch][bus + 1].Back());
+    s64 channel = ch;
+    switch (bus) {
+    case 0:
+        while (m_Fx[channel][1].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][1].Back());
+        }
+        break;
+    case 1:
+        while (m_Fx[channel][2].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][2].Back());
+        }
+        break;
+    case 2:
+        while (m_Fx[channel][3].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][3].Back());
+        }
+        break;
+    case 3:
+        while (m_Fx[channel][4].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][4].Back());
+        }
+        break;
+    case 4:
+        while (m_Fx[channel][5].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][5].Back());
+        }
+        break;
+    case 5:
+        while (m_Fx[channel][6].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][6].Back());
+        }
+        break;
+    case 6:
+        while (m_Fx[channel][7].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][7].Back());
+        }
+        break;
+    case 7:
+        while (m_Fx[channel][8].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][8].Back());
+        }
+        break;
+    case 8:
+        while (m_Fx[channel][9].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][9].Back());
+        }
+        break;
+    case 9:
+        while (m_Fx[channel][10].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][10].Back());
+        }
+        break;
+    case 10:
+        while (m_Fx[channel][11].Back() != nullptr) {
+            ReleaseFx(m_Fx[channel][11].Back());
+        }
+        break;
     }
 }
 
@@ -698,23 +807,307 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
 VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
                                const char* sub_name, const Handle& actor, const PlayParam& param,
                                const Handle& listener) {
-    // TODO: 1620 bytes. Finds the data (FindData), makes a voice, a sequence voice or a vibration
-    // voice from the pools (0x7100033d58, 0x7100033e54, 0x7100035fa8) with a voice buffer
-    // (0x7100033f50, 0x71000340e8/0x71000345b8), links it to its slot and actor, applies `param`,
-    // records it in the play history and recurses for the sub voice.
-    return VoiceHandle();
+    if (m_Finalized) {
+        VoiceHandle handle;
+        return handle;
+    }
+    s_Created->m_Mutex.Lock();
+    CheckVoicePools();
+    u32 id = FindData(flag_name, flag_hash);
+    Voice* voice = nullptr;
+    if (id == static_cast<u32>(-1)) {
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                                   sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                   const_cast<Handle&>(listener).Get<VoiceBase>());
+    } else if ((id & 0x02000000) != 0) {
+        data::SeqVoiceInfo* info = nullptr;
+        const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info, false);
+        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                      reinterpret_cast<const data::VoiceBuffer*>(sub_name),
+                                      const_cast<Handle&>(actor).Get<Actor>(), param,
+                                      const_cast<Handle&>(listener).Get<Listener>());
+    } else if ((id & 0x08000000) != 0) {
+        data::VibrationInfo* info = nullptr;
+        const data::VibrationData* data = data::GetVibrationData(id, &info, false);
+        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
+                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+    } else if ((id & 0x01000000) != 0) {
+        data::VoiceInfo* info = nullptr;
+        const data::VoiceData* data = data::GetVoiceData(id, &info, false);
+        if (data->m_StreamType != 0) {
+            const_cast<PlayParam&>(param).m_Count++;
+            if (sub_name != nullptr) {
+                data::VoiceBuffer* sub = reinterpret_cast<data::VoiceBuffer*>(const_cast<char*>(sub_name));
+                sub->SetDefaults(data);
+                VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType, sub_name, actor,
+                                               param, listener);
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            } else {
+                data::VoiceBuffer* buf = m_VoiceBuffers.Create();
+                buf->SetLabels(data);
+                VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType,
+                                               reinterpret_cast<const char*>(buf), actor, param, listener);
+                m_VoiceBuffers.Free(buf);
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            }
+        }
+        data::VibrationInfo* vibInfo = nullptr;
+        const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
+        if (vibData != nullptr) {
+            voice = new (m_VibVoicePool.m_List.Take())
+                VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data, sub_name,
+                         const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+        } else {
+            voice = new (m_VoicePool.m_List.Take())
+                Voice(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
+                      const_cast<Handle&>(actor).Get<Actor>(), param,
+                      const_cast<Handle&>(listener).Get<VoiceBase>());
+        }
+    } else {
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                                   sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                   const_cast<Handle&>(listener).Get<VoiceBase>());
+    }
+    if (param.m_Prepare) {
+        static_cast<Voice*>(voice)->WaitStart();
+    }
+    if (!voice->UpdateVoice(true)) {
+        m_DefaultLength = voice->CalcDistance();
+        if (!voice->m_Invalid) {
+            voice->Release();
+            s_Created->m_Mutex.Unlock();
+            VoiceHandle handle;
+            return handle;
+        }
+    }
+    VoiceHandle handle;
+    handle.Set(voice);
+    s_Created->m_Mutex.Unlock();
+    return handle;
 }
+
+namespace {
+inline void CopyLabel(char* dst, const char* src) {
+    if (src != nullptr) {
+        strcpy(dst, src);
+    } else {
+        dst[0] = '\0';
+    }
+}
+}  // namespace
 
 // 0x71000340e8
 void data::VoiceBuffer::SetLabels(const VoiceData* data) {
-    // TODO: 1124 bytes. Copies the data's name strings into the buffer's fixed name fields (0x40
-    // bytes each, from 0x0, 0x44, 0x88, 0xc8, 0x108, ...) with the hash after the first two.
+    CopyLabel(m_Name, data->name);
+    m_Kind = data->hash;
+    CopyLabel(m_LabelName, data->name);
+    m_LabelKind = data->hash;
+    CopyLabel(m_SlotName, data->slotName);
+    CopyLabel(m_SubSlotName, data->subSlotName);
+    CopyLabel(m_SubSlot2Name, data->subSlot2Name);
+    CopyLabel(m_ItemName, data->itemName);
+    CopyLabel(m_SoundLabel, data->m_SoundLabel);
+    m_PlayType = data->m_PlayType;
+    m_SeqLoop = data->m_SeqLoop;
+    m_NoSound = data->m_NoSound;
+    m_Loop = data->m_Loop;
+    m_Volume = data->m_Volume;
+    m_VolumeMode1 = data->m_VolumeMode1;
+    m_VolumeMode2 = data->m_VolumeMode2;
+    m_OutputVolume[0] = data->m_OutputVolume[0];
+    m_OutputVolume[1] = data->m_OutputVolume[1];
+    m_OutputVolume[2] = data->m_OutputVolume[2];
+    m_PositionVolume = data->m_PositionVolume;
+    m_SlotLimit = data->m_SlotLimit;
+    CopyLabel(m_FlagName, data->flagName);
+    m_FlagId = data->flagId;
+    m_Priority = data->m_Priority;
+    m_KeepOldest = data->m_KeepOldest;
+    m_UseSwitch = data->m_UseSwitch;
+    m_DecimationTime = data->m_DecimationTime;
+    m_DecimationRange = data->m_DecimationRange;
+    m_DecimationVolume = data->m_DecimationVolume;
+    m_DecimationLpf = data->m_DecimationLpf;
+    m_StreamType = data->m_StreamType;
+    m_DelayType = data->delayType;
+    m_BaseVolume = data->delay;
+    m_Pitch = data->m_Pitch;
+    m_Pan = data->m_Pan;
+    m_Span = data->m_Span;
+    m_Delay = data->m_Delay;
+    m_StartOffset = data->m_StartOffset;
+    m_RandomOffset = data->m_RandomOffset;
+    m_MaxTime = data->m_MaxTime;
+    for (s32 i = 0; i < 5; i++) {
+        m_Envelope[i] = data->m_Envelope[i];
+    }
+    for (s32 i = 0; i < 2; i++) {
+        m_RandomVolume[i] = data->m_RandomVolume[i];
+    }
+    for (s32 i = 0; i < 2; i++) {
+        m_RandomPitch[i] = data->m_RandomPitch[i];
+    }
+    for (s32 i = 0; i < 2; i++) {
+        m_RandomPan[i] = data->m_RandomPan[i];
+    }
+    for (s32 i = 0; i < 2; i++) {
+        m_RandomSpan[i] = data->m_RandomSpan[i];
+    }
+    for (s32 i = 0; i < 2; i++) {
+        m_RandomDelay[i] = data->m_RandomDelay[i];
+    }
+    for (s32 i = 0; i < 4; i++) {
+        m_VolumeSwing[i] = data->m_VolumeSwing[i];
+    }
+    for (s32 i = 0; i < 4; i++) {
+        m_PitchSwing[i] = data->m_PitchSwing[i];
+    }
+    for (s32 i = 0; i < 4; i++) {
+        m_SpanSwing[i] = data->m_SpanSwing[i];
+    }
+    m_Lpf = data->m_Lpf;
+    m_BiquadType = data->m_BiquadType;
+    m_Biquad = data->m_Biquad;
+    m_OutputScale = data->m_OutputScale;
+    m_SendAuxA = data->m_SendAuxA;
+    m_SendAuxB = data->m_SendAuxB;
+    m_SendAuxC = data->m_SendAuxC;
+    m_SubMixSendA = data->m_SubMixSendA;
+    m_SubMixSendB = data->m_SubMixSendB;
+    m_3DVolume = data->m_3DVolume;
+    m_3DPan = data->m_3DPan;
+    m_3DSpan = data->m_3DSpan;
+    m_3DBiquad = data->m_3DBiquad;
+    m_3DPriority = data->m_3DPriority;
+    m_DecayCurve = data->m_DecayCurve;
+    m_DecayRatio[0] = data->m_DecayRatio[0];
+    m_DecayRatio[1] = data->m_DecayRatio[1];
+    m_DopplerFactor = data->m_DopplerFactor;
+    m_UserParam = data->m_UserParam;
+    m_ActorParamA = data->m_ActorParam[0];
+    m_ActorParamB = data->m_ActorParam[1];
+    CopyLabel(m_EffectSignalName, data->m_EffectSignalName);
+    m_EffectSignalId = data->m_EffectSignalId;
+    CopyLabel(m_EventName, data->m_EventName);
+    m_EventId = data->m_EventId;
+    CopyLabel(m_SignalName, data->m_SignalName);
+    m_SignalOffset = data->m_SignalOffset;
+    m_SignalOffsetMode = data->m_SignalOffsetMode;
+    memcpy(m_Options, data->m_Options, sizeof(m_Options));
 }
 
 // 0x71000345b8
 void data::VoiceBuffer::SetDefaults(const VoiceData* data) {
-    // TODO: 4724 bytes. For each value of the buffer still at its unset mark (< -9999, from 0x1cc
-    // on), takes the data's.
+    if (m_SeqLoop <= -10000) { m_SeqLoop = data->m_SeqLoop; }
+    if (m_NoSound <= -10000) { m_NoSound = data->m_NoSound; }
+    if (m_Loop <= -10000) { m_Loop = data->m_Loop; }
+    if (m_Volume <= UNSET_VALUE) { m_Volume = data->m_Volume; }
+    if (m_VolumeMode1 <= UNSET_VALUE) { m_VolumeMode1 = data->m_VolumeMode1; }
+    if (m_VolumeMode2 <= UNSET_VALUE) { m_VolumeMode2 = data->m_VolumeMode2; }
+    for (s32 i = 0; i < 3; i++) {
+        if (m_OutputVolume[i] <= UNSET_VALUE) { m_OutputVolume[i] = data->m_OutputVolume[i]; }
+    }
+    if (m_PositionVolume <= UNSET_VALUE) { m_PositionVolume = data->m_PositionVolume; }
+    if (m_SlotLimit <= -10000) { m_SlotLimit = data->m_SlotLimit; }
+    if (m_Priority <= -10000) { m_Priority = data->m_Priority; }
+    if (m_KeepOldest <= -10000) { m_KeepOldest = data->m_KeepOldest; }
+    if (m_UseSwitch <= -10000) { m_UseSwitch = data->m_UseSwitch; }
+    if (m_DecimationTime <= UNSET_VALUE) { m_DecimationTime = data->m_DecimationTime; }
+    if (m_DecimationRange <= UNSET_VALUE) { m_DecimationRange = data->m_DecimationRange; }
+    if (m_DecimationVolume <= UNSET_VALUE) { m_DecimationVolume = data->m_DecimationVolume; }
+    if (m_DecimationLpf <= UNSET_VALUE) { m_DecimationLpf = data->m_DecimationLpf; }
+    if (m_DelayType <= -10000) { m_DelayType = data->delayType; }
+    if (m_BaseVolume <= UNSET_VALUE) { m_BaseVolume = data->delay; }
+    if (m_Pitch <= UNSET_VALUE) { m_Pitch = data->m_Pitch; }
+    if (m_Pan <= UNSET_VALUE) { m_Pan = data->m_Pan; }
+    if (m_Span <= UNSET_VALUE) { m_Span = data->m_Span; }
+    if (m_Delay <= UNSET_VALUE) { m_Delay = data->m_Delay; }
+    if (m_StartOffset <= UNSET_VALUE) { m_StartOffset = data->m_StartOffset; }
+    if (m_RandomOffset <= UNSET_VALUE) { m_RandomOffset = data->m_RandomOffset; }
+    if (m_MaxTime <= UNSET_VALUE) { m_MaxTime = data->m_MaxTime; }
+    for (s32 i = 0; i < 5; i++) {
+        if (m_Envelope[i] <= UNSET_VALUE) { m_Envelope[i] = data->m_Envelope[i]; }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_RandomVolume[i] <= UNSET_VALUE) { m_RandomVolume[i] = data->m_RandomVolume[i]; }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_RandomPitch[i] <= UNSET_VALUE) { m_RandomPitch[i] = data->m_RandomPitch[i]; }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_RandomPan[i] <= UNSET_VALUE) { m_RandomPan[i] = data->m_RandomPan[i]; }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_RandomSpan[i] <= UNSET_VALUE) { m_RandomSpan[i] = data->m_RandomSpan[i]; }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        if (m_RandomDelay[i] <= UNSET_VALUE) { m_RandomDelay[i] = data->m_RandomDelay[i]; }
+    }
+    for (s32 i = 0; i < 4; i++) {
+        if (m_VolumeSwing[i] <= UNSET_VALUE) { m_VolumeSwing[i] = data->m_VolumeSwing[i]; }
+    }
+    for (s32 i = 0; i < 4; i++) {
+        if (m_PitchSwing[i] <= UNSET_VALUE) { m_PitchSwing[i] = data->m_PitchSwing[i]; }
+    }
+    for (s32 i = 0; i < 4; i++) {
+        if (m_SpanSwing[i] <= UNSET_VALUE) { m_SpanSwing[i] = data->m_SpanSwing[i]; }
+    }
+    if (m_Lpf <= UNSET_VALUE) { m_Lpf = data->m_Lpf; }
+    if (m_BiquadType <= -10000) { m_BiquadType = data->m_BiquadType; }
+    if (m_Biquad <= UNSET_VALUE) { m_Biquad = data->m_Biquad; }
+    if (m_OutputScale <= UNSET_VALUE) { m_OutputScale = data->m_OutputScale; }
+    if (m_SendAuxA <= UNSET_VALUE) { m_SendAuxA = data->m_SendAuxA; }
+    if (m_SendAuxB <= UNSET_VALUE) { m_SendAuxB = data->m_SendAuxB; }
+    if (m_SendAuxC <= UNSET_VALUE) { m_SendAuxC = data->m_SendAuxC; }
+    if (m_SubMixSendA <= UNSET_VALUE) { m_SubMixSendA = data->m_SubMixSendA; }
+    if (m_SubMixSendB <= UNSET_VALUE) { m_SubMixSendB = data->m_SubMixSendB; }
+    if (m_3DVolume <= -10000) { m_3DVolume = data->m_3DVolume; }
+    if (m_3DPan <= -10000) { m_3DPan = data->m_3DPan; }
+    if (m_3DSpan <= -10000) { m_3DSpan = data->m_3DSpan; }
+    if (m_3DBiquad <= -10000) { m_3DBiquad = data->m_3DBiquad; }
+    if (m_3DPriority <= -10000) { m_3DPriority = data->m_3DPriority; }
+    if (m_DecayCurve <= -10000) { m_DecayCurve = data->m_DecayCurve; }
+    if (m_DecayRatio[0] <= UNSET_VALUE) { m_DecayRatio[0] = data->m_DecayRatio[0]; }
+    if (m_DecayRatio[1] <= UNSET_VALUE) { m_DecayRatio[1] = data->m_DecayRatio[1]; }
+    if (m_DopplerFactor <= -10000) { m_DopplerFactor = data->m_DopplerFactor; }
+    if (m_UserParam <= -10000) { m_UserParam = data->m_UserParam; }
+    if (m_ActorParamA <= UNSET_VALUE) { m_ActorParamA = data->m_ActorParam[0]; }
+    if (m_ActorParamB <= UNSET_VALUE) { m_ActorParamB = data->m_ActorParam[1]; }
+    if (m_EffectSignalName[0] == '\0') {
+        CopyLabel(m_EffectSignalName, data->m_EffectSignalName);
+        m_EffectSignalId = data->m_EffectSignalId;
+    }
+    if (m_EventName[0] == '\0') {
+        CopyLabel(m_EventName, data->m_EventName);
+        m_EventId = data->m_EventId;
+    }
+    if (m_SignalName[0] == '\0') {
+        CopyLabel(m_SignalName, data->m_SignalName);
+    }
+    if (m_SignalOffset <= -10000) { m_SignalOffset = data->m_SignalOffset; }
+    if (m_SignalOffsetMode <= -10000) { m_SignalOffsetMode = data->m_SignalOffsetMode; }
+    if (m_Options[0] <= -10000) { m_Options[0] = data->m_Options[0]; }
+    if (m_Options[1] <= -10000) { m_Options[1] = data->m_Options[1]; }
+    if (m_Options[2] <= -10000) { m_Options[2] = data->m_Options[2]; }
+    if (m_Options[3] <= -10000) { m_Options[3] = data->m_Options[3]; }
+    if (m_Options[4] <= -10000) { m_Options[4] = data->m_Options[4]; }
+    if (m_Options[5] <= -10000) { m_Options[5] = data->m_Options[5]; }
+    if (m_Options[6] <= -10000) { m_Options[6] = data->m_Options[6]; }
+    if (m_Options[7] <= -10000) { m_Options[7] = data->m_Options[7]; }
+    if (m_Options[8] <= -10000) { m_Options[8] = data->m_Options[8]; }
+    if (m_Options[9] <= -10000) { m_Options[9] = data->m_Options[9]; }
+    if (m_Options[10] <= -10000) { m_Options[10] = data->m_Options[10]; }
+    if (m_Options[11] <= -10000) { m_Options[11] = data->m_Options[11]; }
+    if (m_Options[12] <= -10000) { m_Options[12] = data->m_Options[12]; }
+    if (m_Options[13] <= -10000) { m_Options[13] = data->m_Options[13]; }
+    if (m_Options[14] <= -10000) { m_Options[14] = data->m_Options[14]; }
+    if (m_Options[15] <= -10000) { m_Options[15] = data->m_Options[15]; }
+    if (m_Options[16] <= -10000) { m_Options[16] = data->m_Options[16]; }
+    if (m_Options[17] <= -10000) { m_Options[17] = data->m_Options[17]; }
+    if (m_Options[18] <= -10000) { m_Options[18] = data->m_Options[18]; }
+    if (m_Options[19] <= -10000) { m_Options[19] = data->m_Options[19]; }
 }
 
 // 0x7100033b60
@@ -762,9 +1155,80 @@ u32 Manager::FindData(const char* label, u32 hash) {
 // 0x710003582c
 VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 index, const char* sub_name,
                                     const Handle& actor, const PlayParam& param) {
-    // TODO: 1416 bytes. As PlayVoice, for data found by index; makes its voices with
-    // 0x7100035db4, 0x7100035eac and 0x7100035fa8.
-    return VoiceHandle();
+    if (m_Finalized) {
+        VoiceHandle handle;
+        return handle;
+    }
+    s_Created->m_Mutex.Lock();
+    CheckVoicePools();
+    Voice* voice = nullptr;
+    if (index == static_cast<u32>(-1)) {
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, index, sub_name,
+                                   const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+    } else if ((index & 0x02000000) != 0) {
+        data::SeqVoiceInfo* info = nullptr;
+        const data::SeqVoiceData* data = data::GetSeqVoiceData(index, &info, false);
+        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                      reinterpret_cast<const data::VoiceBuffer*>(sub_name),
+                                      const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+    } else if ((index & 0x08000000) != 0) {
+        data::VibrationInfo* info = nullptr;
+        const data::VibrationData* data = data::GetVibrationData(index, &info, false);
+        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
+                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, Handle());
+    } else if ((index & 0x01000000) != 0) {
+        data::VoiceInfo* info = nullptr;
+        const data::VoiceData* data = data::GetVoiceData(index, &info, false);
+        if (data->m_StreamType != 0) {
+            const_cast<PlayParam&>(param).m_Count++;
+            if (sub_name != nullptr) {
+                data::VoiceBuffer* sub = reinterpret_cast<data::VoiceBuffer*>(const_cast<char*>(sub_name));
+                sub->SetDefaults(data);
+                VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType, sub_name, actor,
+                                               param, Handle());
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            } else {
+                data::VoiceBuffer* buf = m_VoiceBuffers.Create();
+                buf->SetLabels(data);
+                VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType,
+                                               reinterpret_cast<const char*>(buf), actor, param, Handle());
+                m_VoiceBuffers.Free(buf);
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            }
+        }
+        data::VibrationInfo* vibInfo = nullptr;
+        const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
+        if (vibData != nullptr) {
+            voice = new (m_VibVoicePool.m_List.Take())
+                VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data, sub_name,
+                         const_cast<Handle&>(actor).Get<Actor>(), param, Handle());
+        } else {
+            voice = new (m_VoicePool.m_List.Take())
+                Voice(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
+                      const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+        }
+    } else {
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, index, sub_name,
+                                   const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
+    }
+    if (param.m_Prepare) {
+        voice->WaitStart();
+    }
+    if (!voice->UpdateVoice(true)) {
+        m_DefaultLength = voice->CalcDistance();
+        if (!voice->m_Invalid) {
+            voice->Release();
+            s_Created->m_Mutex.Unlock();
+            VoiceHandle handle;
+            return handle;
+        }
+    }
+    VoiceHandle handle;
+    handle.Set(voice);
+    s_Created->m_Mutex.Unlock();
+    return handle;
 }
 
 // 0x71000360a4
@@ -784,9 +1248,80 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
 // 0x7100036a1c
 VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, const char* name, const char* flag_name,
                                   u32 flag_hash, const char* sub_name, const PlayParam& param) {
-    // TODO: 1312 bytes. As PlayVoice, with a temporary actor at (x, y, z) (0x7100036f3c,
-    // 0x710003705c, 0x710003717c make the voices).
-    return VoiceHandle();
+    if (m_Finalized) {
+        VoiceHandle handle;
+        return handle;
+    }
+    s_Created->m_Mutex.Lock();
+    CheckVoicePools();
+    u32 id = FindData(flag_name, flag_hash);
+    Voice* voice = nullptr;
+    if (id == static_cast<u32>(-1)) {
+        voice = m_VoicePool.Create(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                                   sub_name, param, nullptr);
+    } else if ((id & 0x02000000) != 0) {
+        data::SeqVoiceInfo* info = nullptr;
+        const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info, false);
+        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                      reinterpret_cast<const data::VoiceBuffer*>(sub_name), x, y, z, param, nullptr);
+    } else if ((id & 0x08000000) != 0) {
+        data::VibrationInfo* info = nullptr;
+        const data::VibrationData* data = data::GetVibrationData(id, &info, false);
+        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
+                                      sub_name, param, Handle(), x, y, z);
+    } else if ((id & 0x01000000) != 0) {
+        data::VoiceInfo* info = nullptr;
+        const data::VoiceData* data = data::GetVoiceData(id, &info, false);
+        if (data->m_StreamType != 0) {
+            const_cast<PlayParam&>(param).m_Count++;
+            if (sub_name != nullptr) {
+                data::VoiceBuffer* sub = reinterpret_cast<data::VoiceBuffer*>(const_cast<char*>(sub_name));
+                sub->SetDefaults(data);
+                VoiceHandle handle = PlayVoicePos(owner, x, y, z, name, data->m_SoundLabel, data->m_PlayType, sub_name,
+                                                  param);
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            } else {
+                data::VoiceBuffer* buf = m_VoiceBuffers.Create();
+                buf->SetLabels(data);
+                VoiceHandle handle = PlayVoicePos(owner, x, y, z, name, data->m_SoundLabel, data->m_PlayType,
+                                                  reinterpret_cast<const char*>(buf), param);
+                m_VoiceBuffers.Free(buf);
+                s_Created->m_Mutex.Unlock();
+                return handle;
+            }
+        }
+        data::VibrationInfo* vibInfo = nullptr;
+        const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
+        if (vibData != nullptr) {
+            voice = new (m_VibVoicePool.m_List.Take())
+                VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data, sub_name,
+                         PlayParam(param), Handle(), x, y, z);
+        } else {
+            voice = new (m_VoicePool.m_List.Take())
+                Voice(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
+                      PlayParam(param), nullptr);
+        }
+    } else {
+        voice = m_VoicePool.Create(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+                                   sub_name, param, nullptr);
+    }
+    if (param.m_Prepare) {
+        voice->WaitStart();
+    }
+    if (!voice->UpdateVoice(true)) {
+        m_DefaultLength = voice->CalcDistance();
+        if (!voice->m_Invalid) {
+            voice->Release();
+            s_Created->m_Mutex.Unlock();
+            VoiceHandle handle;
+            return handle;
+        }
+    }
+    VoiceHandle handle;
+    handle.Set(voice);
+    s_Created->m_Mutex.Unlock();
+    return handle;
 }
 
 // 0x710003729c
@@ -869,7 +1404,7 @@ s32 Manager::CountVoice(const char* name) {
 // 0x7100037684
 Listener* Manager::GetListener(s32 index) {
     s32 which = index != -1 ? index : m_ListenerIndex;
-    return which != 0 ? m_Listeners.Back() : m_Listeners.Front();
+    return which == 0 ? m_Listeners.Front() : m_Listeners.Back();
 }
 
 // 0x71000376ac
@@ -938,7 +1473,8 @@ SlotHandle Manager::GetSlotHandle(const char* name) {
             return handle;
         }
     }
-    return SlotHandle();
+    SlotHandle handle;
+    return handle;
 }
 
 // 0x7100037c2c
@@ -961,7 +1497,8 @@ VoiceHandle Manager::GetVoiceHandle(const char* name, Handle& actor) {
             return handle;
         }
     }
-    return VoiceHandle();
+    VoiceHandle handle;
+    return handle;
 }
 
 // 0x7100037d08
@@ -974,7 +1511,8 @@ VoiceHandle Manager::GetVoiceHandle(const char* name) {
             return handle;
         }
     }
-    return VoiceHandle();
+    VoiceHandle handle;
+    return handle;
 }
 
 // 0x7100037d84
@@ -1029,20 +1567,37 @@ void Manager::SetSlotSendAuxA(f32 send, f32 fade) {
 
 // 0x7100038124
 void Manager::RegisterFx(fx::FxBase* fx) {
-    s32 ch = fx->GetChannel();
-    s32 list;
+    s64 ch = fx->GetChannel();
     if (fx->IsAux()) {
-        list = fx->GetAuxBus();
-        if (static_cast<u32>(list) >= FX_LIST_COUNT) {
-            return;
+        switch (fx->GetAuxBus()) {
+        case 0: m_Fx[ch][0].PushBack(fx); break;
+        case 1: m_Fx[ch][1].PushBack(fx); break;
+        case 2: m_Fx[ch][2].PushBack(fx); break;
+        case 3: m_Fx[ch][3].PushBack(fx); break;
+        case 4: m_Fx[ch][4].PushBack(fx); break;
+        case 5: m_Fx[ch][5].PushBack(fx); break;
+        case 6: m_Fx[ch][6].PushBack(fx); break;
+        case 7: m_Fx[ch][7].PushBack(fx); break;
+        case 8: m_Fx[ch][8].PushBack(fx); break;
+        case 9: m_Fx[ch][9].PushBack(fx); break;
+        case 10: m_Fx[ch][10].PushBack(fx); break;
+        case 11: m_Fx[ch][11].PushBack(fx); break;
         }
     } else {
-        list = fx->GetBus() + 1;
-        if (static_cast<u32>(list) >= FX_LIST_COUNT) {
-            return;
+        switch (fx->GetBus()) {
+        case 0: m_Fx[ch][1].PushBack(fx); break;
+        case 1: m_Fx[ch][2].PushBack(fx); break;
+        case 2: m_Fx[ch][3].PushBack(fx); break;
+        case 3: m_Fx[ch][4].PushBack(fx); break;
+        case 4: m_Fx[ch][5].PushBack(fx); break;
+        case 5: m_Fx[ch][6].PushBack(fx); break;
+        case 6: m_Fx[ch][7].PushBack(fx); break;
+        case 7: m_Fx[ch][8].PushBack(fx); break;
+        case 8: m_Fx[ch][9].PushBack(fx); break;
+        case 9: m_Fx[ch][10].PushBack(fx); break;
+        case 10: m_Fx[ch][11].PushBack(fx); break;
         }
     }
-    m_Fx[ch][list].PushBack(fx);
 }
 
 // The effects of one bus: made by the back end, put on bus `bus` channel `ch` and registered.
@@ -1298,9 +1853,59 @@ Handle Manager::AddAuxFx(Handle& handle, s32 bus, s32 ch) {
 
 // 0x7100039634
 void Manager::ReleaseFx(fx::FxBase* fx) {
-    // TODO: 1656 bytes. Disables the effect, waits until the back end can remove it (printing
-    // "#SoundLibrary warning : Effect remove time out from bus : %s\n" when it times out), takes
-    // it off its bus, unlinks it from its effect list and gives it back to the back end.
+    fx->Disable();
+    s32 i;
+    for (i = 0; i < 100; i++) {
+        if (fx->IsRemovable()) {
+            break;
+        }
+        target::g_Target->Sleep(1);
+    }
+    if (i == 100) {
+        g_Proxy->Print("#SoundLibrary warning : Effect remove time out from bus : %s\n",
+                       fx->GetName());
+    }
+    s_Created->m_Mutex.Lock();
+    if (fx->IsAux()) {
+        target::g_Target->RemoveSubMixEffect(fx->GetAuxBus(), fx, fx->GetChannel());
+    } else {
+        target::g_Target->RemoveEffect(fx->GetBus(), fx, fx->GetChannel());
+    }
+    target::g_Target->Sleep(5);
+    s64 ch = fx->GetChannel();
+    if (fx->IsAux()) {
+        switch (fx->GetAuxBus()) {
+        case 0: m_Fx[ch][0].Erase(fx); break;
+        case 1: m_Fx[ch][1].Erase(fx); break;
+        case 2: m_Fx[ch][2].Erase(fx); break;
+        case 3: m_Fx[ch][3].Erase(fx); break;
+        case 4: m_Fx[ch][4].Erase(fx); break;
+        case 5: m_Fx[ch][5].Erase(fx); break;
+        case 6: m_Fx[ch][6].Erase(fx); break;
+        case 7: m_Fx[ch][7].Erase(fx); break;
+        case 8: m_Fx[ch][8].Erase(fx); break;
+        case 9: m_Fx[ch][9].Erase(fx); break;
+        case 10: m_Fx[ch][10].Erase(fx); break;
+        case 11: m_Fx[ch][11].Erase(fx); break;
+        }
+    } else {
+        switch (fx->GetBus()) {
+        case 0: m_Fx[ch][1].Erase(fx); break;
+        case 1: m_Fx[ch][2].Erase(fx); break;
+        case 2: m_Fx[ch][3].Erase(fx); break;
+        case 3: m_Fx[ch][4].Erase(fx); break;
+        case 4: m_Fx[ch][5].Erase(fx); break;
+        case 5: m_Fx[ch][6].Erase(fx); break;
+        case 6: m_Fx[ch][7].Erase(fx); break;
+        case 7: m_Fx[ch][8].Erase(fx); break;
+        case 8: m_Fx[ch][9].Erase(fx); break;
+        case 9: m_Fx[ch][10].Erase(fx); break;
+        case 10: m_Fx[ch][11].Erase(fx); break;
+        }
+    }
+    s_Created->m_Mutex.Unlock();
+    fx->~FxBase();
+    Free(fx);
 }
 
 // 0x7100039cac
@@ -1335,8 +1940,25 @@ Handle Manager::CreateFinalMixMultiBridge(const char* name, s32 count, bool deta
 
 // 0x7100039f60
 void Manager::ReleaseFinalMixFx(fx::FxBase* fx) {
-    // TODO: 372 bytes. As ReleaseFx, for the final mix ("#SoundLibrary warning : Effect remove
-    // time out from FinalMix : %s\n").
+    fx->Disable();
+    s32 i;
+    for (i = 0; i < 100; i++) {
+        if (fx->IsRemovable()) {
+            break;
+        }
+        target::g_Target->Sleep(1);
+    }
+    if (i == 100) {
+        g_Proxy->Print("#SoundLibrary warning : Effect remove time out from FinalMix : %s\n",
+                       fx->GetName());
+    }
+    s_Created->m_Mutex.Lock();
+    target::g_Target->RemoveFinalMixEffect(fx);
+    target::g_Target->Sleep(5);
+    m_FinalMixFx.Erase(fx);
+    s_Created->m_Mutex.Unlock();
+    fx->~FxBase();
+    Free(fx);
 }
 
 // 0x710003a0d4

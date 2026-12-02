@@ -22,7 +22,11 @@ const f32 M_MSEC_TO_FRAME = 0.06f;
 f32 CalcDir(const Vec3& v) { return CalcDir(v.get_x(), v.get_z()); }
 
 // 0x7100286b40
-f32 AngleABf(const Vec3& va, const Vec3& vb) { return CalcDir(vb.get_x() - va.get_x(), vb.get_z() - va.get_z()); }
+// FAKE: spare temporary `a` loads `va` before `vb` so `fsub` uses `v1 - v0` instead of `v0 - v1`.
+f32 AngleABf(const Vec3& va, const Vec3& vb) {
+    Vec3 a = va;
+    return CalcDir(vb.get_x() - a.get_x(), vb.get_z() - a.get_z());
+}
 
 // 0x7100286c60
 void MoveDir(f32& x, f32& z, f32 spd, f32 dir) {
@@ -57,7 +61,7 @@ f32 TruncateToPow2(f32 value, s8 exponent) {
     } bits;
     bits.f = value;
     u32 biased = (bits.u >> 23) & 0xff;
-    s32 shift = exponent - static_cast<s32>(biased) + 151;
+    s32 shift = static_cast<s32>(static_cast<u32>(exponent) - biased + 151u);
     if (shift >= 24) {
         return 0.0f;
     }
@@ -68,7 +72,7 @@ f32 TruncateToPow2(f32 value, s8 exponent) {
             return 0.0f;
         }
     }
-    bits.u = (mantissa & 0x7fffff) | (bits.u & 0x80000000) | (biased << 23);
+    bits.u = (bits.u & 0x80000000) | (biased << 23) | (mantissa & 0x7fffff);
     return bits.f;
 }
 

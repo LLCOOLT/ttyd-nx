@@ -8,9 +8,11 @@
 #include "collision/hit/shape_visit.h"
 #include "collision/object/obj_root.h"
 #include "global/c_collision_scene.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
+#include "wld/fld/manager.h"
 
 namespace collision {
 namespace hit {
@@ -21,16 +23,10 @@ static inline bool IsActive(const object::ObjRoot* obj) { return obj == nullptr 
 // Whether `a` reacts to `b`: their objects' groups and masks, both entries enabled and active,
 // and the group of `b` in the mask of `a`.
 static inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
-    if (a.m_Owner != nullptr && b.m_Owner != nullptr && (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) == 0) {
-        return false;
-    }
-    if (!IsActive(a.m_Owner) || !a.m_Enabled || !a.m_Active) {
-        return false;
-    }
-    if (!IsActive(b.m_Owner) || !b.m_Enabled || !b.m_Active) {
-        return false;
-    }
-    return (b.m_Group & a.m_CollideMask) != 0;
+    bool ownerHit =
+        a.m_Owner == nullptr || b.m_Owner == nullptr || (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) != 0;
+    bool active = IsActive(a.m_Owner) && a.m_Enabled && a.m_Active && IsActive(b.m_Owner) && b.m_Enabled && b.m_Active;
+    return ownerHit && active && (b.m_Group & a.m_CollideMask) != 0;
 }
 
 // The test of the placed copies of two shapes; `pos` gets the hit position when it is given.
@@ -70,19 +66,19 @@ void EntryHit(ShapeObj* self, ShapeObj* other, std::unique_ptr<util::DynamicTupl
     info.m_Self = self;
     info.m_Other = other;
     info.m_State = HIT_STATE_NONE;
+    info.m_Group = static_cast<u32>(-1);
     s32 place = -1;
     if (result != nullptr) {
         const s32* hitPlace = static_cast<const s32*>(result->Get(typeid(result::ResultHitPlace)));
         if (hitPlace != nullptr) {
             place = *hitPlace;
+            info.m_Group = place;
         }
-        info.m_Result = result->Clone();
     }
-    info.m_Group = place;
+    info.m_Result = result != nullptr ? result->Clone() : nullptr;
     wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(self->m_Owner->m_User);
-    // TODO: the character is skipped while its bytes at +0xb00 or +0xb01 are set, and while the
-    // flags at +0x79 of the field manager and +0x49a5 of the pouch are set.
-    if (chr != nullptr) {
+    if (chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
+        !pouch::g_PouchData->gameoverNoCheck) {
         chr->checkHit(&info, react);
     }
     if (info.m_Group != (u32)-1) {

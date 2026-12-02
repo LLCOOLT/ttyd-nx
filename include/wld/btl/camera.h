@@ -91,14 +91,17 @@ public:
     f32 m_Zoom;
     s32 m_MoveSpeedLv;
     s32 m_ZoomSpeedLv;
-    u8 pad_30[0x70 - 0x30];
+    math::Vec3 m_Pos;      // 0x30
+    math::Vec3 m_PrevPos;  // 0x40
+    math::Vec3 m_At;       // 0x50
+    math::Vec3 m_PrevAt;   // 0x60
     math::Vec3 m_PosOffset;
     // How far the camera moved this frame (the command menu waits until it is under 0.2).
-    math::Vec3 m_MoveSpeed;  // 0x80
-    u8 pad_90[0xa0 - 0x90];
+    math::Vec3 m_MoveSpeed;    // 0x80
+    math::Vec3 m_AtMoveSpeed;  // 0x90
     math::Vec3 m_CameraOffset;
     math::Vec3 m_TargetOffset;
-    u8 pad_c0[0xd0 - 0xc0];
+    math::Vec3 m_ListenerPos;  // 0xc0
     bool m_DirectListener;
     u8 pad_d1[0xe0 - 0xd1];
     math::Vec3 m_DirectListenerPos;
@@ -125,7 +128,9 @@ public:
     f32 m_ShakeW1;
     f32 m_ShakeH0;
     f32 m_ShakeH1;
-    u8 pad_188[0x194 - 0x188];
+    f32 m_ShakePosX;  // 0x188
+    f32 m_ShakePosY;  // 0x18c
+    f32 m_ViewAngle;  // 0x190
     // Set when the mode is set: the camera jumps to the new mode's position.
     bool m_ModeReset;
     bool m_Limit;

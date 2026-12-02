@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "gfx/handle.h"
+#include "gfx/shape.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -54,7 +55,7 @@ public:
 };
 
 // The handle base is gfx::ShapeObj's (its list node follows at 0x10).
-class TextPane : public HandlePtr {
+class TextPane : public ShapeDrawer {
 public:
     // The quad the panes draw their characters with: one buffer in its own GPU memory, shared
     // by every pane (a function-local static of draw, destroyed by 0x71002767a0).
@@ -69,10 +70,9 @@ public:
     TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax);
     ~TextPane() override;
 
-    virtual void update();                   // slot 3, 0x710027679c: nothing
-    virtual void draw(CommandBuffer& cmd);   // slot 4, 0x710027559c
+    void update() override;                   // slot 3, 0x710027679c: nothing
+    void draw(CommandBuffer& cmd) override;   // slot 4, 0x710027559c
 
-    u8 pad_10[0x20 - 0x10];          // the ShapeObj list node
     Shape* m_Shape;                  // 0x20: the shape of the model the pane is drawn on
     models::DefaultObj* m_Model;     // 0x28
     ui::UI* m_Locator;               // 0x30

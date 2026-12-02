@@ -250,9 +250,14 @@ void Fade::Set(f32 target, const Fade& fade) {
 // 0x7100098cd0
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
-      m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_ReleaseElapsed(0.0f),
-      m_Attack(0.0f), m_Hold(0.0f), m_Decay(0.0f), m_Release(0.0f), m_From(0.0f), m_AttackCurve(0), m_DecayCurve(0),
-      m_ReleaseCurve(0) {
+      m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_AttackCurve(0),
+      m_DecayCurve(0), m_ReleaseCurve(0) {
+    m_ReleaseElapsed = 0.0f;
+    m_Attack = 0.0f;
+    m_Hold = 0.0f;
+    m_Decay = 0.0f;
+    m_Release = 0.0f;
+    m_From = 0.0f;
     m_Value = 1.0f;
     m_Sustain = 1.0f;
     m_State = STATE_START;
@@ -302,23 +307,22 @@ bool Fade::CtrlTypeAHDSR::Update(f32 frames) {
 
 // 0x7100098eb4
 void Fade::CtrlTypeAHDSR::Start(f32 target) {
-    if (!m_UseData) {
-        return;
+    if (m_UseData) {
+        m_Value = 1.0f;
+        m_AttackElapsed = 0.0f;
+        m_HoldElapsed = 0.0f;
+        m_DecayElapsed = 0.0f;
+        m_Sustain = m_DataSustain;
+        m_ReleaseElapsed = 0.0f;
+        m_Attack = m_DataAttack / DATA_FRAME_MSEC;
+        m_Hold = m_DataHold / DATA_FRAME_MSEC;
+        m_Decay = m_DataDecay / DATA_FRAME_MSEC;
+        m_Release = m_DataRelease / DATA_FRAME_MSEC;
+        m_AttackCurve = m_DataAttackCurve;
+        m_DecayCurve = m_DataDecayCurve;
+        m_ReleaseCurve = m_DataReleaseCurve;
     }
     m_State = STATE_START;
-    m_Value = 1.0f;
-    m_AttackElapsed = 0.0f;
-    m_HoldElapsed = 0.0f;
-    m_DecayElapsed = 0.0f;
-    m_Sustain = m_DataSustain;
-    m_ReleaseElapsed = 0.0f;
-    m_Attack = m_DataAttack / DATA_FRAME_MSEC;
-    m_Hold = m_DataHold / DATA_FRAME_MSEC;
-    m_Decay = m_DataDecay / DATA_FRAME_MSEC;
-    m_Release = m_DataRelease / DATA_FRAME_MSEC;
-    m_AttackCurve = m_DataAttackCurve;
-    m_DecayCurve = m_DataDecayCurve;
-    m_ReleaseCurve = m_DataReleaseCurve;
 }
 
 void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {

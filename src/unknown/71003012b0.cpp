@@ -43,12 +43,12 @@ void RegisterTypedefs(asIScriptEngine* engine) {
 namespace dbg {
 
 // 0x7100301644
-DrawManager::DrawManager() : m_Style(), m_Style2D() {
+DrawManager::DrawManager() {
     g_DrawManager = this;
-    m_Context.reset(new Context());
+    m_Context = new Context();
     m_Buffer = new Buffer();
-    m_Style.reset(new Style());
-    m_Style2D.reset(new Style());
+    m_Style.reset(new Style);
+    m_Style2D.reset(new Style);
 }
 
 }  // namespace dbg

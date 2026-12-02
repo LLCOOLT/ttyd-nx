@@ -12,14 +12,38 @@ namespace {
 // 0x7100233714
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
-    gfx::g_Manager->allocTextureSlot(view, slot);
+    gfx::Manager* mgr = gfx::g_Manager;
+    s32 index;
+    {
+        std::lock_guard<nn::os::Mutex> lock(mgr->m_DescriptorMutex);
+        s32 bit = 0;
+        s32 count = mgr->m_TextureSlotBits.m_Count;
+        u64* words = mgr->m_TextureSlotBits.m_Words;
+        for (s32 i = 0; i < count; i++) {
+            u64 mask = 1ull << (i & 63);
+            if ((words[i >> 6] & mask) == 0) {
+                words[i >> 6] |= mask;
+                bit = i;
+                break;
+            }
+        }
+        index = mgr->m_TextureSlotBase + bit;
+    }
+    nn::gfx::DescriptorPool& pool = gfx::g_Manager->m_TexturePool;
+    pool.BeginUpdate();
+    pool.SetTextureView(index, &view);
+    pool.EndUpdate();
+    pool.GetDescriptorSlot(slot, index);
     return true;
 }
 
 // 0x7100233690
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData) {
-    gfx::g_Manager->freeTextureSlot(*slot);
+    s32 index = gfx::g_Manager->m_TexturePool.GetDescriptorSlotIndex(*slot);
+    gfx::Manager* mgr = gfx::g_Manager;
+    std::lock_guard<nn::os::Mutex> lock(mgr->m_DescriptorMutex);
+    mgr->m_TextureSlotBits.release(index - mgr->m_TextureSlotBase);
 }
 
 }  // namespace

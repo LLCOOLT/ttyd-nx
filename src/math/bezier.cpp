@@ -205,45 +205,49 @@ void EasingParam::UpdateLength() {
     f32 length = 1.0f;
     if (m_Values != nullptr) {
         u32 count;
-        if (m_Storage == STORAGE_VECTOR) {
-            switch (m_Dimension) {
-            case 3:
+        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+            count = static_cast<const CScriptArray*>(m_Values)->GetSize();
+        } else if (m_Storage == STORAGE_VECTOR) {
+            if (m_Dimension == 3) {
                 count = static_cast<const std::vector<Vec3>*>(m_Values)->size();
-                break;
-            case 2:
+            } else if (m_Dimension == 2) {
                 count = static_cast<const std::vector<Vec2>*>(m_Values)->size();
-                break;
-            case 1:
+            } else if (m_Dimension == 1) {
                 count = static_cast<const std::vector<f32>*>(m_Values)->size();
-                break;
-            default:
+            } else {
                 m_Length = length;
                 return;
             }
-        } else if (m_Storage == STORAGE_SCRIPT_ARRAY) {
-            count = static_cast<const CScriptArray*>(m_Values)->GetSize();
         } else {
             m_Length = length;
             return;
         }
-        if (count >= 2 && (m_Storage == STORAGE_VECTOR || m_Storage == STORAGE_SCRIPT_ARRAY)) {
-            Storage storage = static_cast<Storage>(m_Storage);
-            switch (m_Dimension) {
-            case 3: {
-                const Vec3& first = StoredValue<Vec3>(storage, m_Values, 0);
-                const Vec3& second = StoredValue<Vec3>(storage, m_Values, 1);
-                length = (second - first).Length();
-                break;
-            }
-            case 2: {
-                const Vec2& first = StoredValue<Vec2>(storage, m_Values, 0);
-                const Vec2& second = StoredValue<Vec2>(storage, m_Values, 1);
-                length = (second - first).Length();
-                break;
-            }
-            case 1:
-                length = StoredValue<f32>(storage, m_Values, 1) - StoredValue<f32>(storage, m_Values, 0);
-                break;
+        if (count >= 2) {
+            if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+                if (m_Dimension == 3) {
+                    Vec3 first = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(0));
+                    Vec3 second = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(1));
+                    length = (second - first).Length();
+                } else if (m_Dimension == 2) {
+                    Vec2 first = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(0));
+                    Vec2 second = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(1));
+                    length = (second - first).Length();
+                } else if (m_Dimension == 1) {
+                    f32 first = *static_cast<const f32*>(static_cast<const CScriptArray*>(m_Values)->At(0));
+                    f32 second = *static_cast<const f32*>(static_cast<const CScriptArray*>(m_Values)->At(1));
+                    length = second - first;
+                }
+            } else if (m_Storage == STORAGE_VECTOR) {
+                if (m_Dimension == 3) {
+                    const std::vector<Vec3>* vec = static_cast<const std::vector<Vec3>*>(m_Values);
+                    length = (vec->at(1) - vec->at(0)).Length();
+                } else if (m_Dimension == 2) {
+                    const std::vector<Vec2>* vec = static_cast<const std::vector<Vec2>*>(m_Values);
+                    length = (vec->at(1) - vec->at(0)).Length();
+                } else if (m_Dimension == 1) {
+                    const std::vector<f32>* vec = static_cast<const std::vector<f32>*>(m_Values);
+                    length = vec->at(1) - vec->at(0);
+                }
             }
         }
     }
@@ -255,7 +259,9 @@ void EasingParam::Clear() {
     if (m_Values == nullptr) {
         return;
     }
-    if (m_Storage == STORAGE_VECTOR) {
+    if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+        static_cast<const CScriptArray*>(m_Values)->Release();
+    } else if (m_Storage == STORAGE_VECTOR) {
         if (m_Dimension == 3) {
             DeleteVector<Vec3>();
         } else if (m_Dimension == 2) {
@@ -265,8 +271,6 @@ void EasingParam::Clear() {
         } else {
             return;
         }
-    } else if (m_Storage == STORAGE_SCRIPT_ARRAY) {
-        static_cast<const CScriptArray*>(m_Values)->Release();
     } else {
         return;
     }

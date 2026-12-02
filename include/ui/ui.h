@@ -104,6 +104,29 @@ struct SceneNode {
     void addUIs(gfx::models::DefaultObj* model, s32 fontSize);
     void addUIs(gfx::models::DefaultObj* model, const UIModelData* data);
 
+    // Removes `target` from the node's list and releases it.
+    void removeUI(UI* target) {
+        if (target == nullptr) {
+            return;
+        }
+        UI* prev = nullptr;
+        for (UI* cur = m_UIs; cur != target && cur != nullptr; cur = cur->m_Next) {
+            prev = cur;
+        }
+        if (prev == nullptr) {
+            m_UIs = target->m_Next;
+        } else {
+            prev->m_Next = target->m_Next;
+        }
+        if (--target->m_RefCount <= 0) {
+            if (target->nn::util::IntrusiveListNode::IsLinked()) {
+                target->m_Manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
+                    static_cast<nn::util::IntrusiveListNode*>(target)));
+            }
+            delete target;
+        }
+    }
+
     char m_Name[0x80];
     SceneNode* m_Next;  // 0x80
     u8 m_Priority;      // 0x88: the list is kept in decreasing priority

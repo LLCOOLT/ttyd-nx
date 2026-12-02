@@ -25,15 +25,15 @@ u32 g_HandleCapacity[HANDLE_TYPE_COUNT] = {0x2000, 0x2000, 0xc00, 0x400, 0x4000}
 void InitializeHandles() {
     for (u32 type = 0; type < HANDLE_TYPE_COUNT; type++) {
         u32 capacity = g_HandleCapacity[type];
-        HandleSlot* slots =
-            static_cast<HandleSlot*>(mem::g_Manager->Alloc(capacity * sizeof(HandleSlot), 0x10, 0));
+        size_t bytes = capacity * sizeof(HandleSlot);
+        HandleSlot* slots = static_cast<HandleSlot*>(mem::g_Manager->Alloc(bytes, 0x10, 0));
         if (capacity != 0) {
             memset(slots, 0, capacity * sizeof(HandleSlot));
-            for (u32 i = 0; i < capacity; i++) {
-                slots[i].serial = 0;
-            }
         }
         g_HandleSlots[type] = slots;
+        for (u32 i = 0; i < capacity; i++) {
+            g_HandleSlots[type][i].serial = 0;
+        }
         g_HandleSerials[type] = 0;
         g_HandleNext[type] = 0;
         g_HandleCounts[type] = 0;
@@ -47,9 +47,8 @@ namespace gfx {
 WorkerPool* g_WorkerPool;
 
 // 0x71002f0f70
-WorkerPool::WorkerPool() {
-    m_Core = nn::os::GetCurrentCoreNumber();
-    m_CoreMask = nn::os::GetThreadAvailableCoreMask();
+WorkerPool::WorkerPool()
+    : m_Core(nn::os::GetCurrentCoreNumber()), m_CoreMask(nn::os::GetThreadAvailableCoreMask()) {
     for (u32 core = 0; core < 64; core++) {
         if (core == static_cast<u32>(m_Core) || ((m_CoreMask >> core) & 1) == 0) {
             continue;
@@ -69,13 +68,15 @@ void WorkerPool::WorkerMain(void* arg) {
     if (worker == nullptr) {
         return;
     }
-    worker->m_Start.wait();
-    while (worker->m_Function != nullptr) {
+    for (;;) {
+        worker->m_Start.wait();
+        if (worker->m_Function == nullptr) {
+            break;
+        }
         (*worker->m_Function)(worker->m_Counter);
         worker->m_Function = nullptr;
         worker->m_Counter = nullptr;
         worker->m_Idle.signal();
-        worker->m_Start.wait();
     }
 }
 

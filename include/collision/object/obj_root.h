@@ -53,6 +53,7 @@ public:
     f32 m_BoundsRadius;             // 0xd0
     math::Vec3 m_PrevBoundsCenter;  // 0xe0
     f32 m_PrevBoundsRadius;         // 0xf0
+    u8 pad_f4[0x100 - 0xf4];
     u32 m_Group;                    // 0x100
     u32 m_CollideMask;              // 0x104: the mask the shapes added later get
     bool m_Enabled;                 // 0x108

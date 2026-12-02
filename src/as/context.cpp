@@ -121,11 +121,9 @@ inline void Manager::waitForBuilds() {
     if (m_ThreadBuild) {
         m_ScriptMutex.Lock();
         for (;;) {
-            Script* script;
-            for (script = m_Scripts; script != nullptr; script = script->m_Next) {
-                if (script->m_BuildState < 1) {
-                    break;
-                }
+            Script* script = m_Scripts;
+            while (script != nullptr && script->m_BuildState >= 1) {
+                script = script->m_Next;
             }
             if (script == nullptr) {
                 break;
@@ -611,25 +609,9 @@ void Manager::destroyScript(Script* script) {
             releaseScript(script->m_Imports[i]);
         }
     }
-    Script* prev = nullptr;
-    for (Script* other = m_Scripts; other != nullptr; prev = other, other = other->m_Next) {
-        if (other != script) {
-            continue;
-        }
-        s64 start = g_ProxyAS->GetTick();
-        if (prev != nullptr) {
-            prev->m_Next = script->m_Next;
-            if (script->m_Built) {
-                g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
-                m_ScriptMutex.Unlock();
-                s32 result = g_Engine->DiscardModule(script->m_Name);
-                m_ScriptMutex.Lock();
-                if (result < 0) {
-                    g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
-                                           "Script failed to DiscardModule.");
-                }
-            }
-        } else {
+    if (m_Scripts != nullptr) {
+        if (m_Scripts == script) {
+            s64 start = g_ProxyAS->GetTick();
             m_Scripts = script->m_Next;
             if (script->m_Built) {
                 m_ScriptMutex.Unlock();
@@ -640,15 +622,41 @@ void Manager::destroyScript(Script* script) {
                                            "Script failed to DiscardModule.");
                 }
             }
+            m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+            // Main reads the flag here and does nothing with it.
+            if (m_ThreadBuild) {
+            }
+            script->finalize();
+            script->~Script();
+            m_ScriptAlloc.m_List.free(script);
+        } else {
+            Script* prev = m_Scripts;
+            while (prev->m_Next != nullptr) {
+                if (prev->m_Next == script) {
+                    s64 start = g_ProxyAS->GetTick();
+                    prev->m_Next = script->m_Next;
+                    if (script->m_Built) {
+                        g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
+                        m_ScriptMutex.Unlock();
+                        s32 result = g_Engine->DiscardModule(script->m_Name);
+                        m_ScriptMutex.Lock();
+                        if (result < 0) {
+                            g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                                   "Script failed to DiscardModule.");
+                        }
+                    }
+                    m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+                    // Main reads the flag here and does nothing with it.
+                    if (m_ThreadBuild) {
+                    }
+                    script->finalize();
+                    script->~Script();
+                    m_ScriptAlloc.m_List.free(script);
+                    break;
+                }
+                prev = prev->m_Next;
+            }
         }
-        m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
-        // Main reads the flag here and does nothing with it.
-        if (m_ThreadBuild) {
-        }
-        script->finalize();
-        script->~Script();
-        m_ScriptAlloc.m_List.free(script);
-        break;
     }
     m_ScriptMutex.Unlock();
 }
@@ -1070,9 +1078,8 @@ Manager::Manager()
       m_BuildExit(false), m_Building(false), m_ThreadBuild(false), m_ThreadBuildOn(false),
       m_ThreadBuildOff(false), m_ExecuteBlocked(false), m_ScriptMutex(true), m_EngineMutex(true),
       m_ProxyMutex(true), m_UnusedMutex(true), m_FullGarbageCollect(false), m_Executers(),
-      m_DiscardTime(0) {
-    // TODO: the byte at 0x12a0 is cleared with the arrays, and the eight bytes at 0x1480 too;
-    // neither is mapped.
+      m_CompileTime(0), m_BindTime(0), m_DiscardTime(0) {
+    // TODO: the byte at 0x12a0 is cleared with the arrays (not mapped).
     g_ManagerExists = true;
     m_Initialized = false;
 }
@@ -1101,16 +1108,16 @@ static void BuildThread(void* arg) {
             manager->m_ScriptMutex.Lock();
             Script* script = manager->m_Scripts;
             while (script != nullptr) {
-                if (script->m_BuildState != 0) {
+                if (script->m_BuildState == 0) {
+                    manager->m_ScriptMutex.Unlock();
+                    manager->m_EngineMutex.Lock();
+                    manager->destroyScript(script);
+                    manager->m_EngineMutex.Unlock();
+                    manager->m_ScriptMutex.Lock();
+                    script = manager->m_Scripts;
+                } else {
                     script = script->m_Next;
-                    continue;
                 }
-                manager->m_ScriptMutex.Unlock();
-                manager->m_EngineMutex.Lock();
-                manager->destroyScript(script);
-                manager->m_EngineMutex.Unlock();
-                manager->m_ScriptMutex.Lock();
-                script = manager->m_Scripts;
             }
             manager->m_ScriptMutex.Unlock();
             if (!manager->m_BuildSuspended) {
@@ -1330,14 +1337,10 @@ std::string GetScriptName(const char* path) {
     }
     // The thread index is read and not used.
     g_ProxyAS->GetThreadIndex();
-    s32 length = strlen(path);
-    const char* start = path + (length - 1);
+    s64 length = strlen(path);
+    const char* start = path + length - 1;
     const char* end = path;
-    if (length < 2) {
-        if (path <= start) {
-            return "dummy";
-        }
-    } else {
+    if (length >= 2) {
         const char* dot = path;
         do {
             if (*dot == '.') {
@@ -1354,19 +1357,16 @@ std::string GetScriptName(const char* path) {
             }
             start--;
         } while (path < start);
-        if (end <= start) {
-            return "dummy";
+    }
+    if (start < end) {
+        char* out = s_ScriptName;
+        for (const char* c = start; c <= end; c++) {
+            *out++ = *c;
         }
+        *out = '\0';
+        return std::string(s_ScriptName);
     }
-    if (end < start) {
-        end = start;
-    }
-    char* out = s_ScriptName;
-    for (const char* c = start; c <= end; c++) {
-        *out++ = *c;
-    }
-    *out = '\0';
-    return std::string(s_ScriptName);
+    return "dummy";
 }
 
 // The search of findMethod and findImportedMethod: the class in the script's module, then in
@@ -1494,7 +1494,7 @@ bool Manager::compileScript(Script* script) {
         }
     } else {
         for (s32 i = 0; i < script->m_ImportCount; i++) {
-            Script* import = script->m_Imports[i].get();
+            Script* import = script->m_Imports[i].operator->();
             if (!import->m_Built && !compileScript(import)) {
                 return false;
             }
@@ -1575,6 +1575,9 @@ bool Manager::compileScript(Script* script) {
         time = g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
         script->m_BindTime = time;
         m_BindTime += time;
+        // Main reads the flag here and does nothing with it.
+        if (m_ThreadBuild) {
+        }
         m_ScriptMutex.Unlock();
         result = true;
         script->m_Built = true;

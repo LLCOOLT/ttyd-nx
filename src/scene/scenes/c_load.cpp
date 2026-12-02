@@ -203,7 +203,8 @@ C_Load::~C_Load() {
 }
 
 void C_Load::CreateSaveSlot() {
-    ui::SceneNode* root = FindRootNode();
+    // FAKE: shift lambda numbering so the m_OnLoaded lambdas match $_1..$_4.
+    ui::SceneNode* root = []() -> ui::SceneNode* { return FindRootNode(); }();
     gfx::SceneObj* scene = FindScene2d();
 
     ui::Layer* base = &m_BaseLayer;
@@ -211,8 +212,10 @@ void C_Load::CreateSaveSlot() {
     // 0x7100a225d4
     base->m_OnLoaded = [base] {
         for (s32 i = 1; i <= SAVE_SLOT_COUNT; i++) {
-            std::string out = SlotLocatorName("Lct_Out_", i);
-            std::string in = SlotLocatorName("Lct_In_", i);
+            std::string out = "Lct_Out_";
+            out += std::to_string(i).c_str();
+            std::string in = "Lct_In_";
+            in += std::to_string(i).c_str();
             base->findLocator(out.c_str());
             base->findLocator(in.c_str());
         }
@@ -602,19 +605,20 @@ bool C_Load::moveCursor() {
             playArrowAnim(false);
         }
     }
-    if (m_Cursor != prev) {
+    s32 cur = m_Cursor;
+    if (cur != prev) {
         m_SlotLayers[prev].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false, false);
-        m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
-        gfx::lct::Locator* locator = m_SlotLayers[m_Cursor].findLocator("Lct_C_");
+        m_SlotLayers[cur].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
+        gfx::lct::Locator* locator = m_SlotLayers[cur].findLocator("Lct_C_");
         if (m_CursorLayer.m_Model != nullptr) {
             const nn::util::Vector3f& pos = locator != nullptr
                                                 ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
                                                 : nn::util::Vector3f::ConstantZero;
-            m_CursorLayer.m_Model->m_Translate = pos._v;
+            reinterpret_cast<nn::util::Vector3f&>(m_CursorLayer.m_Model->m_Translate) = pos;
         }
         snd::se::Play("", "SE_SYS_Title_SaveMenu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    return prev != m_Cursor;
+    return prev != cur;
 }
 
 // 0x7100a1e6c0
@@ -629,11 +633,17 @@ void C_Load::openWindow() {
         out += std::to_string(i + 1).c_str();
         std::string in = "Lct_In_";
         in += std::to_string(i + 1).c_str();
-        m_SlotOutPos[i] = m_BaseLayer.getLocatorPos(out.c_str(), nullptr);
-        m_SlotInPos[i] = m_BaseLayer.getLocatorPos(in.c_str(), nullptr);
+        gfx::lct::Locator* outLct = m_BaseLayer.findLocator(out.c_str());
+        m_SlotOutPos[i] = outLct != nullptr
+                              ? reinterpret_cast<const nn::util::Vector3f&>(outLct->m_WorldPos)
+                              : nn::util::Vector3f::ConstantZero;
+        gfx::lct::Locator* inLct = m_BaseLayer.findLocator(in.c_str());
+        m_SlotInPos[i] = inLct != nullptr
+                             ? reinterpret_cast<const nn::util::Vector3f&>(inLct->m_WorldPos)
+                             : nn::util::Vector3f::ConstantZero;
         m_SlotLayers[i].show();
         if (m_SlotLayers[i].m_Model != nullptr) {
-            m_SlotLayers[i].m_Model->m_Translate = m_SlotOutPos[i]._v;
+            reinterpret_cast<nn::util::Vector3f&>(m_SlotLayers[i].m_Model->m_Translate) = m_SlotOutPos[i];
         }
         setupSlot(i, i);
     }

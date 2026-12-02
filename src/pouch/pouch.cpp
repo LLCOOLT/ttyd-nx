@@ -909,10 +909,12 @@ void PouchData::revisePartyParam() {
     s32 count = equipCheckBadge("ITEM_BADGE_HEART_FUERU_P");
     for (s32 id = 1; id < PARTY_COUNT; id++) {
         PouchParty& member = party[id];
+        s16 hp = member.hp;
         member.maxHpBase = s_PartyMaxHp[id][member.lv];
-        member.maxHp = count * 5 + member.maxHpBase;
-        if (member.hp > member.maxHp) {
-            member.hp = member.maxHp;
+        s32 newMaxHp = count * 5 + member.maxHpBase;
+        member.maxHp = newMaxHp;
+        if (hp > member.maxHp) {
+            member.hp = newMaxHp;
         }
     }
 }
@@ -1027,6 +1029,29 @@ bool PouchData::isGalleryArtAllOpen(s32 group) {
     return true;
 }
 
+// 0x71002a6fa8
+PouchData::PouchData() = default;
+
+// 0x71002a6a04
+PouchData::~PouchData() = default;
+
+// 0x71002a847c
+PouchData& PouchData::operator=(const PouchData& other) = default;
+
+// 0x71002ae008
+// FAKE: noinline keeps link-time optimisation from inlining PouchStatus::~PouchStatus into PouchData::~PouchData.
+__attribute__((noinline)) PouchStatus::~PouchStatus() = default;
+
+// 0x71002af3d0
+// FAKE: noinline keeps link-time optimisation from inlining PouchStatus::operator= into PouchData::operator=.
+__attribute__((noinline)) PouchStatus& PouchStatus::operator=(const PouchStatus& other) = default;
+
+// 0x71002adbd4
+PouchData::YuugijouWork::~YuugijouWork() = default;
+
+// 0x71002af770
+PouchData::YuugijouWork& PouchData::YuugijouWork::operator=(const YuugijouWork& other) = default;
+
 // 0x71002a7650
 void PouchData::YuugijouWork::init() {
     flag = 0;
@@ -1064,10 +1089,10 @@ void PouchData::initWork() {
     followingParty = 0;
     exParty = 0;
     nextRunMsec = 0;
-    encountHandle.reset();
     encountKind = 0;
-    boundingShapes.m_Entries.clear();
     encountNo = 0;
+    encountHandle.reset();
+    boundingShapes.m_Entries.clear();
     encountType = 0;
     encountName = "";
     encountTime = 0;
@@ -1083,14 +1108,12 @@ void PouchData::initWork() {
     battleReturnWork = 0;
     battleFlag = false;
     majinaiCoinUpDisabled = false;
-    // FAKE: the casino's records as the view the save data writes (serialize.h).
-    reinterpret_cast<YuugijouWork*>(&yuugijouFlag)->init();
+    yuugijouWork.init();
     koopaCoin = 0;
     koopaScore = 0;
     titleSeq = 0;
     countDown.flags = 0;
     gobjItemCount = 0;
-    saveSlot = 0;
     year = 0;
     month = 0;
     day = 0;
@@ -1098,6 +1121,7 @@ void PouchData::initWork() {
     minute = 0;
     second = 0;
     countDown.state = 0;
+    countDown.result = 0;
     countDown.elapsed = 0;
     countDown.startTime = 0;
     countDown.msec = 0;
@@ -1113,9 +1137,10 @@ void PouchData::initWork() {
 void PouchData::upgrade() {
     if (version == 0) {
         initWork();
-        g_Switch->clearGlobal();
-        g_Switch->m_Lsw.clear();
-        g_Switch->m_Lswf.clear();
+        Switch* sw = g_Switch;
+        sw->clearGlobal();
+        sw->m_Lsw.clear();
+        sw->m_Lswf.clear();
     }
     if (hp < 1) {
         hp = 1;
@@ -1137,7 +1162,17 @@ void PouchData::initStatus() {
     ap = 0;
     maxAp = 0;
     pp = 0;
-    // TODO: main also clears 0x3c-0x4a here as two words (maxBp to escapeRate).
+    maxHpBase = 0;
+    maxFpBase = 0;
+    unallocatedBp = 0;
+    maxBp = 0;
+    starPoint = 0;
+    bootsLv = 0;
+    hammerLv = 0;
+    starPiece = 0;
+    superCoin = 0;
+    renzokuJumpRecord = 0;
+    escapeRate = 0;
     for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
         keyItems[i] = ITEM_NULL;
     }
@@ -1205,9 +1240,10 @@ void PouchData::initStatus() {
 
 // 0x71002a7810
 void PouchData::initGame(const char* gswEvent, bool flag) {
-    g_Switch->clearGlobal();
-    g_Switch->m_Lsw.clear();
-    g_Switch->m_Lswf.clear();
+    Switch* sw = g_Switch;
+    sw->clearGlobal();
+    sw->m_Lsw.clear();
+    sw->m_Lswf.clear();
     std::strcpy(g_PouchData->gswEvent, "STG0_00");
     initStatus();
     playTime = 0;
@@ -1274,6 +1310,12 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
 
 namespace wld {
 namespace btl {
+
+// 0x71002aea5c
+BattleSetData::~BattleSetData() = default;
+
+// 0x71002afbec
+BattleSetData& BattleSetData::operator=(const BattleSetData& other) = default;
 
 // 0x71002af190
 void BattleSetData::clear() {

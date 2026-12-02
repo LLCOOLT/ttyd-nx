@@ -16,6 +16,7 @@
 #include "pouch/switch.h"
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/string_find.h"
+#include "fade/fade.h"
 #include "gfx/ldr_correction_filter.h"
 #include "gfx/manager.h"
 #include "hid/joy_vibration.h"
@@ -152,13 +153,104 @@ void Manager::update() {
     updateFade();
 }
 
+static inline void RunCinemaFade(const char* name, s32 msec) {
+    fade::Manager* fade = fade::g_Manager;
+    if (fade->m_HasNextRun && fade->m_NextRunChannel == fade::CH_Cinema) {
+        fade->run(fade::CH_Cinema, fade->m_NextRunName.c_str(), fade->m_NextRunMsec, math::Vec3::Zero());
+        fade->m_HasNextRun = false;
+    } else {
+        fade->run(fade::CH_Cinema, name, msec, math::Vec3::Zero());
+    }
+}
+
 // 0x71003e33b0
 void Manager::updateFade() {
-    // TODO: (2 KB) the letterbox and house fades: m_CinemaIn / m_CinemaOut run fade::Manager's
-    // "cinema_in_2d" / "cinema_out_2d" (quick with m_CinemaQuick) with snd::SilentCinemaIn and
-    // the SND_FADE_CINEMA, SND_VOLUME_CINEMA_* defines; m_HouseIn / m_HouseOut the house fade
-    // with SND_FADE_IN_OUT and SND_VOLUME_HOUSE_BGM, _AMB, _SE; each request is cleared once run
-    // and m_CinemaIsOut / m_HouseIsOut keep the state.
+    m_StateManager->m_Changed = false;
+    if (m_StateManager->m_Current != nullptr) {
+        m_StateManager->m_Current->update();
+    }
+    if (!m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
+        if (m_CinemaSaved) {
+            RunCinemaFade("cinema_out_2d", 250);
+            snd::SilentCinemaIn(0.5f);
+            m_CinemaIsOut = true;
+            m_CinemaSaved = false;
+        }
+    } else if (m_CinemaIsOut) {
+        RunCinemaFade("cinema_in_2d", 250);
+        if (!snd::g_GogoS->m_DisableSilentCinemaOut) {
+            snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentCinema;
+            silent.SetTargets(1.0f);
+            silent.Start(30.0f);
+        }
+        m_CinemaIsOut = false;
+        m_CinemaSaved = true;
+    }
+    if (m_CinemaOut) {
+        if (!m_CinemaIsOut) {
+            RunCinemaFade("cinema_out_2d", m_CinemaQuick ? 1 : 500);
+            snd::SilentCinemaIn(
+                m_CinemaQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_CINEMA")->value.f);
+            m_CinemaIsOut = true;
+        }
+        m_CinemaOut = false;
+        m_CinemaIn = false;
+    }
+    if (m_CinemaIn) {
+        if (m_CinemaIsOut) {
+            RunCinemaFade("cinema_in_2d", m_CinemaQuick ? 1 : 500);
+            f32 fade = m_CinemaQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
+            if (!snd::g_GogoS->m_DisableSilentCinemaOut) {
+                snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentCinema;
+                silent.SetTargets(1.0f);
+                silent.Start(fade);
+            }
+            m_CinemaIsOut = false;
+        }
+        m_CinemaIn = false;
+        m_CinemaQuick = false;
+    }
+    if (!m_InBattle && m_NpcManager->m_BattleEntries.empty() && !m_SceneMap &&
+        !pouch::g_PouchData->gameoverNoCheck) {
+        if (m_HouseSaved) {
+            snd::SilentHouseIn(0.5f);
+            m_HouseIsOut = true;
+            m_HouseSaved = false;
+        }
+    } else if (m_HouseIsOut) {
+        snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
+        silent.SetTargets(1.0f);
+        silent.Start(30.0f);
+        m_HouseIsOut = false;
+        m_HouseSaved = true;
+        m_HouseChanged = false;
+    }
+    if (m_HouseOut) {
+        if (!m_HouseIsOut) {
+            f32 fade = m_HouseQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_IN_OUT")->value.f;
+            snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
+            silent.m_BGM.m_Target = snd::data::GetDefineData("SND_VOLUME_HOUSE_BGM")->value.f;
+            silent.m_Amb.m_Target = snd::data::GetDefineData("SND_VOLUME_HOUSE_AMB")->value.f;
+            silent.m_SE.m_Target = snd::data::GetDefineData("SND_VOLUME_HOUSE_SE")->value.f;
+            silent.Start(fade);
+            m_HouseIsOut = true;
+            m_HouseChanged = false;
+        }
+        m_HouseOut = false;
+        m_HouseIn = false;
+    }
+    if (m_HouseIn) {
+        if (m_HouseIsOut) {
+            f32 fade = m_HouseQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_IN_OUT")->value.f;
+            snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
+            silent.SetTargets(1.0f);
+            silent.Start(fade);
+            m_HouseIsOut = false;
+            m_HouseChanged = true;
+        }
+        m_HouseIn = false;
+        m_HouseQuick = false;
+    }
 }
 
 // 0x71003e3bb8
@@ -213,11 +305,16 @@ void Manager::enterMap(const char* mapId, const char* linkId) {
     // The map's entry of the field's map table, and the pouch's names of it.
     const gmap::MapData* table = static_cast<const gmap::MapData*>(
         g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
-    const gmap::MapData* map = nullptr;
-    for (const gmap::MapData* entry = table; entry != nullptr && entry->m_Name != nullptr; entry++) {
-        if (strcmp(entry->m_Name, mapId) == 0) {
-            map = entry;
-            break;
+    const gmap::MapData* map = table;
+    if (map != nullptr) {
+        while (map->m_Name != nullptr) {
+            if (strcmp(map->m_Name, mapId) == 0) {
+                break;
+            }
+            map++;
+        }
+        if (map->m_Name == nullptr) {
+            map = nullptr;
         }
     }
     m_MapData = map;
@@ -411,12 +508,35 @@ inline const char* GetChapterName(s32 chapter, bool special) {
 
 // The map group of area index `area` (GetAreaIndex's order), or null.
 inline const char* GetAreaName(s32 area) {
-    static const char* const s_Names[AREA_NUM] = {
-        "gor", "tik", "hei", "nok", "stn1", "stn2", "gon", "win", "mri", "hou", "uro", "tou", "usu",
-        "gra", "jin", "muj", "dou", "rsh", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las",
-    };
-    // The original is a switch the compiler turned into a jump table of string stores.
-    return static_cast<u32>(area) < static_cast<u32>(AREA_NUM) ? s_Names[area] : nullptr;
+    switch (area) {
+    case 0: return "gor";
+    case 1: return "tik";
+    case 2: return "hei";
+    case 3: return "nok";
+    case 4: return "stn1";
+    case 5: return "stn2";
+    case 6: return "gon";
+    case 7: return "win";
+    case 8: return "mri";
+    case 9: return "hou";
+    case 10: return "uro";
+    case 11: return "tou";
+    case 12: return "usu";
+    case 13: return "gra";
+    case 14: return "jin";
+    case 15: return "muj";
+    case 16: return "dou";
+    case 17: return "rsh";
+    case 18: return "eki";
+    case 19: return "pik";
+    case 20: return "sin";
+    case 21: return "bom1";
+    case 22: return "bom";
+    case 23: return "moo";
+    case 24: return "aji";
+    case 25: return "las";
+    default: return nullptr;
+    }
 }
 
 // The column of UIIconData::files for the game's language.
@@ -553,44 +673,66 @@ const char* GetIconFile(const char* name) {
 
 // 0x71003df650
 s32 GetAreaIndex(const std::string& area) {
-    for (s32 i = 0; i < AREA_NUM; i++) {
-        if (area == GetAreaName(i)) {
-            return i;
-        }
-    }
+    if ("gor" == area) return 0;
+    if ("tik" == area) return 1;
+    if ("hei" == area) return 2;
+    if ("nok" == area) return 3;
+    if ("stn1" == area) return 4;
+    if ("stn2" == area) return 5;
+    if ("gon" == area) return 6;
+    if ("win" == area) return 7;
+    if ("mri" == area) return 8;
+    if ("hou" == area) return 9;
+    if ("uro" == area) return 10;
+    if ("tou" == area) return 11;
+    if ("usu" == area) return 12;
+    if ("gra" == area) return 13;
+    if ("jin" == area) return 14;
+    if ("muj" == area) return 15;
+    if ("dou" == area) return 16;
+    if ("rsh" == area) return 17;
+    if ("eki" == area) return 18;
+    if ("pik" == area) return 19;
+    if ("sin" == area) return 20;
+    if ("bom1" == area) return 21;
+    if ("bom" == area) return 22;
+    if ("moo" == area) return 23;
+    if ("aji" == area) return 24;
+    if ("las" == area) return 25;
     return AREA_NUM;
 }
 
 // 0x71003dfb70
 s32 GetCurrentAreaIndex() {
     std::string map(pouch::g_PouchData->mapName.c_str());
-    const char* group;
     if (map == "hei_02") {
-        group = "stn1";
+        return GetAreaIndex("stn1");
     } else if (map == "hei_03" || map == "hei_04" || map == "hei_05" || map == "hei_06" ||
                map == "hei_07" || map == "hei_08" || map == "hei_09" || map == "hei_10" ||
                map == "hei_11" || map == "hei_12") {
-        group = "stn2";
+        return GetAreaIndex("stn2");
     } else if (map == "win_04" || map == "win_05") {
-        group = "hou";
+        return GetAreaIndex("hou");
     } else if (map == "tou_01") {
-        group = "uro";
+        return GetAreaIndex("uro");
     } else if (map == "pik_02" || map == "pik_03") {
-        group = "sin";
+        return GetAreaIndex("sin");
     } else if (map == "bom_00" || map == "bom_03" || map == "bom_04") {
-        group = "bom1";
+        return GetAreaIndex("bom1");
     } else if (map == "hom_00") {
-        group = "eki";
+        return GetAreaIndex("eki");
     } else if (map == "gra_06") {
-        group = "jin";
+        return GetAreaIndex("jin");
     } else if (map == "muj_10" || map == "muj_11" || map == "muj_12") {
-        group = "dou";
+        return GetAreaIndex("dou");
     } else {
         // The other maps go by their first three letters; the prologue's "jon" maps count as tik.
         std::string prefix(map, 0, 3);
-        return GetAreaIndex(prefix == "jon" ? std::string("tik") : std::string(prefix.c_str()));
+        if (prefix == "jon") {
+            return GetAreaIndex("tik");
+        }
+        return GetAreaIndex(prefix.c_str());
     }
-    return GetAreaIndex(std::string(group));
 }
 
 // 0x71003e0230

@@ -4,6 +4,7 @@
 // (nn::util::detail::FloatPi, SinCoefficients, ...). Their bodies here are rebuilt from the
 // game's inlined copies; the function names follow the SDK's `...Est` naming (see NAME_PROVENANCE.md).
 
+#include <arm_neon.h>
 #include <cmath>
 
 namespace nn {
@@ -143,6 +144,39 @@ inline float TanEst(float radian) {
     SinCosEst(&sinValue, &cosValue, radian);
     return sinValue / cosValue;
 }
+
+namespace neon {
+
+inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vmlsq_n_f32(radian, vcvtq_f32_s32(turns), Float2Pi);
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t c = vmlsq_n_f32(vdupq_n_f32(CosCoefficients[1]), x2, CosCoefficients[0]);
+    float32x4_t s = vmlsq_n_f32(vdupq_n_f32(SinCoefficients[1]), x2, SinCoefficients[0]);
+    c = vmlaq_f32(vdupq_n_f32(-CosCoefficients[2]), x2, c);
+    s = vmlaq_f32(vdupq_n_f32(-SinCoefficients[2]), x2, s);
+    c = vmlaq_f32(vdupq_n_f32(CosCoefficients[3]), x2, c);
+    s = vmlaq_f32(vdupq_n_f32(SinCoefficients[3]), x2, s);
+    c = vmlaq_f32(vdupq_n_f32(-CosCoefficients[4]), x2, c);
+    s = vmlaq_f32(vdupq_n_f32(-SinCoefficients[4]), x2, s);
+    c = vmlaq_f32(vdupq_n_f32(1.0f), x2, c);
+    s = vmlaq_f32(vdupq_n_f32(1.0f), x2, s);
+    s = vmulq_f32(x, s);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+}  // namespace neon
 
 // FAKE: always_inline. The game inlines all four polynomial copies; a plain `inline` is over
 // clang's -O3 threshold and stays a call. The SDK probably forces it (NN_FORCEINLINE).

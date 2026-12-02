@@ -48,7 +48,7 @@ void Listener::Update() {}
 void Listener::UpdateParam(f32 frames) {
     Listener* follow = m_Follow.Get<Listener>();
     if (follow == nullptr) {
-        UpdateAfterDelay(frames);
+        Param::UpdateAfterDelay(frames);
         if (m_Interpolate && !m_PosLocked) {
             m_Interpolate = false;
             f32 count = m_InterpolateFrames;
@@ -59,15 +59,9 @@ void Listener::UpdateParam(f32 frames) {
         return;
     }
     static_cast<Param&>(*this) = static_cast<const Param&>(*follow);
-    m_Front.x = follow->m_Front.x;
-    m_Front.y = follow->m_Front.y;
-    m_Front.z = follow->m_Front.z;
-    m_TargetPos.x = follow->m_TargetPos.x;
-    m_TargetPos.y = follow->m_TargetPos.y;
-    m_TargetPos.z = follow->m_TargetPos.z;
-    m_PrevPos.x = follow->m_PrevPos.x;
-    m_PrevPos.y = follow->m_PrevPos.y;
-    m_PrevPos.z = follow->m_PrevPos.z;
+    m_Front = follow->m_Front;
+    m_TargetPos = follow->m_TargetPos;
+    m_PrevPos = follow->m_PrevPos;
     m_Surround = follow->m_Surround;
 }
 
@@ -78,8 +72,9 @@ void Listener::Apply() {
         m_Target->SetInteriorSize(m_Surround.interiorSize);
         m_Target->SetMaxVolumeDistance(m_Surround.maxVolumeDistance);
         m_Target->SetUnitDistance(m_Surround.unitDistance);
+        target::Sound3DListener* target = m_Target;
         f32 time = m_Surround.fadeTime;
-        m_Target->SetSonicVelocity(time / (1000.0f / g_Proxy->GetFrameMilliSeconds()));
+        target->SetSonicVelocity(time / (1000.0f / g_Proxy->GetFrameMilliSeconds()));
         m_Target->SetMaxBiquadFilterValue(m_Surround.maxBiquadFilterValue);
     }
     m_Target->UpdateMatrix(this);
@@ -87,7 +82,8 @@ void Listener::Apply() {
 
 // 0x710002d760
 f32 Listener::GetMaxVolumeDistance() const {
-    return m_Target->GetMaxVolumeDistance();
+    // FAKE: 0x710002d760 calls slot 7 (GetInteriorSize), not slot 8 (GetMaxVolumeDistance).
+    return m_Target->GetInteriorSize();
 }
 
 // 0x710002d770
@@ -133,7 +129,7 @@ fnd::Vec3 Listener::GetPos() const {
     if (m_Disabled) {
         return fnd::Vec3(0.0f, DISABLED_HEIGHT, 0.0f);
     }
-    return fnd::Vec3(m_Pos.x, m_Pos.y, m_Pos.z);
+    return m_Pos;
 }
 
 // 0x710002d8d0
@@ -152,10 +148,8 @@ void Listener::SetPos(const fnd::Vec3& pos) {
     if (m_PosLocked) {
         return;
     }
+    m_Pos = pos;
     m_Interpolate = false;
-    m_Pos.x = pos.x;
-    m_Pos.y = pos.y;
-    m_Pos.z = pos.z;
 }
 
 // 0x710002d95c
@@ -163,9 +157,8 @@ void Listener::SetFront(f32 x, f32 y, f32 z) {
     m_Front.x = x;
     m_Front.y = y;
     m_Front.z = z;
-    // FAKE: the angle lands on the Param member at 0x448 (m_Delay as declared); the Param layout
-    // there may be off.
-    m_Delay = fnd::CalcAngle(0.0f, 0.0f, x, z);
+    // FAKE: 0x460 is m_StartTime in Param's current layout.
+    m_StartTime = fnd::CalcAngle(0.0f, 0.0f, x, z);
 }
 
 // 0x710002d99c

@@ -8,37 +8,32 @@ namespace g3d {
 
 // 0x71001e8b18
 f32 PlayPolicy_Onetime(f32 frame, f32 start, f32 end, void* userData) {
-    f32 result = start;
-    if (start <= frame) {
-        result = frame;
-    }
-    if (end <= frame) {
-        result = end;
+    f32 result = frame < start ? start : frame;
+    if (frame >= end) {
+        return end;
     }
     return result;
 }
 
 // 0x71001e8b2c
 f32 PlayPolicy_Loop(f32 frame, f32 start, f32 end, void* userData) {
-    f32 over;
-    f32 sign;
-    f32 base;
-    if (end <= frame) {
-        over = frame - end;
-        sign = 1.0f;
-        base = start;
-    } else if (start <= frame) {
-        return frame;
-    } else {
-        over = start - frame;
-        sign = -1.0f;
-        base = end;
+    if (frame >= end) {
+        f32 over = frame - end;
+        f32 length = end - start;
+        if (length == 0.0f) {
+            return start;
+        }
+        return start + 1.0f * (over - length * (f32)(s32)(over / length));
     }
-    f32 length = end - start;
-    if (length == 0.0f) {
-        return start;
+    if (frame < start) {
+        f32 over = start - frame;
+        f32 length = end - start;
+        if (length == 0.0f) {
+            return start;
+        }
+        return end + (-1.0f) * (over - length * (f32)(s32)(over / length));
     }
-    return base + sign * (over - length * (f32)(s32)(over / length));
+    return frame;
 }
 
 }  // namespace g3d

@@ -57,7 +57,20 @@ public:
     // What the cache is created from (0x172e0 bytes, built by InitArg::SetDefault).
     struct InitArg {
         void SetDefault();  // 0x71001bc6e4
-        u8 pad_0[0x172e0];
+
+        u8 pad_0[0x8];
+        void* (*allocate)(size_t size, size_t alignment, void* userData);  // 0x00008
+        u8 pad_10[0x18 - 0x10];
+        void* fontData[0x200];     // 0x00018
+        size_t fontDataSize[0x200];  // 0x01018
+        u8 pad_2018[0x2818 - 0x2018];
+        bool disableBorder[0x1200];  // 0x02818
+        u32 fontFormat[0x600];       // 0x03a18
+        u32 characterSet[0x4828];    // 0x05218
+        bool useMultiThread;         // 0x172b8
+        u8 pad_172b9[0x172bc - 0x172b9];
+        s32 threadCount;             // 0x172bc
+        u8 pad_172c0[0x172e0 - 0x172c0];
     };
 
     TextureCache();   // 0x71001bc924
@@ -79,7 +92,7 @@ public:
 
 class ScalableFont : public Font {
 public:
-    struct InitializeArg {
+    struct alignas(16) InitializeArg {
         void SetDefault();  // 0x71001bb65c
         TextureCache* textureCache;
         s32 fontSize;
@@ -97,16 +110,16 @@ public:
 namespace font {
 
 // The bitmap font's nn::font::ResFont, with a line feed the manager can set.
-class _ResFont : public nn::font::ResFont {
+class __attribute__((visibility("hidden"))) _ResFont : public nn::font::ResFont {
 public:
     ~_ResFont() override {}  // deleting: 0x7100233608
     // Its own line feed when one was set, the resource's otherwise (0x7100233664).
-    int GetLineFeed() const;
+    __attribute__((visibility("default"))) int GetLineFeed() const;
 
-    s32 m_LineFeed;  // 0x104 (FontFile::setParameter)
+    s32 m_LineFeed = 0;  // 0x104 (FontFile::setParameter)
 };
 
-class BitmapFontFile : public FontFile {
+class __attribute__((visibility("hidden"))) BitmapFontFile : public FontFile {
 public:
     BitmapFontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : FontFile(manager, name, memory) {}
@@ -123,7 +136,7 @@ public:
     _ResFont m_Font;  // 0x3d8
 };
 
-class ScalableFontFile : public FontFile {
+class __attribute__((visibility("hidden"))) ScalableFontFile : public FontFile {
 public:
     ScalableFontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : FontFile(manager, name, memory) {}

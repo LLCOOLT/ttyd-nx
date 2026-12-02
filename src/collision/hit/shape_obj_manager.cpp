@@ -18,6 +18,8 @@
 #include "math/matrix.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
 #include "wld/manager.h"
@@ -125,26 +127,36 @@ static const s32 sNextStateUnhit[] = {HIT_STATE_LEAVE, HIT_STATE_LEAVE, HIT_STAT
 void HitInfoList::update() {
     for (std::vector<HitInfoUnit*>::iterator it = m_Units.begin(), end = m_Units.end(); it != end; ++it) {
         HitInfoUnit* unit = *it;
-        s32 state = unit->m_State;
         if (!unit->m_Updated) {
-            if (static_cast<u32>(state - HIT_STATE_ENTER) < 3) {
-                unit->m_State = sNextStateUnhit[state - HIT_STATE_ENTER];
+            s32 idx = unit->m_State - HIT_STATE_ENTER;
+            if (static_cast<u32>(idx) <= 2) {
+                unit->m_State = sNextStateUnhit[idx];
             }
-        } else if (state == HIT_STATE_NONE || state == HIT_STATE_LEAVE) {
-            unit->m_State = HIT_STATE_ENTER;
-        } else if (state == HIT_STATE_ENTER) {
-            unit->m_State = HIT_STATE_STAY;
+        } else {
+            switch (unit->m_State) {
+            case HIT_STATE_NONE:
+            case HIT_STATE_LEAVE:
+                unit->m_State = HIT_STATE_ENTER;
+                break;
+            case HIT_STATE_ENTER:
+                unit->m_State = HIT_STATE_STAY;
+                break;
+            default:
+                break;
+            }
         }
         unit->m_Updated = false;
     }
     std::vector<HitInfoUnit*>::iterator dead = std::partition(
         m_Units.begin(), m_Units.end(), [](const HitInfoUnit* unit) { return unit->m_State != HIT_STATE_DEAD; });
-    for (std::vector<HitInfoUnit*>::iterator it = dead, end = m_Units.end(); it != end; ++it) {
-        HitInfoUnit* unit = *it;
-        unit->~HitInfoUnit();
-        m_Alloc.Free(unit);
+    if (dead != m_Units.end()) {
+        for (std::vector<HitInfoUnit*>::iterator it = dead, end = m_Units.end(); it != end; ++it) {
+            HitInfoUnit* unit = *it;
+            unit->~HitInfoUnit();
+            m_Alloc.Free(unit);
+        }
+        m_Units.erase(dead, m_Units.end());
     }
-    m_Units.erase(dead, m_Units.end());
 }
 
 // 0x7100222110
@@ -255,10 +267,14 @@ void RelayTable::update() {
         return;
     }
     object::ObjRoot* marioObj = reinterpret_cast<object::ObjRoot*>(mario->m_HitShape);
-    // TODO: main copies the party manager's list of members (a std::list at party::Manager + 0x50,
-    // not mapped yet) and takes the first one as the partner unless IsSeparatePartner names it.
     wld::chr::Chr* partner = nullptr;
-    (void)IsSeparatePartner;
+    std::list<wld::fld::party::Party*> parties = wld::fld::g_Manager->m_PartyManager->getPartyList();
+    if (!parties.empty()) {
+        wld::fld::party::Party* first = parties.front();
+        if (!IsSeparatePartner(first->m_Name)) {
+            partner = first;
+        }
+    }
 
     // Mario's records: the hits of his shapes, the area hits of type 3 on him and the hits of the
     // shapes in group 0x10000.
@@ -361,7 +377,9 @@ void RelayTable::update() {
 RelayPoint* RelayTable::find(u32 group, u32 unused, const char* path) {
     for (RelayPoint* point = m_Lists[group]; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Group == group && point->isHit(std::string(path))) {
-            return point;
+            if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
+                return point;
+            }
         }
     }
     return nullptr;
@@ -371,7 +389,9 @@ RelayPoint* RelayTable::find(u32 group, u32 unused, const char* path) {
 RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, u32 unused, const char* path) {
     for (RelayPoint* point = prev != nullptr ? prev->m_Next : m_Lists[group]; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Group == group && point->isHit(std::string(path))) {
-            return point;
+            if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
+                return point;
+            }
         }
     }
     return nullptr;
@@ -380,7 +400,8 @@ RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, u32 unused, 
 // 0x7100223bfc
 RelayPoint* RelayTable::findKind(u32 group, s32 place) {
     for (RelayPoint* point = m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group && point->getPlace() == place) {
+        if (point->m_Info->m_Group == group && point->getPlace() == place &&
+            (point->m_Flags & RELAY_FLAG_STAY) != 0) {
             return point;
         }
     }
@@ -496,15 +517,8 @@ static void PrepareShape(object::ObjRoot* obj) {
         obj->m_Dirty = true;
         added->SetGroup(0);
         added->m_CollideMask = 0;
-    } else {
-        ShapeObj* shape = obj->FindShape(sShapeName);
-        if (shape->m_ShapeKind != ShapeKindOf<T>::value) {
-            shape->MarkChanged();
-            shape->ClearShape();
-            new (shape->m_Shape) T();
-            shape->m_ShapeKind = ShapeKindOf<T>::value;
-            shape->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
-        }
+    } else if (obj->FindShape(sShapeName)->m_ShapeKind != ShapeKindOf<T>::value) {
+        obj->FindShape(sShapeName)->SetShape<T>();
     }
 }
 
@@ -558,7 +572,8 @@ void SphereCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 // 0x7100224648
 void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     obj->FindShape(sShapeName)->MarkChanged();
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    math::Vec3 offset = chr.m_HitOffsetPos;
+    Move(obj, offset.get_x(), offset.get_y(), offset.get_z());
 }
 
 // 0x71002246d8
@@ -684,9 +699,9 @@ void AAEllipseCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 dept
 void AAEllipseCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
     shape::Ellipse& ellipse = shape->SetShape<shape::Ellipse>();
-    ellipse.height = height;
     ellipse.radiusX = width * 0.5f;
     ellipse.radiusZ = depth * 0.5f;
+    ellipse.height = height;
     ellipse.matrix = math::Mtx43::Identity();
     ellipse.matrix.SetTranslate(math::Vec3(offsetX, offsetY, offsetZ));
 }
