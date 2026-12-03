@@ -865,7 +865,7 @@ bool PouchData::unequipBadge(const char* id) {
     return false;
 }
 
-u8 PouchData::getHammerLv() {
+s32 PouchData::getHammerLv() {
     if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
         hammerLv = 3;
     } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {

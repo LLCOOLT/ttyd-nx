@@ -22,7 +22,7 @@ void UICaption::entry() {
     m_State = CAPTION_STATE_NONE;
     m_Layer = new UILayer(m_Manager);
     addChild(m_Layer);
-    m_Layer->load("encount", "ui/cmn", "Trans_Battle_Firstmove");
+    m_Layer->loadFront("encount", "ui/cmn", "Trans_Battle_Firstmove");
     UIBase::entry();
 }
 

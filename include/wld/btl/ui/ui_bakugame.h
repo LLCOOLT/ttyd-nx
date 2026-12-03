@@ -17,6 +17,7 @@ struct UIBakugameKey {
 
 class UIBakugame : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIBakugame() override;
 
     const UIType* getType() override;

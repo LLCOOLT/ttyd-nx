@@ -33,15 +33,15 @@ struct VibrationModulation {
     float frequencyHigh;
 };
 
-// The interval VibrationNode::Update expects (nn::hid::VibrationNode::DefaultVibrationSampleInterval).
-extern const TimeSpan DefaultVibrationSampleInterval;
-
 int GetVibrationDeviceHandles(VibrationDeviceHandle* handles, int count, const uint32_t& npadId, uint32_t style);
 void InitializeVibrationDevice(const VibrationDeviceHandle& handle);
 void GetVibrationDeviceInfo(VibrationDeviceInfo* info, const VibrationDeviceHandle& handle);
 
 class VibrationNode {
 public:
+    // The interval VibrationNode::Update expects (nn::hid::VibrationNode::DefaultVibrationSampleInterval).
+    static const TimeSpan DefaultVibrationSampleInterval;
+
     // Updates every node (call once per sample interval).
     static void Update();
     // The modulation of the connection from this node to `destination`.

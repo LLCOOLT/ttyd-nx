@@ -43,8 +43,8 @@ static inline void Approach(float& value, float target) {
 // log10 of the average sample that counts as a full-scale band.
 static const float LEVEL_LOG_FULL = 4.516f;
 
-inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first, const int32_t* second, int count,
-                                float& level) {
+__attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
+                                                             const int32_t* second, int count, float& level) {
     snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];
     float gain = m_Filters->m_Coefs[index]->m_Mix;
     float x1 = history.x1;

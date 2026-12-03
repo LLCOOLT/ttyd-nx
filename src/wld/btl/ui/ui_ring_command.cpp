@@ -151,9 +151,11 @@ void UIRingCommand::entry() {
     std::memset(&m_Cursor, 0, 0x123);
     s_RingWidth = sac::GetParam("RING_COMMAND_WIDTH");
     s_RingHeight = sac::GetParam("RING_COMMAND_HEIGHT");
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         m_Buttons[i].m_TextSet = false;
     }
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         m_PinchTextSet[i] = false;
     }
@@ -161,6 +163,7 @@ void UIRingCommand::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         Button& button = m_Buttons[i];
         button.m_Layer = nullptr;

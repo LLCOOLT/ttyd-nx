@@ -362,50 +362,53 @@ void ConnectSubMix(nn::atk::SubMix& subMix, nn::atk::OutputReceiver* receiver, s
 }
 
 // Renders a frame while waiting for the renderer, when the back end drives the audio output.
-void RenderWhileWaiting(BaseNX* base) {
-    base->Sleep(5);
-    if (g_Proxy->IsAudioOutEnabled()) {
-        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-        nn::atk::SoundSystem::ExecuteRendering();
-        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    }
-}
+#define RenderWhileWaiting(base)                                        \
+    do {                                                                \
+        (base)->Sleep(5);                                               \
+        if (g_Proxy->IsAudioOutEnabled()) {                             \
+            nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);    \
+            nn::atk::SoundSystem::ExecuteRendering();                   \
+            nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);  \
+        }                                                               \
+    } while (0)
 
 // Attaches an audio memory pool on `buffer` to the renderer and waits until it is.
-void AttachMemoryPool(BaseNX* base, nn::audio::MemoryPoolType* pool, void* buffer, size_t size) {
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    nn::audio::AcquireMemoryPool(&AudioSystem::GetInstance()->m_RendererConfig, pool, buffer, size);
-    nn::audio::RequestAttachMemoryPool(pool);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    bool attached = nn::audio::IsMemoryPoolAttached(pool);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    while (!attached) {
-        base->Sleep(5);
-        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-        attached = nn::audio::IsMemoryPoolAttached(pool);
-        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    }
-}
+#define AttachMemoryPool(base, pool, buffer, size)                      \
+    do {                                                                \
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);        \
+        nn::audio::AcquireMemoryPool(&AudioSystem::GetInstance()->m_RendererConfig, (pool), (buffer), (size)); \
+        nn::audio::RequestAttachMemoryPool(pool);                       \
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);      \
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);        \
+        bool attached = nn::audio::IsMemoryPoolAttached(pool);          \
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);      \
+        while (!attached) {                                             \
+            (base)->Sleep(5);                                           \
+            nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);    \
+            attached = nn::audio::IsMemoryPoolAttached(pool);           \
+            nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);  \
+        }                                                               \
+    } while (0)
 
 // Detaches an audio memory pool, waits until it is, and gives it back to the renderer.
-void DetachMemoryPool(BaseNX* base, nn::audio::MemoryPoolType* pool) {
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    nn::audio::RequestDetachMemoryPool(pool);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    bool attached = nn::audio::IsMemoryPoolAttached(pool);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    while (attached) {
-        RenderWhileWaiting(base);
-        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-        attached = nn::audio::IsMemoryPoolAttached(pool);
-        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    }
-    nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
-    nn::audio::ReleaseMemoryPool(&AudioSystem::GetInstance()->m_RendererConfig, pool);
-    nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
-}
+#define DetachMemoryPool(base, pool)                                    \
+    do {                                                                \
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);        \
+        nn::audio::RequestDetachMemoryPool(pool);                       \
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);      \
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);        \
+        bool attached = nn::audio::IsMemoryPoolAttached(pool);          \
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);      \
+        while (attached) {                                              \
+            RenderWhileWaiting(base);                                   \
+            nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);    \
+            attached = nn::audio::IsMemoryPoolAttached(pool);           \
+            nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);  \
+        }                                                               \
+        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);        \
+        nn::audio::ReleaseMemoryPool(&AudioSystem::GetInstance()->m_RendererConfig, (pool)); \
+        nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);      \
+    } while (0)
 
 // Where each channel of the circular buffer sink goes in an interleaved frame of six samples.
 const s32 s_OutputChannelOrder[6] = {0, 1, 4, 5, 2, 3};
@@ -520,8 +523,9 @@ void BaseNX::InitializeSoundSystem() {
 // 0x7100062e3c
 void BaseNX::OnSoundFrame(uintptr_t arg) {
     BaseNX* base = s_Instance;
+    AudioSystem* audioSystem = AudioSystem::GetInstance();
     if (base->m_AudioOutStopping) {
-        nn::os::LockMutex(&AudioSystem::GetInstance()->m_Mutex);
+        nn::os::LockMutex(&audioSystem->m_Mutex);
         nn::atk::SoundSystem::ExecuteRendering();
         nn::os::UnlockMutex(&AudioSystem::GetInstance()->m_Mutex);
         return;
@@ -531,7 +535,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
     // frame.
     s32 used = base->m_SinkBufferUsed;
     s32 channelCount = base->m_AudioOutChannelCount;
-    s32 frameBytes = AudioSystem::GetInstance()->GetFrameSampleCount() * channelCount * 2;
+    s32 frameBytes = audioSystem->GetFrameSampleCount() * channelCount * 2;
     s32 frames = channelCount != 0 ? 6 / channelCount : 0;
     s16* sink = reinterpret_cast<s16*>(base->m_SinkBuffer.get());
     base->m_SinkBufferUsed +=
@@ -559,7 +563,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
 
     // A whole buffer: the sink holds blocks of each channel's frame; the output takes the
     // samples interleaved.
-    size_t sampleCount = static_cast<u32>(size) / 12;
+    size_t sampleCount = static_cast<size_t>(size) / 12;
     if (sampleCount < 2) {
         sampleCount = 1;
     }
@@ -575,15 +579,16 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
         size_t frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
         // The sink's sample `i` of channel `channel`.
         auto sinkSample = [&](size_t i, s32 channel) {
-            size_t block = frameSamples != 0 ? i / frameSamples : 0;
+            size_t block = i / frameSamples;
             return sink[(i - block * frameSamples) + (block * 6 + channel) * frameSamples];
         };
+        s32 channelOrder[6] = {0, 1, 4, 5, 2, 3};
         size_t dataSize = 0;
         if (outChannels == 6) {
             if (static_cast<u32>(size) >= 12) {
                 for (s32 channel = 0; channel < 6; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
-                        out[i * 6 + s_OutputChannelOrder[channel]] = sinkSample(i, channel);
+                        out[i * 6 + channelOrder[channel]] = sinkSample(i, channel);
                     }
                 }
                 dataSize = sampleCount * 12;
@@ -592,7 +597,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
             if (outChannels >= 1 && static_cast<u32>(size) >= 12) {
                 for (s32 channel = 0; channel < outChannels; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
-                        out[i * outChannels + s_OutputChannelOrder[channel]] =
+                        out[i * outChannels + channelOrder[channel]] =
                             sinkSample(i, channel);
                     }
                 }
@@ -1695,10 +1700,12 @@ namespace {
 
 // `value` within [lo, hi]; lo when it is not a number.
 inline f32 ClampParam(f32 value, f32 lo, f32 hi) {
-    if (!(lo <= value)) {
+    if (value < lo) {
         return lo;
+    } else if (value > hi) {
+        return hi;
     }
-    return hi < value ? hi : value;
+    return value;
 }
 
 // The toolkit's biquad filter type of each of the voice's types.
@@ -2550,7 +2557,12 @@ void StartInfoNX::SetParams(void* params) {
     // The file name after "stream/", and its parts up to the first '.', split at each '_'.
     char name[0x40];
     char parts[4][0x40];
-    strcpy(name, stream + 7);
+    const char* s = stream + 7;
+    char* d = name;
+    do {
+        *d++ = *s++;
+    } while (*s != '\0');
+    *d = '\0';
     u32 last = partCount - 1 < 3 ? partCount - 1 : 3;
     u32 count = 0;
     const char* src = stream + 7;
@@ -2573,28 +2585,34 @@ void StartInfoNX::SetParams(void* params) {
             break;
         }
         count++;
+        if (count > 3) {
+            __builtin_unreachable();
+        }
     }
 
-    const char* soundDirectory = g_Proxy->GetSoundDirectory();
-    const char* streamDirectory = g_Proxy->GetStreamDirectory();
     switch (count) {
     case 0:
-        Sprintf(m_StreamPathBuffer, sizeof(m_StreamPathBuffer), "%s/%s/%s/%s/%s", soundDirectory,
-                streamDirectory, "stream/", parts[0], name);
+        Sprintf(m_StreamPathBuffer, sizeof(m_StreamPathBuffer), "%s/%s/%s/%s/%s",
+                g_Proxy->GetSoundDirectory(), g_Proxy->GetStreamDirectory(), "stream/", parts[0],
+                name);
         break;
     case 1:
         Sprintf(m_StreamPathBuffer, sizeof(m_StreamPathBuffer), "%s/%s/%s/%s/%s/%s",
-                soundDirectory, streamDirectory, "stream/", parts[0], parts[1], name);
+                g_Proxy->GetSoundDirectory(), g_Proxy->GetStreamDirectory(), "stream/", parts[0],
+                parts[1], name);
         break;
     case 2:
         Sprintf(m_StreamPathBuffer, sizeof(m_StreamPathBuffer), "%s/%s/%s/%s/%s/%s/%s",
-                soundDirectory, streamDirectory, "stream/", parts[0], parts[1], parts[2], name);
+                g_Proxy->GetSoundDirectory(), g_Proxy->GetStreamDirectory(), "stream/", parts[0],
+                parts[1], parts[2], name);
         break;
     case 3:
         Sprintf(m_StreamPathBuffer, sizeof(m_StreamPathBuffer), "%s/%s/%s/%s/%s/%s/%s/%s",
-                soundDirectory, streamDirectory, "stream/", parts[0], parts[1], parts[2],
-                parts[3], name);
+                g_Proxy->GetSoundDirectory(), g_Proxy->GetStreamDirectory(), "stream/", parts[0],
+                parts[1], parts[2], parts[3], name);
         break;
+    default:
+        __builtin_unreachable();
     }
     m_StreamPath = m_StreamPathBuffer;
     // TODO: the toolkit's flag of the stream's external path; it shares bit 5 with
@@ -2671,13 +2689,14 @@ void SoundHandleNX::SetTrackVolume(f32 volume, u32 tracks, s32 frames) {
 
 // The milliseconds of `position` samples, wrapped into the loop.
 static f32 ToPlayMilliSeconds(f32 position, const nn::atk::SoundInfo& info) {
+    f32 sampleRate = static_cast<f32>(info.sampleRate);
     if (info.isLoop && info.loopEnd != 0) {
         f32 loopEnd = static_cast<f32>(info.loopEnd);
-        while (position >= loopEnd) {
+        while (!(position < loopEnd)) {
             position = position - loopEnd + static_cast<f32>(info.loopStart);
         }
     }
-    return position / static_cast<f32>(info.sampleRate) * 1000.0f;
+    return position / sampleRate * 1000.0f;
 }
 
 // 0x710006070c
@@ -2689,7 +2708,8 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
         if (!sequence.m_Sound->ReadSoundInfo(&info)) {
             return 0.0f;
         }
-        f32 position = static_cast<f32>(sequence.m_Sound->GetPlaySamplePosition(true) - offset);
+        s64 pos = sequence.m_Sound != nullptr ? sequence.m_Sound->GetPlaySamplePosition(true) : -1;
+        f32 position = static_cast<f32>(pos - offset);
         return ToPlayMilliSeconds(position, info);
     }
     nn::atk::detail::StreamSoundRef stream(&m_Handle);
@@ -2700,7 +2720,8 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
     if (!stream.m_Sound->ReadSoundInfo(&info)) {
         return GetPlayTime();
     }
-    f32 position = static_cast<f32>(stream.m_Sound->GetPlaySamplePosition(true) - offset);
+    s64 pos = stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
+    f32 position = static_cast<f32>(pos - offset);
     return ToPlayMilliSeconds(position, info);
 }
 
@@ -2765,8 +2786,11 @@ void SoundHandleNX::Update() {
         nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
         if (sequence.m_Sound != nullptr) {
             if (sequence.m_Sound->ReadSoundInfo(&info)) {
-                f32 position = static_cast<f32>(sequence.m_Sound->GetPlaySamplePosition(true));
-                if (position < m_Duration) {
+                s64 pos = sequence.m_Sound != nullptr
+                              ? sequence.m_Sound->GetPlaySamplePosition(true)
+                              : -1;
+                f32 position = static_cast<f32>(pos);
+                if (m_Duration > position) {
                     m_DurationKnown = true;
                 }
                 m_Duration = position;
@@ -2774,8 +2798,10 @@ void SoundHandleNX::Update() {
         } else {
             nn::atk::detail::StreamSoundRef stream(&m_Handle);
             if (stream.m_Sound != nullptr && stream.m_Sound->ReadSoundInfo(&info)) {
-                f32 position = static_cast<f32>(stream.m_Sound->GetPlaySamplePosition(true));
-                if (position < m_Duration) {
+                s64 pos =
+                    stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
+                f32 position = static_cast<f32>(pos);
+                if (m_Duration > position) {
                     m_DurationKnown = true;
                 }
                 m_Duration = position;
@@ -2790,10 +2816,10 @@ void SoundHandleNX::Update() {
         s64 nanoSeconds = nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds;
         m_LastTick = now.m_Value;
         f32 milliSeconds = static_cast<f32>(nanoSeconds / 1000 + 30) / 1000.0f;
-        if (milliSeconds <= 500.0f) {
-            frame = milliSeconds;
+        if (milliSeconds > 500.0f) {
+            milliSeconds = frame;
         }
-        m_PlayTime += frame;
+        m_PlayTime += milliSeconds;
     }
 }
 

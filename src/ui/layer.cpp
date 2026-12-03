@@ -8,6 +8,8 @@
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/pera_chara.h"
+#include "gfx/models/scissor_obj.h"
+#include "gfx/scene_obj.h"
 #include "gfx/virtual_render_component.h"
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
@@ -486,7 +488,7 @@ void Layer::removeAnime(const char* lct, s32 index) {
     if (model == nullptr || GetAnim(model, index) == nullptr) {
         return;
     }
-    RemoveAnime(model, index);
+    RemoveAnime(findPartModel(lct), index);
 }
 
 // 0x71002eced8
@@ -595,9 +597,13 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
     writer->setOrigin(x, y);
     writer->printLabel(msgLabel);
     if (msgLabel2 != nullptr) {
-        // TODO: the next line is the cursor's y plus the font's line feed (Font vtable +0x58)
-        // times the y scale (CharWriter + 0x10) plus the line space (TextWriterBase + 0x44).
-        writer->setOrigin(x, writer->GetCursorY());
+        f32 y2 = writer->GetCursorY();
+        writer->SetCursorX(x);
+        writer->m_OriginX = x;
+        f32 lineFeed = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
+        y2 += lineFeed * writer->GetScaleY() + writer->GetLineSpace();
+        writer->SetCursorY(y2);
+        writer->m_OriginY = y2;
         writer->printLabel(msgLabel2);
     }
     writer->EndPrint();
@@ -628,15 +634,14 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
 
 // 0x71002ef348
 void Layer::setText(const std::string& node, const std::string& msgLabel) {
-    // A "part/node" path names a node of the model on locator `part`.
-    std::string::size_type slash = node.find('/');
-    if (slash == std::string::npos) {
-        setText(node.c_str(), msgLabel.c_str());
+    msg::TextWriter* writer = findTextWriter(node);
+    if (writer == nullptr) {
         return;
     }
-    std::string part = node.substr(0, slash);
-    std::string name = node.substr(slash + 1);
-    setPartText(part.c_str(), name.c_str(), msgLabel.c_str());
+    writer->StartPrint();
+    writer->resetCursor();
+    writer->printLabel(msgLabel.c_str());
+    writer->EndPrint();
 }
 
 namespace {
@@ -665,37 +670,107 @@ inline const UIModelData* FindUIModelData(const char* name) {
 
 // 0x71002e8a9c
 void Layer::finalize() {
-    // TODO (2360 bytes): detaches this layer from the layers it is attached to and its children
-    // from it (std::list<unique_ptr<Attachment>>::remove, 0x71002f06c4), releases the part
-    // models (m_PartModels' tree, 0x71002f097c) and m_Parts (shrink_to_fit, 0x71002e93d4), gives
-    // m_Files back to fs::Manager (0x7100303a00), and deletes the scissor objects.
-    m_Attachments.clear();
-    m_PartModels.clear();
-    m_Parts.clear();
-    m_Parts.shrink_to_fit();
-    m_Files.clear();
-    m_AnimQueue.clear();
-    m_Model = nullptr;
-    m_State = 0;
+    auto detachAll = [this]() __attribute__((always_inline)) {
+        while (!m_Attachments.empty()) {
+            Layer* child = m_Attachments.front()->m_Child;
+            if (child != nullptr) {
+                child->m_IsAttached = false;
+                for (auto it = m_Attachments.begin(); it != m_Attachments.end(); ++it) {
+                    if ((*it)->m_Child == child) {
+                        it->reset();
+                        m_Attachments.remove(*it);
+                        break;
+                    }
+                }
+            }
+            m_Attachments.clear();
+        }
+    };
+
+    if (m_Model != nullptr) {
+        detachAll();
+        for (auto& entry : m_PartModels) {
+            gfx::lct::Locator* locator = entry.first;
+            if (--locator->m_RefCount <= 0) {
+                if (locator->nn::util::IntrusiveListNode::IsLinked()) {
+                    locator->m_Manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
+                        static_cast<nn::util::IntrusiveListNode*>(locator)));
+                }
+                delete locator;
+            }
+            BindModel* part = entry.second;
+            if (m_Root != nullptr) {
+                for (UI* ui = m_Root->m_UIs; ui != nullptr;) {
+                    UI* next = ui->m_Next;
+                    if (ui->m_Owner == part->m_Obj) {
+                        m_Root->removeUI(ui);
+                    }
+                    ui = next;
+                }
+            }
+            part->m_Obj->destroy();
+        }
+        m_PartModels.clear();
+        if (m_Root != nullptr) {
+            for (UI* ui = m_Root->m_UIs; ui != nullptr;) {
+                UI* next = ui->m_Next;
+                if (ui->m_Owner == m_Model->m_Obj) {
+                    m_Root->removeUI(ui);
+                }
+                ui = next;
+            }
+        }
+        m_Model->m_Obj->destroy();
+        m_Parts.clear();
+        for (fs::File* file : m_Files) {
+            file->m_Manager->release(file);
+        }
+        std::vector<fs::File*>().swap(m_Files);
+        std::map<gfx::lct::Locator*, BindModel*>().swap(m_PartModels);
+        m_Parts.shrink_to_fit();
+        m_Model = nullptr;
+        m_State = 0;
+        m_Root = nullptr;
+        m_Scene = nullptr;
+        pad_28 = 0;
+        m_Name = nullptr;
+        if (m_ScissorTop != nullptr) {
+            reinterpret_cast<gfx::RenderObj*>(m_ScissorTop)->destroy();
+            m_ScissorTop = nullptr;
+        }
+        if (m_ScissorBottom != nullptr) {
+            reinterpret_cast<gfx::RenderObj*>(m_ScissorBottom)->destroy();
+            m_ScissorBottom = nullptr;
+        }
+    } else {
+        detachAll();
+        for (fs::File* file : m_Files) {
+            file->m_Manager->release(file);
+        }
+        m_Files.clear();
+        m_PartModels.clear();
+        m_Parts.clear();
+        m_Files.shrink_to_fit();
+        std::map<gfx::lct::Locator*, BindModel*>().swap(m_PartModels);
+        m_Parts.shrink_to_fit();
+        m_Model = nullptr;
+        m_State = 0;
+        pad_28 = 0;
+        m_Root = nullptr;
+        m_Scene = nullptr;
+    }
 }
 
 // 0x71002e94d8
 void Layer::load() {
-    // Opens "contents:/<m_Name>.bfres" and the file of every part's model the layout's
-    // s_uiModelData record names.
-    // TODO (1164 bytes): the directory between "contents:/" and the name, and the state values.
-    std::string path = std::string("contents:/") + m_Name + ".bfres";
-    m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), nullptr));
-    if (const UIModelData* data = FindUIModelData(m_Name)) {
-        for (s32 i = 0; i < data->m_PartCount; i++) {
-            const UIModelData::Part& part = data->m_Parts[i];
-            if (part.m_Locator != nullptr && part.m_Model != nullptr) {
-                std::string partPath = std::string("contents:/") + part.m_Model + ".bfres";
-                m_Files.push_back(fs::g_Manager->open<fs::ResFile>(partPath.c_str(), nullptr));
-            }
-        }
+    const UIModelData* data = static_cast<const UIModelData*>(
+        g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File->getSymbol("wld::fld::data::s_uiModelData"));
+    while (std::strcmp(data->m_Name, m_Name) != 0) {
+        data++;
     }
-    m_State = 1;
+    std::string path = "contents:/" + std::string(data->m_Dir) + "/" + std::string(data->m_File) + ".bfres";
+    m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory));
+    m_State = 0;
 }
 
 // 0x71002e9a04
@@ -714,7 +789,7 @@ __attribute__((noinline)) bool Layer::isLoaded() {
             const UIModelData::Part& part = data->m_Parts[i];
             if (part.m_Locator != nullptr && part.m_Model != nullptr) {
                 if (const UIModelData* sub = FindUIModelData(part.m_Model)) {
-                    std::string path = std::string("contents:/") + sub->m_Dir + "/" + sub->m_File + ".bfres";
+                    std::string path = "contents:/" + std::string(sub->m_Dir) + "/" + std::string(sub->m_File) + ".bfres";
                     m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory));
                 }
             }
@@ -732,7 +807,7 @@ __attribute__((noinline)) bool Layer::isLoaded() {
                 return false;
             }
         }
-        m_State++;
+        m_State = 2;
         return true;
     }
     return true;
@@ -797,7 +872,7 @@ void Layer::build() {
         m_Root->addUIs(m_Model->m_Obj, data);
     }
     m_Parts.push_back(std::move(model));
-    for (s32 i = 0; data != nullptr && i < data->m_PartCount; i++) {
+    for (s32 i = 0; i < data->m_PartCount; i++) {
         const UIModelData::Part& part = data->m_Parts[i];
         if (part.m_Locator == nullptr) {
             continue;
@@ -818,12 +893,18 @@ void Layer::build() {
         gfx::lct::Locator* locator = m_Model->m_Obj->m_Locators->find(part.m_Locator);
         m_PartModels[locator] = partModel.get();
         m_Parts.push_back(std::move(partModel));
+        for (s32 j = 0; j < partData->m_PartCount; j++) {
+            const UIModelData::Part& subPart = partData->m_Parts[j];
+            if (subPart.m_Locator == nullptr) {
+                continue;
+            }
+            SetupTextUI(findUI(part.m_Locator, subPart.m_Locator), &subPart);
+        }
     }
     // TODO: the second pass over the model when m_ExtraSetup is set (DefaultObj + 0x5c0).
     if (m_OnLoaded) {
-        std::function<void()> onLoaded = std::move(m_OnLoaded);
+        m_OnLoaded();
         m_OnLoaded = nullptr;
-        onLoaded();
     }
 }
 
@@ -883,50 +964,181 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
     return model;
 }
 
+// Sets `obj`'s world matrix and translation without triggering a second SRT dirty pass.
+static inline void SetModelMatrix(gfx::models::DefaultObj* obj, const nn::util::MatrixRowMajor4x3fType& mtx) {
+    obj->m_Matrix->m_Mtx = mtx;
+    *obj->m_Matrix->m_OwnerDirty = true;
+    bool dirty = obj->m_Srt->m_IsDirty;
+    obj->m_Srt->m_IsDirty = false;
+    nn::util::Vector3fType translate;
+    nn::util::MatrixGetAxisW(&translate, mtx);
+    obj->m_Translate->set(translate);
+    if (!obj->m_LocatorChanged && obj->m_Srt->m_IsDirty) {
+        obj->m_LocatorChanged = true;
+    }
+    obj->m_Srt->m_IsDirty |= dirty;
+}
+
 // 0x71002eadd8
 void Layer::update() {
-    // TODO (4012 bytes): loads and builds the layout (isLoaded, build), then plays the queued
-    // animations (playAnim, or playPartAnim for a request with a part), places the attached
-    // layers on their locators (findLocator, DefaultObj::calcAnim) and updates them, and keeps
-    // the scissor objects between their locators.
+    bool justBuilt = false;
+    if (m_Parts.empty()) {
+        if (isLoaded()) {
+            build();
+            justBuilt = true;
+        }
+    }
     if (m_Model == nullptr) {
-        if (!isLoaded()) {
-            return;
-        }
-        build();
+        return;
     }
-    for (AnimRequest& request : m_AnimQueue) {
+    if (!justBuilt && (m_Model->m_Obj->m_HideFlags & 7) != 0) {
+        for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : m_PartModels) {
+            entry.second->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+        }
+        for (const std::unique_ptr<Attachment>& attachment : m_Attachments) {
+            attachment->m_Child->update();
+        }
+        if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
+            m_ScissorTop->m_Flags |= OBJECT_DIRTY;
+        }
+        return;
+    }
+
+    if (!m_AnimQueue.empty()) {
+        AnimRequest& request = m_AnimQueue.front();
         if (request.m_Part.empty()) {
-            playAnim(request.m_Anim.c_str(), request.m_Channel, true, false, false);
+            gfx::ModelAnim* anim = m_Parts.empty() ? nullptr : m_Model->m_Obj->m_AnimSet->m_Anims[request.m_Channel];
+            if (anim == nullptr || anim->isEnd()) {
+                playAnim(request.m_Anim.c_str(), request.m_Channel, false, false, false);
+                m_AnimQueue.erase(m_AnimQueue.begin());
+            }
         } else {
-            playPartAnim(request.m_Part.c_str(), request.m_Anim.c_str(), request.m_Channel, true, false, false);
+            BindModel* partModel = findPartModel(request.m_Part.c_str());
+            gfx::ModelAnim* anim =
+                partModel == nullptr ? nullptr : partModel->m_Obj->m_AnimSet->m_Anims[request.m_Channel];
+            if (anim == nullptr || anim->isEnd()) {
+                playPartAnim(request.m_Part.c_str(), request.m_Anim.c_str(), request.m_Channel, false, false, false);
+                m_AnimQueue.erase(m_AnimQueue.begin());
+            }
         }
     }
-    m_AnimQueue.clear();
-    for (std::unique_ptr<Attachment>& attachment : m_Attachments) {
-        if (gfx::lct::Locator* locator = findLocator(attachment->m_Locator.c_str())) {
-            m_Model->m_Obj->calcAnim();
-            (void)locator;
-            attachment->m_IsAttached = true;
+
+    {
+        math::Mtx43 mtx;
+        mtx.SetRotate(math::Vec3(m_Model->m_Rotate));
+        math::Vec3 scale(m_Model->m_Scale);
+        mtx.set_axis_x(mtx.get_axis_x() * scale.get_x());
+        mtx.set_axis_y(mtx.get_axis_y() * scale.get_y());
+        mtx.set_axis_z(mtx.get_axis_z() * scale.get_z());
+        mtx.set_axis_w(math::Vec3(m_Model->m_Translate));
+        mtx = mtx * math::Mtx43(m_Matrix);
+        SetModelMatrix(m_Model->m_Obj, mtx);
+    }
+
+    if (!m_PartModels.empty()) {
+        m_Model->m_Obj->calcAnim();
+        m_Model->m_Obj->m_SkipsAnim = true;
+        for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : m_PartModels) {
+            gfx::lct::Locator* locator = entry.first;
+            BindModel* part = entry.second;
+            const nn::util::MatrixRowMajor4x3fType& boneMtx =
+                locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+            math::Mtx43 mtx;
+            mtx.SetRotate(math::Vec3(part->m_Rotate));
+            math::Vec3 scale(part->m_Scale);
+            mtx.set_axis_x(mtx.get_axis_x() * scale.get_x());
+            mtx.set_axis_y(mtx.get_axis_y() * scale.get_y());
+            mtx.set_axis_z(mtx.get_axis_z() * scale.get_z());
+            mtx.set_axis_w(math::Vec3(part->m_Translate));
+            mtx = mtx * math::Mtx43(boneMtx._m);
+            SetModelMatrix(part->m_Obj, mtx);
+
+            bool visible =
+                static_cast<nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel())
+                    ->IsBoneVisible(locator->m_BoneIndex) &&
+                locator->m_HidesByScale;
+            if (visible) {
+                part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+            } else {
+                part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+            }
+        }
+    } else if (!m_Attachments.empty()) {
+        m_Model->m_Obj->calcAnim();
+        m_Model->m_Obj->m_SkipsAnim = true;
+    }
+
+    for (const std::unique_ptr<Attachment>& attachment : m_Attachments) {
+        if (!m_Parts.empty()) {
+            gfx::lct::Locator* locator = findLocator(attachment->m_Locator.c_str());
+            const nn::util::MatrixRowMajor4x3fType& boneMtx =
+                locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+            static math::Mtx43 s_AttachMtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+            math::Mtx43 mtx = s_AttachMtx;
+            mtx.set_axis_w(attachment->m_Offset);
+            attachment->m_Child->m_Matrix = mtx * math::Mtx43(boneMtx._m);
         }
         attachment->m_Child->update();
+    }
+
+    if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
+        gfx::models::ScissorObj* topObj = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop);
+        gfx::models::ScissorObj* bottomObj = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorBottom);
+        if (m_Model != nullptr && (m_Model->m_Obj->m_HideFlags & 7) == 0 &&
+            m_ScissorTopLocator->m_IsVisible && m_ScissorBottomLocator->m_IsVisible) {
+            m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
+        } else {
+            m_ScissorTop->m_Flags |= OBJECT_DIRTY;
+        }
+        const nn::util::Float3& topPos = m_ScissorTopLocator->m_WorldPos;
+        const nn::util::Float3& bottomPos = m_ScissorBottomLocator->m_WorldPos;
+        f32 x = topPos.x + 960.0f;
+        f32 y = bottomPos.y + 540.0f;
+        f32 w = bottomPos.x - topPos.x;
+        f32 h = topPos.y - bottomPos.y;
+        if (x < 0.0f) {
+            w += x;
+            x = 0.0f;
+        } else if (x + w >= 1920.0f) {
+            w = 1920.0f - x;
+        }
+        if (y < 0.0f) {
+            h += y;
+            y = 0.0f;
+        } else if (y + h >= 1080.0f) {
+            h = 1080.0f - y;
+        }
+        topObj->m_Scissor[0] = static_cast<s32>(x);
+        topObj->m_Scissor[1] = static_cast<s32>(y);
+        topObj->m_Scissor[2] = static_cast<s32>(w);
+        topObj->m_Scissor[3] = static_cast<s32>(h);
+
+        bool flat = (bottomPos.z == 0.0f && topPos.z == 0.0f);
+        auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
+            math::Mtx44 view(cam->m_ViewMtx._m);
+            math::Mtx44 vp = view * cam->m_ProjMtx;
+            return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
+                   pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
+        };
+        topObj->m_ElementDepth = calcDepth(topObj->m_Scene->m_Camera, bottomPos.x, bottomPos.y,
+                                           flat ? -1001.0f : bottomPos.z);
+        bottomObj->m_ElementDepth = calcDepth(bottomObj->m_Scene->m_Camera, topPos.x, topPos.y,
+                                              flat ? -1000.0f : topPos.z);
     }
 }
 
 // 0x71002ef6d8
 void Layer::printText(const std::string& node, const std::string& text, const nn::util::Float2& pos,
                       s32 width, s32 height, const char* label) {
-    if (m_Model == nullptr || m_Root == nullptr) {
-        return;
-    }
     UI* ui;
-    std::string::size_type slash = node.find('/');
-    if (slash == std::string::npos) {
-        ui = findUI(m_Model, node.c_str());
+    if (node.find("/") == std::string::npos) {
+        ui = (m_Model != nullptr && m_Root != nullptr) ? findUI(m_Model, node.c_str()) : nullptr;
     } else {
+        size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
         std::string name = node.substr(slash + 1);
-        ui = findUI(findPartModel(part.c_str()), name.c_str());
+        BindModel* model = findPartModel(part.c_str());
+        ui = model != nullptr ? findUI(model, name.c_str()) : nullptr;
     }
     if (ui == nullptr) {
         return;
@@ -942,17 +1154,17 @@ void Layer::printText(const std::string& node, const std::string& text, const nn
 
 // The text writer of the node `path`: "part/node" for a node of the model on locator `part`, a
 // path without '/' for a node of the layout's own model. Null when there is none.
-inline msg::TextWriter* Layer::findTextWriter(const std::string& path) {
+__attribute__((always_inline)) inline msg::TextWriter* Layer::findTextWriter(const std::string& path) {
     UI* ui;
-    size_t slash = path.find('/');
-    if (slash == std::string::npos) {
+    if (path.find("/") == std::string::npos) {
         if (m_Model == nullptr || m_Root == nullptr) {
             return nullptr;
         }
         ui = findUI(m_Model, path.c_str());
     } else {
-        std::string part(path, 0, slash);
-        std::string node(path, slash + 1);
+        size_t slash = path.find("/");
+        std::string part = path.substr(0, slash);
+        std::string node = path.substr(slash + 1);
         BindModel* model = findPartModel(part.c_str());
         ui = model != nullptr ? findUI(model, node.c_str()) : nullptr;
     }

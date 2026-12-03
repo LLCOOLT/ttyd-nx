@@ -670,11 +670,14 @@ s32 ScissorDamage(bool pre) {
         if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
             continue;
         }
-        unit::UNITPARTS* body = unit->getBodyParts();
         s32 turn;
         s32 power;
         unit->getStatus(STATUS_DEAD, &turn, &power);
-        if (turn != 0 ||
+        if (turn != 0) {
+            continue;
+        }
+        unit::UNITPARTS* body = unit->getBodyParts();
+        if (body == nullptr ||
             (body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_NoSelect | unit::PARTSATTR_Invincible)) != 0 ||
             body->m_DefenceAttr[0] == 4) {
             continue;

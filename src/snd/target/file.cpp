@@ -6,10 +6,8 @@ namespace snd {
 namespace target {
 
 // 0x710006ea50
-File::File(Manager* owner, const char* name, s32 type) : m_Owner(owner), m_Data(nullptr), m_Type(type) {
-    m_Node.prev = nullptr;
-    m_Node.next = nullptr;
-    memset(m_Name, 0, sizeof(m_Name));
+File::File(Manager* owner, const char* name, s32 type)
+    : m_Node(), m_Owner(owner), m_Name(), m_Data(nullptr), m_Type(type) {
     strcpy(m_Name, name);
 }
 

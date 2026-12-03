@@ -20,6 +20,7 @@ struct UITimingWideKey {
 
 class UITimingWide : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UITimingWide() override;
 
     const UIType* getType() override;

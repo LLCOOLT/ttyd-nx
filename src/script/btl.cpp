@@ -962,7 +962,14 @@ BTLUNIT* BtlUnitEntry(const data::ENTRYUNIT* entry);
 static void InviteApInfoReport() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->inviteApInfoReport(&audience->m_ApInfoReport);
-    audience->m_ApInfoReport = AudienceApInfoReport();
+    audience->m_ApInfoReport.m_Count = 0;
+    audience->m_ApInfoReport.m_BingoRate = 0;
+    audience->m_ApInfoReport.m_AcSuccessWork = 0;
+    audience->m_ApInfoReport.m_AcrobatBonus = 0.0f;
+    audience->m_ApInfoReport.m_AcSuccessBonus = 0.0f;
+    audience->m_ApInfoReport.m_AcrobatRate = 0.0f;
+    audience->m_ApInfoReport.m_AcSuccessRate = 0.0f;
+    audience->m_ApInfoReport.m_Weapon = nullptr;
     as::Context::current()->done();
 }
 
@@ -1101,6 +1108,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
 static s32 SpawnUnit(const as::string& kind, s32 flags) {
     const data::ENTRYUNIT* entry = data::g_EntryUnitTable.Find(kind.c_str());
     BTLUNIT* unit = unit::BtlUnitEntry(entry);
+    s32 unitId = -1;
     if (unit != nullptr) {
         if (flags & 2) {
             unit->m_MultiItemState = 0;
@@ -1131,9 +1139,10 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
                 }
             }
         }
+        unitId = unit->m_Id;
     }
     as::Context::current()->done();
-    return unit != nullptr ? unit->m_Id : -1;
+    return unitId;
 }
 
 // 0x710065e130

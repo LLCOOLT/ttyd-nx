@@ -286,8 +286,7 @@ void SoundSignal::Update() {
 void SoundSignal::UpdateRangeVoices() {
     Actor* actor = m_Actor.Get<Actor>();
     if (m_Started) {
-        // TODO: the actor's primary-vtable slot 9 takes the target's position
-        // (SoundSignalTarget::getPosition).
+        actor->SetPos(m_Target->getPosition());
     }
     for (s32 i = 0; i < m_AnimeChannelCount; i++) {
         Channel& channel = m_AnimeChannels[i];
@@ -305,23 +304,27 @@ void SoundSignal::UpdateRangeVoices() {
         if (actor == nullptr || m_Paused || m_KeepAlive || !channel.stopOnDestroy) {
             continue;
         }
-        // TODO: the distance from the actor's position (its primary-vtable slot 10) to the default
-        // listener's (Manager 0x7100031c14, slot 8 of the listener), by 0x7100097180.
-        f32 distance = 0.0f;
-        if (channel.range + 5.0f < distance && voice != nullptr) {
+        f32 ax, ay, az;
+        actor->GetPos(ax, ay, az);
+        f32 lx, ly, lz;
+        m_Owner->GetListenerHandle().Get<Listener>()->GetPos(lx, ly, lz);
+        f32 distance = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
+        if (distance > channel.range + 5.0f && voice != nullptr) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
             voice->Stop(Fade(0.0f), false);
             voice = nullptr;
             channel.voice.clear();
         }
         if (distance < channel.range && voice == nullptr) {
-            u32 id = m_Owner->FindVoiceId(m_Owner->MakeAnimeSignalName(m_Target->getAnimeName(), channel.name, i));
+            u32 id = m_Owner->FindData(m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, i));
             if ((id & Manager::ID_SIGNAL_DATA) == 0) {
-                channel.voice = m_Owner->PlayVoice(Handle(), m_Target->getName(), id, nullptr, m_Actor,
-                                                   MakeRangeVoiceParam());
+                channel.voice =
+                    m_Owner->PlayVoice(Handle(), m_Target->getName(), id, nullptr, m_Actor, PlayParam());
                 if (Voice* played = channel.voice.Get<Voice>()) {
                     played->SetHold(true);
-                    // TODO: SoundSignalTarget slot 18 (0x90) is told the voice and the actor.
+                    using NotifyFn = void (*)(SoundSignalTarget*, Handle, Handle);
+                    NotifyFn fn = *reinterpret_cast<NotifyFn*>(*reinterpret_cast<u8**>(m_Target) + 0x90);
+                    fn(m_Target, channel.voice, m_Actor);
                 }
             }
         }
@@ -836,8 +839,8 @@ void SoundSignal::UpdateLightAnime() {
             fnd::Vec3 actorPos = actor->GetPos();
             fnd::Vec3 listenerPos;
             if (entry.looped) {
-                f32 s = m_Owner->GetListenerScale();
-                listenerPos = fnd::Vec3(s, 0.0f, 0.0f);
+                Manager::ListenerParam param = m_Owner->GetListenerScale();
+                listenerPos = fnd::Vec3(param.scale, param.offsetY, param.offsetZ);
             } else {
                 listenerPos = listener->GetPos();
             }
@@ -872,9 +875,10 @@ void SoundSignal::Stop() {
             continue;
         }
         for (s32 j = 0; j < channel.entryCount; j++) {
-            if (channel.entries[j].emitter != nullptr && m_Target != nullptr) {
-                m_Target->destroyEffectEmitter(channel.entries[j].emitter);
-                channel.entries[j].emitter = nullptr;
+            Entry& entry = channel.entries[j];
+            if (entry.emitter != nullptr && m_Target != nullptr) {
+                m_Target->destroyEffectEmitter(entry.emitter);
+                entry.emitter = nullptr;
             }
         }
     }
@@ -884,9 +888,10 @@ void SoundSignal::Stop() {
             continue;
         }
         for (s32 j = 0; j < channel.entryCount; j++) {
-            if (channel.entries[j].emitter != nullptr && m_Target != nullptr) {
-                m_Target->destroyEffectEmitter(channel.entries[j].emitter);
-                channel.entries[j].emitter = nullptr;
+            Entry& entry = channel.entries[j];
+            if (entry.emitter != nullptr && m_Target != nullptr) {
+                m_Target->destroyEffectEmitter(entry.emitter);
+                entry.emitter = nullptr;
             }
         }
     }
@@ -922,7 +927,10 @@ void SoundSignal::SetActor(const Handle& actor) {
 
 // 0x7100052f70
 void SoundSignal::SetAddName(SoundSignal* signal, const char* name) {
-    std::strcpy(signal->m_AddName, name != nullptr ? name : "");
+    if (name == nullptr) {
+        name = "";
+    }
+    std::strcpy(signal->m_AddName, name);
 }
 
 // 0x7100052f88
@@ -954,7 +962,7 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
     }
     channel.data = nullptr;
     u32 id = signal->m_Owner->FindDataId(
-        signal->m_Owner->MakeAnimeSignalName(signal->m_Target->getAnimeName(), name, index));
+        signal->m_Owner->MakeAnimeSignalName(signal->m_Target->getAnimeName(), name, -1));
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -978,7 +986,7 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
     }
     std::strcpy(channel.name, name);
     channel.surround = g_Proxy->GetOutputMode() == OUTPUT_MODE_SURROUND;
-    channel.stopOnDestroy = signal->m_Target->isVisible(0);
+    channel.stopOnDestroy = signal->m_Target->isVisible(index);
     channel.active = true;
     signal->m_AnimeMask |= 1u << (index & 0x1f);
     signal->m_Owner->ReleaseSoundSignal(signal);
@@ -1022,7 +1030,7 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     }
     channel.data = nullptr;
     u32 id = signal->m_Owner->FindDataId(
-        signal->m_Owner->MakeLightSignalName(signal->m_Target->getAnimeName(), name, index));
+        signal->m_Owner->MakeLightSignalName(signal->m_Target->getAnimeName(), name, -1));
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -1046,7 +1054,7 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     }
     std::strcpy(channel.name, name);
     channel.surround = g_Proxy->GetOutputMode() == OUTPUT_MODE_SURROUND;
-    channel.stopOnDestroy = signal->m_Target->isVisible(0);
+    channel.stopOnDestroy = signal->m_Target->isVisible(index);
     channel.active = true;
     signal->m_LightAnimeMask |= 1u << (index & 0x1f);
     signal->m_Owner->ReleaseSoundSignal(signal);
@@ -1192,6 +1200,9 @@ void SoundSignal::SetVoiceAnime(SoundSignal* signal, Voice* voice, const char* n
         return;
     }
     std::strcpy(channel.name, name);
+    channel.surround = g_Proxy->GetOutputMode() == OUTPUT_MODE_SURROUND;
+    channel.stopOnDestroy = false;
+    channel.active = true;
     channel.SetData(channel.data);
     signal->m_Voice = Handle(voice);
     signal->m_VoiceAnimeMask |= 1;
@@ -1280,23 +1291,25 @@ void SoundSignal::KeepAlive(SoundSignal* signal) { signal->m_KeepAlive = true; }
 // 0x71000556d0
 void SoundSignal::SetCtrlNameNoPlay(SoundSignal* signal, const char* name, bool on) {
     u32 hash = fnd::CalcCrc32(name, 0);
-    s32 count = signal->m_CtrlNameCount;
-    if (!on) {
-        for (s32 i = 0; i < count; i++) {
-            if (signal->m_CtrlNames[i] == hash) {
-                count--;
-                signal->m_CtrlNames[i] = 0;
-                for (s32 j = i; j < count; j++) {
-                    signal->m_CtrlNames[j] = signal->m_CtrlNames[j + 1];
-                }
-                signal->m_CtrlNameCount = count;
-                signal->m_CtrlNames[count] = 0;
-                return;
-            }
+    if (on) {
+        if (signal->m_CtrlNameCount < CTRL_NAME_COUNT) {
+            signal->m_CtrlNames[signal->m_CtrlNameCount] = hash;
+            signal->m_CtrlNameCount++;
         }
-    } else if (count < CTRL_NAME_COUNT) {
-        signal->m_CtrlNames[count] = hash;
-        signal->m_CtrlNameCount++;
+        return;
+    }
+    s32 count = signal->m_CtrlNameCount;
+    for (s32 i = 0; i < count; i++) {
+        if (signal->m_CtrlNames[i] == hash) {
+            count--;
+            signal->m_CtrlNames[i] = 0;
+            for (s32 j = i; j < count; j++) {
+                signal->m_CtrlNames[j] = signal->m_CtrlNames[j + 1];
+            }
+            signal->m_CtrlNameCount = count;
+            signal->m_CtrlNames[count] = 0;
+            return;
+        }
     }
 }
 

@@ -116,9 +116,10 @@ void OffscreenComponent::updateClip() {
     if (!m_Clip.m_Dirty) {
         return;
     }
-    static const f32 CORNERS[8][3] = {
-        {-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}, {-0.5f, 0.5f, 0.5f}, {-0.5f, -0.5f, 0.5f},
-        {0.5f, -0.5f, 0.5f},   {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
+    const math::Vec3 corners[8] = {
+        math::Vec3(-0.5f, -0.5f, -0.5f), math::Vec3(0.5f, 0.5f, 0.5f),   math::Vec3(-0.5f, 0.5f, 0.5f),
+        math::Vec3(-0.5f, -0.5f, 0.5f),  math::Vec3(0.5f, -0.5f, 0.5f),  math::Vec3(0.5f, 0.5f, -0.5f),
+        math::Vec3(-0.5f, 0.5f, -0.5f),  math::Vec3(0.5f, -0.5f, -0.5f),
     };
     math::Vec3 screen[8];
     f32 minX = FLT_MAX;
@@ -126,9 +127,9 @@ void OffscreenComponent::updateClip() {
     f32 maxX = -FLT_MAX;
     f32 maxY = -FLT_MAX;
     for (s32 i = 0; i < 8; i++) {
-        math::Vec3 corner(m_Clip.m_Pos.GetX() + m_Clip.m_Scale.GetX() * CORNERS[i][0],
-                          m_Clip.m_Pos.GetY() + m_Clip.m_Scale.GetY() * CORNERS[i][1],
-                          m_Clip.m_Pos.GetZ() + m_Clip.m_Scale.GetZ() * CORNERS[i][2]);
+        math::Vec3 corner(m_Clip.m_Pos.GetX() + m_Clip.m_Scale.GetX() * corners[i].GetX(),
+                          m_Clip.m_Pos.GetY() + m_Clip.m_Scale.GetY() * corners[i].GetY(),
+                          m_Clip.m_Pos.GetZ() + m_Clip.m_Scale.GetZ() * corners[i].GetZ());
         ::g_Wld->m_GfxObj->getSceneObj()->m_Camera->calcScreenPos(&screen[i], corner);
         f32 x = screen[i].GetX() * 960.0f + 960.0f;
         f32 y = 540.0f - screen[i].GetY() * 540.0f;
@@ -152,15 +153,16 @@ void OffscreenComponent::updateClip() {
 
 // Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen"
 // material; `assign` gets its shader.
-static bool IsOffscreenMaterial(ModelObj* model, s32 shapeIndex, const nn::g3d::ResShaderAssign** assign) {
-    models::DefaultObj* obj = static_cast<models::DefaultObj*>(model);
-    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile());
-    s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
-    *assign = obj->m_Materials[materialIndex]->m_ShaderAssign;
-    std::string archive((*assign)->GetShaderArchiveName());
-    std::string shadingModel((*assign)->GetShadingModelName());
-    return shadingModel.find("offscreen") != std::string::npos;
-}
+#define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
+    ([&]() -> bool {                                                                            \
+        models::DefaultObj* obj = static_cast<models::DefaultObj*>(model);                      \
+        const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile()); \
+        s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();                 \
+        *(assignPtr) = obj->m_Materials[materialIndex]->m_ShaderAssign;                         \
+        std::string archive((*(assignPtr))->GetShaderArchiveName());                            \
+        std::string shadingModel((*(assignPtr))->GetShadingModelName());                        \
+        return shadingModel.find("offscreen") != std::string::npos;                             \
+    }())
 
 // 0x71009dfa24
 void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {

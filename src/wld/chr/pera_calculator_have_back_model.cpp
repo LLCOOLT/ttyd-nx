@@ -1408,7 +1408,7 @@ void Affect::start(chr::Chr* owner, s32 type, s32 frames) {
     if (m_Disabled) {
         return;
     }
-    const std::string& motion = m_Motions[type];
+    const std::string& motion = m_Motions[static_cast<u32>(type)];
     if (motion == "") {
         return;
     }
@@ -1423,7 +1423,7 @@ void Affect::update(chr::Chr* owner) {
         return;
     }
     u32 type = m_BaseType;
-    const std::string& motion = m_Motions[type];
+    const std::string& motion = m_Motions[static_cast<u32>(type)];
     if (motion == "") {
         return;
     }
@@ -1438,7 +1438,7 @@ void Affect::stop(chr::Chr* owner) {
         return;
     }
     u32 type = m_BaseType;
-    const std::string& motion = m_Motions[type];
+    const std::string& motion = m_Motions[static_cast<u32>(type)];
     if (motion == "") {
         return;
     }
@@ -1661,22 +1661,27 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
         follow = getFollowMtx(ridden->m_ModelLoads.m_Model.get());
     }
     math::Mtx43 base(follow->_m);
+    if (moveOnly) {
+        math::Vec3 pos = request.relative != nullptr ? math::Mtx43(*request.relative).get_axis_w() : request.pos;
+        relativeMtx.set_axis_w(pos - base.get_axis_w());
+        return true;
+    }
     if (!relativeFirst) {
         // The flip of a model with a back face is taken out of the followed matrix first.
         if (ridden->m_ModelLoads.m_ModelKind == 1) {
-            f32 dir = ridden->m_Direction.m_FlipDir;
             f32 scale = ridden->m_Direction.m_FlipScale;
             if (ridden->m_ImageFlip) {
                 scale = -scale;
             }
+            f32 dir = ridden->m_Direction.m_FlipDir;
             flipDir = dir;
-            flipScale = scale;
+            f32 flipVal = scale * dir;
+            flipScale = dir * flipVal;
             math::Mtx43 flip = math::Mtx43::Identity();
             if (dir < 0.0f) {
                 flip.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
             }
-            if (dir * scale < 0.0f) {
-                flipDir = -flipDir;
+            if (flipVal < 0.0f) {
                 flipScale = -flipScale;
             }
             flip *= math::Mtx43::MakeScale(math::Vec3(flipDir, 1.0f, flipScale));
@@ -1685,12 +1690,13 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     }
     // The rider's placement relative to what it follows: its own world matrix (request.relative, or its
     // model's when none is given) times the inverse of the followed matrix.
-    // TODO: main inverts `base` by hand (the cofactors are spelled out); the translation of
-    // request.relative is copied after the multiplication.
-    math::Mtx43 world = request.relative != nullptr ? math::Mtx43(*request.relative) : math::Mtx43::Identity();
-    relativeMtx = world * base.Inverse();
+    base.Inverse();
     if (request.relative != nullptr) {
-        relativeMtx.set_axis_w(math::Mtx43(*request.relative).get_axis_w());
+        relativeMtx = base * math::Mtx43(*request.relative);
+    } else {
+        math::Mtx43 world = math::Mtx43::Identity();
+        world.set_axis_w(request.pos);
+        relativeMtx = world * base;
     }
     return true;
 }
@@ -1810,7 +1816,7 @@ void Ride::apply() {
         srt->isDirty = true;
         srt->isMatrixSet = true;
         srt->worldMatrix = *follow;
-        srt->isIdentity = math::Mtx43(srt->worldMatrix._m) == math::Mtx43::Identity();
+        srt->isIdentity = reinterpret_cast<const gfx::Srt*>(srt)->isIdentity();
     } else {
         math::Vec3 pos = follow->get_axis_w();
         if (!boneLocal) {
@@ -1839,9 +1845,9 @@ bool RiderScope::hasRiders() const {
 // Places every rider of the character.
 // 0x7100504c98
 void RiderScope::updateRiders() {
-    for (Ride* rider : chr->m_Riders) {
-        if (rider != nullptr) {
-            rider->apply();
+    for (u32 i = 0; i < sizeof(chr->m_Riders) / sizeof(chr->m_Riders[0]); ++i) {
+        if (chr->m_Riders[i] != nullptr) {
+            chr->m_Riders[i]->apply();
         }
     }
 }
@@ -1955,6 +1961,12 @@ inline gfx::ModelAnimSet* GetObjAnimSet(base::Model* model) {
 inline bool SameName(const std::string& name, std::string_view other) {
     return name.size() == other.size() &&
            (other.empty() || std::memcmp(name.data(), other.data(), other.size()) == 0);
+}
+
+inline bool SameName(const char* name, std::string_view other) {
+    size_t len = std::strlen(name);
+    return len == other.size() &&
+           (len == 0 || std::memcmp(name, other.data(), len) == 0);
 }
 
 }  // namespace
@@ -2076,10 +2088,19 @@ ModelSet::Load::Load(ResSlot<res::ResModel>&& model, ResSlot<res::ResTexture>&& 
 // 0x7100506808
 void ModelSet::load(const char* model, const char* texture, const char* light, const char* extra,
                     bool now) {
+    bool hasTexture = texture != nullptr && texture[0] != '\0';
+    bool hasLight = light != nullptr && light[0] != '\0';
+    bool hasExtra = extra != nullptr && extra[0] != '\0';
     ResSlot<res::ResModel> modelRes(model, now);
-    ResSlot<res::ResTexture> textureRes(texture[0] != '\0' ? texture : nullptr, now);
-    ResSlot<res::ResLight> lightRes(light[0] != '\0' ? light : nullptr, now);
-    ResSlot<res::ResModel> extraRes(extra[0] != '\0' ? extra : nullptr, now);
+    ResSlot<res::ResTexture> textureRes =
+        hasTexture ? ResSlot<res::ResTexture>(texture, now) : ResSlot<res::ResTexture>();
+    ResSlot<res::ResLight> lightRes =
+        hasLight ? ResSlot<res::ResLight>(light, now) : ResSlot<res::ResLight>();
+    ResSlot<res::ResModel> extraRes;
+    if (hasExtra) {
+        extraRes.name = extra;
+        extraRes.loadNow = true;
+    }
     loads.emplace_back(std::move(modelRes), std::move(textureRes), std::move(lightRes),
                        std::move(extraRes));
 }
@@ -2089,10 +2110,10 @@ void ModelSet::load(const char* model, const char* texture, const char* light, c
 void ModelLoads::request(const char* dir, const char* name, bool now, bool noTexture,
                       const char* textureSuffix, const char* extraSuffix) {
     m_MotionSource = nullptr;
-    char modelPath[0x80];
-    char texturePath[0x80];
-    char lightPath[0x80];
-    char extraPath[0x80];
+    char modelPath[0x80] = {};
+    char texturePath[0x80] = {};
+    char lightPath[0x80] = {};
+    char extraPath[0x80] = {};
     std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", dir, name);
     bool found = false;
     if (textureSuffix != nullptr) {
@@ -2150,10 +2171,7 @@ bool ModelSet::isDone() const {
 // textures of `model`'s render object, then lets the extra model go (gmap::state::Prepare).
 // 0x7100507210
 void ModelSet::copyExtraTextures(base::Model* model) {
-    if (loads.empty()) {
-        return;
-    }
-    ResSlot<res::ResModel>& extra = loads[0].extra;
+    ResSlot<res::ResModel>& extra = loads.at(0).extra;
     res::Res* res = extra.handle.get();
     if (res == nullptr || !res->isLoaded() || !extra.loadNow) {
         return;
@@ -2186,7 +2204,8 @@ void ModelSet::copyExtraTextures(base::Model* model) {
 // 0x7100507450
 void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
     std::string path(name);
-    ResSlot<res::ResTexture> texture(path.c_str(), now);
+    ResSlot<res::ResTexture> texture =
+        path.empty() ? ResSlot<res::ResTexture>() : ResSlot<res::ResTexture>(path.c_str(), now);
     textures[index] = std::move(texture);
 }
 
@@ -2225,7 +2244,14 @@ void ModelSet::applyTextures(base::Model* model) {
 void ModelLoads::resetTexture(u32 index) {
     base::Model* model = m_Model.get();
     gfx::models::DefaultObj* obj = model->m_Objs[index]->obj;
-    // TODO: the materials are rebound as in ModelSet::applyTextures.
+    nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
+    for (int i = 0; i < modelObj->GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+        const nn::g3d::ResMaterial* resMat = mat->GetResource();
+        for (int j = 0; j < resMat->GetTextureCount(); j++) {
+            mat->SetTexture(j, resMat->GetTexture(j));
+        }
+    }
     obj->setTextureFile(0, nullptr);
     ResSlot<res::ResTexture> none;
     m_Set->loads[index].texture = std::move(none);
@@ -2431,12 +2457,12 @@ void ModelLoads::setFlat(bool flat) {
 // 0x7100508794
 s32 ModelLoads::changeObjAnime(std::string_view model, std::string_view name, s32 index) {
     std::string anime(name);
-    base::Model* base = m_Model.get();
-    if (m_AnimeNames[index] == anime &&
-        SameName(m_MotionSource->models[base->m_CurrentObj].name, model)) {
+    const char* animeStr = anime.c_str();
+    if (m_AnimeNames[index] == animeStr &&
+        SameName(m_MotionSource->models[m_Model.get()->m_CurrentObj].name, model)) {
         return 1;
     }
-    m_AnimeNames[index] = anime;
+    m_AnimeNames[index] = animeStr;
     s32 obj = -1;
     for (u32 i = 0; i < m_MotionSource->modelCount; i++) {
         if (model.empty() ? m_MotionSource->models[i].name[0] == '\0'
@@ -2448,19 +2474,19 @@ s32 ModelLoads::changeObjAnime(std::string_view model, std::string_view name, s3
     if (obj == -1) {
         return 2;
     }
-    if (static_cast<s32>(base->m_CurrentObj) != obj) {
+    if (static_cast<s32>(m_Model.get()->m_CurrentObj) != obj) {
         ModelSet::Load& load = m_Set->loads.at(obj);
         if (load.model.handle.get() != nullptr) {
-            base->destroyAllAnime();
+            m_Model.get()->destroyAllAnime();
             for (size_t i = 0; m_AnimeNames.size() > i; i++) {
                 if (static_cast<s32>(i) != index) {
                     m_AnimeNames[i] = "";
                 }
             }
-            m_Model->m_CurrentObj = obj;
+            m_Model.get()->m_CurrentObj = obj;
         }
     }
-    m_Model->changeAnime(anime.c_str(), index, 0);
+    m_Model.get()->changeAnime(animeStr, index, 0);
     if (m_Flat) {
         setFlat(true);
     }
@@ -2482,7 +2508,10 @@ bool ModelLoads::changesObj(const char* name, s32 index) {
     if (static_cast<s32>(m_Model->m_CurrentObj) == obj) {
         return false;
     }
-    return m_Set->loads.at(obj).model.handle.get() != nullptr;
+    if (m_Set->loads.at(obj).model.handle.get() == nullptr) {
+        return false;
+    }
+    return true;
 }
 
 // 0x7100508ce0

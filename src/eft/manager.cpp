@@ -375,7 +375,7 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
         EffectEmitter* effectEmitter = dynamic_cast<EffectEmitter*>(emitter);
         if (effectEmitter != nullptr && effectEmitter->m_Handle.IsValid()) {
             nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
-            return (set->m_EmitterCount < 1) | !set->m_IsReady;
+            return set->m_EmitterCount < 1 || !set->m_IsReady;
         }
     }
     return true;
@@ -746,7 +746,8 @@ inline void ResourceManager::registerResource(Resource* resource) {
     }
 }
 
-inline void ResourceManager::releaseResource(Resource* resource) {
+// FAKE: always_inline forces inlining into clear/load/updateReload/request, matching main.
+__attribute__((always_inline)) inline void ResourceManager::releaseResource(Resource* resource) {
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
         nn::vfx::System* system = m_Manager->m_System;
         s32 index = resource->m_Index;
@@ -765,7 +766,8 @@ inline void ResourceManager::releaseResource(Resource* resource) {
     delete resource;
 }
 
-inline bool ResourceManager::releaseOthers(s32 index) {
+// FAKE: always_inline forces inlining into load/request, matching main.
+__attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 index) {
     bool found = false;
     for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
         Resource& resource = *it++;
@@ -829,7 +831,7 @@ void ResourceManager::update() {
 void ResourceManager::load(const char* name) {
     const DataTable* table = m_Manager->m_DataTable;
     s32 index = -1;
-    for (u32 i = 0; i < table->m_CategoryCount; i++) {
+    for (s32 i = 0; i < static_cast<s32>(table->m_CategoryCount); i++) {
         if (strcmp(GetCategoryName(table, i), name) == 0) {
             index = i;
             break;

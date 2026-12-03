@@ -17,6 +17,7 @@ struct UIKeepLeftPoint {
 
 class UIKeepLeft : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIKeepLeft() override;
 
     const UIType* getType() override;

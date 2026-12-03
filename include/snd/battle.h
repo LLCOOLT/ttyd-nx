@@ -124,6 +124,6 @@ extern __attribute__((visibility("hidden"))) Battle* g_Battle;
 
 // The battle sound data module, "data/data_sndBattle.elf" (0x7100ee30d8; opened by
 // snd::SetupThread, its "snd::data::s_battleDataList" read by the battle music).
-extern Handle g_BattleElf;
+extern __attribute__((visibility("hidden"))) Handle g_BattleElf;
 
 }  // namespace snd

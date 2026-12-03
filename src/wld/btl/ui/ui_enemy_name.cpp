@@ -49,11 +49,14 @@ void UIEnemyName::createLayouts() {
     m_Button = new UILayer(m_Manager);
     addChild(m_Button);
     m_Button->load("Btn_Sub", "ui/battle", "Btn_Sub");
+    // Unrolled to match the straight-line layer initialization and inlining in main.
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Names[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Names[i].m_Layer);
         m_Names[i].m_Layer->load("base", "ui/battle", "TargetName");
     }
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Cursors[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Cursors[i].m_Layer);

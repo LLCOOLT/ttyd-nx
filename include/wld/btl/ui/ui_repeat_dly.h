@@ -12,6 +12,7 @@ namespace ui {
 
 class UIRepeatDly : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIRepeatDly() override;
 
     const UIType* getType() override;

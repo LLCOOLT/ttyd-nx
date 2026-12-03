@@ -85,6 +85,7 @@ public:
     // Hands each bone a locator overrides to it.
     class WorldCallback : public nn::g3d::ICalculateWorldCallback {
     public:
+        explicit WorldCallback(Manager* manager) : m_Manager(manager) {}
         ~WorldCallback() override;  // 0x7100254d5c
         void Exec(nn::g3d::CalculateWorldCallbackArg& arg, nn::g3d::WorldMtxManip& manip) override;  // 0x710025500c
 
@@ -93,9 +94,8 @@ public:
 
     // The locators of `model`, whose skeleton is `skeleton` (inlined into DefaultObj's
     // constructor).
-    Manager(ModelObj* model, const nn::g3d::SkeletonObj* skeleton) : m_Model(model), m_Skeleton(skeleton) {
-        m_Callback.m_Manager = this;
-    }
+    Manager(ModelObj* model, const nn::g3d::SkeletonObj* skeleton)
+        : m_Model(model), m_Skeleton(skeleton), m_Callback(this) {}
     // The same, taking the skeleton of the model's g3d model (defined with DefaultObj's
     // constructor, which inlines it).
     explicit Manager(ModelObj* model);
@@ -103,9 +103,14 @@ public:
     // constructor and destructor).
     ~Manager() {
         while (!m_Locators.empty()) {
-            Locator& locator = m_Locators.front();
+            Locator& locator = m_Locators.back();
             if (--locator.m_RefCount <= 0) {
-                m_Locators.erase(locator);
+                LocatorList::iterator position = m_Locators.iterator_to(locator);
+                LocatorList::iterator next = position;
+                ++next;
+                if (next != position && position != m_Locators.end()) {
+                    position.GetNode()->Unlink(next.GetNode());
+                }
                 delete &locator;
             }
         }

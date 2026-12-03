@@ -854,7 +854,7 @@ s32 GetCurrentAreaIndex() {
         return GetAreaIndex("dou");
     } else {
         // The other maps go by their first three letters; the prologue's "jon" maps count as tik.
-        std::string prefix(map, 0, 3);
+        std::string prefix = map.substr(0, 3);
         if (prefix == "jon") {
             return GetAreaIndex("tik");
         }
@@ -864,11 +864,10 @@ s32 GetCurrentAreaIndex() {
 
 // 0x71003e0230
 const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
-    const char* chapterName = GetChapterName(chapter, true);
-    if (chapterName == nullptr) {
+    std::string name = GetChapterNameString(chapter, true);
+    if (name.empty()) {
         return nullptr;
     }
-    std::string name(chapterName);
     const UIGalleryArtData* art = GetUiTable<UIGalleryArtData>("wld::fld::data::s_UIGalleryArtData");
     if (art == nullptr) {
         return nullptr;
@@ -886,11 +885,10 @@ const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
 
 // 0x71003e0450
 s32 GetGalleryArtCount(s32 chapter) {
-    const char* chapterName = GetChapterName(chapter, true);
-    if (chapterName == nullptr) {
+    std::string name = GetChapterNameString(chapter, true);
+    if (name.empty()) {
         return 0;
     }
-    std::string name(chapterName);
     const UIGalleryArtData* art = GetUiTable<UIGalleryArtData>("wld::fld::data::s_UIGalleryArtData");
     s32 count = 0;
     if (art != nullptr) {
@@ -905,11 +903,10 @@ s32 GetGalleryArtCount(s32 chapter) {
 
 // 0x71003e0650
 const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index) {
-    const char* chapterName = GetChapterName(chapter, true);
-    if (chapterName == nullptr) {
+    std::string name = GetChapterNameString(chapter, true);
+    if (name.empty()) {
         return nullptr;
     }
-    std::string name(chapterName);
     const UIGallerySoundData* sound = GetUiTable<UIGallerySoundData>("wld::fld::data::s_UIGallerySoundData");
     if (sound == nullptr) {
         return nullptr;
@@ -927,11 +924,10 @@ const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index)
 
 // 0x71003e0890
 s32 GetGallerySoundCount(s32 chapter, bool arranged) {
-    const char* chapterName = GetChapterName(chapter, true);
-    if (chapterName == nullptr) {
+    std::string name = GetChapterNameString(chapter, true);
+    if (name.empty()) {
         return 0;
     }
-    std::string name(chapterName);
     const UIGallerySoundData* sound = GetUiTable<UIGallerySoundData>("wld::fld::data::s_UIGallerySoundData");
     s32 count = 0;
     if (sound != nullptr) {
@@ -1081,19 +1077,21 @@ namespace data {
 // 0x71003e1db0
 const EnemyData* FindParamData(const char* id, const char* name) {
     s32 num = *static_cast<const s32*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
-    for (s32 i = 0; i < num; i++) {
-        const EnemyData* table =
-            static_cast<const EnemyData*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-        if (table == nullptr) {
-            continue;
-        }
-        const EnemyData& enemy = table[i];
-        if (name == nullptr || name[0] == '\0') {
-            if (enemy.m_Id != nullptr && strcmp(enemy.m_Id, id) == 0) {
-                return &enemy;
+    if (name == nullptr || name[0] == '\0') {
+        for (s32 i = 0; i < num; i++) {
+            const EnemyData* table =
+                static_cast<const EnemyData*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+            if (table != nullptr && table[i].m_Id != nullptr && strcmp(table[i].m_Id, id) == 0) {
+                return &table[i];
             }
-        } else if (enemy.m_Unit != nullptr && strcmp(enemy.m_Unit, name) == 0) {
-            return &enemy;
+        }
+    } else {
+        for (s32 i = 0; i < num; i++) {
+            const EnemyData* table =
+                static_cast<const EnemyData*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+            if (table != nullptr && table[i].m_Unit != nullptr && strcmp(table[i].m_Unit, name) == 0) {
+                return &table[i];
+            }
         }
     }
     return nullptr;

@@ -41,6 +41,10 @@
 
 namespace snd {
 
+namespace env {
+void ClearKeepVoices();
+}  // namespace env
+
 // The battle music (0x71025dbb90), made by GogoS::Initialize.
 __attribute__((visibility("hidden"))) Battle* g_Battle;
 
@@ -236,7 +240,24 @@ GogoS::GogoS() {
 
 // 0x71003c1b1c
 GogoS::~GogoS() {
-    GogoS::Finalize();
+    delete g_GogoSWork;
+    g_GogoSWork = nullptr;
+    m_Work = nullptr;
+    delete g_Gobj;
+    g_Gobj = nullptr;
+    m_Gobj = nullptr;
+    Battle* battle = m_Battle;
+    battle->Stop(0.0f);
+    Voice* voice = battle->m_Fanfare.Get<Voice>();
+    if (voice != nullptr && voice->IsActive()) {
+        voice->Stop(Fade(0.0f), false);
+    }
+    delete g_Battle;
+    g_Battle = nullptr;
+    m_Battle = nullptr;
+    Game::s_Instance->m_GroupCtrl->UnloadCommon();
+    Game::s_Instance->m_GroupCtrl->UnloadBoot();
+    Game::Finalize();
     SetInstance(nullptr);
 }
 
@@ -521,13 +542,14 @@ __attribute__((noinline)) void GogoS::Reset() {
     ResumeWorldOut(0.0f);
     m_SilentTalkDisableBGM = false;
     m_SilentTalkField = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
-    m_SilentTalkBattle = m_SilentTalkField;
-    m_SilentCinema = m_SilentTalkField;
+    m_SilentTalkBattle = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
+    m_SilentCinema = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
     m_DisableSilentCinemaOut = false;
-    m_SilentHouse = m_SilentTalkField;
-    // TODO: three calls with no arguments (0x710007ac30, 0x71000767a0, 0x7100026b10) and the
-    // music's train flag (CustomBGM + 0x50).
+    m_SilentHouse = {true, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
+    env::ClearKeepVoices();
     GetBGM()->m_TrainEnabled = false;
+    bgm::DisableTrain();
+    ResumeListener();
     m_DisposName.assign("");
 }
 
@@ -683,23 +705,23 @@ void GogoS::Setup() {
     if (manager->IsDisabled()) {
         return;
     }
-    // TODO: the effects are made here; the Manager functions take other arguments than these
-    // calls pass (see the TODO above), so the calls are kept as comments:
-    // m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 6, 6, 4);
-    // m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 4, 0, 6, 4);
-    // m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 4, 3, 0, 6, 4);
-    // m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 4, 2, 0, 6, 6);
-    // m_BridgeMain = manager->CreateAuxFxMultiBridge("FxMultiBridgeMain", 4, 0, 0, 6, 2);
-    // m_FxMS = manager->CreateFxMS("FxMS", 4, 2, false, 6, 1);
-    // m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, 4, 4, false, 6, 1);
-    // m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 4, 3, false, 6, 1);
-    // m_FxEQ = manager->CreateFxEQ("FxEQ", 4, 2, false, 6, 1);
-    // m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 4, 3, false, 6, 1);
-    // m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 4, false, 6, 1);
-    // m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", 6, 6, true);
-    // m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", 6, 6, true);
-    // m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 4, false, 6, 1);
-    // m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 4, 2, false, 6, 1);
+    // TODO: Manager's Create* methods take fewer arguments here than the original calls passed
+    // (extra channel/priority parameters were removed in the header signatures).
+    m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 4, false);
+    m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 0, 4, false);
+    m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 3, 0, 4, false);
+    m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 2, 0, 6, false);
+    m_BridgeMain = manager->CreateAuxFxMultiBridge("FxMultiBridgeMain", 0, 0, 2, false);
+    m_FxMS = manager->CreateFxMS("FxMS", 2, 0, true);
+    m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, Handle(), 4, 0, true);
+    m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 3, 0, true);
+    m_FxEQ = manager->CreateFxEQ("FxEQ", 2, 0, true);
+    m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 3, 0, true);
+    m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 0, true);
+    m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", true);
+    m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", true);
+    m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 0, true);
+    m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 2, 0, true);
 
     // The three mono effects, each with its low-pass filter at 4000 Hz.
     FxMono* mono = new (g_ProxyMem->Alloc(sizeof(FxMono), 0x20)) FxMono(g_Manager, "mono", 4, 6);

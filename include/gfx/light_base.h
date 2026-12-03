@@ -159,6 +159,11 @@ public:
     void setConeAngles(f32 inner, f32 outer);
     void setCastShadow(bool cast);
     void setName(const char* name);
+    void setPosition(const nn::util::Vector3fType& position);
+    void setIntensity(f32 intensity);
+    void setAnimIntensity(f32 intensity);
+    void setScalesWithProbes(bool enable);
+    void setApplyBackSurface(bool enable);
 
     std::weak_ptr<LightData> m_Data;  // 0x08
     LightData* m_Light;               // 0x18: what m_Data refers to

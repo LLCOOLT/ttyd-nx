@@ -25,12 +25,14 @@
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
+#include "wld/system.h"
 
 using namespace wld::btl;
 using namespace wld::btl::audience;
@@ -1085,7 +1087,7 @@ static as::string _delete_present_item() {
 static as::string _get_present_item() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     const char* item = audience->m_PresentItem;
-    unit::BTLUNIT* target = g_BattleWork->m_Units[audience->m_PresentTargetId];
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(audience->m_PresentTargetId)];
     if (target->m_Belong == unit::BTL_BELONG_PLAYER) {
         pouch::g_PouchData->getItem(item);
     } else if (target->m_PossessionItem == "ITEM_NULL") {
@@ -1218,7 +1220,7 @@ static bool IsAnimEnd(s32 no) {
             return false;
         }
     }
-    return member->m_Timer <= 0.0f;
+    return !(member->m_Timer > 0.0f);
 }
 
 // 0x710076ea30
@@ -1277,28 +1279,28 @@ static void ActCheer() {
     } else if (!(flags & BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD)) {
         kind = 3;
     } else {
-        as::Context::current()->done();
-        return;
+        kind = 0;
     }
-    s32 pp = audience->m_UpDownPP;
-    if (pp > 800) {
-        pp = 800;
-        audience->m_UpDownPP = 800;
-    } else if (pp < 1) {
-        as::Context::current()->done();
-        return;
-    }
-    if (pouch::g_PouchData->maxAp == 0) {
-        pp = 0;
-        audience->m_UpDownPP = 0;
-    } else {
-        audience->m_BaseFlags = flags | BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
-    }
-    audience->m_CheerPP = pp;
-    audience->joyEnding(kind);
-    if (audience->m_UpDownPP != 0) {
-        g_BattleWork->m_StatusWindowAPRecovery = true;
-        g_BattleWork->updateStatusWindow();
+    if (kind != 0) {
+        s32 pp = audience->m_UpDownPP;
+        if (pp > 800) {
+            pp = 800;
+            audience->m_UpDownPP = 800;
+        }
+        if (pp >= 1) {
+            if (pouch::g_PouchData->maxAp == 0) {
+                pp = 0;
+                audience->m_UpDownPP = 0;
+            } else {
+                audience->m_BaseFlags = flags | BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
+            }
+            audience->m_CheerPP = pp;
+            audience->joyEnding(kind);
+            if (audience->m_UpDownPP != 0) {
+                g_BattleWork->m_StatusWindowAPRecovery = true;
+                g_BattleWork->updateStatusWindow();
+            }
+        }
     }
     as::Context::current()->done();
 }
@@ -1546,8 +1548,8 @@ static void AttackAudience(s32 no, s32 type) {
         case 1:
             break;
         case 2:
-            // TODO: 0x71007ad14c (not named yet) starts the effect "Eff_CMN_BTL_Hit_Hanyou" of
-            // group "hit" in g_BattleWork->m_EffectManager at (x, y, z) * ui::g_DispScale.
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
             if (save->checkItem("ITEM_KEY_BELLOWS")) {
                 save->bootsLv = 3;
                 suffix = "_Jump_Lv3";
@@ -1563,7 +1565,8 @@ static void AttackAudience(s32 no, s32 type) {
             }
             break;
         case 3:
-            // TODO: the hit effect as for case 2 (0x71007ad14c).
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
             if (save->checkItem("ITEM_KEY_HAMMER_LV3")) {
                 save->hammerLv = 3;
                 suffix = "_Hammer_Lv3";
@@ -1579,7 +1582,8 @@ static void AttackAudience(s32 no, s32 type) {
             }
             break;
         case 4: {
-            // TODO: the hit effect as for case 2 (0x71007ad14c).
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
             s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
             s16 lv = save->party[partyId].lv;
             if (static_cast<u16>(lv) <= 2) {
@@ -1599,7 +1603,8 @@ static void AttackAudience(s32 no, s32 type) {
                           0.0f, 1.0f);
         }
     } else {
-        // TODO: the hit effect as for case 2 (0x71007ad14c).
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                      math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
         audience->playVoice(&g_BattleWork->m_Audience->m_Members[no], AUDIENCE_SOUND_TYPE_Damage, 0.0f);
     }
     g_BattleWork->m_Audience->m_Members[attackNo].m_Flags |= BATTLE_AUDIENCE_FLAG_ATTACKED;
@@ -1645,7 +1650,7 @@ static inline s32 CountAcrobatAudience(AudienceWork* audience) {
 // weapon's stylish values, the waiting audience cheers, and the stylish mark is shown by the
 // unit, offset by (x, y, z).
 static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, f32 x, f32 y, f32 z) {
-    as::Context* ctx = as::Context::running();
+    as::Context* ctx = as::Context::current();
     data::WEAPON* data = data::GetWeapon(weapon.c_str());
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ctx->m_BattleUnitId);
     if (unit == nullptr) {
@@ -1675,7 +1680,7 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
 // 0x7100766490
 static void DeclareAcrobatSuccess(const as::string& weapon) {
     DeclareAcrobat(weapon, 0.0f, 0.0f, 0.0f);
-    as::Context::running()->done();
+    as::Context::current()->done();
 }
 
 // 0x7100766770
@@ -2081,7 +2086,7 @@ static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
 // 0x7100768d00
 static void _damage(const as::string& se) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    unit::BTLUNIT* target = g_BattleWork->m_Units[audience->m_PresentTargetId];
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(audience->m_PresentTargetId)];
     unit::UNITPARTS* body = target->getBodyParts();
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = 0;
@@ -2141,9 +2146,26 @@ static void _get_item_announce() {
 // gone.
 // 0x7100769780
 static void _wait_other_announce() {
-    // TODO: (0x7100769780-0x7100769f84) waits on the UIHelpAC (getUI<UIHelpAC>) and the UIMessage
-    // of m_UIManager; the help's layout plays "Command_Explain_Out" before the native ends.
-    as::Context::current()->done();
+    if (as::Context::running()->isFirstCall()) {
+        for (s32 i = 0; i < wld::btl::ui::MESSAGE_EXPLAIN_MAX; i++) {
+            g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->closeExplain(i);
+            g_BattleWork->m_UIManager->m_Works[i].m_Message.m_Frames = 0.0f;
+        }
+    }
+    wld::btl::ui::UIMessage* message = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>();
+    bool waiting = false;
+    for (s32 i = 0; i < wld::btl::ui::MESSAGE_EXPLAIN_MAX; i++) {
+        if (message->m_Explains[i].m_State != wld::btl::ui::UIMessage::EXPLAIN_STATE_CLOSED) {
+            waiting = true;
+            break;
+        }
+    }
+    as::Context* ctx = as::Context::current();
+    if (waiting) {
+        ctx->wait();
+    } else {
+        ctx->done();
+    }
 }
 
 // The weapon `weapon` of the battle's system unit hits the member's target's body (the Boo's
@@ -2238,24 +2260,113 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
 // 0x7100775380
 static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type, s32 linetype) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
+    s32 curve = type < 100 ? type : type - 100;
     if (as::Context::current()->isFirstCall()) {
+        math::Vec3 pos = member->m_Position;
         member->m_MoveMode = unit::MOVEMODE_MOVE;
         member->m_MoveFrame = count;
-        member->m_MoveStartPosition = member->m_Position;
-        StartMemberMove(member, ex, ey, ez);
-        // TODO: (0x71007753f0-0x7100775700) the facing from wld::Atan2, the length in 3D and the
-        // dive's depth (m_DiveDepth) by `mode` and `linetype`.
+        member->m_MoveStartPosition = pos;
+        member->m_MovePosition = pos;
+        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        f32 dx = pos.get_x() - ex;
+        f32 dy = pos.get_y() - ey;
+        f32 dz = pos.get_z() - ez;
+        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
+        member->m_MoveDistance = distance;
+        f32 frame = member->m_MoveFrame;
+        if (frame == 0.0f) {
+            frame = distance / member->m_MoveSpeed;
+            member->m_MoveFrame = frame;
+        } else {
+            member->m_MoveSpeed = distance / frame;
+        }
+        if (frame == 0.0f) {
+            as::Context::current()->end(as::NATIVE_SUSPEND);
+            return;
+        }
+        f32 toX = ex - pos.get_x();
+        member->m_DiveDepth = 0.0f;
+        member->m_MoveAngle = 0.0f;
+        if (toX > 0.0f) {
+            member->m_MoveDirection = 1;
+        } else if (toX < 0.0f) {
+            member->m_MoveDirection = -1;
+        }
     }
-    // TODO: (0x7100775700-0x7100775d90) each frame the position is IntplSub(type, start, end,
-    // frame, count) on each axis, the depth added along the arch; ends with the target position
-    // and NATIVE_SUSPEND.
-    member->m_MoveFrame -= FrameStep();
-    if (member->m_MoveFrame > 0.0f) {
-        as::Context::current()->wait();
-        return;
+    f32 step = FrameStep();
+    if (step > 0.0f) {
+        f32 height = static_cast<f32>(mode);
+        do {
+            s32 cur = static_cast<s32>(member->m_DiveDepth);
+            s32 steps = static_cast<s32>(member->m_MoveFrame);
+            const math::Vec3& start = member->m_MoveStartPosition;
+            member->m_MovePosition.set_x(
+                IntplSub(curve, start.get_x(), member->m_MoveTargetPosition.get_x(), cur, steps));
+            member->m_MovePosition.set_y(
+                IntplSub(curve, start.get_y(), member->m_MoveTargetPosition.get_y(), cur, steps));
+            member->m_MovePosition.set_z(
+                IntplSub(curve, start.get_z(), member->m_MoveTargetPosition.get_z(), cur, steps));
+            math::Vec3 curPos = member->m_MovePosition;
+            if (type >= 100) {
+                StageData* stage = g_BattleWork->m_StageData;
+                f32 floor = curPos.get_z() <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
+                if (curPos.get_y() < floor) {
+                    member->m_DiveDepth = member->m_MoveFrame;
+                    member->m_MoveTargetPosition = math::Vec3(curPos.get_x(), floor, curPos.get_z());
+                }
+            }
+            f32 t = std::fmin(step, 1.0f);
+            member->m_DiveDepth += t;
+            if (member->m_DiveDepth > member->m_MoveFrame) {
+                member->m_Position = member->m_MoveTargetPosition;
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            const math::Vec3& target = member->m_MoveTargetPosition;
+            f32 rx = target.get_x() - curPos.get_x();
+            f32 ry = target.get_y() - curPos.get_y();
+            f32 rz = target.get_z() - curPos.get_z();
+            f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            if (member->m_MoveDistance == 0.0f) {
+                member->m_MoveDistance = 1.0f;
+            }
+            f32 phase = nn::util::DegreeToRadian((1.0f - rest / member->m_MoveDistance) * 180.0f);
+            f32 x = member->m_MovePosition.get_x();
+            f32 y = member->m_MovePosition.get_y();
+            f32 offsetX = 0.0f;
+            f32 offsetY;
+            if (linetype != 0) {
+                f32 wave = nn::util::SinEst(phase);
+                f32 lx = target.get_x() - start.get_x();
+                f32 ly = target.get_y() - start.get_y();
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) *
+                            360.0f / 6.2831855f;
+                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                    angle += 180.0f;
+                }
+                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+            } else {
+                f32 wave = nn::util::SinEst(phase);
+                if (mode == 0) {
+                    wave = 0.0f;
+                }
+                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                if (mode >= 1) {
+                    offsetY = offsetY * height;
+                }
+            }
+            step -= t;
+            member->m_Position = math::Vec3(x + offsetX, y + offsetY, member->m_MovePosition.get_z());
+        } while (step > 0.0f);
     }
-    member->m_Position = member->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::current()->wait();
 }
 
 static as::RegisterNamespace s_Namespace("btl::audience");

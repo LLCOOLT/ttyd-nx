@@ -74,8 +74,8 @@ CaptureFloor::~CaptureFloor() {
 static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
 
 // Hides the train map's nodes `zone` does not show (inlined into applyTrainEnvironment).
-static void HideTrainNode(const char* name) {
-    std::string node = name;
+__attribute__((always_inline)) static inline void HideTrainNode(const char* name) {
+    std::string node(name);
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
         gmap->hideNode(node.c_str(), true);
@@ -84,11 +84,11 @@ static void HideTrainNode(const char* name) {
 
 // 0x710094b150
 // Shows the train's time of day (GSW_RSH_TIME_ZONE: noon, evening, night, or from STG6_46 to
-// just before STG6_48 the moamoa scene) by hiding the other nodes. Off rsh_00 there is no
+// just before STG6_48 the moamoa scene) by hiding the other nodes. On rsh_00 there is no
 // moamoa node and the moamoa zone shows noon.
 static void applyTrainEnvironment() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    std::string map = pouch::g_PouchData->mapName;
+    std::string map(pouch::g_PouchData->mapName.c_str());
     {
         pouch::GswEvent event;
         if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
@@ -98,22 +98,48 @@ static void applyTrainEnvironment() {
             }
         }
     }
-    static const s32 ZONE_COUNT = 4;
-    if (zone < 0 || zone >= ZONE_COUNT) {
-        return;
-    }
-    if (map.size() == 6 && map.compare(0, std::string::npos, "rsh_00", 6) == 0) {
-        for (s32 i = 0; i < ZONE_COUNT; i++) {
-            if (i != zone) {
-                HideTrainNode(s_TrainTimeNodes[i]);
-            }
+    if (map == "rsh_00") {
+        switch (zone) {
+        case 0:
+        case 3:
+            HideTrainNode("Evt_evening");
+            HideTrainNode("Evt_night");
+            break;
+        case 1:
+            HideTrainNode("Evt_noon");
+            HideTrainNode("Evt_night");
+            break;
+        case 2:
+            HideTrainNode("Evt_noon");
+            HideTrainNode("Evt_evening");
+            break;
+        default:
+            break;
         }
     } else {
-        s32 shown = zone == 3 ? 0 : zone;
-        for (s32 i = 0; i < ZONE_COUNT - 1; i++) {
-            if (i != shown) {
-                HideTrainNode(s_TrainTimeNodes[i]);
-            }
+        switch (zone) {
+        case 0:
+            HideTrainNode("Evt_evening");
+            HideTrainNode("Evt_night");
+            HideTrainNode("Evt_moamoa");
+            break;
+        case 1:
+            HideTrainNode("Evt_noon");
+            HideTrainNode("Evt_night");
+            HideTrainNode("Evt_moamoa");
+            break;
+        case 2:
+            HideTrainNode("Evt_noon");
+            HideTrainNode("Evt_evening");
+            HideTrainNode("Evt_moamoa");
+            break;
+        case 3:
+            HideTrainNode("Evt_noon");
+            HideTrainNode("Evt_evening");
+            HideTrainNode("Evt_night");
+            break;
+        default:
+            break;
         }
     }
 }

@@ -359,8 +359,6 @@ void Change(const char* id, s32 mode);
 void SetParam(s32 bus, s32 param, f32 value, f32 fade);
 // Sets the effect's env level, Effect::m_EnvLevel (0x71000275c0).
 void SetEnvLevel(f32 level);
-// Sets Effect::m_UserParam (0x71000275c0).
-void SetUserParam(s32 param);
 
 }  // namespace effect
 

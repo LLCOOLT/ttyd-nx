@@ -61,7 +61,7 @@ public:
     void restoreTexture();
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    nn::g3d::TextureRef m_Original;         // 0x10: the albedo the material had
+    nn::g3d::TextureRef m_Original = {};    // 0x10: the albedo the material had
     s32 m_ShapeIndex;                       // 0x20
     s32 m_State;                            // 0x24: the callers act only while it is 0
 };
@@ -110,8 +110,8 @@ public:
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     // The "GradBegin" and "GradEnd" user data of the coating material.
-    nn::util::Vector3f m_GradBegin;  // 0x10
-    nn::util::Vector3f m_GradEnd;    // 0x20
+    nn::util::Vector3f m_GradBegin = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x10
+    nn::util::Vector3f m_GradEnd = {{{0.0f, 1.0f, 0.0f, 0.0f}}};    // 0x20
 };
 
 class HighlightCoatingComponent : public ModelComponent {
@@ -129,7 +129,7 @@ public:
     static const s32 RENDER_CATEGORY = 0x13;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    nn::util::Vector3f m_BasePos;           // 0x10
+    nn::util::Vector3f m_BasePos = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x10
 };
 
 class ProbeTranslateComponent : public ModelComponent {
@@ -182,11 +182,11 @@ public:
     // material "emission" parameter (0x71009dec60).
     void calc() override;
 
-    models::DefaultObj* m_Model;  // 0x08
-    bool m_Enable;       // 0x10
+    models::DefaultObj* m_Model = nullptr;  // 0x08
+    bool m_Enable = false;      // 0x10
     u8 pad_11[0x14 - 0x11];
-    f32 m_Emission;      // 0x14
-    f32 m_ColorBlend;    // 0x18
+    f32 m_Emission = 0.0f;      // 0x14
+    f32 m_ColorBlend = 0.0f;    // 0x18
 };
 // FIXME: the name the component had before its RTTI name was known.
 typedef ExtraEmissionComponent ExEmissionComponent;
@@ -270,13 +270,13 @@ public:
     // materials' "emission" (0x71009f0a84).
     void calc() override;
 
-    models::DefaultObj* m_Model;     // 0x08
-    nn::util::Float3 m_Color;        // 0x10: sRGB, written linear
-    u8 pad_1c[0x20 - 0x1c];
-    f32 m_Alpha;                     // 0x20
-    bool m_IsEnabled;                // 0x24
-    f32 m_EmissionScale;             // 0x28: effect parameter y while enabled
-    f32 m_EmissionOffset;            // 0x2c: effect parameter z while enabled
+    models::DefaultObj* m_Model = nullptr;  // 0x08
+    nn::util::Float3 m_Color = {};          // 0x10: sRGB, written linear
+    u8 pad_1c[0x20 - 0x1c] = {};
+    f32 m_Alpha = 4.0f;                     // 0x20
+    bool m_IsEnabled = false;               // 0x24
+    f32 m_EmissionScale = 1.0f;             // 0x28: effect parameter y while enabled
+    f32 m_EmissionOffset = 0.0f;            // 0x2c: effect parameter z while enabled
 };
 
 // The model's fade in and out (key 6). Only the callbacks chr::ShadowOffOnModelFade installs
@@ -391,6 +391,8 @@ public:
     bool isShapeDrawn(s32 shapeIndex) const;
     // Whether the reflection is on and its category is drawn (0x7100a8d1c0).
     bool isEnabled() const;
+    // FAKE: out-of-line so per-TU -O3 keeps std::sort comparators opaque until ThinLTO inlines it.
+    s32 getFlags() const;
 
     std::shared_ptr<AfterReflectionSetting> m_Setting;  // 0x08
     std::vector<s32> m_Shapes;           // 0x18 (chr::AddAfterReflectionShape)
@@ -500,7 +502,7 @@ public:
     // bone about y (w) (0x7100a7f2b0).
     float32x4_t getCapturePoint(const Shape& shape) const;
 
-    models::DefaultObj* m_Model;  // 0x08
+    models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10
 };
 
@@ -524,20 +526,20 @@ public:
     void initialize(models::DefaultObj* model, s32 shapeIndex);
 
     UniformBuffer m_Constants;                       // 0x08: 0x10 bytes
-    f32 m_ScreenParams[4];                           // 0xa8: copied to the constants
+    f32 m_ScreenParams[4] = {1.0f, 1.0f, 0.0f, 0.0f};  // 0xa8: copied to the constants
     std::shared_ptr<Shader> m_TargetUiShader;        // 0xb8: "target_ui"
     std::shared_ptr<Shader> m_FilterShader;          // 0xc8: "enable_filter"
     std::shared_ptr<Shader> m_TargetUiFilterShader;  // 0xd8: both
-    models::DefaultObj* m_Model;                     // 0xe8
+    models::DefaultObj* m_Model = nullptr;           // 0xe8
     math::Vec3 m_FilterColor;  // 0xf0: sRGB, converted to linear by calc
-    f32 m_FilterBrightness;    // 0x100: in stops (exp2)
-    f32 m_FilterBlend;         // 0x104
-    bool m_FilterEnable;       // 0x108
+    f32 m_FilterBrightness = 0.0f;  // 0x100: in stops (exp2)
+    f32 m_FilterBlend = 0.0f;       // 0x104
+    bool m_FilterEnable = false;    // 0x108
     u8 pad_109[0x10c - 0x109];
-    s32 m_ShapeIndex;          // 0x10c
-    bool m_TargetUi;           // 0x110: draws with the "target_ui" shaders
+    s32 m_ShapeIndex = -1;          // 0x10c
+    bool m_TargetUi = false;        // 0x110: draws with the "target_ui" shaders
     u8 pad_111[0x114 - 0x111];
-    s32 m_MonitorId;           // 0x114
+    s32 m_MonitorId = 0;            // 0x114
 };
 // FIXME: the name the component had before its RTTI name was known.
 typedef MonitorComponent MonitorScreenComponent;
@@ -571,8 +573,16 @@ public:
     // Binds capture `captureIndex` (the one before the frame when `isBeforeTex`) to the shapes
     // of node `node`, and shows or hides them; both are inlined into the ui::model natives
     // (their lambdas are gfx::OffscreenComponent::bindCaptureTex(...)::$_2 and setVisible::$_3).
-    void bindCaptureTex(const std::string& node, s32 captureIndex, bool isBeforeTex);
-    void setVisible(const std::string& node, bool isVisible);
+    void bindCaptureTex(const std::string& node, s32 captureIndex, bool isBeforeTex) {
+        forEachNodeShape(node, [this, captureIndex, isBeforeTex](s32 shapeIndex) {
+            m_ShapeCaptures[shapeIndex].m_CaptureIndex[!isBeforeTex] = captureIndex;
+        });
+    }
+    void setVisible(const std::string& node, bool isVisible) {
+        forEachNodeShape(node, [this, isVisible](s32 shapeIndex) {
+            m_ShapeCaptures[shapeIndex].m_Visible = isVisible;
+        });
+    }
 
     // The constants of the draw (0x88 bytes; calc writes them).
     struct Constants {

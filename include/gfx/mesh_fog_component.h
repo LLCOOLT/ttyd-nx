@@ -30,7 +30,7 @@ public:
     // Adds the fog of a shape from the "MeshFogParams" user data of the shape's bone (0x7100949174).
     void addShape(models::DefaultObj* model, s32 shapeIndex);
 
-    models::DefaultObj* m_Model;       // 0x08
+    models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<ShapeFog> m_ShapeFogs;  // 0x10
 };
 

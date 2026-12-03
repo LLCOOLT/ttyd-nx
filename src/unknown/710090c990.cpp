@@ -29,6 +29,7 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
         HammerSweepFrame& frame = frames[i];
         frame.m_Pos = pose.get_axis_w();
         frame.m_Dir = pose.get_axis_z();
+        #pragma clang loop unroll(full)
         for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
             // TODO: the point's place on the head's face.
             math::Vec3 point = math::Vec3Static::Transform(math::Vec3::Zero(), pose) * 0.9f;
@@ -38,6 +39,7 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
             high = math::Vec3(std::max(high.get_x(), point.get_x()), std::max(high.get_y(), point.get_y()),
                               std::max(high.get_z(), point.get_z()));
         }
+        #pragma clang loop unroll(full)
         for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
             frame.m_Edge[k] = pose.get_axis_w();
         }

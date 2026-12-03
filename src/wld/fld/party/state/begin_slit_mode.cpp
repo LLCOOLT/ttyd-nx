@@ -25,6 +25,19 @@ static bool IsModelAnimeEnd(Party* party) {
            anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame;
 }
 
+// Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
+    if (party->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    party->m_ModelLoads.m_MotionName.assign(name);
+    party->m_ModelLoads.reload();
+}
+
 // 0x71008f84b4
 void BeginSlitMode::enter(Party* party) {
     party->setDirFromCamera(true);
@@ -33,9 +46,9 @@ void BeginSlitMode::enter(Party* party) {
         mario->m_Pera->m_Type == chr::PERA_SLIT) {
         party->playSE("SE_CMN_Party_Thin_Mode", 1.0f, 0.0f);
     }
-    party->changeMotion("ペーパーモード");
+    ChangeMotion(party, "ペーパーモード");
     party->changeAnime("ペーパー変身", 0.0f, 0, false, false);
-    party->m_SlitModel->setAnime("静止");
+    party->m_SlitModel->setAnime("静止", true);
     party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();
@@ -108,11 +121,11 @@ void BeginSlitMode::postCollision(Party* party) {
 // 0x71008f8b04
 void BeginSlitMode::exit(Party* party) {
     if (m_Finished) {
-        party->changeMotion("ペーパーモード");
+        ChangeMotion(party, "ペーパーモード");
         party->changeAnime("静止", 0.0f, 0, false, false);
         return;
     }
-    party->changeMotion("通常");
+    ChangeMotion(party, "通常");
     party->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();

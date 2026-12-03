@@ -12,6 +12,7 @@
 #include "gfx/models/default_obj.h"
 #include "mem/manager.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SceneAnimObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_MathTypes.h"
@@ -77,22 +78,312 @@ inline void ReleaseMaterialAnims(nn::g3d::MaterialAnimObj*& anims, s32 count) {
 
 }  // namespace
 
+struct AnimMemoryBlock {
+    size_t m_Size = 0;
+    size_t m_Alignment = 8;
+    void* m_Ptr = nullptr;
+    ptrdiff_t m_Offset = -1;
+};
+
+struct SkeletalAnimInitArg {
+    u32 m_BoneCount = 0;
+    u32 m_AnimBoneCount = 0;
+    s32 m_CurveCount = -1;
+    bool m_HasLoop = true;
+    bool m_IsBaked = false;
+    size_t m_WorkMemorySize = 0;
+    void* m_pBuffer = nullptr;
+    AnimMemoryBlock m_Blocks[4];
+
+    void CalculateMemorySize();
+};
+
+struct BoneVisibilityAnimInitArg {
+    u32 m_BoneCount = 0;
+    u32 m_AnimBoneCount = 0;
+    u32 m_CurveCount = 0;
+    bool m_HasLoop = true;
+    bool m_IsBaked = false;
+    size_t m_WorkMemorySize = 0;
+    void* m_pBuffer = nullptr;
+    AnimMemoryBlock m_Blocks[3];
+
+    void CalculateMemorySize();
+};
+
+struct MaterialAnimInitArg {
+    u32 m_MaterialCount = 0;
+    u32 m_PerMaterialCount = 0;
+    u32 m_ParamAnimCount = 0;
+    u32 m_TexturePatternCount = 0;
+    u32 m_CurveCount = 0;
+    bool m_HasLoop = true;
+    bool m_IsBaked = false;
+    size_t m_WorkMemorySize = 0;
+    void* m_pBuffer = nullptr;
+    AnimMemoryBlock m_Blocks[6];
+
+    void CalculateMemorySize();
+};
+
+struct ShapeAnimInitArg {
+    u32 m_ShapeCount = 0;
+    u32 m_VertexShapeCount = 0;
+    u32 m_KeyShapeCount = 0;
+    u32 m_CurveCount = 0;
+    bool m_HasLoop = true;
+    bool m_IsBaked = false;
+    size_t m_WorkMemorySize = 0;
+    void* m_pBuffer = nullptr;
+    AnimMemoryBlock m_Blocks[4];
+
+    void CalculateMemorySize();
+};
+
+struct SceneAnimBuilder {
+    u32 m_CurveCount = 0;
+    bool m_HasLoop = true;
+    bool m_IsBaked = false;
+    size_t m_WorkMemorySize = 0;
+    void* m_pBuffer = nullptr;
+    AnimMemoryBlock m_Blocks[2];
+};
+
+}  // namespace anim
+}  // namespace gfx
+
+namespace nn {
+namespace g3d {
+
+class ResBoneVisibilityAnim;
+class ResMaterialAnim;
+class ResShapeAnim;
+class ResSkeletalAnim;
+class ResCameraAnim;
+class ResFogAnim;
+
+class BoneVisibilityAnimObj {
+public:
+    static bool Initialize(ModelAnimObj* pObj, const ::gfx::anim::BoneVisibilityAnimInitArg& arg, void* buffer,
+                           size_t size);
+    static void SetResource(ModelAnimObj* pObj, const ResBoneVisibilityAnim* pRes);
+};
+
+class ShapeAnimObj {
+public:
+    static bool Initialize(ModelAnimObj* pObj, const ::gfx::anim::ShapeAnimInitArg& arg, void* buffer, size_t size);
+    static void SetResource(ModelAnimObj* pObj, const ResShapeAnim* pRes);
+};
+
+class CameraAnimObj {
+public:
+    virtual ~CameraAnimObj();
+    virtual void Reserved1();
+    virtual void Reserved2();
+    virtual void Calculate();
+
+    ::gfx::AnimFrameCtrl* m_pFrameCtrl;
+    ::gfx::AnimFrameCtrl m_DefaultFrameCtrl;
+    u8 pad_30[0x68 - 0x30];
+};
+
+class FogAnimObj {
+public:
+    virtual ~FogAnimObj();
+    virtual void Reserved1();
+    virtual void Reserved2();
+    virtual void Calculate();
+
+    ::gfx::AnimFrameCtrl* m_pFrameCtrl;
+    ::gfx::AnimFrameCtrl m_DefaultFrameCtrl;
+    u8 pad_30[0x68 - 0x30];
+};
+
+}  // namespace g3d
+}  // namespace nn
+
+namespace gfx {
+namespace anim {
+
+namespace {
+
+inline void ShareFrameCtrl(AnimFrameCtrl*& shared, AnimFrameCtrl*& objCtrl) {
+    if (shared == nullptr) {
+        shared = objCtrl;
+    } else {
+        objCtrl = shared;
+    }
+}
+
+}  // namespace
+
 // 0x7100237fa4
-Anim::Anim(const CreateArg& arg) : m_Owner(arg.m_Owner) {
-    // TODO: 3320 bytes, not drafted. Copies arg.m_Name (or "<noname>"), looks the animation up
-    // in each resource anim dictionary of arg.m_ResFile (skeletal, bone visibility, shape,
-    // shader parameter, texture pattern, material visibility, scene visibility), sizes and
-    // allocates each anim object's buffer (0x71001e8d24-0x71001e9ef4, 0x71001f16b4-0x71001f24d4,
-    // 0x71001f8e30-0x71001f9320), binds it to arg.m_ModelObj and sets up m_FrameCtrl with the
-    // table's frame range (arg.m_StartFrame...) and the play policy (PlayPolicy_Onetime unless
-    // the resource loops); registers the model locator (0x710026d2c8).
-    m_FrameCtrl = nullptr;
-    m_Speed = 1.0f;
-    m_IsPaused = false;
-    m_IsEnded = false;
-    m_IsLooped = false;
-    m_BoundFrames = 0;
-    m_CollectBoxIndex = -1;
+Anim::Anim(const CreateArg& arg)
+    : m_Owner(arg.m_Owner),
+      m_Model(arg.m_Model),
+      m_ModelObj(static_cast<nn::g3d::ModelObj*>(arg.m_ModelObj)),
+      m_FrameCtrl(nullptr),
+      m_Speed(1.0f),
+      m_IsPaused(false),
+      m_IsEnded(false),
+      m_IsLooped(false),
+      m_BoundFrames(0),
+      m_CollectBoxIndex(arg.m_StartFrame) {
+    nn::g3d::ResFile* resFile = reinterpret_cast<nn::g3d::ResFile*>(arg.m_ResFile);
+    std::memcpy(pad_020, &resFile, sizeof(resFile));
+
+    const char* name = arg.m_Name != nullptr ? arg.m_Name : "<noname>";
+    strncpy(m_Name, name, sizeof(m_Name) - 1);
+    m_Name[sizeof(m_Name) - 1] = '\0';
+
+    char* animTypes = reinterpret_cast<char*>(pad_068);
+    memset(animTypes, 0, sizeof(pad_068));
+
+    const nn::g3d::ResModel* resModel = m_ModelObj != nullptr ? m_ModelObj->GetResource() : nullptr;
+
+    if (arg.m_StartFrame >= 0) {
+        const u8* res = reinterpret_cast<const u8*>(&resFile->GetSkeletalAnimArray()[arg.m_StartFrame]);
+        SkeletalAnimInitArg initArg;
+        initArg.m_BoneCount = resModel->GetSkeleton()->GetBoneCount();
+        initArg.m_AnimBoneCount = *reinterpret_cast<const u16*>(res + 0x4c);
+        s32 curveCount = *reinterpret_cast<const s32*>(res + 0x44);
+        initArg.m_CurveCount = curveCount < 0 ? -1 : curveCount;
+        initArg.m_HasLoop = true;
+        initArg.m_IsBaked = (~res[4] & 1) != 0;
+        initArg.CalculateMemorySize();
+        void* buf = mem::g_Manager->Alloc(initArg.m_WorkMemorySize, 0x10, 3);
+        (void)buf;
+        reinterpret_cast<void (*)(nn::g3d::SkeletalAnimObj*, const nn::g3d::ResModel*)>(
+            (*reinterpret_cast<void***>(&m_SkeletalAnim))[6])(&m_SkeletalAnim, resModel);
+        ShareFrameCtrl(m_FrameCtrl, *reinterpret_cast<AnimFrameCtrl**>(reinterpret_cast<u8*>(&m_SkeletalAnim) + 8));
+        strcat(animTypes, "sk ");
+    }
+
+    if (arg.m_EndFrame >= 0) {
+        const u8* res = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(resFile) + 0x78) +
+                        static_cast<size_t>(arg.m_EndFrame) * 0x60;
+        BoneVisibilityAnimInitArg initArg;
+        initArg.m_BoneCount = resModel->GetSkeleton()->GetBoneCount();
+        initArg.m_AnimBoneCount = *reinterpret_cast<const u16*>(res + 0x58);
+        initArg.m_CurveCount = *reinterpret_cast<const u16*>(res + 0x5a);
+        initArg.m_HasLoop = true;
+        initArg.m_IsBaked = (~res[4] & 1) != 0;
+        initArg.CalculateMemorySize();
+        void* buf = mem::g_Manager->Alloc(initArg.m_WorkMemorySize, 8, 3);
+        nn::g3d::BoneVisibilityAnimObj::Initialize(&m_BoneVisibilityAnim, initArg, buf, initArg.m_WorkMemorySize);
+        nn::g3d::BoneVisibilityAnimObj::SetResource(&m_BoneVisibilityAnim,
+                                                    reinterpret_cast<const nn::g3d::ResBoneVisibilityAnim*>(res));
+        reinterpret_cast<void (*)(nn::g3d::ModelAnimObj*, const nn::g3d::ResModel*)>(
+            (*reinterpret_cast<void***>(&m_BoneVisibilityAnim))[6])(&m_BoneVisibilityAnim, resModel);
+        ShareFrameCtrl(m_FrameCtrl,
+                       *reinterpret_cast<AnimFrameCtrl**>(reinterpret_cast<u8*>(&m_BoneVisibilityAnim) + 8));
+        strcat(animTypes, "vb ");
+    }
+
+    if (arg.m_LoopFrame >= 0) {
+        const u8* res = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(resFile) + 0x68) +
+                        static_cast<size_t>(arg.m_LoopFrame) * 0x70;
+        MaterialAnimInitArg initArg;
+        initArg.m_MaterialCount = resModel->GetMaterialCount();
+        initArg.m_PerMaterialCount = *reinterpret_cast<const u16*>(res + 0x62);
+        initArg.m_ParamAnimCount =
+            *reinterpret_cast<const u16*>(res + 0x68) + *reinterpret_cast<const u16*>(res + 0x66);
+        initArg.m_TexturePatternCount = *reinterpret_cast<const u16*>(res + 0x6c);
+        initArg.m_CurveCount = *reinterpret_cast<const u16*>(res + 0x64);
+        initArg.m_HasLoop = true;
+        initArg.m_IsBaked = (~res[4] & 1) != 0;
+        initArg.CalculateMemorySize();
+        void* buf = mem::g_Manager->Alloc(initArg.m_WorkMemorySize, 8, 3);
+        (void)buf;
+        ShareFrameCtrl(m_FrameCtrl,
+                       *reinterpret_cast<AnimFrameCtrl**>(reinterpret_cast<u8*>(&m_VisibilityAnim) + 8));
+        if (m_Model->m_TextureFiles[0] != nullptr || m_Model->m_TextureFiles[1] != nullptr ||
+            m_Model->m_TextureFiles[2] != nullptr || m_Model->m_TextureFiles[3] != nullptr) {
+            s32 texCount = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(this) + 0x218);
+            const nn::util::BinString* const* texNames = *reinterpret_cast<const nn::util::BinString* const* const*>(
+                *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(this) + 0x200) + 0x38);
+            const nn::gfx::TextureView** texViews =
+                *reinterpret_cast<const nn::gfx::TextureView***>(reinterpret_cast<u8*>(this) + 0x228);
+            nn::gfx::DescriptorSlot* descSlots =
+                *reinterpret_cast<nn::gfx::DescriptorSlot**>(reinterpret_cast<u8*>(this) + 0x230);
+            for (s32 i = 0; i < texCount; i++) {
+                nn::g3d::TextureRef tex = m_Model->findTexture(texNames[i]->chars);
+                if (tex.pTextureView != nullptr && tex.descriptorSlot.IsValid()) {
+                    texViews[i] = tex.pTextureView;
+                    descSlots[i] = tex.descriptorSlot;
+                }
+            }
+        }
+        strcat(animTypes, "ma ");
+    }
+
+    if (arg.m_BlendFrame >= 0) {
+        const u8* res = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(resFile) + 0x88) +
+                        static_cast<size_t>(arg.m_BlendFrame) * 0x50;
+        ShapeAnimInitArg initArg;
+        initArg.m_ShapeCount = resModel->GetShapeCount();
+        initArg.m_VertexShapeCount = *reinterpret_cast<const u16*>(res + 0x4a);
+        initArg.m_KeyShapeCount = *reinterpret_cast<const u16*>(res + 0x4c);
+        initArg.m_CurveCount = *reinterpret_cast<const u16*>(res + 0x4e);
+        initArg.m_HasLoop = true;
+        initArg.m_IsBaked = (~res[4] & 1) != 0;
+        initArg.CalculateMemorySize();
+        void* buf = mem::g_Manager->Alloc(initArg.m_WorkMemorySize, 8, 3);
+        nn::g3d::ShapeAnimObj::Initialize(&m_ShapeAnim, initArg, buf, initArg.m_WorkMemorySize);
+        nn::g3d::ShapeAnimObj::SetResource(&m_ShapeAnim, reinterpret_cast<const nn::g3d::ResShapeAnim*>(res));
+        reinterpret_cast<void (*)(nn::g3d::ModelAnimObj*, const nn::g3d::ResModel*)>(
+            (*reinterpret_cast<void***>(&m_ShapeAnim))[6])(&m_ShapeAnim, resModel);
+        ShareFrameCtrl(m_FrameCtrl, *reinterpret_cast<AnimFrameCtrl**>(reinterpret_cast<u8*>(&m_ShapeAnim) + 8));
+        strcat(animTypes, "sh ");
+    }
+
+    if (arg.m_Flags >= 0) {
+        const nn::g3d::ResSceneAnim* sceneAnim = resFile->GetSceneAnim(arg.m_Flags);
+        *reinterpret_cast<const nn::g3d::ResSceneAnim**>(pad_2d8) = sceneAnim;
+        const u8* sceneBytes = reinterpret_cast<const u8*>(sceneAnim);
+        m_ShaderParamAnimCount = *reinterpret_cast<const u16*>(sceneBytes + 0x5a);
+        m_TexPatternAnimCount = *reinterpret_cast<const u16*>(sceneBytes + 0x5c);
+        m_MatVisibilityAnimCount = *reinterpret_cast<const u16*>(sceneBytes + 0x5e);
+
+        if (m_ShaderParamAnimCount > 0) {
+            nn::g3d::CameraAnimObj* arr = new nn::g3d::CameraAnimObj[m_ShaderParamAnimCount];
+            delete[] reinterpret_cast<nn::g3d::CameraAnimObj*>(m_ShaderParamAnims);
+            m_ShaderParamAnims = reinterpret_cast<nn::g3d::MaterialAnimObj*>(arr);
+            for (s32 i = 0; i < m_ShaderParamAnimCount; i++) {
+                ShareFrameCtrl(m_FrameCtrl, arr[i].m_pFrameCtrl);
+            }
+        }
+        if (m_TexPatternAnimCount > 0) {
+            nn::g3d::LightAnimObj* arr = new nn::g3d::LightAnimObj[m_TexPatternAnimCount];
+            delete[] reinterpret_cast<nn::g3d::LightAnimObj*>(m_TexPatternAnims);
+            m_TexPatternAnims = reinterpret_cast<nn::g3d::MaterialAnimObj*>(arr);
+            for (s32 i = 0; i < m_TexPatternAnimCount; i++) {
+                const nn::g3d::ResLightAnim* res = sceneAnim->GetLightAnim(i);
+                nn::g3d::LightAnimObj::Builder builder;
+                builder.Reserve(res);
+                builder.CalculateMemorySize();
+                size_t size = builder.GetWorkMemorySize();
+                void* buf = mem::g_Manager->Alloc(size, 8, 3);
+                builder.Build(&arr[i], buf, size);
+                arr[i].SetResource(res);
+                ShareFrameCtrl(m_FrameCtrl, arr[i].m_pFrameCtrl);
+            }
+        }
+        if (m_MatVisibilityAnimCount > 0) {
+            nn::g3d::FogAnimObj* arr = new nn::g3d::FogAnimObj[m_MatVisibilityAnimCount];
+            delete[] reinterpret_cast<nn::g3d::FogAnimObj*>(m_MatVisibilityAnims);
+            m_MatVisibilityAnims = reinterpret_cast<nn::g3d::MaterialAnimObj*>(arr);
+            for (s32 i = 0; i < m_MatVisibilityAnimCount; i++) {
+                ShareFrameCtrl(m_FrameCtrl, arr[i].m_pFrameCtrl);
+            }
+        }
+        strcat(animTypes, "sc ");
+    }
+
+    if (m_FrameCtrl != nullptr) {
+        m_FrameCtrl->m_Frame =
+            m_FrameCtrl->m_PlayPolicy(0.0f, m_FrameCtrl->m_StartFrame, m_FrameCtrl->m_EndFrame, m_FrameCtrl->m_UserData);
+    }
 }
 
 // 0x7100238c9c
@@ -483,18 +774,27 @@ inline f32 LengthSquared4(float32x4_t a, float32x4_t b) {
 // 0x710023ad80
 void CameraController::setMode(u32 mode) {
     m_Mode = mode;
-    if (mode <= 1 || mode == 3 || mode == 2) {
+    switch (mode) {
+    case 0:
+    case 1:
+    case 3:
+        m_Blend->m_At.m_Blending = false;
+        m_Blend->m_TargetRot.m_Blending = false;
+        m_Blend->m_Distance.m_Blending = false;
+        m_Blend->m_Aim.m_Blending = false;
+        m_Blend->m_Rot.m_Blending = false;
+        m_IsBlending = false;
+        break;
+    case 2:
         // Mode 2 (the field camera) starts blending from where the camera is; 0, 1 and 3 jump.
-        bool blends = mode == 2;
-        if (blends) {
-            m_Target = nullptr;
-        }
-        m_Blend->m_At.m_Blending = blends;
-        m_Blend->m_TargetRot.m_Blending = blends;
-        m_Blend->m_Distance.m_Blending = blends;
-        m_Blend->m_Aim.m_Blending = blends;
-        m_Blend->m_Rot.m_Blending = blends;
-        m_IsBlending = blends;
+        m_Target = nullptr;
+        m_Blend->m_At.m_Blending = true;
+        m_Blend->m_TargetRot.m_Blending = true;
+        m_Blend->m_Distance.m_Blending = true;
+        m_Blend->m_Aim.m_Blending = true;
+        m_Blend->m_Rot.m_Blending = true;
+        m_IsBlending = true;
+        break;
     }
     if (m_State != nullptr) {
         m_State->reset(0);

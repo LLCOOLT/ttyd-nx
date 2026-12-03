@@ -20,7 +20,7 @@ FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxB
     m_Target->m_Aux->SetChannelCount(type);
     m_Target->m_Aux->SetEnabled(true);
     m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
-    m_Work = target::BaseNX::GetInstance()->AllocFxBuffer(m_WorkSize, 0);
+    m_Work = g_Target->AllocFxBuffer(m_WorkSize, 0);
     NN_ABORT_UNLESS_NOT_NULL(m_Work);
     // TODO: main then hands the buffer to the user effect: 0x71001aed48 stores m_Work and
     // m_WorkSize at nn::atk::EffectAux + 0x38 (not mapped).
@@ -33,7 +33,7 @@ FxSample::~FxSample() {
         m_Target = nullptr;
     }
     if (m_Work != nullptr) {
-        target::BaseNX::GetInstance()->FreeFxBuffer(m_Work);
+        g_Target->FreeFxBuffer(m_Work);
     }
 }
 
@@ -74,7 +74,7 @@ FxSample::FxSample() : m_Work(nullptr) {
 
 // 0x7100867ac0
 FxSample::~FxSample() {
-    m_BiQuad.reset();
+    m_BiQuad.reset(nullptr);
 }
 
 // Runs one sample of the pair (`a`, `b`) through the history `history` of the filter.

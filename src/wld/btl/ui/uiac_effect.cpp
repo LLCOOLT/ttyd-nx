@@ -13,6 +13,7 @@ UIACEffect::~UIACEffect() {}
 // 0x710083bbd4
 void UIACEffect::entry() {
     m_State = 0;
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
         Effect& effect = m_Effects[i];
         effect.m_Layer = nullptr;

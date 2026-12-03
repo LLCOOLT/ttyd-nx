@@ -70,10 +70,23 @@ static inline f32 ClampToExtent(f32 v, f32 extent) {
 static inline math::Vec3 ClosestPointOnBox(const math::Vec3& p, const math::Vec3& center, const math::Vec3& extent,
                                            const math::Mtx43& matrix) {
     math::Vec3 d = p - center;
-    f32 x = ClampToExtent(BoxAxis(matrix, 0).Dot(d), extent.get_x());
-    f32 y = ClampToExtent(BoxAxis(matrix, 1).Dot(d), extent.get_y());
-    f32 z = ClampToExtent(BoxAxis(matrix, 2).Dot(d), extent.get_z());
-    return center + BoxAxis(matrix, 0) * x + BoxAxis(matrix, 1) * y + BoxAxis(matrix, 2) * z;
+    f32 qx = center.get_x();
+    f32 qy = center.get_y();
+    f32 qz = center.get_z();
+    f32 ext[3] = {extent.get_x(), extent.get_y(), extent.get_z()};
+    for (s32 i = 0; i < 3; i++) {
+        f32 dist = d.get_x() * matrix._m.val[i][0] + d.get_y() * matrix._m.val[i][1] + d.get_z() * matrix._m.val[i][2];
+        if (dist > ext[i]) {
+            dist = ext[i];
+        }
+        if (dist < -ext[i]) {
+            dist = -ext[i];
+        }
+        qx += dist * matrix._m.val[i][0];
+        qy += dist * matrix._m.val[i][1];
+        qz += dist * matrix._m.val[i][2];
+    }
+    return math::Vec3(qx, qy, qz);
 }
 
 // The point of the cylinder's axis (from `center` up by `height`) closest to `p`.

@@ -124,7 +124,7 @@ public:
 
     std::shared_ptr<ModelTranslucentCtrl> m_Ctrl;  // 0x08
     models::DefaultObj* m_Model = nullptr;          // 0x18
-    class ModelTranslucentRenderer* m_Renderer;     // 0x20
+    class ModelTranslucentRenderer* m_Renderer = nullptr;  // 0x20
 };
 
 class ModelTranslucentRenderer : public ScreenSpaceObj, private UtilMixin {

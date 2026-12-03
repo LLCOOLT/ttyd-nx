@@ -82,6 +82,9 @@ public:
     }
 
     const char* GetName() const { return m_pName->chars; }
+    // The names of the render infos, or null.
+    const ResDic* GetRenderInfoDic() const { return m_pRenderInfoDic; }
+    const ResRenderInfo* GetRenderInfo(int index) const { return &m_pRenderInfoArray[index]; }
     const ResShaderParam* GetShaderParam(int paramIndex) const { return &m_pShaderParamArray[paramIndex]; }
     // The names of the shader parameters, or null.
     const ResDic* GetShaderParamDic() const { return m_pShaderParamDic; }

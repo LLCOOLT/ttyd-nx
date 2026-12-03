@@ -441,6 +441,7 @@ void Renderer::applyIblTextures(const RenderParams& params) {
 
 // 0x710034d214
 void Renderer::sendEvent(s32 event, const void* arg) {
+    bool sendToTarget = false;
     switch (event) {
     case EVENT_RESET_LIGHT_CAST_SHADOW:
         m_LightCastShadowMode = 0;
@@ -449,13 +450,16 @@ void Renderer::sendEvent(s32 event, const void* arg) {
         // The baked sun of the probes just loaded becomes the "Bake Sun Info" light.
         f32 azimuth = 0.0f;
         f32 altitude = 0.0f;
-        nn::util::Vector3fType color;
-        color._v = nn::util::neon::VectorZero();
+        f32 red = 0.0f;
+        f32 green = 0.0f;
+        f32 blue = 0.0f;
         {
             std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
             const LightProbeManager::Header* header = probes->m_Header;
             if (header != nullptr) {
-                color._v = nn::util::neon::VectorSet(header->m_SunColor[0], header->m_SunColor[1], header->m_SunColor[2], 0.0f);
+                red = header->m_SunColor[0];
+                green = header->m_SunColor[1];
+                blue = header->m_SunColor[2];
                 for (s32 i = 0; i < header->m_ProbeCount; i++) {
                     const LightProbeManager::Probe* probe = probes->m_Probes[i].get();
                     if (probe->m_HasSun != 0) {
@@ -472,16 +476,17 @@ void Renderer::sendEvent(s32 event, const void* arg) {
             m_BakeSunLight.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
         }
         if (m_BakeSunLight.isValid()) {
-            m_BakeSunLight.m_Light->m_Color = color;
+            m_BakeSunLight.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
         }
+        sendToTarget = true;
+        break;
     }
-        // fall through
     case EVENT_TO_TARGET:
-        m_EventTarget->onEvent(event, arg);
+        sendToTarget = true;
         break;
     case EVENT_STARTUP:
         startup();
-        m_EventTarget->onEvent(event, arg);
+        sendToTarget = true;
         break;
     case EVENT_BEGIN_FILTERS:
         m_FirstDrawPriority = m_StartDrawPriority;
@@ -489,6 +494,9 @@ void Renderer::sendEvent(s32 event, const void* arg) {
     case EVENT_END_FILTERS:
         m_FirstDrawPriority = 0;
         break;
+    }
+    if (sendToTarget) {
+        m_EventTarget->onEvent(event, arg);
     }
     for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
         it->m_Obj->onEvent(event, arg);
@@ -559,18 +567,30 @@ void Renderer::loadOptimization(const std::string& id) {
         return;
     }
     m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
-    scene::StartupData::PropertyRef optimization =
-        scene::g_StartupData->getProperty(scene::StartupData::KIND_OTHER, "optimization", 12, true);
+    struct {
+        s32 kind;
+        ParamArchive archive;
+        fs::ArchiveProperties::Property* property;
+        std::string name;
+    } scope = {scene::StartupData::KIND_OTHER, {nullptr, nullptr, false}, nullptr, std::string()};
+    ParamArchive& archive = scope.archive;
+    {
+        scene::StartupData::PropertyRef optimization =
+            scene::g_StartupData->getProperty(scope.kind, "optimization", 12, true);
+        scope.property = optimization.m_Property;
+        scope.name = optimization.m_Name;
+        if (scope.property != nullptr) {
+            archive.m_Property = scope.property;
+            archive.m_Table = nullptr;
+            archive.m_IsReading = true;
+        }
+    }
     m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
-    if (optimization.m_Property == nullptr) {
-        return;
+    if (scope.property != nullptr) {
+        u32 flags = 0;
+        archive.exchange(m_OptimizationId.c_str(), &flags, 0);
+        m_DepthPrepassFlags = flags;
     }
-    u32 flags = 0;
-    fs::ArchiveProperties::Value* value = optimization.m_Property->get(m_OptimizationId.c_str(), true, true);
-    if (value != nullptr && value->m_Text.get() != nullptr) {
-        sscanf(value->m_Text.get(), "%u", &flags);
-    }
-    m_DepthPrepassFlags = flags;
 }
 
 // 0x710034ddf0
@@ -627,7 +647,7 @@ void Renderer::setSubSettingPlaceState(std::string place, s32 state) {
     if (m_SubSettingPlaceStates.find(place) != m_SubSettingPlaceStates.end()) {
         m_SubSettingPlaceStates[place] = state;
     } else {
-        m_SubSettingPlaceStates.insert(std::make_pair(place, state));
+        m_SubSettingPlaceStates.emplace(place, state);
     }
 }
 
@@ -1956,64 +1976,173 @@ void Renderer::calc() {
 // 0x71003532c4
 RenderParamsEntry::RenderParamsEntry() : RenderParams(), m_Category() {}
 
-RenderParams::RenderParams() {
-    // FAKE: main value-initialises the whole entry (a memset of 0x480 bytes) before the defaults.
-    memset(static_cast<void*>(this), 0, sizeof(RenderParams));
-    m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_GlobalLightAltitude = 90.0f;
-    m_IndirectIntensity = 1.0f;
-    m_ProbeShadowIntensity = 1.0f;
-    m_ShadowCorrectBrightScale = 1.0f;
-    m_SunShadowEnable = true;
-    m_SunShadowDarkness = 1.0f;
-    m_BloomParams._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_CustomBloomThreshold = 1.0f;
-    m_CustomBloomPower = 1.0f;
-    m_AoMixAlbedo = 0.5f;
-    m_ExpFogDistFogEnd = 100.0f;
-    m_ExpFogDistFogExp1 = 2.0f;
-    m_ExpFogHeightFogEnd = 100.0f;
-    m_ExpFogHeightFogExp1 = 2.0f;
-    m_ExpFogIntensity = 1.0f;
-    m_ExpFogColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_SpecIblExposure = 1.0f;
-    m_DiffIblExposure = 1.0f;
-    m_MetalIblExposure = 1.0f;
-    m_PeraIndirectScale = 1.0f;
-    m_PeraCharaProbeShadowIntensity = 1.0f;
-    m_PeraIsHalfLambert = 1.0f;
-    m_PeraLightingRatio = 100;
-    m_PeraCharaDirectScale = 1.0f;
-    m_ItemNonMetalBeautyLightingRatio = 100;
-    m_ItemMetalIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_ItemCoatIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_ItemStarstoneIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_TonemapMaxBrightness = 1.0f;
-    m_TonemapContrast = 1.0f;
-    m_TonemapLinearSectionStart = 0.22f;
-    m_TonemapLinearSectionLength = 0.4f;
-    m_TonemapBlackTightness = 1.33f;
-    m_TonemapExponent = 1.0f;
-    m_SsrColorRange = 1.0f;
-    m_SsrMaxTickness = 1.0f;
-    m_SsrMaxTicknessLong = 1.0f;
-    m_SsrNormalYThreshold = 1.0f;
-    m_SsrRayMaxLength = 1.0f;
-    m_SsrRayMaxLength2 = 1.0f;
-    m_SsrBufferDiv = 1;
-    m_SsrBlurSampleCountMax = 32;
-    m_SsrDirectColorRatio = -1.0f;
-    m_SsrRmapIntensity = 1.0f;
-    m_SsrRmapBakeShadowIntensity = 1.0f;
-    m_SsrRmapDynamicShadowIntensity = 1.0f;
-    m_PeraShadowShadowDarkness = 100;
-    m_PeraShadowAzimuth = 125.0f;
-    m_PeraShadowAltitude = 70.0f;
-    m_PeraShadowThresholdAngleDeg = 60.0f;
-    m_PeraShadowBlurSamplingCount = 8;
-    m_PeraShadowBlurIntensity = 10.0f;
-    m_PeraShadowBlurBias = 20.0f;
-}
+inline RenderParams::RenderParams()
+    : m_IsLoaded(false),
+      m_BakeSunIntensityMultiplier{1.0f, 1.0f, 1.0f},
+      m_GlobalLightColor{0.0f, 0.0f, 0.0f},
+      m_GlobalLightAmbient{0.0f, 0.0f, 0.0f},
+      m_GlobalLightSpecAmbient{0.0f, 0.0f, 0.0f},
+      m_GlobalLightDiffIblIntensity{0.0f, 0.0f, 0.0f},
+      m_GlobalLightMetalIblIntensity{0.0f, 0.0f, 0.0f},
+      m_GlobalLightAzimuth(0.0f),
+      m_GlobalLightAltitude(90.0f),
+      m_IndirectIntensity(1.0f),
+      m_IndirectSaturation(0.0f),
+      m_ProbeShadowIntensity(1.0f),
+      m_ProbeShadowIntensityAsBright(false),
+      m_ProbeShadowEnhanceLow(0.0f),
+      m_ProbeShadowEnhanceHigh(0.0f),
+      m_DynamicShadowMulBakeShadowRatio(0.0f),
+      m_ShadowCorrectBrightScale(1.0f),
+      m_ShadowCorrectBrightBegin(0.0f),
+      m_HighLuminanceIntensity(0.0f),
+      m_HighLuminanceBufferLevel(0),
+      m_SunShadowEnable(true),
+      m_SunShadowDarkness(1.0f),
+      m_GlobalExposureBias(0.0f),
+      m_BloomParams{1.0f, 1.0f, 1.0f, 0.0f},
+      m_CustomBloomThreshold(1.0f),
+      m_CustomBloomPower(1.0f),
+      m_EnableCustomBloom(false),
+      m_DistortionAmplitude(0.0f),
+      m_AoMixAlbedo(0.5f),
+      m_ExpFogDistFogStart(0.0f),
+      m_ExpFogDistFogEnd(100.0f),
+      m_ExpFogDistFogExp1(2.0f),
+      m_ExpFogHeightFogStart(0.0f),
+      m_ExpFogHeightFogEnd(100.0f),
+      m_ExpFogHeightFogExp1(2.0f),
+      m_ExpFogIntensity(1.0f),
+      m_ExpFogColor{1.0f, 1.0f, 1.0f},
+      m_ExpFogVisible(false),
+      m_Param3f{0.0f, 0.0f, 0.0f},
+      m_Param4f{0.0f, 0.0f, 0.0f, 0.0f},
+      m_SpecIblExposure(1.0f),
+      m_DiffIblExposure(1.0f),
+      m_MetalIblExposure(1.0f),
+      m_IblRotateH(0.0f),
+      m_IblRotateV(0.0f),
+      m_IblRotateHMetal(0.0f),
+      m_IblRotateVMetal(0.0f),
+      m_PeraIndirectScale(1.0f),
+      m_PeraCharaProbeShadowIntensity(1.0f),
+      m_PeraEmission(1.0f),
+      m_PeraIsHalfLambert(1.0f),
+      m_PeraLightingRatio(100),
+      m_PeraCharaDirectScale(1.0f),
+      m_ItemNonMetalBeautyLightingRatio(100),
+      m_ItemNonMetalExposureOnUnlit(0.0f),
+      m_ItemMetalIBLToGray(0),
+      m_ItemMetalIBLIntensity{1.0f, 1.0f, 1.0f},
+      m_ItemCoatIBLToGray(0),
+      m_ItemCoatIBLIntensity{1.0f, 1.0f, 1.0f},
+      m_ItemReduceSceneEV(false),
+      m_ItemStarstoneIBLIntensity{1.0f, 1.0f, 1.0f},
+      m_TonemapMaxBrightness(1.0f),
+      m_TonemapContrast(1.0f),
+      m_TonemapLinearSectionStart(0.22f),
+      m_TonemapLinearSectionLength(0.4f),
+      m_TonemapBlackTightness(1.33f),
+      m_TonemapBlackPedestal(0.0f),
+      m_TonemapExponent(1.0f),
+      m_ArEnable(false),
+      m_ArEnableSsrImageShading(false),
+      m_ArCategoryPlayer(false),
+      m_ArCategoryNpc(false),
+      m_ArCategoryItem(false),
+      m_ArCategoryOther(false),
+      m_SsrColorRange(1.0f),
+      m_SsrMaxTickness(1.0f),
+      m_SsrMaxTicknessLong(1.0f),
+      m_SsrNormalYThreshold(1.0f),
+      m_SsrRayZThreshold(1.0f),
+      m_SsrRayMaxLength(1.0f),
+      m_SsrRayMaxLength2(1.0f),
+      m_SsrBufferDiv(1),
+      m_SsrBufferDivY(0),
+      m_SsrSkipSunSpecular(false),
+      m_SsrPrevOtherReflection(false),
+      m_SsrOnlyIBL(false),
+      m_SsrBaseBlurMin(0.0f),
+      m_SsrBaseBlurMax(0.0f),
+      m_SsrIncBlurPer1cm(0.0f),
+      m_SsrBlurSizeMax(0.0f),
+      m_SsrBlurSampleCountMax(32),
+      m_SsrRayMaxLengthShort(0.0f),
+      m_SsrRayThicknessShort(0.0f),
+      m_SsrRayMaxLengthLong(0.0f),
+      m_SsrRayThicknessLong(0.0f),
+      m_SsrRayMaxLengthSide(0.0f),
+      m_SsrColorIntensityBegin(0.0f),
+      m_SsrColorIntensityEnd(0.0f),
+      m_SsrColorIntensityDistance(0.0f),
+      m_SsrColorIntensityLinearRatio(0.0f),
+      m_SsrColorIntensityCharaEnable(false),
+      m_SsrColorIntensityCharaBegin(0.0f),
+      m_SsrColorIntensityCharaEnd(0.0f),
+      m_SsrColorIntensityCharaDistance(0.0f),
+      m_SsrDirectColorRatio(-1.0f),
+      m_SsrSideFaceBrightness(0.0f),
+      m_SsrHideShortStep(0),
+      m_SsrStrideNearLength(0.0f),
+      m_SsrStrideShort(0.0f),
+      m_SsrStrideLong(0.0f),
+      m_SsrStartStep(0.0f),
+      m_SsrStepLoopLimit(0),
+      m_SsrLengthFadeShort(0.0f),
+      m_SsrLengthFadeLong(0.0f),
+      m_SsrScreenFadeRange(0.0f),
+      m_SsrScreenEndCorrect(0.0f),
+      m_SsrArCharaUse(false),
+      m_SsrArCharaLength(0.0f),
+      m_SsrArCharaLengthHeightScale(0.0f),
+      m_SsrMrefRayMaxLength(0.0f),
+      m_SsrMrefLengthFade(0.0f),
+      m_SsrMrefBaseAlpha(0.0f),
+      m_SsrMrefShadowIntensity(0.0f),
+      m_SsrMrefColorIntensityBegin(0.0f),
+      m_SsrMrefColorIntensityEnd(0.0f),
+      m_SsrMrefColorIntensityDistance(0.0f),
+      m_SsrMrefColorIntensityChara(0.0f),
+      m_SsrOnlyImageMipOfs(0.0f),
+      m_SsrOnlyImageMipScale(0.0f),
+      m_SsrOnlyImageCharaMipOfs(0.0f),
+      m_SsrOnlyImageCharaMipScale(0.0f),
+      m_SsrOnlyImageCharaMipUse(false),
+      m_SsrMrefAmbient{0.0f, 0.0f, 0.0f},
+      m_SsrFaceTargetEye{0.0f, 0.0f, 0.0f},
+      m_SsrFaceTargetAt{0.0f, 0.0f, 0.0f},
+      m_SsrFaceTargetRenderSize{0.0f, 0.0f, 0.0f},
+      m_SsrRmapIntensity(1.0f),
+      m_SsrRmapIntensityV{0.0f, 0.0f, 0.0f},
+      m_SsrRmapUseDetailTex(false),
+      m_SsrRmapBakeShadowIntensity(1.0f),
+      m_SsrRmapDynamicShadowIntensity(1.0f),
+      m_SsrIsActiveModelReflection(false),
+      m_SsrIsActiveModelReflectionFaceTarget(false),
+      m_SsrIsActiveModelReflectionRealTarget(false),
+      m_PeraShadowUsePeraShadowDarkness(false),
+      m_PeraShadowShadowDarkness(100),
+      m_PeraShadowEnableDarknessFade(false),
+      m_PeraShadowDarknessFadeMin(0.0f),
+      m_PeraShadowDarknessFadeMax(0.0f),
+      m_PeraShadowEnableBlurFade(false),
+      m_PeraShadowBlurFadeMin(0.0f),
+      m_PeraShadowBlurFadeMax(0.0f),
+      m_PeraShadowUsePeraShadowLightDir(false),
+      m_PeraShadowAzimuth(125.0f),
+      m_PeraShadowAltitude(70.0f),
+      m_PeraShadowUseOffsetLightDir(false),
+      m_PeraShadowThresholdAngleDeg(60.0f),
+      m_PeraShadowBlurSamplingCount(8),
+      m_PeraShadowBlurIntensity(10.0f),
+      m_PeraShadowBlurBias(20.0f),
+      m_UseHighLevelShadowTexForNPC(false),
+      m_SubProbe(),
+      m_Place(),
+      m_IblNameSpec(),
+      m_IblNameDiff(),
+      m_IblNameMetal() {}
 
 DirectionalLight::~DirectionalLight() {}
 

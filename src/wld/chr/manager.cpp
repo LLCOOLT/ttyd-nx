@@ -105,7 +105,7 @@ bool Manager::isDebugDrawTarget(Chr* chr) {
 
 // The characters to label, gathered into groups less than a unit apart; each group's labels are
 // stacked at the position of its first character.
-static std::list<std::list<Chr*>> GroupDebugChrs(Manager* manager) {
+static inline __attribute__((always_inline)) std::list<std::list<Chr*>> GroupDebugChrs(Manager* manager) {
     std::list<Chr*> chrs = manager->getChrList();
     std::list<std::list<Chr*>> groups;
     for (Chr* chr : chrs) {
@@ -152,7 +152,8 @@ void Manager::drawDebugName() {
             }
             // The text: the name, the script id in brackets and the state. The release build
             // draws nothing with it.
-            std::string text = std::string(chr->m_Name) + "  [" + chr->getId() + "]" + state;
+            const char* id = chr->getId();
+            std::string text = std::string(chr->m_Name) + ("  [" + std::string(id != nullptr ? id : "") + "]" + state);
             (void)text;
         }
     }

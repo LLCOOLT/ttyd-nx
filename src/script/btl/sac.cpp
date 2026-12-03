@@ -8,9 +8,12 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/cam/viewproj.h"
 #include "gfx/manager.h"
 #include "gfx/models/prim_obj.h"
 #include "math/random.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
@@ -57,9 +60,8 @@ static inline void RunKouraEvent(const char* event, const char* func) {
 // Deletes the object a game left in `handle`.
 static inline void DeleteHandleObject(util::HandleBase& handle) {
     if (util::HandlePtr* object = handle.get()) {
-        // FIXME: main calls slot 2 of the object's vtable (its deleting destructor if its class
-        // declares no virtual before it).
-        delete object;
+        // Calls slot 2 of the model object's vtable (matching sac::DeleteModel).
+        static_cast<unit::Model*>(object)->attach();
         handle.reset();
     }
 }
@@ -309,6 +311,7 @@ static void star_stone_appear() {
 }
 // 0x71007f66e0
 static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
+    bool isFirst = as::Context::running()->isFirstCall();
     u32 mario = FindMario()->m_Id;
     u32 party = 0xffffffff;
     for (s32 i = 0; i < 64; i++) {
@@ -319,7 +322,7 @@ static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
             break;
         }
     }
-    s32 result = sac::BakuGameMain(as::Context::running()->isFirstCall(), mario, party, holder, gauge, level);
+    s32 result = sac::BakuGameMain(isFirst, mario, party, holder, gauge, level);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();
@@ -501,14 +504,17 @@ static as::string set_weapon(s32 type, s32 power) {
     weapon->m_DefenceChangeRate = 0;
     weapon->m_DefenceChangeTurn = 0;
     weapon->m_DefenceChangeStrength = 0;
-    if (type == 0) {
+    switch (type) {
+    case 0:
         weapon->m_AttackChangeStrength = power;
         weapon->m_AttackChangeRate = 100;
         weapon->m_AttackChangeTurn = 3;
-    } else if (type == 1) {
+        break;
+    case 1:
         weapon->m_DefenceChangeStrength = power;
         weapon->m_DefenceChangeTurn = 3;
         weapon->m_DefenceChangeRate = 100;
+        break;
     }
     as::Context::current()->done();
     return as::string("MARIO_WEAPON_MUKI");
@@ -758,12 +764,9 @@ static void star_stone_attack_suki(s32 index) {
     math::Vec4 pos(point.get_x(), point.get_y() + 20.0f, point.get_z(), 0.0f);
     ac->m_SukiStarStonePos = pos;
     ac->m_SukiStarStoneFrom = pos;
-    // TODO: the camera's eye (g_Wld->m_GfxObj's object at 0xb8, then the position its pointer at
-    // 0x208 names), over g_DispScale.
-    math::Vec3 eye;
-    f32 scale = 1.0f / wld::btl::ui::g_DispScale;
-    ac->m_SukiStarStoneTo = math::Vec4(eye.get_x() * scale, eye.get_y() * scale + 50.0f,
-                                       eye.get_z() * scale + 10.0f, 0.0f);
+    math::Vec3 eye =
+        math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) * (1.0f / wld::btl::ui::g_DispScale);
+    ac->m_SukiStarStoneTo = math::Vec4(eye.get_x(), eye.get_y() + 50.0f, eye.get_z() + 10.0f, 0.0f);
     as::Context::current()->done();
 }
 static void wait_star_stone_attack_end() {

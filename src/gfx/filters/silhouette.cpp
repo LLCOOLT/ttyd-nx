@@ -8,6 +8,8 @@
 
 #include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/extra_materials.h"
+#include "gfx/filters/silhouette_resolver.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
 #include "gfx/script_targets.h"
@@ -87,20 +89,133 @@ bool Shader::hasProgram() const {
 namespace filters {
 
 // 0x71003692dc
-// Incomplete: only the two element pickups are written.
 void Silhouette::draw(CommandBuffer& buffer) {
-    m_Manager->setSceneViewport(buffer);
-    // 0x710036a5d4
-    m_Scene->m_ElementManager->pickup(
-        [this](const element::Element* e) { return m_HiddenMaskFlag == e->m_ShaderType; }, 0);
-    // TODO: draw the picked elements with m_Shader (m_IgnoreMaterialShader when m_IsInBattle is
-    // clear and m_MaskIds is not empty) into the stencil, with the camera's constants as buffer 2.
+    if (m_Manager->m_Renderer->m_DisablePlayerSil) {
+        return;
+    }
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    if (DepthBuffer* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()) {
+        buffer.current().ClearDepthStencil(depth->m_Targets.get(), 0.0f, 0, nn::gfx::DepthStencilClearMode_Stencil,
+                                           nullptr);
+    }
+    m_Manager->setScreenViewport(buffer);
+
+    if (m_HiddenMaskFlag != 0) {
+        // 0x710036a5d4
+        s32 picked = m_Scene->m_ElementManager->pickup(
+            [this](const element::Element* e) { return m_HiddenMaskFlag == e->m_ShaderType; }, 0);
+        if (picked == 0) {
+            return;
+        }
+        nn::gfx::GpuAddress camAddr;
+        m_Camera->m_Uniform.getGpuAddress(&camAddr);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+        buffer.current().SetBlendState(&m_Blend2);
+        buffer.current().SetDepthStencilState(&m_MaskWrite);
+        m_Manager->m_Renderer->m_Views[m_CollectType] = m_Camera->m_RenderView;
+        std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0,
+                    sizeof(Renderer::DrawCache));
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    }
+
     // 0x710036a6d4
-    m_Scene->m_ElementManager->pickup(
+    s32 picked = m_Scene->m_ElementManager->pickup(
         [this](const element::Element* e) { return m_MaskFlag == e->m_ShaderType; }, 0);
-    // TODO: the silhouette pass (the shared frame buffer's colour and m_Sampler, the light list
-    // when m_MaskIds applies), then the fill pass with m_FillShader, m_Uniform and the three
-    // depth-stencil states, m_PreDraw run before it.
+    if (picked == 0) {
+        return;
+    }
+
+    m_Manager->m_Renderer->m_Views[m_CollectType] = m_Camera->m_RenderView;
+    nn::gfx::GpuAddress camAddr;
+    m_Camera->m_Uniform.getGpuAddress(&camAddr);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+    buffer.current().SetBlendState(&m_Blend2);
+    buffer.current().SetDepthStencilState(&m_MaskTest);
+    std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0, sizeof(Renderer::DrawCache));
+    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+
+    if (m_DrawsFill) {
+        m_Manager->m_Renderer->m_SilhouetteDrawPass = 1;
+        buffer.current().SetDepthStencilState(&m_StencilTest);
+        std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0,
+                    sizeof(Renderer::DrawCache));
+        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+        m_Manager->m_Renderer->m_SilhouetteDrawPass = 0;
+    }
+
+    if (m_PreDraw) {
+        m_PreDraw(buffer);
+    }
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+
+    if (m_LinkedObj == nullptr || m_LinkedObj->isHidden()) {
+        std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
+        std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
+        shared->m_SharedDepth = fb->getDepthBuffer();
+        shared->setRenderTargets(buffer);
+        m_Manager->setScreenViewport(buffer);
+        bool ignoreMat = !m_IsInBattle && !m_MaskIds.empty();
+        (ignoreMat ? m_IgnoreMaterialShader : m_Shader)->load(buffer.current());
+        std::shared_ptr<FrameBuffer> gbuf = m_Manager->m_GBuffer;
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, gbuf->m_Colors[0]->getSlot(),
+                                              m_SamplerSlot);
+        if (ignoreMat) {
+            nn::gfx::GpuAddress matAddr;
+            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+            materials->m_Buffer.getGpuAddress(&matAddr);
+            buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, matAddr, materials->getSize());
+        }
+    } else {
+        SilhouetteResolver* resolver = static_cast<SilhouetteResolver*>(m_LinkedObj);
+        if (!resolver->m_IsTargetCleared) {
+            const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
+            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+            buffer.current().SetRenderTargets(1, &target, nullptr);
+            f32 zero = 0.0f;
+            nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
+            const nn::gfx::ColorTargetView* nullTarget = nullptr;
+            buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
+            resolver->m_IsTargetCleared = true;
+        }
+        const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
+        nn::gfx::DepthStencilView* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget();
+        buffer.current().SetRenderTargets(1, &target, depth);
+        m_Manager->setScreenViewport(buffer);
+        m_FillShader->load(buffer.current());
+    }
+
+    nn::gfx::GpuAddress uniformAddr;
+    m_Uniform.getGpuAddress(&uniformAddr);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, uniformAddr, m_Uniform.m_Size);
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    if (m_LinkedObj != nullptr && !m_LinkedObj->isHidden()) {
+        buffer.current().SetBlendState(&m_FillBlend);
+    }
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_SharedDepth = nullptr;
+
+    if (!m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
+        nn::gfx::BufferTextureCopyRegion region;
+        region.SetDefault();
+        region.EditTextureCopyRegion().SetWidth(1);
+        region.EditTextureCopyRegion().SetHeight(1);
+        region.EditTextureCopyRegion().SetDepth(1);
+        s32 x = 0;
+        s32 y = 0;
+        if (m_GetScreenPos) {
+            m_GetScreenPos(x, y);
+        }
+        region.EditTextureCopyRegion().SetOffsetU(x);
+        region.EditTextureCopyRegion().SetOffsetV(y);
+        std::shared_ptr<FrameBuffer> gbuf = m_Manager->m_GBuffer;
+        buffer.current().CopyImageToBuffer(&m_FillUniform.m_Buffers[m_FillUniform.m_Current],
+                                           gbuf->m_Colors[0]->m_Texture.get(), region);
+    }
 }
 
 // 0x7100368318

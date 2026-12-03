@@ -10,6 +10,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -42,7 +43,12 @@ struct MemAllocator {
     template <typename U>
     MemAllocator(const MemAllocator<U>&) {}
 
-    T* allocate(size_t n) { return static_cast<T*>(mem::g_Manager->Alloc(n * sizeof(T), 0x10, 0)); }
+    T* allocate(size_t n) {
+        if (n > static_cast<size_t>(-1) / sizeof(T)) {
+            std::__throw_length_error("allocator<T>::allocate(size_t n) 'n' exceeds maximum supported size");
+        }
+        return static_cast<T*>(mem::g_Manager->Alloc(n * sizeof(T), 0x10, 0));
+    }
     void deallocate(T* ptr, size_t) { mem::g_Manager->Free(ptr); }
 
     template <typename U>
@@ -535,6 +541,19 @@ public:
     };
     // A triangle with its normal (0x60 bytes).
     struct Face {
+        Face() {
+            m_Normal._v = nn::util::neon::VectorZero();
+            m_Vertices[0]._v = nn::util::neon::VectorZero();
+            m_Vertices[1]._v = nn::util::neon::VectorZero();
+            m_Vertices[2]._v = nn::util::neon::VectorZero();
+        }
+        Face(const Face& other) : m_Info(other.m_Info), m_Normal(other.m_Normal) {
+            m_Vertices[0] = other.m_Vertices[0];
+            m_Vertices[1] = other.m_Vertices[1];
+            m_Vertices[2] = other.m_Vertices[2];
+        }
+        Face& operator=(const Face&) = default;
+
         FaceInfo m_Info;                       // 0x00
         nn::util::Vector3fType m_Normal;       // 0x20
         nn::util::Vector3fType m_Vertices[3];  // 0x30

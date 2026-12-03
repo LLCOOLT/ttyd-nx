@@ -29,7 +29,7 @@ const s32 EXPLAIN_STACK_COUNT = 5;
 const s32 EXPLAIN_NUMBER_WINDOW = 6;
 const s32 EXPLAIN_NUMBER_WINDOW2 = 8;
 // The frame the windows' animations are put at to show them at once.
-const f32 ANIME_END_FRAME = 1000.0f;
+const f32 ANIME_END_FRAME = 999.0f;
 
 // The value of the battle parameter called `name` (the search has no end: the name must exist).
 inline f32 FindParamValue(const char* name) {
@@ -61,6 +61,7 @@ void UIMessage::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Explains[i].m_Layer);
@@ -149,7 +150,8 @@ void UIMessage::update() {
 // update in main.
 void UIMessage::closeExplain(s32 index) {
     Explain& explain = m_Explains[index];
-    if (explain.m_State == EXPLAIN_STATE_OPEN) {
+    switch (explain.m_State) {
+    case EXPLAIN_STATE_OPEN: {
         UIHelpAC* help = g_BattleWork->m_UIManager->getUI<UIHelpAC>();
         s32 helpState = help->m_State;
         explain.m_Layer->changeAnime("Command_Explain_Out", 0, 0, 0.0f);
@@ -158,9 +160,12 @@ void UIMessage::closeExplain(s32 index) {
             help->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         explain.m_State = EXPLAIN_STATE_CLOSING;
-    } else if (explain.m_State == EXPLAIN_STATE_CLOSING) {
+        break;
+    }
+    case EXPLAIN_STATE_CLOSING:
         explain.m_Layer->hide();
         explain.m_State = EXPLAIN_STATE_CLOSED;
+        break;
     }
 }
 

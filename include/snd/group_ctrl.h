@@ -132,7 +132,7 @@ public:
     static const s32 CTRL_COMMON = 1;
     static const s32 NAME_SIZE = 0x40;
 
-    GroupCtrl() : m_Entries(), m_Ctrls(), m_Top(-1), m_BootLoaded(false), m_CommonLoaded(false) {}
+    GroupCtrl();
     // Unloads "Common" and "Boot" (0x7100088eac).
     virtual ~GroupCtrl();
 
@@ -161,7 +161,7 @@ public:
     void LoadUserGroup(const char* name);
 
     // The instance (0x71024f4d10).
-    static GroupCtrl* s_Instance;
+    static __attribute__((visibility("hidden"))) GroupCtrl* s_Instance;
 
     Entry m_Entries[ENTRY_COUNT];
     char m_Ctrls[CTRL_COUNT][NAME_SIZE];

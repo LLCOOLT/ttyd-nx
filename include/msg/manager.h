@@ -130,10 +130,21 @@ public:
     u8 pad_53[0x54 - 0x53];
     // A centred text is moved by the height of its tallest characters (calcTextPos).
     bool m_CenterByLineHeight;
-    u8 pad_55[0xa8 - 0x55];
+    u8 pad_55[0x84 - 0x55];
+    f32 m_RubyOffsetY;    // 0x84
+    f32 m_RubyScale;      // 0x88
+    f32 m_RubySpacing;    // 0x8c
+    bool m_RubyStretch;   // 0x90
+    u8 pad_91[0x9c - 0x91];
+    f32 m_SizeOffsetY;    // 0x9c
+    f32 m_FontOffsetY;    // 0xa0
+    s32 m_KeyLockFrames;  // 0xa4
     // The frames a window waits after the key moved its text on.
-    s32 m_KeyDelayFrame;
-    u8 pad_ac[0xc8 - 0xac];
+    s32 m_KeyDelayFrame;  // 0xa8
+    s32 m_DefaultPrintWait;  // 0xac
+    f32 m_DefaultStep;       // 0xb0
+    u8 pad_b4[0xc4 - 0xb4];
+    s32 m_CharSpace;         // 0xc4
     // The frames an item's get notice waits before its key star shows, and with quick.
     s32 m_NotificationWait;       // 0xc8
     s32 m_NotificationQuickWait;  // 0xcc

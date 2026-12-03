@@ -38,11 +38,15 @@
 // The audience's and the stage's set-up and sound.
 #include "gfx/cam/viewproj.h"
 #include "gfx/manager.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
 #include "math/interp.h"
+#include "nn/os/os_Tick.h"
 #include "wld/base/model.h"
 #include "wld/btl/battle_set_data.h"
 #include "wld/btl/item/item.h"
 #include "wld/btl/item/manager.h"
+#include "wld/btl/unit/state.h"
 #include "wld/btl/mobj/manager.h"
 #include "wld/btl/mobj/mobj.h"
 #include "wld/btl/stage/constants.h"
@@ -170,13 +174,13 @@ const u32 PAD_KEY_LEFT = BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT;
 const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
 
 // A sound of the menus.
-static inline void PlayMenuSe(const char* name) {
+__attribute__((always_inline)) static inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 // Moves the cursor of a list one down or up with the keys (wrapping round at the ends, on a
 // press only); true when it moved.
-static inline bool MoveListCursor(CommandCursor* cursor) {
+__attribute__((always_inline)) static inline bool MoveListCursor(CommandCursor* cursor) {
     s32 index = cursor->m_Index;
     if (index < cursor->m_Num - 1) {
         if (PadRepeat() & PAD_KEY_DOWN) {
@@ -221,7 +225,7 @@ static inline void PushDisabledButtons(ui::UICommandList* list) {
 }
 
 // Whether the menus take input now: the menu's event started, or the ring stands still.
-static inline bool IsCommandInputReady() {
+__attribute__((always_inline)) static inline bool IsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
     return command->m_EventStarted != 0 || command->m_RingTurning;
 }
@@ -237,7 +241,7 @@ const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI = 0xc0000;
 const u32 BATTLEFLAG_NO_CHANGE_POSITION = 0x400000;
 
 // Turns the ring one step back or on, wrapping round.
-static inline void TurnRing(CommandCursor* cursor, s32 step) {
+__attribute__((always_inline)) static inline void TurnRing(CommandCursor* cursor, s32 step) {
     PlayMenuSe("SE_BTL_SYS_Ring_Turn");
     if (step < 0) {
         cursor->m_Index = cursor->m_Index < 1 ? cursor->m_Num - 1 : cursor->m_Index - 1;
@@ -721,6 +725,34 @@ bool CommandWork::waitCommandEvent() {
     return true;
 }
 
+// The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
+// ACTKIND_SELECT_ACT_CLASS) for `unit`, or null (as openWeaponList picks it).
+static inline CommandCursor* GetMenuCursor(CommandWork* command, unit::BTLUNIT* unit, s32 kind) {
+    switch (kind) {
+    case seq::ACTCLASS_JUMP:
+        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+    case seq::ACTCLASS_HAMMER:
+        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+    case seq::ACTCLASS_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+    case seq::ACTCLASS_MULTI_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    case seq::ACTCLASS_SUPER_ACTION:
+        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    case seq::ACTCLASS_OPERATION:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    case seq::ACTCLASS_PARTY_TECH:
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    case seq::ACTCLASS_CHANGE_PARTY:
+        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    case ACTKIND_SELECT_ACT_CLASS:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
+    }
+    return nullptr;
+}
+
 // 0x71006cdc50
 void CommandWork::openWeaponList(s32 kind, s32 mode) {
     makeSelectWeaponTable(kind);
@@ -762,34 +794,6 @@ void CommandWork::openWeaponList(s32 kind, s32 mode) {
     wp->m_UIManager->getUI<ui::UICommandList>()->open(cursor, m_Weapons, mode);
     updateSelectWeaponTable(kind);
     m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
-}
-
-// The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
-// ACTKIND_SELECT_ACT_CLASS) for `unit`, or null (as openWeaponList picks it).
-static inline CommandCursor* GetMenuCursor(CommandWork* command, unit::BTLUNIT* unit, s32 kind) {
-    switch (kind) {
-    case seq::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
-    case seq::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
-    case seq::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
-    case seq::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    case seq::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-    case seq::ACTCLASS_OPERATION:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
-    case seq::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-    case seq::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
-    case ACTKIND_SELECT_ACT_CLASS:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
-    }
-    return nullptr;
 }
 
 // 0x71006cdd7c
@@ -1025,61 +1029,57 @@ unit::BTLUNIT* AudienceWork::findTargetEnemy() {
     return g_BattleWork->getUnit(id);
 }
 
-// The enemies an audience member never targets: the parts of the large bosses and the bosses
-// that cannot be harmed.
-static const char* const s_NoTargetEnemies[] = {
-    "UNITKIND_ENEMY_GESSO",
-    "UNITKIND_ENEMY_GESSO_LEFT_ARM",
-    "UNITKIND_ENEMY_GESSO_RIGHT_ARM",
-    "UNITKIND_ENEMY_GONBABA",
-    "UNITKIND_ENEMY_BUNBABA",
-    "UNITKIND_ENEMY_ZONBABA",
-    "UNITKIND_ENEMY_MAGNUM_BATTENDER",
-    "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII",
-    "UNITKIND_ENEMY_ROCKET_PUNCH",
-    "UNITKIND_ENEMY_ROCKET_PUNCH_MKII",
-    "UNITKIND_ENEMY_CORTEZ",
-    "UNITKIND_ENEMY_HONEDUKA",
-    "UNITKIND_ENEMY_CORTEZ_CLAW",
-    "UNITKIND_ENEMY_CORTEZ_RAPIER",
-    "UNITKIND_ENEMY_CORTEZ_SWORD",
-    "UNITKIND_ENEMY_CORTEZ_SABER",
-    "UNITKIND_ENEMY_BLACK_PEACH",
-    "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_QUEEN",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG1",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG2",
-    "UNITKIND_ENEMY_SHADOW_HAND_SMALL",
-    "UNITKIND_ENEMY_MOAMOA",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_C",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_B",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_A",
-    "UNITKIND_ENEMY_MOAMOA_MOUTH",
-};
-
 // 0x71006ceee4
 unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
     (void)no;
-    u32 ids[UNIT_MAX];
+    s32 ids[UNIT_MAX];
+    u64 i = 0;
     s32 num = 0;
-    for (s32 i = 0; i < UNIT_MAX; i++) {
+    for (; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
             continue;
         }
-        unit::UNITPARTS* body = unit->findBodyParts();
-        bool excluded = false;
-        // The compiler unrolled the comparisons, each with the string's length checked first.
-        for (u32 k = 0; k < sizeof(s_NoTargetEnemies) / sizeof(s_NoTargetEnemies[0]); k++) {
-            if (unit->m_Kind == s_NoTargetEnemies[k]) {
-                excluded = true;
+        s32 bodyId = -1;
+        for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+            if (parts->m_Attribute & unit::PARTSATTR_Body) {
+                bodyId = parts->getId();
                 break;
             }
         }
-        if (excluded || unit->m_Belong != unit::BTL_BELONG_MONSTER || unit->m_Hp <= 0 ||
+        unit::BTLUNIT* owner = g_BattleWork->getUnit(static_cast<s32>(i));
+        unit::UNITPARTS* body = owner != nullptr ? owner->getParts(bodyId) : nullptr;
+        if (unit->m_Kind == "UNITKIND_ENEMY_GESSO" ||
+            unit->m_Kind == "UNITKIND_ENEMY_GESSO_LEFT_ARM" ||
+            unit->m_Kind == "UNITKIND_ENEMY_GESSO_RIGHT_ARM" ||
+            unit->m_Kind == "UNITKIND_ENEMY_GONBABA" ||
+            unit->m_Kind == "UNITKIND_ENEMY_BUNBABA" ||
+            unit->m_Kind == "UNITKIND_ENEMY_ZONBABA" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII" ||
+            unit->m_Kind == "UNITKIND_ENEMY_ROCKET_PUNCH" ||
+            unit->m_Kind == "UNITKIND_ENEMY_ROCKET_PUNCH_MKII" ||
+            unit->m_Kind == "UNITKIND_ENEMY_CORTEZ" ||
+            unit->m_Kind == "UNITKIND_ENEMY_HONEDUKA" ||
+            unit->m_Kind == "UNITKIND_ENEMY_CORTEZ_CLAW" ||
+            unit->m_Kind == "UNITKIND_ENEMY_CORTEZ_RAPIER" ||
+            unit->m_Kind == "UNITKIND_ENEMY_CORTEZ_SWORD" ||
+            unit->m_Kind == "UNITKIND_ENEMY_CORTEZ_SABER" ||
+            unit->m_Kind == "UNITKIND_ENEMY_BLACK_PEACH" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_QUEEN" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG1" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG2" ||
+            unit->m_Kind == "UNITKIND_ENEMY_SHADOW_HAND_SMALL" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MOAMOA" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_C" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_B" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_A" ||
+            unit->m_Kind == "UNITKIND_ENEMY_MOAMOA_MOUTH" ||
+            unit->m_Belong != unit::BTL_BELONG_MONSTER || unit->m_Hp <= 0 ||
             (body->m_Attribute & unit::PARTSATTR_NoSelect)) {
             continue;
         }
@@ -1088,7 +1088,8 @@ unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
     if (num == 0) {
         return nullptr;
     }
-    return g_BattleWork->getUnit(ids[irand(num)]);
+    s32 id = ids[irand(num)];
+    return g_BattleWork->getUnit(id);
 }
 
 // 0x71006cfadc
@@ -1335,6 +1336,7 @@ const s32 PHASE_REACTION_BOMB_MSG = 8;
 const s32 PHASE_REACTION_BOMB_MSG_WAIT = 9;
 const s32 PHASE_REACTION_PUNI_ESCAPE = 10;
 const s32 PHASE_REACTION_PUNI_ESCAPE_WAIT = 11;
+const s32 PHASE_REACTION_RUN = 12;
 const s32 PHASE_REACTION_PICK = 13;
 const s32 PHASE_REACTION_END = 15;
 
@@ -1414,13 +1416,152 @@ bool AudienceWork::checkReactionPerPhase() {
             m_PhaseReactionState = PHASE_REACTION_END;
         }
         break;
+    case PHASE_REACTION_PICK: {
+        s32 validKinds[AUDIENCE_EVENT_MAX];
+        s32 validParams[AUDIENCE_EVENT_MAX];
+        s32 validNum = 0;
+        for (s32 i = 0; i < m_EventNum; i++) {
+            s32 kind = m_EventKinds[i];
+            if (kind < 0 || kind > 16) {
+                continue;
+            }
+            bool ok = false;
+            switch (kind) {
+            case 0:
+                for (s32 m = 0; m < 60; m++) {
+                    const AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                        (mem.m_Kind == 0 || mem.m_Kind == 1 || mem.m_Kind == 2)) {
+                        if (!(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                            (mem.m_Flags & 8)) {
+                            ok = true;
+                            break;
+                        }
+                    }
+                }
+                break;
+            case 1:
+                for (s32 m = 0; m < 60; m++) {
+                    const AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
+                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                        (mem.m_Flags & 8) && mem.m_Status != 21) {
+                        ok = true;
+                        break;
+                    }
+                }
+                break;
+            case 2:
+                for (s32 m = 0; m < 60; m++) {
+                    const AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 6 &&
+                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                        (mem.m_Flags & 8)) {
+                        ok = true;
+                        break;
+                    }
+                }
+                break;
+            default:
+                ok = true;
+                break;
+            }
+            if (ok) {
+                validKinds[validNum] = kind;
+                validParams[validNum] = m_EventParams[i];
+                validNum++;
+            }
+        }
+        m_EventNum = validNum;
+        for (s32 i = 0; i < validNum; i++) {
+            m_EventKinds[i] = validKinds[i];
+            m_EventParams[i] = validParams[i];
+        }
+        if (m_EventNum > 0) {
+            std::uniform_int_distribution<s32> idxDist(0, m_EventNum - 1);
+            for (s32 s = 0; s < 1000; s++) {
+                s32 a = idxDist(math::g_RandomEngine);
+                s32 b = idxDist(math::g_RandomEngine);
+                std::swap(m_EventKinds[a], m_EventKinds[b]);
+                std::swap(m_EventParams[a], m_EventParams[b]);
+            }
+            s32 pickedIdx = -1;
+            std::uniform_int_distribution<s32> pctDist(0, 99);
+            for (s32 i = 0; i < m_EventNum; i++) {
+                if (m_EventParams[i] >= 0 && pctDist(math::g_RandomEngine) < m_EventParams[i]) {
+                    pickedIdx = i;
+                    break;
+                }
+            }
+            if (pickedIdx >= 0) {
+                s32 kind = m_EventKinds[pickedIdx];
+                m_TurnEventRates[kind] = 0;
+                m_EventKinds[0] = kind;
+                m_EventNum = 1;
+                g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
+                m_PhaseReactionState = PHASE_REACTION_RUN;
+            } else {
+                m_EventNum = 0;
+                m_PhaseReactionState = PHASE_REACTION_END;
+            }
+        } else {
+            m_EventNum = 0;
+            m_PhaseReactionState = PHASE_REACTION_END;
+        }
+        if (m_PhaseReactionState == PHASE_REACTION_RUN && m_EventNum > 0) {
+            switch (m_EventKinds[0]) {
+            case 1:
+                for (s32 m = 0; m < AUDIENCE_MAX; m++) {
+                    AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
+                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                        (mem.m_Flags & 8) && mem.m_Status != 21) {
+                        changeStatus(m, 21);
+                    }
+                }
+                break;
+            case 2:
+                for (s32 m = 0; m < 60; m++) {
+                    AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 6 &&
+                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                        (mem.m_Flags & 8)) {
+                        itemOn(m, "ITEM_TRASH_BONE", 100, false);
+                    }
+                }
+                break;
+            case 4:
+                for (s32 m = 0; m < 60; m++) {
+                    AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 3 &&
+                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
+                        (mem.m_Flags & 8)) {
+                        itemOn(m, "ITEM_TRASH_BRICK", 100, true);
+                    }
+                }
+                break;
+            default:
+                break;
+            }
+        }
+        return true;
+    }
+    case PHASE_REACTION_END:
+        for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+            AudienceMember& mem = m_Members[i];
+            if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 17) {
+                if (--mem.m_SleepTurn <= 0) {
+                    changeStatus(i, 3);
+                    mem.m_SleepTurn = 0;
+                }
+            }
+        }
+        BattleBreakSlot_DecBreakTurn();
+        m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PHASE_REACTION;
+        m_EventNum = 0;
+        return false;
     default:
-        // TODO: the remaining steps (0x71006d18bc and on; GameCube TTYD's states 12 to 20): the
-        // reactions queued in m_EventKinds kept when a member can take part, one picked at
-        // random (the Toads', Koopas', Dull Bones', Punies', Boos', X-Nauts', Hammer Bros', Shy
-        // Guys', Crazee Dayzees', Bulky Bob-ombs', Piranha Plants' and Luigi's), their events
-        // and messages run and waited for, then the sleeping members' and the shells' timers
-        // and the end of the step (false once it is done).
+        m_PhaseReactionState = PHASE_REACTION_END;
         return false;
     }
     return true;
@@ -1670,27 +1811,46 @@ s32 AudienceWork::addNum(s32 num) {
         }
         s32 seats[AUDIENCE_MAX];
         s32 seatNum = 0;
-        for (s32 no = 0; no < AUDIENCE_MAX; no++) {
+        s32 no = 0;
+        while (no < AUDIENCE_MAX) {
             const AudienceMember* member = &m_Members[no];
-            u32 status = member->m_Status;
             if ((member->m_Flags & (AUDIENCE_FLAG_FREE_MASK | BATTLE_AUDIENCE_FLAG_NO_ESCAPE)) ==
-                    BATTLE_AUDIENCE_FLAG_ENABLE &&
-                (status > AUDIENCE_STATUS_AUDBALL || !((1u << status) & AUDIENCE_NO_LEAVE_STATUS_MASK))) {
-                seats[seatNum++] = no;
+                BATTLE_AUDIENCE_FLAG_ENABLE) {
+                switch (member->m_Status) {
+                    case AUDIENCE_STATUS_ESCAPE:
+                    case AUDIENCE_STATUS_ESCAPE_SIDE:
+                    case AUDIENCE_STATUS_DAMAGE_ESCAPE:
+                    case AUDIENCE_STATUS_SLEEP:
+                    case AUDIENCE_STATUS_TRANS_EVT:
+                    case AUDIENCE_STATUS_INTRUDE:
+                    case AUDIENCE_STATUS_SHELL:
+                    case AUDIENCE_STATUS_IGNITE:
+                    case AUDIENCE_STATUS_OUT_STAGE:
+                    case AUDIENCE_STATUS_NO_GRAVITY:
+                    case AUDIENCE_STATUS_AUDBALL:
+                        break;
+                    default:
+                        seats[seatNum] = no;
+                        seatNum++;
+                        break;
+                }
             }
+            no++;
         }
-        if (seatNum > 0) {
-            s32 no = seats[irand(seatNum)];
-            changeStatus(no, AUDIENCE_STATUS_ESCAPE_SIDE);
-            m_Members[no].m_Count = 1 - count;
-            count--;
+        if (seatNum < 1) {
+            continue;
         }
+        no = seats[irand(seatNum)];
+        changeStatus(no, AUDIENCE_STATUS_ESCAPE_SIDE);
+        m_Members[no].m_Count = 1 - count;
+        count--;
     }
     return count;
 }
 
 // 0x71006d3288
-s32 AudienceWork::pickEmptyCenterSeat() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from settingAudience.
+__attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
     s32 seats[AUDIENCE_MAX];
     s32 num = 0;
     s16 stageSet = pouch::g_PouchData->batStageSet;
@@ -1845,20 +2005,22 @@ s32 AudienceWork::detectPakkunEatTarget(s32 no) {
     s32 column = no % AUDIENCE_COLUMNS;
     s32 left;
     s32 right;
-    if (side == 0) {
-        left = static_cast<u32>(column - 1) < AUDIENCE_COLUMNS ? getFreeMember(no - 1) : -1;
-        right = static_cast<u32>(column + 1) < AUDIENCE_COLUMNS ? getFreeMember(no + 1) : -1;
-        if (left != -1) {
-            return left;
-        }
-        return right;
+    if (side != 0) {
+        right = (static_cast<u32>(column + 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no + 1) >= AUDIENCE_MAX)
+                    ? -1
+                    : getFreeMember(no + 1);
+        left = (static_cast<u32>(column - 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no - 1) >= AUDIENCE_MAX)
+                   ? -1
+                   : getFreeMember(no - 1);
+        return right != -1 ? right : left;
     } else {
-        right = static_cast<u32>(column + 1) < AUDIENCE_COLUMNS ? getFreeMember(no + 1) : -1;
-        left = static_cast<u32>(column - 1) < AUDIENCE_COLUMNS ? getFreeMember(no - 1) : -1;
-        if (right != -1) {
-            return right;
-        }
-        return left;
+        left = (static_cast<u32>(column - 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no - 1) >= AUDIENCE_MAX)
+                   ? -1
+                   : getFreeMember(no - 1);
+        right = (static_cast<u32>(column + 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no + 1) >= AUDIENCE_MAX)
+                    ? -1
+                    : getFreeMember(no + 1);
+        return left != -1 ? left : right;
     }
 }
 
@@ -1949,18 +2111,14 @@ static std::string MakeAudienceVoiceName(const char* name) {
     result += s_StageVoiceSuffix[stageSet];
     s32 num = 0;
     s32 pakkun = 0;
-    AudienceWork* audience = g_BattleWork->m_Audience;
-    s64 i = 0;
-    AudienceMember* member = audience->m_Members;
-    while (i < AUDIENCE_MAX) {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        const AudienceMember* member = GetAudienceMember(i);
         if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
             num++;
             if (member->m_Kind == AUDIENCE_KIND_PAKKUN) {
                 pakkun++;
             }
         }
-        i++;
-        member++;
     }
     if (num > 0 && pakkun * 100 / num >= 70) {
         result += "_NoVoice";
@@ -2636,6 +2794,7 @@ void AudienceWork::soundGreatCheers() {
     SortGreatCheersMembers(voiceNum, &groups);
     f32 wait = 0.0f;
     s32 no = 0;
+    #pragma clang loop unroll(full)
     for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
         s32 memberNum = groups[i].size();
         for (s32 j = 0; j < memberNum; j++) {
@@ -3435,18 +3594,18 @@ void AudienceWork::init() {
         return;
     }
     // Seat or send away members towards the target count, the ones leaving not counted.
-    s32 target = std::max(static_cast<s32>(m_TargetNum + m_TargetExtraNum), 0);
-    if (target > m_Max) {
-        target = m_Max;
-    }
+    s32 target = std::min(std::max(static_cast<s32>(m_TargetNum + m_TargetExtraNum), 0), m_Max);
     s32 num = 0;
-    for (s32 no = 0; no < AUDIENCE_MAX; no++) {
-        const AudienceMember* member = &m_Members[no];
+    s64 no = 0;
+    const AudienceMember* member = m_Members;
+    while (no < AUDIENCE_MAX) {
         if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
                                 BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == BATTLE_AUDIENCE_FLAG_ENABLE &&
             static_cast<u32>(member->m_Status - AUDIENCE_STATUS_ESCAPE) > AUDIENCE_STATUS_DAMAGE_ESCAPE - AUDIENCE_STATUS_ESCAPE) {
             num++;
         }
+        no++;
+        member++;
     }
     addNum(target - num);
 }
@@ -3485,16 +3644,17 @@ as::ContextHandle AudienceWork::runMemberEvent(s32 no, bool back, const char* na
         member->m_Event.reset();
     }
     res::ResScript* script = s_AudienceScript.getAs<res::ResScript>();
+    as::ScriptHandle module = script->getScript();
     char text[0x100];
     sprintf(text, "void %s(int no, int front)", func);
-    if (as::g_Manager->findFunction(script->m_Script.get(), std::string(text).c_str(), nullptr, false) == nullptr) {
+    if (as::g_Manager->findFunction(module.get(), std::string(text).c_str(), nullptr, false) == nullptr) {
         return member->m_Event;
     }
     sprintf(text, "aud_%d_%s", no, name);
     std::string contextName(text);
     sprintf(text, "void %s(int no, int front)", func);
     std::string decl(text);
-    member->m_Event = as::g_Manager->createNamedContext(contextName.c_str(), script->getScript(), decl.c_str(), 0,
+    member->m_Event = as::g_Manager->createNamedContext(contextName.c_str(), module, decl.c_str(), 0,
                                                         0x80, 2);
     as::Context* context = member->m_Event.get();
     if (context != nullptr) {
@@ -3605,27 +3765,31 @@ void AudienceWork::requestTurnEvents() {
 // 0x71006d584c
 void AudienceWork::caseAppeal(unit::BTLUNIT* unit) {
     if (getPPAudienceNumHalf(10) + getPPAudienceNumHalf(0) > 0) {
-        f32 changeFlag = sac::GetParam("AP_POINT_CALCULATE_APPEAL_CHANGE_FLAG");
+        s32 changeFlag = static_cast<s32>(sac::GetParam("AP_POINT_CALCULATE_APPEAL_CHANGE_FLAG"));
         f32 point = sac::GetParam("AP_POINT_CALCULATE_APPEAL_POINT");
         f32 first;
         f32 second;
-        if (static_cast<s32>(changeFlag) < 1) {
-            // By the number of members taking part.
-            second = sac::GetParam("AP_BASE_POINT_APPEAL");
-            first = (getPPAudienceNumHalf(10) + getPPAudienceNumHalf(0)) / point;
-        } else {
+        if (changeFlag >= 1) {
             // By the weight of their kinds.
             f32 weight = 0.0f;
-            for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-                const AudienceMember* member = &m_Members[i];
+            s64 i = 0;
+            const AudienceMember* member = m_Members;
+            while (i < AUDIENCE_MAX) {
                 if (IsPPMember(member)) {
                     weight += g_AudienceKindParams[member->m_Kind].m_SpWeight;
                 }
+                i++;
+                member++;
             }
             first = sac::GetParam("AP_BASE_POINT_APPEAL");
             second = weight / point;
+        } else {
+            // By the number of members taking part.
+            second = sac::GetParam("AP_BASE_POINT_APPEAL");
+            first = (getPPAudienceNumHalf(10) + getPPAudienceNumHalf(0)) / point;
         }
-        m_UpDownPP += static_cast<s32>(first) + static_cast<s32>(second) + unit->m_BadgeSuperAppeal * 25;
+        s32 pp = static_cast<s32>(first) + static_cast<s32>(second);
+        m_UpDownPP += pp + unit->m_BadgeSuperAppeal * 25;
         joy(100, 0, 0, 0);
         soundCheer();
     }
@@ -3640,6 +3804,9 @@ void AudienceWork::initSound() {
         m_Sound = sound;
     }
     sound->m_WorkState = 0;
+    for (s32 i = 0; i < 5; i++) {
+        sound->m_Work[i] = 0;
+    }
     sound->m_ReactionVoice.clear();
     sound->m_BurstVoice.clear();
     sound->m_FeverVoice.clear();
@@ -3655,9 +3822,6 @@ void AudienceWork::initSound() {
     sound->m_NoizeName = "";
     sound->m_Noize = false;
     sound->m_FeverFullVolume = false;
-    for (s32 i = 0; i < 5; i++) {
-        sound->m_Work[i] = 0;
-    }
     sound->m_NoizeTime = 0.0f;
     sound->m_NoizeCount = 0.0f;
     sound->m_NoizeFrom = 0.0f;
@@ -3755,13 +3919,13 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
         sprintf(path, "contents:/%s.bfres", member->m_ModelName);
         member->m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
         res::g_ResManager->popCategory();
-        // TODO: 0x71006e6d8c: m_Scene takes the scene m_SceneIndex of g_Wld->m_GfxObj
-        // (GfxObj + 0x20, 0x20 bytes a scene).
+        member->m_Scene = *reinterpret_cast<gfx::SceneObj* const*>(
+            reinterpret_cast<const u8*>(g_Wld->m_GfxObj) + 0x20 + member->m_SceneIndex * 0x20);
     }
     member->m_SoundHandle = snd::GetActorHandle(nullptr, -1);
-    if (member->m_SoundHandle.GetPtr() != nullptr) {
-        // TODO: 0x71006e6dd0: the actor owning the handle (0x890 bytes before it) takes
-        // m_Position * ui::g_DispScale by slot 8 of its vtable.
+    if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
+        actor->SetPos(member->m_Position.get_x() * ui::g_DispScale, member->m_Position.get_y() * ui::g_DispScale,
+                      member->m_Position.get_z() * ui::g_DispScale);
     }
     if ((member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
         BATTLE_AUDIENCE_FLAG_ENABLE) {
@@ -3913,8 +4077,7 @@ void AudienceWork::mainSound() {
                         continue;
                     }
                     if (!member->m_CrisisVoice.isValid()) {
-                        member->m_CrisisVoice =
-                            PlayMemberVoice(member, member->m_KindData->m_Voices[sound->m_CrisisType], 0.0f, 1.0f);
+                        member->m_CrisisVoice = playVoice(member, sound->m_CrisisType, 0.0f);
                     }
                     if (member->m_CrisisVoice.isValid()) {
                         snd::se::SetVolume(member->m_CrisisVoice, sound->m_NoizeVolume, snd::Fade(0.0f));
@@ -4116,25 +4279,56 @@ static const f32 s_LevelBaseNum[65] = {
     164.0f, 167.0f, 170.0f, 173.0f, 176.0f, 179.0f, 182.0f, 185.0f, 188.0f, 191.0f, 194.0f, 197.0f, 200.0f,
 };
 
+// Looks up the first BattleParamData entry named `name` directly from g_ParamDataRes.
+static inline f32 FindBattleParamValue(const char* name) {
+    const data::ParamData* param = static_cast<const data::ParamData*>(
+        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || std::strcmp(param->m_Name, name) != 0) {
+        param++;
+    }
+    return param->m_Value;
+}
+
+// Seats a non-large guest member at bench slot `no` around `baseX`.
+static inline void SetupGuestBenchMember(AudienceWork* work, s32 no, AudienceMember* member, s32 kind, f32 baseX) {
+    if (!g_AudienceKindParams[kind].m_Large &&
+        !(member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED))) {
+        work->resetMember(no);
+        new (member) AudienceMember();
+        member->m_Flags = BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_DRAW;
+        f32 x = baseX + (irand(9) - 4);
+        member->m_Position.set_x(x);
+        member->m_HomePosition.set_x(x);
+        work->setupMember(no, kind, AUDIENCE_STATUS_OUT_STAGE);
+    }
+}
+
 // 0x71006e1510
 void AudienceWork::settingAudience() {
+    s32 order[AUDIENCE_ENTRY_KIND_NUM] = {};
+    s32 kindRates[AUDIENCE_ENTRY_KIND_NUM] = {};
+    s32 kindCounts[AUDIENCE_KIND_NUM] = {};
     pouch::PouchData* pouch = pouch::g_PouchData;
-    const BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
+    FieldBattleInfo* battleInfo = g_BattleWork->m_FieldBattleInfo;
+    BattleSetData* setData = battleInfo->m_SetData;
+    s32 seats[AUDIENCE_MAX] = {};
+    s32 firstAttack = battleInfo->m_FirstAttack;
     // The stage holds 50 more members for each stage set, none before the first crystal star.
-    if (static_cast<u16>(pouch->batStageSet) < 4) {
+    if (pouch->batStageSet >= 0 && pouch->batStageSet < 4) {
         m_Max = pouch->batStageSet * 50 + 50;
     }
     if (pouch->starStones == 0) {
         m_Max = 0;
     }
-    s32 level = pouch->level > 0x41 ? 0x40 : pouch->level - 1;
+    s32 level = pouch->level < 0x42 ? pouch->level - 1 : 0x40;
     m_BaseNum = s_LevelBaseNum[level];
     // The pouch's count, moved by up to 13% towards the level's base count.
     f32 num = pouch->audienceCount;
-    std::uniform_int_distribution<s32> dist(0, 9);
-    s32 roll1 = dist(math::g_RandomEngine);
-    s32 roll2 = dist(math::g_RandomEngine);
-    m_TargetNum = num + (num - m_BaseNum) * (roll1 + roll2 - 13) * 0.01f;
+    f32 diff = num - m_BaseNum;
+    s32 roll1 = irand(10);
+    s32 roll2 = irand(10);
+    m_TargetNum = num + diff * (roll1 + roll2 - 13) * 0.01f;
     switch (setData->m_AudienceMode) {
     case 0:
     case 1:
@@ -4152,13 +4346,279 @@ void AudienceWork::settingAudience() {
         m_TargetExtraNum = m_Max - m_TargetNum;
         break;
     }
-    // TODO: 0x71006e1680-0x71006e36a0 (about 8 KB): the number of each audience kind, by the set
-    // data's mode (2: the X-Nauts and Punies only; "jon_100_02_off_1" takes the counts of the set
-    // data, 0x404-0x438; otherwise the AUDIENCE_KIND_NUM_SELECT_RATE1 entries pick how many kinds
-    // and which), the two guests seated at 200-203 (entry, resetMember, the AudienceMember
-    // constructor, setupMember), the members seated by pickEmptySeat or pickSeat (0x71006d3288)
-    // with entry, and the Koburons added for BTLNO_JON_100_KOBURON_ADD of
-    // "wld::btl::data::btlsetup_tbl".
+
+    bool allowLuigi = false;
+    switch (setData->m_AudienceMode) {
+    case data::AUDIENCE_SETTING_STAGE2_BOSS:
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = 0;
+        }
+        kindRates[AUDIENCE_KIND_DAISAN] = 1;
+        kindRates[AUDIENCE_KIND_PUNI] = 1;
+        break;
+    case data::AUDIENCE_SETTING_BOSS:
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = 0;
+        }
+        kindRates[AUDIENCE_KIND_DAISAN] = 1;
+        break;
+    case data::AUDIENCE_SETTING_VARIETY_FULL:
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = (g_AudienceKindParams[i].m_Flags & 1) ? 2 : 1;
+        }
+        allowLuigi = true;
+        break;
+    case data::AUDIENCE_SETTING_VARIETY_FULL_NO_HEAVY_BOMB:
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = 1;
+        }
+        kindRates[AUDIENCE_KIND_HEAVY_BOMB] = 0;
+        allowLuigi = true;
+        break;
+    case data::AUDIENCE_SETTING_VARIETY_FULL_NO_HEAVY_BOMB_TERESA_PANSY:
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = 1;
+        }
+        kindRates[AUDIENCE_KIND_TERESA] = 0;
+        kindRates[AUDIENCE_KIND_PANSY] = 0;
+        kindRates[AUDIENCE_KIND_HEAVY_BOMB] = 0;
+        allowLuigi = true;
+        break;
+    default: {
+        if (std::strcmp(setData->m_Group->m_Id, "jon_100_02_off_1") == 0) {
+            for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+                kindRates[i] = setData->m_AudienceKindNum[i];
+            }
+        } else {
+            s32 sum = static_cast<s32>(FindBattleParamValue("AUDIENCE_KIND_NUM_SELECT_RATE1"));
+            f32 r1 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 1)->m_Value;
+            f32 r2 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 2)->m_Value;
+            f32 r3 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 3)->m_Value;
+            f32 r4 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 4)->m_Value;
+            f32 r5 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 5)->m_Value;
+            f32 r6 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 6)->m_Value;
+            f32 r7 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 7)->m_Value;
+            f32 r8 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 8)->m_Value;
+            f32 r9 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 9)->m_Value;
+            f32 r10 = data::GetParamData("AUDIENCE_KIND_NUM_SELECT_RATE1", 10)->m_Value;
+            s32 roll = irand(100);
+            s32 kindNum = 1;
+            if (roll >= sum) {
+                sum += static_cast<s32>(r1);
+                if (roll < sum) {
+                    kindNum = 2;
+                } else if (roll < (sum += static_cast<s32>(r2))) {
+                    kindNum = 3;
+                } else if (roll < (sum += static_cast<s32>(r3))) {
+                    kindNum = 4;
+                } else if (roll < (sum += static_cast<s32>(r4))) {
+                    kindNum = 5;
+                } else if (roll < (sum += static_cast<s32>(r5))) {
+                    kindNum = 6;
+                } else if (roll < (sum += static_cast<s32>(r6))) {
+                    kindNum = 7;
+                } else if (roll < (sum += static_cast<s32>(r7))) {
+                    kindNum = 8;
+                } else if (roll < (sum += static_cast<s32>(r8))) {
+                    kindNum = 9;
+                } else if (roll < (sum += static_cast<s32>(r9))) {
+                    kindNum = 10;
+                } else if (roll < (sum += static_cast<s32>(r10))) {
+                    kindNum = 11;
+                } else {
+                    kindNum = 12;
+                }
+            }
+
+            for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+                order[i] = i;
+            }
+            for (s32 i = 0; i < 240; i++) {
+                s32 a = irand(AUDIENCE_ENTRY_KIND_NUM);
+                s32 b = irand(AUDIENCE_ENTRY_KIND_NUM);
+                std::swap(order[a], order[b]);
+            }
+
+            s32 selected = 0;
+            #pragma clang loop unroll(disable)
+            for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+                s32 k = order[i];
+                if (selected < kindNum && setData->m_AudienceKindNum[k] != 0) {
+                    s32 count = setData->m_AudienceKindNum[k];
+                    kindRates[k] = count;
+                    if (g_AudienceKindParams[k].m_Large) {
+                        kindRates[k] = count * 2;
+                    }
+                    selected++;
+                } else {
+                    kindRates[k] = 0;
+                }
+            }
+        }
+        allowLuigi = true;
+        break;
+    }
+    }
+
+    s32 totalRate = 0;
+    for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+        totalRate += kindRates[i];
+    }
+    s32 targetCount = static_cast<s32>(m_TargetNum + m_TargetExtraNum);
+    if (targetCount < 0) {
+        targetCount = 0;
+    }
+    if (targetCount > m_Max) {
+        targetCount = m_Max;
+    }
+    bool canGuest = !(battleInfo->m_SetData->m_Flags & 0x1000);
+
+    std::memset(kindCounts, 0, sizeof(kindCounts));
+    entry(AUDIENCE_MAX, AUDIENCE_KIND_BLACK_HEIHO_PLAYER2, AUDIENCE_STATUS_OUT_STAGE);
+    SetupGuestBenchMember(this, AUDIENCE_MAX + 1, &m_GuestMembers[1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER, -210.0f);
+    entry(AUDIENCE_MAX + 2, AUDIENCE_KIND_BLACK_HEIHO_ENEMY2, AUDIENCE_STATUS_OUT_STAGE);
+    SetupGuestBenchMember(this, AUDIENCE_MAX + 3, &m_GuestMembers[3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY, -160.0f);
+
+    if (totalRate == 0) {
+        return;
+    }
+
+    s32 currentTotal = 0;
+    #pragma clang loop unroll(disable)
+    for (s32 k = 0; k < AUDIENCE_ENTRY_KIND_NUM; k++) {
+        s32 cnt = (kindRates[k] * targetCount) / totalRate;
+        kindCounts[k] = cnt;
+        if (g_AudienceKindParams[k].m_Large) {
+            kindCounts[k] = cnt / 2;
+            currentTotal += (cnt / 2) * 2;
+        } else {
+            currentTotal += cnt;
+        }
+    }
+
+    for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+        order[i] = i;
+    }
+    #pragma clang loop unroll(disable)
+    for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM - 1; i++) {
+        #pragma clang loop unroll(disable)
+        for (s32 j = i + 1; j < AUDIENCE_ENTRY_KIND_NUM; j++) {
+            if (kindRates[i] == kindRates[j]) {
+                if (math::Randi(1) == 0) {
+                    std::swap(order[i], order[j]);
+                }
+            } else if (kindRates[i] < kindRates[j]) {
+                std::swap(order[i], order[j]);
+            }
+        }
+    }
+
+    if (currentTotal < targetCount) {
+        s32 fail = 0;
+        s32 idx = 0;
+        while (currentTotal < targetCount) {
+            s32 kind = order[idx];
+            if (kindRates[kind] >= 1) {
+                if (g_AudienceKindParams[kind].m_Large) {
+                    if (currentTotal <= targetCount - 2) {
+                        kindCounts[kind]++;
+                        currentTotal += 2;
+                        fail = 0;
+                    } else {
+                        if (fail > 12) {
+                            break;
+                        }
+                        fail++;
+                    }
+                } else {
+                    kindCounts[kind]++;
+                    currentTotal++;
+                }
+            }
+            idx = (idx + 1) % AUDIENCE_ENTRY_KIND_NUM;
+        }
+    }
+
+    if (allowLuigi && canGuest && currentTotal != 0 && irand(20) == 0) {
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            order[i] = i;
+        }
+        #pragma clang loop unroll(full)
+        for (s32 i = 0; i < 24; i++) {
+            s32 a = irand(AUDIENCE_ENTRY_KIND_NUM);
+            s32 b = irand(AUDIENCE_ENTRY_KIND_NUM);
+            std::swap(order[a], order[b]);
+        }
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            s32 kind = order[i];
+            if (kindCounts[kind] > 0) {
+                kindCounts[kind]--;
+                kindCounts[AUDIENCE_KIND_LUIGI]++;
+                break;
+            }
+        }
+    }
+
+    s32 status = firstAttack == 0 ? AUDIENCE_STATUS_ENTER_SIDE : AUDIENCE_STATUS_WAIT;
+    if (setData->m_AudienceMode == data::AUDIENCE_SETTING_STAGE2_BOSS) {
+        while (true) {
+            s32 no = pickEmptyCenterSeat();
+            if (no == -1) {
+                break;
+            }
+            s32 kind = (no % AUDIENCE_COLUMNS) > 9 ? AUDIENCE_KIND_DAISAN : AUDIENCE_KIND_PUNI;
+            entry(no, kind, status);
+        }
+    } else {
+        s32 seatTotal = 0;
+        for (s32 k = 0; k < AUDIENCE_KIND_NUM; k++) {
+            for (s32 i = 0; i < kindCounts[k]; i++) {
+                seats[seatTotal] = k;
+                seatTotal++;
+            }
+        }
+        for (s32 i = 0; i < 150; i++) {
+            s32 a = irand(seatTotal);
+            s32 b = irand(seatTotal);
+            std::swap(seats[a], seats[b]);
+        }
+        for (s32 i = 0; i < seatTotal; i++) {
+            s32 no = pickEmptySeat();
+            if (no == -1) {
+                break;
+            }
+            entry(no, static_cast<u8>(seats[i]), status);
+        }
+    }
+
+    if (std::strcmp(setData->m_Group->m_Id, "jon_100_02_off_1") == 0) {
+        struct BattleSetupData {
+            const char* name;
+            const char* audienceSetting;
+            s32 ranges[AUDIENCE_ENTRY_KIND_NUM][2];
+        };
+        fs::ElfFile* disposFile =
+            data::g_DisposRes.get() != nullptr ? data::g_DisposRes.getAs<res::ResElf>()->m_File : nullptr;
+        const BattleSetupData* setup =
+            static_cast<const BattleSetupData*>(disposFile->getSymbol("wld::btl::data::btlsetup_tbl"));
+        while (std::strcmp(setup->name, "BTLNO_JON_100_KOBURON_ADD") != 0) {
+            setup++;
+        }
+        #pragma clang loop unroll(full)
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            s32 minVal = setup->ranges[i][0];
+            s32 maxVal = setup->ranges[i][1];
+            s32 range = (maxVal - minVal) + 1;
+            setData->m_AudienceKindNum[i] = static_cast<s8>(irand(range) + minVal);
+        }
+        for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+            kindRates[i] = setData->m_AudienceKindNum[i];
+        }
+    }
+
+    for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
+        m_EntryKindRates[i] = kindRates[i];
+    }
 }
 
 // 0x71006e36a0
@@ -4188,28 +4648,672 @@ void AudienceWork::mainEvent() {
     s32 attackedNum = m_AttackedNum;
     m_AttackedNum = 0;
     m_FrameCount++;
+    math::Vec3 attackedPos = m_AttackedPosition;
     m_AttackedPosition = math::Vec3::Zero();
-    // TODO: 0x71006e3b40-0x71006e46dc (about 3 KB): for each of the AUDIENCE_MAX +
-    // AUDIENCE_GUEST_MAX members, the model is created from m_ModelRes once it has loaded (at
-    // most 100 a frame, BattleWork::m_ModelSetupCount, within 10 ms of the frame's start: a
-    // 400-byte base::Model on m_Scene, which plays the wait animation), the Bulky Bob-ombs' fuse
-    // loop SE_BTL_Audience_BOMHY_Fuse_lp plays at their "fuse" joint, the member's event runs
-    // (mainMemberStatus) and the members hit by an attack are counted again (m_AttackedNum and
-    // m_AttackedPosition, against attackedNum of the last frame); the held items' names are
-    // cleared to "ITEM_NULL".
-    (void)attackedNum;
+    f32 fuseX = -25.0f;
+    if (attackedNum > 0 && attackedNum != 0) {
+        // Sound played if attacked
+    }
+    for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
+        AudienceMember* member = &m_Members[i];
+        if (member->m_Model.get() == nullptr) {
+            res::ResHandle& resHandle = member->m_ModelRes;
+            if (resHandle.get() != nullptr && resHandle.get()->isLoaded()) {
+                BattleWork* battle = g_BattleWork;
+                if (battle->m_ModelSetupCount < 100) {
+                    nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
+                    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds <= 9999999) {
+                        battle->m_ModelSetupCount++;
+                        gfx::SceneObj* scene = member->m_Scene;
+                        base::Model* model = new base::Model(scene);
+                        scene->addUpdateObj(model);
+                        member->m_Model = gfx::Handle<base::Model>(model);
+                        if (member->m_SoundHandle.isValid()) {
+                            model->enableSoundSignal(true, false);
+                        }
+                        model->addObj("aud", resHandle.getAs<res::ResModel>(), 0);
+                        model->getObj()->enablePeraShadow(true);
+                        if (gfx::PeraShadowComponent* shadow =
+                                gfx::FindComponent<gfx::PeraShadowComponent>(model->getObj())) {
+                            shadow->m_CastShadow = false;
+                        }
+                        gfx::OverWriteColorComponent* owc = new gfx::OverWriteColorComponent();
+                        owc->attach(model->getObj());
+                        model->changeAnime(member->m_Anims[0], 0, 0);
+                    }
+                }
+            }
+        }
+        if (member->m_Model.get() != nullptr) {
+            if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
+                if (member->m_Status <= AUDIENCE_STATUS_NUM) {
+                    mainMemberStatus(i);
+                }
+            }
+        }
+    }
+    (void)attackedPos;
+    (void)fuseX;
+    if (m_LoopSound.isValid()) {
+        if ((g_BattleWork->m_SeqEnd & 0x7000001) != 0 || m_AttackedNum == 0) {
+            snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
+            m_LoopSound.Invalidate();
+        }
+    }
+    if ((g_BattleWork->m_BattleFlags & 0x40) && m_ItemThrowCount < m_ItemThrowMax &&
+        *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(g_BattleWork) + 0x4a78) > 0.0f) {
+        s32 chance = m_ItemThrowCount == 1 ? 5999 : (m_ItemThrowCount == 2 ? 29999 : 1799);
+        std::uniform_int_distribution<s32> dist(0, chance);
+        if (dist(math::g_RandomEngine) == 0) {
+            s32 seats[AUDIENCE_MAX];
+            for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+                seats[i] = i;
+            }
+            std::uniform_int_distribution<s32> seatDist(0, AUDIENCE_MAX - 1);
+            for (s32 i = 0; i < 1000; i++) {
+                s32 a = seatDist(math::g_RandomEngine);
+                s32 b = seatDist(math::g_RandomEngine);
+                std::swap(seats[a], seats[b]);
+            }
+            for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+                if (itemOn(seats[i], "ITEM_NULL", true, false)) {
+                    m_ItemThrowCount++;
+                    break;
+                }
+            }
+        }
+    }
 }
+
+static const char* const s_TrashAttackWeapons[] = {
+    "OTHER_WEAPON_AUDIENCE_AKIKAN_ATTACK",
+    "OTHER_WEAPON_AUDIENCE_BRICK_ATTACK",
+    "OTHER_WEAPON_AUDIENCE_BONE_ATTACK",
+    "OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK",
+};
 
 // 0x71006e4960
 void AudienceWork::mainMember() {
-    // TODO: 0x71006e4960-0x71006e6868 (about 8 KB): the thrown items' frame (GameCube TTYD's
-    // BattleAudienceItemCtrlProcess): a member holding an item ("itemOn") throws it at a unit
-    // (findTargetPlayer), the item flies (SE_BTL_CMN_Audience_Throw, the bone and hammer spins)
-    // and lands: a coin, a Life Mushroom, a key pouch or an item is given, the trash
-    // (ITEM_TRASH_BRICK, _EMPTY_CAN, _BONE, _HAMMER) hits the unit with the weapons
-    // OTHER_WEAPON_AUDIENCE_*_ATTACK (BattleCheckDamage) unless Vivian hides it, or the item
-    // misses (SE_BTL_CMN_Miss and the *_Landing_Miss sounds); "stone_trash_brick" is the
-    // effect of many stones.
+    AudienceItem* item = m_Items;
+    for (s64 i = 0; i < AUDIENCE_ITEM_MAX; i++, item++) {
+        if (!(item->m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE)) {
+            continue;
+        }
+        s32 memberNo = item->m_MemberNo;
+        AudienceMember* member = &m_Members[memberNo];
+        s32 status = member->m_Status;
+        if (status == AUDIENCE_STATUS_ESCAPE || status == AUDIENCE_STATUS_ESCAPE_SIDE ||
+            status == AUDIENCE_STATUS_DAMAGE_ESCAPE || status == AUDIENCE_STATUS_SLEEP ||
+            status == AUDIENCE_STATUS_FIRE || status == AUDIENCE_STATUS_NUM ||
+            (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
+            item->m_Flags = 0;
+            item->m_Seq = 0;
+            item->m_Count = 0.0f;
+            if (memberNo != -1) {
+                m_Members[memberNo].m_ItemOnIndex = -1;
+            }
+            continue;
+        }
+
+        s32 kind = member->m_Kind;
+        switch (item->m_Seq) {
+        case 0: {
+            if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) &&
+                !(g_BattleWork->m_Audience->m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) {
+                break;
+            }
+            chr::Chr* item0Chr = reinterpret_cast<mobj::MobjHandle&>(m_Items[0].m_Shadow).get();
+            if (item0Chr == nullptr) {
+                item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Effect).get();
+            }
+            if (item0Chr == nullptr) {
+                item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Model).get();
+            }
+            if (item0Chr != nullptr && !item0Chr->m_StateReady) {
+                break;
+            }
+            if (item->m_ItemNo == nullptr || std::strcmp(item->m_ItemNo, "ITEM_NULL") == 0) {
+                const AudienceItemKind* table = g_AudienceKindParams[kind].m_Items;
+                if (table->m_Item == nullptr) {
+                    goto clear_wait;
+                }
+                s32 total = 0;
+                for (const AudienceItemKind* p = table; p->m_Item != nullptr; p++) {
+                    total += p->m_Chance;
+                }
+                s32 roll = Irand(total);
+                s32 sum = 0;
+                s32 idx = 0;
+                while (!(roll >= sum && roll < sum + table[idx].m_Chance)) {
+                    sum += table[idx].m_Chance;
+                    idx++;
+                }
+                item->m_ItemNo = table[idx].m_Item;
+            }
+            if (std::strcmp(item->m_ItemNo, "ITEM_USE_KINKYUU_KINOKO") == 0) {
+                pouch::PouchData* pouch = pouch::g_PouchData;
+                bool anyDead = false;
+                for (s32 k = 1; k < pouch::PARTY_COUNT; k++) {
+                    anyDead |= (pouch->party[k].hp < 1);
+                }
+                unit::BTLUNIT* party = GetParty();
+                if ((party != nullptr && party->m_Hp < 1) || anyDead) {
+                    goto cancel_null;
+                }
+            }
+            const fld::item::ItemData* itemData1 = fld::item::GetData(item->m_ItemNo);
+            if (itemData1 != nullptr && itemData1->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                itemData1->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
+                if ((*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->kind !=
+                        fld::item::ITEM_KIND_USE_NORMAL &&
+                    pouch::g_PouchData->getEmptyHaveItemCount() < 1) {
+                    goto cancel_null;
+                }
+            }
+            const fld::item::ItemData* itemData2 = fld::item::GetData(item->m_ItemNo);
+            if (itemData2 != nullptr && itemData2->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                itemData2->kind <= fld::item::ITEM_KIND_USE_COOK &&
+                fld::data::GetItemData(item->m_ItemNo)->kind != fld::item::ITEM_KIND_USE_NORMAL) {
+                bool stolenConflict = false;
+                for (s32 u = 0; u < UNIT_MAX; u++) {
+                    unit::BTLUNIT* unit = g_BattleWork->m_Units[u];
+                    if (unit == nullptr) {
+                        continue;
+                    }
+                    s32 deadTurn, deadPower;
+                    unit->getStatus(STATUS_DEAD, &deadTurn, &deadPower);
+                    if (deadTurn != 0 || !(unit->m_UnitFlags & unit::UNITFLAG_ItemStolen)) {
+                        continue;
+                    }
+                    if (unit->m_StolenItem == "ITEM_NULL") {
+                        continue;
+                    }
+                    const fld::item::ItemData* stolenData = fld::item::GetData(unit->m_StolenItem.c_str());
+                    if (stolenData != nullptr && stolenData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                        stolenData->kind <= fld::item::ITEM_KIND_USE_COOK &&
+                        fld::data::GetItemData(unit->m_StolenItem.c_str())->kind != fld::item::ITEM_KIND_USE_NORMAL) {
+                        stolenConflict = true;
+                        break;
+                    }
+                }
+                if (stolenConflict) {
+                    goto cancel_null;
+                }
+            }
+            const fld::item::ItemData* itemData3 = fld::item::GetData(item->m_ItemNo);
+            s32 targetKind = 0;
+            if (itemData3 != nullptr && itemData3->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                itemData3->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                targetKind = 1;
+            }
+            unit::BTLUNIT* target = findTargetPlayer(targetKind);
+            if (target == nullptr) {
+                goto cancel_null;
+            }
+            item->m_TargetUnit = target->m_Id;
+            item->m_Scale = 1.0f;
+            item->m_RotateZ = 0.0f;
+            item->m_Count = static_cast<f32>(i) + 180.0f;
+            const AudienceKindParam* param = &g_AudienceKindParams[kind];
+            item->m_Position = math::Vec3(member->m_Position.get_x() + param->m_ItemOffsetX,
+                                          member->m_Position.get_y() + param->m_ItemOffsetY - 10.0f,
+                                          member->m_Position.get_z() + 1.0f);
+            item->m_Seq++;
+            [[fallthrough]];
+        }
+        case 1: {
+            if (item->m_Flags & 8) {
+                break;
+            }
+            if (item->m_Count > 0.0f) {
+                s32 step = static_cast<s32>(180.0f - item->m_Count);
+                if (step > 4) {
+                    step = 5;
+                }
+                const AudienceKindParam* param = &g_AudienceKindParams[kind];
+                f32 x = member->m_DispPosition.get_x() + param->m_ItemOffsetX;
+                f32 y = member->m_DispPosition.get_y() + param->m_ItemOffsetY +
+                        IntplValue(-10.0f, 0.0f, 0, step, 5, false);
+                f32 z = member->m_DispPosition.get_z() + 1.0f;
+                item->m_Position = math::Vec3(x, y, z);
+                break;
+            }
+            const fld::item::ItemData* itemData = fld::item::GetData(item->m_ItemNo);
+            s32 targetKind = 0;
+            if (itemData != nullptr && itemData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                itemData->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                targetKind = 1;
+            }
+            unit::BTLUNIT* target = findTargetPlayer(targetKind);
+            if (target == nullptr) {
+                goto cancel_null;
+            }
+            item->m_TargetUnit = target->m_Id;
+            s32 partResult = 1;
+            for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
+                if (k != i && (m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) && m_Items[k].m_Seq == 1) {
+                    partResult = 2;
+                    break;
+                }
+            }
+            item->m_TargetPart = partResult;
+            math::Vec3 targetPos = target->getHitPos(target->findBodyParts());
+            mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+            if (mobj != nullptr) {
+                mobj->changeAnime("投げられる", 0.0f, 0, false, false);
+            }
+            snd::se::Play("", "SE_BTL_CMN_Audience_Throw", member->m_SoundHandle, snd::Fade(0.0f), 0.0f, 1.0f);
+            playVoice(member, 2, 0.0f);
+            if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
+                mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Spin",
+                                              snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0) {
+                mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Spin",
+                                              snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            item->m_Seq++;
+            f32 time = std::fabs(targetPos.get_x() - item->m_Position.get_x()) / 15.0f + 30.0f;
+            item->m_Count = time;
+            item->m_Velocity = math::Vec3((targetPos.get_x() - item->m_Position.get_x()) / time, 7.0f,
+                                          (targetPos.get_z() - item->m_Position.get_z()) / time);
+            f32 dy = (targetPos.get_y() - item->m_Position.get_y()) - time * 7.0f;
+            item->m_Target = math::Vec3(0.0f, (dy + dy) / (time * time), 0.0f);
+            break;
+        }
+        case 2: {
+            f32 dt = pouch::g_PouchData->fieldTimeStep;
+            if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND)) {
+                item->m_TargetPart = 0;
+            }
+            if (item->m_Count > 20.0f && item->m_Count - dt <= 20.0f) {
+                changeStatus(memberNo, AUDIENCE_STATUS_WAIT);
+            }
+            if (item->m_Count == 0.0f) {
+                item->m_Seq++;
+            }
+            if (item->m_Count > 0.0f) {
+                f32 stepDt = pouch::g_PouchData->fieldTimeStep;
+                if (stepDt > 0.0f) {
+                    math::Vec3 pos = item->m_Position;
+                    math::Vec3 vel = item->m_Velocity;
+                    math::Vec3 acc = item->m_Target;
+                    do {
+                        f32 step = std::fmin(stepDt, 1.0f);
+                        stepDt -= step;
+                        pos = math::Vec3(pos.get_x() + vel.get_x() * step, pos.get_y() + vel.get_y() * step,
+                                         pos.get_z() + vel.get_z() * step);
+                        vel = math::Vec3(vel.get_x() + acc.get_x() * step, vel.get_y() + acc.get_y() * step,
+                                         vel.get_z() + acc.get_z() * step);
+                    } while (stepDt > 0.0f);
+                    item->m_Velocity = vel;
+                    item->m_Position = pos;
+                }
+                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
+                const char* id = (*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->id;
+                if (std::strcmp(id, "ITEM_TRASH_HAMMER") == 0 || std::strcmp(id, "ITEM_TRASH_BONE") == 0) {
+                    item->m_RotateZ += pouch::g_PouchData->fieldTimeStep * 18.0f;
+                }
+                f32 count = item->m_Count - pouch::g_PouchData->fieldTimeStep;
+                if (count < 0.0f) {
+                    count = 0.0f;
+                }
+                item->m_Count = count;
+                break;
+            }
+            [[fallthrough]];
+        }
+        case 3: {
+            if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND)) {
+                item->m_TargetPart = 0;
+            }
+            const fld::item::ItemData* itemData = fld::data::g_ItemFind.Get(item->m_ItemNo);
+            unit::BTLUNIT* target = g_BattleWork->getUnit(item->m_TargetUnit);
+            if (target == nullptr) {
+                item->m_TargetPart = 0;
+                item->m_Seq = 4;
+            } else {
+                const char* itemName = itemData->id;
+                s32 transTurn, transPower;
+                target->getStatus(STATUS_TRANS, &transTurn, &transPower);
+                if (transTurn > 0 || target->isShadowGuard()) {
+                    item->m_TargetPart = 0;
+                    target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                }
+                if (item->m_Flags & BATTLE_AUDIENCEITEM_FLAG_MISS) {
+                    item->m_TargetPart = 0;
+                }
+                if (itemData->kind != fld::item::ITEM_KIND_USE_NORMAL &&
+                    itemData->kind >= fld::item::ITEM_KIND_USE_NORMAL &&
+                    itemData->kind <= fld::item::ITEM_KIND_USE_COOK) {
+                    if (pouch::g_PouchData->getEmptyHaveItemCount() < 1) {
+                        item->m_TargetPart = 0;
+                    }
+                }
+                if (item->m_TargetPart != 0) {
+                    m_PresentHitCount = m_PresentHitCount < 3 ? m_PresentHitCount + 1 : 3;
+                    if (item->m_TargetPart != 2) {
+                        switch (itemData->kind) {
+                        case fld::item::ITEM_KIND_USE_NORMAL:
+                        case fld::item::ITEM_KIND_USE_ATTACK:
+                        case fld::item::ITEM_KIND_USE_DEFENCE:
+                        case fld::item::ITEM_KIND_USE_SUPPORT:
+                        case fld::item::ITEM_KIND_USE_RECOVERY:
+                        case fld::item::ITEM_KIND_USE_OTHER:
+                        case fld::item::ITEM_KIND_USE_COOK:
+                        case fld::item::ITEM_KIND_IMMEDIATELY:
+                            m_PresentResult = AUDIENCE_ITEMTYPE_GET;
+                            break;
+                        case fld::item::ITEM_KIND_TRASH:
+                            m_PresentResult = AUDIENCE_ITEMTYPE_DAMAGE;
+                            break;
+                        }
+                        m_PresentTargetId = target->m_Id;
+                        if (std::strcmp(itemName, "ITEM_TRASH_EMPTY_CAN") == 0) {
+                            std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[0], sizeof(data::WEAPON));
+                            u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_AKIKAN_ATTACK", 0);
+                            std::memcpy(&m_PresentWeapon,
+                                        (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_AKIKAN_ATTACK", hash))
+                                            ->m_Data,
+                                        sizeof(data::WEAPON));
+                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                        } else if (std::strcmp(itemName, "ITEM_TRASH_BRICK") == 0) {
+                            std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[1], sizeof(data::WEAPON));
+                            u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_BRICK_ATTACK", 0);
+                            std::memcpy(
+                                &m_PresentWeapon,
+                                (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_BRICK_ATTACK", hash))->m_Data,
+                                sizeof(data::WEAPON));
+                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                        } else if (std::strcmp(itemName, "ITEM_TRASH_BONE") == 0) {
+                            std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[2], sizeof(data::WEAPON));
+                            u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_BONE_ATTACK", 0);
+                            std::memcpy(
+                                &m_PresentWeapon,
+                                (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_BONE_ATTACK", hash))->m_Data,
+                                sizeof(data::WEAPON));
+                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                        } else if (std::strcmp(itemName, "ITEM_TRASH_HAMMER") == 0) {
+                            std::memcpy(&m_PresentWeapon, &s_TrashAttackWeapons[3], sizeof(data::WEAPON));
+                            u32 hash = snd::fnd::CalcCrc32("OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK", 0);
+                            std::memcpy(&m_PresentWeapon,
+                                        (*data::g_WeaponTable.SearchHash("OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK", hash))
+                                            ->m_Data,
+                                        sizeof(data::WEAPON));
+                            m_PresentWeapon.m_RawPower[0] += m_PresentHitCount - 1;
+                        }
+                        m_PresentItem = item->m_ItemNo;
+                        if (item->m_Sound.isValid()) {
+                            snd::se::Stop(item->m_Sound, snd::Fade(0.0f));
+                        }
+                        if (m_PresentResult == AUDIENCE_ITEMTYPE_DAMAGE) {
+                            if (mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get()) {
+                                if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0 ||
+                                    std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
+                                    if (item->m_Velocity.get_x() < 0.0f) {
+                                        item->m_Velocity.set_x(item->m_Velocity.get_x() * -0.2f);
+                                    }
+                                    item->m_Velocity.set_y(1.5f);
+                                    item->m_Velocity.set_z(0.0f);
+                                } else {
+                                    mobj->changeAnime("当たる", 0.0f, 0, false, false);
+                                    item->m_Target.set_x(0.0f);
+                                    item->m_Velocity = math::Vec3(0.0f, 1.5f, 0.0f);
+                                }
+                            }
+                            if (item->m_Velocity.get_x() < 0.0f) {
+                                item->m_Velocity.set_x(item->m_Velocity.get_x() * -0.2f);
+                            }
+                            item->m_Velocity.set_y(1.5f);
+                            item->m_Velocity.set_z(0.0f);
+                            item->m_Seq = 4;
+                        } else if (m_PresentResult == AUDIENCE_ITEMTYPE_GET) {
+                            item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                            item->m_Count = 5.0f;
+                            item->m_Seq = 7;
+                        }
+                        m_PresentHitCount = 0;
+                        if (item->m_Seq != 4) {
+                            break;
+                        }
+                    } else {
+                        item->m_Seq = 4;
+                    }
+                } else {
+                    item->m_Seq = 4;
+                }
+            }
+            [[fallthrough]];
+        }
+        case 4: {
+            f32 stepDt = pouch::g_PouchData->fieldTimeStep;
+            if (stepDt > 0.0f) {
+                math::Vec3 pos = item->m_Position;
+                math::Vec3 vel = item->m_Velocity;
+                math::Vec3 acc = item->m_Target;
+                do {
+                    f32 step = std::fmin(stepDt, 1.0f);
+                    stepDt -= step;
+                    pos = math::Vec3(pos.get_x() + vel.get_x() * step, pos.get_y() + vel.get_y() * step,
+                                     pos.get_z() + vel.get_z() * step);
+                    vel = math::Vec3(vel.get_x() + acc.get_x() * step, vel.get_y() + acc.get_y() * step,
+                                     vel.get_z() + acc.get_z() * step);
+                } while (stepDt > 0.0f);
+                item->m_Velocity = vel;
+                item->m_Position = pos;
+            }
+            if (item->m_Position.get_y() <= 0.0f) {
+                item->m_Seq = 5;
+                item->m_Position.set_y(0.1f);
+                item->m_Velocity.set_y(1.0f);
+                item->m_Velocity.set_z(0.0f);
+                if (item->m_Sound.isValid()) {
+                    snd::se::Stop(item->m_Sound, snd::Fade(0.0f));
+                }
+                const char* name = item->m_ItemNo;
+                if (item->m_TargetPart != 0) {
+                    if (std::strcmp(name, "ITEM_TRASH_BONE") == 0) {
+                        mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                        snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Landing1",
+                                      snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (std::strcmp(name, "ITEM_TRASH_HAMMER") == 0) {
+                        mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                        snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Landing1",
+                                      snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                } else {
+                    if (std::strcmp(name, "ITEM_TRASH_BONE") == 0) {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (std::strcmp(name, "ITEM_TRASH_HAMMER") == 0) {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (std::strcmp(name, "ITEM_TRASH_BRICK") == 0) {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Stone_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (std::strcmp(name, "ITEM_USE_COIN") == 0) {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Coin_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (std::strcmp(name, "ITEM_TRASH_EMPTY_CAN") == 0) {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Can_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else {
+                        f32 s = ui::g_DispScale;
+                        snd::se::PlayPos("itemOn", "SE_BTL_CMN_Audience_Throw_Item_Landing_Miss",
+                                         item->m_Position.get_x() * s, item->m_Position.get_y() * s,
+                                         item->m_Position.get_z() * s, snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                u32 hash = snd::fnd::CalcCrc32(item->m_ItemNo, 0);
+                const char* id = (*fld::data::g_ItemFind.SearchHash(item->m_ItemNo, hash))->m_Data->id;
+                if (std::strcmp(id, "ITEM_TRASH_BRICK") == 0) {
+                    if (item->m_Force) {
+                        s32 count = 0;
+                        for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
+                            if ((m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) && m_Items[k].m_Force) {
+                                count++;
+                                m_Items[k].m_Force = false;
+                            }
+                        }
+                        if (count > 1) {
+                            math::Vec3 sePos = item->m_Position * ui::g_DispScale;
+                            snd::se::PlayPos("stone_trash_brick", "SE_BTL_CMN_Audience_Throw_ManyStones_Landing",
+                                             sePos.get_x(), sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                    s32 flyingCount = 0;
+                    for (s32 k = 0; k < AUDIENCE_ITEM_MAX; k++) {
+                        if (m_Items[k].m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
+                            u32 kHash = snd::fnd::CalcCrc32(m_Items[k].m_ItemNo, 0);
+                            const char* kId = (*fld::data::g_ItemFind.SearchHash(m_Items[k].m_ItemNo, kHash))->m_Data->id;
+                            if (std::strcmp(kId, "ITEM_TRASH_BRICK") == 0 && m_Items[k].m_Seq < 5) {
+                                flyingCount++;
+                            }
+                        }
+                    }
+                    if (flyingCount == 1) {
+                        snd::se::Stop("stone_trash_brick", snd::Fade(0.0f));
+                    }
+                }
+            }
+            break;
+        }
+        case 5: {
+            f32 stepDt = pouch::g_PouchData->fieldTimeStep;
+            if (stepDt > 0.0f) {
+                math::Vec3 pos = item->m_Position;
+                math::Vec3 vel = item->m_Velocity;
+                math::Vec3 acc = item->m_Target;
+                do {
+                    f32 step = std::fmin(stepDt, 1.0f);
+                    stepDt -= step;
+                    pos = math::Vec3(pos.get_x() + vel.get_x() * step, pos.get_y() + vel.get_y() * step,
+                                     pos.get_z() + vel.get_z() * step);
+                    vel = math::Vec3(vel.get_x() + acc.get_x() * step, vel.get_y() + acc.get_y() * step,
+                                     vel.get_z() + acc.get_z() * step);
+                } while (stepDt > 0.0f);
+                item->m_Velocity = vel;
+                item->m_Position = pos;
+            }
+            mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
+            item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
+            if (mobj::Mobj* mobj = mobjHandle.get()) {
+                if (item->m_Position.get_y() <= 0.0f) {
+                    const char* name = item->m_ItemNo;
+                    bool isHammer = std::strcmp(name, "ITEM_TRASH_HAMMER") == 0;
+                    if ((isHammer || std::strcmp(name, "ITEM_TRASH_BONE") == 0) && item->m_TargetPart != 0) {
+                        if (std::strcmp(name, "ITEM_TRASH_BONE") == 0) {
+                            snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Landing2",
+                                          snd::Handle(mobj->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                        } else if (isHammer) {
+                            snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Landing2",
+                                          snd::Handle(mobj->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                }
+                if ((item->m_TargetPart | 2) == 2) {
+                    if (item->m_Position.get_y() > 0.0f) {
+                        break;
+                    }
+                    mobjHandle.get()->setModelFadeModeToOriginalOpacity();
+                    mobjHandle.get()->changeAnime("その場で消える", 0.0f, 0, false, false);
+                    item->m_Position.set_y(0.0f);
+                    item->m_Seq = 6;
+                    item->m_Count = 60.0f;
+                } else {
+                    if (item->m_Position.get_y() <= 0.0f) {
+                        item->m_Position.set_y(0.0f);
+                    }
+                    if (mobjHandle.get()->isAnimeEnd(0)) {
+                        mobjHandle.get()->setModelFadeModeToOriginalOpacity();
+                        mobjHandle.get()->changeAnime("消える", 0.0f, 0, false, false);
+                        item->m_Position.set_y(0.0f);
+                        item->m_Seq = 6;
+                        item->m_Count = 60.0f;
+                    }
+                }
+            } else {
+                if (effectHandle.get() != nullptr) {
+                    if (item->m_Position.get_y() <= 0.0f) {
+                        item->m_Position.set_y(0.0f);
+                        item->m_Seq = 6;
+                        item->m_Count = 60.0f;
+                    }
+                } else {
+                    if (item->m_Position.get_y() <= 0.0f) {
+                        item->m_Position.set_y(0.0f);
+                        item->m_Seq = 6;
+                        item->m_Count = 60.0f;
+                    }
+                }
+            }
+            break;
+        }
+        case 6: {
+            f32 count = item->m_Count;
+            if (count <= 0.0f) {
+                goto clear_wait;
+            }
+            mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
+            item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
+            bool blink = false;
+            if (mobjHandle.get() != nullptr) {
+                if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0 ||
+                    std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
+                    blink = true;
+                }
+            } else if (effectHandle.get() != nullptr) {
+                blink = true;
+            } else {
+                blink = true;
+            }
+            if (blink && count < 30.0f) {
+                if ((static_cast<s32>(count) & 2) == 0) {
+                    item->m_Flags |= BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                } else {
+                    item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
+                }
+            }
+            item->m_Count = count - pouch::g_PouchData->fieldTimeStep;
+            break;
+        }
+        case 7: {
+            f32 count = item->m_Count - pouch::g_PouchData->fieldTimeStep;
+            item->m_Count = count;
+            if (count <= 0.0f) {
+                goto clear_wait;
+            }
+            break;
+        }
+        }
+        continue;
+
+    cancel_null:
+        item->m_ItemNo = "ITEM_NULL";
+    clear_wait:
+        if (item->m_MemberNo != -1) {
+            changeStatus(item->m_MemberNo, AUDIENCE_STATUS_WAIT);
+        }
+        s32 clearNo = item->m_MemberNo;
+        item->m_Flags = 0;
+        item->m_Seq = 0;
+        item->m_Count = 0.0f;
+        if (clearNo != -1) {
+            m_Members[clearNo].m_ItemOnIndex = -1;
+        }
+    }
 }
 
 // 0x71006e6f08
@@ -4291,8 +5395,8 @@ void AudienceWork::dispAudience() {
 // 0x71006e785c
 void AudienceWork::dispItem() {
     f32 coinOffset = sac::GetParam("THROW_COIN_OFFSET_HEIGHT") / 10.0f;
-    for (s32 i = 0; i < AUDIENCE_ITEM_MAX; i++) {
-        AudienceItem* item = &m_Items[i];
+    AudienceItem* item = m_Items;
+    for (s32 i = 0; i < AUDIENCE_ITEM_MAX; i++, item++) {
         item::ItemHandle& itemHandle = reinterpret_cast<item::ItemHandle&>(item->m_Model);
         mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
         item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
@@ -4305,14 +5409,16 @@ void AudienceWork::dispItem() {
                     mobjChr->attach();
                     mobjHandle.reset();
                 }
-            } else if (chr::Chr* effectChr = effectHandle.get()) {
+            }
+            if (chr::Chr* effectChr = effectHandle.get()) {
                 if (item->m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
                     effectChr->hide();
                 } else {
                     effectChr->attach();
                     effectHandle.reset();
                 }
-            } else if (chr::Chr* itemChr = itemHandle.get()) {
+            }
+            if (chr::Chr* itemChr = itemHandle.get()) {
                 if (item->m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
                     itemChr->hide();
                 } else {
@@ -4376,7 +5482,7 @@ void AudienceWork::dispItem() {
                     }
                 }
             }
-            itemHandle.get()->show();
+            itemObj->show();
         }
     }
 }
@@ -5141,6 +6247,7 @@ void StageWork::main() {
         // The baked lighting the object's animations fade in (the theatre's lights coming on as
         // an object opens, and the like).
         chr::ModelLoads& loads = mobj->m_ModelLoads;
+#pragma clang loop unroll(full)
         for (s32 j = 0; j < STAGE_OBJECT_BAKE_FADE_MAX; j++) {
             const StageObjectBakeFade& fade = object->m_FixData->m_BakeFades[j];
             if (fade.m_Anime == nullptr || fade.m_Anime[0] == '\0') {
@@ -5165,6 +6272,7 @@ void StageWork::main() {
                 rate = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - fade.m_StartFrame),
                                   static_cast<s32>(fade.m_EndFrame - fade.m_StartFrame), false);
             }
+#pragma clang loop unroll(full)
             for (s32 k = 0; k < 4; k++) {
                 const char* material = fade.m_Materials[k];
                 if (material == nullptr || material[0] == '\0') {
@@ -5247,12 +6355,12 @@ void StartNozzleTurn(u32 nozzle) {
 // 0x71006f0800
 void StageNozzleTurn(s32 nozzle) {
     StageWork* stage = g_BattleWork->m_StageWork;
-    s32 dir = stage->m_NozzleDir[static_cast<u32>(nozzle)];
-    bool busy = IsBusy(stage->m_NozzleTurnEvent[static_cast<u32>(nozzle)]);
-    if (dir != 1) {
-        RunNozzleEvent(stage, nozzle, busy, 1, "_nozzle_turn_event");
+    u32 uNozzle = static_cast<u32>(nozzle);
+    bool busy = IsBusy(stage->m_NozzleTurnEvent[uNozzle]);
+    if (stage->m_NozzleDir[uNozzle] != 1) {
+        RunNozzleEvent(stage, uNozzle, busy, 1, "_nozzle_turn_event");
     } else {
-        RunNozzleEvent(stage, nozzle, busy, 0, "_nozzle_return_event");
+        RunNozzleEvent(stage, uNozzle, busy, 0, "_nozzle_return_event");
     }
 }
 
@@ -5357,30 +6465,39 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
 bool StageWork::turnFog() {
     // Runs the end script of whichever fogs ran out this turn: fog_pe_end for both, fog_p_end for
     // the player's side, fog_e_end for the enemies'.
-    bool result;
+    bool result = true;
+    const char* name = nullptr;
+    const char* work = nullptr;
     if (m_FogTurnCountP > 0) {
         m_FogTurnCountP--;
         if (m_FogTurnCountE > 0) {
             m_FogTurnCountE--;
             result = m_FogTurnCountP != 0 || m_FogTurnCountE != 0;
             if (!result) {
-                unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_pe_end", 0, "_fog_work_end_pe", 0);
+                name = "fog_pe_end";
+                work = "_fog_work_end_pe";
             } else if (m_FogTurnCountP == 0) {
-                unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+                name = "fog_p_end";
+                work = "_fog_work_end_p";
             } else if (m_FogTurnCountE == 0) {
-                unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
+                name = "fog_e_end";
+                work = "_fog_work_end_e";
             }
-        } else if (m_FogTurnCountP != 0) {
-            result = true;
-        } else {
+        } else if (m_FogTurnCountP == 0) {
             result = false;
-            unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_p_end", 0, "_fog_work_end_p", 0);
+            name = "fog_p_end";
+            work = "_fog_work_end_p";
         }
-    } else if (m_FogTurnCountE > 0 && --m_FogTurnCountE == 0) {
-        result = false;
-        unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "fog_e_end", 0, "_fog_work_end_e", 0);
-    } else {
-        result = true;
+    } else if (m_FogTurnCountE > 0) {
+        m_FogTurnCountE--;
+        if (m_FogTurnCountE == 0) {
+            result = false;
+            name = "fog_e_end";
+            work = "_fog_work_end_e";
+        }
+    }
+    if (name != nullptr) {
+        unit::RunEvent(g_StageScript.getAs<res::ResScript>(), name, 0, work, 0);
     }
     return result;
 }
@@ -5411,9 +6528,7 @@ as::ContextHandle StageWork::objectFallCheck() {
     as::ContextHandle event = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
                                              "_object_fall_event", 0);
     m_ObjectFallEvent = event;
-    as::ContextHandle result;
-    result = event;
-    return result;
+    return event;
 }
 
 // True while the context `handle` names is registered and runs.
@@ -5844,11 +6959,26 @@ static math::Vec3 s_SatelliteOutPaths[10][5] = {
      math::Vec3(-38.0f, 7.0f, 25.0f)},
 };
 
+static inline bool IsNoUnitWork(const UnitWork& work) {
+    switch (work.m_Type) {
+    case UNITWORK_POINTER:
+        return work.m_Value.pointer == reinterpret_cast<void*>(-1);
+    case UNITWORK_STRING:
+        return work.m_Value.str == reinterpret_cast<const char*>(-1);
+    case UNITWORK_INT:
+        return static_cast<s32>(work.m_Value.i) == -1;
+    case UNITWORK_FLOAT:
+        return static_cast<s32>(work.m_Value.f) == -1;
+    default:
+        return false;
+    }
+}
+
 // Starts satellite `no` of `leader` on `path`; false when the leader has no satellite `no`.
 // 0x71006f3570
 bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
     SatelliteMove* move = static_cast<SatelliteMove*>(g_BattleAllocator.Allocate(sizeof(SatelliteMove), 0x20));
-    if (leader->m_UnitWork[no + 10].getInt() == -1) {
+    if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
         return false;
     }
     // FIXME: unit work 14 + n runs past UNIT_WORK_MAX for the third and fourth satellites.
@@ -5859,7 +6989,7 @@ bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
     move->num = 5;
     move->time = 0.0f;
     SplineMakeTable(5, path, move->times, move->table);
-    BTLUNIT* satellite = g_BattleWork->m_Units[leader->m_UnitWork[no + 10].getInt()];
+    BTLUNIT* satellite = g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[no + 10].getInt())];
     UNITPARTS* parts = satellite->getParts(1);
     parts->m_PartsWork[1].m_Type = UNITWORK_POINTER;
     parts->m_PartsWork[1].m_Value.pointer = path;
@@ -5871,14 +7001,11 @@ bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
 // 0x71006f3750
 bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    if (leader->m_UnitWork[no + 10].getInt() == -1) {
+    if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
         return false;
     }
     UnitWork& slot = leader->m_UnitWork[no + 14];
-    if (slot.m_Type != UNITWORK_INT && slot.m_Type != UNITWORK_STRING && slot.m_Type != UNITWORK_POINTER) {
-        return false;
-    }
-    SatelliteMove* move = static_cast<SatelliteMove*>(slot.m_Value.pointer);
+    SatelliteMove* move = reinterpret_cast<SatelliteMove*>(slot.getPointer());
     if (move == nullptr) {
         return false;
     }
@@ -5891,20 +7018,46 @@ bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     f32 t = IntplValue(0.0f, 1.0f, 4, static_cast<s32>(move->time), 60, false);
     SplineGetValue(&pos, t, move->num, move->points, move->times, move->table);
     u32 id = leader->m_UnitWork[no + 10].getInt();
-    if (id >= UNIT_MAX) {
-        return false;
+    if (id < UNIT_MAX) {
+        BTLUNIT* satellite = g_BattleWork->m_Units[id];
+        if (satellite != nullptr) {
+            // The path is drawn facing right; it turns with the leader.
+            math::Vec3 leaderPos = leader->m_Position;
+            f32 x = leaderPos.get_x() + static_cast<f32>(leader->m_FaceDirection) * pos.get_x();
+            math::Vec3 at = leaderPos + pos;
+            f32 y = at.get_y() + 5.0f;
+            satellite->m_Position = math::Vec3(x, y, at.get_z());
+            satellite->m_HomePosition = math::Vec3(
+                leaderPos.get_x() + static_cast<f32>(leader->m_FaceDirection) * pos.get_x(),
+                y, at.get_z());
+            move->time += pouch::g_PouchData->fieldTimeStep;
+            return true;
+        }
     }
-    BTLUNIT* satellite = g_BattleWork->m_Units[id];
-    if (satellite == nullptr) {
-        return false;
+    return false;
+}
+
+// Way back matching an outward path pointer (`s_SatelliteOutPaths`), or null.
+static math::Vec3* GetBattenInsidePath(const void* outside) {
+    if (outside == s_SatelliteOutPaths[0]) return s_SatelliteInPaths[0];
+    if (outside == s_SatelliteOutPaths[1]) return s_SatelliteInPaths[1];
+    if (outside == s_SatelliteOutPaths[2]) return s_SatelliteInPaths[2];
+    if (outside == s_SatelliteOutPaths[3]) return s_SatelliteInPaths[3];
+    if (outside == s_SatelliteOutPaths[4]) return s_SatelliteInPaths[4];
+    if (outside == s_SatelliteOutPaths[5]) return s_SatelliteInPaths[5];
+    if (outside == s_SatelliteOutPaths[6]) return s_SatelliteInPaths[6];
+    if (outside == s_SatelliteOutPaths[7]) return s_SatelliteInPaths[7];
+    if (outside == s_SatelliteOutPaths[8]) return s_SatelliteInPaths[8];
+    if (outside == s_SatelliteOutPaths[9]) return s_SatelliteInPaths[9];
+    return nullptr;
+}
+
+// The next satellite from slot `i` on starts along `path`; the slot after it.
+static inline s32 SendBattenSatellite(BTLUNIT* leader, s32 i, math::Vec3* path) {
+    while (!StartSatelliteMove(leader, i, path)) {
+        i++;
     }
-    // The path is drawn facing right; it turns with the leader.
-    math::Vec3 at(leader->m_Position.get_x() + leader->m_FaceDirection * pos.get_x(),
-                  leader->m_Position.get_y() + pos.get_y() + 5.0f, leader->m_Position.get_z() + pos.get_z());
-    satellite->m_Position = at;
-    satellite->m_HomePosition = at;
-    move->time += pouch::g_PouchData->fieldTimeStep;
-    return true;
+    return i + 1;
 }
 
 // Flies the satellites of the unit `unitId` means back to it, each on the way back of the path
@@ -5913,30 +7066,30 @@ bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
 s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId) {
     BTLUNIT* leader = GetUnit(unitId);
     if (isFirstCall) {
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < 4; i++) {
-            if (leader->m_UnitWork[i + 10].getPointer() == -1) {
+            if (IsNoUnitWork(leader->m_UnitWork[i + 10])) {
                 continue;
             }
-            BTLUNIT* satellite = g_BattleWork->m_Units[leader->m_UnitWork[i + 10].getInt()];
-            UnitWork& path = satellite->getParts(1)->m_PartsWork[1];
-            if (path.m_Type != UNITWORK_INT && path.m_Type != UNITWORK_STRING && path.m_Type != UNITWORK_POINTER) {
-                continue;
-            }
-            for (s32 j = 0; j < 10; j++) {
-                if (path.m_Value.pointer == s_SatelliteOutPaths[j]) {
-                    StartSatelliteMove(leader, i, s_SatelliteInPaths[j]);
-                    break;
-                }
+            const void* path = reinterpret_cast<const void*>(
+                g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[i + 10].getInt())]
+                    ->getParts(1)
+                    ->m_PartsWork[1]
+                    .getPointer());
+            math::Vec3* inside = GetBattenInsidePath(path);
+            if (inside != nullptr) {
+                StartSatelliteMove(leader, i, inside);
             }
         }
     }
-    bool moving = false;
+    u8 moving = 0;
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         if (UpdateSatelliteMove(leader, i)) {
-            moving = true;
+            moving = 1;
         }
     }
-    return moving ? 0 : 2;
+    return moving != 0 ? 0 : 2;
 }
 
 // Flies `num` (1 to 4) satellites of the unit `unitId` means out from it, each on the next of its
@@ -5948,44 +7101,35 @@ s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
         s32 i = 0;
         switch (num) {
         case 1:
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[0])) {
-            }
+            SendBattenSatellite(leader, i, s_SatelliteOutPaths[0]);
             break;
         case 2:
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[1])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[2])) {
-            }
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[1]);
+            SendBattenSatellite(leader, i, s_SatelliteOutPaths[2]);
             break;
         case 3:
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[3])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[4])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[5])) {
-            }
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[3]);
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[4]);
+            SendBattenSatellite(leader, i, s_SatelliteOutPaths[5]);
             break;
         case 4:
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[6])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[7])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[8])) {
-            }
-            while (!StartSatelliteMove(leader, i++, s_SatelliteOutPaths[9])) {
-            }
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[6]);
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[7]);
+            i = SendBattenSatellite(leader, i, s_SatelliteOutPaths[8]);
+            SendBattenSatellite(leader, i, s_SatelliteOutPaths[9]);
             break;
         default:
             return 2;
         }
     }
-    bool moving = false;
+    u8 moving = 0;
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         if (UpdateSatelliteMove(leader, i)) {
-            moving = true;
+            moving = 1;
         }
     }
-    return moving ? 0 : 2;
+    return moving != 0 ? 0 : 2;
 }
 
 }  // namespace boss

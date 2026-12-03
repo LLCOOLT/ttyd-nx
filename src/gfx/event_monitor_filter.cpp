@@ -6,7 +6,9 @@
 
 #include "gfx/event_filters.h"
 
+#include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/env_obj.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
@@ -21,6 +23,28 @@ static_assert(offsetof(EventMonitorFilter, m_UniformBuffer) == 0x6d0, "");
 static_assert(offsetof(EventMonitorFilter, m_HistorySampler) == 0x780, "");
 static_assert(offsetof(EventMonitorFilter, m_CopyBlend) == 0x880, "");
 static_assert(offsetof(EventMonitorFilter, m_StencilClear) == 0x8e0, "");
+
+namespace {
+
+inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuffer* target) {
+    nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
+    nn::gfx::ViewportScissorState::Data* data = state.ToData();
+    f32 w = static_cast<f32>(target->m_Width);
+    f32 h = static_cast<f32>(target->m_Height);
+    data->viewport[0] = 0.0f;
+    data->viewport[1] = 0.0f;
+    data->viewport[2] = w;
+    data->viewport[3] = h;
+    data->depthRange[0] = 0.0;
+    data->depthRange[1] = 1.0;
+    data->scissor[0] = 0;
+    data->scissor[1] = 0;
+    data->scissor[2] = static_cast<s32>(w);
+    data->scissor[3] = static_cast<s32>(h);
+    buffer.current().SetViewportScissorState(&state);
+}
+
+}  // namespace
 
 // 0x7100947bf0
 void EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
@@ -37,54 +61,100 @@ void EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
 
 // 0x7100947bf0
 void EventMonitorFilter::draw(CommandBuffer& buffer) {
-    nvnCommandBufferBarrier(buffer.currentNvn(),
-                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    if (m_IsHdrPass) {
-        _drawStencil(buffer);
-        if (m_Capture != nullptr) {
-            const nn::gfx::ColorTargetView* colorTarget = m_Capture->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &colorTarget, nullptr);
-            m_Manager->setScreenViewport(buffer);
-            m_CopyShader->load(buffer.current());
-            nn::gfx::DescriptorSlot sourceSlot =
-                std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
-            buffer.current().SetBlendState(&m_CopyBlend);
-            buffer.current().SetDepthStencilState(&m_DepthStencil);
-            buffer.current().SetRasterizerState(&m_Rasterizer);
-            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-        }
+    if ((m_Manager->m_StartupMask & 8) == 0) {
         return;
     }
 
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
-    m_Manager->setScreenViewport(buffer);
-    m_Shader->load(buffer.current());
-    nn::gfx::GpuAddress address = m_UniformBuffer.gpuAddress();
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, m_UniformBuffer.m_Size);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
-    if (m_Source != nullptr) {
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Source->getSlot(),
+    {
+        const nn::gfx::ColorTargetView* srcTarget = m_Source->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &srcTarget, nullptr);
+        SetTargetViewport(m_Manager, buffer, m_Source);
+        m_CopyShader->load(buffer.current());
+        std::shared_ptr<FrameBuffer> fb = m_IsHdrPass ? m_Manager->m_FrameBuffer : m_Manager->m_SceneFrameBuffer;
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, fb->m_Colors[0]->getSlot(),
                                               m_SamplerSlot);
+        buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
-    if (m_EnablesMotionBlur && m_HasMotionBlurHistory && m_History != nullptr) {
-        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, m_HistorySlot,
-                                              m_HistorySamplerSlot);
+
+    bool drewStencil = false;
+    if (m_IsHdrPass && m_Scene != nullptr) {
+        _drawStencil(buffer);
+        drewStencil = true;
+        buffer.current().SetDepthStencilState(&m_StencilTest);
     }
+
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    {
+        std::shared_ptr<FrameBuffer> fb = m_IsHdrPass ? m_Manager->m_FrameBuffer : m_Manager->m_SceneFrameBuffer;
+        fb->setRenderTargets(buffer);
+    }
+    SetTargetViewport(m_Manager, buffer, m_Source);
+    m_Shader->load(buffer.current());
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
-    buffer.current().SetDepthStencilState(&m_StencilTest);
+
+    nn::gfx::GpuAddress address = m_UniformBuffer.gpuAddress();
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Source->getSlot(), m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, m_Capture->getSlot(), m_SamplerSlot);
+
+    if (EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment")) {
+        nn::gfx::GpuAddress envAddr;
+        env->m_Uniform.getGpuAddress(&envAddr);
+        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, envAddr, 0x1e0);
+        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, envAddr, 0x1e0);
+        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, envAddr, 0x1e0);
+        buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Geometry, envAddr, 0x1e0);
+    }
+
+    buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+    if (drewStencil) {
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        if (DepthBuffer* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()) {
+            buffer.current().ClearDepthStencil(depth->m_Targets.get(), 0.0f, 0,
+                                               nn::gfx::DepthStencilClearMode_Stencil, nullptr);
+        }
+        m_Manager->setScreenViewport(buffer);
+        Camera* cam = static_cast<Camera*>(m_StencilSource);
+        nn::gfx::GpuAddress camAddr;
+        cam->m_Uniform.getGpuAddress(&camAddr);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+        std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0,
+                    sizeof(Renderer::DrawCache));
+        buffer.current().SetDepthStencilState(&m_StencilClear);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+    } else {
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    }
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+
+    if (!m_EnablesMotionBlur) {
+        return;
+    }
+
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    const nn::gfx::ColorTargetView* capTarget = m_Capture->m_Targets.get();
+    buffer.current().SetRenderTargets(1, &capTarget, nullptr);
+    SetTargetViewport(m_Manager, buffer, m_Capture);
+    m_CopyShader->load(buffer.current());
+    std::shared_ptr<FrameBuffer> fb = m_IsHdrPass ? m_Manager->m_FrameBuffer : m_Manager->m_SceneFrameBuffer;
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, fb->m_Colors[0]->getSlot(), m_SamplerSlot);
+    buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-
-    if (m_EnablesMotionBlur) {
-        m_HasMotionBlurHistory = true;
-    }
-    if (m_Scene != nullptr) {
-        buffer.current().SetDepthStencilState(&m_StencilClear);
-        m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
-    }
+    m_HasMotionBlurHistory = true;
 }
 
 // 0x7100947170

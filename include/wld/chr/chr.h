@@ -291,9 +291,9 @@ public:
     math::Vec3 m_Position;  // 0x30
     math::Vec3 m_DispOffsetPos;  // 0x40: where the model is drawn, from the position
     math::Vec3 m_SubOffsetPos;   // 0x50: cleared in party::state::Command::postCollision
-    math::Vec3 m_SetPos;      // 0x60: the position as last set from outside
-    math::Vec3 m_SetPosPrev;  // 0x70
-    u8 pad_80[0x90 - 0x80];
+    math::Vec3 m_SetPos;       // 0x60: the position as last set from outside
+    math::Vec3 m_SetPosPrev;   // 0x70
+    math::Vec3 m_SetPosPrev2;  // 0x80
     math::Vec3 m_MoveVec;  // 0x90: the last frame's movement
     math::Vec3 m_HitOffsetPos;  // 0xa0
     // The model's own scale under m_Scale (sac::CreateStarModel sets 0.75).
@@ -336,13 +336,15 @@ public:
     math::Vec3 m_AccessSize;       // 0x1a0
     math::Vec3 m_AccessOffsetPos;  // 0x1b0
     f32 m_AccessAngle;             // 0x1c0
-    u8 pad_1c4[0x1d0 - 0x1c4];
-    math::Vec3 m_AccessBaseSize;   // 0x1d0: the size as last set by the script
-    u8 pad_1e0[0x1f0 - 0x1e0];
+    bool m_AccessExpanded;         // 0x1c4
+    u8 pad_1c5[0x1d0 - 0x1c5];
+    math::Vec3 m_AccessBaseSize;       // 0x1d0: the size as last set by the script
+    math::Vec3 m_AccessBaseOffsetPos;  // 0x1e0
     math::Vec3 m_TalkableIconOffset;  // 0x1f0
     u32 m_PosChangeFrame;  // 0x200
     u32 m_PosChangeCount;  // 0x204
-    u8 pad_208[0x20c - 0x208];
+    u8 m_PosChangeHistory[3];  // 0x208
+    u8 pad_20b;
     // The kind of the hit shape's controller (an index into the shape object manager's
     // controllers, -1 for none; chr::SetHitShape).
     s32 m_HitShapeKind;            // 0x20c
@@ -434,8 +436,8 @@ public:
     std::string m_OutEffectLabel;       // 0x5d8
     std::string m_LoopEffectLabel;      // 0x5f0
     std::string m_LoopStopEffectLabel;  // 0x608
-    s32 m_GroundHitIndex;  // 0x620
-    u8 pad_624[0x628 - 0x624];
+    s32 m_GroundHitIndex;   // 0x620
+    s32 m_PaperEffectMode;  // 0x624
     f32 m_CameraFadeNear;  // 0x628
     u8 pad_62c[0x630 - 0x62c];
     s32 m_SystemFlag;  // 0x630 (chr::SetSystemFlag)
@@ -506,15 +508,18 @@ struct HitObj {
         math::Vec3 offset;  // 0x00
         math::Vec3 dir;     // 0x10
         s16 part;  // 0x20: 1 while the probe stands on (or touches) a face
-        u8 pad_22[0x30 - 0x22];
         math::Vec3 normal;  // 0x30
         math::Vec3 pos;  // 0x40: where the probe met the face
         // The face's CFaceHitQuery::FaceInfo: its attribute (the collision kinds), its word and,
         // in `group`, the model mesh it belongs to (-1 for the scene's mesh, -2 for none).
-        u64 attribute;  // 0x50
-        u64 faceWord;   // 0x58
-        s16 group;  // 0x60
-        u8 pad_62[0x70 - 0x62];
+        union {
+            CFaceHitQuery::FaceInfo info;  // 0x50
+            struct {
+                u64 attribute;  // 0x50
+                u64 faceWord;   // 0x58
+                s16 group;      // 0x60
+            };
+        };
     };
 
     // Places the probe contacts around the position from the shape (0x71008fd670).
@@ -576,11 +581,9 @@ struct HitObj {
     math::Vec3 boundsHalf;  // 0xd0
     // collectNearFaces' last search box (half size, the object's axes, centre) and the move's
     // box, set each walk.
-    math::Vec3 boundsAxes[3];  // 0xe0
-    math::Vec3 boundsCenter;  // 0x110
+    math::Mtx43 boundsMtx;    // 0xe0
     math::Vec3 moveBoxHalf;   // 0x120
-    math::Vec3 moveBoxAxes[3];  // 0x130
-    math::Vec3 moveBoxCenter;   // 0x160
+    math::Mtx43 moveBoxMtx;   // 0x130
     f32 offsetY;    // 0x170: 1.2 for characters, the style's for the player
     f32 maxRadius;  // 0x174: the larger of the size's x and z
     f32 minRadius;  // 0x178: the smaller
@@ -707,7 +710,7 @@ struct HitObj {
 };
 static_assert(sizeof(HitObj::Contact) == 0x70, "HitObj::Contact layout");
 static_assert(offsetof(HitObj, groundRingRadius) == 0x17c, "HitObj layout");
-static_assert(offsetof(HitObj, moveBoxCenter) == 0x160, "HitObj layout");
+static_assert(offsetof(HitObj, moveBoxMtx) == 0x130, "HitObj layout");
 static_assert(offsetof(HitObj, faceBuffer) == 0x12210, "HitObj layout");
 static_assert(offsetof(HitObj, faces) == 0x12220, "HitObj layout");
 static_assert(offsetof(HitObj, firstFaceLeftOut) == 0x1223c, "HitObj layout");
@@ -724,7 +727,7 @@ static_assert(offsetof(HitObj, m_Rising) == 0x12ce0, "HitObj layout");
 static_assert(offsetof(HitObj, groundHistory) == 0x12cf0, "HitObj layout");
 static_assert(offsetof(HitObj, stayTime) == 0x12cf4, "HitObj layout");
 static_assert(offsetof(HitObj, checkUpper) == 0x17f50, "HitObj layout");
-static_assert(offsetof(HitObj, boundsCenter) == 0x110, "HitObj layout");
+static_assert(offsetof(HitObj, boundsMtx) == 0xe0, "HitObj layout");
 static_assert(offsetof(HitObj, probeInfos) == 0x17510, "HitObj layout");
 static_assert(offsetof(HitObj, wallPush) == 0x176a0, "HitObj layout");
 static_assert(offsetof(HitObj, ceilings) == 0x17eb0, "HitObj layout");
@@ -1981,14 +1984,20 @@ public:
     u8 pad_cdd[0xce0 - 0xcdd];
     math::Vec3 m_LockLookPos;    // 0xce0: the position chr::LockLook keeps the character facing
     Handle<Chr> m_LockLookTarget;  // 0xcf0: the character chr::LockLook keeps it facing
-    u8 pad_d10[0xd60 - 0xd10];
+    bool m_WasWalkSpeed;                 // 0xd10
+    bool m_WasFlowAttr;                  // 0xd11
+    u8 pad_d12[0xd18 - 0xd12];
+    snd::Handle m_LoopSEHandle;          // 0xd18
+    eft::Handle m_LoopEffectHandle;      // 0xd28
+    eft::Handle m_LoopStopEffectHandle;  // 0xd40
+    u8 pad_d58[0xd60 - 0xd58];
     math::Mtx43 m_EffectMtx;      // 0xd60: where the footstep effect is placed (entryFootstepEffect)
-    u8 pad_da0[0xdb8 - 0xda0];
+    std::string m_LoopEffectAttr;  // 0xda0
     std::string m_EffectLctName;  // 0xdb8
     f32 m_BlendFrame;             // 0xdd0
     f32 m_BlendDuration;          // 0xdd4
     s32 m_BlendCh;                // 0xdd8 (chr::SetBlendCh)
-    u8 pad_ddc;
+    bool m_CheckGroundShadow;     // 0xddc
     bool m_OverrideMaterialSet;   // 0xddd
     u8 pad_dde[0xde0 - 0xdde];
     Ride* m_Ride;  // 0xde0: what the character rides on, or null
@@ -2035,6 +2044,12 @@ static_assert(offsetof(Chr, m_DrawFlags) == 0x214, "Chr layout");
 static_assert(offsetof(Chr, m_ModelLoads) == 0x740, "Chr layout");
 static_assert(offsetof(Chr, m_Direction) == 0x8a0, "Chr layout");
 static_assert(offsetof(Chr, m_ActionScripts) == 0xb18, "Chr layout");
+static_assert(offsetof(Chr, m_LoopSEHandle) == 0xd18, "Chr layout");
+static_assert(offsetof(Chr, m_LoopEffectHandle) == 0xd28, "Chr layout");
+static_assert(offsetof(Chr, m_LoopStopEffectHandle) == 0xd40, "Chr layout");
+static_assert(offsetof(Chr, m_LoopEffectAttr) == 0xda0, "Chr layout");
+static_assert(offsetof(Chr, m_CheckGroundShadow) == 0xddc, "Chr layout");
+static_assert(offsetof(Chr, m_OverrideMaterialSet) == 0xddd, "Chr layout");
 
 // Calls `func` with each of the character's render objects, making each the current one in turn
 // (nothing when `chr` is null; 0x7100510ec0).

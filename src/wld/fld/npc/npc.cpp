@@ -143,7 +143,12 @@ void Npc::popActionPrev(bool state, bool anime, bool dir, bool prevClear) {
         return;
     }
     if (state && !m_PrevMotion.empty()) {
-        changeMotion(m_PrevMotion.c_str());
+        const char* motion = m_PrevMotion.c_str();
+        if (m_ModelLoads.m_MotionSource != nullptr &&
+            std::strcmp(m_ModelLoads.m_MotionName.c_str(), motion) != 0) {
+            m_ModelLoads.m_MotionName.assign(motion);
+            m_ModelLoads.reload();
+        }
     }
     if (anime) {
         changeAnime(m_PrevAnime.c_str(), 0.0f, 0, false, false);
@@ -425,12 +430,93 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
 }
 
 // 0x7100401b68
-Npc::Npc(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr) {
-    // TODO: the member initialisers (0x930 bytes of stores): the lists at 0xf20, the flags at
-    // 0xf67-0xf73 (m_ReturnEnabled and 0xf6f-0xf70 set), the strings, m_ProwlInterval 1000,
-    // the state machine (NpcStateManager, 0x710054c0f4) and the action scripts' table of
-    // ACTION_TYPE_NUM functions.
+Npc::Npc(Manager* manager)
+    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr),
+      m_PrevDir(0.0f),
+      m_StateLocked(false),
+      m_TalkCanceled(false),
+      m_IsEnemy(false),
+      m_IsEnemyItem(false),
+      m_Undead(false),
+      m_Floating(false),
+      m_Chasing(false),
+      m_ReturnEnabled(true),
+      m_ForceReturn(false),
+      m_FoundReturn(false),
+      m_FindManually(false),
+      m_FixDirOnTalk(false),
+      m_NoAttentionTalking(false),
+      m_PauseMainByTalkable(false),
+      m_DeleteOnEscaped(true),
+      m_DeleteOnDefeat(true),
+      m_FreeFallDisabled(false),
+      m_EncountAnimDisabled(false),
+      m_EntryHitMap(false),
+      m_Dead(false),
+      m_InitActionRun(false),
+      m_ActionBusy(false),
+      m_ViewLine(false),
+      m_ViewLineDisabled(false),
+      m_DrawDebugArea(false),
+      m_BattleStarted(false),
+      m_EventWaitKeep(false),
+      m_RangeAction(false),
+      m_BlockDisabled(false),
+      m_TalkStarted(false),
+      m_FloorOffset(0.0f),
+      m_ProwlPoints(),
+      m_ProwlType(0),
+      m_ProwlOrder(1),
+      m_ProwlStep(1),
+      m_ProwlOrderSet(false),
+      m_ProwlInterval(1000.0f),
+      m_TraceRecord(false),
+      m_TraceProwlContinue(false),
+      m_NoHitMapSide(false),
+      m_PrevStateId(NPC_STATE_NORMAL),
+      m_ReservedStateId(NPC_STATE_NUM),
+      m_Parent(nullptr),
+      m_IsChild(false),
+      m_BattleCoinBase(0),
+      m_FirstStrikeLevel(100),
+      m_ActionStopMode(0),
+      m_ExitReason(0),
+      m_EventStateType(0),
+      m_TalkablePhase(0),
+      m_BattleParam50(-1),
+      m_BattleParam54(-1),
+      m_WalkMoveSpeed(0.0f),
+      m_ChaseMoveSpeed(0.0f),
+      m_FallSpeed(0.0f),
+      m_ActionFlags(0),
+      m_Gmap(nullptr),
+      m_FindDisabled(false),
+      m_FindPaused(false),
+      m_ProwlDisabled(false),
+      m_AreaEncountDisabled(false),
+      m_VehicleHornFindDisabled(false),
+      m_ChaseEnded(false),
+      m_DisableEventWait(false),
+      m_UrouroMoving(false),
+      m_GrassInfluence(false),
+      m_ChaseWaitFrames(0),
+      m_ViewAngle(0.0f),
+      m_ViewDist(0.0f),
+      m_ViewTop(0.0f),
+      m_ViewBottom(0.0f),
+      m_ViewUseDir(false),
+      m_ProwlArea(),
+      m_TraceArea(),
+      m_ReactionCooldown(0.0f) {
+    std::memset(&m_Data, 0, 0x291);
+    std::memset(&m_BattleSetData, 0, sizeof(m_BattleSetData));
+    m_BattleBgm = nullptr;
+    m_BattleRuleType = 0;
+    m_BattleRuleParam0 = 0;
+    m_BattleRuleParam1 = 0;
     m_StateMachine = new NpcStateManager(this);
+    setWorkCount(16);
+    m_AnimeOnTalk = "静止";
 }
 
 // 0x7100402498
@@ -446,25 +532,25 @@ void Npc::updateVisibility() {
         return;
     }
     Chr::updateVisibility();
-    if (!npc::g_Manager->m_HideDisabled) {
+    if (npc::g_Manager->m_HideDisabled) {
+        m_DistanceHidden = false;
+    } else {
         m_DistanceHidden = false;
         if (!m_DisableDistanceHide && m_DistanceHideLength > 0.0f) {
-            const math::Vec3& camPos =
+            math::Vec3 camPos =
                 *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model->m_Scene->m_Camera->m_View->m_Eye);
-            f32 distSq = (camPos - m_Position).LengthSquared();
+            f32 distSq = math::Vec3Static::DistanceSquared(camPos, m_Position);
             if (m_DistanceHideLength * m_DistanceHideLength < distSq) {
                 m_DistanceHidden = true;
             }
         }
-    } else {
-        m_DistanceHidden = false;
     }
 
     if (m_UseCameraFade && !m_DisableUseDistErase) {
         gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getObj();
         if (obj->m_FadeType != 3) {
             cam::Manager* camMgr = cam::GetManager();
-            const math::Vec3& camPos =
+            math::Vec3 camPos =
                 *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
             player::Player* mario = player::g_Manager->find("mario");
             std::string parentName = m_DistEraseParent;
@@ -472,9 +558,10 @@ void Npc::updateVisibility() {
             bool hide = false;
             if (parentName.empty()) {
                 if (isHouseOut()) {
-                    f32 dx = camPos.get_x() - m_Position.get_x();
-                    f32 dz = camPos.get_z() - m_Position.get_z();
-                    hide = (dx * dx + dz * dz) < m_CameraFadeNear * m_CameraFadeNear;
+                    hide = math::Vec3Static::DistanceSquared(
+                               math::Vec3(camPos.get_x(), 0.0f, camPos.get_z()),
+                               math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) <
+                           m_CameraFadeNear * m_CameraFadeNear;
                 }
             } else {
                 for (chr::Chr& c : mobj::g_Manager->m_ChrList) {
@@ -492,7 +579,7 @@ void Npc::updateVisibility() {
                         break;
                     }
                 }
-                hide = col::g_Manager->isContainBoundingBox(parentName, mario->m_Position, 0.0f);
+                hide = col::g_Manager->isContainBoundingBox(parentName.c_str(), math::Vec3(mario->m_Position), 0.0f);
             }
         after_house_check:
             if (m_DistErased != hide) {
@@ -557,14 +644,14 @@ void Npc::updateVisibility() {
 
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     bool free = mario->isFree();
-    if ((m_HitCheckFlags & 4) == 0 || m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() || !free ||
-        (m_ActionFlags & 1) == 0 || m_ActionType == ACTION_TYPE_REACTION) {
+    if ((m_HitCheckFlags & 4) != 0 && !m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
+        (m_ActionFlags & 1) != 0 && m_ActionType != ACTION_TYPE_REACTION) {
         if (m_Access != nullptr) {
-            m_Access->state |= 4;
+            m_Access->state &= ~4;
         }
     } else {
         if (m_Access != nullptr) {
-            m_Access->state &= ~4;
+            m_Access->state |= 4;
         }
     }
     player::g_Manager->find("mario");
@@ -1303,7 +1390,8 @@ void Npc::entry(const EntryData* data) {
 
 // Finds `id` in the battle group table and applies it; a "/" id picks one of the listed sets.
 static const btl::data::BattleGroupData* FindBattleGroup(const char* id) {
-    res::ResElf* elf = btl::data::g_DisposRes.getAs<res::ResElf>();
+    res::ResElf* elf =
+        btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>() : nullptr;
     const btl::data::BattleGroupData* group =
         static_cast<const btl::data::BattleGroupData*>(elf->getSymbol("wld::btl::data::btlgrp_tbl"));
     while (group->name != nullptr) {
@@ -1605,10 +1693,11 @@ void Npc::beginEvent(s32 eventStateType) {
     changeState(NPC_STATE_EVENT, false);
     if (eventStateType == 2) {
         // Stops the main action.
-        chr::ScriptFunc& main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN];
-        as::Context* context = main.m_Context.get();
-        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->stopContext(main.m_Context, true);
+        as::ContextHandle handle(m_ActionScripts.m_Current.get());
+        if (as::Context* context = handle.get()) {
+            if (context->m_State == as::Context::STATE_RUNNING) {
+                as::g_Manager->stopContext(handle, true);
+            }
         }
     } else if (eventStateType == 1) {
         pauseMainAction();
@@ -1620,13 +1709,21 @@ void Npc::endEvent() {
     if (m_EventStateType == 1) {
         // Back to the state before the event, and the main action goes on.
         changeState(static_cast<NpcStateId>(m_PrevStateId), false);
-        resumeMainAction();
+        as::Context* context = m_ActionScripts.m_Current.get();
+        if (context != nullptr) {
+            as::Context* current = as::ContextHandle(context).get();
+            if (current != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+                current->m_PauseCount != 0) {
+                current->m_PauseCount--;
+            }
+        }
     } else {
         changeState(NPC_STATE_NORMAL, false);
-        chr::ScriptFunc& main = m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN];
-        as::Context* context = main.m_Context.get();
-        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->stopContext(main.m_Context, true);
+        as::ContextHandle handle(m_ActionScripts.m_Current.get());
+        if (as::Context* context = handle.get()) {
+            if (context->m_State == as::Context::STATE_RUNNING) {
+                as::g_Manager->stopContext(handle, true);
+            }
         }
     }
     m_EventStateType = 0;
@@ -1682,13 +1779,11 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
     }
     char dirText[0x20];
     std::sprintf(dirText, "%.1f", m_PrevDir);
-    // The direction relative to the camera, in eighths: 上 右上 右 右下 下 左下 左 左上.
-    static const char* const DIR_NAMES[9] = {"上", "右上", "右", "右下", "下", "左下", "左", "左上", "上"};
     f32 camDir = 0.0f;
     if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
         gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
         if (camera != nullptr && camera->m_View != nullptr) {
-            camDir = -camera->m_View->m_TwistDeg;  // TODO: the field at +0x44 of the view
+            camDir = -camera->m_View->m_RotDeg.GetY();
         }
     }
     f32 rel = std::fmod(m_PrevDir - camDir + 22.5f, 360.0f);
@@ -1697,11 +1792,13 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
     if (index > 7) {
         index = 8;
     }
+    // The direction relative to the camera, in eighths: 上 右上 右 右下 下 左下 左 左上.
+    std::string dirNames[9] = {"上", "右上", "右", "右下", "下", "左下", "左", "左上", "？"};
     std::string text;
     if (!m_PrevMotion.empty()) {
         text = m_PrevMotion + ":";
     }
-    text += m_PrevAnime + "(" + dirText + ":" + DIR_NAMES[index] + ")";
+    text += m_PrevAnime + "(" + dirText + ":" + dirNames[index] + ")";
     *info = text;
 }
 
@@ -1773,8 +1870,10 @@ void Npc::switchDefault(s32 type) {
     const char* defaultFunc = s_ActionTypeNames[type].defaultFunc;
     m_ActionNames[type] = defaultFunc;
     const char* funcName = m_ActionNames[type].c_str();
-    res::ResHandle defaultRes = fld::g_Manager->m_NpcDefaultScript;
-    as::ScriptHandle script = defaultRes.getAs<res::ResScript>()->m_Script;
+    as::ScriptHandle script;
+    if (fld::g_Manager->m_NpcDefaultScript.get() != nullptr) {
+        script = fld::g_Manager->m_NpcDefaultScript.getAs<res::ResScript>()->getScript();
+    }
     m_Actions[type].set(defaultFunc, funcName, script, true, false, nullptr);
 }
 
@@ -1936,7 +2035,7 @@ void Npc::nextProwlPoint() {
         return;
     }
     if (m_ProwlType == 1) {
-        const math::Vec3& from = ProwlPoint(this, m_ProwlOrder);
+        math::Vec3 from = ProwlPoint(this, m_ProwlOrder);
         s32 next = m_ProwlOrder;
         for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
             next += m_ProwlStep;
@@ -1944,12 +2043,13 @@ void Npc::nextProwlPoint() {
                 next = 0;
             }
             if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
-                break;
+                m_ProwlOrder = next;
+                return;
             }
         }
-        m_ProwlOrder = next;
+        m_ProwlOrder = next + m_ProwlStep;
     } else if (m_ProwlType == 2) {
-        const math::Vec3& from = ProwlPoint(this, m_ProwlOrder);
+        math::Vec3 from = ProwlPoint(this, m_ProwlOrder);
         s32 next = m_ProwlOrder;
         for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
             next += m_ProwlStep;
@@ -1963,10 +2063,11 @@ void Npc::nextProwlPoint() {
                 m_ProwlStep = -m_ProwlStep;
             }
             if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
-                break;
+                m_ProwlOrder = next;
+                return;
             }
         }
-        m_ProwlOrder = next;
+        m_ProwlOrder = next + m_ProwlStep;
     }
 }
 

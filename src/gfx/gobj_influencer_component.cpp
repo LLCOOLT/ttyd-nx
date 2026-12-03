@@ -10,7 +10,20 @@
 
 namespace gfx {
 
+// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// DefaultObj::_createComponents at link time.
+GobjInfluencerComponent::GobjInfluencerComponent() = default;
+
 GobjInfluencerComponent::~GobjInfluencerComponent() {}
+
+// Inlined into its one caller, DefaultObj::_createComponents; the two vector assignments stay
+// here (0x71003a9c78, 0x71003a9dfc).
+void GobjInfluencerComponent::initialize(models::DefaultObj* model, const std::vector<s32>& bones,
+                                         const std::vector<f32>& radii) {
+    m_Model = model;
+    m_Bones = bones;
+    m_Radii = radii;
+}
 
 // 0x71003a9b04
 void GobjInfluencerComponent::calc() {

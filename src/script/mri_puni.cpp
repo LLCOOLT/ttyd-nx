@@ -165,10 +165,7 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
         puni.m_MoveEnd = math::Vec3(pos.get_x(), puni.m_Pos.get_y(), pos.get_z());
     }
     Puni& puni = punis[num];
-    f32 dx = puni.m_MoveStart.get_x() - puni.m_MoveEnd.get_x();
-    f32 dy = puni.m_MoveStart.get_y() - puni.m_MoveEnd.get_y();
-    f32 dz = puni.m_MoveStart.get_z() - puni.m_MoveEnd.get_z();
-    f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    f32 distance = math::Vec3Static::Distance(puni.m_MoveStart, puni.m_MoveEnd);
     if (std::isnan(distance)) {
         distance = 0.0f;
     }
@@ -177,14 +174,8 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
     if (frames < distance / step) {
         // Along the unit direction from the start to the end.
         f32 travelled = step * frames;
-        f32 x = puni.m_MoveEnd.get_x() - puni.m_MoveStart.get_x();
-        f32 y = puni.m_MoveEnd.get_y() - puni.m_MoveStart.get_y();
-        f32 z = puni.m_MoveEnd.get_z() - puni.m_MoveStart.get_z();
-        f32 length = x * x + y * y + z * z;
-        f32 scale = length == 0.0f ? 0.0f : 1.0f / std::sqrt(length);
-        puni.m_Pos = math::Vec3(puni.m_MoveStart.get_x() + x * scale * travelled,
-                                puni.m_MoveStart.get_y() + y * scale * travelled,
-                                puni.m_MoveStart.get_z() + z * scale * travelled);
+        math::Vec3 dir = math::Vec3Static::Normalize(puni.m_MoveEnd - puni.m_MoveStart);
+        puni.m_Pos = puni.m_MoveStart + dir * travelled;
         as::Context::running()->wait();
         return;
     }

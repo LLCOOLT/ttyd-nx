@@ -268,14 +268,49 @@ const TextAttr* FindTextAttr(const std::vector<Manager::FileEntry>& files, const
 
 // 0x71002886dc
 Manager::Manager() {
-    // TODO: the window parameters at 0x54 ... 0xe8 (the constructor's literal stores: 186, 52,
-    // 1, 0.157, 0.36, 0.3, 5, 0.2, 0.7, 0.5, 5, 5, 20, 1, 150, 1000, 350, 8000, 28, 13, 700,
-    // 300, 0.6, and 1, -1, 12, 0.25 at 0xe8) are not mapped in the header yet.
-    m_Project = nullptr;
-    LMS_SetMemFuncs(LmsMalloc, LmsFree);
+    m_DebugHideDemoBalloon = false;
+    u8* raw = reinterpret_cast<u8*>(this);
+#define MSG_RAW(T, off) (*reinterpret_cast<T*>(raw + (off)))
+    MSG_RAW(s32, 0x50) = 0;
+    MSG_RAW(u8, 0x54) = 1;
+    MSG_RAW(u16, 0x60) = 0;
+    MSG_RAW(f32, 0x78) = 186.0f;
+    MSG_RAW(f32, 0x7c) = 52.0f;
+    MSG_RAW(f32, 0x80) = 1.0f;
+    MSG_RAW(f32, 0x84) = 0.157f;
+    MSG_RAW(f32, 0x88) = 0.36f;
+    MSG_RAW(f32, 0x8c) = 0.3f;
+    MSG_RAW(f32, 0x94) = 5.0f;
+    MSG_RAW(f32, 0x98) = 0.2f;
+    MSG_RAW(f32, 0x9c) = 0.7f;
+    MSG_RAW(f32, 0xa0) = 0.5f;
+    MSG_RAW(s32, 0xa4) = 5;
+    m_KeyDelayFrame = 5;
+    MSG_RAW(s32, 0xac) = 20;
+    MSG_RAW(s32, 0xb4) = 150;
+    MSG_RAW(s32, 0xb8) = 1000;
+    MSG_RAW(s32, 0xbc) = 8000;
+    MSG_RAW(s32, 0xc4) = 0;
+    m_NotificationWait = 28;
+    m_NotificationQuickWait = 13;
+    m_LectureWait = 700;
+    MSG_RAW(s32, 0xd4) = 300;
+    MSG_RAW(f32, 0xd8) = 0.6f;
+    m_TogeAutoMargin = 350;
+    m_MonosiriBalloonOffsetX = 1.0f;
+    m_MonosiriBalloonOffsetZ = -1.0f;
+    m_AddScrollFrames = 12;
+    MSG_RAW(f32, 0xf4) = 0.25f;
+    MSG_RAW(f32, 0xb0) = 1.0f;
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
     m_Project = fs::g_Manager->open<ProjectFile>(path, &fs::g_Memory);
+    static const char* const kFiles[] = {"glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue", "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global", "gallery", "article_plural"};
+    for (const char* name : kFiles) {
+        loadFile(name, 0);
+    }
+    MSG_RAW(f32, 0xb0) = (sys::g_Language == 0 || sys::g_Language == 6 || sys::g_Language == 7) ? 1.5f : 2.0f;
+#undef MSG_RAW
 }
 
 // 0x7100288c90

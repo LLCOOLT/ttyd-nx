@@ -241,7 +241,8 @@ static void MsgCallback(s32 type) {
 
 // Fills the first `num` insert values from the natives' arguments: a string inserts the text with
 // that label, the other types their value as an s32.
-static inline void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& arg0,
+// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in its callers.
+static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& arg0,
                                    const as::Variable& arg1, const as::Variable& arg2, const as::Variable& arg3) {
     for (s32 i = 0; i < num; i++) {
         const as::Variable* arg;
@@ -532,7 +533,8 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
 
 // Gives a selection window the settings the SettingSelect* natives made: the coins and star
 // points each time, the cursor, cancel and close sound on the first call.
-static inline void TakeSelectSettings(msg::pm2::WindowParam& param) {
+// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all Select* callers.
+static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
     param.coins[1] = s_SelectCoin1;
     param.coins[2] = s_SelectCoin2;
@@ -1007,7 +1009,7 @@ static void TogeSetUpdate() {
                 bool hide = false;
                 if (!(flags & TOGE_2D)) {
                     if (style == 0) {
-                        message->m_Toge.m_Visible = false;
+                        slot.m_Message.get()->m_Toge.m_Visible = false;
                         hide = true;
                     }
                 } else {
@@ -1027,29 +1029,29 @@ static void TogeSetUpdate() {
                     const u32 fixed = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
                     if ((style & upFixed) == upFixed) {
                         if ((style & right) == right) {
-                            message->m_Toge.m_Fix = corner ? 0xb : 0xd;
+                            slot.m_Message.get()->m_Toge.m_Fix = corner ? 0xb : 0xd;
                         } else {
-                            message->m_Toge.m_Fix = corner ? 0xa : 0xc;
+                            slot.m_Message.get()->m_Toge.m_Fix = corner ? 0xa : 0xc;
                         }
                     } else if ((style & right) == right) {
                         if (corner) {
-                            message->m_Toge.m_Fix = 3;
+                            slot.m_Message.get()->m_Toge.m_Fix = 3;
                         } else {
-                            message->m_Toge.m_Fix = side ? 9 : 5;
+                            slot.m_Message.get()->m_Toge.m_Fix = side ? 9 : 5;
                         }
                     } else if ((style & autoFixed) == autoFixed) {
-                        message->m_Toge.m_Fix = 7;
+                        slot.m_Message.get()->m_Toge.m_Fix = 7;
                     } else if ((style & fixed) == fixed) {
                         if (!corner) {
-                            message->m_Toge.m_Fix = side ? 8 : 4;
+                            slot.m_Message.get()->m_Toge.m_Fix = side ? 8 : 4;
                         } else {
-                            message->m_Toge.m_Fix = 2;
+                            slot.m_Message.get()->m_Toge.m_Fix = 2;
                         }
                     }
                 }
                 // FIXME: whether the hidden tail skips these is not traced.
-                message->m_Toge.setDir(0);
-                message->m_Toge.setDir(1);
+                slot.m_Message.get()->m_Toge.setDir(0);
+                slot.m_Message.get()->m_Toge.setDir(1);
             }
         }
     }

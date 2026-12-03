@@ -77,12 +77,12 @@ public:
     std::shared_ptr<Shader> m_RealPlaneMipShader;  // 0x740
     // Debug switches (cleared by the constructor; nothing sets them). Draw leaves out:
     bool m_SkipsTrace;                 // 0x750: the ray trace
-    u8 pad_751;
+    bool m_UnusedTraceSwitch;          // 0x751: cleared by the constructor; nothing reads it
     bool m_SkipsResolve;               // 0x752: the resolve and the IBL drawn before it
-    u8 pad_753;
+    bool m_UnusedResolveSwitch;        // 0x753: the same
     bool m_SkipsSsrResolve;            // 0x754: the resolve's traced-colour pass
     bool m_SkipsIblResolve;            // 0x755: the IBL passes
-    u8 pad_756;
+    bool m_UnusedIblSwitch;            // 0x756: the same
     bool m_SkipsStencilMarks;          // 0x757: the stencil marks and their copy at the traced size
     bool m_SkipsStencilClear;          // 0x758: the clear of the scene's stencil
     bool m_SkipsCoating;               // 0x759: draw leaves the reflection coating out
@@ -94,7 +94,8 @@ public:
     bool m_BlendsAdditive;             // 0x75f: the IBL resolve with m_Blends[1] instead of [0]
     bool m_CoatingPlanesAsImages;      // 0x760: calc gives coating planes to the rays as images
     bool m_ForcesOnlyIbl;              // 0x761: draw only the IBL resolve, as with "onlyIBL"
-    u8 pad_762[0x768 - 0x762];
+    bool m_UnusedSwitches[2];          // 0x762: the same
+    u8 pad_764[0x768 - 0x764];
     util::TextureSet m_Textures[4];  // 0x768
     // The face target (512 x 64, colour with 4 mips) and its camera ("ReflectionFaceTarget").
     std::unique_ptr<FrameBuffer> m_RealFrame;  // 0x9c8
@@ -110,15 +111,39 @@ public:
     // The plane depth (depth only; half the screen, at most 800 x 450), seen from
     // m_PlaneDepthCamera.
     std::unique_ptr<FrameBuffer> m_RealPlaneFrame;  // 0x9f8
-    nn::gfx::BlendState m_Blends[4];  // 0xa00
+    nn::gfx::BlendState m_Blend0;                    // 0xa00
+    nn::gfx::BlendState m_Blend1;                    // 0xa28
+    nn::gfx::BlendState m_Blend2;                    // 0xa50
+    nn::gfx::BlendState m_Blend3;                    // 0xa78
     // The depth-stencil states of the passes (0xaa0); the constructor's lambdas $_13-$_32 and
     // $_36 describe them.
-    nn::gfx::DepthStencilState m_StencilStates[STENCIL_STATE_COUNT];
+    nn::gfx::DepthStencilState m_StencilState0;      // 0xaa0
+    nn::gfx::DepthStencilState m_StencilState1;      // 0xabc
+    nn::gfx::DepthStencilState m_StencilState2;      // 0xad8
+    nn::gfx::DepthStencilState m_StencilState3;      // 0xaf4
+    nn::gfx::DepthStencilState m_StencilState4;      // 0xb10
+    nn::gfx::DepthStencilState m_StencilState5;      // 0xb2c
+    nn::gfx::DepthStencilState m_StencilState6;      // 0xb48
+    nn::gfx::DepthStencilState m_StencilState7;      // 0xb64
+    nn::gfx::DepthStencilState m_StencilState8;      // 0xb80
+    nn::gfx::DepthStencilState m_StencilState9;      // 0xb9c
+    nn::gfx::DepthStencilState m_StencilState10;     // 0xbb8
+    nn::gfx::DepthStencilState m_StencilState11;     // 0xbd4
+    nn::gfx::DepthStencilState m_StencilState12;     // 0xbf0
+    nn::gfx::DepthStencilState m_StencilState13;     // 0xc0c
+    nn::gfx::DepthStencilState m_StencilState14;     // 0xc28
+    nn::gfx::DepthStencilState m_StencilState15;     // 0xc44
+    nn::gfx::DepthStencilState m_StencilState16;     // 0xc60
+    nn::gfx::DepthStencilState m_StencilState17;     // 0xc7c
+    nn::gfx::DepthStencilState m_StencilState18;     // 0xc98
+    nn::gfx::DepthStencilState m_StencilState19;     // 0xcb4
     nn::gfx::BlendState m_MaskBlend;                 // 0xcd0
     nn::gfx::DepthStencilState m_MaskStencil;        // 0xcf8: writes stencil 1 (mask 7)
     u8 pad_d14[0xd18 - 0xd14];
     nn::gfx::BlendState m_DepthBlend;                // 0xd18
-    nn::gfx::DepthStencilState m_DepthStates[3];     // 0xd40: depth tests (less or equal)
+    nn::gfx::DepthStencilState m_DepthState0;        // 0xd40: depth tests (less or equal)
+    nn::gfx::DepthStencilState m_DepthState1;        // 0xd5c
+    nn::gfx::DepthStencilState m_DepthState2;        // 0xd78
     u8 pad_d94[0xd98 - 0xd94];
     nn::gfx::BlendState m_EqualBlend;                // 0xd98
     nn::gfx::DepthStencilState m_EqualDepth;         // 0xdc0: depth test equal, no writes

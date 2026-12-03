@@ -192,9 +192,9 @@ void Gobj::Clear() {
     m_Cells.shrink_to_fit();
     m_Crushed.clear();
     m_Crushed.shrink_to_fit();
+    m_CellCount = 0;
     m_Rows = 0;
     m_Columns = 0;
-    m_CellCount = 0;
 }
 
 // 0x7100839e98

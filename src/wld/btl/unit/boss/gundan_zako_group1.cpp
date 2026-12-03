@@ -4,12 +4,18 @@
 
 #include <cstring>
 #include <new>
+#include <random>
+#include <string>
 
 #include "math/matrix.h"
+#include "math/random.h"
 #include "snd/manager.h"
+#include "snd/snd.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/stage.h"
+#include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/boss/boss.h"
 #include "wld/btl/unit/boss/zakogun.h"
 #include "wld/btl/unit/btlunit.h"
@@ -46,6 +52,7 @@ void ZakogunExtInit() {
     body->m_Position = math::Vec3(0.0f, 250.0f, 0.0f);
     stage->m_Flags |= STAGE_FLAG_IRON_FRAME_OFF | 0x8000;
 
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         zakogun_work->models[i] = g_BattleWork->m_UnitModelManager->entry(s_ZakoModelNames[i], "c_zako_n");
         Model* model = zakogun_work->models[i].get();
@@ -56,11 +63,623 @@ void ZakogunExtInit() {
     }
 }
 
+static inline s32 RandInt(s32 max) {
+    std::uniform_int_distribution<s32> dist(0, max);
+    return dist(math::g_RandomEngine);
+}
+
+static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
+    for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f;) {
+        f32 dt = std::fmin(left, 1.0f);
+        left -= dt;
+        zako.pos.set_y(zako.pos.get_y() + zako.vel.get_y());
+        zako.vel.set_y(zako.vel.get_y() + dt * gravity);
+    }
+}
+
+static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
+    zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
+                              (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+    zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0,
+                              (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+    StepGravityY(zako, gravity);
+}
+
+static inline void StepTiltZ(ZakoGun& zako) {
+    f32 dt = pouch::g_PouchData->fieldTimeStep;
+    if (dt > zako.timer) {
+        dt = zako.timer;
+    }
+    f32 rz = zako.rot.get_z() + dt * 15.0f;
+    if (rz > 45.0f) {
+        rz = 45.0f;
+    }
+    zako.rot.SetZ(rz);
+}
+
+static inline f32 CalcFormationBobY(f32 t, f32 baseY) {
+    f32 y = baseY + 10.0f;
+    if (t < 10.0f) {
+        return y + t * -0.1f;
+    }
+    y += -1.0f;
+    if (t >= 20.0f) {
+        y += (t - 20.0f) * 0.1f;
+    }
+    return y;
+}
+
 // 0x71006f9030
 void ZakogunExtMain() {
-    // TODO: 8.4 KB, not drafted yet: GameCube TTYD's zakogun_ext_main, which runs the frame of the
-    // formation in zakogun_work->flag (the group 1 to 3 state machines of every soldier, their
-    // poses' matrices and animations) before queueing the crowd's draw.
+    switch (zakogun_work->flag) {
+    case 0: {
+        BTLUNIT* unit = FindZakoGroup();
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++, pose++) {
+        ZakoGun& zako = zakogun[i];
+        pose->texId = zako.poseBase;
+        if (i == 1 && zako.state >= 35 && zako.state < 80) {
+            unit->m_Position.set_x(zako.pos.get_x());
+        }
+        switch (zako.state) {
+        case 0:
+            zako.state = 5;
+            zako.timer = 0.0f;
+            zako.rot.SetZ(0.0f);
+            zako.rot.SetX(0.0f);
+            zako.rot.SetY(0.0f);
+            ZakogunSetPose(&zako, 0, 20, 2);
+            break;
+        case 5:
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.timer = 0.0f;
+                zako.state = 10;
+            }
+            break;
+        case 10: {
+            f32 x = RandInt(99) + 300.0f;
+            zako.start.set_x(x);
+            zako.start.set_y(0.0f);
+            zako.pos.set_x(x);
+            zako.pos.set_y(0.0f);
+            f32 z = RandInt(99) - 50.0f;
+            zako.rot.set_y(0.0f);
+            zako.state = 12;
+            zako.start.set_z(z);
+            zako.pos.set_z(z);
+        }
+            // fallthrough
+        case 12: {
+            math::Vec3 home = unit->m_HomePosition;
+            switch (i) {
+            case 0:
+                zako.target = math::Vec3(home.get_x() - 10.0f, home.get_y(), home.get_z() - 10.0f);
+                break;
+            case 1:
+                zako.target = home;
+                break;
+            case 2:
+                zako.target = math::Vec3(home.get_x() + 10.0f, home.get_y(), home.get_z() + 10.0f);
+                break;
+            case 3:
+                zako.target = math::Vec3(home.get_x() + 45.0f, home.get_y(), home.get_z() - 5.0f);
+                break;
+            case 4:
+                zako.target = math::Vec3(home.get_x() + 55.0f, home.get_y(), home.get_z() + 5.0f);
+                break;
+            case 5:
+                zako.target = home;
+                zako.target.set_x(home.get_x() + 75.0f);
+                break;
+            }
+            zako.state = 15;
+            zako.timer = zako.timerMax = RandInt(39) + 40.0f;
+            ZakogunSetPose(&zako, 0x16, 10, 1);
+            break;
+        }
+        case 15:
+            zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
+                                      (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+            zako.pos.set_y(IntplValue(zako.start.get_y(), zako.target.get_y(), 0,
+                                      (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+            zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0,
+                                      (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer < 0.0f) {
+                zako.timer = -1.0f;
+                zako.rot.set_y(0.0f);
+                zako.pos = zako.target;
+                if (i < 3) {
+                    zako.timer = 0.0f;
+                    zako.state = 20;
+                    ZakogunSetPose(&zako, 0x15, 1, 1);
+                    if (i == 0) {
+                        const char* name = "SE_BTL_GDNN_GymnasticFormation_LieDown";
+                        f32 x = unit->m_HomePosition.get_x();
+                        f32 y = unit->m_HomePosition.get_y();
+                        f32 z = unit->m_HomePosition.get_z();
+                        f32 scale = btl::ui::g_DispScale;
+                        x = scale * x;
+                        y = scale * y;
+                        z = scale * z;
+                        std::string signal = GetSoundSignalName(unit, name);
+                        snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                } else if (i == 3 || i == 4) {
+                    if ((zakogun[0].state == 20) + (zakogun[1].state == 20) + (zakogun[2].state == 20) == 3) {
+                        zako.state = 16;
+                    }
+                } else if (i == 5) {
+                    if ((zakogun[3].state == 20) + (zakogun[4].state == 20) == 2) {
+                        zako.state = 16;
+                    }
+                }
+            }
+            break;
+        case 16: {
+            math::Vec3 home = unit->m_HomePosition;
+            zako.start = zako.pos;
+            if (i == 3) {
+                zako.target = math::Vec3(home.get_x() - 5.0f, home.get_y() + 10.0f, home.get_z() - 5.0f);
+                const char* name = "SE_BTL_GDNN_GymnasticFormation_Jump2";
+                f32 x = unit->m_HomePosition.get_x();
+                f32 y = unit->m_HomePosition.get_y();
+                f32 z = unit->m_HomePosition.get_z();
+                f32 scale = btl::ui::g_DispScale;
+                x = scale * x;
+                y = scale * y;
+                z = scale * z;
+                std::string signal = GetSoundSignalName(unit, name);
+                snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (i == 5) {
+                zako.target = math::Vec3(home.get_x(), home.get_y() + 20.0f, home.get_z());
+                const char* name = "SE_BTL_GDNN_GymnasticFormation_Jump1";
+                f32 x = unit->m_HomePosition.get_x();
+                f32 y = unit->m_HomePosition.get_y();
+                f32 z = unit->m_HomePosition.get_z();
+                f32 scale = btl::ui::g_DispScale;
+                x = scale * x;
+                y = scale * y;
+                z = scale * z;
+                std::string signal = GetSoundSignalName(unit, name);
+                snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (i == 4) {
+                zako.target = math::Vec3(home.get_x() + 5.0f, home.get_y() + 10.0f, home.get_z() + 5.0f);
+            }
+            zako.state = 17;
+            zako.timer = 20.0f;
+            zako.timerMax = 20.0f;
+            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
+            ZakogunSetPose(&zako, 0x24, 1, 1);
+            break;
+        }
+        case 17:
+            StepJumpMove(zako, -0.5f);
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer < 0.0f) {
+                zako.timer = 0.0f;
+                zako.state = 20;
+                zako.pos = zako.target;
+                ZakogunSetPose(&zako, 0x15, 1, 1);
+                if (i == 5) {
+                    const char* name = "SE_BTL_GDNN_GymnasticFormation_RideOn1";
+                    f32 x = unit->m_HomePosition.get_x();
+                    f32 y = unit->m_HomePosition.get_y();
+                    f32 z = unit->m_HomePosition.get_z();
+                    f32 scale = btl::ui::g_DispScale;
+                    x = scale * x;
+                    y = scale * y;
+                    z = scale * z;
+                    std::string signal = GetSoundSignalName(unit, name);
+                    snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                } else if (i == 3) {
+                    const char* name = "SE_BTL_GDNN_GymnasticFormation_RideOn2";
+                    f32 x = unit->m_HomePosition.get_x();
+                    f32 y = unit->m_HomePosition.get_y();
+                    f32 z = unit->m_HomePosition.get_z();
+                    f32 scale = btl::ui::g_DispScale;
+                    x = scale * x;
+                    y = scale * y;
+                    z = scale * z;
+                    std::string signal = GetSoundSignalName(unit, name);
+                    snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+            break;
+        case 20: {
+            if (unit == nullptr) {
+                break;
+            }
+            f32 x;
+            f32 y;
+            f32 z;
+            if (unit->m_UnitFlags & UNITFLAG_DekaBounding) {
+                x = unit->m_Position.get_x();
+                y = unit->m_Position.get_y();
+                z = unit->m_Position.get_z();
+                ZakogunSetPose(&zako, 0x21, 3, 3);
+            } else {
+                x = unit->m_HomePosition.get_x();
+                y = unit->m_HomePosition.get_y();
+                z = unit->m_HomePosition.get_z();
+                ZakogunSetPose(&zako, 0x15, 1, 1);
+            }
+            zako.timer += pouch::g_PouchData->fieldTimeStep;
+            f32 t = zakogun[0].timer;
+            if (t >= 30.0f) {
+                t -= 30.0f;
+            }
+            zako.timer = t;
+            switch (i) {
+            case 0:
+                zako.pos = zako.home = math::Vec3(x - 10.0f, y, z - 10.0f);
+                break;
+            case 1:
+                zako.pos = zako.home = math::Vec3(x, y, z);
+                break;
+            case 2:
+                zako.pos = zako.home = math::Vec3(x + 10.0f, y, z + 10.0f);
+                break;
+            case 3:
+                zako.home = math::Vec3(x - 5.0f, CalcFormationBobY(t, y), z - 5.0f);
+                zako.pos = zako.home;
+                break;
+            case 4:
+                zako.home = math::Vec3(x + 5.0f, CalcFormationBobY(t, y), z + 5.0f);
+                zako.pos = zako.home;
+                break;
+            case 5: {
+                f32 oy = y + 20.0f;
+                f32 scale;
+                if (t < 15.0f) {
+                    scale = -0.15f;
+                } else {
+                    oy += -2.25f;
+                    t -= 15.0f;
+                    scale = 0.15f;
+                }
+                oy += t * scale;
+                zako.home = math::Vec3(x, oy, z);
+                zako.pos = zako.home;
+                break;
+            }
+            }
+            break;
+        }
+        case 30:
+            if (i < 3) {
+                ZakogunSetPose(&zako, 0x14, 1, 1);
+                if (i == 0) {
+                    const char* name = "SE_BTL_GDNN_GymnasticFormation_LiftUp";
+                    f32 x = unit->m_Position.get_x();
+                    f32 y = unit->m_Position.get_y();
+                    f32 z = unit->m_Position.get_z();
+                    f32 scale = btl::ui::g_DispScale;
+                    x = scale * x;
+                    y = scale * y;
+                    z = scale * z;
+                    std::string signal = GetSoundSignalName(unit, name);
+                    snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+            zako.state = 35;
+            zako.timer = 5.0f;
+            // fallthrough
+        case 35: {
+            if (i >= 3) {
+                f32 dt = pouch::g_PouchData->fieldTimeStep;
+                if (dt > zako.timer) {
+                    dt = zako.timer;
+                }
+                zako.pos.set_y(zako.pos.get_y() + dt * 3.0f);
+            }
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer < 0.0f) {
+                zako.state = 36;
+                zako.timer = 30.0f;
+            }
+            break;
+        }
+        case 36: {
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= step;
+            if (i < 3) {
+                if (zako.timer <= 15.0f && zako.timer + step > 15.0f) {
+                    ZakogunSetPose(&zako, 0x16, 10, 1);
+                }
+            }
+            if (zako.timer <= 0.0f) {
+                zako.state = 40;
+            }
+            break;
+        }
+        case 40: {
+            f32 targetX = g_BattleWork->m_Units[zakogun_work->targetId]->m_Position.get_x();
+            zako.state = 45;
+            zako.timer = 40.0f;
+            zako.timerMax = 40.0f;
+            zako.start = zako.pos;
+            zako.target = zako.start;
+            zako.target.set_x(targetX + 100.0f);
+        }
+            // fallthrough
+        case 45:
+            zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
+                                      (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer < 0.0f) {
+                zako.timer = 0.0f;
+                zako.state = 50;
+                zako.pos.set_x(zako.target.get_x());
+            }
+            break;
+        case 50: {
+            static const f32 s_AttackOffsets[6] = {-20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
+            f32 targetX = g_BattleWork->m_Units[zakogun_work->targetId]->m_Position.get_x();
+            zako.state = 55;
+            zako.timer = 40.0f;
+            zako.timerMax = 40.0f;
+            zako.start = zako.pos;
+            zako.target = math::Vec3(targetX - s_AttackOffsets[i], 0.0f, zako.pos.get_z());
+            zako.vel.set_y(((0.0f - zako.pos.get_y()) * 2.0f + 320.0f) / 80.0f);
+            ZakogunSetPose(&zako, 0x20, 1, 1);
+            if (i == 0) {
+                const char* name = "SE_BTL_GDNN_GymnasticFormation_JumpAttack";
+                f32 x = unit->m_Position.get_x();
+                f32 y = unit->m_Position.get_y();
+                f32 z = unit->m_Position.get_z();
+                f32 scale = btl::ui::g_DispScale;
+                x = scale * x;
+                y = scale * y;
+                z = scale * z;
+                std::string signal = GetSoundSignalName(unit, name);
+                snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            break;
+        }
+        case 55:
+            StepJumpMove(zako, -0.2f);
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 10.0f) {
+                zako.state = 58;
+                if (i == 0) {
+                    if (unit->m_UnitWork[0].m_Type == UNITWORK_INT) {
+                        unit->m_UnitWork[0].m_Value.i += 1;
+                    } else if (unit->m_UnitWork[0].m_Type == UNITWORK_FLOAT) {
+                        unit->m_UnitWork[0].m_Value.f += 1.0f;
+                    }
+                    ZakogunSetPose(&zakogun[0], 0, 20, 2);
+                }
+            }
+            break;
+        case 58:
+            StepJumpMove(zako, -0.2f);
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer < 0.0f) {
+                zako.state = 60;
+                zako.timer = 30.0f;
+                zako.pos = zako.target;
+                ZakogunSetPose(&zako, 0x15, 1, 1);
+                if (i == 0) {
+                    const char* name = "SE_BTL_GDNN_GymnasticFormation_Landing";
+                    f32 x = unit->m_Position.get_x();
+                    f32 y = unit->m_Position.get_y();
+                    f32 z = unit->m_Position.get_z();
+                    f32 scale = btl::ui::g_DispScale;
+                    x = scale * x;
+                    y = scale * y;
+                    z = scale * z;
+                    std::string signal = GetSoundSignalName(unit, name);
+                    snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+            break;
+        case 60:
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.state = 62;
+                ZakogunSetPose(&zako, 0x16, 10, 1);
+            }
+            break;
+        case 62:
+            zako.state = 12;
+            zako.start = zako.pos;
+            unit->m_Position = unit->m_HomePosition;
+            g_BattleWork->m_Camera->setMode(0, 0);
+            break;
+        case 80:
+            zako.state = 81;
+            zako.rot.SetZ(0.0f);
+            zako.timer = 6.0f;
+            // fallthrough
+        case 81:
+            if (i < 3) {
+                StepTiltZ(zako);
+            }
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.state = 82;
+                zako.timer = 10.0f;
+                zako.vel.set_y(0.0f);
+                if (i < 3) {
+                    zako.rot.SetZ(45.0f);
+                }
+            }
+            break;
+        case 82:
+            if (i == 3 || i == 4) {
+                StepTiltZ(zako);
+                StepGravityY(zako, -0.5f);
+                if (zako.pos.get_y() < 0.0f) {
+                    zako.pos.set_y(0.0f);
+                }
+            }
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.state = 83;
+                zako.timer = 20.0f;
+                zako.vel.set_y(0.0f);
+                if (i == 3 || i == 4) {
+                    zako.rot.SetZ(45.0f);
+                    zako.pos.set_y(0.0f);
+                }
+            }
+            break;
+        case 83:
+            if (i == 5) {
+                StepTiltZ(zako);
+                StepGravityY(zako, -0.5f);
+                if (zako.pos.get_y() < 0.0f) {
+                    zako.pos.set_y(0.0f);
+                }
+            }
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.state = 84;
+                zako.rot.SetY(0.0f);
+                zako.timer = 48.0f;
+                if (i == 5) {
+                    zakogun[5].pos.set_y(0.0f);
+                    zakogun[5].rot.SetZ(45.0f);
+                }
+            }
+            break;
+        case 84:
+            if (zako.timer <= 48.0f) {
+                f32 dt = pouch::g_PouchData->fieldTimeStep;
+                if (dt > zako.timer) {
+                    dt = zako.timer;
+                }
+                zako.rot.set_y(zako.rot.get_y() + dt * -15.0f);
+            }
+            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            if (zako.timer <= 0.0f) {
+                zako.rot.SetY(0.0f);
+                zako.state = 85;
+            }
+            break;
+        case 85:
+            zako.rot.set_x(zako.rot.get_x() + pouch::g_PouchData->fieldTimeStep * 3.0f);
+            if (zako.rot.get_x() >= 90.0f) {
+                zako.state = -1;
+                zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            }
+            break;
+        case 90:
+            zako.pos.set_x(zako.pos.get_x() + pouch::g_PouchData->fieldTimeStep * 5.0f);
+            if (zako.pos.get_x() >= 300.0f) {
+                ZakogunSetPose(&zako, 0, 20, 2);
+                zako.state = -1;
+            }
+            break;
+        case 95:
+        case 96: {
+            math::Vec3 base = unit->m_Position;
+            f32 shake = 0.0f;
+            if (zako.state == 96) {
+                zako.timer += pouch::g_PouchData->fieldTimeStep;
+                zako.timer = zakogun[0].timer;
+                shake = ((s32)zako.timer & 2) ? -1.0f : 1.0f;
+            }
+            switch (i) {
+            case 0:
+                zako.pos = zako.home = math::Vec3(base.get_x() - 10.0f + shake, base.get_y(), base.get_z() - 10.0f);
+                break;
+            case 1:
+                zako.pos = zako.home = math::Vec3(base.get_x() + shake, base.get_y(), base.get_z());
+                break;
+            case 2:
+                zako.pos = zako.home = math::Vec3(base.get_x() + 10.0f + shake, base.get_y(), base.get_z() + 10.0f);
+                break;
+            case 3:
+                zako.pos = zako.home = math::Vec3(base.get_x() - 5.0f + shake, base.get_y() + 20.0f, base.get_z() - 5.0f);
+                break;
+            case 4:
+                zako.pos = zako.home = math::Vec3(base.get_x() + 5.0f + shake, base.get_y() + 20.0f, base.get_z() + 5.0f);
+                break;
+            case 5:
+                zako.pos = zako.home = math::Vec3(base.get_x() + shake, base.get_y() + 40.0f, base.get_z());
+                break;
+            }
+            break;
+        }
+        }
+
+        pose->mtx = math::Mtx43::Identity();
+        math::Mtx43 rot;
+        rot.SetRotateAxis('x', zako.rot.get_x());
+        pose->mtx = pose->mtx * rot;
+        rot.SetRotateAxis('y', zako.rot.get_y());
+        pose->mtx = pose->mtx * rot;
+        rot.SetRotateAxis('z', zako.rot.get_z());
+        pose->mtx = pose->mtx * rot;
+
+        f32 ox;
+        f32 oy;
+        f32 oz;
+        if (unit != nullptr) {
+            if (ox != static_cast<f32>(Same)) {
+                ox = unit->m_DispOffset.get_x();
+            }
+            if (oy != static_cast<f32>(Same)) {
+                oy = unit->m_DispOffset.get_y();
+            }
+            if (oz != static_cast<f32>(Same)) {
+                oz = unit->m_DispOffset.get_z();
+            }
+        } else {
+            ox = 0.0f;
+            oy = 0.0f;
+            oz = 0.0f;
+        }
+        math::Vec3 offset(ox, oy, oz);
+        f32 scale = btl::ui::g_DispScale;
+        math::Vec3 dispPos(scale * (offset.get_x() + zako.pos.get_x()),
+                           scale * (offset.get_y() + zako.pos.get_y()),
+                           scale * (i * 0.25f + (offset.get_z() + zako.pos.get_z())));
+        pose->pos = dispPos;
+
+        Model* model = zakogun_work->models[i].get();
+        if (model != nullptr && model->m_StateReady) {
+            model->show();
+            model->m_Position = dispPos;
+            model->m_Rot = math::Vec3(zako.rot.get_x(), 0.0f, zako.rot.get_z());
+            model->m_Dir = 270.0f - zako.rot.get_y();
+            if (zako.posePrev != zako.poseBase) {
+                const char* anime = nullptr;
+                if (zako.poseBase < 20) {
+                    anime = "N_WaitA1";
+                } else if (zako.poseBase == 20) {
+                    anime = "N_StopB1";
+                } else if (zako.poseBase == 21) {
+                    anime = "N_StopC1";
+                } else if (zako.poseBase < 32) {
+                    anime = "N_RunA1";
+                } else if (zako.poseBase == 32) {
+                    anime = "N_AttackC1";
+                } else if (zako.poseBase < 36) {
+                    anime = "N_DamageA1";
+                } else if (zako.poseBase == 36) {
+                    anime = "N_JumpA1";
+                }
+                if (anime != nullptr) {
+                    model->changeAnime(anime, 0.0f, 0, false, false);
+                    zako.posePrev = zako.poseBase;
+                }
+            }
+            pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        }
+        }
+        break;
+    }
+    case 1:
+        ZakogunExtMain2();
+        break;
+    case 2:
+        ZakogunExtMain3();
+        break;
+    }
 }
 
 // 0x71006fb110

@@ -17,6 +17,20 @@ template class FastAlloc<evt::Event, 0>;
 
 namespace evt {
 
+namespace {
+
+// A handle to `ptr`, made by storing the index before the serial.
+// FAKE: Handle(ptr) stores the serial first (docs/FAKES.md).
+template <typename H>
+inline H HandleTo(const HandlePtr* ptr) {
+    H handle;
+    handle.Invalidate();
+    handle.Set(ptr);
+    return handle;
+}
+
+}  // namespace
+
 Manager* Manager::s_Instance;
 
 // 0x710008d9a8
@@ -90,15 +104,15 @@ void Manager::Update() {
 
 // 0x710008e2a0
 EventHandle Manager::Run(const char* event) {
-    EventHandle handle;
     const data::EventData* data = data::GetEventData(event);
-    if (data != nullptr) {
-        Event* obj = m_EventPool.Create(this);
-        obj->SetData(data);
-        m_Events.PushBack(obj);
-        handle.Set(obj->GetHandlePtr());
+    if (data == nullptr) {
+        EventHandle empty;
+        return empty;
     }
-    return handle;
+    Event* obj = m_EventPool.Create(this);
+    obj->SetData(data);
+    m_Events.PushBack(obj);
+    return HandleTo<EventHandle>(obj->GetHandlePtr());
 }
 
 // 0x710008e370
@@ -144,7 +158,7 @@ Handle Manager::CreateFlag(const data::EventFlagData* data) {
     flag->SetName(name);
     flag->m_Value = value;
     m_Flags.PushBack(flag);
-    return Handle(flag);
+    return HandleTo<Handle>(flag);
 }
 
 // 0x710008e820
@@ -217,8 +231,8 @@ Handle Manager::CreateScript(const char* name) {
 // 0x710008ec24
 void Manager::DestroyScript(const Handle& script) {
     HandlePtr* ptr = const_cast<Handle&>(script).GetPtr();
-    Script* obj = ptr != nullptr ? Script::FromHandlePtr(ptr) : nullptr;
-    if (obj == nullptr) {
+    Script* obj = Script::FromHandlePtr(ptr);
+    if (ptr == nullptr) {
         return;
     }
     m_Scripts.Erase(obj);

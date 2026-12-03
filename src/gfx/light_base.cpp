@@ -72,6 +72,36 @@ void LightBase::setName(const char* name) {
     }
 }
 
+void LightBase::setPosition(const nn::util::Vector3fType& position) {
+    if (isValid()) {
+        m_Light->m_Position = position;
+    }
+}
+
+void LightBase::setIntensity(f32 intensity) {
+    if (isValid()) {
+        m_Light->m_Intensity = intensity;
+    }
+}
+
+void LightBase::setAnimIntensity(f32 intensity) {
+    if (isValid()) {
+        m_Light->m_AnimIntensity = intensity;
+    }
+}
+
+void LightBase::setScalesWithProbes(bool enable) {
+    if (isValid()) {
+        m_Light->m_ScalesWithProbes = enable;
+    }
+}
+
+void LightBase::setApplyBackSurface(bool enable) {
+    if (isValid()) {
+        m_Light->m_ApplyBackSurface = enable;
+    }
+}
+
 // 0x7100375230
 nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude) {
     f32 sinAzimuth, cosAzimuth;

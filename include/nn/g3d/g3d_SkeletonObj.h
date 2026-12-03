@@ -74,8 +74,11 @@ public:
     int FindIndex(const char* pKey) const {
         std::string_view key(pKey, pKey != nullptr ? std::strlen(pKey) : 0);
         const Entry* pEntry = FindImpl(key);
-        std::string_view found(pEntry->pKey->chars, pEntry->pKey->length);
-        if (found.compare(key) == 0) {
+        const nn::util::BinString* found = pEntry->pKey;
+        size_t foundLength = found->length;
+        size_t length = std::min(foundLength, key.length());
+        int result = length != 0 ? std::memcmp(found->chars, key.data(), length) : 0;
+        if (result == 0 && key.length() >= foundLength && key.length() <= foundLength) {
             return static_cast<int>(pEntry - &m_Entries[1]);
         }
         return -1;
@@ -96,7 +99,7 @@ private:
         return pChild;
     }
 
-    static int ExtractRefBit(std::string_view key, int refBit) {
+    static size_t ExtractRefBit(std::string_view key, int refBit) {
         int charIndex = refBit >> 3;
         if (static_cast<size_t>(charIndex) < key.length()) {
             int bitIndex = refBit & 7;

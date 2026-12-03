@@ -369,35 +369,39 @@ static void SetFlat(ChrHandle handle, bool flat) {
 // FAKE (HIDDEN): the core of Look and LookSetMayaRotY: turns the character to the direction
 // `dir` (0 to 5) off the camera's angle, or off the rotation `mayaRotY` when `setMayaRotY`.
 // Directions 4 and 5 keep the side a turning paper model shows.
-static inline f32 LookAngle(f32 base, f32 offset, bool setMayaRotY) {
-    return setMayaRotY ? offset - base : base + offset;
+static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY) {
+    return setMayaRotY ? offset - mayaRotY
+                       : chr->m_ModelLoads.m_Model.operator->()->getCameraAngle() + offset;
 }
 
 // 0x71005a3160
 HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRotY) {
     wld::chr::Direction& direction = chr->m_Direction;
-    f32 offset;
     switch (dir) {
     case 0:
-        offset = 210.0f;
+        chr->m_Dir = LookAngle(chr, mayaRotY, 210.0f, setMayaRotY);
         break;
     case 1:
-        offset = 150.0f;
+        chr->m_Dir = LookAngle(chr, mayaRotY, 150.0f, setMayaRotY);
         break;
     case 2:
-        offset = 330.0f;
+        chr->m_Dir = LookAngle(chr, mayaRotY, 330.0f, setMayaRotY);
         break;
     case 3:
-        offset = 20.0f;
+        chr->m_Dir = LookAngle(chr, mayaRotY, 20.0f, setMayaRotY);
         break;
     case 4: {
         wld::chr::PeraCalculator* pera = direction.m_Pera.get();
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
                                         : (direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
         if (flipping) {
-            offset = direction.isLeft() ? 210.0f : 150.0f;
+            if (direction.isLeft()) {
+                chr->m_Dir = LookAngle(chr, mayaRotY, 210.0f, setMayaRotY);
+            } else {
+                chr->m_Dir = LookAngle(chr, mayaRotY, 150.0f, setMayaRotY);
+            }
         } else {
-            offset = 180.0f;
+            chr->m_Dir = LookAngle(chr, mayaRotY, 180.0f, setMayaRotY);
         }
         break;
     }
@@ -406,20 +410,20 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
                                         : (direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
         if (flipping) {
-            offset = direction.isLeft() ? 330.0f : 30.0f;
+            if (direction.isLeft()) {
+                chr->m_Dir = LookAngle(chr, mayaRotY, 330.0f, setMayaRotY);
+            } else {
+                chr->m_Dir = LookAngle(chr, mayaRotY, 30.0f, setMayaRotY);
+            }
         } else {
-            offset = 0.0f;
+            chr->m_Dir = LookAngle(chr, mayaRotY, 0.0f, setMayaRotY);
         }
         break;
     }
     default:
         chr->m_Dir = 0.0f;
-        direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
-        chr->applyDir(flag, false);
-        return;
+        break;
     }
-    f32 base = setMayaRotY ? mayaRotY : chr->m_ModelLoads.m_Model.operator->()->getCameraAngle();
-    chr->m_Dir = LookAngle(base, offset, setMayaRotY);
     direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
     chr->applyDir(flag, false);
 }
@@ -460,9 +464,10 @@ static void LookToAround(ChrHandle handle, const math::Vec3& target_pos, bool di
 // turned by as much).
 // 0x71005a46a0
 static void LookToAround(ChrHandle handle, ChrHandle target, bool direct) {
-    Chr* chr = handle.operator->();
-    math::Vec3 diff = target.operator->()->m_Position - chr->m_Position;
-    f32 angle = math::Atan2Deg(diff.get_x(), diff.get_z());
+    Chr* chr = handle.get();
+    math::Vec3 pos = chr->m_Position;
+    math::Vec3 diff = target.get()->m_Position - pos;
+    f32 angle = math::CalcDir(diff.get_x(), diff.get_z());
     f32 prevDir = chr->m_Dir;
     chr->m_Dir = wld::chr::WrapDeg(angle);
     if (chr->m_Direction.m_PeraType == wld::chr::PeraType_Nothing) {
@@ -621,12 +626,7 @@ static math::Vec3 CalcRotVec(ChrHandle handle, math::Vec3& vec) {
     Chr* chr = handle.operator->();
     wld::base::Model* model = chr->m_ModelLoads.m_Model.operator->();
     const float32x4x4_t& m = model->getObj()->m_Srt->m_WorldMatrix._m;
-    f32 x = vec.get_x();
-    f32 y = vec.get_y();
-    f32 z = vec.get_z();
-    return math::Vec3(m.val[0][0] * x + m.val[1][0] * y + m.val[2][0] * z,
-                      m.val[0][1] * x + m.val[1][1] * y + m.val[2][1] * z,
-                      m.val[0][2] * x + m.val[1][2] * y + m.val[2][2] * z);
+    return math::Vec3(nn::util::neon::VectorTransformNormal(vec._v, m));
 }
 
 static void WaitPeraEnd(ChrHandle handle) {

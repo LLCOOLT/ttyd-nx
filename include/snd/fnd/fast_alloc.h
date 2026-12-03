@@ -1,8 +1,8 @@
 #pragma once
 
 // snd::fnd::FastAlloc<T, N>: a fixed pool of T objects in the sound library's memory, with a
-// table of free slot indices. The class names are from RTTI; the template's second argument is
-// 0 for every pool but snd::TargetFile's (32), and no code seen so far reads it.
+// table of free slot indices. The class names are from RTTI; `N` is the number of extra
+// trailing bytes per slot (0 for every pool except snd::TargetFile's 32).
 
 #include <new>
 
@@ -78,7 +78,7 @@ public:
             }
             u16 index = m_Indices[m_Used];
             m_Indices[m_Used++] = 0xffff;
-            U* slot = &m_Buffer[index];
+            U* slot = reinterpret_cast<U*>(reinterpret_cast<u8*>(m_Buffer) + static_cast<size_t>(index) * (sizeof(U) + N));
             nn::os::UnlockMutex(&m_Mutex);
             return slot;
         }
@@ -97,8 +97,11 @@ public:
         void Give(U* obj) {
             T* slot = obj;
             nn::os::LockMutex(&m_Mutex);
-            m_Used--;
-            m_Indices[m_Used] = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / sizeof(T));
+            u16 used = m_Used;
+            used--;
+            u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(T) + N));
+            m_Used = used;
+            m_Indices[used] = index;
             nn::os::UnlockMutex(&m_Mutex);
         }
 
@@ -126,7 +129,7 @@ public:
     template <typename U = T>
     void Initialize(u32 count) {
         m_List.Destroy();
-        m_List.m_Buffer = static_cast<T*>(snd::Alloc(sizeof(U) * count, 0x20));
+        m_List.m_Buffer = static_cast<T*>(snd::Alloc((sizeof(U) + N) * count, 0x20));
         m_List.m_Indices = static_cast<u16*>(snd::Alloc(sizeof(u16) * count, 0x20));
         m_List.m_Used = 0;
         m_List.m_Capacity = count;
@@ -206,7 +209,7 @@ public:
         }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* item = &m_List.m_Buffer[index];
+        T* item = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
         nn::os::UnlockMutex(&m_List.m_Mutex);
         return new (item) T(args...);
     }

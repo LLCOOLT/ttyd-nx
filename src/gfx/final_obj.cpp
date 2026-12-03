@@ -116,10 +116,27 @@ void SkeletalBlend::applyTo() {
         }
     }
     if (appliedVisibility) {
-        // TODO: for each animation with a bone visibility animation, clear the scale of every
-        // bone it drives that the model's visibility bits hide (the bone's 0x60-byte local
-        // matrix at index (entry & 0x7fff): scale zeroed and the transform flags 0x03800000
-        // cleared).
+        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel());
+        nn::g3d::LocalMtx* localMtx =
+            const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton())->GetLocalMtxArray();
+        for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
+            ModelAnim* anim = m_AnimSet->m_Anims[i];
+            if (anim == nullptr || !anim->m_BoneVisibilityAnim.HasResource()) {
+                continue;
+            }
+            const u32* bindTable = anim->m_BoneVisibilityAnim.m_pBindTable;
+            u16 bindCount = anim->m_BoneVisibilityAnim.m_BindCount;
+            for (u16 j = 0; j < bindCount; j++) {
+                u32 entry = bindTable[j];
+                if ((entry & 0x80000000u) == 0) {
+                    s32 boneIndex = static_cast<s32>(entry & 0x7fff);
+                    if (!model->IsBoneVisible(boneIndex)) {
+                        localMtx[boneIndex].scale = nn::util::Vector3fType{0.0f, 0.0f, 0.0f};
+                        localMtx[boneIndex].flag &= ~0x03800000u;
+                    }
+                }
+            }
+        }
     }
 }
 

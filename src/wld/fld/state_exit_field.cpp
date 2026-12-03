@@ -2,23 +2,36 @@
 
 #include "wld/fld/state_exit_field.h"
 
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+
 #include "as/context.h"
 #include "as/manager.h"
 #include "eft/manager.h"
+#include "eft/resource.h"
 #include "fade/fade.h"
+#include "fs/manager.h"
+#include "gfx/camera.h"
+#include "gfx/capture_floor.h"
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
+#include "mem/manager.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/oe/oe_PerformanceApi.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "save/data/pouch.h"
 #include "save/manager.h"
+#include "scene/startup_data.h"
 #include "script/game.h"
 #include "snd/battle.h"
 #include "snd/data/data.h"
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/string_find.h"
+#include "snd/fnd/vec3.h"
 #include "snd/fx/fx_eq.h"
 #include "snd/fx/fx_fft.h"
 #include "snd/game.h"
@@ -26,16 +39,25 @@
 #include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
+#include "sys/proc/proc.h"
 #include "sys/system.h"
+#include "sys/time/manager.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
 #include "ui/hud/win_model.h"
 #include "ui/manager.h"
+#include "wld/base/seq.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/map/map.h"
+#include "wld/btl/mobj/manager.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/ui/ui_caption.h"
 #include "wld/chr/color.h"
 #include "wld/chr/pera_model.h"
 #include "wld/fld/data.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/manager.h"
@@ -48,6 +70,7 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
+#include "wld/system.h"
 
 struct FieldData {
     const char* m_Id;
@@ -80,6 +103,7 @@ namespace wld {
 namespace fld {
 
 namespace {
+as::ContextHandle s_MajinaiContext;
 s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];
 npc::NpcData* s_BattleNpcData[64];
@@ -87,7 +111,20 @@ snd::fnd::Vec3 s_SavedListenerPos;
 s32 s_BattleEncountStop = 0;
 bool s_BattleHideParty = false;
 math::Vec3 s_SavedPartyPos;
+f32 s_SavedSeVolume = 0.0f;
+s32 s_SavedBattleEntryFlag = 0;
+bool s_HasStolenItem = false;
+
+const char* const s_BattleStageNames[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
 }  // namespace
+
+namespace wld {
+namespace btl {
+namespace unit {
+as::ContextHandle RunEvent(const char* name, const char* func, s32 priority);
+}  // namespace unit
+}  // namespace btl
+}  // namespace wld
 
 // 0x710054d1c0
 StateManager::StateManager(Manager* field, u32 num) : SeqManager(num) {
@@ -168,20 +205,22 @@ void StateGameOverForField::update() {
     player::Player* mario = player::GetMario();
     switch (m_Step) {
     case 0: {
-        mario->m_StopWait->requestStop(mario, "gameover", as::ContextHandle(), true, true, 100, true, true,
-                                       true, false);
-        player::Player* player = player::GetMario();
-        g_Manager->m_SystemEvent->run(std::string(player->m_GameOverFunc.c_str()));
+        player::Player* p = player::GetMario();
+        p->m_StopWait->requestStop(p, "gameover", as::ContextHandle(), true, true, 100, true, true,
+                                   true, true);
+        g_Manager->m_SystemEvent->run(player::GetMario()->m_GameOverFunc.c_str());
         break;
     }
     case 1:
         if (m_Field->m_SystemEvent->isRunning()) {
             return;
         }
-        // TODO: unless the player's game over is disabled, he is under the system's control
-        // (mode 6) or is on the ground while not paused, the field's Main sequence of the scene
-        // is changed back to its state 4 (the scene's state machine at m_Field + 0x10 is not
-        // mapped).
+        if (mario->m_DisableGameOver || mario->m_SystemCtrl->type == player::SYSTEM_CTRL_DAMAGE ||
+            ((pouch::g_PouchData->hp > 0 || (mario->m_DrawFlags & 0x80) == 0) &&
+             !mario->m_GameOver)) {
+            m_Field->m_StateManager->change(STATE_FIELD_MAIN);
+            return;
+        }
         snd::bgm::Stop(0.0f);
         snd::envbgm::Stop(0.0f);
         snd::env::Stop(0.0f, false);
@@ -200,10 +239,298 @@ void StateGameOverForField::update() {
 
 // 0x710054d854
 void StateEnterField::update() {
-    // TODO: about 5.6 KB, a step machine on m_Step: pushes the "field" sound groups, waits for
-    // the map's data and the map, sets the NPC groups up (npc::Manager::getNpcList), plays the
-    // map's BGM and environment sounds from a map<string, string> of the map's sound names,
-    // runs the map's entry script and changes to STATE_FIELD_MAIN.
+    switch (m_Step) {
+    case 0: {
+        as::g_Manager->m_ScriptMutex.Lock();
+        for (as::Script* s = as::g_Manager->m_Scripts; s != nullptr; s = s->m_Next) {
+            if (s->m_BuildState < 1) {
+                as::g_Manager->m_ScriptMutex.Unlock();
+                return;
+            }
+        }
+        as::g_Manager->m_ScriptMutex.Unlock();
+        if (!snd::IsGroupLoaded()) {
+            return;
+        }
+        if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
+            return;
+        }
+        if (!as::g_Manager->m_ThreadBuild) {
+            if (as::g_Manager->m_Building) {
+                return;
+            }
+            as::g_Manager->m_ThreadBuild = true;
+        }
+        as::g_Manager->m_DiscardTime = 0;
+        snd::HoldListener();
+        m_Field->loadScripts();
+        if (pouch::g_PouchData->titleSeq != 1) {
+            fade::g_Manager->startNowLoading(80.0f);
+        }
+        if (!pouch::g_Switch->getGswf("GSWF_LAS_EVT_MINNANOKOE")) {
+            pouch::GswEvent event;
+            if (std::strcmp(pouch::g_PouchData->stageName.c_str(), snd::g_GogoS->m_DisposName.c_str()) != 0) {
+                if (!(event.CompareSE(as::string("STG0_02")) &&
+                      std::strcmp(pouch::g_PouchData->stageName.c_str(), "muj") == 0)) {
+                    snd::GroupCtrlPop("course");
+                    m_Step = 1;
+                    return;
+                }
+            }
+        }
+        m_Step = 3;
+        return;
+    }
+    case 1: {
+        if (!snd::IsGroupLoaded()) {
+            return;
+        }
+        pouch::GswEvent event;
+        if (event.CompareNo(as::string("STG0_02").c_str()) + 1U < 2 &&
+            std::strcmp(pouch::g_PouchData->stageName.c_str(), "muj") == 0) {
+            m_Step = 2;
+            return;
+        }
+        const char* stage = pouch::g_PouchData->stageName.c_str();
+        snd::GroupCtrlPush("course", stage);
+        snd::g_GogoS->m_DisposName = stage;
+        m_Step = 2;
+        return;
+    }
+    case 2: {
+        if (!snd::IsGroupLoaded()) {
+            return;
+        }
+        gfx::TextureLibrary* texLib = gfx::g_Manager->m_TextureLibrary;
+        for (gfx::TextureLibrary::Entry& entry : texLib->m_MapEntries) {
+            fs::g_Manager->release(entry.m_File);
+        }
+        texLib->m_MapEntries.clear();
+        m_Step = 3;
+    }
+    // fallthrough
+    case 3: {
+        res::ResElf* fieldElf = g_Wld->m_FieldData.getAs<res::ResElf>();
+        const char* course = pouch::g_PouchData->courseName.c_str();
+        const gmap::MapData* data = static_cast<const gmap::MapData*>(fieldElf->getSymbol("wld::fld::data::s_data"));
+        while (data != nullptr && data->m_Name != nullptr) {
+            if (std::strcmp(data->m_Name, course) == 0) {
+                std::string texName(data->m_ModelName);
+                size_t pos = texName.find('_');
+                if (pos != std::string::npos) {
+                    texName.erase(pos);
+                    char path[128];
+                    std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx", texName.c_str());
+                    if (fs::g_Manager->exists(path)) {
+                        gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
+                        m_Step = 4;
+                        return;
+                    }
+                }
+                break;
+            }
+            data++;
+        }
+        char path[128];
+        std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx",
+                      pouch::g_PouchData->stageName.c_str());
+        gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
+        m_Step = 4;
+    }
+    // fallthrough
+    case 4: {
+        for (const gfx::TextureLibrary::Entry& entry : gfx::g_Manager->m_TextureLibrary->m_MapEntries) {
+            if (!entry.m_IsLoaded) {
+                return;
+            }
+        }
+        m_Step = 5;
+    }
+    // fallthrough
+    case 5: {
+        m_Field->loadModels();
+        snd::GroupCtrlPush("field", pouch::g_PouchData->mapName.c_str());
+        const gmap::MapData* mapData = g_Manager->m_MapData;
+        const gmap::MapData* groupData = gmap::FindMapData(mapData->m_MapId, "");
+        if (groupData != nullptr) {
+            // TODO: loads the map's stage/group sound banks into the group controller when set
+            // (0x710054e604-0x710054e7a8) and calls eft::g_Manager->m_Resources->load(...).
+            (void)groupData;
+        }
+        std::map<std::string, std::string> jonMap;
+        jonMap["jon_01"] = "jon_00";
+        jonMap["jon_02"] = "jon_00";
+        jonMap["jon_03"] = "jon_00";
+        jonMap["jon_04"] = "jon_00";
+        jonMap["jon_05"] = "jon_00";
+        std::string modelName(mapData->m_ModelName);
+        auto it = jonMap.find(modelName);
+        const char* texBase = (it != jonMap.end()) ? it->second.c_str() : mapData->m_ModelName;
+        char path[128];
+        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", texBase);
+        gfx::g_Manager->m_TextureLibrary->loadDispos(4, path);
+        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", texBase);
+        gfx::g_Manager->m_TextureLibrary->loadDispos(5, path);
+        if (std::strcmp(mapData->m_MapId, "las_06") == 0) {
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", mapData->m_MapId);
+            gfx::g_Manager->m_TextureLibrary->loadDispos(4, path);
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", mapData->m_MapId);
+            gfx::g_Manager->m_TextureLibrary->loadDispos(5, path);
+        }
+        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.bntx", mapData->m_CourseId);
+        gfx::g_Manager->m_TextureLibrary->loadDispos(6, path);
+        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.detail.bntx",
+                      mapData->m_CourseId);
+        gfx::g_Manager->m_TextureLibrary->loadDispos(7, path);
+        m_Step = 6;
+        return;
+    }
+    case 6: {
+        if (!::wld::res::g_Manager->isLoaded()) {
+            return;
+        }
+        if (!eft::g_Manager->m_Resources->m_Pending.empty()) {
+            return;
+        }
+        if (!snd::IsGroupLoaded()) {
+            return;
+        }
+        // TODO: waits for the character/model load queue (0x710054dfc0-0x710054dfec).
+        for (const gfx::TextureLibrary::Entry& entry : gfx::g_Manager->m_TextureLibrary->m_DisposEntries) {
+            if (!entry.m_IsLoaded) {
+                return;
+            }
+        }
+        if (as::g_Manager->m_ThreadBuild) {
+            if (as::g_Manager->m_Building) {
+                return;
+            }
+            as::g_Manager->m_ThreadBuild = false;
+        }
+        snd::EnterField();
+        m_Field->setupMap();
+        m_Step = 7;
+        return;
+    }
+    case 7:
+        if (!m_Field->isMapReady()) {
+            return;
+        }
+        m_Step = 8;
+        // fallthrough
+    case 8:
+        sys::SetSystemFlag(2, true);
+        m_Field->disposMap();
+        m_Step = 9;
+        // fallthrough
+    case 9: {
+        fld::Manager* fldMgr = g_Wld->m_FldManager;
+        for (chr::Chr& c : fldMgr->m_MobjManager->m_ChrList) {
+            if (!c.m_StateReady) {
+                return;
+            }
+        }
+        for (chr::Chr& c : fldMgr->m_NpcManager->m_ChrList) {
+            if (!c.m_StateReady) {
+                return;
+            }
+        }
+        for (chr::Chr& c : fldMgr->m_ItemManager->m_ChrList) {
+            if (!c.m_StateReady) {
+                return;
+            }
+        }
+        // TODO: waits for the field's transition proc (DAT_7102578e80) if running, and for
+        // eft::g_Manager->m_Resources->m_Pending.
+        m_Step = 10;
+    }
+    // fallthrough
+    case 10: {
+        if (g_Manager->m_EffectElf != nullptr) {
+            g_Manager->disposEffects(g_Manager->m_EffectElf->m_File);
+        }
+        if (pouch::g_PouchData->titleSeq != 1) {
+            if (fade::g_Manager->m_NowLoading != nullptr) {
+                sys::proc::g_Manager->release(fade::g_Manager->m_NowLoading);
+            }
+            fade::g_Manager->m_NowLoading = nullptr;
+        }
+        gfx::SceneDrawEvent ev;
+        gfx::g_Manager->m_Renderer->sendEvent(static_cast<gfx::Renderer::Event>(20), &ev);
+        nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_Normal);
+        gfx::g_Manager->startup();
+        if (gfx::CaptureFloor* floor = gfx::g_Manager->m_Renderer->find<gfx::CaptureFloor>("CaptureFloor")) {
+            floor->findFloorMobjs();
+        }
+        m_Step = 11;
+    }
+    // fallthrough
+    case 11: {
+        if (gfx::CaptureFloor* floor = gfx::g_Manager->m_Renderer->find<gfx::CaptureFloor>("CaptureFloor")) {
+            if (floor->m_State != 0) {
+                return;
+            }
+            floor->initializeTextures();
+        }
+        m_Step = 12;
+    }
+    // fallthrough
+    case 12:
+        if (!ui::hud::winModelIsLoaded()) {
+            return;
+        }
+        snd::g_GogoS->PrepareField();
+        *reinterpret_cast<f32*>(&m_Wait) = 8.0f;
+        m_Step = 13;
+        return;
+    case 13: {
+        if (!snd::IsGroupLoaded()) {
+            return;
+        }
+        // TODO: sets camera flags (g_Wld->m_CamManager + 0x2d4 / 0x238) and calls
+        // snd::SetListener(0.0f, -50000.0f, 0.0f, 0.0f); snd::HoldListener();
+        snd::HoldListener();
+        m_Step = 14;
+    }
+    // fallthrough
+    case 14: {
+        fade::Fade* ch0 = fade::g_Manager->m_Fades[0];
+        fade::Fade* ch1 = fade::g_Manager->m_Fades[1];
+        fade::Fade* ch3 = fade::g_Manager->m_Fades[3];
+        fade::Fade* ch4 = fade::g_Manager->m_Fades[4];
+        fade::Fade* ch5 = fade::g_Manager->m_Fades[5];
+        if ((ch0 != nullptr && ch0->m_IsWaiting != 0) || (ch1 != nullptr && ch1->m_IsWaiting != 0) ||
+            (ch3 != nullptr && ch3->m_IsWaiting != 0) || (ch4 != nullptr && ch4->m_IsWaiting != 0) ||
+            (ch5 != nullptr && ch5->m_IsWaiting != 0)) {
+            f32& wait = *reinterpret_cast<f32*>(&m_Wait);
+            wait -= 1.0f;
+            if (wait > 0.0f) {
+                return;
+            }
+        }
+        for (npc::Npc* npc : g_Manager->m_NpcManager->getNpcList()) {
+            npc->m_ModelDir = npc->m_Dir;
+            npc->applyDir(true, false);
+        }
+        *reinterpret_cast<f32*>(&m_Wait) = 2.0f;
+        m_Step = 15;
+        return;
+    }
+    case 15: {
+        f32& wait = *reinterpret_cast<f32*>(&m_Wait);
+        if (wait > 0.0f) {
+            wait -= 1.0f;
+            return;
+        }
+        snd::ResumeListener();
+        ::wld::res::g_Manager->unloadCategory(10, true);
+        m_Field->m_StateManager->change(STATE_FIELD_MAIN);
+        fs::g_Manager->autoPreLoad();
+        return;
+    }
+    default:
+        return;
+    }
 }
 
 namespace {
@@ -363,9 +690,40 @@ void StateExitField::update() {
     }
     case 7: {
         sys::fiber::Fiber* fiber = new sys::fiber::Fiber([](sys::fiber::Fiber*) {
-            if (s_SaveEffectOption) {
+            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+            if (!s_SaveEffectOption) {
+                return;
+            }
+            s64 startTick = sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
+            ui::hud::SaveEffect*& saveEffect = reinterpret_cast<ui::hud::SaveEffect*&>(ui::g_Manager->pad_e0);
+            if (saveEffect != nullptr) {
+                saveEffect->m_Destroy = true;
+            }
+            auto startSaveEffect = [&]() {
+                ui::hud::SaveEffect* effect = new ui::hud::SaveEffect(ui::g_Manager, false);
+                ui::g_Manager->m_Items.push_back(*effect);
+                saveEffect = effect;
+                effect->m_Pos = math::Vec2(0.0f, 0.0f);
+                if (effect->m_Prepared && effect->m_Layer.m_Model != nullptr) {
+                    effect->m_Layer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 100.0f)._v;
+                }
+            };
+            startSaveEffect();
+            for (s32 i = 0; i < 4; i++) {
                 nn::os::SwitchToFiber(nullptr);
             }
+            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
+            while (!save::g_Manager->m_Storage->m_Tasks->isIdle() ||
+                   nn::os::ConvertToTimeSpan(
+                       nn::os::Tick(sys::time::g_TimeManager->m_Timers[1].m_TotalTicks - startTick))
+                           .GetNanoSeconds() <= 2000999999) {
+                nn::os::SwitchToFiber(nullptr);
+            }
+            if (saveEffect == nullptr) {
+                startSaveEffect();
+            }
+            saveEffect->m_EndRequested = true;
+            saveEffect = nullptr;
         });
         fiber->Resume();
         if (fiber->IsAlive()) {
@@ -418,6 +776,12 @@ namespace party {
 void StartHintCommand();
 }  // namespace party
 
+static inline bool canOpenFieldMenu() {
+    return (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) != 0 ||
+           ((ui::hud::g_WinWork.openTimer == 0 || ui::hud::g_WinWork.openTimer >= 200) &&
+            !ui::hud::g_WinWork.openRequested);
+}
+
 // 0x710054f8fc
 void StateFieldMain::update() {
     player::Player* player = player::g_Manager->find("mario");
@@ -426,7 +790,7 @@ void StateFieldMain::update() {
             player->m_GameOver) {
             player::Blink& blink = player->getBlink();
             blink.enabled = false;
-            player->setHouseOut();
+            player->m_HouseOut = true;
             player->m_StyleFlags &= ~0x10u;
             blink.mode = 1;
             blink.timer = 0;
@@ -479,11 +843,11 @@ void StateFieldMain::update() {
         g_Manager->m_PartyManager->checkCancelAction();
         return;
     }
-    if (player->isEnableQuickMenu() && ui::hud::winCanOpen()) {
+    if (player->isEnableQuickMenu() && canOpenFieldMenu()) {
         reinterpret_cast<ui::hud::PartySelect*>(ui::g_Manager->pad_d0)->open();
         return;
     }
-    if (player->isEnableMenu() && ui::hud::winCanOpen()) {
+    if (player->isEnableMenu() && canOpenFieldMenu()) {
         ui::hud::Incoming* incoming =
             reinterpret_cast<ui::hud::Incoming*>(ui::g_Manager->m_MailNotice);
         if ((incoming->m_State & ~1) == 2) {
@@ -497,15 +861,15 @@ void StateFieldMain::update() {
         ui::hud::OpenPartyMenu();
         return;
     }
-    if (player->isEnableShortcut2() && ui::hud::winCanOpen()) {
+    if (player->isEnableShortcut2() && canOpenFieldMenu()) {
         ui::hud::OpenItemMenu();
         return;
     }
-    if (player->isEnableShortcut3() && ui::hud::winCanOpen()) {
+    if (player->isEnableShortcut3() && canOpenFieldMenu()) {
         ui::hud::OpenBadgeMenu();
         return;
     }
-    if (player->isEnableShortcut4() && ui::hud::winCanOpen()) {
+    if (player->isEnableShortcut4() && canOpenFieldMenu()) {
         ui::hud::OpenJournalMenu();
         return;
     }
@@ -951,11 +1315,534 @@ void EndBattle() {
 
 // 0x710055185c
 void StateBattle::update() {
-    // TODO: about 7 KB, a step machine on m_Step: sets the battle up from the battle entries,
-    // runs it, then by its result (0x4fe8 of the battle: 1 won, 4 escaped, 6 ...) calls
-    // npc::Manager::setBattleResult, clears m_BattleEntries, onBattleEnd, and EndBattle; the
-    // caption of the battle's UI (btl::ui::DynamicCast<UICaption>) is shown on the 0x4000000
-    // result.
+    switch (m_Step) {
+    case 0: {
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        if (pouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
+            pouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
+        }
+        fade::Manager* fadeMgr = fade::g_Manager;
+        if (pouchData->encountType == 0x8000000) {
+            if (fadeMgr->m_HasNextRun && fadeMgr->m_NextRunChannel == fade::CH_Field) {
+                fadeMgr->run(fade::CH_Field, fadeMgr->m_NextRunName.c_str(), fadeMgr->m_NextRunMsec,
+                             math::Vec3(0.0f, 0.0f, 0.0f));
+                fadeMgr->m_HasNextRun = false;
+            } else {
+                fadeMgr->run(fade::CH_Field, "black_out", 500, math::Vec3(0.0f, 0.0f, 0.0f));
+            }
+        } else {
+            if (fadeMgr->m_HasNextRun && fadeMgr->m_NextRunChannel == fade::CH_Field) {
+                fadeMgr->run(fade::CH_Field, fadeMgr->m_NextRunName.c_str(), fadeMgr->m_NextRunMsec,
+                             math::Vec3(0.0f, 0.0f, 0.0f));
+                fadeMgr->m_HasNextRun = false;
+            } else {
+                fadeMgr->run(fade::CH_Field, "OFF_d_maku_down", 0, math::Vec3(0.0f, 0.0f, 0.0f));
+            }
+        }
+
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        // FAKE: CompareNo/get_no work on the global pouch and never read the object; main passes none.
+        const pouch::GswEvent* event;
+        if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) <= 1 &&
+            event->CompareNo(as::string("STG2_24").c_str()) == -1) {
+            snd::se::Play("SE_BTL_CMN_mri_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
+            if (event->get_no() != stg9 && encountNpc != nullptr && encountNpc->m_BattleBgm != nullptr &&
+                encountNpc->m_BattleBgm[0] != '\0') {
+                const snd::BattleData* btlData = snd::data::GetBattleData(encountNpc->m_BattleBgm);
+                if (btlData != nullptr && btlData->continueFieldBgm != 0 &&
+                    strcmp(encountNpc->m_BattleSetData.m_Group->m_Id, "las_05_01") == 0) {
+                    snd::se::Play("SE_BTL_CMN_las_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+        }
+
+        if (event->get_no() != pouch::GetGswEventNo("STG9_00", -1)) {
+            f32 fadeIn = snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f;
+            snd::slot::SetVolume("SE_Group", 0.0f, fadeIn);
+            s_SavedSeVolume = snd::slot::GetVolumeExEx("SE_Group");
+            snd::slot::SetVolumeExEx("SE_Group", 1.0f,
+                                     snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
+        }
+
+        switch (pouchData->encountType) {
+        case 0x20000:
+        case 0x80000:
+        case 0x100000:
+        case 0x200000:
+        case 0x400000:
+        case 0x800000:
+        case 0x1000000:
+        case 0x2000000: {
+            btl::ui::UICaption* caption = btl::ui::DynamicCast<btl::ui::UICaption>(
+                btl::g_BattleWork->m_UIManager->m_UIs[btl::ui::UI_INDEX_CAPTION].get());
+            caption->m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, false, 0.0f);
+            caption->m_Layer->changeAnime("Trans_Battle_Firstmove_Success", 0, false, 0.0f);
+            caption->m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 195.0f);
+            caption->m_Layer->show();
+            caption->m_Text = "Battle_Trans_01";
+            caption->m_Step = btl::ui::CAPTION_STEP_IN;
+            caption->m_Timer = 120.0f;
+            caption->m_WaitAnime = "Trans_Battle_Firstmove_Loop_Success";
+            break;
+        }
+        case 0x4000000: {
+            btl::ui::UICaption* caption = btl::ui::DynamicCast<btl::ui::UICaption>(
+                btl::g_BattleWork->m_UIManager->m_UIs[btl::ui::UI_INDEX_CAPTION].get());
+            caption->startReceived();
+            break;
+        }
+        default:
+            break;
+        }
+
+        *reinterpret_cast<f32*>(&m_Wait) = 0.0f;
+        s_SavedBattleEntryFlag = pouchData->battleEntryFlag;
+        m_Step = 1;
+        break;
+    }
+    case 1: {
+        f32 wait = *reinterpret_cast<f32*>(&m_Wait) + pouch::g_PouchData->fieldTimeStep;
+        *reinterpret_cast<f32*>(&m_Wait) = wait;
+        fade::Manager* fadeMgr = fade::g_Manager;
+        if (fadeMgr->m_Fades[fade::CH_Field] != nullptr && !fadeMgr->m_Fades[fade::CH_Field]->isEnd()) {
+            return;
+        }
+        fade::Fade* skipFade = fade::g_Manager->m_Fades[fade::CH_Skip];
+        if (skipFade != nullptr) {
+            if (skipFade->getSub() != nullptr) {
+                sys::proc::g_Manager->kill(skipFade->getSub(), 0, 0);
+            }
+            sys::proc::g_Manager->release(skipFade);
+            fadeMgr->m_Fades[fade::CH_Skip] = nullptr;
+        }
+        m_Step = 2;
+        break;
+    }
+    case 2: {
+        player::Player* player = m_Field->m_PlayerManager->find("mario");
+        party::Party* party = m_Field->m_PartyManager->m_Following;
+        sys::SetSystemFlag(sys::SYSTEM_FLAG_BTL, true);
+        m_Field->m_BattleStarting = false;
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        reinterpret_cast<u8*>(pouchData)[0x49a5] = 1;
+        m_Field->m_InBattle = true;
+        g_BattleEntryPending = true;
+
+        as::g_Manager->m_FrameRunCtrl = 0x7f;
+        for (s32 i = 0; i < as::PRIORITY_COUNT; i++) {
+            as::g_Manager->m_ScriptMutex.Lock();
+            for (as::Context* ctx = as::g_Manager->m_ContextLists[i]; ctx != nullptr; ctx = ctx->m_Next) {
+                if (ctx->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+                    as::g_HandleTable[ctx->m_HandleIndex].ptr == ctx &&
+                    ctx->m_State == as::Context::STATE_RUNNING) {
+                    ctx->m_FrameRunCtrl = 0x7f;
+                }
+            }
+            as::g_Manager->m_ScriptMutex.Unlock();
+        }
+
+        if (player != nullptr) {
+            player->hide();
+        }
+        if (party != nullptr) {
+            s_BattleHideParty = !party->isVisible();
+            party->hide();
+            as::Context* dmg = party->m_DamageEvent.get();
+            s_SavedPartyPos = (dmg != nullptr && dmg->m_State == as::Context::STATE_RUNNING)
+                                  ? party->m_ValidHomePos
+                                  : party->m_Position;
+        }
+
+        g_Wld->m_GfxObj->createMemoryPoolSet(GfxObj::CATEGORY_BTL);
+        g_Wld->m_GfxObj->beginBattle();
+        eft::g_Manager->pushCategory(g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj,
+                                     g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj2d,
+                                     g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly);
+
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
+        const char* stageName = s_BattleStageNames[pouchData->batStageSet];
+        {
+            std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_Renderer->m_Manager->m_LightProbes;
+            probes->m_LevelIds[probes->m_Depth] = stageName;
+        }
+
+        char defaultStage[0x100];
+        std::strcpy(defaultStage, s_BattleStageNames[pouchData->batStageSet]);
+        char stageBuf[0x100];
+        stageBuf[0] = '\0';
+        const char* loadName = defaultStage;
+        const char* optStage = nullptr;
+        if (bgSet->m_StageId != nullptr && bgSet->m_StageId[0] != '\0') {
+            snprintf(stageBuf, sizeof(stageBuf), "%s_%s", s_BattleStageNames[pouchData->batStageSet],
+                     bgSet->m_StageId);
+            std::string customStage(stageBuf);
+            if (scene::g_StartupData->hasProperty(scene::StartupData::KIND_RENDER_PARAMS,
+                                                   customStage.c_str(), customStage.size())) {
+                loadName = stageBuf;
+            }
+            optStage = stageBuf;
+        }
+        g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, loadName, nullptr, true);
+        g_Wld->m_GfxObj->setupMapGfx(GfxObj::CATEGORY_BTL, s_BattleStageNames[pouchData->batStageSet],
+                                     defaultStage, optStage);
+        m_Step = 3;
+    }
+        // fallthrough
+    case 3: {
+        gfx::TextureLibrary* texLib = gfx::g_Manager->m_TextureLibrary;
+        bool mapReady = true;
+        for (const gfx::TextureLibrary::Entry& e : texLib->m_MapEntries) {
+            if (e.m_Group == 1 && !e.m_IsLoaded) {
+                mapReady = false;
+                break;
+            }
+        }
+        for (const gfx::TextureLibrary::Entry& e : texLib->m_DisposEntries) {
+            if (e.m_Group == 1 && !e.m_IsLoaded) {
+                return;
+            }
+        }
+        if (!mapReady) {
+            return;
+        }
+        for (const gfx::TextureLibrary::Entry& e : texLib->m_DisposEntries) {
+            if (!e.m_IsLoaded) {
+                return;
+            }
+        }
+        m_Step = 4;
+    }
+        // fallthrough
+    case 4: {
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
+        g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(1);
+        btl::g_BattleAllocator.Finalize();
+        btl::g_BattleAllocator.Initialize(btl::g_BattleHeap, 0x200000);
+        for (s32 i = 0; i < WORK_BLOCK_NUM; i++) {
+            if (g_WorkBlocks[i].ptr != nullptr && g_WorkBlocks[i].lifetime == WORK_BLOCK_BATTLE) {
+                mem::g_Manager->Free(g_WorkBlocks[i].ptr);
+                g_WorkBlocks[i].ptr = nullptr;
+                g_WorkBlocks[i].lifetime = WORK_BLOCK_FREE;
+            }
+        }
+
+        const char* reverbName;
+        switch (pouchData->batStageSet) {
+        case 0:
+            reverbName = "Rev_BTL_Small";
+            break;
+        case 1:
+            reverbName = "Rev_BTL_Middle";
+            break;
+        case 2:
+            reverbName = "Rev_BTL_Large";
+            break;
+        default:
+            reverbName = "Rev_BTL_Max";
+            break;
+        }
+        snd::Game::s_Instance->SetupEffect(reverbName);
+        snd::effect::SetParam(0, snd::effect::PARAM_RETURN_GAIN, 1.0f, 0.0f);
+        snd::Game::s_Instance->ChangeSurround("DEFAULT_BATTLE", "VIBRATION_BATTLE");
+        snd::Handle(snd::g_GogoS->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
+        snd::Handle(snd::g_GogoS->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
+        snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Enable();
+        snd::slot::SetVolume("SE_Voice_Audience", 1.0f, 0.0f);
+        snd::slot::SetVolume("SE_Voice_Audience_Chara", 1.0f, 0.0f);
+
+        btl::FieldBattleInfo* info = reinterpret_cast<btl::FieldBattleInfo*>(&pouchData->encountKind);
+        info->m_Unk00 = 0;
+        {
+            std::string nullParty = "UNITKIND_NULL";
+            info->m_PartyKind = nullParty;
+        }
+        info->m_FirstAttack = 0;
+        info->m_Unk00 = 0;
+        info->m_SetData = nullptr;
+        info->m_Unk488 = 0;
+        info->m_StoredCoin = 0;
+        info->m_ArenaMatch = 0;
+        info->m_RuleKeepResult = 0;
+        info->m_RuleParam = 0;
+        info->m_RuleParam2 = 0;
+        if (pouchData->followingParty >= 1) {
+            std::string partyKind = btl::g_BattleWork->getPartyKind(pouchData->followingParty);
+            if (!pouchData->party[pouchData->followingParty].away) {
+                info->m_PartyKind = partyKind;
+            }
+        }
+        if ((pouchData->encountNo & 1) == 0) {
+            switch (pouchData->encountType) {
+            case 0x1000:
+            case 0x200000:
+                info->m_FirstAttack = 4;
+                break;
+            case 0x2000:
+            case 0x400000:
+                info->m_FirstAttack = 5;
+                break;
+            case 0x4000:
+            case 0x800000:
+                info->m_FirstAttack = 6;
+                break;
+            case 0x8000:
+            case 0x2000000:
+                info->m_FirstAttack = 8;
+                break;
+            case 0x20000:
+            case 0x40000:
+                info->m_FirstAttack = 1;
+                break;
+            case 0x80000:
+                info->m_FirstAttack = 2;
+                break;
+            case 0x100000:
+                info->m_FirstAttack = 3;
+                break;
+            case 0x1000000:
+                info->m_FirstAttack = 7;
+                break;
+            case 0x4000000:
+            case 0x8000000:
+                info->m_FirstAttack = pouchData->encountAttackMode;
+                break;
+            default:
+                info->m_FirstAttack = 0;
+                break;
+            }
+        }
+        info->m_SetData = &encountNpc->m_BattleSetData;
+        info->m_ArenaMatch = encountNpc->m_BattleRuleType;
+        info->m_RuleParam = encountNpc->m_BattleRuleParam0;
+        info->m_RuleParam2 = encountNpc->m_BattleRuleParam1;
+        const char* stageReturn0 = *reinterpret_cast<const char* const*>(bgSet->pad_8 + 8);
+        if (stageReturn0 == nullptr || stageReturn0[0] == '\0') {
+            stageReturn0 = s_BattleStageNames[pouchData->batStageSet];
+        }
+        info->m_StageModelName = stageReturn0;
+        info->m_Unk4B8 = *reinterpret_cast<const char* const*>(bgSet->pad_8);
+        btl::g_BattleWork->init(info);
+        m_Step = 5;
+    }
+        // fallthrough
+    case 5: {
+        btl::BattleWork* work = btl::g_BattleWork;
+        if (!work->m_MapManager->m_Main->m_StateReady) {
+            return;
+        }
+        if (work->m_MapManager->m_Sub != nullptr && !work->m_MapManager->m_Sub->m_StateReady) {
+            return;
+        }
+        for (chr::Chr& chr : work->m_MobjManager->m_ChrList) {
+            if (!chr.m_StateReady) {
+                return;
+            }
+        }
+        if (!work->m_UIManager->isReady()) {
+            return;
+        }
+        work->start();
+        m_Step = 7;
+    }
+        // fallthrough
+    case 7:
+        if (btl::g_BattleWork->m_SeqInit != 0x1000005) {
+            return;
+        }
+        m_Step = 6;
+        // fallthrough
+    case 6:
+        if (m_Field->m_RequestGameOver) {
+            btl::BattleSetData* set =
+                reinterpret_cast<btl::BattleSetData*>(pouch::g_PouchData->encountTime);
+            if ((set->m_Flags & 0x40) != 0) {
+                *reinterpret_cast<f32*>(&m_Wait) = 0.0f;
+                m_Step = 8;
+                return;
+            }
+            m_Step = 13;
+            return;
+        }
+        if ((btl::g_BattleWork->m_BattleFlags & 0x04000000) == 0) {
+            return;
+        }
+        *reinterpret_cast<f32*>(&m_Wait) = 0.0f;
+        m_Step = pouch::g_PouchData->battleEntryFlag ? 12 : 8;
+        break;
+    case 8: {
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        f32 wait = *reinterpret_cast<f32*>(&m_Wait) + pouchData->fieldTimeStep;
+        *reinterpret_cast<f32*>(&m_Wait) = wait;
+        if (wait <= 30.0f) {
+            return;
+        }
+        EndBattle();
+        const snd::fnd::Vec3 zero(0.0f, 0.0f, 0.0f);
+        snd::Handle listenerHandle = snd::Manager::s_Instance->GetListenerHandle(-1);
+        static_cast<snd::Listener*>(listenerHandle.GetPtr())->SetPos(zero);
+        snd::Manager::s_Instance->SetListenerOffset(zero.x, zero.y, zero.z);
+
+        s_HasStolenItem = false;
+        btl::BattleSetData* set = reinterpret_cast<btl::BattleSetData*>(pouchData->encountTime);
+        for (s32 i = 0; i < 8; i++) {
+            if (set->m_StolenItem[i] != "ITEM_NULL") {
+                s_HasStolenItem = true;
+            }
+        }
+        std::list<npc::Npc*> npcs = m_Field->m_NpcManager->getNpcList();
+        for (npc::Npc* npc : npcs) {
+            if (npc->m_IsEnemy) {
+                npc->m_ReactionCooldown = 60.0f;
+            }
+        }
+        if (pouchData->battleResult == 1) {
+            m_Field->m_NpcManager->setBattleResult(s_HasStolenItem ? 4 : 1);
+        } else if (pouchData->battleResult == 4) {
+            m_Field->m_NpcManager->setBattleResult(4);
+        }
+        m_Field->m_InBattle = false;
+        m_Field->m_NpcManager->m_BattleEntries.clear();
+        g_BattleEntryPending = false;
+        m_Field->m_NpcManager->onBattleEnd();
+        sys::SetSystemFlag(sys::SYSTEM_FLAG_BTL, true);
+        m_Step = 9;
+        break;
+    }
+    case 9: {
+        as::g_Manager->m_ScriptMutex.Lock();
+        for (as::Script* script = as::g_Manager->m_Scripts; script != nullptr; script = script->m_Next) {
+            if (script->m_BuildState <= 0) {
+                as::g_Manager->m_ScriptMutex.Unlock();
+                return;
+            }
+        }
+        as::g_Manager->m_ScriptMutex.Unlock();
+        if (!snd::IsGroupLoaded() || !gfx::g_Manager->m_DelayQueue.m_List.empty()) {
+            return;
+        }
+        pouch::PouchData* pouchData = pouch::g_PouchData;
+        if (pouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
+            pouchData->countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
+        }
+        bool runMajinai = false;
+        if (pouchData->majinaiUsed == 4 && pouchData->battleResult == 1 && !s_HasStolenItem &&
+            !pouchData->majinaiCoinUpDisabled) {
+            runMajinai = true;
+        }
+        pouchData->majinaiCoinUpDisabled = false;
+
+        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        const pouch::GswEvent* event;
+        if (event->get_no() != pouch::GetGswEventNo("STG9_00", -1)) {
+            snd::slot::SetVolume("SE_Group", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+            snd::slot::SetVolumeExEx("SE_Group", s_SavedSeVolume,
+                                     snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+            snd::slot::SetVolume("AMB_Master", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+        }
+        if (event->get_no() != pouch::GetGswEventNo("STG9_00", -1)) {
+            fade::g_Manager->runOrNext(fade::CH_Field, "black_in", 1000, math::Vec3(0.0f, 0.0f, 0.0f));
+        }
+        if (runMajinai) {
+            pouchData->majinaiLeft = -1;
+            pouchData->majinaiUsed = 0;
+            if (--pouchData->majinaiCount == 0) {
+                btl::g_BattleWork->m_BattleFlags |= 0x4000;
+            }
+            pouchData->battleFlag = true;
+            s_MajinaiContext = btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp",
+                                                   "marioAttackEvent_MajinaiCoinUp", 0);
+            as::g_Manager->executeContext(s_MajinaiContext);
+            m_Step = 10;
+        } else {
+            sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
+            m_Step = 13;
+        }
+        break;
+    }
+    case 10: {
+        as::Context* ctx = s_MajinaiContext.get();
+        if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
+            return;
+        }
+        sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
+        m_Step = 13;
+        break;
+    }
+    case 11: {
+        fade::Manager* fadeMgr = fade::g_Manager;
+        if (fadeMgr->m_HasNextRun && fadeMgr->m_NextRunChannel == fade::CH_Field) {
+            fadeMgr->run(fade::CH_Field, fadeMgr->m_NextRunName.c_str(), fadeMgr->m_NextRunMsec,
+                         math::Vec3(0.0f, 0.0f, 0.0f));
+            fadeMgr->m_HasNextRun = false;
+        } else {
+            fadeMgr->run(fade::CH_Field, "OFF_d_maku_down", 200, math::Vec3(0.0f, 0.0f, 0.0f));
+        }
+        m_Step = 12;
+        break;
+    }
+    case 12: {
+        fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
+        if (fade != nullptr && !fade->isEnd()) {
+            return;
+        }
+        EndBattle();
+        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        const pouch::GswEvent* event;
+        if (event->get_no() != pouch::GetGswEventNo("STG9_00", -1)) {
+            snd::slot::SetVolume("SE_Group", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+            snd::slot::SetVolume("AMB_Master", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+        }
+        m_Field->m_InBattle = false;
+        m_Field->m_NpcManager->m_BattleEntries.clear();
+        g_BattleEntryPending = false;
+        (*reinterpret_cast<base::SeqManager<s32>* const*>(reinterpret_cast<u8*>(m_Field) + 0x10))
+            ->change(1);
+        break;
+    }
+    case 13: {
+        as::g_Manager->m_ScriptMutex.Lock();
+        for (as::Script* script = as::g_Manager->m_Scripts; script != nullptr; script = script->m_Next) {
+            if (script->m_BuildState <= 0) {
+                as::g_Manager->m_ScriptMutex.Unlock();
+                return;
+            }
+        }
+        as::g_Manager->m_ScriptMutex.Unlock();
+        if (!snd::IsGroupLoaded() || !gfx::g_Manager->m_DelayQueue.m_List.empty()) {
+            return;
+        }
+        btl::BattleSetData* set = btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
+        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        const pouch::GswEvent* event;
+        if (event->get_no() != pouch::GetGswEventNo("STG9_00", -1)) {
+            snd::slot::SetVolume("SE_Group", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+            snd::slot::SetVolume("AMB_Master", 1.0f,
+                                 snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f);
+        }
+        if (m_Field->m_RequestGameOver) {
+            m_Field->changeState(STATE_GAME_OVER_FOR_BATTLE);
+            return;
+        }
+        if (pouch::g_PouchData->battleResult == 3 && (set->m_Flags & 0x40) == 0) {
+            m_Field->changeState(STATE_GAME_OVER_FOR_BATTLE);
+            return;
+        }
+        m_Field->changeState(STATE_FIELD_MAIN);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 }  // namespace fld

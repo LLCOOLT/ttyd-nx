@@ -365,7 +365,7 @@ void UIElementAP::draw() {
     if (m_State == 1) {
         for (s32 i = 0; i < 100; i++) {
             Star* star = &m_Stars[i];
-            if (!star->m_Active) {
+            if (!(star->m_Active & 1)) {
                 continue;
             }
             if (effect::Effect* effect = static_cast<effect::Effect*>(star->m_Effect->get())) {

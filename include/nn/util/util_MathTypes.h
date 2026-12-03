@@ -64,12 +64,11 @@ struct FloatColumnMajor4x3 {
 inline void MatrixStore(FloatColumnMajor4x3* pOutValue, const MatrixRowMajor4x3fType& source) {
     float32x4x2_t xz = vzipq_f32(source._m.val[0], source._m.val[2]);
     float32x4x2_t yw = vzipq_f32(source._m.val[1], source._m.val[3]);
-    float32x2x2_t column0 = {{vget_low_f32(xz.val[0]), vget_low_f32(yw.val[0])}};
-    float32x2x2_t column1 = {{vget_high_f32(xz.val[0]), vget_high_f32(yw.val[0])}};
-    float32x2x2_t column2 = {{vget_low_f32(xz.val[1]), vget_low_f32(yw.val[1])}};
-    vst2_f32(pOutValue->m[0], column0);
-    vst2_f32(pOutValue->m[1], column1);
-    vst2_f32(pOutValue->m[2], column2);
+    float32x4x2_t col01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t col23 = vzipq_f32(xz.val[1], yw.val[1]);
+    vst1q_f32(pOutValue->m[0], col01.val[0]);
+    vst1q_f32(pOutValue->m[1], col01.val[1]);
+    vst1q_f32(pOutValue->m[2], col23.val[0]);
 }
 
 // A 4x4 matrix stored as four rows of four floats.

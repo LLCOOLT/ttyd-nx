@@ -2194,18 +2194,23 @@ as::ContextHandle BTLUNIT::runDamageEvent(s32 code, const UnitWork& func) {
 
 // 0x710071f890
 as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
-    UnitWork func = m_DamageEvent.m_Func;
-    if (func.getInt() == 0) {
-        return as::ContextHandle();
+    as::ContextHandle result;
+    if (m_DamageEvent.m_Func.getInt() != 0) {
+        result = runDamageEvent(code, m_DamageEvent.m_Func);
     }
-    return runDamageEvent(code, func);
+    return result;
 }
 
 // 0x710071f9a0
 as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
-    const UnitEvent& event = unison ? m_UnisonPhaseEvent : m_PhaseEvent;
-    as::ContextHandle handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
-                                            reinterpret_cast<const char*>(event.m_Func.getEventFunc()), 0);
+    as::ContextHandle handle;
+    if (unison) {
+        handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
+                              reinterpret_cast<const char*>(m_UnisonPhaseEvent.m_Func.getEventFunc()), 0);
+    } else {
+        handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
+                              reinterpret_cast<const char*>(m_PhaseEvent.m_Func.getEventFunc()), 0);
+    }
     handle->m_BattleUnitId = m_Id;
     m_PhaseEventContext = handle;
     as::ContextHandle result;
@@ -2237,6 +2242,7 @@ bool UNITPARTS::isSetupReady() {
         if (!model->m_StateReady) {
             return false;
         }
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 5; i++) {
             Model* blur = m_BlurModels[i].get();
             if (blur != nullptr && !blur->m_StateReady) {
@@ -2244,6 +2250,7 @@ bool UNITPARTS::isSetupReady() {
             }
         }
         // The blur copies show the decals of the model.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 5; i++) {
             if (Model* blur = m_BlurModels[i].get()) {
                 EnableDecalLocator(blur, "Decal");
@@ -2345,6 +2352,7 @@ void UNITPARTS::soundSignalMain() {
 // 0x7100724990
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
                                const char* func, s32 arg) {
+    as::ContextHandle context;
     char buf[0x100];
     if (g_ItemScript.get() != nullptr) {
         as::ScriptHandle borrowed = GetScriptOf(g_ItemScript);
@@ -2356,8 +2364,9 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
             as::ScriptHandle module = GetScriptOf(g_ItemScript);
             sprintf(buf, "void %s(void)", func);
             std::string run(buf);
-            return as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
-                                                     EVENT_CREATE_FLAGS);
+            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
+                                                      EVENT_CREATE_FLAGS);
+            return context;
         }
     }
     if (g_SubScript.get() != nullptr) {
@@ -2370,8 +2379,9 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
             as::ScriptHandle module = GetScriptOf(g_SubScript);
             sprintf(buf, "void %s(void)", func);
             std::string run(buf);
-            return as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
-                                                     EVENT_CREATE_FLAGS);
+            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
+                                                      EVENT_CREATE_FLAGS);
+            return context;
         }
     }
     sprintf(buf, "%s_%d_%s", kind, id, event);
@@ -2382,69 +2392,82 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     }
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
-                                             EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
+                                              EVENT_CREATE_FLAGS);
+    return context;
 }
 
 // 0x71007256c0
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
                                const char* event, const char* func, s32 arg) {
+    as::ContextHandle context;
     char buf[0x100];
-    as::ScriptHandle module;
     // A kind's event borrowed through the sub script runs from there when the function is in it.
     if (g_SubScript.get() != nullptr) {
         as::ScriptHandle borrowed = GetScriptOf(g_SubScript);
         sprintf(buf, "void %s(void)", func);
         std::string decl(buf);
         if (as::g_Manager->findFunction(borrowed.get(), decl.c_str(), nullptr, false) != nullptr) {
-            module = borrowed;
+            sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
+            std::string name(buf);
+            as::ScriptHandle module = GetScriptOf(g_SubScript);
+            sprintf(buf, "void %s(void)", func);
+            std::string run(buf);
+            context = as::g_Manager->createNamedContext(name.c_str(), module, run.c_str(), arg, EVENT_RUN_CTRL,
+                                                      EVENT_CREATE_FLAGS);
+            return context;
         }
-    }
-    if (module.get() == nullptr) {
-        module = GetScriptOf(script);
     }
     sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
     std::string name(buf);
+    as::ScriptHandle module = GetScriptOf(script);
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
-                                             EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(name.c_str(), module, decl.c_str(), arg, EVENT_RUN_CTRL,
+                                              EVENT_CREATE_FLAGS);
+    return context;
 }
 
 // 0x7100725f40
 as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
+    as::ContextHandle context;
     char buf[0x100];
     sprintf(buf, "%s_%d_%s", name, 0, "none");
     std::string context_name(buf);
     as::ScriptHandle module;
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    return context;
 }
 
 // 0x71007261e0
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) {
+    as::ContextHandle context;
     char buf[0x100];
     sprintf(buf, "%s_%d_%s", name, id, "none");
     std::string context_name(buf);
     as::ScriptHandle module;
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    return context;
 }
 
 // 0x7100726480
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg) {
+    as::ContextHandle context;
     char buf[0x100];
     sprintf(buf, "%s_%d_%s", kind, id, event);
     std::string context_name(buf);
     as::ScriptHandle module;
     sprintf(buf, "void %s(void)", func);
     std::string decl(buf);
-    return as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                             EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
+                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    return context;
 }
 
 // 0x7100726720
@@ -2897,7 +2920,7 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     if (level < 0) {
         level = 0;
     }
-    if (level > 5) {
+    if (level > 6) {
         level = 6;
     }
     s32 result = 0;
@@ -2928,15 +2951,20 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     } else {
         // FIXME: BATTLEFLAG_BADGE_SWITCH is the flag main tests; with it the guard and counter
         // lectures count only their own button.
-        u32 keys = BTLPAD_A | BTLPAD_B;
-        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-            if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
-                keys = BTLPAD_B;
-            } else if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
-                keys = BTLPAD_A;
-            }
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
+            g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+            result = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_B) != 0
+                         ? AC_DEFENCE_MASHED
+                         : AC_DEFENCE_NO_PRESS;
+        } else if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
+                   g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+            result = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A) != 0
+                         ? AC_DEFENCE_MASHED
+                         : AC_DEFENCE_NO_PRESS;
+        } else {
+            result = CountGuardKeys(ac, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A | BTLPAD_B) != 0 ? AC_DEFENCE_MASHED
+                                                                                             : AC_DEFENCE_NO_PRESS;
         }
-        result = CountGuardKeys(ac, AC_GUARD_KEY_HISTORY_MAX, keys) != 0 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
     }
 done:
     ac->m_ResultACDefence = result;
@@ -2969,21 +2997,24 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
 // starting again) while one of its windows is kept shut, else AC_DEFENCE_NO_PRESS.
 static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
-    ACGuardWindow* window;
-    if (unit->m_KindId == unit::KIND_ID_PARTY) {
-        window = &ac->m_PartyGuard;
-    } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        window = &ac->m_MarioGuard;
-    } else {
-        return;
-    }
-    if (window->m_GuardMashTime > 0.0f) {
-        ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-        window->m_GuardMashTime = 1.0f;
-    }
-    if (window->m_CounterMashTime > 0.0f) {
-        ac->m_ResultACDefence = AC_DEFENCE_MASHED;
-        window->m_CounterMashTime = 1.0f;
+    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (ac->m_MarioGuard.m_GuardMashTime > 0.0f) {
+            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_MarioGuard.m_GuardMashTime = 1.0f;
+        }
+        if (ac->m_MarioGuard.m_CounterMashTime > 0.0f) {
+            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_MarioGuard.m_CounterMashTime = 1.0f;
+        }
+    } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (ac->m_PartyGuard.m_GuardMashTime > 0.0f) {
+            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_PartyGuard.m_GuardMashTime = 1.0f;
+        }
+        if (ac->m_PartyGuard.m_CounterMashTime > 0.0f) {
+            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_PartyGuard.m_CounterMashTime = 1.0f;
+        }
     }
 }
 

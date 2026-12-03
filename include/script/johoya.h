@@ -68,6 +68,9 @@ struct NewsEntry {
     const char* event;  // the story event, "STG0_00"
 };
 
+// Keti's news table (0x7100ef5ea0).
+extern const NewsEntry g_KetiNews[];
+
 // Loads the news (0x71009b6820), makes the label, title and price of the `labelIndex`th new one
 // (0x71009b6be0) and the label of the `labelIndex`th old one (0x71009b6d90).
 void DataAlloc(as::string& meshead);

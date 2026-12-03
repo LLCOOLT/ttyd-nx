@@ -25,11 +25,14 @@
 #include "script/badgeshop.h"
 #include "ui/hud/hud.h"
 #include "wld/fld/find_function.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
+#include "wld/manager.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/player/manager.h"
 // For the drafts from 0x7100437ce0.
@@ -70,8 +73,12 @@
 #include "wld/btl/item/manager.h"
 #include "wld/btl/map/map.h"
 #include "wld/btl/mobj/manager.h"
+#include "wld/btl/mobj/mobj.h"
+#include "wld/btl/item/item.h"
 #include "wld/btl/stage.h"
+#include "wld/btl/target.h"
 #include "wld/btl/unit/model.h"
+#include "scene/startup_data.h"
 
 namespace msg {
 namespace pm2 {
@@ -131,7 +138,9 @@ void* Mobj::getDefaultParam() {
 // The camera of the scene `model` is drawn in, and its position. TODO: the model's scene (+0xe8),
 // its camera (+0x5a0) and the camera's position (+0x208) are not mapped.
 gfx::cam::Viewproj* GetSceneCamera(const base::Model* model);
-const math::Vec3& GetSceneCameraPos(const base::Model* model);
+static inline const math::Vec3& GetSceneCameraPos(const base::Model* model) {
+    return reinterpret_cast<const math::Vec3&>(model->m_Scene->m_Camera->m_View->m_Eye);
+}
 
 // The handles, strings, script variables and the item locator list construct themselves; the
 // rest starts cleared. TODO: the unmapped blocks at 0x1080 (a handle), 0x10b8-0x1108, 0x12d0,
@@ -139,24 +148,38 @@ const math::Vec3& GetSceneCameraPos(const base::Model* model);
 // strings) are zeroed in main too.
 // FIXME: chr::Owner stands in for the character manager the constructor is given.
 // 0x71004379d8
-Mobj::Mobj(Manager* manager) : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr) {
-    m_ReactionHitPlace = -1;
-    m_ReactionEndRequest = false;
-    m_ItemDir = -1.0f;
-    m_ItemDirRange = -1.0f;
-    m_ItemSpd = -1.0f;
-    m_Data = nullptr;
-    m_NextData = nullptr;
-    m_Dispos = nullptr;
-    m_ItemCountGlobal = false;
-    m_ItemSetFromData = false;
-    m_ReactionPlayable = false;
-    m_Hidden = false;
-    m_StateManager = new MobjStateManager(this);
-    m_StateId = MOBJ_STATE_WAIT;
-    m_ReactionPermitted = true;
-    m_KouraHitReaction = false;
-    m_ReactionNoCheckPlayer = false;
+Mobj::Mobj(Manager* manager)
+    : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr),
+      m_ReactionHitPlace(-1),
+      m_ReactionCount(0),
+      m_DirectReaction(false),
+      m_ReactionEndRequest(false),
+      m_ItemDir(-1.0f),
+      m_ItemDirRange(-1.0f),
+      m_ItemSpd(-1.0f),
+      m_Data(nullptr),
+      m_NextData(nullptr),
+      m_Dispos(nullptr),
+      m_ItemCountGlobal(false),
+      m_ItemSetFromData(false),
+      m_ReactionPlayable(false),
+      m_Hidden(false),
+      m_StateManager(new MobjStateManager(this)),
+      m_StateId(MOBJ_STATE_WAIT),
+      m_StateId2(MOBJ_STATE_REACTION),
+      m_ReactionPermitted(true),
+      m_KouraHitReaction(false),
+      m_ReactionNoCheckPlayer(false) {
+    m_ReactionMask = 0;
+    m_SubActionScripts.m_Funcs = nullptr;
+    std::memset(m_SubActionScripts.m_RunWords, 0, sizeof(m_SubActionScripts.m_RunWords));
+    m_SubActionScripts.m_Num = 0;
+    m_SubActionScripts.m_Last = nullptr;
+    m_SubActionScripts.m_LastType = 0;
+    for (s32 i = 0; i < 3; i++) {
+        m_ScriptFuncs[i].m_Arg = nullptr;
+        m_ScriptFuncs[i].m_Started = false;
+    }
     setWorkCount(0x10);
     m_UseWorkCount = true;
 }
@@ -209,14 +232,13 @@ void Mobj::updateVisibility() {
             param.ignoreHit = false;
             setFollow(followed, param);
         }
-        if (!m_UpdateEnabled) {
-            return;
-        }
     }
-    Chr::updateVisibility();
+    if (m_UpdateEnabled) {
+        Chr::updateVisibility();
+    }
     player::GetMario();
     if (m_Access != nullptr) {
-        // TODO: byte 0xd of the access takes byte 0xc (Access::flags_c is mapped as one u16).
+        reinterpret_cast<u8*>(&m_Access->flags_c)[1] = static_cast<u8>(m_Access->flags_c);
     }
     m_ActionScripts.releaseEnded(1);
     MobjStateManager* states = m_StateManager;
@@ -229,22 +251,22 @@ void Mobj::updateVisibility() {
         return;
     }
     // The distance from the camera hides the map object, and picks its level of detail.
-    const math::Vec3& camPos = GetSceneCameraPos(m_ModelLoads.m_Model.get());
     if (m_DistanceHideLength > 0.0f) {
-        f32 distSq = (camPos - m_Position).LengthSquared();
+        const math::Vec3& camPos = GetSceneCameraPos(m_ModelLoads.m_Model.get());
+        f32 distSq = math::Vec3Static::DistanceSquared(camPos, m_Position);
         if (m_DistanceHideLength * m_DistanceHideLength < distSq) {
             m_DistanceHidden = true;
         }
     }
     if (m_LOD1Dist > 0.0f || m_LOD2Dist > 0.0f) {
-        f32 distSq = (camPos - m_Position).LengthSquared();
-        gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getObj();
+        const math::Vec3& camPos = GetSceneCameraPos(m_ModelLoads.m_Model.get());
+        f32 distSq = math::Vec3Static::DistanceSquared(camPos, m_Position);
         if (m_LOD1Dist > 0.0f && m_LOD1Dist * m_LOD1Dist < distSq) {
-            obj->m_LodRequest = 1;
+            m_ModelLoads.m_Model->getObj()->m_LodRequest = 1;
         } else if (m_LOD2Dist > 0.0f && m_LOD2Dist * m_LOD2Dist < distSq) {
-            obj->m_LodRequest = 2;
+            m_ModelLoads.m_Model->getObj()->m_LodRequest = 2;
         } else {
-            obj->m_LodRequest = 0;
+            m_ModelLoads.m_Model->getObj()->m_LodRequest = 0;
         }
     }
     if (m_Dispos == nullptr || !m_Dispos->distErase || m_DisableUseDistErase) {
@@ -253,36 +275,86 @@ void Mobj::updateVisibility() {
     if (m_ModelLoads.m_Model->getObj()->m_FadeType == 3) {
         return;
     }
-    const math::Vec3& eyePos = GetSceneCameraPos(m_ModelLoads.m_Model.get());
+    cam::Manager* camMgr = cam::GetManager();
+    math::Vec3 eyePos =
+        *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
     player::Player* mario = player::GetMario();
     std::string parentName(m_DistEraseParent);
     bool fade = false;
     Mobj* parent = nullptr;
     if (!parentName.empty()) {
-        parent = Find(parentName.c_str());
-        if (parent != nullptr) {
-            gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
-            fade = parentObj->m_DisplayType == 1 && parentObj->m_FadeType != 1;
-        } else {
-            fade = col::g_Manager->isContainBoundingBox(parentName, mario->m_Position, 0.0f);
+        for (chr::Chr& c : fld::g_Manager->m_MobjManager->m_ChrList) {
+            if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+                parent = chr::DynamicCast<Mobj>(&c);
+                if (parent != nullptr) {
+                    gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
+                    fade = parentObj->m_DisplayType == 1 && parentObj->m_FadeType != 1;
+                    goto after_fade_check;
+                }
+                break;
+            }
         }
+        fade = fld::g_Manager->m_ColManager->isContainBoundingBox(parentName.c_str(), math::Vec3(mario->m_Position),
+                                                                  0.0f);
     } else if (isHouseOut()) {
-        f32 dx = eyePos.get_x() - m_Position.get_x();
-        f32 dz = eyePos.get_z() - m_Position.get_z();
-        fade = dx * dx + dz * dz < m_CameraFadeNear * m_CameraFadeNear;
+        fade = math::Vec3Static::DistanceSquared(math::Vec3(eyePos.get_x(), 0.0f, eyePos.get_z()),
+                                                 math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) <
+               m_CameraFadeNear * m_CameraFadeNear;
     }
+after_fade_check:
     if (m_DistErased != fade) {
         s32 fadeType = fade ? 2 : 1;
-        gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getObj();
-        obj->startFade(fadeType);
-        if (parent != nullptr) {
+        if (parent == nullptr) {
+            gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
+            s32 prevFadeType = myObj->m_FadeType;
+            if (prevFadeType != 3) {
+                auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+                if (it != myObj->m_Components.end() && it->second != nullptr) {
+                    gfx::ModelFadeComponent* myFade = static_cast<gfx::ModelFadeComponent*>(it->second);
+                    myObj->m_PrevFadeType = prevFadeType;
+                    myObj->m_FadeType = fadeType;
+                    myFade->m_Step = 0.12f;
+                    if (!fade) {
+                        if (prevFadeType == 0) {
+                            myFade->m_Rate = 0.0f;
+                        }
+                    } else if (prevFadeType == 0) {
+                        if (myFade->m_OnFadeOutStart) {
+                            myFade->m_OnFadeOutStart(myFade->m_Model);
+                        }
+                        myFade->m_Rate = myFade->m_Step;
+                        myFade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
+                    }
+                }
+            }
+        } else {
+            f32 step = 0.0f;
             gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
-            gfx::ModelFadeComponent* parentFade =
-                static_cast<gfx::ModelFadeComponent*>(parentObj->m_Components.at(gfx::ModelFadeComponent::KIND));
-            gfx::ModelFadeComponent* myFade =
-                static_cast<gfx::ModelFadeComponent*>(obj->m_Components.at(gfx::ModelFadeComponent::KIND));
-            if (parentFade != nullptr && myFade != nullptr) {
-                myFade->m_Step = parentFade->m_Step;
+            auto parentIt = parentObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+            if (parentIt != parentObj->m_Components.end() && parentIt->second != nullptr) {
+                step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Step;
+            }
+            gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
+            s32 prevFadeType = myObj->m_FadeType;
+            if (prevFadeType != 3) {
+                auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+                if (it != myObj->m_Components.end() && it->second != nullptr) {
+                    gfx::ModelFadeComponent* myFade = static_cast<gfx::ModelFadeComponent*>(it->second);
+                    myObj->m_PrevFadeType = prevFadeType;
+                    myObj->m_FadeType = fadeType;
+                    myFade->m_Step = step;
+                    if (!fade) {
+                        if (prevFadeType == 0) {
+                            myFade->m_Rate = 0.0f;
+                        }
+                    } else if (prevFadeType == 0) {
+                        if (myFade->m_OnFadeOutStart) {
+                            myFade->m_OnFadeOutStart(myFade->m_Model);
+                        }
+                        myFade->m_Rate = myFade->m_Step;
+                        myFade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
+                    }
+                }
             }
         }
         m_DistErased = fade;
@@ -299,7 +371,7 @@ void Mobj::updateBefore() {
     if (!(m_DrawFlags & 1)) {
         return;
     }
-    player::Player* mario = player::g_Manager->find("mario");
+    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     if (mario == nullptr) {
         return;
     }
@@ -451,22 +523,27 @@ static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Mobj::canReact() {
-    // TODO: three words not mapped yet: the byte at 0x5c of g_Manager->m_MobjManager (reactions
-    // paused), the word at Chr 0x218 (the hit bits of the last frame, compared with 0x214) and
-    // bit 1 of the word at 0xc of g_Manager->m_MaplinkManager (a map link is running).
-    bool reactionsPaused = false;
-    u32 lastHitBits = 0;
-    bool linkRunning = false;
-    bool hit = !reactionsPaused && ((m_DrawFlags ^ lastHitBits) & m_ReactionFlags) != 0;
-    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    u32 lastHitBits = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(this) + 0x218);
+    u8 reactionsPaused = *reinterpret_cast<const u8*>(&fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled);
+    bool hit = (reactionsPaused == 0) & (((m_DrawFlags ^ lastHitBits) & m_ReactionFlags) != 0);
+    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && !m_ReactionNoCheckPlayer) {
-        // TODO: Mario may set it off unless he is held (Player 0x1030), one of his two action
-        // contexts (0x1038, 0x12a8) is in state 1, he has style bit 0x10 (0x1018 -> +4), he is
-        // not on the ground (0x7100531780), or the pouch's HP is 0.
         bool playable = true;
-        hit = hit && playable && pouch::g_PouchData->hp > 0;
+        if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(mario) + 0x1030)) {
+            playable = false;
+        } else if (mario->m_DamageEvent.get() != nullptr &&
+                   mario->m_DamageEvent->m_State == as::Context::STATE_RUNNING) {
+            playable = false;
+        } else if (mario->m_SystemCtrlEvent.get() != nullptr &&
+                   mario->m_SystemCtrlEvent->m_State == as::Context::STATE_RUNNING) {
+            playable = false;
+        }
+        bool hpOk = pouch::g_PouchData->hp > 0;
+        bool eventOk = (mario->m_Flags->event & 0x10) == 0;
+        hit &= playable & hpOk & eventOk & mario->isFree();
     }
-    return !linkRunning && hit;
+    u8 linkFlags = *reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(fld::g_Manager->m_MaplinkManager) + 0xc);
+    return ((linkFlags & 2) == 0) & hit;
 }
 
 // 0x7100440124
@@ -492,8 +569,7 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     if (sets[0].id == nullptr) {
         return sets;
     }
-    // TODO: the data module is the res::ResHandle at 0x1a8 of the object behind GOT 0x7100f0bf10.
-    res::ResHandle* dataRes = nullptr;
+    res::ResHandle* dataRes = &g_Wld->m_FldData;
     const ItemSetData* data = static_cast<const ItemSetData*>(
         dataRes->getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
     if (data == nullptr) {
@@ -507,10 +583,23 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     if (data->id == nullptr) {
         return &s_DefaultItemSet;
     }
-    // TODO: the entry chosen by weight when mode > 0 (the loop at +0x214 subtracts each entry's
-    // weight); entry 0 otherwise.
     s32 index = 0;
-    if (data->mode < 1 && data->count < 1) {
+    if (data->mode >= 1) {
+        if (data->entryNum < 1) {
+            return &s_DefaultItemSet;
+        }
+        u32 r = 0;
+        for (; index < data->entryNum; index++) {
+            u32 weight = data->entries[index].weight;
+            if (r < weight) {
+                break;
+            }
+            r -= weight;
+        }
+        if (index == data->entryNum) {
+            return &s_DefaultItemSet;
+        }
+    } else if (data->count < 1) {
         return &s_DefaultItemSet;
     }
     const char* item = data->entries[index].item;
@@ -521,14 +610,12 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     if (itemData == nullptr || static_cast<u32>(itemData->kind - item::ITEM_KIND_KEY_NORMAL) > 3) {
         return &s_DefaultItemSet;
     }
-    // An important thing is given once: once its get flag (0x7100559e70 names it) is set, the
-    // coin is given instead.
-    // TODO: 0x7100559e70 (not named yet) turns as::string(item) into the flag's name.
-    std::string flag;
+    // An important thing is given once: once its get flag is set, the coin is given instead.
+    std::string flag = item::GetCollectedFlag(as::string(item));
     if (pouch::g_Switch->getGswf(flag.c_str())) {
         return &s_DefaultItemSet;
     }
-    return sets;
+    return &sets[index];
 }
 
 // 0x7100440484
@@ -556,8 +643,9 @@ void Mobj::resetItemSetEntryCount() {
 
 // Starts the context "<name>_<event>" for the script function `func` of `script`, gives it the
 // map object and the map and runs it (inlined into each run function).
-static inline void RunEvent(Mobj* mobj, as::ContextHandle* out, const as::ScriptHandle& script,
-                            const char* func, const char* event) {
+static inline __attribute__((always_inline)) void RunEvent(Mobj* mobj, as::ContextHandle* out,
+                                                           const as::ScriptHandle& script, const char* func,
+                                                           const char* event) {
     std::string decl = FunctionDecl(func);
     char name[0x100];
     sprintf(name, "%s_%s", mobj->m_Name, event);
@@ -571,7 +659,7 @@ static inline void RunEvent(Mobj* mobj, as::ContextHandle* out, const as::Script
         return;
     }
     ctx->m_Mobj = GetHandle(mobj->m_Data->id, MobjHandle(mobj));
-    if (gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap()) {
+    if (gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap()) {
         ctx->m_Gmap = gmap::GmapHandle(gmap);
     }
     if (ctx->m_State == as::Context::STATE_RUNNING) {
@@ -584,9 +672,9 @@ static inline void RunEvent(Mobj* mobj, as::ContextHandle* out, const as::Script
 // script, then the loaded script "mobj_default" (TODO: the walk at runMain +0x330 compares the
 // loaded scripts' names with strcmp).
 // Inlined into each run function.
-static inline as::ScriptHandle FindEventScript(Mobj* mobj, const char* decl) {
+static inline __attribute__((always_inline)) as::ScriptHandle FindEventScript(Mobj* mobj, const char* decl) {
     (void)mobj;
-    if (gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap()) {
+    if (gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap()) {
         as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
         if (as::g_Manager->findFunction(script, decl) != nullptr) {
             return script;
@@ -605,22 +693,71 @@ static inline as::ScriptHandle FindEventScript(Mobj* mobj, const char* decl) {
 
 // 0x71004406d8
 void Mobj::runAction() {
-    // TODO: the 2 KB body is read only in outline: it stops m_EndContext (the action still
-    // running), then runs the record's funcAction, else the kind's, else "action", keeping the
-    // context in m_EndContext.
-    as::g_Manager->stopContext(m_EndContext, false);
-    m_EndContext.reset();
-    const char* func = (m_Dispos != nullptr && m_Dispos->funcAction != nullptr) ? m_Dispos->funcAction
-                                                                                : m_Data->funcAction;
-    if (func == nullptr) {
-        func = "action";
+    fld::Manager* field = fld::g_Manager;
+    bool paused = true;
+    if (!field->m_InBattle) {
+        const u8* npcMgr = reinterpret_cast<const u8*>(field->m_NpcManager);
+        const auto& talkers = *reinterpret_cast<const std::vector<u8[0x20]>*>(npcMgr + 0x78);
+        if (static_cast<s32>(talkers.size()) <= 0 && !field->m_BattleStarting) {
+            paused = reinterpret_cast<const u8*>(pouch::g_PouchData)[0x49a5] != 0;
+        }
     }
-    std::string decl = FunctionDecl(func);
-    as::ScriptHandle script = m_Script;
-    if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
-        script = FindEventScript(this, decl.c_str());
+    ui::hud::WinWork& win = ui::hud::g_WinWork;
+    if (paused ||
+        ((win.flags & 0x1000) == 0 && ((win.openTimer != 0 && win.openTimer < 200) || win.openRequested))) {
+        m_ReactionEndRequest = true;
+        return;
     }
-    RunEvent(this, &m_EndContext, script, func, "action");
+    if (m_EndContext.get() != nullptr && m_ReactionPermitted) {
+        as::g_Manager->stopContext(m_EndContext, true);
+        m_EndContext.reset();
+    }
+    std::string decl;
+    if (!m_SwitchAction.empty()) {
+        decl = "void " + m_SwitchAction + "(void)";
+    } else {
+        const char* func =
+            (m_Dispos != nullptr && m_Dispos->funcAction != nullptr) ? m_Dispos->funcAction : m_Data->funcAction;
+        if (func == nullptr) {
+            func = "action";
+        }
+        char buf[0x100];
+        sprintf(buf, "void %s(void)", func);
+        decl = buf;
+    }
+    const as::ContextHandle& mainFuncCtx = m_ScriptFuncs[1].m_Context;
+    if (m_EndContext.get() == nullptr && mainFuncCtx.get() == nullptr) {
+        as::ScriptHandle script = m_ScriptFuncs[2].m_Script;
+        as::ScriptHandle mapScript;
+        if (script.get() == nullptr) {
+            if (gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap()) {
+                mapScript = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
+            }
+        }
+        char name[0x100];
+        sprintf(name, "%s_%s", m_Name, "action");
+        as::string asName(name);
+        if (as::g_Manager->findFunction(script.get(), decl.c_str(), nullptr, false) != nullptr) {
+            m_EndContext = as::g_Manager->createNamedContext(asName.c_str(), script, decl.c_str(), 0, 0x10, 2);
+        } else {
+            m_EndContext = as::g_Manager->createNamedContext(asName.c_str(), mapScript, decl.c_str(), 0, 0x10, 2);
+        }
+    }
+    if (m_EndContext.get() != nullptr) {
+        if (as::Context* mainCtx = m_MainContext.get()) {
+            if (mainCtx->m_State == as::Context::STATE_RUNNING) {
+                mainCtx->m_PauseCount++;
+            }
+        }
+        m_ReactionPermitted = false;
+        m_EndContext->m_Mobj = GetHandle(m_Name, MobjHandle(this));
+        as::Context* ctx = m_EndContext.get();
+        if (ctx->m_State == as::Context::STATE_RUNNING) {
+            as::g_Manager->executeContext(ctx, false, std::function<void(as::Context*)>(), false);
+        }
+        as::g_Manager->executeInherited();
+        m_ReactionCount++;
+    }
 }
 
 // 0x7100440ed8
@@ -710,8 +847,7 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
         }
     } else {
         u32 prevHit = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(this) + 0x21c);
-        u32 mask = *reinterpret_cast<const u32*>(pad_f24 + (0xf2c - 0xf24));
-        if ((mask & hitPlace) == 0 && (prevHit & hitPlace) == 0) {
+        if ((m_ReactionMask & hitPlace) == 0 && (prevHit & hitPlace) == 0) {
             return;
         }
     }
@@ -729,7 +865,7 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
         return;
     }
     m_ReactionHitPlace = hitPlace;
-    pad_f24[0xf28 - 0xf24] = direct;
+    m_DirectReaction = direct;
     m_StateId = MOBJ_STATE_REACTION;
     m_StateManager->change(MOBJ_STATE_REACTION);
 }
@@ -786,7 +922,7 @@ void Mobj::releaseScripts() {
     if (as::Context* context = m_MainContext.get()) {
         context->m_HeldRunCtrl &= ~0x7fff;
     }
-    if (as::Context* context = as::ContextHandle(m_SubContext.get()).get()) {
+    if (as::Context* context = as::ContextHandle(m_SubActionScripts.m_Current.get()).get()) {
         context->m_HeldRunCtrl &= ~0x7fff;
     }
 }
@@ -796,7 +932,7 @@ void Mobj::holdScripts() {
     if (as::Context* context = m_MainContext.get()) {
         context->m_HeldRunCtrl |= 0x7fff;
     }
-    if (as::Context* context = as::ContextHandle(m_SubContext.get()).get()) {
+    if (as::Context* context = as::ContextHandle(m_SubActionScripts.m_Current.get()).get()) {
         context->m_HeldRunCtrl |= 0x7fff;
     }
 }
@@ -1141,17 +1277,246 @@ void OnExitField() {
 
 // 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
-    // TODO: the 13.7 KB body is read only in outline. It clears the work (m_Active, the unit
-    // table, the alliances, the AC, the after reactions ...), keeps `info` in
-    // m_FieldBattleInfo, allocates and constructs the command work (0x710079e3bc), the stage
-    // data (0x710079d2fc), the AC work (0x71007a2fc0), the 0x7100f0... objects 0x71007a7d74,
-    // 0x71007a8210, 0x71007a87d4 and 0x71007ad8bc, starts the UI (ui::Manager::entry),
-    // constructs the audience in place (AudienceWork::AudienceWork), the 64 stage objects
-    // (StageObject::StageObject, twice 32), the camera (BattleCamera::BattleCamera on
-    // m_Camera), and names the stage set's scripts ("%s_%s" of the set's prefix).
+    m_Active = false;
+    m_Running = false;
+    m_ContinueFieldBGM = false;
+    m_ContinueFieldEnv = false;
+    m_Turn = 0;
+    *reinterpret_cast<u32*>(pad_8) = 0;
+    m_SeqStage = 0;
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 3; i++) {
+        m_Alliances[i].m_LossCondition = 0;
+        m_Alliances[i].m_FaceDirection = 0;
+        m_Alliances[i].m_Defeated = false;
+    }
+    std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseEventTable) +
+                              sizeof(m_AttackUnitId) + sizeof(m_LectureUnitId) +
+                              sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(pad_548) +
+                              sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) +
+                              sizeof(m_SeqInit) + sizeof(m_SeqFirstAct) + sizeof(m_SeqTurn) +
+                              sizeof(m_Phase) + sizeof(m_SeqMove) + sizeof(m_SeqAct) +
+                              sizeof(m_SeqEnd) + sizeof(pad_574));
+    m_FieldBattleInfo = nullptr;
+    m_StatusWindowEpilogue = false;
+    m_StatusWindowLecture = false;
+    m_StatusWindowSystem = false;
+    m_StatusWindowOn = false;
+    m_StatusWindowAPRecovery = false;
+    std::memset(m_PartyKeep, 0, sizeof(m_PartyKeep));
+    std::memset(m_MonosiriFlags, 0, sizeof(m_MonosiriFlags) + sizeof(m_PoseStayFlags) +
+                                        sizeof(m_MarioJumpMoves) * 32 + sizeof(m_TurnCount) +
+                                        sizeof(m_SuccessCountAC) + sizeof(m_FailedCountAC) +
+                                        sizeof(m_MarioFireDamageCount) +
+                                        sizeof(m_PartyFireDamageCount) +
+                                        sizeof(m_AfterReactions) + sizeof(m_StatusChangeMsgs) +
+                                        sizeof(m_StatusChangeText));
+    m_StatusChangeMsgMask = 0;
+    m_PinchSoundTimer = 0.0f;
+    m_MajinaiDone = 0;
+    std::memset(pad_2460, 0, sizeof(pad_2460));
+    m_MarioJumpDisableTurn = 0;
+    m_MarioHammerDisableTurn = 0;
+    m_MarioItemDisableTurn = 0;
+    m_MarioJumpDisableDisp = 0;
+    m_MarioHammerDisableDisp = 0;
+    std::memset(pad_24b8, 0, sizeof(pad_24b8));
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 4; i++) {
+        m_ReserveItems[i].assign("ITEM_NULL");
+    }
+    std::memset(pad_2538, 0, sizeof(pad_2538));
+    m_SacFrankliACResult = 0;
+    m_LectureFlags = 0;
+    std::memset(pad_2550, 0, sizeof(pad_2550));
+    m_ACMasterSelectAction = 0;
+    m_ACMasterMode = 0;
+    m_ModelSetupCount = 0;
+    m_GameSpeed = 1.0f;
+    m_Command = nullptr;
+    m_Audience = nullptr;
+    m_StageData = nullptr;
+    m_StageWork = nullptr;
+    m_AC = nullptr;
+    m_UnitModelManager = nullptr;
+    m_MobjManager = nullptr;
+    m_ItemManager = nullptr;
+    m_MapManager = nullptr;
+    m_EffectManager = nullptr;
+
+    std::memset(&g_WeaponTargetWork, 0, sizeof(g_WeaponTargetWork));
+
+    void* owner = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(sys::time::g_Manager) + 0x58);
+
+    map::Manager* mapMgr = new map::Manager();
+    *reinterpret_cast<void**>(reinterpret_cast<u8*>(mapMgr) + 0x20) = owner;
+    mapMgr->m_Group = this;
+    mapMgr->m_Main = nullptr;
+    mapMgr->m_Sub = nullptr;
+    map::g_Manager = mapMgr;
+    m_MapManager = mapMgr;
+
+    mobj::Manager* mobjMgr = static_cast<mobj::Manager*>(::operator new(sizeof(mobj::Manager)));
+    std::memset(mobjMgr, 0, sizeof(mobj::Manager));
+    new (&mobjMgr->m_ChrList)
+        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
+    new (&mobjMgr->m_MobjAlloc) util::FastAllocLite<mobj::Mobj, 0>();
+    *reinterpret_cast<void**>(reinterpret_cast<u8*>(mobjMgr) + 0x20) = owner;
+    mobjMgr->m_Group = this;
+    mobjMgr->m_MobjAlloc.Initialize(0x200, 0x20);
+    mobjMgr->m_EntryCount = 0;
+    mobj::g_Manager = mobjMgr;
+    m_MobjManager = mobjMgr;
+
+    item::Manager* itemMgr = static_cast<item::Manager*>(::operator new(sizeof(item::Manager)));
+    std::memset(itemMgr, 0, sizeof(item::Manager));
+    new (&itemMgr->m_ChrList)
+        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
+    new (&itemMgr->m_ItemAlloc) util::FastAllocLite<item::Item, 0>();
+    *reinterpret_cast<void**>(reinterpret_cast<u8*>(itemMgr) + 0x20) = owner;
+    itemMgr->m_Group = this;
+    itemMgr->m_ItemAlloc.Initialize(0x400, 0x20);
+    itemMgr->m_EntryCount = 0;
+    item::g_Manager = itemMgr;
+    m_ItemManager = itemMgr;
+
+    unit::ModelManager* modelMgr =
+        static_cast<unit::ModelManager*>(::operator new(sizeof(unit::ModelManager)));
+    std::memset(modelMgr, 0, sizeof(unit::ModelManager));
+    new (&modelMgr->m_ChrList)
+        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
+    new (&modelMgr->m_ModelAlloc) util::FastAllocLite<unit::Model, 0>();
+    *reinterpret_cast<void**>(reinterpret_cast<u8*>(modelMgr) + 0x20) = owner;
+    modelMgr->m_Group = this;
+    modelMgr->m_ModelAlloc.Initialize(0x200, 0x20);
+    modelMgr->m_EntryCount = 0;
+    unit::g_ModelManager = modelMgr;
+    m_UnitModelManager = modelMgr;
+
+    effect::Manager* effectMgr =
+        static_cast<effect::Manager*>(::operator new(sizeof(effect::Manager)));
+    std::memset(effectMgr, 0, sizeof(effect::Manager));
+    new (&effectMgr->m_List)
+        nn::util::IntrusiveList<effect::Effect,
+                                nn::util::IntrusiveListBaseNodeTraits<effect::Effect>>();
+    new (&effectMgr->m_Alloc) util::FastAllocLite<effect::Effect, 0>();
+    effectMgr->m_Owner = this;
+    effectMgr->m_Alloc.Initialize(0x200, 0x20);
+    effect::g_Manager = effectMgr;
+    m_EffectManager = effectMgr;
+
+    m_UIManager->entry();
+
+    CommandWork* cmd = new CommandWork();
+    std::memset(cmd, 0, sizeof(CommandWork));
+    new (cmd) CommandWork();
+    m_Command = cmd;
+
+    StageData* stageData = static_cast<StageData*>(::operator new(sizeof(StageData)));
+    std::memset(stageData, 0, sizeof(StageData));
+    stageData->m_Flags = 0;
+    stageData->m_Size = nn::util::Vector3f::ConstantZero;
+    stageData->m_AudienceArea = nn::util::Vector3f::ConstantZero;
+    m_StageData = stageData;
+
+    StageWork* stageWork = new StageWork();
+    std::memset(stageWork, 0, sizeof(StageWork));
+    new (stageWork) StageWork();
+    m_StageWork = stageWork;
+
+    AudienceWork* audience = new AudienceWork();
+    std::memset(audience, 0, sizeof(AudienceWork));
+    new (audience) AudienceWork();
+    m_Audience = audience;
+
+    ACWork* ac = new ACWork();
+    std::memset(ac, 0, sizeof(ACWork));
+    new (ac) ACWork();
+    m_AC = ac;
+
     m_FieldBattleInfo = info;
-    new (m_Audience) AudienceWork();
+    std::memset(g_BtlPads, 0, sizeof(g_BtlPads));
+
+    const auto* table = static_cast<const std::pair<const char*, f32>*>(
+        data::g_ParamDataRes.getAs<res::ResElf>()->m_File->getSymbol("wld::btl::data::s_Data"));
+    for (s32 i = 0;; i++) {
+        if (table[i].first != nullptr && std::strcmp(table[i].first, "BTLPAD_INPUT_LEVEL_STICK") == 0) {
+            g_BtlPadStickThreshold = static_cast<s32>(table[i].second);
+            break;
+        }
+    }
+
+    g_ACHelpOpen = false;
+    std::memset(&g_ACHelpDisp, 0, sizeof(g_ACHelpDisp));
+    g_ACHelpDisp.m_ClosingApplied = true;
+    g_ACHelpDisp.m_Closing = true;
+
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        m_AfterReactions[i].m_UnitId = -1;
+        m_AfterReactions[i].m_DataIndex = -1;
+    }
+    m_StatusChangeMsgMask = 0;
+    std::memset(m_StatusChangeMsgs, 0, sizeof(m_StatusChangeMsgs) + sizeof(m_StatusChangeText));
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
+        m_StatusChangeMsgs[i].m_Type = -1;
+    }
+
     new (m_Camera) BattleCamera();
+    m_Camera->m_Flags = 0;
+    static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
+    if (static_cast<u32>(m_FieldBattleInfo->m_FirstAttack) < 10) {
+        m_Camera->m_Mode = s_InitModes[m_FieldBattleInfo->m_FirstAttack];
+    }
+    m_Camera->m_ModeStep = 0;
+    m_Camera->m_PriLimit = 0;
+    m_Camera->m_MoveSpeedLv = 1;
+    m_Camera->m_ZoomSpeedLv = 1;
+    m_Camera->m_DefaultAt[0] = 0.0f;
+    m_Camera->m_DefaultAt[1] = 60.0f;
+    m_Camera->m_DefaultAt[2] = 0.0f;
+    m_Camera->m_DefaultPos[0] = -32.0f;
+    m_Camera->m_DefaultPos[1] = 109.0f;
+    m_Camera->m_DefaultPos[2] = 717.0f;
+    m_Camera->m_PosOffset = math::Vec3::Zero();
+    m_BattleFlags2 |= BATTLE_FLAG2_NO_PINCH_DANGER;
+
+    map::Map* mainMap = new map::Map(m_MapManager, m_MapManager->m_Group);
+    mainMap->init("main", info->m_StageModelName.c_str(), false);
+    m_MapManager->m_ChrList.push_back(*mainMap);
+    m_MapManager->m_Main = mainMap;
+
+    if (!info->m_Unk4B8.empty() && info->m_Unk4B8[0] != '/') {
+        map::Map* subMap = new map::Map(m_MapManager, m_MapManager->m_Group);
+        subMap->init("sub", info->m_Unk4B8.c_str(), true);
+        m_MapManager->m_ChrList.push_back(*subMap);
+        m_MapManager->m_Sub = subMap;
+    }
+
+    m_MapManager->entryStageMobjs(info->m_SetData->m_BgSetAttack);
+
+    const char* bgEvent = *reinterpret_cast<const char* const*>(
+        reinterpret_cast<const u8*>(info->m_SetData->m_BgSetAttack) + 0x20);
+    bool hasBgProp = false;
+    if (bgEvent != nullptr && bgEvent[0] != '\0') {
+        static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
+        char buf[264];
+        std::snprintf(buf, sizeof(buf), "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet],
+                      bgEvent);
+        if (scene::g_StartupData->hasProperty(0, buf, std::strlen(buf))) {
+            hasBgProp = true;
+        }
+    }
+    if (!hasBgProp) {
+        m_BattleFlags2 |= BATTLE_FLAG2_NO_GFX_SUB_PARAM;
+    }
+
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        m_Units[i] = nullptr;
+    }
+    m_Active = true;
 }
 
 // 0x71004495d4

@@ -13,6 +13,7 @@ const s32 SCISSOR_CURSOR_COUNT = 5;
 
 class UIScissor : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIScissor() override;
 
     const UIType* getType() override;

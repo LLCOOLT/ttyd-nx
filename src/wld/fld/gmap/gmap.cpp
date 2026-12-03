@@ -204,18 +204,15 @@ void Gmap::hideNode(const char* name, bool copyToChildren) {
 
 // 0x7100514a30
 void Gmap::hideNodeTree(s32 index, bool withSiblings) {
-    while (true) {
-        GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, false);
-        if (!withSiblings) {
-            return;
-        }
-        if (m_NodeLinks[index].child >= 0) {
-            hideNodeTree(m_NodeLinks[index].child, true);
-        }
-        index = m_NodeLinks[index].next;
-        if (index < 0) {
-            return;
-        }
+    GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, false);
+    if (!withSiblings) {
+        return;
+    }
+    if (m_NodeLinks[index].child >= 0) {
+        hideNodeTree(m_NodeLinks[index].child, true);
+    }
+    if (m_NodeLinks[index].next >= 0) {
+        hideNodeTree(m_NodeLinks[index].next, true);
     }
 }
 
@@ -234,18 +231,15 @@ void Gmap::showNode(const char* name, bool copyToChildren) {
 
 // 0x7100514c18
 void Gmap::showNodeTree(s32 index, bool withSiblings) {
-    while (true) {
-        GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, true);
-        if (!withSiblings) {
-            return;
-        }
-        if (m_NodeLinks[index].child >= 0) {
-            showNodeTree(m_NodeLinks[index].child, true);
-        }
-        index = m_NodeLinks[index].next;
-        if (index < 0) {
-            return;
-        }
+    GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, true);
+    if (!withSiblings) {
+        return;
+    }
+    if (m_NodeLinks[index].child >= 0) {
+        showNodeTree(m_NodeLinks[index].child, true);
+    }
+    if (m_NodeLinks[index].next >= 0) {
+        showNodeTree(m_NodeLinks[index].next, true);
     }
 }
 

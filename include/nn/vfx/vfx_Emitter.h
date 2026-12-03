@@ -53,7 +53,11 @@ struct ResEmitter {
 struct EmitterResource {
     u8 pad_00[0x10];
     char name[1];
-    u8 pad_11[0x764 - 0x11];
+    u8 pad_11[0x753 - 0x11];
+    // How particle coordinates are transformed (0 = emitter world, 2 = particle rotation + emitter
+    // world position, other = full particle world matrix; name invented).
+    u8 m_CoordType;  // 0x753
+    u8 pad_754[0x764 - 0x754];
     // gfx::EffectDistributor moves the emitters whose value is 10 (name invented).
     s32 m_DrawPath;  // 0x764
     u8 pad_768[0x898 - 0x768];
@@ -91,9 +95,19 @@ public:
     f32 m_ScaleB;  // 0x74
     EmitterSet* m_pEmitterSet;  // 0x78
     Emitter* m_pNextEmitter;  // 0x80
-    u8 pad_088[0xa0 - 0x88];
+    u8 pad_088[0x98 - 0x88];
+    void* m_Unk098;  // 0x98
     detail::EmitterResource* m_pEmitterResource;  // 0xa0
-    u8 pad_0a8[0x238 - 0xa8];
+    u8 pad_0a8[0x1d0 - 0xa8];
+    nn::util::Float4* m_pParticlePos;     // 0x1d0
+    u8 pad_1d8[0x1e8 - 0x1d8];
+    float32x4_t* m_pParticleVec1e8;       // 0x1e8
+    float32x4_t* m_pParticleVec1f0;       // 0x1f0
+    u8 pad_1f8[0x210 - 0x1f8];
+    nn::util::Float4* m_pParticleMatX;    // 0x210
+    nn::util::Float4* m_pParticleMatY;    // 0x218
+    nn::util::Float4* m_pParticleMatZ;    // 0x220
+    u8 pad_228[0x238 - 0x228];
     detail::EmitterRuntimeResource* m_pEmitterRes;  // 0x238
     u8 pad_240[0x340 - 0x240];
     // The emitter's world matrix: its three axes (their lengths are its scale) and position.
@@ -107,8 +121,13 @@ public:
     s32 m_DrawViewFlag;  // 0x400
     u8 pad_404[0x410 - 0x404];
     void* m_pUserData;  // 0x410: freed by the game when it destroys the set
-    u8 pad_418[0x440 - 0x418];
+    u8 pad_418[0x420 - 0x418];
+    u8 m_Unk420[0x440 - 0x420];  // 0x420
     Emitter* m_pChildHead;  // 0x440
+    u8 pad_448[0x624 - 0x448];
+    nn::util::Float3 m_Unk624;  // 0x624
+    u8 pad_630[0x654 - 0x630];
+    f32 m_Unk654;  // 0x654
 };
 
 class EmitterSet {
@@ -156,7 +175,9 @@ public:
     float32x4_t m_Position;  // 0x90
     u8 pad_0a0[0x100 - 0xa0];
     nn::util::Vector4fType m_Color;  // 0x100
-    u8 pad_110[0x17c - 0x110];
+    u8 pad_110[0x140 - 0x110];
+    float32x4_t m_Scale;  // 0x140
+    u8 pad_150[0x17c - 0x150];
     s32 m_EmitterCount;  // 0x17c
     u8 pad_180[0x1c0 - 0x180];
     void* m_pUserData;  // 0x1c0
@@ -180,6 +201,15 @@ public:
     EmitterSet* m_pEmitterSet = nullptr;
     s32 m_EmitterSetCreateId = -1;
 };
+
+// Runtime particle attribute evaluation routines (nn::vfx library code).
+void CalcParticleScale(void* unk, float32x4_t* outScale, const detail::EmitterRuntimeResource* res,
+                       const float32x4_t* arg3, const float32x4_t* arg4, f32 life, f32 frame);  // 0x71001cf9d8
+void CalcParticleColor(void* unk, float32x4_t* outColor, const detail::EmitterRuntimeResource* res,
+                       const float32x4_t* arg3, const void* arg4, const float32x4_t* arg5,
+                       f32 argS0, f32 life, f32 frame);  // 0x71001cffa4
+void CalcParticleRotate(void* unk, float32x4_t* outRotate, const detail::EmitterRuntimeResource* res,
+                        const float32x4_t* arg3, const float32x4_t* arg4, f32 frame);  // 0x71001d16b4
 
 }  // namespace vfx
 }  // namespace nn

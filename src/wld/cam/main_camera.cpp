@@ -38,8 +38,7 @@ namespace {
 
 // Sets the speed limits of `shift` and starts it over, as MainCamera::reset does.
 inline void ResetShift(Shift& shift, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
-    shift.reset();
-    shift.m_Speed = 0.0f;
+    shift.Shift::reset();
     shift.m_ReserveCount = reserveCount;
     shift.m_Max = maxSpeed;
     shift.m_Accel = maxAccel;
@@ -375,7 +374,31 @@ void MainCamera::copyState(const MainCamera& source) {
     copyTo(const_cast<MainCamera*>(&source));
     m_Name[0] = '\0';
     m_UseRoad = source.m_UseRoad;
-    // TODO: the shift settings and the shifts (0x2a0-0x508) are copied member by member.
+    m_StaticTarget.m_Pos = source.m_StaticTarget.m_Pos;
+    m_ViewAngleY = source.m_ViewAngleY;
+    m_DisableShiftX = source.m_DisableShiftX;
+    m_ShiftXRate = source.m_ShiftXRate;
+    m_ShiftXRateZScale = source.m_ShiftXRateZScale;
+    m_ShiftXViewRate = source.m_ShiftXViewRate;
+    m_ShiftXReserveCount = source.m_ShiftXReserveCount;
+    m_ShiftXMaxSpeed = source.m_ShiftXMaxSpeed;
+    m_ShiftXMaxAccel = source.m_ShiftXMaxAccel;
+    m_DisableShiftY = source.m_DisableShiftY;
+    m_ShiftYRate = source.m_ShiftYRate;
+    m_ShiftYRateZScale = source.m_ShiftYRateZScale;
+    m_ShiftYViewRate = source.m_ShiftYViewRate;
+    m_ShiftYReserveCount = source.m_ShiftYReserveCount;
+    m_ShiftYMaxSpeed = source.m_ShiftYMaxSpeed;
+    m_ShiftYMaxAccel = source.m_ShiftYMaxAccel;
+    m_ShiftTranslateX = source.m_ShiftTranslateX;
+    m_ShiftTranslateY = source.m_ShiftTranslateY;
+    m_ShiftX = source.m_ShiftX;
+    m_ShiftY = source.m_ShiftY;
+    m_PartyShift = source.m_PartyShift;
+    m_PartyShiftState = source.m_PartyShiftState;
+    m_PausePartyShift = source.m_PausePartyShift;
+    m_AnimOffset = source.m_AnimOffset;
+    m_AnimRotateY = source.m_AnimRotateY;
     m_Target = source.m_Target;
     m_ResetRoad = source.m_ResetRoad;
     strcpy(m_AnimName, source.m_AnimName);

@@ -276,7 +276,7 @@ public:
     gfx::GlowFilter* m_GlowFilter;                       // 0x450
     gfx::PlanarShadowReceiver* m_PlanarShadowReceiver2d;  // 0x458
     std::shared_ptr<gfx::LightGroup> m_LightGroups[SCENE_COUNT];  // 0x460
-    u8 m_SceneIndex;                                     // 0x480: 1 in a battle
+    bool m_SceneIndex;                                   // 0x480: 1 in a battle
     u8 pad_481[0x488 - 0x481];
     // The render parameters each scene uses (changeRenderParams).
     std::string m_RenderParamsIds[SCENE_COUNT];          // 0x488

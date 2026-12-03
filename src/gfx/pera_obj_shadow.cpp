@@ -25,17 +25,72 @@
 
 namespace gfx {
 
+namespace {
+void InitShadowSampler(nn::gfx::SamplerInfo& info) {
+    info.SetDefault();
+    info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipPoint);
+    info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+    info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+    info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
+}
+}  // namespace
+
 // 0x71009e1e9c
-// Giant (7316 bytes): only the outline is written.
-PeraObjShadow::PeraObjShadow(Manager& manager) : RenderObj(manager) {
-    // TODO: main builds, in order: the eight draw tasks (std::array<Task, 8>), the samplers,
-    // blend, depth-stencil and rasterizer states; the "PeraObjShadow" command buffer
-    // (Manager::addCommandBuffer) and element manager; m_Mesh (two vertex buffers and a
-    // VertexLayout); the blur passes (FrameBuffer::initialize, util::TextureSet::initialize
-    // into the finalizer) and their GaussianFilters; two blend states, eight depth-stencil
-    // states, two rasterizer states and the shadow sampler (Manager::registerSampler); the
-    // shaders; and the channel defaults. The std::function rows of this constructor are its
-    // state setup lambdas ($_0 ... $_16).
+PeraObjShadow::PeraObjShadow(Manager& manager)
+    : RenderObj(manager),
+      m_ElementManager(nullptr),
+      m_CasterScene(nullptr),
+      m_Camera(nullptr),
+      m_BlurSamplingCount(2),
+      m_BlurIntensity(1.0f),
+      m_BlurBias(1.0f),
+      m_MaxCasterCount(MAX_CASTERS),
+      m_ShadowTexture(nullptr),
+      m_CasterCount(0),
+      m_Flag75CasterCount(0),
+      m_MaxChannelCount(CHANNEL_COUNT),
+      m_SunShadowToOcclusion(0),
+      m_LimitBreakMode(false),
+      m_UsesHighQualityForNpc(false),
+      m_UsesSmallTexture(false),
+      m_DisableScaleOffsetVolumeForNpc(false) {
+    CommandBuffer::InitArg cbArg;
+    cbArg.m_Name = "PeraObjShadow";
+    cbArg.m_Type = nn::gfx::CommandBufferType_Direct;
+    cbArg.m_CommandSize = 0x100000;
+    cbArg.m_ControlSize = 0x100000;
+    CommandBuffer* cb = new CommandBuffer(&manager, cbArg);
+    manager.addCommandBuffer(cb);
+
+    element::Manager::InitArg elemArg;
+    elemArg.m_Name = "PeraObjShadow";
+    m_ElementManager = new element::Manager(elemArg);
+
+    for (s32 i = 0; i < MAX_CASTERS; i++) {
+        m_SlotConstants[i] = new UniformBuffer();
+        m_SlotConstants[i]->initialize(manager.m_BufferMemory, sizeof(VolumeConstants));
+        m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
+        m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
+        m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
+    }
+
+    for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+        Channel& ch = m_Channels[i];
+        std::memset(&ch, 0, sizeof(Channel));
+        ch.m_UsesDarkness = false;
+        ch.m_Darkness = 50;
+        ch.m_SunShadowToOcclusion = 0.0f;
+        ch.m_UsesDir = false;
+        ch.m_Azimuth = 0.0f;
+        ch.m_Altitude = 45.0f;
+    }
+
+    m_Gaussian128.reset(new GaussianFilter(manager));
+    m_Gaussian64.reset(new GaussianFilter(manager));
+    m_Gaussian256.reset(new GaussianFilter(manager));
+    m_Gaussian512.reset(new GaussianFilter(manager));
+
+    m_ShadowSampler.initialize(InitShadowSampler);
 }
 
 // 0x71009e3b30

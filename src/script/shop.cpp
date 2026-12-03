@@ -12,7 +12,14 @@
 #include "as/string.h"
 #include "pouch/pouch.h"
 #include "shop/constants.h"
+#include "gfx/scene_obj.h"
 #include "shop/shop.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/mobj/mobj.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/manager.h"
+#include "wld/res/res_script.h"
 #include "ui/layer.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
@@ -256,14 +263,231 @@ void UpdateShopInfo1() {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
                 const as::string& tradeList, const as::string& houseMobjId, bool mri07) {
-    // FAKE: as in UIEndLayout (the original passes 1 from Mri07Setup).
-    asm volatile("" : : "r"(mri07));
-    // TODO (7236 bytes): not drafted. It clears g_ShopWork, keeps `shopper` (AddRef), copies the
-    // ObjInfo handles of `objList` into m_Objs, reads the goods and trade goods lists into
-    // m_Goods and m_TradeGoods (growing the vectors; TradeGoods elements are 0x28 bytes),
-    // enters each goods' item "shp%d" on its map object and starts the main event. Where the
-    // hook below is handed to the layout is not traced yet.
-    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    shop::ShopWork& work = shop::g_ShopWork;
+    work.m_Closing = false;
+    work.m_Mri07 = mri07;
+    std::string mapName = pouch::g_PouchData->mapName;
+    work.m_Flags = 0;
+
+    u32 objCount = objList->GetSize();
+    work.m_Objs.resize(objCount);
+    for (u32 i = 0; i < objCount; i++) {
+        work.m_Objs[i] = *static_cast<shop::ObjInfo**>(objList->At(i));
+    }
+
+    wld::res::ResElf* uiElf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    const wld::fld::data::UIShopData* shopTable =
+        static_cast<const wld::fld::data::UIShopData*>(uiElf->getSymbol("wld::fld::data::s_UIShopData"));
+    work.m_Goods.clear();
+    for (const wld::fld::data::UIShopData* row = shopTable; std::strcmp(row->shop, "END") != 0; row++) {
+        if (std::strcmp(row->shop, goodsList.c_str()) == 0) {
+            shop::Goods goods;
+            goods.m_ItemNo = row->item;
+            goods.m_SellPrice = row->price;
+            goods.m_SoldOut = false;
+            goods.m_ObjIndex = -1;
+            work.m_Goods.push_back(goods);
+        }
+    }
+
+    const wld::fld::data::UIShopData* tradeTable =
+        static_cast<const wld::fld::data::UIShopData*>(uiElf->getSymbol("wld::fld::data::s_UIShopData"));
+    work.m_TradeGoods.clear();
+    for (const wld::fld::data::UIShopData* row = tradeTable; std::strcmp(row->shop, "END") != 0; row++) {
+        if (std::strcmp(row->shop, tradeList.c_str()) == 0) {
+            shop::TradeGoods trade;
+            trade.m_ItemNo = row->item;
+            trade.m_TradePrice = row->price;
+            trade.m_OriginalTradePrice = row->price;
+            work.m_TradeGoods.push_back(trade);
+        }
+    }
+
+    work.m_Shopper = shopper;
+    work.m_GoodsCount = 6;
+    work.m_ShopperNpc = nullptr;
+
+    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+    for (s32 i = 0; i < work.m_GoodsCount; i++) {
+        math::Mtx43 mtx;
+        if (houseMobjId.empty()) {
+            gfx::models::DefaultObj* obj = gmap->m_ModelLoads.m_Model.get()->getCurrentObj();
+            if (obj != nullptr) {
+                s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, work.m_Objs[i]->m_MapObj.c_str());
+                if (bone >= 0) {
+                    work.m_Goods[i].m_ObjIndex = bone;
+                    mtx = math::Mtx43(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
+                }
+            }
+        } else {
+            wld::fld::mobj::Mobj* mobj = nullptr;
+            for (auto it = wld::fld::g_Manager->m_MobjManager->m_ChrList.begin();
+                 it != wld::fld::g_Manager->m_MobjManager->m_ChrList.end(); ++it) {
+                if (it->m_Name == houseMobjId.c_str()) {
+                    mobj = wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&*it);
+                    break;
+                }
+            }
+            if (mobj != nullptr) {
+                work.m_ShopperNpc = reinterpret_cast<wld::fld::npc::Npc*>(mobj);
+                gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.get()->getCurrentObj();
+                if (obj != nullptr) {
+                    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, work.m_Objs[i]->m_MapObj.c_str());
+                    if (bone >= 0) {
+                        work.m_Goods[i].m_ObjIndex = bone;
+                        mtx = math::Mtx43(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m);
+                    }
+                }
+            }
+        }
+
+        char itemName[32];
+        std::snprintf(itemName, sizeof(itemName), "shp%d", i);
+        wld::fld::item::SetupParam param;
+        param.mobj = gmap;
+        param.name = itemName;
+        param.itemId = work.m_Goods[i].m_ItemNo.c_str();
+        param.pos = math::Vec3(mtx._m.val[3]);
+        param.dir = 0.0f;
+        param.moveSpeed = 0.0f;
+        param.speed = 1.0f;
+        param.getFlag = nullptr;
+        param.noEntry = 0;
+        param.entryKind = 0;
+        param.vanishState = 1;
+        param.dropKind = 0;
+        param.noTypeSetup = false;
+        param.noHitBox = true;
+        param.dispos = nullptr;
+        param.unk_68 = 0.0f;
+        param.outSideControl = false;
+        param.gallery = false;
+        param.entryCount = 1;
+
+        wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
+        item->m_GetEventType = 2;
+        item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
+        item->m_StatusFlags &= ~0x10000;
+        item->m_ItemFlags |= 0x40;
+        item->setCheckToHitMap(false);
+
+        math::Vec3 bounds(2.5f, 3.0f, 1.25f);
+        math::Vec3 offset(0.0f, 0.0f, 3.0f);
+        if ((mapName == "nok_00" || mapName == "tik_00" || mapName == "tou_01") && i == 5) {
+            offset = math::Vec3(-0.25f, 0.0f, 3.0f);
+        } else if (mapName == "bom_02" && i == 0) {
+            offset = math::Vec3(0.25f, 0.0f, 3.0f);
+            bounds = math::Vec3(2.25f, 3.0f, 1.25f);
+        }
+        math::Vec3 center = mtx.Transform(offset);
+
+        char bbName[32];
+        std::snprintf(bbName, sizeof(bbName), "BB_shp%d", i);
+        wld::fld::g_Manager->m_ColManager->addBoundingBox(bbName, center, bounds, mtx, "", "");
+
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_CONTACT_LENS") {
+            if (pouch::g_PouchData->checkItem("ITEM_KEY_CONTACT_LENS") != 0 || work.m_Goods[i].m_SoldOut) {
+                work.m_Flags |= 1;
+                if (work.m_Goods[i].m_SoldOut) {
+                    work.m_Flags |= 2;
+                }
+            }
+        }
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK1" &&
+            pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK1") != 0) {
+            work.m_Flags |= 1;
+        }
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK2" &&
+            pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK2") != 0) {
+            work.m_Flags |= 1;
+        }
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK3" &&
+            pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK3") != 0) {
+            work.m_Flags |= 1;
+        }
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK4" &&
+            pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK4") != 0) {
+            work.m_Flags |= 1;
+        }
+        if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_LUIGI__BOOK5" &&
+            pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
+            work.m_Flags |= 1;
+        }
+    }
+
+    wld::fld::npc::NpcHandle npcHandle = wld::fld::npc::GetHandle(work.m_Shopper->m_Name.c_str(), wld::fld::npc::NpcHandle());
+    if (npcHandle.get() != nullptr) {
+        as::ScriptHandle scriptHandle;
+        npcHandle.get()->setTalkEvent(work.m_Mri07 ? "mri_07::custom_shop::shopper_talk_evt" : "shop::shopper_talk_evt",
+                                      scriptHandle);
+    }
+
+    work.m_MainEvt = as::g_Manager->createNamedContext(
+        "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
+
+    static const ui::hud::CounterDesc s_ShopDescs[3] = {
+        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr, nullptr},
+        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0, nullptr, nullptr},
+        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr, nullptr},
+    };
+    #pragma clang loop unroll(full)
+    for (s32 w = 0; w < 3; w++) {
+        ui::hud::CounterEntry* entries = ui::hud::g_CounterEntries;
+        s32 index = 0;
+        if (ui::hud::g_CounterReady) {
+            while (index < ui::hud::COUNTER_ENTRY_COUNT && (entries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
+                index++;
+            }
+        }
+        ui::hud::CounterEntry& entry = entries[index];
+        entry.flags = ui::hud::COUNTER_ENTRY_ACTIVE;
+        entry.state = 0;
+        entry.timer = 0;
+        entry.desc = &s_ShopDescs[w];
+        entry.rect[0] = s_ShopDescs[w].rect[0];
+        entry.rect[1] = s_ShopDescs[w].rect[1];
+        entry.rect[2] = s_ShopDescs[w].rect[2];
+        entry.rect[3] = s_ShopDescs[w].rect[3];
+        entry.priority = 0;
+        entry.param0 = nullptr;
+        entry.param = 0;
+        work.m_Windows[w] = index;
+    }
+
+    work.m_PriceVisible = true;
+    work.m_Unknown144 = -1;
+
+    wld::fld::cases::EntryData caseData;
+    caseData.m_Type = 2;
+    caseData.m_Flags = 0x2000;
+    caseData.m_Check = wld::fld::cases::Check_Access::instance();
+    caseData.m_Name = "a_shop_keihin";
+    caseData.m_Locate = "map/a_shop_keihin";
+    caseData.m_Func = work.m_Mri07 ? "mri_07::custom_shop::evt_shoplist" : "shop::evt_shoplist";
+    caseData.m_Count = 0;
+    caseData.m_Callback = nullptr;
+    caseData.m_Param = wld::fld::cases::any_unique(new wld::fld::cases::Check_Access::Param(1));
+    caseData.m_Arg = nullptr;
+    caseData.m_Arg2 = nullptr;
+    caseData.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+    wld::fld::cases::g_Manager->entry(caseData);
+
+    ui::Layer* layer = ui::g_Manager->addBind("Shop_Normal");
+    ui::SceneNode* root = ui::g_SceneNodes->m_First;
+    while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+        root = root->m_Next;
+    }
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    gfx::SceneObj* scene = nullptr;
+    for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
+        if (std::strcmp(it->m_Name, "fldScene2d") == 0) {
+            if (it->m_Obj != nullptr) {
+                scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+            }
+            break;
+        }
+    }
+    layer->setup("Shop_Normal", root, scene);
     std::function<void()> onBuilt = [layer]() {
         // 0x7100684240
         if (layer->m_Model != nullptr) {
@@ -279,7 +503,12 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         shop::UpdateShopInfo2();
         shop::UpdateShopInfo3();
     };
-    (void)onBuilt;
+    layer->setOnLoaded(onBuilt);
+
+    objList->Release();
+    if (shopper != nullptr) {
+        shopper->Release();
+    }
     as::Context::current()->done();
 }
 

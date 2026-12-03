@@ -131,9 +131,27 @@ void UIAC::update() {
     f32 maxX = 960.0f - limitX;
     f32 minY = limitY - 540.0f;
     f32 maxY = 540.0f - limitY;
+#define UPDATE_TEXT_STEP(outAnime)                                                           \
+    do {                                                                                     \
+        if (text.m_Step == AC_TEXT_STEP_OUT) {                                               \
+            if (text.m_Layer->isAnimeLooped(1)) {                                            \
+                text.m_Layer->hide();                                                        \
+                text.m_Step = AC_TEXT_STEP_NONE;                                             \
+                text.m_Kind = AC_TEXT_NONE;                                                  \
+            }                                                                                \
+        } else if (text.m_Step == AC_TEXT_STEP_SHOWN) {                                      \
+            text.m_Timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate; \
+            if (text.m_Timer <= 0.0f) {                                                      \
+                text.m_Layer->changeAnime((outAnime), 1, 0, 0.0f);                           \
+                text.m_Step = AC_TEXT_STEP_OUT;                                              \
+            }                                                                                \
+        } else if (text.m_Step == AC_TEXT_STEP_IN && text.m_Layer->isAnimeLooped(1)) {       \
+            text.m_Step = AC_TEXT_STEP_SHOWN;                                                \
+        }                                                                                    \
+    } while (0)
+
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
         Text& text = m_Texts[i];
-        const char* out;
         switch (text.m_Kind) {
         case 0:
         case 1:
@@ -142,45 +160,31 @@ void UIAC::update() {
         case 4:
         case 5:
         case 6:
-            out = "Txt_AttackJudge_Out";
+            UPDATE_TEXT_STEP("Txt_AttackJudge_Out");
             break;
         case AC_TEXT_GUARD:
         case AC_TEXT_SUPER_GUARD:
-            out = "Txt_GuardJudge_Out";
+            UPDATE_TEXT_STEP("Txt_GuardJudge_Out");
             break;
         case AC_TEXT_GUARD_MISS:
         case AC_TEXT_SUPER_GUARD_MISS:
-            out = "Txt_GuardJudge_InvalidOut";
+            UPDATE_TEXT_STEP("Txt_GuardJudge_InvalidOut");
             break;
         case AC_TEXT_ACROBAT:
-            out = "Txt_Acrobat_Out";
+            UPDATE_TEXT_STEP("Txt_Acrobat_Out");
             break;
         case AC_TEXT_LUCKY:
-            out = "Txt_Lucky_Out";
+            UPDATE_TEXT_STEP("Txt_Lucky_Out");
             break;
         default:
             continue;
-        }
-        if (text.m_Step == AC_TEXT_STEP_OUT) {
-            if (text.m_Layer->isAnimeLooped(1)) {
-                text.m_Layer->hide();
-                text.m_Step = AC_TEXT_STEP_NONE;
-                text.m_Kind = AC_TEXT_NONE;
-            }
-        } else if (text.m_Step == AC_TEXT_STEP_SHOWN) {
-            text.m_Timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
-            if (text.m_Timer <= 0.0f) {
-                text.m_Layer->changeAnime(out, 1, 0, 0.0f);
-                text.m_Step = AC_TEXT_STEP_OUT;
-            }
-        } else if (text.m_Step == AC_TEXT_STEP_IN && text.m_Layer->isAnimeLooped(1)) {
-            text.m_Step = AC_TEXT_STEP_SHOWN;
         }
         math::Vec3& pos = text.m_Layer->m_Position;
         f32 x = std::min(std::max(minX, pos.get_x()), maxX);
         f32 y = std::min(std::max(minY, pos.get_y()), maxY);
         pos = math::Vec3(x, y, 0.0f);
     }
+#undef UPDATE_TEXT_STEP
 }
 
 // 0x71007ff18c
@@ -193,13 +197,31 @@ void UIAC::draw() {
             }
             switch (text.m_Kind) {
             case 0:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_7", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 1:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_6", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 2:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_1", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 3:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_2", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 4:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_3", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 5:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_4", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+                break;
             case 6:
-                text.m_Layer->setText(text.m_Message, s_AttackPanes[text.m_Kind], 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_5", 0x10004, 1.0f);
                 text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
                 break;
             case AC_TEXT_GUARD:

@@ -33,6 +33,10 @@ namespace data {
 
 // A slot's copy of its slot data (0x494 bytes).
 struct SlotBuffer {
+    SlotBuffer()
+        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_SlotVolume(1.0f), m_LpfOffset(0.0f), m_HpfOffset(0.0f),
+          m_FilterCount(0), m_SignalNames{} {}
+
     static const s32 SIGNAL_COUNT = 8;
 
     // Copies `data` (0x710004c244).

@@ -146,7 +146,8 @@ void ScriptFuncWait::SetTime(s32 arg) {
 // 0x7100092e4c
 ScriptFuncBase::Result ScriptFuncWait::Execute(bool first) {
     if (first) {
-        m_Time = static_cast<f32>(m_Script->GetVar(m_Arg));
+        s32 arg = m_Arg;
+        m_Time = static_cast<f32>(m_Script->GetVar(arg));
     }
     m_Time -= g_Target->GetFrameCount();
     return m_Time > 0.0f ? RESULT_WAIT : RESULT_NEXT;

@@ -130,10 +130,13 @@ struct ShopWork {
     u8 pad_a4[0xac - 0xa4];
     // The shop points the point window shows, eased to the pouch's.
     s32 m_PointShown;  // 0xac
-    u8 pad_b0[0x148 - 0xb0];
+    u8 pad_b0[0xc4 - 0xb0];
+    s32 m_Windows[3];
+    u8 pad_d0[0x144 - 0xd0];
+    s32 m_Unknown144;
     as::string m_BuyItem;
     bool m_PriceVisible;
-    u8 pad_161;
+    bool m_Mri07;
     // Set by Close before its wait.
     bool m_Closing;  // 0x162
     u8 pad_163[0x178 - 0x163];

@@ -200,7 +200,8 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetPitch(m_RandomPitch, Fade(0.0f));
     SetDelay(m_Data->m_Delay + delay + m_RandomDelay + m_Owner->m_DelayOffset);
     SetPriority(m_Data->m_Priority);
-    SetEnvelope(m_Data->m_Attack, m_Data->m_Hold, m_Data->m_Decay, m_Data->m_Sustain, m_Data->m_Release);
+    SetEnvelope(m_Data->m_Envelope.m_Attack, m_Data->m_Envelope.m_Hold, m_Data->m_Envelope.m_Decay,
+                m_Data->m_Envelope.m_Sustain, m_Data->m_Envelope.m_ReleaseTime);
     // TODO: IProxy slot 50 (0x190) gives the flags; declare it.
     SetFlags(g_Proxy->GetOutputChannelCount());
     if (!m_Slot.isValid() && m_Data->m_SlotName[0] != '\0') {
@@ -230,27 +231,6 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const char* subName, Actor* actor,
                    const PlayParam& param, const Handle& listener)
-    : Voice(owner, name, param, listener) {
-    m_VibInfo = info;
-    // TODO: (816 bytes) takes a vibration buffer from the manager's pool (+0xcc8, 0xc4 bytes each;
-    // aborts when none is free), copies the vibration's two names and its value into it, applies
-    // `data` (0x71000340e8) and `subName` (0x710004a690) to the voice's data, points m_Slot at
-    // `slot`, names the voice, sets the labels (m_Label, m_DataName), points m_Actor at `actor`,
-    // works out the release time from the data's release rate for the output mode (+0x328 or
-    // +0x32c; 999999 if it is 1), asks the proxy for the target vibration (slot 90, 0x2d0) and
-    // runs Setup(param.m_Volume, param.m_Delay, param.m_Fade).
-    (void)slot;
-    (void)vibration;
-    (void)data;
-    (void)subName;
-    (void)actor;
-    Setup(param.m_Volume, param.m_Delay, param.m_Fade);
-}
-
-// 0x7100056ed8
-VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
-                   data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
-                   const PlayParam& param, const Handle& listener, f32 x, f32 y, f32 z)
     : Voice(owner, name, param, listener),
       m_SlotSubNode(),
       m_Buffer(nullptr),
@@ -261,8 +241,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
       m_Player(nullptr),
       m_StartDelay(0),
       m_StopDelay(0) {
-    data::VibrationBuffer* buf = m_Owner->m_VibrationBuffers.Create();
-    m_Buffer = buf;
+    data::VibrationBuffer* buf = m_Buffer = m_Owner->m_VibrationBuffers.Create();
     if (vibration->name != nullptr) {
         strcpy(buf->m_Name, vibration->name);
     } else {
@@ -288,8 +267,80 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         m_Slot = slotHandle;
     }
     SetName(name);
-    m_DataName = buf->m_Name;
-    m_SubLabel = buf->m_Name;
+    m_DataName = m_Buffer->m_Name;
+    m_SubLabel = data != nullptr ? m_Data->m_LabelName : m_Buffer->m_Name;
+    {
+        Handle actorHandle;
+        if (actor != nullptr) {
+            actorHandle.Set(actor);
+        }
+        m_Actor = actorHandle;
+    }
+    f32 distance = 0.0f;
+    if (!m_Invalid) {
+        f32 ratio = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
+        if (ratio == 1.0f) {
+            distance = 999999.0f;
+        } else {
+            data::SurroundData surround = m_Owner->GetDummySurround();
+            f32 dec = 1.0f - ratio;
+            f32 level = 1.0f;
+            f32 maxDist = surround.maxVolumeDistance;
+            f32 unitDist = surround.unitDistance;
+            do {
+                level -= dec;
+                distance = unitDist + distance;
+            } while (!(level < 0.01f));
+            distance = maxDist + distance;
+        }
+    }
+    m_Length = distance;
+    m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
+    Setup(param.m_Volume, param.m_Delay, param.m_Fade);
+}
+
+// 0x7100056ed8
+VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
+                   data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
+                   const PlayParam& param, const Handle& listener, f32 x, f32 y, f32 z)
+    : Voice(owner, name, param, listener),
+      m_SlotSubNode(),
+      m_Buffer(nullptr),
+      m_VibInfo(info),
+      m_File(),
+      m_FileData(nullptr),
+      m_FileSize(0),
+      m_Player(nullptr),
+      m_StartDelay(0),
+      m_StopDelay(0) {
+    data::VibrationBuffer* buf = m_Buffer = m_Owner->m_VibrationBuffers.Create();
+    if (vibration->name != nullptr) {
+        strcpy(buf->m_Name, vibration->name);
+    } else {
+        buf->m_Name[0] = '\0';
+    }
+    buf->m_Value = vibration->value;
+    if (vibration->fileName != nullptr) {
+        strcpy(buf->m_FileName, vibration->fileName);
+    } else {
+        buf->m_FileName[0] = '\0';
+    }
+    if (data != nullptr) {
+        m_Data->SetLabels(data);
+    }
+    if (subName != nullptr) {
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    {
+        Handle slotHandle;
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    SetName(name);
+    m_DataName = m_Buffer->m_Name;
+    m_SubLabel = m_Buffer->m_Name;
     f32 distance = 0.0f;
     if (!m_Invalid) {
         f32 ratio = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];

@@ -375,4 +375,6 @@ void Battle::EnterBattle(f32 fade) {
     slot::SetLPF("AMB_Master", 0.0f, fade);
 }
 
+__attribute__((visibility("hidden"))) Handle g_BattleElf;
+
 }  // namespace snd

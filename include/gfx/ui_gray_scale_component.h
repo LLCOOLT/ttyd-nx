@@ -25,10 +25,10 @@ public:
     // Sets the rate of the material called `material` (0x7100947034).
     void setMaterialRate(f32 rate, const char* material);
 
-    models::DefaultObj* m_Model;              // 0x08
+    models::DefaultObj* m_Model = nullptr;    // 0x08
     std::unique_ptr<f32[]> m_MaterialRates;   // 0x10: one per g3d material
-    f32 m_Rate;                               // 0x18: the whole model's, used while not 0
-    bool m_IsDirty;                           // 0x1c: a rate changed since the last calc
+    f32 m_Rate = 0.0f;                        // 0x18: the whole model's, used while not 0
+    bool m_IsDirty = false;                   // 0x1c: a rate changed since the last calc
 };
 
 }  // namespace gfx

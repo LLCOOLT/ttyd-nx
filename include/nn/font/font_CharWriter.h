@@ -7,14 +7,36 @@
 // (NAME_PROVENANCE.md).
 
 #include "nn/font/font_Font.h"
+#include "nn/gfx/gfx_Variation.h"
 #include "nn/util/util_Color.h"
 
 namespace nn {
+namespace gfx {
+template <class TTarget>
+class TDevice;
+typedef TDevice<DefaultApi> Device;
+}  // namespace gfx
+
 namespace font {
 
 struct DispStringBuffer {
+    struct InitializeArg {
+        void* pDrawBuffer;      // 0x00
+        uint8_t pad_08[0x10 - 0x08];
+        uint32_t charCountMax;  // 0x10
+        uint8_t pad_14[0x18 - 0x14];
+    };
+
+    DispStringBuffer();   // 0x71001b90d8
+    ~DispStringBuffer();  // 0x71001b9184
+
+    static size_t GetRequiredMemorySize(const InitializeArg& arg);  // 0x71001b9198
+    void Initialize(nn::gfx::Device* device, const InitializeArg& arg);  // 0x71001b9114
+
     uint8_t pad_00[0x30];
     bool m_Visible;  // 0x30
+    uint8_t pad_31[0x34 - 0x31];
+    float m_Alpha;   // 0x34
 };
 
 class CharWriter {
@@ -51,6 +73,7 @@ public:
     float GetScaleY() const { return m_ScaleY; }
     float GetLineSpace() const { return m_LineSpace; }
     void SetCursorX(float x) { m_CursorX = x; }
+    void SetCursorY(float y) { m_CursorY = y; }
     // Sets or clears draw flags (msg::TagProcessor's group 3 tags).
     void SetDrawFlags(uint8_t flags, bool set) {
         if (set) {
@@ -60,12 +83,18 @@ public:
         }
     }
     void ClearDrawFlags(uint8_t flags) { m_DrawFlags &= ~flags; }
-    // The height of a line of the font at the writer's scale (0x71001b8d7c).
+    uint8_t GetDrawFlags() const { return m_DrawFlags; }
+    void SetDrawFlagsRaw(uint8_t flags) { m_DrawFlags = flags; }
+    // The height and ascent of a line of the font at the writer's scale (0x71001b8d7c, 0x71001b8db4).
     float GetFontHeight() const;
+    float GetFontAscent() const;
     void SetFont(const Font* font) { m_pFont = font; }
+    float GetCharSpace() const { return m_CharSpace; }
+    void SetCharSpace(float space) { m_CharSpace = space; }
     void SetLineSpace(float space) { m_LineSpace = space; }
     void SetDrawFlag(uint32_t flag) { m_DrawFlag = flag; }
 
+    void SetDispStringBuffer(DispStringBuffer* buffer) { m_pDispStringBuffer30 = buffer; }
     DispStringBuffer* GetDispStringBuffer() const { return m_pDispStringBuffer; }
 
 private:
@@ -78,9 +107,11 @@ private:
     uint8_t pad_1c[0x24 - 0x1c];
     float m_FontSize;  // 0x24: the style's font size
     const Font* m_pFont;  // 0x28
-    uint8_t pad_30[0x39 - 0x30];
+    DispStringBuffer* m_pDispStringBuffer30;  // 0x30
+    uint8_t pad_38;                           // 0x38
     uint8_t m_DrawFlags;  // 0x39
-    uint8_t pad_3a[0x44 - 0x3a];
+    uint8_t pad_3a[0x40 - 0x3a];
+    float m_CharSpace;  // 0x40: extra spacing between characters
     float m_LineSpace;  // 0x44: added to each line feed
     uint8_t pad_48[0x50 - 0x48];
     // How the lines are aligned and the text is placed against the cursor (nn::font

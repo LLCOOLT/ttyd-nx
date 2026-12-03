@@ -852,36 +852,17 @@ none:
 }
 
 // 0x71003d29e0
-RoadCamera::RoadCamera() {
-    // TODO: main clears every layer member by member (and their Vec3s through the
-    // constructors); the shape below is the same state.
-    m_Data = nullptr;
-    m_Play = &m_Layers[0];
-    for (s32 i = 0; i < 16; i++) {
-        RoadPlay& layer = m_Layers[i];
-        layer.m_Target.m_On = false;
-        layer.m_Current.m_On = false;
-        layer.m_Blending = false;
-        layer.m_BlendPos = false;
-        layer.m_FinishBlend = false;
-        layer.m_BlendT = 0.0f;
-        layer.m_BlendSpeed = 0.0f;
-        layer.m_MoveFactor = 0.0f;
-        layer.m_MoveFactorLast = 0.0f;
-        layer.m_Flags = 0;
-        layer.m_LimitRateA = 1.0f;
-        layer.m_LimitRateB = 1.0f;
-        layer.m_From = nullptr;
-    }
-    m_Top = 0;
-    m_Snap = false;
-    m_SearchFromPlayModel = false;
-    m_RecoverPlaySearch = false;
-    m_StepLimits = g_RoadStepLimits;
-    m_BlendWeights = g_RoadBlendWeights;
-    m_SearchIndex = -1;
-    m_HiddenPlayModels = g_HiddenPlayModels;
-}
+RoadCamera::RoadCamera()
+    : m_Data(nullptr),
+      m_Play(&m_Layers[0]),
+      m_Top(0),
+      m_Snap(false),
+      m_SearchFromPlayModel(false),
+      m_RecoverPlaySearch(false),
+      m_StepLimits(g_RoadStepLimits),
+      m_BlendWeights(g_RoadBlendWeights),
+      m_SearchIndex(-1),
+      m_HiddenPlayModels(g_HiddenPlayModels) {}
 
 // 0x71003d3334
 void RoadCamera::copyState(const RoadCamera& source) {

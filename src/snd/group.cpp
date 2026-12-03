@@ -79,18 +79,16 @@ void Group::Update() {
                 s32 index = level.fileCount;
                 char path[0x80];
                 Sprintf(path, sizeof(path), "%s%s.bfgrp.bin", g_Proxy->GetGroupDirectory(), command->name);
+                Handle opened = m_Owner->m_FileManager->OpenFile(path, 0x20);
                 Handle& file = level.files[index];
-                file = m_Owner->m_FileManager->OpenFile(path, 0x20);
+                file = opened;
                 file.Get<target::File>()->Load();
                 m_Mutex.Unlock();
                 while (!file.Get<target::File>()->IsLoaded()) {
                     target::g_Target->Sleep(1);
                 }
                 m_Mutex.Lock();
-                if (file.Get<target::File>()->GetSize() <= 0x400) {
-                    level.sizes[index] = 0;
-                    level.data[index] = nullptr;
-                } else {
+                if (file.Get<target::File>()->GetSize() > 0x400) {
                     level.sizes[index] = static_cast<u32>(file.Get<target::File>()->GetSize());
                     level.data[index] = static_cast<GroupData*>(target::g_Target->AllocDataBuffer(
                         file.Get<target::File>()->GetData(), level.sizes[index], 0));
@@ -99,14 +97,19 @@ void Group::Update() {
                     s32 count = data->count;
                     const GroupData::Item* item = data->items;
                     for (s32 i = 0; i < count; i++, item++) {
+                        s32 offset = item->offset;
+                        s32 size = item->size;
                         m_Owner->m_Mutex.Lock();
                         // FIXME: slot 25 takes (data, size, archive) here; Base declares it
                         // (s32* id, void* heap, s32 archive).
-                        target::g_Target->LoadDataTo(reinterpret_cast<s32*>(reinterpret_cast<u8*>(data) + item->offset),
-                                                     reinterpret_cast<void*>(static_cast<intptr_t>(item->size)),
+                        target::g_Target->LoadDataTo(reinterpret_cast<s32*>(reinterpret_cast<u8*>(data) + offset),
+                                                     reinterpret_cast<void*>(static_cast<intptr_t>(size)),
                                                      level.loadFlags[index]);
                         m_Owner->m_Mutex.Unlock();
                     }
+                } else {
+                    level.sizes[index] = 0;
+                    level.data[index] = nullptr;
                 }
                 m_Owner->m_FileManager->CloseFile(file);
                 file.clear();
@@ -122,7 +125,7 @@ void Group::Update() {
                 break;
             case COMMAND_POP: {
                 Level* level;
-                do {
+                while (true) {
                     level = &m_Levels[m_LevelCount - 1];
                     // Frees one group file per update, so a pop takes several.
                     for (s32 i = 0; i < level->fileCount; i++) {
@@ -143,9 +146,17 @@ void Group::Update() {
                         m_Owner->m_Mutex.Lock();
                         target::g_Target->LoadHeapLevel(level->heapLevel);
                         m_Owner->m_Mutex.Unlock();
+                        m_LevelCount--;
+                        if (strcmp(level->name, command->name) == 0) {
+                            break;
+                        }
+                    } else {
+                        m_LevelCount--;
+                        if (strcmp(level->name, command->name) == 0) {
+                            break;
+                        }
                     }
-                    m_LevelCount--;
-                } while (strcmp(level->name, command->name) != 0);
+                }
                 break;
             }
             }

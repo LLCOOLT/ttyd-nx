@@ -29,6 +29,7 @@ const s32 SUKI_PLATE_LOCATOR_COUNT = 7;
 
 class UISuki : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UISuki() override;
 
     const UIType* getType() override;

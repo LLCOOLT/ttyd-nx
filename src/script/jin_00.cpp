@@ -6,16 +6,22 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
 #include "gfx/models/ext_obj.h"
 #include "math/interp.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
 #include "snd/snd.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
 // `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
@@ -224,17 +230,114 @@ void jin_00::initTeresa() {
 void jin_00::updateTeresa() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+
+    auto* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    const collision::hit::ShapeObj* kaiten = hitRoot->FindShape("hammer_kaiten");
+    bool kaitenActive = kaiten != nullptr && kaiten->m_Enabled && kaiten->m_Active;
+    if (kaitenActive) {
+        if (!g_EventFlag) {
+            const char* se = "SE_EVT_jin_TRS_Fly4";
+            if (g_HaritukiNum == 1) {
+                se = "SE_EVT_jin_TRS_Fly1";
+            } else if (g_HaritukiNum >= 2 && g_HaritukiNum <= 5) {
+                se = "SE_EVT_jin_TRS_Fly2";
+            } else if (g_HaritukiNum >= 6 && g_HaritukiNum <= 10) {
+                se = "SE_EVT_jin_TRS_Fly3";
+            }
+            if (g_HaritukiNum >= 1) {
+                mario->playSE(se, 1.0f, 0.0f);
+            }
+        }
+    }
+
+    math::Vec3 diff = mario->m_Position - g_RotCenter;
+    if (diff.LengthSquared() > 0.0001f) {
+        g_RotCenter += diff * (0.05f * step);
+    }
+
     for (s32 i = 0; i < num; i++, npc++) {
         Seq& seq = g_Seqs[i];
         switch (seq.m_Seq) {
-        case 30:
-            // Flying off: the speed, then gravity.
-            npc->pos = npc->pos + seq.m_Vel;
+        case 0:
+            if (g_EventFlag) {
+                npc->texId = 0;
+                seq.m_Time += step;
+                if (seq.m_Time >= 60.0f) {
+                    seq.m_Seq = 1;
+                    seq.m_Time = 0.0f;
+                }
+            }
             break;
-        default:
-            // TODO: the other sequences.
+        case 4:
+            seq.m_Time += step;
+            break;
+        case 7: {
+            npc->texId = ((pouch::g_PouchData->vCount + i * i) % 5) | 0x10;
+            s32 t = static_cast<s32>(seq.m_Time);
+            seq.m_Time += step;
+            f32 shake = (t & 7) == 0 ? 0.05f : ((t & 7) == 3 ? -0.1f : 0.0f);
+            npc->pos.set_x(mario->m_Position.get_x() + seq.m_Offset.get_x() + shake);
+            npc->pos.set_y(mario->m_Position.get_y() + seq.m_Offset.get_y());
+            npc->pos.set_z(mario->m_Position.get_z() + seq.m_Offset.get_z());
             break;
         }
+        case 10:
+        case 11:
+            npc->texId = 21 + ((pouch::g_PouchData->vCount + i) % 4);
+            npc->pos += seq.m_Vel * step;
+            seq.m_Vel.set_y(seq.m_Vel.get_y() - 0.01f * step);
+            seq.m_Alpha -= 4.0f * step;
+            if (seq.m_Alpha <= 0.0f) {
+                seq.m_Alpha = 0.0f;
+                npc->flags &= ~1;
+                seq.m_Seq = 9;
+                g_EndProcNum++;
+            }
+            break;
+        case 20:
+            seq.m_Rate += seq.m_Speed * step;
+            if (seq.m_Rate >= 1.0f) {
+                seq.m_Rate = 1.0f;
+                npc->pos = seq.m_To;
+                seq.m_Seq = 9;
+                g_EndProcNum++;
+            } else {
+                npc->pos = seq.m_From + (seq.m_To - seq.m_From) * seq.m_Rate;
+            }
+            break;
+        case 30:
+            npc->texId = 21 + ((pouch::g_PouchData->vCount + i) % 4);
+            npc->pos = npc->pos + seq.m_Vel * step;
+            seq.m_Vel.set_y(seq.m_Vel.get_y() - 0.01f * step);
+            seq.m_Alpha -= 4.0f * step;
+            if (seq.m_Alpha <= 0.0f) {
+                seq.m_Alpha = 0.0f;
+                npc->flags &= ~1;
+                seq.m_Seq = 9;
+                g_EndProcNum++;
+            }
+            break;
+        case 80:
+            npc->texId = 25;
+            npc->pos.set_y(npc->pos.get_y() + 0.3f * step);
+            seq.m_Alpha -= 5.0f * step;
+            if (seq.m_Alpha <= 0.0f) {
+                seq.m_Alpha = 0.0f;
+                npc->flags &= ~1;
+                seq.m_Seq = 9;
+                g_EndProcNum++;
+            }
+            break;
+        default:
+            break;
+        }
+        npc->alpha = seq.m_Alpha / 255.0f;
+    }
+
+    if (g_HaritukiNum > 0) {
+        mario->playSE("VIB_TRS_jin_Adhere_lp", 1.0f, 0.0f);
     }
 }
 

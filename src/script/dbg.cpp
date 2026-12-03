@@ -140,7 +140,7 @@ template <>
 math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const as::ScriptHandle& script) {
     math::Vec3 value = math::Vec3Static::Zero();
     if (script.get() == nullptr) {
-        return value;
+        return math::Vec3(value);
     }
     const char* decl = getter->GetDeclaration(true, true, false);
     as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
@@ -399,8 +399,10 @@ void _AddUsage(const as::string& path, const as::string& name, const as::string&
     }
 }
 
-inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, const std::function<s32()>& getter,
-                                 const std::function<void(const s32&)>& setter, ui::ColorType displayColorType) {
+inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index,
+                                 const std::function<s32()>& getter,
+                                 const std::function<void(const s32&)>& setter,
+                                 ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
@@ -573,11 +575,16 @@ u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction
             }
         };
     }
-    AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->m_WindowName.c_str()),
+    AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->GetWindowName().c_str()),
                    [child, script]() { CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg); },
                    close);
-    // TODO: the rest of 0x7100883a9c (from about 0x71008841ec): drop the creation reference and
-    // return the window's ID.
+    func->Release();
+    if (func_arg != nullptr) {
+        func_arg->Release();
+    }
+    if (destructor_callback != nullptr) {
+        destructor_callback->Release();
+    }
     u32 id = window->m_WindowId;
     window->Release();
     return id;
@@ -726,13 +733,9 @@ void DebugWindow::AddEdit(const as::string& button_name, math::Vec3& value, math
 template <class G, class S>
 void DebugWindow::AddRadioButtonCore(const as::string& button_name, s32 index, asIScriptFunction* getter,
                                      asIScriptFunction* setter, ui::ColorType displayColorType) {
-    CallbackIterator get = AddCallback(button_name, CALLBACK_RADIO_GET, getter, nullptr, displayColorType);
-    CallbackIterator set = AddCallback(button_name, CALLBACK_RADIO_SET, setter, nullptr, displayColorType);
-    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
-    AddRadioButton(
-        button_name, index, std::function<s32()>([get, script]() -> s32 { return CallGetter<s32, G>((*get)->m_Func, *script); }),
-        std::function<void(const s32&)>([set, script](auto value) { CallSetter<s32, S>((*set)->m_Func, *script, value); }),
-        displayColorType);
+    AddCallback(button_name, CALLBACK_RADIO_GET, getter, nullptr, displayColorType);
+    AddCallback(button_name, CALLBACK_RADIO_SET, setter, nullptr, displayColorType);
+    AddEntry(GetButtonPath(button_name).c_str());
     getter->Release();
     setter->Release();
 }

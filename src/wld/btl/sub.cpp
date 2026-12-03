@@ -23,6 +23,7 @@
 #include "snd/manager.h"
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
+#include "ui/hud/monosiri.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
@@ -543,17 +544,26 @@ void GetFirstAttackUnit(unit::BTLUNIT** attacker, unit::BTLUNIT** target) {
     }
     unit::BTLUNIT* first = monster;
     unit::BTLUNIT* second = monster;
-    s32 firstAttack = work->m_FieldBattleInfo->m_FirstAttack;
-    if (firstAttack >= 1 && firstAttack <= 6) {
+    switch (work->m_FieldBattleInfo->m_FirstAttack) {
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
         // Mario struck first.
         first = work->getMario();
-    } else if (firstAttack == 7 || firstAttack == 8) {
+        break;
+    case 7:
+    case 8:
         // The partner struck first.
         work->getMario();
         first = work->getParty();
-    } else {
+        break;
+    default:
         // The monster struck first, at Mario.
         second = work->getMario();
+        break;
     }
     *attacker = first;
     *target = second;
@@ -575,17 +585,16 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
         member->m_OutOfScreen = false;
         return;
     }
-    math::Vec3 world = member->m_DispPosition * ui::g_DispScale;
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    f32 x = 0.0f;
-    f32 y = 0.0f;
+    math::Vec3 world = member->m_DispPosition * ui::g_DispScale;
+    math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        x = screen.get_x() * 1920.0f * 0.5f;
-        y = screen.get_y() * 1080.0f * 0.5f;
+        pos.set_x(screen.get_x() * 1920.0f * 0.5f);
+        pos.set_y(screen.get_y() * 1080.0f * 0.5f);
     }
     // A margin keeps a member at the edge from blinking in and out.
-    bool outside = x < -1010.0f || x > 1010.0f || y < -690.0f;
-    bool inside = x >= -980.0f && x <= 980.0f && y >= -640.0f;
+    bool outside = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f) | (pos.get_y() < -690.0f);
+    bool inside = (pos.get_x() >= -980.0f) & (pos.get_x() <= 980.0f) & (pos.get_y() >= -640.0f);
     bool step;
     if (member->m_OutOfScreen) {
         if (outside) {
@@ -618,7 +627,7 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
 // 0x7100454c80
 void AudienceWork::mainMemberStatus(s32 no) {
     AudienceMember* member = &m_Members[no];
-    if (member->m_Status >= AUDIENCE_STATUS_NUM) {
+    if (static_cast<u32>(member->m_Status) >= AUDIENCE_STATUS_NUM) {
         return;
     }
     // The side of the camera the member faces decides the pose's direction.
@@ -1578,6 +1587,24 @@ inline s32 CompForwardLv(s32 dir, f32 x) {
 
 }  // namespace
 
+static unit::UNITPARTS* FindPartsById(unit::BTLUNIT* unit, s32 id) {
+    unit::UNITPARTS* parts = unit->m_Parts;
+    if (id >= 0) {
+        while (parts != nullptr && parts->m_Data->m_Id != id) {
+            parts = parts->m_Next;
+        }
+    }
+    return parts;
+}
+
+static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
+    for (s32 k = idx; k < count - 1; k++) {
+        work->m_Targets[k] = work->m_Targets[k + 1];
+    }
+    count--;
+    idx--;
+}
+
 // 0x71004558c0
 void SamplingEnemy(WeaponTargetWork* work) {
     if (work->m_SamplingUnitId < 0) {
@@ -1597,30 +1624,201 @@ void SamplingEnemy(WeaponTargetWork* work) {
         if (turn != 0 || (unit->m_UnitFlags & unit::UNITFLAG_Act_ItemNoDisp)) {
             continue;
         }
-        // Each part of the unit that can be targeted is a target, at its hit position.
-        // TODO: the part's position (its model's position plus its offset, scaled by the unit's
-        // size, or its own position for a part placed in the world) and the first-row shift
-        // (0x7100455960-0x7100455b80).
         for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
-            math::Vec3 pos = parts->m_Position;  // TODO: the hit position (see above)
+            if (parts->m_Attribute & 0x10000) {
+                continue;
+            }
+            math::Vec3 pos;
+            f32 scale = 1.0f;
+            if (parts->m_Attribute & 0x10000000) {
+                pos = parts->m_Position;
+                if (!(unit->m_UnitFlags & 0x2)) {
+                    scale = unit->m_Scale.get_y();
+                    pos.set_y(pos.get_y() + parts->m_OffsetPos.get_y() * scale);
+                }
+            } else {
+                pos.set_x(unit->m_Position.get_x() +
+                          parts->m_OffsetPos.get_x() * static_cast<f32>(unit->m_FaceDirection));
+                pos.set_y(unit->m_Position.get_y() + parts->m_OffsetPos.get_y());
+                pos.set_z(unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
+                if (unit->m_UnitFlags & 0x2) {
+                    scale = unit->m_Scale.get_y();
+                }
+            }
+            math::Vec3 hitOff = (parts->m_HitOffset + parts->m_HitBaseOffset) * scale;
+            f32 dirScale = static_cast<f32>(parts->m_FaceDirection);
             target->m_UnitId = i;
             target->m_PartsId = parts->m_Data->m_Id;
-            target->m_Position[0] = pos.get_x();
-            target->m_Position[1] = pos.get_y();
-            target->m_Position[2] = pos.get_z();
-            target->m_AimPosition[0] = pos.get_x();
+            target->m_Position[0] = pos.get_x() + hitOff.get_x() * dirScale;
+            target->m_Position[1] = pos.get_y() + hitOff.get_y();
+            target->m_Position[2] = pos.get_z() + hitOff.get_z();
+            s32 offsetX = 0;
+            if ((unit->m_UnitFlags & 0x1) && !(parts->m_Attribute & 0x20000)) {
+                offsetX = work->m_Dir * 300;
+            }
+            offsetX += parts->m_HitSortOffset * parts->m_FaceDirection;
+            target->m_OffsetX = offsetX;
+            f32 aimX = pos.get_x() + static_cast<f32>(offsetX);
+            target->m_AimPosition[0] = aimX;
             target->m_AimPosition[1] = pos.get_y();
             target->m_AimPosition[2] = pos.get_z() + 5.0f;
-            target->m_OffsetX = 0;
-            target->m_ForwardLv = CompForwardLv(work->m_Dir, pos.get_x());
+            s32 fwd = CompForwardLv(work->m_Dir, aimX);
+            if (aimX <= -9999.0f) {
+                fwd = 0;
+            }
+            target->m_ForwardLv = fwd;
             target++;
             count++;
         }
     }
+    work->m_Current = 0;
     work->m_TargetCount = count;
-    // TODO: the filters of the weapon's target class and property flags, the sort by forward
-    // level and the order table (0x7100455c60-0x71004567f0), as GameCube TTYD's
-    // _btlSamplingEnemy.
+
+    for (s32 i = 0; i < count; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
+        u32 tflags = work->m_TargetFlags;
+        bool keep = true;
+        if (!(tflags & 0x80000000)) {
+            if ((tflags & 0x10000) && unit->m_KindId != 4) keep = false;
+            else if ((tflags & 0x20000) && unit->m_KindId != 2) keep = false;
+            else if ((tflags & 0x1) && (unit->m_KindId & ~1) == 4) keep = false;
+            else if ((tflags & 0x2) && unit->m_KindId == 6) keep = false;
+            else if ((tflags & 0x10) && unit->m_KindId == 1) keep = false;
+            else if ((tflags & 0x40) && unit->m_KindId == 3) keep = false;
+            else if ((tflags & 0x20) && unit->m_KindId == 2) keep = false;
+            else if ((tflags & 0x1000) && work->m_AttackUnitId == work->m_Targets[i].m_UnitId) keep = false;
+            else if ((tflags & 0x100) && work->m_TargetBelong == unit->m_Belong) keep = false;
+            else if ((tflags & 0x200) && work->m_TargetBelong != unit->m_Belong && unit->m_Belong != 2) keep = false;
+            else if ((tflags & 0x2000) && work->m_AttackUnitId != work->m_Targets[i].m_UnitId &&
+                     g_BattleWork->m_Units[work->m_AttackUnitId]->m_Kind == unit->m_Kind) keep = false;
+            else if ((tflags & 0x4000) && work->m_AttackUnitId != unit->m_Id) keep = false;
+        }
+        if (keep) {
+            if (tflags & 0x100000) {
+                if ((parts->m_Attribute & 0x40000) || !(parts->m_Attribute & 0xb)) {
+                    keep = false;
+                } else if (!(tflags & 0x400000) && (parts->m_Attribute & 0xb) == 8) {
+                    keep = false;
+                }
+            } else if (tflags & 0x200000) {
+                if (!(parts->m_Attribute & 0x7) || (parts->m_Attribute & 0x40010)) {
+                    keep = false;
+                }
+            }
+        }
+        if (!keep) {
+            RemoveTargetAt(work, count, i);
+        }
+    }
+
+    for (s32 i = 0; i < count; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
+        u32 aflags = work->m_AttackFlags;
+        bool keep = true;
+        if (aflags & 0x1) {
+            if (!(parts->m_Attribute & 0x80000)) {
+                const ::ui::hud::MonosiriData* mono = ::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str());
+                if (mono == nullptr || mono->tattle == nullptr) {
+                    keep = false;
+                }
+            } else {
+                keep = false;
+            }
+        }
+        if (keep && (aflags & 0x2) && (unit->m_UnitFlags & 0x4)) keep = false;
+        if (keep && (aflags & 0x4) && (unit->m_UnitFlags & 0x2)) keep = false;
+        if (keep && (aflags & 0x8) && (unit->m_UnitFlags & 0x4)) keep = false;
+        if (keep && (aflags & 0x10) && !(unit->m_UnitFlags & 0x6) && !(parts->m_Attribute & 0x400000)) keep = false;
+        if (keep && (aflags & 0x1000) && (parts->m_Attribute & 0x100000)) keep = false;
+        if (keep && (aflags & 0x2000) && (parts->m_Attribute & 0x200000)) {
+            if (!(aflags & 0x100000) || work->m_AttackUnitId == unit->m_Id) {
+                keep = false;
+            }
+        }
+        if (keep && (aflags & 0x1000000) && (unit->m_Attribute & 0x2)) keep = false;
+        if (keep && (aflags & 0x4000) && (parts->m_Attribute & 0x400000)) keep = false;
+        if (keep && (aflags & 0x8000) && !(parts->m_Attribute & 0x400000)) keep = false;
+        if (keep && (aflags & 0x10000) && (parts->m_Attribute & 0x20)) keep = false;
+        if (keep && (aflags & 0x2000000) && (unit->m_UnitFlags & 0x20)) keep = false;
+        if (keep && (aflags & 0x4000000) && (parts->m_Attribute & 0x2000000)) keep = false;
+        if (!keep) {
+            RemoveTargetAt(work, count, i);
+        }
+    }
+
+    if (work->m_TargetFlags & 0x100000) {
+        for (s32 i = 0; i < count; i++) {
+            unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+            unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
+            u32 mask = (work->m_TargetFlags & 0x400000) ? 0xa : 0x2;
+            bool blocked = (work->m_TargetFlags & 0x400000) ? ((parts->m_Attribute & 0xa) == 2)
+                                                            : ((parts->m_Attribute & 0x2) != 0);
+            (void)mask;
+            if (blocked) {
+                bool otherVisible = false;
+                for (s32 j = 0; j < count; j++) {
+                    if (j != i && work->m_Targets[j].m_UnitId == work->m_Targets[i].m_UnitId) {
+                        unit::UNITPARTS* other = FindPartsById(unit, work->m_Targets[j].m_PartsId);
+                        if (other->m_Attribute & 0x1) {
+                            otherVisible = true;
+                            break;
+                        }
+                    }
+                }
+                if (otherVisible) {
+                    RemoveTargetAt(work, count, i);
+                }
+            }
+        }
+    }
+
+    for (s32 i = 0; i < count; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
+        if (parts->m_Attribute & 0x10000000 || parts == nullptr) {
+            // keep
+        }
+        if (!(work->m_AttackFlags & 0x01000000)) {
+            continue;
+        }
+        for (s32 j = 0; j < count; j++) {
+            if (j == i || work->m_Targets[j].m_UnitId != work->m_Targets[i].m_UnitId) {
+                continue;
+            }
+            if (std::abs(work->m_Targets[i].m_AimPosition[0]) > std::abs(work->m_Targets[j].m_AimPosition[0])) {
+                unit::UNITPARTS* other = FindPartsById(unit, work->m_Targets[j].m_PartsId);
+                if (!(other->m_Attribute & 0x400000)) {
+                    unit::BTLUNIT* atk = g_BattleWork->m_Units[work->m_AttackUnitId];
+                    if (!(*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(atk) + 0x1094) & 0x10) ||
+                        atk != unit) {
+                        RemoveTargetAt(work, count, i);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    work->m_TargetCount = count;
+    for (s32 i = 0; i < count; i++) {
+        work->m_Order[i] = i;
+    }
+    if (count > 1) {
+        bool rev = work->m_Dir < 1;
+        for (s32 i = 0; i < count - 1; i++) {
+            for (s32 j = i + 1; j < count; j++) {
+                WeaponTarget& a = work->m_Targets[work->m_Order[i]];
+                WeaponTarget& b = work->m_Targets[work->m_Order[j]];
+                f32 va = a.m_Position[0] + static_cast<f32>(a.m_OffsetX * 10);
+                f32 vb = b.m_Position[0] + static_cast<f32>(b.m_OffsetX * 10);
+                if (rev ? (va < vb) : (va > vb)) {
+                    std::swap(work->m_Order[i], work->m_Order[j]);
+                }
+            }
+        }
+    }
 }
 
 // 0x71004567f0

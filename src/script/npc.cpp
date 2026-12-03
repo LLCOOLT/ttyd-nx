@@ -1100,7 +1100,7 @@ static bool IsAliveNoDefeat(NpcHandle handle) {
 static void RunMain(NpcHandle handle) {
     as::Context::current()->done();
     handle.get()->changeState(wld::fld::npc::NPC_STATE_NORMAL, false);
-    Npc* npc = handle.get();
+    Npc* npc = handle.operator->();
     if (npc->m_StateReady) {
         npc->m_ActionType = wld::fld::npc::ACTION_TYPE_MAIN;
         npc->m_ActionScripts.run(wld::fld::npc::ACTION_TYPE_MAIN, npc->m_ActionStopMode);
@@ -1469,10 +1469,10 @@ static void Delete(NpcHandle handle, bool direct) {
             npc->changeState(wld::fld::npc::NPC_STATE_ZOMBIE, true);
         } else {
             npc->m_StatusFlags |= wld::chr::STATUS_REMOVABLE;
-            if (handle.get()->m_Parent != nullptr) {
-                handle.get()->m_Parent->removeChild(handle.get());
+            if (handle->m_Parent != nullptr) {
+                handle->m_Parent->removeChild(handle.operator->());
             }
-            handle.get()->m_ExistState = wld::chr::EXIST_STATE_REMOVED;
+            handle->m_ExistState = wld::chr::EXIST_STATE_REMOVED;
         }
     }
     as::Context::current()->done();
@@ -1583,10 +1583,10 @@ static void ChangeStateLost(NpcHandle handle) {
 
 // 0x7100627da0
 static void ChangeStateEventWait(NpcHandle handle, bool manual_mode) {
-    if (handle.get()->m_IsEnemy) {
-        handle.get()->m_ActionScripts.reset();
-        handle.get()->m_EventWaitKeep = manual_mode;
-        handle.get()->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
+    if (handle->m_IsEnemy) {
+        handle->m_ActionScripts.reset();
+        handle->m_EventWaitKeep = manual_mode;
+        handle->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
     }
     as::Context::current()->done();
 }
@@ -1636,24 +1636,29 @@ static void ClearActionPrev(NpcHandle handle) {
 
 // 0x7100628c70
 static void PushActionPrev(NpcHandle handle) {
-    handle.get()->pushActionPrev();
+    if (Npc* npc = handle.get()) {
+        npc->pushActionPrev();
+    }
     as::Context::current()->done();
 }
 
 // 0x7100628fa0
 static void PeriodActionPrevAnim(NpcHandle handle) {
-    handle.get()->periodActionPrevAnim(nullptr);
+    if (Npc* npc = handle.get()) {
+        npc->periodActionPrevAnim(nullptr);
+    }
     as::Context::current()->done();
 }
 
 // 0x71006293d0
 static void PlayEncountAnim(NpcHandle handle) {
-    if (!handle.get()->m_EncountAnimDisabled) {
-        handle.get()->changeAnime("静止", 0.0f, 0, false, false);
-        wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
-        // TODO: sets 1.0f at 0x2f8 of the object reached from the model's current object (the
-        // table at 0x100 indexed by 0xf8), its 0x7a0 and that one's 0x18; not mapped yet.
-        (void)model;
+    if (!handle->m_EncountAnimDisabled) {
+        handle->changeAnime("静止", 0.0f, 0, false, false);
+        wld::base::Model* model = handle->m_ModelLoads.m_Model.get();
+        gfx::ModelAnim* anim = model->m_Objs[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0];
+        if (anim != nullptr) {
+            anim->m_Speed = 1.0f;
+        }
     }
     as::Context::current()->done();
 }

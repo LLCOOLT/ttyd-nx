@@ -6,9 +6,13 @@
 #include <random>
 
 #include "as/context.h"
+#include "as/manager.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
 #include "math/angle.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
@@ -17,6 +21,7 @@
 #include "script/game.h"
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
+#include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
@@ -599,7 +604,137 @@ void rsh_05::updateCrowd() {
             bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0;
             g_Moamoa->m_Flags = (g_Moamoa->m_Flags & ~0x10) | ((busy | running) ? 0x10 : 0);
         }
-        // TODO: +0x1d4 onward (see the notes above).
+        *reinterpret_cast<u16*>(g_Moamoa->pad_6b0 + 0x341) = 0;
+        *reinterpret_cast<f32*>(g_Moamoa->pad_6b0 + 0x28) = -1.0f;
+        *reinterpret_cast<f32*>(g_Moamoa->pad_6b0 + 0x2c) = -0.1f;
+        if (party->m_PartyMemberType == 5) {
+            auto* partyObj = reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape);
+            const collision::hit::ShapeObj* wind = partyObj->FindShape("wind_hit");
+            if (wind != nullptr && wind->m_Enabled && wind->m_Active) {
+                wld::fld::party::Manager* partyMgr = wld::fld::g_Manager->m_PartyManager;
+                math::Vec3 pos = party->m_Position + wind->m_HitPos;
+                f32 angle = party->m_Direction.isLeft() ? 270.0f : 90.0f;
+                f32 power = std::fmin(partyMgr->m_CloudWindTime / partyMgr->m_CloudWindTimeMax * 0.8f + 0.2f,
+                                      partyMgr->m_CloudWindPowerMax) *
+                            12.0f;
+                f32 rad = angle * 0.017453292f;
+                math::Vec3 target(pos.get_x() + power * std::sin(rad), 0.0f, pos.get_z() - power * std::cos(rad));
+                *reinterpret_cast<math::Vec3*>(g_Moamoa->pad_6b0 + 0x30) = target;
+                *reinterpret_cast<f32*>(g_Moamoa->pad_6b0 + 0x28) = angle;
+                *reinterpret_cast<f32*>(g_Moamoa->pad_6b0 + 0x2c) = power;
+            }
+        }
     }
-    // TODO: +0x454 onward (see the notes above).
+
+    if (mario->canAct()) {
+        as::ScriptHandle script = as::g_Manager->findScript("rsh_05");
+        if (g_Moamoa->m_TargetCounts[0] > 50) {
+            g_Moamoa->m_Places[0] = g_Moamoa->m_Places[1];
+            if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Target0Off) == 0) {
+                g_Moamoa->m_Flags |= MOAMOAWORK_FLAG_Target0Off;
+                if (script.get() != nullptr) {
+                    as::ContextHandle ctx =
+                        as::g_Manager->createNamedContext("rsh_05", script, "void rsh_05::evt_moamoa_escape0()", 0, 0x8000, 2);
+                    as::g_Manager->executeContext(ctx);
+                }
+            }
+        }
+        if (g_Moamoa->m_TargetCounts[1] > 50) {
+            if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Target1Off) == 0) {
+                g_Moamoa->m_Flags |= MOAMOAWORK_FLAG_Target1Off;
+                if (script.get() != nullptr) {
+                    as::ContextHandle ctx =
+                        as::g_Manager->createNamedContext("rsh_05", script, "void rsh_05::evt_moamoa_escape1()", 0, 0x8000, 2);
+                    as::g_Manager->executeContext(ctx);
+                }
+            }
+        }
+        if ((g_Moamoa->m_Flags & (MOAMOAWORK_FLAG_Target0Off | MOAMOAWORK_FLAG_Target1Off)) ==
+            (MOAMOAWORK_FLAG_Target0Off | MOAMOAWORK_FLAG_Target1Off)) {
+            if (script.get() != nullptr) {
+                as::ContextHandle ctx =
+                    as::g_Manager->createNamedContext("rsh_05", script, "void rsh_05::evt_moamoa_escape()", 0, 0x8000, 2);
+                as::g_Manager->executeContext(ctx);
+            }
+        }
+    }
+
+    wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table;
+    if ((g_Moamoa->m_Flags & (MOAMOAWORK_FLAG_Target0Off | MOAMOAWORK_FLAG_Target1Off)) ==
+        (MOAMOAWORK_FLAG_Target0Off | MOAMOAWORK_FLAG_Target1Off)) {
+        f32 bestDist = 200.0f;
+        g_Moamoa->m_Nearest = nullptr;
+        for (s32 i = 0; i < g_Moamoa->m_PartCount; i++) {
+            MoamoaPart& part = g_Moamoa->m_Parts[i];
+            if (part.m_Flags & 4) {
+                part.m_Flags |= 0x10;
+                part.m_State = 25;
+                part.m_StateTimer = 0;
+            } else {
+                f32 d = DistXZ(npcs[i].pos, 5.0f, 0.0f);
+                if (d < bestDist) {
+                    bestDist = d;
+                    g_Moamoa->m_Nearest = &part;
+                }
+            }
+        }
+    }
+
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    auto* marioRoot = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    const collision::hit::ShapeObj* impact = marioRoot->FindShape("hammer_impact");
+    const collision::hit::ShapeObj* kaiten = marioRoot->FindShape("hammer_kaiten");
+    bool impactOn = impact != nullptr && impact->m_Enabled && impact->m_Active && (mario->m_Flags->action & 2);
+    bool kaitenOn = kaiten != nullptr && kaiten->m_Enabled && kaiten->m_Active;
+
+    for (s32 i = 0; i < g_Moamoa->m_PartCount; i++) {
+        MoamoaPart& part = g_Moamoa->m_Parts[i];
+        wld::fld::nannpc::MassNpc& npc = npcs[i];
+        if (part.m_Flags & MOAMOA_PART_FLAG_JUMP) {
+            part.m_JumpTimer += step;
+            f32 t = part.m_JumpTime > 0.0f ? part.m_JumpTimer / part.m_JumpTime : 1.0f;
+            if (t >= 1.0f) {
+                npc.pos = part.m_JumpGoal;
+                part.m_Flags &= ~MOAMOA_PART_FLAG_JUMP;
+                part.m_State = part.m_JumpNextState;
+            } else {
+                npc.pos.set_x(part.m_JumpStart.get_x() + (part.m_JumpGoal.get_x() - part.m_JumpStart.get_x()) * t);
+                npc.pos.set_z(part.m_JumpStart.get_z() + (part.m_JumpGoal.get_z() - part.m_JumpStart.get_z()) * t);
+                npc.pos.set_y(part.m_JumpStart.get_y() + part.m_JumpVy * part.m_JumpTimer -
+                              0.5f * part.m_JumpGravity * part.m_JumpTimer * part.m_JumpTimer);
+            }
+        } else if ((part.m_Flags & MOAMOA_PART_FLAG_NO_HIT) == 0 && part.m_State != MOAMOA_PART_STATE_GONE) {
+            bool hit = false;
+            if (impactOn && DistXZ(npc.pos, mario->m_SystemCtrl->hammerHeadPos.get_x(),
+                                   mario->m_SystemCtrl->hammerHeadPos.get_z()) < 4.5f) {
+                hit = true;
+            } else if (kaitenOn && DistXZ(npc.pos, mario->m_Position.get_x(), mario->m_Position.get_z()) < 4.5f) {
+                hit = true;
+            }
+            if (hit) {
+                part.m_State = MOAMOA_PART_STATE_HIT;
+                part.m_StateTimer = 0;
+                g_Moamoa->m_FrameHits++;
+                PlayFlyOffSe(npc.pos);
+            }
+        }
+        if (part.m_State == MOAMOA_PART_STATE_HIT) {
+            part.m_StateTimer++;
+            if (part.m_StateTimer > 30) {
+                npc.flags &= ~1;
+                part.m_Flags |= MOAMOA_PART_FLAG_END;
+            } else {
+                npc.pos.set_y(npc.pos.get_y() + 0.25f * step);
+            }
+        }
+        if (part.m_Anim >= 0 && part.m_Anim < g_Moamoa->m_AnimNum) {
+            const MoamoaAnim& anim = g_Moamoa->m_Anims[part.m_Anim];
+            if (anim.m_Num > 0) {
+                s32 elapsed = static_cast<s32>((pouch::g_PouchData->fieldTime - part.m_AnimStart) / 2);
+                s32 frame = anim.m_Loop ? (elapsed % anim.m_Num) : std::min(elapsed, anim.m_Num - 1);
+                npc.texId = anim.m_First + frame;
+            }
+            part.m_AnimChanged = false;
+        }
+    }
 }

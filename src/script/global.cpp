@@ -466,7 +466,7 @@ static bool search_function(const as::string& func) {
 
 // A context started by run(), post_run() or their brother forms takes over the starting
 // context's characters, its inherited values and its local work variables.
-static void InheritWork(as::ContextHandle& handle) {
+inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle) {
     as::Context* parent = as::Context::running();
     as::Context* child = handle.operator->();
     child->m_Gmap = parent->m_Gmap;
@@ -479,47 +479,49 @@ static void InheritWork(as::ContextHandle& handle) {
     child->m_InheritWork[0].setVariable(parent->m_InheritWork[0]);
     child->m_InheritWork[1].setVariable(parent->m_InheritWork[1]);
     child->m_InheritData = parent->m_InheritData;
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         handle.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
     }
 }
 
 // The new context becomes a child of the starting one.
-static void SetParent(as::ContextHandle& handle) {
+inline __attribute__((always_inline)) static void SetParent(as::ContextHandle& handle) {
     handle.get()->m_Parent = as::ContextHandle(as::Context::current());
 }
 
 // The brother forms: stopping the starting context stops the new one too.
-static void SetBrother(as::ContextHandle& handle) {
+inline __attribute__((always_inline)) static void SetBrother(as::ContextHandle& handle) {
     handle.get()->m_Brother = as::ContextHandle(as::Context::current());
 }
 
-static void MarkChild(as::ContextHandle& handle) {
+inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& handle) {
     handle->m_Flags |= as::Context::FLAG_CHILD;
     handle->m_Flags |= as::Context::FLAG_INHERITED;
 }
 
-static void InheritContext(as::ContextHandle& handle) {
+inline __attribute__((always_inline)) static void InheritContext(as::ContextHandle& handle) {
     InheritWork(handle);
     SetParent(handle);
     MarkChild(handle);
 }
 
 // Passes `arg` to the function the new context runs.
-static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
+inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
     handle.get()->m_ScriptContext->SetArgObject(0, arg);
 }
 
 // The script of the function the running context runs: where a function the script asked for
 // does not have is looked up.
-static as::ScriptHandle RunningFunctionScript() {
+inline __attribute__((always_inline)) static as::ScriptHandle RunningFunctionScript() {
     const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
     return as::g_Manager->findScript(name);
 }
 
 // Looks `decl` up in `target`; when it is not there, `target` becomes the running function's
 // script. Returns the function found in `target`, or null.
-static asIScriptFunction* FindTarget(as::ScriptHandle& target, const char* decl) {
+inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(as::ScriptHandle& target,
+                                                                           const char* decl) {
     as::Manager* manager = as::g_Manager;
     as::Script* caller = CallerScript(manager);
     asIScriptFunction* func = manager->findFunction(target.get(), decl, caller, false);
@@ -530,7 +532,8 @@ static asIScriptFunction* FindTarget(as::ScriptHandle& target, const char* decl)
 }
 
 // Starts `decl` of `target` with the running context's priority and run control.
-static as::ContextHandle CreateContext(const as::ScriptHandle& target, const char* decl, u64 flags) {
+inline __attribute__((always_inline)) static as::ContextHandle CreateContext(const as::ScriptHandle& target,
+                                                                             const char* decl, u64 flags) {
     as::Script* s = target.get();
     return as::g_Manager->createContext(s->m_Name, target, decl, as::Context::running()->m_Priority,
                                         as::Context::running()->m_RunCtrl, flags);
@@ -538,8 +541,9 @@ static as::ContextHandle CreateContext(const as::ScriptHandle& target, const cha
 
 // The script that declares the class `type`, as run() finds it: the class's own module, or the
 // module findClassModule finds for `decl`; else the running function's script.
-static as::ScriptHandle FindClassScript(asITypeInfo* type, const as::ScriptHandle& target,
-                                        const char* decl) {
+inline __attribute__((always_inline)) static as::ScriptHandle FindClassScript(asITypeInfo* type,
+                                                                              const as::ScriptHandle& target,
+                                                                              const char* decl) {
     asIScriptModule* module = type->GetModule();
     if (module == nullptr) {
         module = as::g_Manager->findClassModule(target.get(), type->GetNamespace(), type->GetName(),
@@ -552,8 +556,10 @@ static as::ScriptHandle FindClassScript(asITypeInfo* type, const as::ScriptHandl
 }
 
 // Starts the method `decl` of the class `type` on the object `classObj` holds.
-static as::ContextHandle CreateMethodContext(const as::ScriptHandle& target, const CScriptAny& classObj,
-                                             asITypeInfo* type, const char* decl, u64 flags) {
+inline __attribute__((always_inline)) static as::ContextHandle CreateMethodContext(const as::ScriptHandle& target,
+                                                                                   const CScriptAny& classObj,
+                                                                                   asITypeInfo* type, const char* decl,
+                                                                                   u64 flags) {
     as::Script* s = target.get();
     return as::g_Manager->createMethodContext(s->m_Name, target, classObj.GetObject(),
                                               type->GetNamespace(), type->GetName(), decl,
@@ -610,8 +616,8 @@ enum ClassLookup {
 // Starts `func` of the running context's script, or, given a class object, the method `func` of
 // its class on the object. `flags` 3 puts the new context in the late list (the post_ forms);
 // `brother` also makes the running context its brother.
-static as::ContextHandle RunFunction(const CScriptAny* classObj, const as::string& func, u64 flags,
-                                     bool brother, ClassLookup lookup) {
+inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
+    const CScriptAny* classObj, const as::string& func, u64 flags, bool brother, ClassLookup lookup) {
     as::ScriptHandle target(as::Context::running()->m_Script.get());
     as::ContextHandle handle;
     char decl[256];
@@ -660,8 +666,8 @@ static as::ContextHandle run(const as::string& func) {
 // Starts `func(arg)` of the running context's script; `flags` and `brother` as for RunFunction.
 // run_brother passes the function it found on to createContext and the argument after the
 // links; the other forms look the function up again and pass the argument first.
-static as::ContextHandle RunFunctionArg(const as::string& func, CScriptAny* arg, u64 flags,
-                                        bool brother, bool withFunction) {
+inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
+    const as::string& func, CScriptAny* arg, u64 flags, bool brother, bool withFunction) {
     as::ScriptHandle target(as::Context::running()->m_Script.get());
     as::ContextHandle handle;
     char decl[256];

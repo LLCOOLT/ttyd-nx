@@ -155,10 +155,58 @@ void ExtObj::bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeInde
 // Takes the model's file, makes the instance sets with their matrix buffers and animations, and
 // the rasterizer states of the extra passes.
 // 0x710093df7c
-ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg) : DefaultObj(*scene->m_Manager, scene, DefaultObj::CreateArg()) {
-    // TODO: the whole body (7708 bytes): the instance sets (m_InstanceSets, one per
-    // arg.m_SetCount), their matrix buffers of arg.m_InstanceMax matrices, m_Instances, the
-    // bounds of a set and the rasterizer states.
+ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
+    : DefaultObj(*scene->m_Manager, scene, DefaultObj::CreateArg()),
+      m_Instances(nullptr),
+      m_InstanceCount(0),
+      m_HiddenMaterials(0),
+      m_IsLot(arg.m_IsLot),
+      m_EmissionScale(1.0f) {
+    (void)sceneData;
+    std::strncpy(m_Name, arg.m_Name != nullptr ? arg.m_Name : "<noname>", sizeof(m_Name));
+
+    {
+        nn::gfx::RasterizerStateInfo info;
+        info.SetDefault();
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetFrontFace(nn::gfx::FrontFace_Ccw);
+        info.SetScissorEnabled(true);
+        m_CullBackRasterizer.Initialize(&g_Manager->m_Device, info);
+    }
+    {
+        nn::gfx::RasterizerStateInfo info;
+        info.SetDefault();
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetFrontFace(nn::gfx::FrontFace_Ccw);
+        info.SetScissorEnabled(true);
+        m_CullNoneRasterizer.Initialize(&g_Manager->m_Device, info);
+    }
+
+    m_ShadowShader = std::make_shared<Shader>("ext", "chara_pera_shadow");
+    m_ShadowShader->selectProgram();
+    m_PeraShadowShader = std::make_shared<Shader>("ext", "chara_pera_pera_shadow");
+    m_PeraShadowShader->selectProgram();
+
+    m_Instances = new Instance[arg.m_InstanceMax];
+    m_InstanceSets.reserve(arg.m_SetCount);
+    for (s32 i = 0; i < arg.m_SetCount; i++) {
+        InstanceSet set = {};
+        ModelAnimSet::CreateArg animArg;
+        animArg.m_Model = this;
+        animArg.m_ResFile = m_G3dFile;
+        set.m_AnimSet = new ModelAnimSet(animArg);
+        set.m_Matrices = new UniformBuffer();
+        set.m_SkeletonBlock = new UniformBuffer();
+        set.m_ShapeVisible = new bool[m_G3dModel.GetShapeCount()];
+        std::memset(set.m_ShapeVisible, 1, m_G3dModel.GetShapeCount());
+        set.m_ShadowCount = 0;
+        set.m_First = 0;
+        set.m_Count = 0;
+        set.m_PlayAnime = false;
+        m_InstanceSets.push_back(std::move(set));
+    }
 }
 
 // Finalizes the rasterizer states and buffers, frees the instances and the sets.

@@ -108,8 +108,8 @@ void JoyVibration::initialize() {
     nn::os::SetThreadCoreMask(&s_Thread, -1, nn::os::GetThreadAvailableCoreMask());
     nn::os::SetThreadName(&s_Thread, "HID_VibrationNode");
     nn::os::StartThread(&s_Thread);
-    nn::os::StartPeriodicTimerEvent(&s_Timer, nn::hid::DefaultVibrationSampleInterval,
-                                    nn::hid::DefaultVibrationSampleInterval);
+    nn::os::StartPeriodicTimerEvent(&s_Timer, nn::hid::VibrationNode::DefaultVibrationSampleInterval,
+                                    nn::hid::VibrationNode::DefaultVibrationSampleInterval);
 }
 
 // 0x710027725c

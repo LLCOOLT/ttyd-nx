@@ -495,7 +495,7 @@ static void* TakeFileSlot() {
     }
     u16 index = list.m_Indices[list.m_Used];
     list.m_Indices[list.m_Used++] = 0xffff;
-    TargetFile* slot = &list.m_Buffer[index];
+    void* slot = reinterpret_cast<u8*>(list.m_Buffer) + static_cast<size_t>(index) * (sizeof(TargetFile) + 32);
     nn::os::UnlockMutex(&list.m_Mutex);
     return slot;
 }
@@ -517,7 +517,8 @@ void ProxySnd::DestroyFile(target::File* file) {
     file->~File();
     fnd::FastAlloc<TargetFile, 32>::List& list = s_FilePool.m_List;
     nn::os::LockMutex(&list.m_Mutex);
-    list.m_Indices[--list.m_Used] = static_cast<u16>(reinterpret_cast<TargetFile*>(file) - list.m_Buffer);
+    list.m_Used--;
+    list.m_Indices[list.m_Used] = static_cast<u16>((reinterpret_cast<uintptr_t>(file) - reinterpret_cast<uintptr_t>(list.m_Buffer)) / (sizeof(TargetFile) + 32));
     nn::os::UnlockMutex(&list.m_Mutex);
 }
 

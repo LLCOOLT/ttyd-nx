@@ -1400,8 +1400,7 @@ static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& no
         const as::basic_string& name = node_name;
         gfx::util::SetNodeCategory(model, std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_ALBEDO_AND_EMISSION);
     });
-    Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
     if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
         color->m_EnableToTargetNode = true;
     }
@@ -1410,8 +1409,7 @@ static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& no
 
 // 0x71005ca1e0
 static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
-    Chr* chr = GetObject(handle);
-    DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
+    DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
     if (gfx::OverWriteColorComponent* color = gfx::FindComponent<gfx::OverWriteColorComponent>(model)) {
         color->m_BlendType = blend_type;
     }
@@ -1480,7 +1478,8 @@ static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
 
 // 0x71005ca970
 static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
-    if (gfx::AfterReflectionComponent* reflection = FindCurrentComponent<gfx::AfterReflectionComponent>(handle)) {
+    DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
+    if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
         gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
         setting->m_Enable = enable;
         if (setting->m_Link != nullptr) {
@@ -1491,11 +1490,9 @@ static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
 }
 // 0x71005caaf0
 static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) {
-    if (Chr* chr = handle.get()) {
-        DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
-        if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
-            reflection->m_Setting->m_IgnoreCategoryFlag = true;
-        }
+    DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
+    if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
+        reflection->m_Setting->m_IgnoreCategoryFlag = true;
     }
     as::Context::current()->done();
 }
@@ -1784,7 +1781,7 @@ static void SetupDarknessEvent(ChrHandle handle) {
 
 // 0x71005cd560
 static void SetExEmissionParam(ChrHandle handle, f32 colorBlend, f32 emission) {
-    DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
+    DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
     auto it = model->m_Components.find(gfx::ExEmissionComponent::KIND);
     if (it != model->m_Components.end() && it->second != nullptr) {
         gfx::ExEmissionComponent* ex = static_cast<gfx::ExEmissionComponent*>(it->second);

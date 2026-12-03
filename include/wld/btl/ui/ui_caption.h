@@ -11,6 +11,7 @@ namespace ui {
 
 class UICaption : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UICaption() override;
 
     const UIType* getType() override;

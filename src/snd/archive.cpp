@@ -141,7 +141,7 @@ void Archive::Open(const char* name, const char* path, bool add) {
     strcpy(entry.m_Path, path);
     entry.m_File.clear();
     entry.m_State = Entry::STATE_OPEN;
-    m_Manager->LoadArchive(path, name, add);
+    m_Manager->AddArchive(path, name, add);
 }
 
 }  // namespace snd

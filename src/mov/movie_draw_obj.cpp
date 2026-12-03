@@ -259,10 +259,11 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
 
     if (m_Movie->m_RenderingTargets.empty()) {
         if (m_Movie->m_Target != 0 && m_ShownIndex >= 0) {
-            // TODO: the target work's model. Main reads the object at 0xb0 of the work m_Target
-            // points at, takes the g3d model of the render object at its 0x8 (vtable slot 0x88,
-            // getG3dModel) and binds m_TargetTexture as BindMovieTexture does; the work's type
-            // is not mapped (m_Target is a u64).
+            const u8* work = reinterpret_cast<const u8*>(m_Movie->m_Target);
+            const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
+            gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
+            nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(renderObj->getG3dModel());
+            BindMovieTexture(model, m_Movie->m_TargetTexture, m_Textures[4 + m_ShownIndex]);
         }
         return;
     }

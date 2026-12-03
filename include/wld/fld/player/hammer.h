@@ -37,14 +37,10 @@ struct hammerHitResult {
     // 0x710056707c).
     bool operator==(const hammerHitResult& other) const { return frame == other.frame; }
 
-    f32 pos[3];     // 0x0
-    u8 pad_c[0x10 - 0xc];
-    f32 normal[3];  // 0x10
-    u8 pad_1c[0x20 - 0x1c];
-    f32 from[3];    // 0x20
-    u8 pad_2c[0x30 - 0x2c];
-    f32 to[3];      // 0x30
-    u8 pad_3c[0x40 - 0x3c];
+    math::Vec3 pos;     // 0x0
+    math::Vec3 normal;  // 0x10
+    math::Vec3 from;    // 0x20
+    math::Vec3 to;      // 0x30
     f32 frame;      // 0x40: the swing frame of the hit
     u8 pad_44;
     bool isDamage;  // 0x45
@@ -92,8 +88,8 @@ public:
     u8 pad_20[0x24 - 0x20];
     s32 m_HitKind;            // 0x24 (HammerHitKind)
     std::string m_HitOwner;   // 0x28: the name of the object the hammer hit
-    u8 m_HitFlags;            // 0x40 (HAMMER_*)
-    u8 pad_41[0x50 - 0x41];
+    u32 m_HitFlags;           // 0x40 (HAMMER_*)
+    u8 pad_44[0x50 - 0x44];
     math::Vec3 m_HitNormal;   // 0x50 (hit::GetHammerHitNormal)
     math::Vec3 m_HitPos;      // 0x60 (hit::GetHammerHitPos)
     math::Vec3 m_HitFrom;     // 0x70

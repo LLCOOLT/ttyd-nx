@@ -63,7 +63,7 @@ extern res::ResHandle g_BattleResource;
 
 // 0x71002f12fc
 Manager::Manager()
-    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), m_CamManager(nullptr),
+    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), m_Unk28(nullptr), m_CamManager(nullptr),
       m_ShapeObjManager(nullptr), m_DataLoaded(false), m_Initialized(false), m_InGame(false) {
     m_NodeAlloc.Initialize(0xa80, 0x20);
     base::InitializeNodeHeaps();

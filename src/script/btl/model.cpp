@@ -683,7 +683,10 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                     model->m_MoveDistance = 1.0f;
                 }
                 f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
-                f32 wave = mode != 0 ? nn::util::SinEst(phase) : 0.0f;
+                f32 wave = nn::util::SinEst(phase);
+                if (mode == 0) {
+                    wave = 0.0f;
+                }
                 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {
                     offsetY = offsetY * height;

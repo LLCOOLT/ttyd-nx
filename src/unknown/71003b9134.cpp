@@ -63,6 +63,11 @@ void GridLightProbe::pop() {
 // Draft: the file handling of the level is written from the strings; the order of
 // the pushes into m_LevelFiles and m_LevelNames is not checked.
 bool GridLightProbe::push(const char* name) {
+    for (const std::string& loaded : m_LevelNames[m_Depth]) {
+        if (loaded == name) {
+            return false;
+        }
+    }
     char path[0x100];
     for (const std::string& dir : m_SearchPaths) {
         snprintf(path, sizeof(path), "%s/%s.probe.header", dir.c_str(), name);

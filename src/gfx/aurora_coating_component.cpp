@@ -141,4 +141,8 @@ bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool
     return true;
 }
 
+void AuroraCoatingComponent::addShape(s32 shapeIndex) {
+    m_Shapes[shapeIndex] = true;
+}
+
 }  // namespace gfx

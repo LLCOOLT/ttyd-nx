@@ -11,6 +11,7 @@ namespace ui {
 
 class UIPendulumCraneTiming : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIPendulumCraneTiming() override;
 
     const UIType* getType() override;

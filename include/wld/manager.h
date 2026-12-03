@@ -60,7 +60,8 @@ public:
     GfxObj* m_GfxObj;                                  // 0x08: the world's render objects
     res::Manager* m_ResManager;                          // 0x10
     fld::Manager* m_FldManager;                          // 0x18: finalized by the destructor
-    u8 pad_20[0x30 - 0x20];
+    u8 pad_20[0x28 - 0x20];
+    void* m_Unk28;                                       // 0x28
     // The field camera startGame makes (the road-curve natives read its road); the game's end
     // deletes it.
     cam::Manager* m_CamManager;                          // 0x30

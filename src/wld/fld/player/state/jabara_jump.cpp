@@ -72,7 +72,7 @@ void JabaraJump::enter(Player* player) {
     player->changeAnime("睨む", 0.0f, 0, false, false);
     m_Se = player->playSE("V_MAR_Bellows_ChargeUp", 1.0f, 0.0f);
     player->m_SubModel->setMode(1);
-    player->m_SubModel->setAnime("睨む(ループ)");
+    player->m_SubModel->setAnime("睨む(ループ)", true);
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
     // FIXME: the action bit 0x20 is set while the bellows charge (not named).
@@ -92,10 +92,10 @@ void JabaraJump::update(Player* player) {
         return;
     }
     f32 turns = manager->m_StickSpin.update(player->m_HitOffsetY, player->m_HitOffsetZ);
-    f32 charge = std::min(std::max(turns - 0.5f, 0.0f), m_Duration);
+    f32 charge = std::fmin(std::fmax(turns - 0.5f, 0.0f), m_Duration);
     if (m_Step == 0) {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
-            player->m_StateManager->change(STATE_STAY);
+            manager->change(STATE_STAY);
             return;
         }
         if (turns >= 0.5f) {

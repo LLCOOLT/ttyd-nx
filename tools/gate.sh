@@ -19,7 +19,8 @@ if git grep -qE '^(<<<<<<<|>>>>>>>) ' -- . ':!*.patch'; then
   exit 1
 fi
 "$PY" -I configure.py > /dev/null || { echo "GATE FAIL (configure)"; exit 1; }
-if ! out=$("$NINJA" 2>&1); then
+# NINJA_JOBS caps the build (ninja -j), for machines shared with other work.
+if ! out=$("$NINJA" ${NINJA_JOBS:+-j "$NINJA_JOBS"} 2>&1); then
   echo "$out" | tail -20
   echo "GATE FAIL (build)"
   exit 1

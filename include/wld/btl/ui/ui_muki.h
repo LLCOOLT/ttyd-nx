@@ -13,6 +13,7 @@ const s32 MUKI_TARGET_POINT_MAX = 9;
 
 class UIMuki : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIMuki() override;
 
     const UIType* getType() override;

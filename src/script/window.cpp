@@ -156,7 +156,7 @@ static as::string ItemSelect(CScriptArray* array) {
     void* opened = work;
     s32 item;
     s32 cursor;
-    bool decided = ui::hud::RunItemSelectWindow(opened == nullptr, &work, s_ItemSelectItems, &item, &cursor, "");
+    s32 decided = ui::hud::RunItemSelectWindow(opened == nullptr, &work, s_ItemSelectItems, &item, &cursor, "");
     if (opened == nullptr) {
         as::Context::current()->m_AbortHandler = [work] { ui::g_Manager->m_SelectWindow->m_Work->closeRequests++; };
     }
@@ -418,7 +418,7 @@ static as::string OtherSelectIndex(s32 type, bool restoreCursor) {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     s32 index;
     std::string label;
-    bool decided =
+    s32 decided =
         ui::hud::RunSelectWindow(as::Context::running()->isFirstCall(), &work, type, &index, &label, restoreCursor);
     as::Context* context = as::Context::current();
     if (!decided) {
@@ -438,7 +438,7 @@ static s32 SelectIndex(s32 type, bool restoreCursor) {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     s32 index;
     std::string label;
-    bool decided =
+    s32 decided =
         ui::hud::RunSelectWindow(as::Context::running()->isFirstCall(), &work, type, &index, &label, restoreCursor);
     as::Context* context = as::Context::current();
     if (!decided) {
@@ -463,7 +463,7 @@ static s32 SelectIndex_Select() {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     s32 index;
     std::string label;
-    bool decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
+    s32 decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
     as::Context* context = as::Context::current();
     if (!decided) {
         context->wait();
@@ -479,7 +479,7 @@ static as::string SelectIndex_SelectLabel() {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     s32 index;
     std::string label;
-    bool decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
+    s32 decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
     as::Context* context = as::Context::current();
     if (!decided) {
         context->wait();

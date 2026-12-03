@@ -21,6 +21,8 @@ public:
     // Hands the position of each visible bone of m_Bones, with its radius, to the grass
     // (0x71003a9b04; not written yet).
     void calc() override;
+    // Binds the component to `model` and takes the bones and their radii.
+    void initialize(models::DefaultObj* model, const std::vector<s32>& bones, const std::vector<f32>& radii);
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<s32> m_Bones;               // 0x10

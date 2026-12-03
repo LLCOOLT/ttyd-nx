@@ -71,8 +71,6 @@ void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
 
 }  // namespace
 
-// Incomplete: only the pickup and the draw of the picked elements are written; the states set
-// around them are not decompiled yet (the function is inlined into draw, which stays U).
 void Bloom::_writeBloomMask(CommandBuffer& buffer) {
     m_DrawsMeshBloomMask = m_UsesMeshBloomMask;
     if (!m_UsesMeshBloomMask) {
@@ -81,52 +79,186 @@ void Bloom::_writeBloomMask(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_Flags & element::Element::FLAG_BLOOM_MASK) != 0; }, 0);
     if (count >= 1) {
+        buffer.current().ClearColor(m_LdrBuffer->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        const nn::gfx::ColorTargetView* target = m_LdrBuffer->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &target,
+                                          std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget());
+        m_Manager->setViewport(buffer, m_LdrBuffer->m_Info->GetWidth(), m_LdrBuffer->m_Info->GetHeight());
+        {
+            nn::gfx::GpuAddress address;
+            m_Camera->m_Uniform.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
+        buffer.current().SetBlendState(&m_MaskBlend);
+        buffer.current().SetDepthStencilState(&m_StencilWrite);
+        m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+        m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
         m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
     }
 }
 
-// 0x71009101e4
-// Draft of the structure: the mask pass is written, the blur and bloom passes only in outline.
 void Bloom::draw(CommandBuffer& buffer) {
-    // Clears every blur target.
+    buffer.current().ClearColor(m_HdrBuffer->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     for (s32 i = 0; i < 4; i++) {
         buffer.current().ClearColor(m_BlurTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-        buffer.current().ClearColor(m_BlurWorkTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f,
-                                    nullptr);
     }
-    // TODO: main clears a ninth target here (the LDR buffer's view).
-    buffer.current().SetBlendState(&m_BloomBlend);
+    for (s32 i = 0; i < 4; i++) {
+        buffer.current().ClearColor(m_BlurWorkTargets[i].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    }
+    buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
 
-    // The elements that mask the bloom write the stencil, drawn with the camera's constants.
-    // TODO: main binds the LDR buffer's target with the frame buffer's depth, the viewport of
-    // the target's size and the camera's constant buffer (slot 2, 0x1f0 bytes) around it, with
-    // m_MaskBlend and m_StencilWrite.
     _writeBloomMask(buffer);
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    bool hasMask = m_UsesMeshBloomMask && !m_Scene->m_ElementManager->m_Picked.empty();
+
     {
         nn::gfx::GpuAddress address;
         m_ParamBuffer.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
         buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
     }
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
-    // The bright pass into the first blur target of the quality (one smaller in the fast mode),
-    // from the HDR buffer: pass 0, or the mask shader with "isMaskBinarization", and the stencil
-    // tests of the mask.
-    s32 first = m_Quality + (m_Settings.m_EnablesFastMode ? 1 : 0);
-    // TODO: the bright pass's targets, textures and draws.
-
-    // The blur of each size down to the smallest, horizontal then vertical, each a draw of the
-    // pass's shader (m_BloomShaders) with that size's m_BlurBuffers; with the smooth filter the
-    // passes take the filtered shaders.
-    for (s32 level = first; level < 4; level++) {
-        // TODO: the two passes of the level (targets m_BlurWorkTargets[level] then
-        // m_BlurTargets[level], viewport of their size, the linear sampler).
+    ColorBuffer* brightTarget = m_Settings.m_EnablesFastMode ? m_BlurTargets[m_Quality].m_Texture.get() : m_HdrBuffer;
+    {
+        const nn::gfx::ColorTargetView* target = brightTarget->m_Targets.get();
+        nn::gfx::DepthStencilView* depth =
+            m_UsesMeshBloomMask ? std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget() : nullptr;
+        buffer.current().SetRenderTargets(1, &target, depth);
     }
-    // TODO: the sum of the sizes back up and the composite into the frame buffer
-    // (setFrameBufferView, m_BloomBlend) when m_EnablesBloom is set.
+    m_Manager->setViewport(buffer, brightTarget->m_Info->GetWidth(), brightTarget->m_Info->GetHeight());
+    {
+        nn::gfx::DescriptorSlot sceneSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
+        nn::gfx::DescriptorSlot depthSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sceneSlot, m_LinearSampler.m_Slot);
+        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_PointSampler.m_Slot);
+    }
+
+    if (hasMask) {
+        nn::gfx::DescriptorSlot maskSlot = m_LdrBuffer->getSlot();
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, maskSlot, m_PointSampler.m_Slot);
+        m_BloomShaders[2]->load(buffer.current());
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    } else {
+        if (m_Settings.m_EnablesBloom) {
+            if (m_UsesMeshBloomMask) {
+                buffer.current().SetDepthStencilState(&m_StencilNotEqual);
+            }
+            Shader* shader = m_Settings.m_IsMaskBinarization ? m_MaskShader.get() : m_BloomShaders[0].get();
+            shader->load(buffer.current());
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+        if (m_UsesMeshBloomMask) {
+            buffer.current().SetDepthStencilState(&m_StencilEqual);
+            m_BloomShaders[1]->load(buffer.current());
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+    }
+
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    s32 first = m_Quality + (m_Settings.m_EnablesFastMode ? 1 : 0);
+    Shader* copyShader = m_Settings.m_EnablesSmoothFilter ? m_BloomShaders[7].get() : m_BloomShaders[6].get();
+    copyShader->load(buffer.current());
+    if (first <= 3) {
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        nn::gfx::ColorTargetView* target = m_BlurTargets[first].m_Texture->m_Targets.get();
+        buffer.current().ClearColor(target, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        const nn::gfx::ColorTargetView* ctarget = target;
+        buffer.current().SetRenderTargets(1, &ctarget, nullptr);
+        m_Manager->setViewport(buffer, m_BlurTargets[first].m_Width, m_BlurTargets[first].m_Height);
+        nn::gfx::DescriptorSlot srcSlot = brightTarget->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, srcSlot, m_LinearSampler.m_Slot);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+
+        for (s32 level = first + 1; level <= 3; level++) {
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            nn::gfx::ColorTargetView* dstTarget = m_BlurTargets[level].m_Texture->m_Targets.get();
+            buffer.current().ClearColor(dstTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+            const nn::gfx::ColorTargetView* cdstTarget = dstTarget;
+            buffer.current().SetRenderTargets(1, &cdstTarget, nullptr);
+            m_Manager->setViewport(buffer, m_BlurTargets[level].m_Width, m_BlurTargets[level].m_Height);
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[level - 1].m_TextureSlot,
+                                                  m_BlurTargets[level - 1].m_SamplerSlot);
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+    }
+
+    if (m_Quality < 4) {
+        for (s32 level = 3;; level--) {
+            m_Manager->setViewport(buffer, m_BlurWorkTargets[level].m_Width, m_BlurWorkTargets[level].m_Height);
+            Shader* hShader = (level < 1) ? m_BloomShaders[4].get() : m_BloomShaders[5].get();
+            hShader->load(buffer.current());
+            buffer.current().SetBlendState(&m_Blend);
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            {
+                const nn::gfx::ColorTargetView* workTarget = m_BlurWorkTargets[level].m_Texture->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &workTarget, nullptr);
+            }
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[level].m_TextureSlot,
+                                                  m_BlurTargets[level].m_SamplerSlot);
+            {
+                nn::gfx::GpuAddress address;
+                m_BlurBuffers[level][0].getGpuAddress(&address);
+                buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(BlurParams));
+                buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurParams));
+            }
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            {
+                const nn::gfx::ColorTargetView* blurTarget = m_BlurTargets[level].m_Texture->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &blurTarget, nullptr);
+            }
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurWorkTargets[level].m_TextureSlot,
+                                                  m_BlurWorkTargets[level].m_SamplerSlot);
+            {
+                nn::gfx::GpuAddress address;
+                m_BlurBuffers[level][1].getGpuAddress(&address);
+                buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(BlurParams));
+                buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurParams));
+            }
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+
+            if (level == m_Quality) {
+                break;
+            }
+
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            m_Manager->setViewport(buffer, m_BlurTargets[level - 1].m_Width, m_BlurTargets[level - 1].m_Height);
+            m_BloomShaders[8]->load(buffer.current());
+            {
+                const nn::gfx::ColorTargetView* upTarget = m_BlurTargets[level - 1].m_Texture->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &upTarget, nullptr);
+            }
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[level].m_TextureSlot,
+                                                  m_BlurTargets[level].m_SamplerSlot);
+            buffer.current().SetBlendState(&m_CopyBlend);
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+    }
+
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    buffer.current().SetBlendState(&m_BloomBlend);
+    m_Manager->setFrameBufferView(buffer);
+    m_BloomShaders[9]->load(buffer.current());
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[m_Quality].m_TextureSlot,
+                                          m_BlurTargets[m_Quality].m_SamplerSlot);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    buffer.current().SetTextureAndSampler(0x1a, nn::gfx::ShaderStage_Pixel, m_BlurTargets[m_Quality].m_TextureSlot,
+                                          m_BlurTargets[m_Quality].m_SamplerSlot);
 }
 
 bool Bloom::onEvent(s32 event, const void* arg) {

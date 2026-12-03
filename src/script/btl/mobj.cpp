@@ -13,6 +13,7 @@
 #include "gfx/models/default_obj.h"
 #include "math/angle.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/fade.h"
@@ -26,6 +27,7 @@
 #include "wld/btl/stage.h"
 #include "wld/fld/data.h"
 #include "wld/res/res.h"
+#include "wld/system.h"
 
 using wld::btl::mobj::Mobj;
 using wld::btl::mobj::MobjHandle;
@@ -524,12 +526,9 @@ static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string&
 // 0x71008237b0
 static snd::VoiceHandle PlaySE(const MobjHandle& handle, const as::string& se) {
     Mobj* mobj = handle.get();
-    if (mobj == nullptr) {
-        as::Context::current()->done();
-        return snd::VoiceHandle();
-    }
-    snd::Handle actor = mobj->m_SoundActor;
-    snd::VoiceHandle voice = snd::se::Play("", se.c_str(), actor, snd::Fade(0.0f), 0.0f, 1.0f);
+    snd::VoiceHandle voice =
+        mobj != nullptr ? snd::se::Play("", se.c_str(), snd::Handle(mobj->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f)
+                        : snd::VoiceHandle();
     as::Context::current()->done();
     return voice;
 }
@@ -803,46 +802,111 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         return;
     }
     // A type of 100 and up keeps the target where the move ends (type - 100 is the curve).
-    s32 curve = type < 100 ? type : type - 100;
-    if (as::Context::current()->isFirstCall()) {
+    s32 intpl = type < 100 ? type : type - 100;
+    as::Context* context = as::Context::running();
+    if (context->isFirstCall()) {
+        math::Vec3 pos = mobj->m_Position;
         mobj->m_MoveCount = count;
         mobj->m_Moving = 1;
-        mobj->m_MoveStart = mobj->m_Position;
-        mobj->m_MovePos = mobj->m_Position;
+        f32 dx = pos.get_x() - ex;
+        f32 dy = pos.get_y() - ey;
+        mobj->m_MoveStart = pos;
+        mobj->m_MovePos = pos;
         mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
-        f32 dx = ex - mobj->m_Position.get_x();
-        f32 dz = ez - mobj->m_Position.get_z();
-        f32 distance = std::sqrt(dx * dx + dz * dz);
+        f32 dz = pos.get_z() - ez;
+        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
         mobj->m_MoveDistance = distance;
-        if (mobj->m_MoveCount == 0.0f) {
-            mobj->m_MoveCount = distance / mobj->m_MoveSpeed;
+        f32 frame = mobj->m_MoveCount;
+        if (frame == 0.0f) {
+            frame = distance / mobj->m_MoveSpeed;
+            mobj->m_MoveCount = frame;
         } else {
-            mobj->m_MoveSpeed = distance / mobj->m_MoveCount;
+            mobj->m_MoveSpeed = distance / frame;
         }
+        if (frame == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        f32 toX = ex - pos.get_x();
         mobj->m_MoveFrame = 0.0f;
         mobj->m_MoveDir = 0.0f;
-        mobj->m_MoveSide = dx >= 0.0f ? 1 : -1;
+        if (toX > 0.0f) {
+            mobj->m_MoveSide = 1;
+        } else if (toX < 0.0f) {
+            mobj->m_MoveSide = -1;
+        }
     }
-    // Each axis follows the curve from the start to the target over the frames.
-    s32 frame = static_cast<s32>(mobj->m_MoveFrame);
-    s32 frames = static_cast<s32>(mobj->m_MoveCount);
-    f32 x = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_x(), mobj->m_MoveTarget.get_x(), frame, frames);
-    f32 y = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_y(), mobj->m_MoveTarget.get_y(), frame, frames);
-    f32 z = wld::btl::IntplSub(curve, mobj->m_MoveStart.get_z(), mobj->m_MoveTarget.get_z(), frame, frames);
-    mobj->m_MovePos = math::Vec3(x, y, z);
-    // TODO: about 1.5 KB not drafted: the arc of `mode` (its height, by the sign of mode, over
-    // the remaining distance), the line types of `linetype` (the dive's slope toward the target,
-    // with wld::Atan2), and the target kept with types of 100 and up.
-    (void)mode;
-    (void)linetype;
-    mobj->m_MoveFrame += pouch::g_PouchData->fieldTimeStep;
-    if (mobj->m_MoveFrame <= mobj->m_MoveCount) {
-        mobj->m_Position = mobj->m_MovePos;
-        as::Context::current()->wait();
-        return;
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    if (step > 0.0f) {
+        f32 height = static_cast<f32>(mode);
+        do {
+            s32 elapsed = static_cast<s32>(mobj->m_MoveFrame);
+            s32 frames = static_cast<s32>(mobj->m_MoveCount);
+            const math::Vec3& start = mobj->m_MoveStart;
+            mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), elapsed, frames));
+            mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), elapsed, frames));
+            mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), elapsed, frames));
+            math::Vec3 cur = mobj->m_MovePos;
+            if (type >= 100) {
+                wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
+                f32 floor = cur.get_z() <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
+                if (cur.get_y() < floor) {
+                    mobj->m_MoveFrame = mobj->m_MoveCount;
+                    mobj->m_MoveTarget = math::Vec3(cur.get_x(), floor, cur.get_z());
+                }
+            }
+            f32 t = std::fmin(step, 1.0f);
+            mobj->m_MoveFrame += t;
+            if (mobj->m_MoveFrame > mobj->m_MoveCount) {
+                mobj->m_Position = mobj->m_MoveTarget;
+                as::Context::current()->done();
+                return;
+            }
+            const math::Vec3& target = mobj->m_MoveTarget;
+            f32 rx = target.get_x() - cur.get_x();
+            f32 ry = target.get_y() - cur.get_y();
+            f32 rz = target.get_z() - cur.get_z();
+            f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            if (mobj->m_MoveDistance == 0.0f) {
+                mobj->m_MoveDistance = 1.0f;
+            }
+            f32 phase = nn::util::DegreeToRadian((1.0f - rest / mobj->m_MoveDistance) * 180.0f);
+            f32 x = mobj->m_MovePos.get_x();
+            f32 y = mobj->m_MovePos.get_y();
+            f32 offsetX = 0.0f;
+            f32 offsetY;
+            if (linetype != 0) {
+                f32 wave = nn::util::SinEst(phase);
+                f32 lx = target.get_x() - start.get_x();
+                f32 ly = target.get_y() - start.get_y();
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) *
+                            360.0f / 6.2831855f;
+                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                    angle += 180.0f;
+                }
+                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+            } else {
+                f32 wave = nn::util::SinEst(phase);
+                if (mode == 0) {
+                    wave = 0.0f;
+                }
+                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                if (mode >= 1) {
+                    offsetY = offsetY * height;
+                }
+            }
+            step -= t;
+            mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
+        } while (step > 0.0f);
     }
-    mobj->m_Position = mobj->m_MoveTarget;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // 0x7100825940: the registrations (the unit's static initialiser).

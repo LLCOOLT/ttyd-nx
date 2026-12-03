@@ -132,5 +132,9 @@ Manager* Manager::Create() {
     return manager;
 }
 
+__attribute__((visibility("hidden"))) f32 GetFieldDeltaMsec() {
+    return g_TimeManager->m_Timers[TIMER_FIELD].m_Rate * (1000.0f / 60.0f);
+}
+
 }  // namespace time
 }  // namespace sys

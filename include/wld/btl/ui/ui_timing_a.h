@@ -11,6 +11,7 @@ namespace ui {
 
 class UITimingA : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UITimingA() override;
 
     const UIType* getType() override;

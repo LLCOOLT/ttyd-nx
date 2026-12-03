@@ -1089,7 +1089,8 @@ struct CounterEntry {
     s32 rect[4];    // 0x18: x, y, width and height (from the desc)
     const CounterDesc* desc;  // 0x28
     void* param0;   // 0x30: the window's work (CounterWork for a counter)
-    u8 pad_38[0x40 - 0x38];
+    s32 priority;   // 0x38: draw priority
+    u8 pad_3c[0x40 - 0x3c];
     std::string text;  // 0x40: cleared when the window opens; the help text of a help window
     union {
         u64 param;  // 0x58: cleared when the window opens (GC WinMgrEntry param)
@@ -1103,9 +1104,10 @@ struct CounterEntry {
 // What kind of window an entry is (GC WinMgrDesc; 0x7100ef2d00 for the counters).
 struct CounterDesc {
     s32 openStyle;  // 0x00: 0 slides, 1 fades, 2 appears at once
-    u8 pad_4[0xc - 0x4];
+    s32 type;       // 0x04: window border style
+    s32 margin;     // 0x08: frame margin
     s32 rect[4];    // 0x0c: copied to CounterEntry::rect
-    u8 pad_1c[0x20 - 0x1c];
+    u32 color;      // 0x1c: window color
     void (*main)(CounterEntry* entry);  // 0x20
     void (*disp)(CounterEntry* entry);  // 0x28
 };
@@ -1128,7 +1130,7 @@ void InitTeresaBadgeItemList();
 // Runs the item select window over the items `items` (indices into the item table, -1 ends the
 // list), creating it first when `create`; true once an item is chosen, given in `item` and `cursor`
 // (0x7100970980).
-bool RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
+s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
 SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool arg3, bool restoreCursor);
 // Opens the item select window over `items` (indices into the item table, -1 ends the list),
 // with `addItem` listed first when not empty (0x7100970770).
@@ -1138,9 +1140,9 @@ void OpenItemSelectWindow(const s32* items, std::string addItem);
 void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem);
 // Runs the select window of kind `type`, opening it first when `create`; true once a row is
 // chosen, given in `index` and its label in `label` (0x7100970b10).
-bool RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor);
+s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor);
 // The same for a window SelectIndex_Create opened (0x7100970de0).
-bool RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label);
+s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label);
 
 }  // namespace hud
 }  // namespace ui

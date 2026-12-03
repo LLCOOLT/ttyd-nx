@@ -36,7 +36,7 @@ public:
 
     models::DefaultObj* m_Model = nullptr;                 // 0x08
     std::unordered_map<s32, MaterialParams> m_Materials;  // 0x10: by material index
-    s32 m_MaterialIndex;                                  // 0x38: the material addShape read last
+    s32 m_MaterialIndex = -1;                             // 0x38: the material addShape read last
 };
 
 }  // namespace gfx

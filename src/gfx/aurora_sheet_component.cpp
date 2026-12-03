@@ -9,6 +9,10 @@
 
 namespace gfx {
 
+// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// DefaultObj::_createComponents at link time.
+AuroraSheetComponent::AuroraSheetComponent() = default;
+
 AuroraSheetComponent::~AuroraSheetComponent() {}
 
 // Sets the clip parameters of shape `shapeIndex` of `model`.

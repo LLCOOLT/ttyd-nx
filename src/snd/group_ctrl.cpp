@@ -53,6 +53,16 @@ void LoadGroups(const char* name) {
 
 }  // namespace
 
+inline GroupCtrl::GroupCtrl() {
+    for (s32 i = 0; i < ENTRY_COUNT; i++) {
+        m_Entries[i] = Entry();
+    }
+    memset(m_Ctrls, 0, sizeof(m_Ctrls));
+    m_Top = -1;
+    m_BootLoaded = false;
+    m_CommonLoaded = false;
+}
+
 // 0x7100088eac
 GroupCtrl::~GroupCtrl() {
     UnloadCommon();
@@ -176,7 +186,7 @@ void GroupCtrl::LoadCommon() {
 
 // 0x71000894fc
 void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
-    m_Top = m_Top > 0 ? m_Top + 1 : CTRL_COMMON + 1;
+    m_Top = m_Top >= CTRL_COMMON ? m_Top + 1 : CTRL_COMMON + 1;
     if (m_Top >= CTRL_COUNT) {
         return;
     }
@@ -245,13 +255,13 @@ void GroupCtrlPop(const char* ctrl_name) { GroupCtrl::s_Instance->Pop(ctrl_name)
 
 namespace data {
 
-namespace {
-
 // The data files of the tables (0x7100e982e8, 0x7100e982f8, 0x7100e98308, 0x7100e98318).
 Handle s_CtrlBgmDataFile;
 Handle s_DisposDataFile;
 Handle s_EnvDataFile;
 Handle s_GroupDataFile;
+
+namespace {
 
 // Makes the data file `name` in `file` and reads it at once.
 void LoadDataFile(Handle& file, const char* name) {

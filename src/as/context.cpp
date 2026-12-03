@@ -85,7 +85,7 @@ __attribute__((noinline)) ScriptHandle Manager::findScript(const char* name) {
     return ScriptHandle();
 }
 
-ScriptHandle Manager::findScriptByPath(const char* path) {
+__attribute__((noinline)) ScriptHandle Manager::findScriptByPath(const char* path) {
     if (path != nullptr && path[0] != '\0') {
         m_ScriptMutex.Lock();
         for (Script* script = m_Scripts; script != nullptr; script = script->m_Next) {
@@ -1325,10 +1325,14 @@ void Manager::destroyScripts() {
     while (script != nullptr) {
         Script* next = script->m_Next;
         // Every use is dropped; the last one stops the script's contexts.
-        while (script->m_BuildState > 0) {
-            releaseScript(ScriptHandle(script));
-        }
-        if (!m_ThreadBuild) {
+        if (m_ThreadBuild) {
+            while (script->m_BuildState > 0) {
+                releaseScript(ScriptHandle(script));
+            }
+        } else {
+            while (script->m_BuildState > 0) {
+                releaseScript(ScriptHandle(script));
+            }
             destroyScript(script);
         }
         script = next;
@@ -1595,7 +1599,8 @@ end:
 
 // The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
 // when the script has no module. `serial` appends the context's address to the name.
-inline Context* Manager::newContext(const char* name, Script* owner, s32 priority, bool serial) {
+inline __attribute__((always_inline)) Context* Manager::newContext(const char* name, Script* owner, s32 priority,
+                                                                 bool serial) {
     Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
     ContextHandle handle(context);
     char text[0x80];
@@ -1613,8 +1618,9 @@ inline Context* Manager::newContext(const char* name, Script* owner, s32 priorit
 }
 
 // Prepares `context` to run `func` (on `object` for a method) and adds it to its list.
-inline ContextHandle Manager::startContext(Context* context, asIScriptFunction* func, void* object,
-                                           bool method, s32 runCtrl, u32 flags) {
+inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context, asIScriptFunction* func,
+                                                                      void* object, bool method, s32 runCtrl,
+                                                                      u32 flags) {
     ContextHandle handle(context);
     pushContext(handle.get());
     context->m_Function = func;
@@ -1672,8 +1678,10 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
             }
         }
         m_ScriptMutex.Unlock();
-        ReportMissingFunction(name, owner, decl);
-        return ContextHandle();
+        if (func == nullptr) {
+            ReportMissingFunction(name, owner, decl);
+            return ContextHandle();
+        }
     }
     Context* context = newContext(name, owner, priority, false);
     if (context == nullptr) {
@@ -1712,12 +1720,13 @@ ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle&
             if ((func = findMethod(other, ns, type, decl)) != nullptr) {
                 m_ScriptMutex.Unlock();
                 owner = other;
+                goto found;
             }
         }
         m_ScriptMutex.Unlock();
-        // Reported, but the context is made all the same.
         ReportMissingFunction(name, owner, decl);
     }
+found:
     Context* context = newContext(name, owner, priority, true);
     if (context == nullptr) {
         return ContextHandle();
@@ -1767,42 +1776,50 @@ Script::Script(Manager* manager)
 // The loaded script for `path` (named `name`), if there is one: looked up by name, then by
 // path. It gets one more use, and its imports one more with its first. False when there is
 // none; true with an empty handle when the name and the path name two different scripts.
-inline bool Manager::useLoadedScript(const char* name, const char* path, bool globalSearch,
-                                     ScriptHandle* result) {
+__attribute__((always_inline)) inline bool Manager::useLoadedScript(const char* name, const char* path,
+                                                                   bool globalSearch, ScriptHandle* result) {
     ScriptHandle found = findScript(name);
-    Script* script = found.get();
-    if (script != nullptr) {
-        if (strcmp(path, script->m_Path) != 0) {
-            *result = ScriptHandle();
+    if (found.get() != nullptr) {
+        if (strcmp(path, found.get()->m_Path) == 0) {
+            if (globalSearch) {
+                setGlobalSearch(found, true);
+            }
+            found.get()->m_BuildState++;
+            if (found.get()->m_BuildState == 1) {
+                for (s32 i = 0; i < found.get()->m_ImportCount; i++) {
+                    found.get()->m_Imports[i].get()->m_BuildState++;
+                }
+            }
+            *result = ScriptHandle(found.get());
             return true;
         }
-    } else {
-        found = findScriptByPath(path);
-        script = found.get();
-        if (script == nullptr) {
-            return false;
-        }
-        if ((name != nullptr || script->m_Name[0] != '\0') && strcmp(name, script->m_Name) != 0) {
+        *result = ScriptHandle();
+        return true;
+    }
+    ScriptHandle byPath = findScriptByPath(path);
+    if (byPath.get() != nullptr) {
+        if ((name == nullptr && byPath.get()->m_Name[0] != '\0') || strcmp(name, byPath.get()->m_Name) != 0) {
             // TODO: main goes on to a block not traced here.
             *result = ScriptHandle();
             return true;
         }
-    }
-    if (globalSearch) {
-        setGlobalSearch(found, true);
-    }
-    script->m_BuildState++;
-    if (script->m_BuildState == 1) {
-        for (s32 i = 0; i < script->m_ImportCount; i++) {
-            script->m_Imports[i].get()->m_BuildState++;
+        if (globalSearch) {
+            setGlobalSearch(byPath, true);
         }
+        byPath.get()->m_BuildState++;
+        if (byPath.get()->m_BuildState == 1) {
+            for (s32 i = 0; i < byPath.get()->m_ImportCount; i++) {
+                byPath.get()->m_Imports[i].get()->m_BuildState++;
+            }
+        }
+        *result = ScriptHandle(byPath.get());
+        return true;
     }
-    *result = ScriptHandle(script);
-    return true;
+    return false;
 }
 
 // A new script named `name` for the file `path`, with its as::File (not loaded yet).
-inline Script* Manager::newScript(const char* name, const char* path, bool persistent) {
+__attribute__((always_inline)) inline Script* Manager::newScript(const char* name, const char* path, bool persistent) {
     Script* script = new (m_ScriptAlloc.m_List.alloc()) Script(this);
     if (name == nullptr) {
         script->m_Name[0] = '\0';
@@ -1829,7 +1846,7 @@ inline Script* Manager::newScript(const char* name, const char* path, bool persi
 }
 
 // Puts `script` at the end of the list, with its first use.
-inline void Manager::addScript(Script* script, bool globalSearch) {
+__attribute__((always_inline)) inline void Manager::addScript(Script* script, bool globalSearch) {
     script->m_GlobalSearch = globalSearch;
     script->m_BuildState++;
     m_ScriptMutex.Lock();
@@ -1842,7 +1859,7 @@ inline void Manager::addScript(Script* script, bool globalSearch) {
 }
 
 // Frees a script whose file did not load.
-inline void Manager::freeScript(Script* script) {
+__attribute__((always_inline)) inline void Manager::freeScript(Script* script) {
     script->finalize();
     script->~Script();
     m_ScriptAlloc.m_List.free(script);
@@ -1866,7 +1883,7 @@ static inline const ScriptFileHeader* ReadScriptHeader(Manager* manager, Script*
 
 // 0x71002f71ac
 ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, bool globalSearch) {
-    std::string name = GetScriptName(path);
+    std::string name(GetScriptName(path).c_str());
     ScriptHandle result;
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;
@@ -1894,7 +1911,7 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
 
 // 0x71002f85c8
 ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool globalSearch) {
-    std::string name = GetScriptName(path);
+    std::string name(GetScriptName(path).c_str());
     ScriptHandle result;
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;
@@ -1912,7 +1929,7 @@ ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalS
     if (strstr(path, ".bin") != nullptr) {
         return loadScriptFile(path, persistent, globalSearch);
     }
-    std::string name = GetScriptName(path);
+    std::string name(GetScriptName(path).c_str());
     ScriptHandle result;
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;
@@ -1930,7 +1947,7 @@ ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool glob
     if (strstr(path, ".bin") != nullptr) {
         return loadPrecompiledScript(path, persistent, globalSearch);
     }
-    std::string name = GetScriptName(path);
+    std::string name(GetScriptName(path).c_str());
     ScriptHandle result;
     if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
         return result;

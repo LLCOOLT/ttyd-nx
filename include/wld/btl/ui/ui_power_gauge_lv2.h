@@ -12,6 +12,7 @@ namespace ui {
 
 class UIPowerGaugeLv2 : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIPowerGaugeLv2() override;
 
     const UIType* getType() override;

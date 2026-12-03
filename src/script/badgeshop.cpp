@@ -52,6 +52,8 @@ extern Data* g_Data;
 
 // How many kinds the Bottakuru (the badge seller of Rogueport) has (0x71009bb4d0).
 s32 GetBottakuruKinds();
+void UpdateSpecialTable();
+void UpdateBottakuruTable();
 
 // The two bits of badge `index` in `bits`.
 inline s32 GetKind(const u8* bits, s32 index) {
@@ -153,56 +155,64 @@ static void ThrowDec(as::string item_id) {
 
 // 0x7100675360
 static void SpecialInc(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::SpecialInc(key);
     as::Context::current()->done();
 }
 
 // 0x7100675440
 static void SpecialDec(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::SpecialDec(key);
     as::Context::current()->done();
 }
 
 // 0x7100675520
 static void StarmaniacInc(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::StarmaniacInc(key);
     as::Context::current()->done();
 }
 
 // 0x7100675600
 static void StarmaniacDec(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::StarmaniacDec(key);
     as::Context::current()->done();
 }
 
 // 0x71006756e0
 static void BottakuruInc(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::BottakuruInc(key);
     as::Context::current()->done();
 }
 
 // 0x71006757c0
 static void BottakuruDec(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::BottakuruDec(key);
     as::Context::current()->done();
 }
 
 // 0x7100675890
 static void BunnyTeresaInc(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::BunnyTeresaInc(key);
     as::Context::current()->done();
 }
 
 // 0x7100675970
 static void BunnyTeresaDec(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::BunnyTeresaDec(key);
     as::Context::current()->done();
 }
@@ -261,7 +271,8 @@ static s32 GetStarmaniacKindCount() {
 // 0x7100675f40
 static s32 GetSpecialZaikoCount(as::string item_id) {
     as::Context::current()->done();
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     return badgeshop::GetSpecialZaikoCount(key);
 }
 
@@ -313,7 +324,8 @@ static void SetBuyItem(const as::string& item_id) {
 static void Setup() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if ((pouch->badgeShopWork.badgeTableFlag & 1) != 0) {
-        // TODO: 0x71009b7770 and 0x71009b92a0 restock the shops (not decompiled yet).
+        badgeshop::UpdateSpecialTable();
+        badgeshop::UpdateBottakuruTable();
         pouch = pouch::g_PouchData;
         pouch->badgeShopWork.badgeTableFlag &= ~1;
     }
@@ -356,7 +368,7 @@ static void UIStart() {
     if (s_Work.layoutOpen) {
         if (pouch::g_PouchData->side == 0) {
             ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
-            ui::hud::g_StatusWork.shopAlpha = 1.0f;
+            ui::hud::g_StatusWork.stayFrames = 1.0f;
         }
         ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
         if (layer != nullptr) {

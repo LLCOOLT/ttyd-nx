@@ -129,7 +129,7 @@ void HitInfoList::update() {
         HitInfoUnit* unit = *it;
         if (!unit->m_Updated) {
             s32 idx = unit->m_State - HIT_STATE_ENTER;
-            if (idx >= 0 && idx <= 2) {
+            if (static_cast<u32>(idx) <= 2) {
                 unit->m_State = sNextStateUnhit[idx];
             }
         } else {

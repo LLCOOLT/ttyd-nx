@@ -250,8 +250,11 @@ public:
     class PlayList {
     public:
         PlayList(const char* name_, bool start_, bool loop_, bool stop_)
-            : name(), start(start_), loop(loop_), stop(stop_) {
+            : name(), start(), loop(), stop() {
             strcpy(name, name_);
+            start = start_;
+            loop = loop_;
+            stop = stop_;
         }
 
         char name[0x80];
@@ -265,7 +268,7 @@ public:
         f32 scale;
         f32 offsetY;
         f32 offsetZ;
-        u32 flags;
+        f32 flags;
     };
 
     // Where a signal is (SoundSignal::m_State).
@@ -278,10 +281,10 @@ public:
 
     // The kind of data an id from FindData names, in its high bits.
     enum DataType {
-        DATA_VIBRATION = 0x1000000,
-        DATA_VOICE = 0x2000000,
+        DATA_VOICE = 0x1000000,
+        DATA_SEQ_VOICE = 0x2000000,
         DATA_SIGNAL = 0x4000000,
-        DATA_SEQ_VOICE = 0x8000000,
+        DATA_VIBRATION = 0x8000000,
     };
 
     static const s32 PLAY_HISTORY_COUNT = 128;
@@ -352,8 +355,8 @@ public:
     // data (0x7100033c54, 0x710003a4cc, 0x710003a504, 0x710003a53c).
     u32 FindData(const char* label, u32 hash);
     u32 FindData(const char* label);
-    static u32 FindSoundSignalData(const char* label);
-    static u32 FindEffectSignalData(const char* label);
+    u32 FindSoundSignalData(const char* label);
+    u32 FindEffectSignalData(const char* label);
     // How many voices called `name` play (0x710003761c).
     s32 CountVoice(const char* name);
     // The listeners: by index, -1 for the current one (0x7100037684, 0x7100031c14), and their
@@ -418,15 +421,15 @@ public:
     Handle CreateEffectSignal(const Handle& target, const char* name, bool loop);
     void ReleaseEffectSignal(Handle& signal);
     // The names of the signals' sounds, printed into static buffers (0x710003a574-0x710003a6ac).
-    static const char* MakeSoundSignalName(const char* type, const char* name, s32 index);
-    static const char* MakeSoundSignalLoopName(const char* type, const char* name, s32 index);
+    const char* MakeSoundSignalName(const char* type, const char* name, s32 index);
+    const char* MakeSoundSignalLoopName(const char* type, const char* name, s32 index);
     const char* MakeSoundSignalName(const char* name);
     const char* MakeEffectSignalName(const char* name);
-    static const char* MakeEffectSignalName(const char* type, const char* name, s32 index);
+    const char* MakeEffectSignalName(const char* type, const char* name, s32 index);
     // The dummy surround data and the listener parameters (0x710003a70c-0x710003a83c).
     void SetDummySurround(const data::SurroundData& data);
     data::SurroundData GetDummySurround();
-    f32 GetListenerScale();
+    ListenerParam GetListenerScale();
     void SetListenerParam(const ListenerParam& param, s32 index);
     // `name`, or its replacement under the badge (type 0) or moon (type 1) mode (0x710003a89c).
     const char* ReplaceName(const char* name, s32 type);
@@ -473,28 +476,30 @@ public:
     void ReleaseFx(fx::FxBase* fx);
     void ReleaseFx(s32 channel, s32 bus);
     // Whether the back end holds off changes to the effects (0x7100030d1c).
-    static bool IsTargetSuspended();
+    bool IsTargetSuspended();
     // The makers of each kind of Fx, named `name`, on `channel` of `bus`, at `priority`; `child`
     // makes it a part of another effect (0x710003807c-0x7100039394).
     Handle CreateFxNone(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxReverb(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxI3dl2Reverb(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxDelay(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxCompressor(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxCpuI3dl2Reverb(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxCpuReverb(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxCpuDelay(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxCpuLimiter(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxLightLimiter(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
+    Handle CreateFxReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus);
+    Handle CreateFxI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus);
+    Handle CreateFxDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus);
+    Handle CreateFxCompressor(const char* name, s32 option, const fx::CompressorParam* param, s32 channel, s32 bus);
+    Handle CreateFxCpuI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus,
+                                  s32 priority, bool child);
+    Handle CreateFxCpuReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus,
+                             s32 priority, bool child);
+    Handle CreateFxCpuDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus,
+                            s32 priority, bool child);
+    Handle CreateFxCpuLimiter(const char* name, s32 option, const fx::LimiterParam* param, s32 channel, s32 bus,
+                              s32 priority, bool child);
+    Handle CreateFxLightLimiter(const char* name, s32 option, const fx::LightLimiterParam* param, s32 channel, s32 bus);
     Handle CreateFxWaveform(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxSpectrum(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxMute(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxMultiBridge(const char* name, s32 option, s32 channel, s32 bus);
-    Handle CreateFxMSCtrl(const char* name, const Handle& ms, s32 option, s32 channel, s32 bus, s32 priority,
-                          bool child);
+    Handle CreateFxMultiBridge(const char* name, s32 option, s32 channel, s32 bus, s32, s32);
+    Handle CreateFxMSCtrl(const char* name, Handle ms, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
-    Handle CreateFxFFT(const char* name, const Handle& eq, s32 option, s32 channel, s32 bus, s32 priority,
-                       bool child);
+    Handle CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     // A handle to the actor `name` (0x71000379a4); the sound signals take the default one.
     Handle GetActorHandle(const char* name, s32 group, s32 index);

@@ -194,7 +194,10 @@ static const NewsEntry s_PerfectNews[] = {
     {"jperfect_code_0015", "jperfect_title_0015", "jperfect_list_0015", "STG7_20"},
     {nullptr, nullptr, nullptr, nullptr},
 };
-static const NewsEntry s_KetiNews[] = {
+
+}  // namespace
+
+extern const NewsEntry g_KetiNews[] = {
     {"jketi_code_0000", "jketi_title_0000", "jketi_list_0000", "STG0_00"},
     {"jketi_code_0002", "jketi_title_0002", "jketi_list_0002", "STG0_00"},
     {"jketi_code_0003", "jketi_title_0003", "jketi_list_0003", "STG0_00"},
@@ -235,6 +238,9 @@ static const NewsEntry s_KetiNews[] = {
     {"jketi_code_0038", "jketi_title_0038", "jketi_list_0038", "STG8_16"},
     {nullptr, nullptr, nullptr, nullptr},
 };
+
+namespace {
+
 static const NewsEntry s_LuigiNews[] = {
     {"gor_luigi_talk_0000", "gor_luigi_title_0000", "", "STG1_17"},
     {"gor_luigi_talk_0001", "gor_luigi_title_0001", "", "STG2_25"},
@@ -257,7 +263,7 @@ s32 MakeEntries(const char* meshead, bool fill) {
     if (strcmp(meshead, "jperfect_code") == 0) {
         news = s_PerfectNews;
     } else if (strcmp(meshead, "jketi_code") == 0) {
-        news = s_KetiNews;
+        news = g_KetiNews;
     } else {
         news = s_LuigiNews;
     }
@@ -336,8 +342,8 @@ bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retT
         const Entry& entry = g_Data.m_Entries[i];
         if (GetFlag(g_Data.m_ReadFlags + FLAGS_KETI, entry.m_No) == 0) {
             if (n == labelIndex) {
-                retTitle = s_KetiNews[entry.m_No].title;
-                retLabel = s_KetiNews[entry.m_No].code;
+                retTitle = g_KetiNews[entry.m_No].title;
+                retLabel = g_KetiNews[entry.m_No].code;
                 retCostCoin = entry.m_Cost;
                 g_Data.m_Index = i;
                 return true;
@@ -386,13 +392,14 @@ namespace {
 
 // The item table index of `item`: 0 for a key of another kind.
 inline s32 ItemIndex(const ItemKey& item) {
-    if (item.type == ITEM_KEY_STRING) {
+    switch (item.type) {
+    case ITEM_KEY_STRING:
         return GetItemIndex(item.id);
-    }
-    if (item.type == ITEM_KEY_INDEX) {
+    case ITEM_KEY_INDEX:
         return static_cast<s32>(reinterpret_cast<intptr_t>(item.id));
+    default:
+        return 0;
     }
-    return 0;
 }
 
 // The name of `item`, for a key that holds one.
@@ -403,21 +410,51 @@ inline const char* ItemName(const ItemKey& item) {
     return nullptr;
 }
 
+// Adds `add` (clamped to [0, KIND_MAX]) to badge `index` in `bits`.
+inline void AddKind(u8* bits, s32 index, s32 add) {
+    s32 slot = index & 3;
+    u16 mask;
+    s32 shift;
+    switch (slot) {
+    case 0:
+        mask = 0x3;
+        shift = 0;
+        break;
+    case 1:
+        mask = 0xc;
+        shift = 2;
+        break;
+    case 2:
+        mask = 0x30;
+        shift = 4;
+        break;
+    case 3:
+        mask = 0xc0;
+        shift = 6;
+        break;
+    default:
+        __builtin_unreachable();
+    }
+    u8& byte = bits[(s16)index / 4];
+    s16 kind = ((byte & mask) >> shift) + add;
+    if (kind >= KIND_MAX) {
+        kind = KIND_MAX;
+    }
+    if (kind < 0) {
+        kind = 0;
+    }
+    byte = (byte & ~mask) + (static_cast<u16>(kind) << shift);
+}
+
 // One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0).
-inline void IncKind(u8* bits, s32 index) {
-    s32 kind = GetKind(bits, index);
-    SetKind(bits, index, kind < 2 ? kind + 1 : KIND_MAX);
-}
-inline void DecKind(u8* bits, s32 index) {
-    s32 kind = GetKind(bits, index) - 1;
-    SetKind(bits, index, kind < 0 ? 0 : kind);
-}
+inline void IncKind(u8* bits, s32 index) { AddKind(bits, index, 1); }
+inline void DecKind(u8* bits, s32 index) { AddKind(bits, index, -1); }
 
 // Adds one of each item of the shop `shop` to `bits`.
 inline void StockShop(const char* shop, u8* bits) {
     s32 count;
     const wld::fld::data::UIShopData* items = FindShop(shop, &count);
-    for (s32 i = 0; i < count; i++) {
+    for (u32 i = 0; i < static_cast<u32>(count); i++) {
         IncKind(bits, GetItemIndex(items[i].item));
     }
 }
@@ -462,14 +499,7 @@ void Init() {
 }
 
 // 0x71009b7610
-void AddCount(u8* bits, const ItemKey& item, s32 add) {
-    s32 index = ItemIndex(item);
-    s32 kind = GetKind(bits, index) + add;
-    if ((s16)kind > 2) {
-        kind = KIND_MAX;
-    }
-    SetKind(bits, index, (s16)kind < 0 ? 0 : kind);
-}
+void AddCount(u8* bits, const ItemKey& item, s32 add) { AddKind(bits, ItemIndex(item), add); }
 
 // 0x71009b7770
 void UpdateSpecialTable() {
@@ -556,6 +586,7 @@ sort:
     }
     s32 last = itemCount - 1 > BOTTAKURU_PICKS - 1 ? BOTTAKURU_PICKS - 1 : itemCount - 1;
     // FIXME: main unrolls the loop over the slots.
+#pragma clang loop unroll(full)
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
         for (s32 i = 0; i <= last; i++) {
             if (picks[slot].item == GetItemIndex(items[i].item)) {
@@ -579,6 +610,7 @@ void TeresaBadgeItemListInit() {
         {"ITEM_KEY_MINIGAME2CARD", "GSWF_EVT_YUUGI_CARD_PLATINUM", "badge_bteresa_table_card_platinum"},
     };
     // FIXME: main unrolls this loop (four copies).
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (pouch::g_PouchData->checkItem(cards[i].item) != 0 && !pouch::g_Switch->getGswf(cards[i].flag)) {
             pouch::g_Switch->setGswf(cards[i].flag, true);
@@ -622,6 +654,7 @@ void BottakuruDec(const ItemKey& item) {
     const wld::fld::data::UIShopData* items = FindShop("badge_bottakuru_table", &itemCount);
     char name[0x40];
     // FIXME: main unrolls this loop (four copies).
+#pragma clang loop unroll(full)
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
         sprintf(name, BOTTAKURU_SLOT, slot);
         s32 shelf = pouch::g_Switch->getGsw(name);

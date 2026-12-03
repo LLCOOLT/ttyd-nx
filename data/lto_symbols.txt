@@ -2017,6 +2017,8 @@ extern _ZN3wld3fld6player5state4StopD2Ev
 # decompiled yet, stores them; the reference keeps LTO from folding them to null.
 extern LMSi_MallocFunc
 extern LMSi_FreeFunc
+# msg::pm2::ExpandText takes an unused 5th pointer parameter (`mov x4, xzr` in callers) and is kept out of line.
+extern _ZN3msg3pm210ExpandTextERKNS0_12InsertValuesEPDsmPKcPKv
 # The field states whose update is not decompiled yet: src/wld/fld/state_exit_field.cpp reaches
 # their vtables directly.
 direct _ZN3wld3fld11g_ExitFiberE

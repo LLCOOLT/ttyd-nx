@@ -25,6 +25,7 @@ struct UISignalTimingKey {
 
 class UISignalTiming : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UISignalTiming() override;
 
     const UIType* getType() override;

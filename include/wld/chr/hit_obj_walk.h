@@ -162,6 +162,14 @@ struct HitFaceBounds {
 
 // The face a segment test met: the first 0x50 bytes of a CFaceHitQuery (name invented).
 struct FaceHit {
+    FaceHit() {
+        m_Info.m_Word10 = 0xfffe;
+        m_Normal._v = nn::util::neon::VectorZero();
+        m_Pos._v = nn::util::neon::VectorZero();
+        m_Work[0] = 0;
+        m_Work[1] = 0;
+    }
+
     CFaceHitQuery::FaceInfo m_Info;   // 0x00
     f32 m_Time;                       // 0x18: of the segment, 0 to 1
     nn::util::Vector3fType m_Normal;  // 0x20
@@ -191,6 +199,12 @@ static_assert(sizeof(HeadBumpHit) == 0x70, "HeadBumpHit layout");
 // test of a character whose probes stand on nothing (0x80 bytes and more on the stack; name
 // invented).
 struct GroundRing {
+    GroundRing() : m_Found(false) {
+        m_Info.m_Word10 = 0xfffe;
+        m_Work[0] = 0;
+        m_Work[1] = 0;
+    }
+
     // Tries the pairs; a pair counts when both rays meet a floor no more than half the step
     // height apart, and the pair whose lower floor is the highest is kept (in the ground contact
     // and the first probe too). True when one counts (0x71009031e8).

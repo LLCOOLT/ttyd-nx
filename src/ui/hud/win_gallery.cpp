@@ -641,7 +641,7 @@ void winSoundButtonSelect(WinWork* wp, s32 button) {
             }
         }
         const wld::fld::data::UIGallerySoundData* sound =
-            wld::fld::data::GetGallerySound(wp->soundChapter, wp->soundArranged, cursor);
+            wld::fld::data::GetGallerySound(chapter, wp->soundArranged, cursor);
         if (sound != nullptr) {
             g_WinModel.m_SoundButtons[button].playAnim(SoundButtonAnim(true, winSoundIsLocked(wp, sound)), 0,
                                                        false, false, false);

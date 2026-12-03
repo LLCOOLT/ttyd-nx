@@ -382,5 +382,8 @@ void winLogFoodListOpen(WinWork* wp);
 s32 winLogBadgeListMain(WinWork* wp);
 s32 winLogFoodListMain(WinWork* wp);
 
+// Key items hidden from the menu and select windows (0x7100ed1b88).
+extern const char* g_HiddenKeyItems[19];
+
 }  // namespace hud
 }  // namespace ui

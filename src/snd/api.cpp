@@ -234,8 +234,8 @@ void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x
 
 // 0x7100026b70
 void SetListenerAngle(f32 angle) {
-    f32 x;
-    f32 z;
+    f32 x = 0.0f;
+    f32 z = 0.0f;
     fnd::CalcDirection(1.0f, angle, &x, &z);
     Manager::s_Instance->SetListenerFront(x, 0.0f, z, -1);
 }
@@ -254,8 +254,8 @@ fnd::Vec3 GetListenerPos(Handle& handle) {
 // 0x7100026c90
 void SetListener(f32 x, f32 y, f32 z, f32 angle) {
     Manager::s_Instance->SetListenerPos(x, y, z, -1);
-    f32 frontX;
-    f32 frontZ;
+    f32 frontX = 0.0f;
+    f32 frontZ = 0.0f;
     fnd::CalcDirection(1.0f, angle, &frontX, &frontZ);
     Manager::s_Instance->SetListenerFront(frontX, 0.0f, frontZ, -1);
 }
@@ -276,11 +276,18 @@ SlotHandle GetSlotHandle(const char* name) {
 
 namespace slot {
 
+namespace {
+
+// Sets the slot's volume; inline, so the Fade temporary comes ahead of the caller's.
+inline void ApplyVolume(Slot* slot, f32 vol, f32 fade) { slot->SetVolume(vol, Fade(fade)); }
+
+}  // namespace
+
 // 0x7100026d70
 void SetVolume(const char* name, f32 vol, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
-        slot.Get<Slot>()->SetVolume(vol, Fade(fade));
+        ApplyVolume(slot.Get<Slot>(), vol, fade);
     }
 }
 
@@ -434,7 +441,7 @@ void SetParam(s32 bus, s32 param, f32 value, f32 fade) {
 }
 
 // 0x71000275c0
-void SetUserParam(s32 param) { Manager::s_Instance->m_Effect->m_UserParam = param; }
+void SetEnvLevel(f32 level) { Manager::s_Instance->m_Effect->m_EnvLevel = level; }
 
 }  // namespace effect
 

@@ -14,6 +14,7 @@
 #include "gfx/shadow/shadow.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
+#include "nn/g3d/g3d_Bounding.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/os/os_LightEvent.h"
@@ -107,7 +108,7 @@ public:
     // (m_ExtraCasters[0] is cascade 0's second).
     static const s32 EXTRA_CASTER_COUNT = 3;
     std::function<bool(CommandBuffer&)>& extraCaster(s32 cascade, s32 kind) {
-        return reinterpret_cast<std::function<bool(CommandBuffer&)>*>(pad_bb0)[cascade * EXTRA_CASTER_COUNT + kind];
+        return m_ExtraCasters[cascade][kind];
     }
 
     // Takes the settings of the preset m_Params.m_CascadePreset names: automatic splits over its
@@ -146,18 +147,18 @@ public:
     // The cascade parameters ("flags", "params" and the scene box of "depthShadow"): the ones
     // being set and the ones applied.
     struct Params {
-        f32 m_VolumeExtrudeDist;      // 0x00: "params" w
-        bool m_SplitsManually;        // 0x04: "flags" y (provisional name)
-        bool m_AutoSplitsCascade;     // 0x05: "flags" z
-        SplitRange m_CascadeAutoSplit;  // 0x08: "params" x and y
-        f32 m_CascadeAutoSplitRate;   // 0x10: "params" z (provisional name)
-        bool m_UsesReceiverBias;      // 0x14: "bias3" w (provisional name)
-        bool m_FitsSceneAabb;         // 0x15 (provisional name)
-        bool m_FitsCasterAabb;        // 0x16 (provisional name)
-        bool m_UsesMapAabbForSceneAabb;  // 0x17
-        bool m_UsesFixedSceneAabb;    // 0x18
-        s32 m_FixedSceneAabbPreset;   // 0x1c: index into s_FixedSceneAabbs
-        s32 m_CascadePreset;          // 0x20: "flags" w, index into the preset table (0 is manual)
+        f32 m_VolumeExtrudeDist = 0.0f;      // 0x00: "params" w
+        bool m_SplitsManually = true;        // 0x04: "flags" y (provisional name)
+        bool m_AutoSplitsCascade = false;    // 0x05: "flags" z
+        SplitRange m_CascadeAutoSplit{5.0f, 200.0f};  // 0x08: "params" x and y
+        f32 m_CascadeAutoSplitRate = 0.5f;   // 0x10: "params" z (provisional name)
+        bool m_UsesReceiverBias = true;      // 0x14: "bias3" w (provisional name)
+        bool m_FitsSceneAabb = true;         // 0x15 (provisional name)
+        bool m_FitsCasterAabb = false;       // 0x16 (provisional name)
+        bool m_UsesMapAabbForSceneAabb = false;  // 0x17
+        bool m_UsesFixedSceneAabb = false;   // 0x18
+        s32 m_FixedSceneAabbPreset = 0;      // 0x1c: index into s_FixedSceneAabbs
+        s32 m_CascadePreset = 0;             // 0x20: "flags" w, index into the preset table (0 is manual)
     };
 
     // The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle" (0x7102603560).
@@ -167,19 +168,20 @@ public:
     std::unique_ptr<shadow::Shadow> m_Cascades[CASCADE_COUNT];  // 0x5a0: one depth map each
     // The frame buffers the cascades' casters are drawn into (provisional name).
     std::unique_ptr<FrameBuffer> m_CasterFrames[CASCADE_COUNT];  // 0x5b0
-    element::Manager* m_Elements[CASCADE_COUNT];  // 0x5c0: what each cascade draws
+    std::unique_ptr<element::Manager> m_Elements[CASCADE_COUNT];  // 0x5c0: what each cascade draws
     // The scene whose models cast the shadow (provisional name).
-    SceneObj* m_CasterScene;          // 0x5d0
+    SceneObj* m_CasterScene = nullptr;  // 0x5d0
     // The camera the cascades are fitted to (provisional name).
-    const Camera* m_Camera;           // 0x5d8
-    s32 m_UseCascadeCount;            // 0x5e0
-    bool m_IncludesHiddenShapes;      // 0x5e4: also draws the shapes that hide their depth shadow ("ignoreNonBase")
-    bool m_DisablesBase;              // 0x5e5
-    bool m_DisablesNonBase;           // 0x5e6
+    const Camera* m_Camera = nullptr;   // 0x5d8
+    s32 m_UseCascadeCount = CASCADE_COUNT;  // 0x5e0
+    bool m_IncludesHiddenShapes = false;    // 0x5e4: also draws the shapes that hide their depth shadow ("ignoreNonBase")
+    bool m_DisablesBase = false;            // 0x5e5
+    bool m_DisablesNonBase = false;         // 0x5e6
     u8 pad_5e7[0x5e8 - 0x5e7];
     // The command buffers each cascade's map is recorded into (provisional name).
     CommandBuffer* m_CascadeBuffers[CASCADE_COUNT];  // 0x5e8
-    u8 pad_5f8[0x628 - 0x5f8];
+    RecordThreadArg m_RecordThreadArgs[CASCADE_COUNT];  // 0x5f8
+    std::unique_ptr<u8[]> m_RecordThreadStacks[CASCADE_COUNT];  // 0x618
     // The threads that record each cascade's map (recordThread; provisional name). Main has them
     // at 0x628 and 0x7e8, 8-byte aligned. FIXME: our ThreadType is 16-byte aligned; the SDK's
     // alignment is not checked, so this member alone lowers it.
@@ -189,7 +191,7 @@ public:
     // (provisional names).
     nn::os::LightEventType m_RecordStartEvents[CASCADE_COUNT];  // 0x9a8
     nn::os::LightEventType m_RecordDoneEvents[CASCADE_COUNT];   // 0x9c0
-    bool m_IsRecording;               // 0x9d8: the recording threads keep running (provisional name)
+    bool m_IsRecording = false;       // 0x9d8: the recording threads keep running (provisional name)
     nn::os::TlsSlot m_CascadeSlot;    // 0x9dc: each recording thread's cascade (provisional name)
     // The colour the shadow is handed over with when no event shadow light is on (white; w
     // becomes 1; provisional name).
@@ -213,33 +215,36 @@ public:
     // What the cascades are fitted around, handed to shadow::Shadow::calcMatrices (its last
     // argument). The names are provisional.
     struct CasterVolume {
-        s32 m_Kind;             // 0x00: 1 from the constructor
+        s32 m_Kind = 1;         // 0x00: 1 from the constructor
         // m_Min and m_Max hold a box; when clear the cascades follow the camera only.
-        bool m_HasBox;          // 0x04
+        bool m_HasBox = false;  // 0x04
         u8 pad_05[0x10 - 0x05];
         nn::util::Vector3fType m_Min;  // 0x10
         nn::util::Vector3fType m_Max;  // 0x20
-        // Values calc carries over from the frame before: each [0] is copied into [1].
-        u64 m_History[6][3];    // 0x30
-        f32 m_ExtrudeDist;      // 0xc0: m_Params.m_VolumeExtrudeDist, how far the casters reach towards the light
-        bool m_IsActive;        // 0xc4: set by calc
-        bool m_SkipsNegativeLayers;  // 0xc5: m_SkipsNegativeLayers
+        // Values calc carries over through calcView (same vector layout as models::CalcViewArg).
+        std::vector<nn::g3d::Aabb> m_Boxes;                       // 0x30
+        std::vector<nn::util::MatrixRowMajor4x3fType> m_BoxMtxs;  // 0x48
+        std::vector<f32> m_BoxShapes;                             // 0x60
+        std::vector<f32> m_BoxDarkness;                           // 0x78
+        std::vector<f32> m_BoxBlurs;                              // 0x90
+        std::vector<f32> m_BoxRadii;                              // 0xa8
+        f32 m_ExtrudeDist = 0.0f;    // 0xc0: m_Params.m_VolumeExtrudeDist, how far the casters reach towards the light
+        bool m_IsActive = false;     // 0xc4: set by calc
+        bool m_SkipsNegativeLayers = false;  // 0xc5: m_SkipsNegativeLayers
         u8 pad_c6[0xd0 - 0xc6];
     };
     CasterVolume m_CasterVolume;    // 0xaa0
     // The object's switch beside Renderer::m_EnablesDepthShadow (provisional name).
-    bool m_IsEnabled;               // 0xb70
+    bool m_IsEnabled = true;        // 0xb70
     u8 pad_b71[0xb78 - 0xb71];
     // Bit n is handed to cascade n's calcMatrices; the constructor sets bits 0 and 1
     // (provisional name).
-    u64 m_CascadeFlags;             // 0xb78
+    u64 m_CascadeFlags = 0;         // 0xb78
     // Gives the box the shadow cascades cover (wld::GfxObj sets one from the map's collision).
     std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)> m_GetCastBox;  // 0xb80
-    u8 pad_bb0[0xbe0 - 0xbb0];
-    // Draw other shadow casters into the map, true when something was drawn (wld::GfxObj sets
-    // the effects' (0), the grass's (1 and 4)).
-    std::function<bool(CommandBuffer&)> m_ExtraCasters[5];  // 0xbe0
-    u8 pad_cd0[0xdf0 - 0xcd0];
+    // Draw other shadow casters into the map, true when something was drawn (three slots per
+    // cascade from 0xbb0; wld::GfxObj sets cascade 0 slots 1 & 2 and cascade 1 slot 2).
+    std::function<bool(CommandBuffer&)> m_ExtraCasters[4][EXTRA_CASTER_COUNT];  // 0xbb0
     // The statistics of the last draw, by cascade (the third slot is never seen written;
     // provisional names). prepareDraw clears all but m_CasterCounts.
     s32 m_DrawnElementCounts[3];  // 0xdf0
@@ -251,7 +256,7 @@ public:
     u8 pad_e1d[0xe20 - 0xe1d];
     // The natives set the members of m_Params by these names.
     union {
-        Params m_Params;  // 0xe20
+        Params m_Params{};  // 0xe20
         struct {
             f32 m_VolumeExtrudeDist;        // 0xe20
             u8 pad_e24[0xe25 - 0xe24];
@@ -264,22 +269,22 @@ public:
     Params m_AppliedParams;         // 0xe44: m_Params as last read
     // m_AppliedParams while a battle runs (wld::GfxObj::beginBattle saves it, endBattle restores).
     Params m_SavedParams;           // 0xe68
-    bool m_HasSavedParams;          // 0xe8c
+    bool m_HasSavedParams = false;  // 0xe8c
 
-    bool m_UsesChangedPreset;       // 0xe8d: changePreset replaced the cascade settings read (provisional name)
+    bool m_UsesChangedPreset = false;  // 0xe8d: changePreset replaced the cascade settings read (provisional name)
     u8 pad_e8e[0xe90 - 0xe8e];
-    bool m_UsesCustomLightDir;      // 0xe90
-    f32 m_CustomLightAzimuth;       // 0xe94
-    f32 m_CustomLightAltitude;      // 0xe98
-    bool m_UsesExtNewMethod;        // 0xe9c
-    f32 m_ShadowCloseReceiverOffset;  // 0xea0
+    bool m_UsesCustomLightDir = false;   // 0xe90
+    f32 m_CustomLightAzimuth = 170.0f;   // 0xe94
+    f32 m_CustomLightAltitude = 40.0f;   // 0xe98
+    bool m_UsesExtNewMethod = false;     // 0xe9c
+    f32 m_ShadowCloseReceiverOffset = 0.0f;  // 0xea0
     // Handed to the cascades beside m_ShadowCloseReceiverOffset; never set in the traced code
     // (provisional name).
-    f32 m_ReceiverParam;            // 0xea4
-    f32 m_ExtShadowBias;            // 0xea8
+    f32 m_ReceiverParam = 1.0f;          // 0xea4
+    f32 m_ExtShadowBias = 0.0f;          // 0xea8
     // Bit 0 picks the cascades' other map format, bits 0 and 2 together the colour map
     // (provisional name).
-    u32 m_MapFlags;                 // 0xeac
+    u32 m_MapFlags;                      // 0xeac
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xeb0
     // The program of the blur passes that do not go through m_GaussianFilter (provisional name).
     std::shared_ptr<Shader> m_BlurShader;  // 0xeb8
@@ -301,24 +306,24 @@ public:
     // (provisional name).
     s32 m_BlurMapSize;              // 0x1608
     s32 m_Preset;                   // 0x160c: the row of the map size table
-    s32 m_BlurSamplingCount;        // 0x1610: "vsmBlurParams" x (provisional name)
-    f32 m_BlurIntensity;            // 0x1614
-    f32 m_BlurBias;                 // 0x1618
-    f32 m_CascadeBorderBlendBand;   // 0x161c
-    f32 m_DepthDiffDarknessThresholdMin;     // 0x1620
-    f32 m_DepthDiffDarknessThresholdMax;     // 0x1624
-    f32 m_DepthDiffDarknessDepthCorrection;  // 0x1628
-    f32 m_LightBlindingAmount;      // 0x162c
+    s32 m_BlurSamplingCount = 4;    // 0x1610: "vsmBlurParams" x (provisional name)
+    f32 m_BlurIntensity = 1.5f;     // 0x1614
+    f32 m_BlurBias = 0.6f;          // 0x1618
+    f32 m_CascadeBorderBlendBand = 3.0f;   // 0x161c
+    f32 m_DepthDiffDarknessThresholdMin = 0.0f;     // 0x1620
+    f32 m_DepthDiffDarknessThresholdMax = 0.0f;     // 0x1624
+    f32 m_DepthDiffDarknessDepthCorrection = 0.0f;  // 0x1628
+    f32 m_LightBlindingAmount = 0.0f;               // 0x162c
     // The depth map is filtered into m_BlurMaps[0] before the two blur passes (provisional name).
-    bool m_PreFilters;              // 0x1630
+    bool m_PreFilters = true;       // 0x1630
     u8 pad_1631[0x1634 - 0x1631];
-    s32 m_UseUpScale;               // 0x1634
+    s32 m_UseUpScale = -1;          // 0x1634
     // A shader option of the blur passes; with m_PreFilters it also picks m_BlurShader for the
     // filter (provisional name).
-    bool m_BlurOption;              // 0x1638
-    bool m_SkipsNegativeLayers;     // 0x1639: elements of a negative layer cast no shadow ("baseMeshIsReceiver")
+    bool m_BlurOption = false;              // 0x1638
+    bool m_SkipsNegativeLayers = false;     // 0x1639: elements of a negative layer cast no shadow ("baseMeshIsReceiver")
     u8 pad_163a[0x1640 - 0x163a];
-    Aabb m_FixedShadowVolume;       // 0x1640: the box the cascades cover with m_UsesFixedSceneAabb
+    Aabb m_FixedShadowVolume{};       // 0x1640: the box the cascades cover with m_UsesFixedSceneAabb
 };
 
 }  // namespace gfx

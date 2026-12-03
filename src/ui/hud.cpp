@@ -1598,13 +1598,54 @@ void winModelUpdate() {
     WinModel& model = g_WinModel;
     if (model.m_Common.isLoaded() && model.m_Common.m_Parts.empty()) {
         model.m_Common.build();
-        // TODO: sets the frame's scale and hides its parts (the HIDE flags at 0x68).
+        if (model.m_Common.m_Model != nullptr) {
+            model.m_Common.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 2.0f, 0.0f};
+        }
+        model.m_Common.refresh();
     }
     model.m_Common.update();
-    const char* sheet = g_WinWork.flags != 0 ? "Lct_Sheet" : "Lct_Sheet_Out";
-    (void)sheet;
-    // TODO: 3.3 KB. Finds the sheet locator's bone in the frame's skeleton and moves it, then
-    // updates every other layout of the menu (the same isLoaded/build/update for each).
+
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
+        const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet" : "Lct_Sheet_Out";
+        if (gfx::lct::Locator* locator = model.m_Common.findLocator(sheet)) {
+            if (const nn::util::MatrixRowMajor4x3fType* worldMtx = locator->m_Skeleton->GetWorldMtxArray()) {
+                model.m_Menus[i].m_Matrix._m = worldMtx[locator->m_BoneIndex]._m;
+            }
+        }
+        model.m_Menus[i].update();
+    }
+
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
+        Layer& btn = model.m_SoundButtons[i];
+        if (btn.m_Parts.empty() && btn.isLoaded()) {
+            btn.build();
+            btn.refresh();
+        }
+    }
+
+    model.m_LogWindow.update();
+    model.m_SettingWindow.update();
+    model.m_Fade.update();
+    model.m_FrontFade.update();
+    model.m_CursorFinger.update();
+    model.m_ItemWindow.update();
+
+    if (model.m_LevelUpMarioChr.m_Parts.empty() && model.m_LevelUpMarioChr.isLoaded()) {
+        model.m_LevelUpMarioChr.build();
+        model.m_LevelUpMarioChr.refresh();
+    }
+
+    for (const auto& entry : g_Manager->m_Binds) {
+        Layer* layer = entry.second;
+        if (layer->m_Parts.empty() && layer->isLoaded()) {
+            layer->build();
+        }
+        if (!layer->m_IsAttached) {
+            layer->update();
+        }
+    }
 }
 
 // Whether the pause menu may open now: not while hidden, while Mario cannot act, while one of
@@ -1648,9 +1689,9 @@ void winMain() {
     u32 btnHold = pouch->buttonHold[0];
     u32 btnTrig = pouch->buttonTrigger;
     u32 btnRep = pouch->buttonRepeat[0];
-    u32 stkHold = pouch->pad_4acc[0];
+    u32 stkHold = *reinterpret_cast<const u32*>(pouch->pad_4acc);
     u32 stkTrig = pouch->stickTrigger;
-    u32 stkRep = pouch->pad_4ae0[0];
+    u32 stkRep = *reinterpret_cast<const u32*>(pouch->pad_4ae0);
     wp->hold = btnHold;
     wp->trigger = btnTrig;
     wp->triggerRepeat = btnRep;
@@ -1816,6 +1857,9 @@ void winMain() {
         wp->openTimer = 201;
         pouch->removeItemIndex(wld::fld::data::GetItemName(wp->useItem), wp->useItemSlot);
         break;
+    case 201:
+        wp->openTimer = 3;
+        return;
     case 300:
         wp->openTimer = 301;
         break;
@@ -1834,11 +1878,11 @@ void winMain() {
 // Where locator `lct` of the part `part` of menu `menu`'s layout is ("part/lct" in `part`
 // works too); zero while that layout is not built.
 // 0x710047f2d0
-nn::util::Vector3f winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct) {
+math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct) {
     (void)wp;
     Layer& layer = g_WinModel.m_Menus[menu];
     if (layer.m_Parts.empty()) {
-        static const nn::util::Vector3f s_Zero = nn::util::Vector3f::Zero();
+        static const math::Vec3 s_Zero(nn::util::Vector3f::Zero());
         return s_Zero;
     }
     std::string path = part;
@@ -1907,8 +1951,29 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msgLabel, s32 value0, s32 value1) {
     (void)wp;
-    // TODO: 616 bytes; splits "part/node" as winGetLocatorPos does and sets the part's text.
-    g_WinModel.m_Menus[menu].setText(node, msgLabel, value0, value1, 0, 0, 0);
+    Layer& layer = g_WinModel.m_Menus[menu];
+    if (layer.m_Parts.empty()) {
+        return;
+    }
+    UI* ui = layer.findUI(node);
+    if (ui == nullptr) {
+        return;
+    }
+    char16_t buf[0x80];
+    msg::pm2::InsertValues values;
+    values.values[0] = value0;
+    values.values[1] = value1;
+    size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel);
+    msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
+    msg::SetTextStyle(writer, msgLabel);
+    writer->StartPrint();
+    writer->resetCursor();
+    {
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
+    writer->EndPrint();
 }
 
 // The crystal star page's name of star `stone` ("Txt_StarStone_Name"), from the first or the
@@ -2090,16 +2155,16 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
 void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
     (void)wp;
     Layer& list = g_WinModel.m_LogListEnemy;
-    if (enemy < 0) {
-        list.playPartAnim("Lct_Thumb", "List_Enemy_Thumb_Unknown", 0, false, false, false);
-        return;
+    const char* anim = "List_Enemy_Thumb_Unknown";
+    if (enemy >= 0) {
+        BindModel* thumb = list.getPartModel("Lct_Thumb");
+        void* g3dModel = thumb->m_Obj->getG3dModel();
+        std::string name = std::to_string(enemy);
+        g_Manager->bindTexture(g3dModel, "Cmn_Dummy_AM", name.c_str(),
+                               nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[1]->getData()));
+        anim = "List_Enemy_Thumb_Open";
     }
-    BindModel* thumb = list.getPartModel("Lct_Thumb");
-    std::string name = std::to_string(enemy);
-    // TODO: sets the thumbnail's texture "Cmn_Dummy_AM" to the enemy's picture `name`
-    // (0x71006a2a88 on the HUD manager).
-    (void)thumb;
-    list.playPartAnim("Lct_Thumb", "List_Enemy_Thumb_Open", 0, false, false, false);
+    list.playPartAnim("Lct_Thumb", anim, 0, false, false, false);
 }
 
 namespace {
@@ -2341,7 +2406,7 @@ inline msg::TextWriter* FindWriter(Layer& layer, const char* node) {
 inline nn::font::Rectangle LabelRect(msg::TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = msg::g_Manager->getText(label);
-    writer->CalcStringRect(&rect, text, msg::g_Manager->getTextSize(label) / 2);
+    writer->CalcStringRect(&rect, text, msg::g_Manager->getTextSize(label) >> 1);
     return rect;
 }
 
@@ -2383,18 +2448,18 @@ inline void StopPartAnim(Layer& layer, const char* part) {
 // 0x710048612c
 void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
     std::string unit = "Unit_List_Frame_";
-    const WinItemList* items;
+    const s16* ids;
     s32 count;
     if (list == 1) {
         unit += "Cook";
-        items = &g_WinWork.logFoodList;
-        count = items->count;
+        count = g_WinWork.logFoodList.count;
+        ids = g_WinWork.logFoodList.ids;
     } else if (list == 0) {
         unit += "Badge";
-        items = &g_WinWork.logBadgeList;
-        count = items->count;
+        count = g_WinWork.logBadgeList.count;
+        ids = g_WinWork.logBadgeList.ids;
     } else {
-        items = nullptr;
+        ids = nullptr;
         count = 0;
     }
     const char* unknown = list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge";
@@ -2410,9 +2475,9 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
         }
         layer.show();
         // The frames of the units alternate by row.
-        std::string anim = unit + ((i & 1) == top % 2 ? "1" : "2");
+        std::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
-        const wld::fld::item::ItemData* item = WinItemData(items->ids[row]);
+        const wld::fld::item::ItemData* item = WinItemData(ids[row]);
         if (IsItemCollected(item)) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
             SetItemIcon(layer.m_Model, item->id);
@@ -2467,8 +2532,8 @@ void winLogMemoOpen() {
         button.playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
         if (i < g_WinWork.memoStarPieces.size()) {
             std::string number = g_WinWork.memoStarPieces[i];
-            button.setTextBox("Txt_", "un_starpiece_00" + number, math::Vec2(0.0f, 0.0f), 1, 1,
-                              "MainMenuLog_Memo_List_Title");
+            static const math::Vec2 s_Origin = math::Vec2(0.0f, 0.0f);
+            button.setTextBox("Txt_", "un_starpiece_00" + number, s_Origin, 1, 1, "MainMenuLog_Memo_List_Title");
         }
     }
     model.m_MemoShineButtons[0].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
@@ -2488,18 +2553,18 @@ void winLogMemoOpen() {
 void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, const nn::util::Float2& pos,
                       s32 width, s32 height, const char* label2, bool fit) {
     Layer& memo = g_WinModel.m_LogMemo;
-    if (msg::TextWriter* writer = FindWriter(memo, node.c_str())) {
-        SetBaseScale(writer, 1.0f, -1.0f);
-        bool narrow = true;
+    if (UI* ui = memo.findUI(node.c_str())) {
+        SetBaseScale(ui->m_TextPane.get()->m_Writer, 1.0f, -1.0f);
         if (fit) {
             // Texts wider than the memo are squeezed to 780 pixels.
-            nn::font::Rectangle rect = LabelRect(writer, label.c_str());
+            nn::font::Rectangle rect = LabelRect(ui->m_TextPane.get()->m_Writer, label.c_str());
             if (rect.right - rect.left > 780.0f) {
-                SetBaseScale(writer, 780.0f / (rect.right - rect.left), -1.0f);
+                SetBaseScale(ui->m_TextPane.get()->m_Writer, 780.0f / (rect.right - rect.left), -1.0f);
             }
-            narrow = false;
+            ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = false;
+        } else {
+            ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = true;
         }
-        writer->m_Pane->m_NarrowStyle = narrow;
     }
     memo.printText(node, label, pos, width, height, label2);
 }
@@ -2576,8 +2641,9 @@ inline f32 MemoLocatorY(const char* name) {
 // Scrolls one of the memo's lists (`buttons`, under locator `first`) a quarter of the way towards
 // row `row` and places its buttons, as winMailListScroll does the mail list's. Returns the first
 // row shown, or -1 when the list did not move.
-inline bool MemoListScroll(Layer* buttons, const char* first, const char* second, f32* scroll, s32 row,
-                           f32* outY, f32* outStep, s32* outTop, s32* prevTop) {
+__attribute__((always_inline)) inline bool MemoListScroll(Layer* buttons, const char* first, const char* second,
+                                                           f32* scroll, s32 row, f32* outY, f32* outStep, s32* outTop,
+                                                           s32* prevTop) {
     f32 step = std::round(MemoLocatorY(second) - MemoLocatorY(first));
     if (std::fabs(step) < 1.0f) {
         return false;
@@ -2620,7 +2686,7 @@ void winMemoStarPieceListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32
     }
     if (prevTop != newTop) {
         winMemoStarPieceButtonsUpdate(wp, newTop);
-        winScrollBar(g_WinModel.m_LogMemo.findPartModel("Lct_Scroll_Starpiece_Select"), row,
+        winScrollBar(g_WinModel.m_LogMemo.findPartModel(std::string("Lct_Scroll_Starpiece_Select").c_str()), row,
                      g_WinWork.memoStarPieces.size(), 8, "Scroll_L");
         s32 distance = newTop - row;
         if ((distance < 0 ? -distance : distance) <= 1 && wp->memoState == 1) {
@@ -2650,7 +2716,7 @@ void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cur
     }
     if (prevTop != newTop) {
         winMemoShineButtonsUpdate(wp, newTop);
-        winScrollBar(g_WinModel.m_LogMemo.findPartModel("Lct_Scroll_Shine_Select"), row,
+        winScrollBar(g_WinModel.m_LogMemo.findPartModel(std::string("Lct_Scroll_Shine_Select").c_str()), row,
                      g_WinWork.memoShines.size(), 8, "Scroll_L");
         s32 distance = newTop - row;
         if ((distance < 0 ? -distance : distance) <= 1 && g_WinWork.itemState != WIN_ITEM_STATE_SORT &&
@@ -2729,17 +2795,19 @@ bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
 void winBadgeBpGauge(WinWork* wp, s32 on, s32 off) {
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_BADGE];
     for (s32 i = 0; i < 10; i++) {
-        std::string part = "Lct_BPOn0" + std::to_string(i);
-        menu.playPartAnim(part.c_str(), "Badge_BP_On_Gain", 0, false, false, false);
-        StopPartAnim(menu, part.c_str());
-        menu.setPartAnimFrame(part.c_str(), 0, static_cast<f32>(std::min(std::max(on, 0), 10)));
+        std::string part = std::string("Lct_BPOn0") + std::to_string(i);
+        const char* name = part.c_str();
+        menu.playPartAnim(name, "Badge_BP_On_Gain", 0, false, false, false);
+        StopPartAnim(menu, name);
+        menu.setPartAnimFrame(name, 0, static_cast<f32>(std::min(std::max(on, 0), 10)));
         on -= 10;
     }
     for (s32 i = 0; i < 10; i++) {
-        std::string part = "Lct_BPOff0" + std::to_string(i);
-        menu.playPartAnim(part.c_str(), "Badge_BP_Off_Gain", 0, false, false, false);
-        StopPartAnim(menu, part.c_str());
-        menu.setPartAnimFrame(part.c_str(), 0, static_cast<f32>(std::min(std::max(off, 0), 10)));
+        std::string part = std::string("Lct_BPOff0") + std::to_string(i);
+        const char* name = part.c_str();
+        menu.playPartAnim(name, "Badge_BP_Off_Gain", 0, false, false, false);
+        StopPartAnim(menu, name);
+        menu.setPartAnimFrame(name, 0, static_cast<f32>(std::min(std::max(off, 0), 10)));
         off -= 10;
     }
 }
@@ -2774,6 +2842,7 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
 // 0x710048a3e0
 void winBadgeUnitsShow(WinWork* wp, bool show) {
     WinModel& model = g_WinModel;
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
         if (show) {
             model.m_BadgeUnits[i].show();
@@ -2847,7 +2916,7 @@ namespace {
 
 // Shows letter `entry` of the mail list on mail unit `unit`: its number, title and sender, the
 // letter's kind and its completion icon.
-inline void SetMailUnit(Layer& unit, const WinMailEntry& entry) {
+inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, const WinMailEntry& entry) {
     std::string name = entry.name;
     const wld::fld::data::UIMailData* data = WinFindMailData(name.c_str());
     setLayerText(&unit, "Txt_Num", "MainMenuItem_Mail_01", entry.order);

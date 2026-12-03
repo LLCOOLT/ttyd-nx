@@ -149,4 +149,8 @@ bool AfterReflectionComponent::isEnabled() const {
     return setting->m_Enable && categoryOn;
 }
 
+s32 AfterReflectionComponent::getFlags() const {
+    return m_Setting->m_Flags;
+}
+
 }  // namespace gfx

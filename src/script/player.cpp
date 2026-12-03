@@ -63,15 +63,109 @@ static const wld::chr::JumpData* FindJumpData(const char* name) {
     return data;
 }
 
+static inline bool IsRecoverDangerKind(u8 kind) {
+    u32 index = kind - 0x18u;
+    return (index < 0x2a && ((1ull << index) & 0x20000020011ull) != 0) || kind == 99;
+}
+
+// Returns whether a segment walk along `start -> end` hits a floor face in `g_CollisionScene`.
+// FAKE: always_inline (docs/FAKES.md): main unrolls and inlines all five floor-walk loops into
+// CheckRecoverPos; clang keeps the unrolled helper out of line otherwise.
+static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const math::Vec3& start, const math::Vec3& end,
+                                                                      CollisionResult* result) {
+    math::Vec3 dir = end - start;
+    if (!dir.Normalize()) {
+        dir = math::Vec3(0.0f, -1.0f, 0.0f);
+    }
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = start;
+    bool hit = false;
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 11; i++) {
+        if (i > 0) {
+            segment.m_Start = segment.m_End;
+            segment.m_Start -= dir * 0.1f;
+        }
+        if (!(segment.m_End.get_y() > end.get_y())) {
+            break;
+        }
+        segment.m_End += dir * 5.0f;
+        if (g_CollisionScene->checkSegment(result, segment, reinterpret_cast<const void*>(IsNotFloorFace))) {
+            hit = true;
+            break;
+        }
+    }
+    return hit;
+}
+
 // 0x710064b780
 // Whether no recovery position can be taken at `pos`.
-// TODO: not drafted past its start (6 KB, every walk fully unrolled in main): from `pos` it walks
-// a segment in steps of 5 along a normalised direction (backing off 0.1 each time), testing each
-// with CollisionWorld::checkSegment without a mask and with the face filter whose address is in
-// the GOT at 0x7100f0bf08, and gives up (false) once the walk is 20 below `pos`.
 bool CheckRecoverPos(math::Vec3 pos) {
-    if (pos.get_y() <= pos.get_y() - 20.0f) {
-        return false;
+    {
+        CollisionResult result;
+        math::Vec3 start = pos;
+        math::Vec3 end = pos + math::Vec3(0.0f, -20.0f, 0.0f);
+        if (!CheckFloorSegmentWalk(start, end, &result)) {
+            return false;
+        }
+        pos = result.m_Pos;
+    }
+    {
+        CollisionResult result;
+        math::Vec3 start = pos + math::Vec3(-0.5f, 0.0f, -0.5f);
+        math::Vec3 end = pos + math::Vec3(-0.5f, -20.0f, -0.5f);
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
+            pos.set_y(result.m_Pos.get_y());
+        }
+    }
+    {
+        CollisionResult result;
+        math::Vec3 start = pos + math::Vec3(0.5f, 0.0f, 0.5f);
+        math::Vec3 end = pos + math::Vec3(0.5f, -20.0f, 0.5f);
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
+            pos.set_y(result.m_Pos.get_y());
+        }
+    }
+    {
+        CollisionResult result;
+        math::Vec3 start = pos + math::Vec3(-0.5f, 0.0f, -0.5f);
+        math::Vec3 end = pos + math::Vec3(0.5f, -20.0f, 0.5f);
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
+            pos.set_y(result.m_Pos.get_y());
+        }
+    }
+    {
+        CollisionResult result;
+        math::Vec3 start = pos + math::Vec3(0.5f, 0.0f, 0.5f);
+        math::Vec3 end = pos + math::Vec3(-0.5f, -20.0f, -0.5f);
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
+            pos.set_y(result.m_Pos.get_y());
+        }
+    }
+    {
+        CollisionResult result;
+        CollisionSegment segment(pos + math::Vec3(0.0f, 3.0f, 0.0f), pos + math::Vec3(0.0f, 0.1f, 0.0f));
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
+            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            return true;
+        }
+    }
+    {
+        CollisionResult result;
+        CollisionSegment segment(pos + math::Vec3(0.0f, 1.5f, 0.0f), pos + math::Vec3(0.0f, 0.1f, 0.0f));
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
+            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            return true;
+        }
+    }
+    {
+        CollisionResult result;
+        CollisionSegment segment(pos + math::Vec3(0.0f, 0.1f, 0.0f), pos + math::Vec3(0.0f, -2.0f, 0.0f));
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
+            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            return true;
+        }
     }
     return false;
 }

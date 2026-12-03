@@ -43,7 +43,7 @@ void LinkDoor::setupEnter(as::ContextHandle context, LinkNode* link) {
 
 // 0x710057a400
 void LinkDoor::setupExit(as::ContextHandle context, LinkNode* link) {
-    CtrlBase::setupExit(as::ContextHandle(context.get()), link);
+    CtrlBase::setupEnter(as::ContextHandle(context.get()), link);
 }
 
 LinkDoor::~LinkDoor() {}

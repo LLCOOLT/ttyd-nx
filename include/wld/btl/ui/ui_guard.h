@@ -12,6 +12,7 @@ namespace ui {
 
 class UIGuard : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIGuard() override;
 
     const UIType* getType() override;

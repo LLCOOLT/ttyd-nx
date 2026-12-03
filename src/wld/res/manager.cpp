@@ -149,7 +149,7 @@ static inline void CacheModule(const char* path) {
 // of the paths.
 // 0x71003e42e0
 void Manager::loadMapData(const char* map) {
-    char path[0x100];
+    char path[0x100] = {};
     const gmap::MapData* entry = nullptr;
     const gmap::MapData* table =
         static_cast<const gmap::MapData*>(g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
@@ -161,27 +161,41 @@ void Manager::loadMapData(const char* map) {
         }
     }
 
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", MapModuleId(map, entry->m_Variant).c_str());
-    LoadModuleNow(m_NpcElf, path);
-
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", MapModuleId(map, entry->m_ObjVariant).c_str());
-    if (fs::g_Manager->exists(path)) {
-        res::ResElf* mobj = new res::ResElf();
-        mobj->loadNow(path);
-        m_MobjElfs.emplace_back(mobj);
+    {
+        std::string id = MapModuleId(map, entry->m_Variant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", id.c_str());
+        LoadModuleNow(m_NpcElf, path);
     }
 
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", MapModuleId(map, entry->m_ObjVariant).c_str());
-    LoadModuleNow(m_AobjElf, path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf",
-             MapModuleId(map, entry->m_ObjVariant).c_str());
-    LoadModuleNow(m_GobjResElf, path);
+    {
+        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", id.c_str());
+        if (fs::g_Manager->exists(path)) {
+            res::ResElf* mobj = new res::ResElf();
+            mobj->loadNow(path);
+            m_MobjElfs.emplace_back(mobj);
+        }
+    }
+
+    {
+        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", id.c_str());
+        LoadModuleNow(m_AobjElf, path);
+    }
+    {
+        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf", id.c_str());
+        LoadModuleNow(m_GobjResElf, path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Gobj.elf", map);
     LoadModuleNow(m_GobjElf, path);
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", map);
     LoadModuleNow(m_EffectElf, path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", MapModuleId(map, entry->m_ItemVariant).c_str());
-    LoadModuleNow(m_ItemElf, path);
+    {
+        std::string id = MapModuleId(map, entry->m_ItemVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", id.c_str());
+        LoadModuleNow(m_ItemElf, path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Bshape.elf", map);
     LoadModuleNow(m_BshapeElf, path);
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_MapLink.elf", map);
@@ -214,7 +228,7 @@ void Manager::loadMapData(const char* map) {
         }
         res::ResElf* elf = new res::ResElf();
         elf->loadNow(path);
-        m_ExtraElfs.emplace(std::string(file->m_Name), std::unique_ptr<res::ResElf>(elf));
+        m_ExtraElfs[file->m_Name].reset(elf);
     }
 }
 
@@ -401,8 +415,10 @@ void Manager::releaseMap() {
     if (!m_MapLoaded) {
         return;
     }
-    gfx::SceneDrawEvent event;
-    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_STARTUP, &event);
+    {
+        gfx::SceneDrawEvent event;
+        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_STARTUP, &event);
+    }
 
     m_InBattle = false;
     m_NpcManager->m_BattleEntries.clear();
@@ -433,7 +449,7 @@ void Manager::releaseMap() {
 
     // The shared field script's exit function.
     if (m_MapDefaultScript.get() != nullptr) {
-        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->m_Script;
+        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->getScript();
         as::g_Manager->createNamedContext("map_default_exit", script, "void map_default_exit()", 0, 0x10, 2);
     }
     dbg::ClearEntries();
@@ -445,9 +461,13 @@ void Manager::releaseMap() {
 
     // The map left, for the next map's links.
     maplink::Manager* maplink = m_MaplinkManager;
-    maplink->m_LastStageId = m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "";
-    maplink->m_LastCourseId = m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "";
-    maplink->m_LastMapId = m_MapData->m_MapId != nullptr ? m_MapData->m_MapId : "";
+    // FAKE: split assignment evaluates LHS before RHS in C++17 (docs/FAKES.md).
+    as::string& lastStage = maplink->m_LastStageId;
+    lastStage = as::string(m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "");
+    as::string& lastCourse = maplink->m_LastCourseId;
+    lastCourse = as::string(m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "");
+    as::string& lastMap = maplink->m_LastMapId;
+    lastMap = as::string(m_MapData->m_MapId != nullptr ? m_MapData->m_MapId : "");
 
     g_Wld->m_GfxObj->m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     if (sys::proc::Proc* credits = sys::proc::g_Manager->find("StaffCreditsMgr")) {
@@ -608,20 +628,19 @@ __attribute__((noinline)) void Manager::releaseMapModels(bool all) {
 // 0x71003e7e98
 void Manager::releaseMapData() {
     m_NpcElf.reset();
-    while (!m_MobjElfs.empty()) {
-        m_MobjElfs.back().reset();
-        m_MobjElfs.pop_back();
-    }
+    m_MobjElfs.clear();
     m_AobjElf.reset();
     m_GobjResElf.reset();
     m_GobjElf.reset();
     m_EffectElf.reset();
     m_ItemElf.reset();
     m_BshapeElf.reset();
-    delete m_MapElf;
+    res::ResElf* mapElf = m_MapElf;
     m_MapElf = nullptr;
-    delete m_FieldDataElf;
+    delete mapElf;
+    res::ResElf* fieldDataElf = m_FieldDataElf;
     m_FieldDataElf = nullptr;
+    delete fieldDataElf;
     m_ExtraElfs.clear();
 }
 
@@ -1125,13 +1144,10 @@ void Manager::setupMap() {
     snd::SetListenerPos(0.0f, LISTENER_AWAY_Y, 0.0f);
     res::PushCategory(RES_CATEGORY_MAP);
     if (!m_SceneMap && m_MapDefaultScript.get() != nullptr) {
-        as::ScriptHandle script = m_MapDefaultScript.getAs<res::ResScript>()->m_Script;
-        as::ContextHandle context =
-            as::g_Manager->createNamedContext("map_default_init", script, "void map_default_init()", 0, 0x10, 2);
-        if (context->m_State == 1) {
-            as::g_Manager->executeContext(context.get(), false, std::function<void(as::Context*)>(), false);
-        }
-        as::g_Manager->executeInherited();
+        as::ContextHandle context = as::g_Manager->createNamedContext(
+            "map_default_init", m_MapDefaultScript.getAs<res::ResScript>()->getScript(), "void map_default_init()", 0,
+            0x10, 2);
+        as::g_Manager->executeContext(context);
     }
 
     // The 3D camera's controller goes to mode 2, and its current state's projection back to a
@@ -1157,23 +1173,21 @@ void Manager::setupMap() {
     }
     g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
     cam::MainCamera* bottom = g_Wld->m_CamManager->m_States[0];
-    bottom->m_Target.reset();
     bottom->m_Target.set(mario->m_CamTarget);
     g_Wld->m_CamManager->m_States[0]->m_RoadProjectionNear = 1.0f;
     g_Wld->m_CamManager->m_States[0]->m_View->m_TargetDistance = 25.0f;
     g_Wld->m_CamManager->m_States[0]->m_View->m_TargetRotDeg._v = nn::util::neon::VectorSet(10.0f, 0.0f, 0.0f);
     g_Wld->m_CamManager->m_States[0]->m_UseAnim = false;
     g_Wld->m_CamManager->m_States[0]->m_Projection->clearZoom();
-    cam::Listener& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
-    listener.m_Mode = 0;
-    listener.m_Param[0] = 0.0f;
-    listener.m_Param[1] = 0.0f;
-    listener.m_Param[2] = 0.0f;
-    listener.m_AlwaysHomingPlayer = false;
-    listener.m_SmoothMove = false;
-    listener.m_Disable = true;
-    listener.m_SmoothMove = false;
-    listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, LISTENER_AWAY_Y, 0.0f);
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Mode = 0;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[0] = 0.0f;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[1] = 0.0f;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[2] = 0.0f;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_AlwaysHomingPlayer = false;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_SmoothMove = false;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Disable = true;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_SmoothMove = false;
+    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, LISTENER_AWAY_Y, 0.0f);
 
     // The map character: made from the map's entry and named after its map id; it loads the
     // map's model, collision, road camera and script (Gmap::init).
@@ -1215,9 +1229,8 @@ void Manager::setupMap() {
     snprintf(path, sizeof(path), "contents:/graphics/textures/ibl/%s.bntx", m_MapData->m_MapId);
     gfx::g_Manager->m_TextureLibrary->loadDispos(1, path);
 
-    GfxObj* gfxObj = g_Wld->m_GfxObj;
-    eft::g_Manager->pushCategory(gfxObj->m_Scenes[0].m_SceneObj, gfxObj->m_Scenes[0].m_SceneObj2d,
-                                  gfxObj->m_Scenes[0].m_Scene2dEarly);
+    eft::g_Manager->pushCategory(g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d,
+                                 g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly);
 }
 
 // Whether the map, its model and the queued loads are done (0x71003ed384). The map in viewer
@@ -1720,9 +1733,10 @@ void Manager::loadNextMap() {
         break;
     }
     const char* link = m_MaplinkManager->m_ExitLink.nextNameOrNull();
-    m_MapData = gmap::FindMapData(map, g_Manager->m_MapData->m_Group);
-    pouch::g_PouchData->mapName.assign(map);
-    pouch::g_PouchData->beroName.assign(link);
+    const gmap::MapData* mapData = gmap::FindMapData(map, g_Manager->m_MapData->m_Group);
+    m_MapData = mapData;
+    pouch::g_PouchData->mapName = mapData->m_Name;
+    pouch::g_PouchData->beroName = link;
     loadMapMessage();
     loadMapData(map);
     loadBattleSetup(map, m_MapData->m_CourseId);
@@ -1735,8 +1749,9 @@ void Manager::loadNextMap() {
 __attribute__((noinline)) void Manager::cacheLoad(const char* name) {
     const gmap::MapData* map = gmap::FindMapData(name, g_Manager->m_MapData->m_Group);
     cacheLoadMapData(name);
+    const char* course = map->m_CourseId;
     res::PushCategory(RES_CATEGORY_CACHE);
-    LoadBattleDispos(map->m_CourseId);  // 0x71004e2480
+    LoadBattleDispos(course);  // 0x71004e2480
     res::g_ResManager->popCategory();
 }
 
@@ -1759,21 +1774,35 @@ void Manager::cacheLoadMapData(const char* name) {
         }
     }
 
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", MapModuleId(name, map->m_Variant).c_str());
-    CacheModule(path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", MapModuleId(name, map->m_ObjVariant).c_str());
-    CacheModule(path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", MapModuleId(name, map->m_ObjVariant).c_str());
-    CacheModule(path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf",
-             MapModuleId(name, map->m_ObjVariant).c_str());
-    CacheModule(path);
+    {
+        std::string id = MapModuleId(name, map->m_Variant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", id.c_str());
+        CacheModule(path);
+    }
+    {
+        std::string id = MapModuleId(name, map->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", id.c_str());
+        CacheModule(path);
+    }
+    {
+        std::string id = MapModuleId(name, map->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", id.c_str());
+        CacheModule(path);
+    }
+    {
+        std::string id = MapModuleId(name, map->m_ObjVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf", id.c_str());
+        CacheModule(path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Gobj.elf", name);
     CacheModule(path);
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", name);
     CacheModule(path);
-    snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", MapModuleId(name, map->m_ItemVariant).c_str());
-    CacheModule(path);
+    {
+        std::string id = MapModuleId(name, map->m_ItemVariant);
+        snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", id.c_str());
+        CacheModule(path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Bshape.elf", name);
     CacheModule(path);
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_MapLink.elf", name);
@@ -1808,16 +1837,17 @@ void Manager::setupViewerMap() {
     if (m_MapLoaded) {
         return;
     }
-    g_Wld->m_GfxObj->getCamera3d()->m_ParentTimer = m_Timer;
+    gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+    camera->m_ParentTimer = m_Timer;
     g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(0);
     m_ColManager->clear();
     ResetCases(m_CasesManager);
     // The NPC manager's battle entries are emptied.
     m_NpcManager->m_BattleEntries.clear();
     res::PushCategory(RES_CATEGORY_MAP);
-    GfxObj* gfxObj = g_Wld->m_GfxObj;
-    eft::g_Manager->pushCategory(gfxObj->m_Scenes[0].m_SceneObj, gfxObj->m_Scenes[0].m_SceneObj2d,
-                                  gfxObj->m_Scenes[0].m_Scene2dEarly);
+    eft::g_Manager->pushCategory(g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj,
+                                 g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d,
+                                 g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly);
     snd::g_GogoS->PrepareField();
     m_MapLoaded = true;
 }
@@ -1866,10 +1896,11 @@ static std::string& DeathGroupLog(pouch::DeathInfo& info, s32 index) {
 // 0x71003f0e14
 void Manager::clearNpcGroups() {
     if (m_DisablePushDeathGroupLog) {
+        m_DisablePushDeathGroupLog = false;
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    const char* nextMap = g_Manager->m_MaplinkManager->m_ExitLink.nextMapOrNull();
+    const char* nextMap = g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull();
     const gmap::MapData* next = gmap::FindMapData(nextMap, g_Manager->m_MapData->m_Group);
     if (next == nullptr || g_Manager->m_MapData->m_NpcGroup == next->m_NpcGroup) {
         // Within one NPC group: only the log of the map two changes ago goes, when it is not the
@@ -1884,27 +1915,44 @@ void Manager::clearNpcGroups() {
         log.clear();
         return;
     }
-    std::string group = "NPC_MapGroup_";
-    group.append(std::to_string(g_Manager->m_MapData->m_NpcGroup).c_str());
+    std::string group = "NPC_MapGroup_" + std::to_string(g_Manager->m_MapData->m_NpcGroup);
     pouch::g_Switch->clearGroup(group.c_str());
-    for (s32 i = 0; i < 3; i++) {
-        std::string& log = DeathGroupLog(pouch->deathInfo, i);
-        if (!log.empty()) {
-            pouch::g_Switch->clearGroup(("NPC_" + log).c_str());
-            log.clear();
-        }
+    std::string& clearLog = DeathGroupLog(pouch->deathInfo, 2);
+    if (!clearLog.empty()) {
+        std::string tmp = "NPC_";
+        tmp.append(clearLog.c_str());
+        pouch::g_Switch->clearGroup(tmp.c_str());
+        clearLog.clear();
     }
+    std::string& log0 = DeathGroupLog(pouch->deathInfo, 0);
+    if (!log0.empty()) {
+        std::string tmp = "NPC_";
+        tmp.append(log0.c_str());
+        group = tmp;
+        pouch::g_Switch->clearGroup(group.c_str());
+    }
+    std::string& log1 = DeathGroupLog(pouch->deathInfo, 1);
+    if (!log1.empty()) {
+        std::string tmp = "NPC_";
+        tmp.append(log1.c_str());
+        group = tmp;
+        pouch::g_Switch->clearGroup(group.c_str());
+    }
+    log0 = "";
+    log1 = "";
+    clearLog = "";
 }
 
 // Clears the NPC switches of the map `name` ("NPC_<name>") and empties it.
 // 0x71003f1270
 void ClearNpcGroup(std::string& name) {
-    if (name.empty()) {
-        return;
+    if (!name.empty()) {
+        const char* p = name.c_str();
+        std::string group = "NPC_";
+        group.append(p);
+        pouch::g_Switch->clearGroup(group.c_str());
+        name.clear();
     }
-    std::string group = "NPC_" + name;
-    pouch::g_Switch->clearGroup(group.c_str());
-    name.clear();
 }
 
 // Logs the map being left as the latest of the three maps whose defeated NPCs stay defeated.
@@ -1913,27 +1961,29 @@ void Manager::pushDeathGroupLog() {
     if (m_DisablePushDeathGroupLog) {
         return;
     }
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    pouch::DeathInfo& info = pouch->deathInfo;
+    pouch::DeathInfo& info = pouch::g_PouchData->deathInfo;
     std::deque<std::string> maps;
-    if (DeathGroupLog(info, 0) != pouch->mapName && !DeathGroupLog(info, 0).empty()) {
-        maps.push_front(DeathGroupLog(info, 0));
+    if (DeathGroupLog(info, 0) != pouch::g_PouchData->mapName.c_str() && !DeathGroupLog(info, 0).empty()) {
+        maps.emplace_front(DeathGroupLog(info, 0));
     }
-    if (DeathGroupLog(info, 1) != pouch->mapName && !DeathGroupLog(info, 1).empty()) {
-        maps.push_front(DeathGroupLog(info, 1));
+    if (DeathGroupLog(info, 1) != pouch::g_PouchData->mapName.c_str() && !DeathGroupLog(info, 1).empty()) {
+        maps.emplace_front(DeathGroupLog(info, 1));
     }
-    maps.push_front(pouch->mapName);
+    maps.emplace_front(pouch::g_PouchData->mapName.c_str());
     // The newest three are kept, the newest first.
-    if (maps.size() >= 3) {
-        DeathGroupLog(info, 2) = maps[2];
-    } else {
-        DeathGroupLog(info, 2).clear();
+    if (maps.size() > 1) {
+        DeathGroupLog(info, 2) = maps.back();
+        maps.pop_back();
     }
-    DeathGroupLog(info, 0) = maps[0];
-    if (maps.size() >= 2) {
+    if (!maps.empty()) {
+        DeathGroupLog(info, 0) = maps[0];
+    } else {
+        DeathGroupLog(info, 0) = "";
+    }
+    if (maps.size() > 1) {
         DeathGroupLog(info, 1) = maps[1];
     } else {
-        DeathGroupLog(info, 1).clear();
+        DeathGroupLog(info, 1) = "";
     }
 }
 
@@ -1942,17 +1992,27 @@ void Manager::pushDeathGroupLog() {
 // 0x71003f19c0
 void Manager::recordMapChange() {
     clearSwitchGroups();
-    gmap::FindMapData(g_Manager->m_MaplinkManager->m_ExitLink.nextMapOrNull(), g_Manager->m_MapData->m_Group);
-    m_MaplinkManager->m_LastStageId = m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "";
-    m_MaplinkManager->m_LastCourseId = m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "";
-    pouch::g_PouchData->stageName.assign(m_MapData->m_StageId);
-    pouch::g_PouchData->courseName.assign(m_MapData->m_CourseId);
+    const gmap::MapData* next =
+        gmap::FindMapData(g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull(), g_Manager->m_MapData->m_Group);
+    {
+        const gmap::MapData* current = m_MapData;
+        maplink::Manager* maplink = m_MaplinkManager;
+        as::string stage(current->m_StageId != nullptr ? current->m_StageId : "");
+        maplink->m_LastStageId = stage;
+    }
+    {
+        const gmap::MapData* current = m_MapData;
+        maplink::Manager* maplink = m_MaplinkManager;
+        as::string course(current->m_CourseId != nullptr ? current->m_CourseId : "");
+        maplink->m_LastCourseId = course;
+    }
+    pouch::g_PouchData->stageName.assign(next->m_StageId != nullptr ? next->m_StageId : "");
+    pouch::g_PouchData->courseName.assign(next->m_CourseId != nullptr ? next->m_CourseId : "");
     if (m_GobjItemParam != nullptr && m_GobjItemParam->group != nullptr) {
-        const char* course = pouch::g_PouchData->courseName.c_str();
         bool match = false;
         for (s32 i = 0; i < 8; i++) {
             const char* name = m_GobjItemParam->group->courses[i];
-            if (name != nullptr && std::strcmp(name, course) == 0) {
+            if (name != nullptr && std::strcmp(name, pouch::g_PouchData->courseName.c_str()) == 0) {
                 match = true;
             }
         }
@@ -1979,31 +2039,47 @@ void Manager::disposEffects(fs::ElfFile* elf) {
         }
         const data::DisposEffect& entry = entries[i];
         eft::Handle handle;
-        if (entry.m_Chr == nullptr) {
-            if (entry.m_Joint == nullptr) {
-                handle = eft::g_Manager->entry(entry.m_Label, entry.m_Pos, entry.m_Rot, entry.m_Scale, false);
+        if (entry.m_Joint == nullptr) {
+            if (entry.m_Chr == nullptr) {
+                nn::util::Vector3f pos;
+                nn::util::Vector3f rot;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                nn::util::VectorLoad(&rot, entry.m_Rot);
+                handle = eft::g_Manager->entry(entry.m_Label, pos, rot, entry.m_Scale, false);
             } else {
-                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
-                handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, entry.m_Pos, entry.m_Scale);
+                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
             }
         } else {
-            chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
-            handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, entry.m_Pos, entry.m_Scale);
-        }
-        if (!handle.isValid()) {
-            continue;
-        }
-        eft::Effect* effect = handle.m_Effect;
-        if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
-            size_t length = strlen(entry.m_Name);
-            if (length > sizeof(effect->m_Name) - 1) {
-                length = sizeof(effect->m_Name) - 1;
+            if (entry.m_Chr == nullptr) {
+                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, pos, entry.m_Scale);
+            } else {
+                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
             }
-            memcpy(effect->m_Name, entry.m_Name, length);
-            effect->m_Name[length] = '\0';
         }
-        if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
-            effect->m_GroupId.assign(entry.m_Group);
+        if (handle.isValid()) {
+            eft::Effect* effect = handle.m_Effect;
+            if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
+                size_t length = strlen(entry.m_Name);
+                if (length > sizeof(effect->m_Name) - 1) {
+                    length = sizeof(effect->m_Name) - 1;
+                }
+                memcpy(effect->m_Name, entry.m_Name, length);
+                effect->m_Name[length] = '\0';
+            }
+        }
+        if (handle.isValid()) {
+            if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
+                handle.m_Effect->m_GroupId.assign(entry.m_Group);
+            }
         }
     }
 }
@@ -2029,14 +2105,16 @@ ChrHandle GetHandle(const char* name, ChrHandle owner) {
         chr = field->m_NpcManager->find(name);
     }
     if (chr != nullptr) {
-        return ChrHandle(chr);
+        ChrHandle handle;
+        handle.setLink(chr);
+        return handle;
     }
     chr = field->m_PartyManager->find(name);
     if (chr == nullptr) {
-        chr = fld::mobj::Find(name);
+        chr = fld::item::Find(name);
     }
     if (chr == nullptr) {
-        chr = fld::item::Find(name);
+        chr = fld::mobj::Find(name);
     }
     ChrHandle handle;
     if (chr != nullptr) {

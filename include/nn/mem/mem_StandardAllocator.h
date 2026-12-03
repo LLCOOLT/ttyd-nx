@@ -21,6 +21,7 @@ public:
     void Initialize(void* address, size_t size);
     void Initialize(void* address, size_t size, bool enableThreadCache);
     void Finalize();
+    void CleanUpManagementArea() const;
     void* Allocate(size_t size);
     void* Allocate(size_t size, size_t alignment);
     void Free(void* address);

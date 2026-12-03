@@ -24,6 +24,7 @@
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
+#include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -286,8 +287,8 @@ void HammerKaitenSwing::postCollision(Player* player) {
             found = true;
             hitFrame = hit->frame;
             passes = hit->passes;
-            m_HitPos2 = math::Vec3(hit->from[0], hit->from[1], hit->from[2]);
-            m_HitPos = math::Vec3(hit->to[0], hit->to[1], hit->to[2]);
+            m_HitPos2 = math::Vec3(hit->from.get_x(), hit->from.get_y(), hit->from.get_z());
+            m_HitPos = math::Vec3(hit->to.get_x(), hit->to.get_y(), hit->to.get_z());
         }
     }
 
@@ -513,40 +514,170 @@ static bool BuildHammerKaitenSweep() {
 HammerSweep g_HammerKaitenSweep;
 
 // 0x71009091c0
-// Draft of the structure; the sweep's details follow HitHammerMesh.
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                          std::vector<ResultPair>& results) {
     static bool sReady = BuildHammerKaitenSweep();
     (void)sReady;
-    // FIXME: main looks the player up and does not use it.
-    fld::g_Manager->m_PlayerManager->find("mario");
+    if (others.empty()) {
+        return;
+    }
 
-    // Once per swing: whether the player stands in a "BB_IgnoreBlockLv" shape.
+    HammerKaitenHitCheck check;
+    check.m_Pos = &shape.m_Pos;
+    check.m_Self = self;
+    check.m_Others = &others;
+    check.m_Results = &results;
+
+    {
+        std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+        CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
+        u64 mask = shape.m_IgnoresBlock ? 0x0011b6f080118b1bULL : 0xc011b6f080118b1bULL;
+        check.m_Faces = world->collectFaces(shape.m_Pos + g_HammerKaitenSweep.m_Center,
+                                            g_HammerKaitenSweep.m_Extent, mask,
+                                            collision::dbg::g_DebugFlag.m_HammerFaceMax * 2);
+    }
+
     if (shape.m_ChecksIgnoreBlock) {
         shape.m_ChecksIgnoreBlock = false;
-        // TODO: main asks the field's collision manager for the shape at the player's position
-        // (Manager::findHitShape) and keeps whether it found one.
-        shape.m_IgnoresBlock = false;
+        shape.m_IgnoresBlock =
+            fld::g_Manager->m_ColManager->findHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty();
     }
     if (shape.m_FromAngle == shape.m_ToAngle) {
         return;
     }
-    // TODO: the turn of the head from m_FromAngle to m_ToAngle (a rotation about y by the
-    // character's side), the faces collected around g_HammerKaitenSweep's box, the sweep of each
-    // step between interpolated frames (HammerSweep::getFrame, HammerKaitenHitCheck::sweepStep)
-    // and the shape tests (collision::hit::HitShapeObj against the identity placement), which
-    // collect HammerKaitenShapeHit entries.
-    std::vector<HammerKaitenShapeHit> hits;
-    std::sort(hits.begin(), hits.end(), NearerShapeHit());
-    for (std::vector<HammerKaitenShapeHit>::iterator it = hits.begin(); it != hits.end(); ++it) {
-        ResultPair pair;
-        pair.m_Self = self;
-        pair.m_Other = it->m_Other;
-        pair.m_Word10 = 0;
-        pair.m_Word18 = 0;
-        results.push_back(std::move(pair));
+
+    f32 side = shape.m_AngleOffset == 0.0f ? -1.0f : 1.0f;
+    fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    f32 yawDeg = mario->m_Dir;
+    f32 yawRad = -yawDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    math::Mtx43 turn = math::Mtx43::MakeScale(math::Vec3(side, 1.0f, 1.0f)) *
+                       math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f));
+    turn.set_axis_w(turn.get_axis_w() + (mario->m_Position - shape.m_Pos));
+
+    std::vector<HammerSweepFrame> samples;
+    f32 cur = shape.m_FromAngle;
+    f32 end = shape.m_ToAngle;
+    while (cur < end) {
+        f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
+        samples.push_back(g_HammerKaitenSweep.getFrame(cur));
+        cur = next;
+        if (next == end) {
+            samples.push_back(g_HammerKaitenSweep.getFrame(next));
+        }
     }
-    (void)others;
+    if (samples.size() < 2) {
+        return;
+    }
+
+    bool shapeHit = false;
+    std::vector<HammerKaitenShapeHit> hits;
+    for (size_t s = 0; s + 1 < samples.size(); s++) {
+        if (!shape.m_IgnoresBlock) {
+            const HammerSweepFrame& f0 = samples[s];
+            const HammerSweepFrame& f1 = samples[s + 1];
+            math::Vec3 base0 = turn.Transform(f0.m_Work[0]);
+            math::Vec3 tip0 = turn.Transform(f0.m_Work[1]);
+            math::Vec3 base1 = turn.Transform(f1.m_Work[0]);
+            math::Vec3 tip1 = turn.Transform(f1.m_Work[1]);
+
+            for (s32 sub = 0; sub < 4; sub++) {
+                f32 t = static_cast<f32>(sub) * 0.25f;
+                ShapeObj probe;
+                collision::shape::Segment& seg = probe.SetShape<collision::shape::Segment>();
+                seg.start = shape.m_Pos + base0 + (base1 - base0) * t;
+                seg.end = shape.m_Pos + tip0 + (tip1 - tip0) * t;
+                probe.m_Group = 0x20;
+                probe.m_CollideMask = 0x4455a0;
+
+                f32 frame = cur + (end - cur) * t * 0.25f;
+                for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != others.end(); ++it) {
+                    ShapeObj* other = *it;
+                    if (other == self) {
+                        continue;
+                    }
+                    collision::object::ObjRoot* mine = self->m_Owner;
+                    collision::object::ObjRoot* theirs = other->m_Owner;
+                    if (mine == theirs) {
+                        continue;
+                    }
+                    u32 meets = theirs->m_Group & mine->m_CollideMask;
+                    if (meets == 0 && (mine->m_Group & theirs->m_CollideMask) == 0) {
+                        continue;
+                    }
+                    if (!mine->m_Enabled || !mine->m_Active || !theirs->m_Enabled || !theirs->m_Active) {
+                        continue;
+                    }
+                    if (mine->m_Shapes.empty() || theirs->m_Shapes.empty()) {
+                        continue;
+                    }
+                    math::Vec3 apart = theirs->m_PrevBoundsCenter - mine->m_PrevBoundsCenter;
+                    f32 reach = mine->m_PrevBoundsRadius + theirs->m_PrevBoundsRadius + 1.0f;
+                    if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
+                        continue;
+                    }
+                    static const math::Mtx43 s_Identity = math::Mtx43::Identity();
+                    if (!collision::hit::HitShapeObj(probe, *other, s_Identity, theirs->m_Matrix, nullptr)) {
+                        continue;
+                    }
+                    if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) != 0 &&
+                        (self->m_Group & static_cast<u32>(other->m_HitIndices[3])) != 0) {
+                        math::Vec3 dir = seg.end - seg.start;
+                        if (dir.LengthSquared() > 0.0f) {
+                            dir.Normalize();
+                        } else {
+                            dir = math::Vec3(0.0f, 1.0f, 0.0f);
+                        }
+                        hammerHitResult hitResult = {};
+                        hitResult.pos.Set(seg.start.get_x(), seg.start.get_y(), seg.start.get_z());
+                        hitResult.normal.Set(dir.get_x(), dir.get_y(), dir.get_z());
+                        hitResult.passes = shape.m_Level != 1;
+                        hitResult.frame = frame;
+                        hitResult.from.Set(seg.start.get_x(), seg.start.get_y(), seg.start.get_z());
+                        hitResult.to.Set(dir.get_x(), dir.get_y(), dir.get_z());
+                        ResultPair pair;
+                        pair.m_Self = self;
+                        pair.m_Other = other;
+                        pair.m_Word10 = 0;
+                        pair.m_Word18 = 0;
+                        pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult>(hitResult));
+                        results.push_back(std::move(pair));
+                        return;
+                    }
+                    HammerKaitenShapeHit hit;
+                    hit.m_Other = other;
+                    hit.m_Distance = frame;
+                    hits.push_back(hit);
+                }
+                if (!hits.empty()) {
+                    shapeHit = true;
+                    break;
+                }
+            }
+        }
+        if (shapeHit) {
+            break;
+        }
+        if (check.sweepStep(turn, samples[s], samples[s + 1], false, shape.m_IgnoresBlock)) {
+            break;
+        }
+    }
+
+    if (shapeHit && !hits.empty()) {
+        std::sort(hits.begin(), hits.end(), NearerShapeHit());
+        for (std::vector<HammerKaitenShapeHit>::iterator it = hits.begin(); it != hits.end(); ++it) {
+            u32 grp = it->m_Other->m_Group;
+            if (grp == 0x40 || grp == 0x40000 || grp == 0x400) {
+                continue;
+            }
+            ResultPair pair;
+            pair.m_Self = self;
+            pair.m_Other = it->m_Other;
+            pair.m_Word10 = 0;
+            pair.m_Word18 = 0;
+            results.push_back(std::move(pair));
+            break;
+        }
+    }
 }
 
 // 0x710090a894
@@ -577,6 +708,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     f32 bestFrac = 0.0f;
 
     auto testHalf = [&](bool secondHalf) {
+        #pragma clang loop unroll(full)
         for (s32 k = 0; k < 3; k++) {
             f32 yOffset = static_cast<f32>(k - 1) * 0.6f;
             for (s32 t = 1; t < steps; t++) {
@@ -659,20 +791,12 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     ShapeObj* mesh = *it;
 
     hammerHitResult hitResult = {};
-    hitResult.pos[0] = bestResult.m_Pos.get_x();
-    hitResult.pos[1] = bestResult.m_Pos.get_y();
-    hitResult.pos[2] = bestResult.m_Pos.get_z();
-    hitResult.normal[0] = bestResult.m_Normal.get_x();
-    hitResult.normal[1] = bestResult.m_Normal.get_y();
-    hitResult.normal[2] = bestResult.m_Normal.get_z();
+    hitResult.pos.Set(bestResult.m_Pos.get_x(), bestResult.m_Pos.get_y(), bestResult.m_Pos.get_z());
+    hitResult.normal.Set(bestResult.m_Normal.get_x(), bestResult.m_Normal.get_y(), bestResult.m_Normal.get_z());
     hitResult.passes = (bestResult.m_Attribute & 0x80001000) != 0;
     hitResult.frame = bestFrac;
-    hitResult.from[0] = bestFrom.get_x();
-    hitResult.from[1] = bestFrom.get_y();
-    hitResult.from[2] = bestFrom.get_z();
-    hitResult.to[0] = bestTo.get_x();
-    hitResult.to[1] = bestTo.get_y();
-    hitResult.to[2] = bestTo.get_z();
+    hitResult.from.Set(bestFrom.get_x(), bestFrom.get_y(), bestFrom.get_z());
+    hitResult.to.Set(bestTo.get_x(), bestTo.get_y(), bestTo.get_z());
 
     collision::result::ResultMeshHit meshHit = {};
     meshHit.node.assign(bestResult.m_Shape);

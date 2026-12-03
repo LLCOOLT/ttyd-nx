@@ -15,6 +15,7 @@
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "shop/shop.h"
+#include "sys/system.h"
 #include "sys/time/manager.h"
 #include "ui/hud/items.h"
 #include "ui/manager.h"
@@ -26,6 +27,7 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/sentai/puni/manager.h"
+#include "wld/system.h"
 
 namespace mri {
 
@@ -810,12 +812,435 @@ void puniMapCheck(Puni* puni) {
     }
 }
 
+static u32 s_MarioPosChangeCount;
+static Puni* s_ActivePuni;
+static u32 s_PuniFrameCounter;
+
+// Updates m_AwayTarget / m_MassTarget and their squared distances within vertical reach.
+static inline void UpdatePuniTargets(Puni& cur) {
+    cur.m_MassTarget = -1;
+    cur.m_MassTargetDistance = PUNI_BATTLE_SEARCH_MAX;
+    cur.m_AwayTarget = -1;
+    cur.m_AwayTargetDistance = PUNI_BATTLE_SEARCH_MAX;
+    f32 bestAway = PUNI_BATTLE_SEARCH_MAX;
+    f32 bestMass = PUNI_BATTLE_SEARCH_MAX;
+    for (s32 j = 0; j < PUNI_TAR_NUM; j++) {
+        const PuniTarget& target = g_PuniSystem->m_Targets[j];
+        if (!(target.m_Flags & PUNI_TARFLAG_Active)) {
+            continue;
+        }
+        math::Vec3 diff = cur.m_Pos - target.m_Pos;
+        if (fabsf(diff.get_y()) > PUNI_SAME_HIGH) {
+            continue;
+        }
+        if (target.m_Flags & PUNI_TARFLAG_Hate) {
+            f32 distSq = diff.LengthSquared();
+            if (isnan(distSq)) {
+                distSq = 0.0f;
+            }
+            if (distSq < bestAway) {
+                cur.m_AwayTarget = j;
+                cur.m_AwayTargetDistance = distSq;
+                bestAway = distSq;
+            }
+        }
+        if (target.m_Flags & PUNI_TARFLAG_Favarite) {
+            f32 distSq = (cur.m_Pos - target.m_Pos).LengthSquared();
+            if (isnan(distSq)) {
+                distSq = 0.0f;
+            }
+            if (distSq < bestMass) {
+                cur.m_MassTarget = j;
+                cur.m_MassTargetDistance = distSq;
+                bestMass = distSq;
+            }
+        }
+    }
+}
+
+// Updates m_MarioDistance, clamping to PUNI_NONE_PARAM when vertically out of range.
+static inline void UpdateMarioDistance(Puni& cur, const math::Vec3& guidePos) {
+    math::Vec3 marioDiff = cur.m_Pos - guidePos;
+    if (fabsf(marioDiff.get_y()) <= PUNI_SAME_HIGH) {
+        f32 dist = marioDiff.Length();
+        cur.m_MarioDistance = isnan(dist) ? 0.0f : dist;
+    } else {
+        cur.m_MarioDistance = PUNI_NONE_PARAM;
+    }
+}
+
+// Advances frame and wrapped retrace counters once per UpdatePuniCallback tick.
+static inline void AdvanceRetraceCounters() {
+    f32 retrace = g_PuniRetraceCount + 1.0f;
+    if (retrace >= 99999.0f) {
+        retrace += -99999.0f;
+    }
+    g_PuniFrame++;
+    s_PuniFrameCounter++;
+    g_PuniRetraceCount = retrace;
+}
+
+// Returns the territory spacing multiplier based on active puni count and intro state.
+static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
+    if (count == 0) {
+        if (allowRival && strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0) {
+            wld::fld::player::StopWait* stop = wld::fld::g_Manager->m_PlayerManager->find("mario")->m_StopWait;
+            if (stop->isStop() && strcmp(stop->name.c_str(), "rival_nakama") == 0) {
+                return 1.5f;
+            }
+        }
+        return 1.0f;
+    }
+    if (count < 12) {
+        return 1.5f;
+    }
+    if (count < 21) {
+        return 1.4f;
+    }
+    if (count < 41) {
+        return 1.3f;
+    }
+    if (count < 61) {
+        return 1.2f;
+    }
+    if (count < 81) {
+        return 1.1f;
+    }
+    return 1.0f;
+}
+
+// Computes unit XZ repulsion direction from `to` toward `from`, falling back to +X on overlap.
+static inline math::Vec3 CalcRepelDir(const math::Vec3& from, const math::Vec3& to, f32& dist) {
+    math::Vec3 dir = from - to;
+    if (SafeLength(dir) == 0.0f) {
+        dir.set_x(1.0f);
+        dist = 1.0f;
+    }
+    dir.set_y(0.0f);
+    dir.Normalize();
+    return dir;
+}
+
+// Rebuilds line links, applies pairwise territory separation, and clamps velocities.
+template <bool BattleArea, s32 Count>
+static inline void UpdateTerritory() {
+    wld::fld::sentai::puni::g_Manager->buildLines();
+    u32 frame = g_PuniFrame;
+    s32 puniCount = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
+    s32 maxNow = pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX_NOW");
+    f32 baseScale = GetTerritoryScale(puniCount, !BattleArea);
+
+    s32 i = 0;
+    for (Puni* cur = g_Punis; cur <= &g_Punis[Count - 1]; cur++, i++) {
+        f32 scale = baseScale;
+        if (cur->m_Mode == PUNI_MODE_HAGURE || cur->m_Mode == PUNI_MODE_TRAP ||
+            cur->m_Mode == PUNI_MODE_CUSTOM) {
+            scale = 1.0f;
+        }
+        cur->m_Flags &= ~PUNI_FLAG_OptHanareOff;
+        if ((cur->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
+            (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
+            continue;
+        }
+        Puni* rangeStart = g_Punis;
+        Puni* rangeEnd = &g_Punis[109];
+        if (BattleArea && cur >= &g_Punis[110]) {
+            rangeStart = &g_Punis[110];
+            rangeEnd = &g_Punis[209];
+        }
+        if (cur->m_Mode != PUNI_MODE_MASS && maxNow <= 11 &&
+            cur != rangeStart->m_Follower && cur != rangeStart->m_Target) {
+            if ((static_cast<u32>(i) & 1u) != (frame & 1u)) {
+                continue;
+            }
+        }
+        if (cur->m_Mode == PUNI_MODE_ENTER || cur->m_Mode == PUNI_MODE_EXIT) {
+            scale = 1.0f;
+        }
+        s32 j = 0;
+        for (Puni* other = rangeStart; other <= rangeEnd; other++, j++) {
+            if ((other->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
+                    (PUNI_FLAG_Active | PUNI_FLAG_Option) ||
+                other == cur) {
+                continue;
+            }
+            if (cur->m_Follower == other || other->m_Follower == cur) {
+                continue;
+            }
+            if (maxNow >= 12 && (static_cast<u32>(j) & 1u) != (frame & 1u)) {
+                continue;
+            }
+            f32 dist = ((cur->m_Pos + cur->m_Velocity) - (other->m_Pos + other->m_Velocity)).Length();
+            if (isnan(dist)) {
+                dist = 0.0f;
+            }
+            f32 minDist = scale * (cur->m_Radius + other->m_Radius);
+            if (other->m_Flags2 & PUNI_FLAG2_Dokan) {
+                if (dist < minDist) {
+                    math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                    cur->m_Velocity = cur->m_Velocity + dir * (minDist - dist);
+                }
+                continue;
+            }
+            f32 farDist = minDist + cur->m_Height + cur->m_Weight;
+            if (dist <= farDist) {
+                if (dist < farDist - cur->m_Height) {
+                    cur->m_Flags |= PUNI_FLAG_OptHanareOff;
+                }
+                if (!(cur->m_Flags & PUNI_FLAG_OptHanare) && dist < minDist) {
+                    cur->m_Flags |= PUNI_FLAG_OptHanare;
+                    if (!BattleArea || g_PuniSystem->m_Attack != 3) {
+                        cur->m_Rolling = false;
+                        other->m_Rolling = false;
+                    }
+                    math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                    f32 mag = ((minDist - dist) / minDist) * PUNI_HANARE_SPEED *
+                                  PUNI_HANARE_SPEEDDOWN_RATE +
+                              PUNI_HANARE_SPEED * (1.0f - PUNI_HANARE_SPEEDDOWN_RATE);
+                    if (BattleArea) {
+                        math::Vec3 push = dir * (mag * 0.5f);
+                        cur->m_Velocity = cur->m_Velocity + push;
+                        other->m_Velocity = other->m_Velocity - push;
+                    } else {
+                        cur->m_Velocity = cur->m_Velocity + dir * mag;
+                    }
+                }
+            }
+        }
+    }
+
+    for (Puni* cur = g_Punis; cur <= &g_Punis[Count - 1]; cur++) {
+        if ((cur->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
+            (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
+            continue;
+        }
+        if (!(cur->m_Flags & PUNI_FLAG_OptHanareOff)) {
+            cur->m_Flags &= ~PUNI_FLAG_OptHanare;
+        }
+        if (SafeLength(cur->m_Velocity) >= PUNI_MAXMAX_SPEED) {
+            cur->m_Velocity.Normalize();
+            cur->m_Velocity = cur->m_Velocity * PUNI_MAXMAX_SPEED;
+        }
+    }
+}
+
+// Steps movement and animations for active characters in [1, End).
+template <s32 End>
+static inline void MoveAndAnimatePunis() {
+    Puni* cur = &g_Punis[1];
+    PuniScriptWork::Entry* entry = g_PuniScriptWork.m_Entries;
+    s32 count = End - 1;
+    do {
+        if (cur->m_Flags & PUNI_FLAG_Active) {
+            if (!(cur->m_Flags & PUNI_FLAG_NoMove)) {
+                cur->m_PrevPos = cur->m_Pos;
+                puniMoveMain(cur);
+            }
+            puniAnimation(cur, reinterpret_cast<PuniPose*>(entry));
+        }
+        cur++;
+        entry++;
+    } while (--count != 0);
+}
+
 // The update callback CreatePunis gives every character (0x7100840b30).
 // 0x7100840b30
 void UpdatePuniCallback(Puni* puni) {
-    // TODO: not drafted (0x7100840b30, 7444 bytes): runs puniModeMain and puniMoveMain for the
-    // characters.
     (void)puni;
+
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    u32 posChangeCount = mario->m_PosChangeCount;
+    Puni* guide = g_PuniSystem->m_Guide;
+    math::Vec3 marioPos = mario->m_Position;
+    u32 prevPosChangeCount = s_MarioPosChangeCount;
+    s_MarioPosChangeCount = posChangeCount;
+
+    u32 sysFlags = sys::GetActiveSystemFlags();
+    g_PuniTurnEnabledA = (sysFlags & sys::SYSTEM_FLAG_STOP) != 0;
+    g_PuniTurnEnabledB = (sysFlags & sys::SYSTEM_FLAG_BERO) == 0;
+    g_PuniTurnMario = wld::fld::g_Manager->m_CinemaIsOut;
+
+    const char* mapName = pouch::g_PouchData->mapName.c_str();
+    g_PuniLongReach = strcmp(mapName, "mri_01") == 0;
+    g_PuniTurnIdle = strcmp(mapName, "mri_03") == 0;
+    g_PuniFallCheckA = strcmp(mapName, "mri_05") == 0;
+    g_PuniFallCheckB = strcmp(mapName, "mri_06") == 0;
+    g_PuniTurnByCameraA = strcmp(mapName, "mri_08") == 0;
+    g_PuniTurnByCameraB = strcmp(mapName, "mri_11") == 0;
+    g_PuniSpotMap = strcmp(mapName, "mri_12") == 0;
+    g_PuniMoveAreaA = strcmp(mapName, "mri_14") == 0;
+    g_PuniFallCheckC = strcmp(mapName, "mri_16") == 0;
+    g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
+
+    wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait;
+    g_PuniTurnWin = stopWait->name == "item_bomb" && (stopWait->isStop() || stopWait->request);
+
+    // Both branches match the original binary (an identical counter step in each).
+    if (posChangeCount == prevPosChangeCount) {
+        AdvanceRetraceCounters();
+    } else {
+        AdvanceRetraceCounters();
+    }
+
+    guide->m_Pos = math::Vec3(marioPos.get_x(), marioPos.get_y(), marioPos.get_z());
+    math::Vec3 guidePos = g_PuniSystem->m_Guide->m_Pos;
+    mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    if (mario->m_Flags->action & 2) {
+        *reinterpret_cast<f32*>(g_PuniSystem->pad_840) += pouch::g_PouchData->fieldTimeStep;
+    } else {
+        *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = 0.0f;
+    }
+    puniMapFindbuff(math::Vec3(g_PuniSystem->m_Guide->m_Pos));
+    if (g_PuniSystem->m_Attack == 3) {
+        puniModeChangeAttack();
+    } else if (g_PuniSystem->m_Attack == 2) {
+        puniModeChangeAway();
+    }
+
+    if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
+        for (s32 i = 1; i < 0xd3; i++) {
+            Puni& cur = g_Punis[i];
+            cur.m_MoveDistance = SafeLength(cur.m_Pos - cur.m_PrevPos);
+        }
+    } else {
+        f32 dt = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
+        for (s32 i = 1; i < 0xd3; i++) {
+            Puni& cur = g_Punis[i];
+            cur.m_MoveDistance = SafeLength(cur.m_Pos - cur.m_PrevPos);
+            if (!(cur.m_Flags & PUNI_FLAG_Active)) {
+                continue;
+            }
+            cur.m_DamageCount = 0;
+            cur.m_Flags &= ~(PUNI_FLAG_SyoriEnd | PUNI_FLAG_SyoriReEntry);
+            cur.m_Flags2 &= ~PUNI_FLAG2_ENEMY_HIT;
+            s_ActivePuni = &cur;
+            if (cur.m_Hp > cur.m_Damage && cur.m_MoveDistance <= 0.000100000005f &&
+                cur.m_Mode != PUNI_MODE_WIND && cur.m_Mode != PUNI_MODE_PIYORI) {
+                cur.m_HpTimer -= dt;
+                if (cur.m_HpTimer <= 0.0f) {
+                    if (cur.m_Hp < cur.m_MaxHp) {
+                        s32 newHp = std::min(cur.m_Hp + cur.m_HpAdd, cur.m_MaxHp);
+                        if (newHp > cur.m_Hp) {
+                            cur.m_Hp = newHp;
+                            cur.m_Flags2 |= PUNI_FLAG2_HPUP;
+                            *reinterpret_cast<s32*>(cur.pad_38) = 0;
+                        }
+                    }
+                    cur.m_HpTimer = static_cast<f32>(cur.m_HpCount);
+                }
+            } else {
+                cur.m_HpTimer = static_cast<f32>(cur.m_HpCount);
+            }
+        }
+    }
+
+    if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
+        math::Vec3 hammerPos = mario->m_SystemCtrl->hammerHeadPos;
+        u32 action = mario->m_Flags->action;
+        Puni* cur = &g_Punis[1];
+        for (s32 i = 1; i < 110; i++, cur++) {
+            if (!(cur->m_Flags & PUNI_FLAG_Active)) {
+                continue;
+            }
+            cur->m_Wind = 0.0f;
+            if (g_PuniSystem->m_WindDisp == 0) {
+                cur->m_Wind = GetCloudWindRate(cur->m_Pos);
+            }
+            if (action & 2) {
+                f32 dist = (cur->m_Pos - hammerPos).Length();
+                cur->m_SearchDistance = isnan(dist) ? 0.0f : dist;
+            } else {
+                cur->m_SearchDistance = 999.0f;
+            }
+            UpdateMarioDistance(*cur, guidePos);
+            UpdatePuniTargets(*cur);
+            puniModeMain(cur);
+        }
+        UpdateTerritory<false, 110>();
+    } else {
+        bool attackPass = true;
+        while (true) {
+            Puni* cur = &g_Punis[1];
+            for (s32 i = 1; i < 0xd3; i++, cur++) {
+                if (!(cur->m_Flags & PUNI_FLAG_Active)) {
+                    continue;
+                }
+                if (attackPass) {
+                    if (cur->m_Mode != PUNI_MODE_ATTACK) {
+                        continue;
+                    }
+                } else if (cur->m_Flags & PUNI_FLAG_SyoriEnd) {
+                    continue;
+                }
+                cur->m_Flags |= PUNI_FLAG_SyoriEnd;
+                if (cur->m_Flags & PUNI_FLAG_SyoriReEntry) {
+                    puniModeMain(cur);
+                    continue;
+                }
+                cur->m_Flags |= PUNI_FLAG_SyoriReEntry;
+                if (cur->m_Flags2 & PUNI_FLAG2_DeadTrg) {
+                    cur->m_Flags2 &= ~PUNI_FLAG2_DeadTrg;
+                    cur->m_SubMode = 0;
+                    cur->m_Mode = PUNI_MODE_DEAD;
+                }
+                cur->m_Wind = 0.0f;
+                if (g_PuniSystem->m_WindDisp == 0) {
+                    cur->m_Wind = GetCloudWindRate(cur->m_Pos);
+                }
+                if (g_PuniSystem->m_Attack == 3 && cur->m_Random >= DUMMY_NUM &&
+                    cur->m_Mode != PUNI_MODE_DAMAGE && cur->m_Mode != PUNI_MODE_DAMAGE_POSE &&
+                    cur->m_Mode != PUNI_MODE_DEAD && (mario->m_Flags->action & 2) &&
+                    *reinterpret_cast<f32*>(g_PuniSystem->pad_840) > 10.0f) {
+                    f32 angle = fmodf(mario->m_Dir - 90.0f + wld::GetCamDir(), 360.0f);
+                    if (isnan(angle)) {
+                        angle = 0.0f;
+                    }
+                    if (angle < 0.0f) {
+                        angle += 360.0f;
+                    } else if (angle >= 360.0f) {
+                        angle = 0.0f;
+                    }
+                    f32 s, c;
+                    nn::util::SinCosEst(&s, &c, (angle * 6.2831855f) / 360.0f);
+                    f32 tx = marioPos.get_x() + 3.5f * s;
+                    f32 tz = marioPos.get_z() - 3.5f * c;
+                    f32 dx = tx - cur->m_Pos.get_x();
+                    f32 dz = tz - cur->m_Pos.get_z();
+                    if (sqrtf(dx * dx + dz * dz) < 3.5f) {
+                        cur->m_Mode = PUNI_MODE_PIYORI;
+                        cur->m_SubMode = 0;
+                        cur->m_Roll = 0.0f;
+                        cur->m_RollScale = 0.0f;
+                        cur->m_RollSpeed = 0.0f;
+                        cur->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+                        *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = -100.0f;
+                    }
+                }
+                UpdateMarioDistance(*cur, guidePos);
+                UpdatePuniTargets(*cur);
+                puniModeMain(cur);
+            }
+            if (!attackPass) {
+                break;
+            }
+            attackPass = false;
+        }
+        UpdateTerritory<true, PUNI_MAX>();
+    }
+
+    if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
+        MoveAndAnimatePunis<110>();
+    } else {
+        MoveAndAnimatePunis<0xd3>();
+    }
+
+    if (g_PuniSystem->m_Attack == 2 && *reinterpret_cast<s32*>(g_PuniSystem->pad_764) == 2) {
+        g_PuniSystem->m_Attack = 0;
+        *reinterpret_cast<s32*>(g_PuniSystem->pad_764) = 0;
+    } else {
+        *reinterpret_cast<s32*>(g_PuniSystem->pad_764) = g_PuniSystem->m_Attack;
+    }
+    puniSound();
 }
 
 // 0x7100842850
@@ -827,8 +1252,6 @@ void InitPuniMemory() {
     g_Punis = new Puni[0xd3]();
     g_SwitchWork = new SwitchWork();
 }
-
-static u32 s_MarioPosChangeCount;
 
 // The init callback CreatePunis gives every character (0x7100842a50).
 // 0x7100842a50

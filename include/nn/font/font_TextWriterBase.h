@@ -40,6 +40,9 @@ public:
     // The tag processor the writer hands its tags to.
     void SetTagProcessor(TagProcessorBase<CharType>* processor);
 
+    // Prints `length` characters of `str` from the cursor, returning the width printed (the UTF-16
+    // instance is at 0x710093a128).
+    float Print(const CharType* str, int length);
     // Prints `length` characters of `str` from the cursor, which it moves past them, and returns
     // the width printed (the UTF-16 instance is at 0x710093a1bc). The last three parameters are
     // not identified; the message windows pass 0 and null.

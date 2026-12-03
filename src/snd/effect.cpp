@@ -12,6 +12,7 @@
 #include "snd/fx/fx_delay.h"
 #include "snd/fx/fx_i3dl2_reverb.h"
 #include "snd/fx/fx_light_limiter.h"
+#include "snd/fx/fx_multi_bridge.h"
 #include "snd/fx/fx_reverb.h"
 #include "snd/manager.h"
 #include "snd/name.h"
@@ -28,8 +29,8 @@ inline s32 FxChannel(s32 channel) { return static_cast<u32>(channel - 1) < 10 ? 
 // Moves a return volume towards its target by `time` milliseconds.
 inline void MoveVolume(Effect::Bus& bus, f32 time) {
     if (bus.m_VolumeStep != 0.0f) {
-        bus.m_Volume += time * bus.m_VolumeStep;
-        if (bus.m_VolumeStep >= 0.0f ? bus.m_Volume > bus.m_TargetVolume : bus.m_Volume < bus.m_TargetVolume) {
+        bus.m_Volume = bus.m_Volume + time * bus.m_VolumeStep;
+        if (bus.m_VolumeStep < 0.0f ? bus.m_Volume < bus.m_TargetVolume : bus.m_Volume > bus.m_TargetVolume) {
             bus.m_Volume = bus.m_TargetVolume;
             bus.m_VolumeStep = 0.0f;
         }
@@ -99,55 +100,80 @@ void Effect::ApplyParam(s32 busIndex, s32 channel) {
     if (bus.m_Data == nullptr) {
         return;
     }
+    const data::EffectEntry* entries = bus.m_Data->entries;
     for (s32 i = 0; i < bus.m_Data->entryNum; i++) {
-        const data::EffectEntry& entry = bus.m_Data->entries[i];
+        const data::EffectEntry& entry = entries[i];
         if (!bus.m_Fx[i].isValid() || (channel != CHANNEL_ALL && entry.channel != channel)) {
             continue;
         }
-        f32 rate = entry.gain * entry.rate * bus.m_Volume;
-        fx::FxBase* fx = bus.m_Fx[i].Get<fx::FxBase>();
         switch (entry.type) {
-        case FX_REVERB:
-            static_cast<fx::FxReverb*>(fx)->SetParam(rate, static_cast<const fx::ReverbParam*>(entry.param));
+        case FX_REVERB: {
+            const fx::ReverbParam* param = static_cast<const fx::ReverbParam*>(entry.param);
+            static_cast<fx::FxReverb*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_I3DL2_REVERB:
-            static_cast<fx::FxI3dl2Reverb*>(fx)->SetParam(rate,
-                                                          static_cast<const fx::I3dl2ReverbParam*>(entry.param));
+        }
+        case FX_I3DL2_REVERB: {
+            const fx::I3dl2ReverbParam* param = static_cast<const fx::I3dl2ReverbParam*>(entry.param);
+            static_cast<fx::FxI3dl2Reverb*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_DELAY:
-            static_cast<fx::FxDelay*>(fx)->SetParam(rate, static_cast<const fx::DelayParam*>(entry.param));
+        }
+        case FX_DELAY: {
+            const fx::DelayParam* param = static_cast<const fx::DelayParam*>(entry.param);
+            static_cast<fx::FxDelay*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_LIGHT_LIMITER:
-            static_cast<fx::FxLightLimiter*>(fx)->SetParam(rate,
-                                                           static_cast<const fx::LightLimiterParam*>(entry.param));
+        }
+        case FX_LIGHT_LIMITER: {
+            const fx::LightLimiterParam* param = static_cast<const fx::LightLimiterParam*>(entry.param);
+            static_cast<fx::FxLightLimiter*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_COMPRESSOR:
-            static_cast<fx::FxCompressor*>(fx)->SetParam(rate, static_cast<const fx::CompressorParam*>(entry.param));
+        }
+        case FX_COMPRESSOR: {
+            const fx::CompressorParam* param = static_cast<const fx::CompressorParam*>(entry.param);
+            static_cast<fx::FxCompressor*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_CPU_I3DL2_REVERB:
-            static_cast<fx::FxCpuI3dl2Reverb*>(fx)->SetParam(rate,
-                                                             static_cast<const fx::I3dl2ReverbParam*>(entry.param));
+        }
+        case FX_CPU_I3DL2_REVERB: {
+            const fx::I3dl2ReverbParam* param = static_cast<const fx::I3dl2ReverbParam*>(entry.param);
+            static_cast<fx::FxCpuI3dl2Reverb*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_CPU_REVERB:
-            static_cast<fx::FxCpuReverb*>(fx)->SetParam(rate, static_cast<const fx::ReverbParam*>(entry.param));
+        }
+        case FX_CPU_REVERB: {
+            const fx::ReverbParam* param = static_cast<const fx::ReverbParam*>(entry.param);
+            static_cast<fx::FxCpuReverb*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_CPU_DELAY:
-            static_cast<fx::FxCpuDelay*>(fx)->SetParam(rate, static_cast<const fx::DelayParam*>(entry.param));
+        }
+        case FX_CPU_DELAY: {
+            const fx::DelayParam* param = static_cast<const fx::DelayParam*>(entry.param);
+            static_cast<fx::FxCpuDelay*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_CPU_LIMITER:
-            static_cast<fx::FxCpuLimiter*>(fx)->SetParam(rate, static_cast<const fx::LimiterParam*>(entry.param));
+        }
+        case FX_CPU_LIMITER: {
+            const fx::LimiterParam* param = static_cast<const fx::LimiterParam*>(entry.param);
+            static_cast<fx::FxCpuLimiter*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
-        case FX_CPU_LIGHT_LIMITER:
-            static_cast<fx::FxCpuLightLimiter*>(fx)->SetParam(
-                rate, static_cast<const fx::LightLimiterParam*>(entry.param));
+        }
+        case FX_CPU_LIGHT_LIMITER: {
+            const fx::LightLimiterParam* param = static_cast<const fx::LightLimiterParam*>(entry.param);
+            static_cast<fx::FxCpuLightLimiter*>(bus.m_Fx[i].Get<fx::FxBase>())
+                ->SetParam(entry.gain * entry.rate * bus.m_Volume, param);
             break;
+        }
         }
     }
 }
 
 // 0x71000293ac
 void Effect::SetData(s32 busIndex, const data::EffectData* data) {
-    if (Manager::IsTargetSuspended()) {
+    if (m_Manager->IsTargetSuspended()) {
         return;
     }
     Bus& bus = m_Buses[busIndex];
@@ -163,57 +189,69 @@ void Effect::SetData(s32 busIndex, const data::EffectData* data) {
         bus.m_TargetVolume = 1.0f;
         bus.m_VolumeStep = 0.0f;
         s32 count = 0;
-        for (; count < data->entryNum; count++) {
-            const data::EffectEntry& entry = data->entries[count];
+        const data::EffectEntry* entries = data->entries;
+        for (; count < bus.m_Data->entryNum; count++) {
+            const data::EffectEntry& entry = entries[count];
             Handle fx;
             bool made = true;
+            s32 entryBus = entry.bus;
             switch (entry.type) {
             case FX_NONE:
-                fx = m_Manager->CreateFxNone("None", entry.option, FxChannel(entry.channel), entry.bus, 6, false);
+                fx = m_Manager->CreateFxNone("None", entry.option, FxChannel(entry.channel), entryBus, 6, false);
                 break;
             case FX_REVERB:
-                fx = m_Manager->CreateFxReverb("Reverb", entry.option, FxChannel(entry.channel), entry.bus, 6, false);
+                fx = m_Manager->CreateFxReverb("Reverb", entry.option, static_cast<const fx::ReverbParam*>(entry.param),
+                                               FxChannel(entry.channel), entryBus);
                 break;
             case FX_I3DL2_REVERB:
-                fx = m_Manager->CreateFxI3dl2Reverb("I3dl2Reverb", entry.option, FxChannel(entry.channel), entry.bus,
-                                                     6, false);
+                fx = m_Manager->CreateFxI3dl2Reverb("I3dl2Reverb", entry.option,
+                                                    static_cast<const fx::I3dl2ReverbParam*>(entry.param),
+                                                    FxChannel(entry.channel), entryBus);
                 break;
             case FX_DELAY:
-                fx = m_Manager->CreateFxDelay("Delay", entry.option, FxChannel(entry.channel), entry.bus, 6, false);
+                fx = m_Manager->CreateFxDelay("Delay", entry.option, static_cast<const fx::DelayParam*>(entry.param),
+                                              FxChannel(entry.channel), entryBus);
                 break;
             case FX_LIGHT_LIMITER:
-                fx = m_Manager->CreateFxLightLimiter("LightLimiter", entry.option, FxChannel(entry.channel), entry.bus,
-                                                      6, false);
+                fx = m_Manager->CreateFxLightLimiter("LightLimiter", entry.option,
+                                                     static_cast<const fx::LightLimiterParam*>(entry.param),
+                                                     FxChannel(entry.channel), entryBus);
                 break;
             case FX_COMPRESSOR:
-                fx = m_Manager->CreateFxCompressor("Compressor", entry.option, FxChannel(entry.channel), entry.bus, 6,
-                                                    false);
+                fx = m_Manager->CreateFxCompressor("Compressor", entry.option,
+                                                   static_cast<const fx::CompressorParam*>(entry.param),
+                                                   FxChannel(entry.channel), entryBus);
                 break;
             case FX_CPU_I3DL2_REVERB:
-                fx = m_Manager->CreateFxCpuI3dl2Reverb("CpuI3dl2Reverb", entry.option, FxChannel(entry.channel),
-                                                        entry.bus, 6, false);
+                fx = m_Manager->CreateFxCpuI3dl2Reverb("CpuI3dl2Reverb", entry.option,
+                                                       static_cast<const fx::I3dl2ReverbParam*>(entry.param),
+                                                       FxChannel(entry.channel), entryBus, 6, false);
                 break;
             case FX_CPU_REVERB:
-                fx = m_Manager->CreateFxCpuReverb("CpuReverb", entry.option, FxChannel(entry.channel), entry.bus, 6,
-                                                   false);
+                fx = m_Manager->CreateFxCpuReverb("CpuReverb", entry.option,
+                                                  static_cast<const fx::ReverbParam*>(entry.param),
+                                                  FxChannel(entry.channel), entryBus, 6, false);
                 break;
             case FX_CPU_DELAY:
-                fx = m_Manager->CreateFxCpuDelay("CpuDelay", entry.option, FxChannel(entry.channel), entry.bus, 6,
-                                                  false);
+                fx = m_Manager->CreateFxCpuDelay("CpuDelay", entry.option,
+                                                 static_cast<const fx::DelayParam*>(entry.param),
+                                                 FxChannel(entry.channel), entryBus, 6, false);
                 break;
             case FX_CPU_LIMITER:
-                fx = m_Manager->CreateFxCpuLimiter("CpuLimiter", entry.option, FxChannel(entry.channel), entry.bus, 6,
-                                                    false);
+                fx = m_Manager->CreateFxCpuLimiter("CpuLimiter", entry.option,
+                                                   static_cast<const fx::LimiterParam*>(entry.param),
+                                                   FxChannel(entry.channel), entryBus, 6, false);
                 break;
             case FX_CPU_LIGHT_LIMITER:
-                fx = m_Manager->CreateFxLightLimiter("CpuLightLimiter", entry.option, FxChannel(entry.channel),
-                                                      entry.bus, 6, false);
+                fx = m_Manager->CreateFxLightLimiter("CpuLightLimiter", entry.option,
+                                                     static_cast<const fx::LightLimiterParam*>(entry.param),
+                                                     FxChannel(entry.channel), entryBus);
                 break;
             default:
                 made = false;
                 break;
             }
-            bus.m_HasFx[entry.bus][entry.channel] = made;
+            bus.m_HasFx[entryBus][entry.channel] = made;
             bus.m_Fx[count] = fx;
         }
         // Every bus keeps an Fx on its first two channels.
@@ -284,80 +322,112 @@ Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::
         return Handle();
     }
     Handle fx;
-    if (data->entryNum < 1) {
-        return fx;
+    if (data->entryNum >= 1) {
+        const data::EffectEntry& entry = data->entries[0];
+        fx = Handle();
+        switch (entry.type) {
+        case FX_NONE: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxNone("None", entry.option, FxChannel(channel), bus, 6, child);
+            break;
+        }
+        case FX_REVERB:
+            fx = m_Manager->CreateFxReverb("Reverb", entry.option, static_cast<const fx::ReverbParam*>(entry.param),
+                                           FxChannel(channel), bus);
+            break;
+        case FX_I3DL2_REVERB:
+            fx = m_Manager->CreateFxI3dl2Reverb("I3dl2Reverb", entry.option,
+                                                static_cast<const fx::I3dl2ReverbParam*>(entry.param),
+                                                FxChannel(channel), bus);
+            break;
+        case FX_DELAY:
+            fx = m_Manager->CreateFxDelay("Delay", entry.option, static_cast<const fx::DelayParam*>(entry.param),
+                                          FxChannel(channel), bus);
+            break;
+        case FX_LIGHT_LIMITER:
+            fx = m_Manager->CreateFxLightLimiter("LightLimiter", entry.option,
+                                                 static_cast<const fx::LightLimiterParam*>(entry.param),
+                                                 FxChannel(channel), bus);
+            break;
+        case FX_COMPRESSOR:
+            fx = m_Manager->CreateFxCompressor("Compressor", entry.option,
+                                               static_cast<const fx::CompressorParam*>(entry.param),
+                                               FxChannel(channel), bus);
+            break;
+        case FX_CPU_I3DL2_REVERB:
+            fx = m_Manager->CreateFxCpuI3dl2Reverb("CpuI3dl2Reverb", entry.option,
+                                                   static_cast<const fx::I3dl2ReverbParam*>(entry.param),
+                                                   FxChannel(channel), bus, 6, false);
+            break;
+        case FX_CPU_REVERB:
+            fx = m_Manager->CreateFxCpuReverb("CpuReverb", entry.option,
+                                              static_cast<const fx::ReverbParam*>(entry.param), FxChannel(channel),
+                                              bus, 6, false);
+            break;
+        case FX_CPU_DELAY:
+            fx = m_Manager->CreateFxCpuDelay("CpuDelay", entry.option,
+                                             static_cast<const fx::DelayParam*>(entry.param), FxChannel(channel), bus,
+                                             6, false);
+            break;
+        case FX_CPU_LIMITER:
+            fx = m_Manager->CreateFxCpuLimiter("CpuLimiter", entry.option,
+                                               static_cast<const fx::LimiterParam*>(entry.param), FxChannel(channel),
+                                               bus, 6, false);
+            break;
+        case FX_CPU_LIGHT_LIMITER:
+            fx = m_Manager->CreateFxLightLimiter("CpuLightLimiter", entry.option,
+                                                 static_cast<const fx::LightLimiterParam*>(entry.param),
+                                                 FxChannel(channel), bus);
+            break;
+        case FX_WAVEFORM: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxWaveform("Waveform", entry.option, FxChannel(channel), bus, 6, child);
+            break;
+        }
+        case FX_SPECTRUM: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxSpectrum("Spectrum", entry.option, FxChannel(channel), bus, 6, child);
+            break;
+        }
+        case FX_MUTE: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxMute("Mute", entry.option, FxChannel(channel), bus, 6, child);
+            break;
+        }
+        case FX_MULTI_BRIDGE:
+            fx = m_Manager->CreateFxMultiBridge("MultiBridge", entry.option, FxChannel(channel), bus, 8, 4);
+            break;
+        case FX_MS_CTRL: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxMSCtrl("MSCtrl", m_MS, entry.option, FxChannel(channel), bus, 6, child);
+            m_MSCtrl = fx;
+            break;
+        }
+        case FX_MS: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxMS("MS", entry.option, FxChannel(channel), bus, 6, child);
+            m_MS = fx;
+            break;
+        }
+        case FX_FFT: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxFFT("FFT", m_EQ, entry.option, FxChannel(channel), bus, 6, child);
+            m_FFT = fx;
+            break;
+        }
+        case FX_EQ: {
+            bool child = parent != nullptr;
+            fx = m_Manager->CreateFxEQ("EQ", entry.option, FxChannel(channel), bus, 6, child);
+            m_EQ = fx;
+            break;
+        }
+        default:
+            break;
+        }
+        if (fx.isValid() && parent != nullptr) {
+            static_cast<fx::FxMultiBridge*>(parent)->Add(fx);
+        }
     }
-    const data::EffectEntry& entry = data->entries[0];
-    s32 ch = FxChannel(channel);
-    bool child = parent != nullptr;
-    switch (entry.type) {
-    case FX_NONE:
-        fx = m_Manager->CreateFxNone("None", entry.option, ch, bus, 6, child);
-        break;
-    case FX_REVERB:
-        fx = m_Manager->CreateFxReverb("Reverb", entry.option, ch, bus, 6, child);
-        break;
-    case FX_I3DL2_REVERB:
-        fx = m_Manager->CreateFxI3dl2Reverb("I3dl2Reverb", entry.option, ch, bus, 6, child);
-        break;
-    case FX_DELAY:
-        fx = m_Manager->CreateFxDelay("Delay", entry.option, ch, bus, 6, child);
-        break;
-    case FX_LIGHT_LIMITER:
-        fx = m_Manager->CreateFxLightLimiter("LightLimiter", entry.option, ch, bus, 6, child);
-        break;
-    case FX_COMPRESSOR:
-        fx = m_Manager->CreateFxCompressor("Compressor", entry.option, ch, bus, 6, child);
-        break;
-    case FX_CPU_I3DL2_REVERB:
-        fx = m_Manager->CreateFxCpuI3dl2Reverb("CpuI3dl2Reverb", entry.option, ch, bus, 6, child);
-        break;
-    case FX_CPU_REVERB:
-        fx = m_Manager->CreateFxCpuReverb("CpuReverb", entry.option, ch, bus, 6, child);
-        break;
-    case FX_CPU_DELAY:
-        fx = m_Manager->CreateFxCpuDelay("CpuDelay", entry.option, ch, bus, 6, child);
-        break;
-    case FX_CPU_LIMITER:
-        fx = m_Manager->CreateFxCpuLimiter("CpuLimiter", entry.option, ch, bus, 6, child);
-        break;
-    case FX_CPU_LIGHT_LIMITER:
-        fx = m_Manager->CreateFxLightLimiter("CpuLightLimiter", entry.option, ch, bus, 6, child);
-        break;
-    case FX_WAVEFORM:
-        fx = m_Manager->CreateFxWaveform("Waveform", entry.option, ch, bus, 6, child);
-        break;
-    case FX_SPECTRUM:
-        fx = m_Manager->CreateFxSpectrum("Spectrum", entry.option, ch, bus, 6, child);
-        break;
-    case FX_MUTE:
-        fx = m_Manager->CreateFxMute("Mute", entry.option, ch, bus, 6, child);
-        break;
-    case FX_MULTI_BRIDGE:
-        fx = m_Manager->CreateFxMultiBridge("MultiBridge", entry.option, ch, bus);
-        break;
-    case FX_MS_CTRL:
-        fx = m_Manager->CreateFxMSCtrl("MSCtrl", m_MS, entry.option, ch, bus, 6, child);
-        m_MSCtrl = fx;
-        break;
-    case FX_MS:
-        fx = m_Manager->CreateFxMS("MS", entry.option, ch, bus, 6, child);
-        m_MS = fx;
-        break;
-    case FX_FFT:
-        fx = m_Manager->CreateFxFFT("FFT", m_EQ, entry.option, ch, bus, 6, child);
-        m_FFT = fx;
-        break;
-    case FX_EQ:
-        fx = m_Manager->CreateFxEQ("EQ", entry.option, ch, bus, 6, child);
-        m_EQ = fx;
-        break;
-    default:
-        break;
-    }
-    // TODO: when fx is valid and parent is set, slot 23 of the parent (an FxMSEQ, its only
-    // caller) takes the new Fx; that slot is not declared yet.
-    (void)parent;
     return fx;
 }
 

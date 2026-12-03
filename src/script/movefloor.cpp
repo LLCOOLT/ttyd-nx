@@ -34,8 +34,8 @@ static const s32 MOVE_FLOOR_KIND_UZU = 2;
 
 // Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running
 // movefloor::moving_floor), handing it its values in the local work variables.
-static as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
-    std::string name = "MoveFloor_" + std::string(mapobj.c_str());
+static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
+    as::string name = "MoveFloor_" + mapobj;
     as::Context* context = as::g_Manager
                                ->createNamedContext(name.c_str(), as::Context::current()->m_Script,
                                                     "void movefloor::moving_floor()", 0, 0x10, 2)

@@ -361,13 +361,13 @@ void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::
         return;
     }
     fnd::Vec3 pos = m_Target->getPosition();
-    if (entry->offset[0] != 0.0f || entry->offset[1] != 0.0f || entry->offset[2] != 0.0f) {
+    if (entry->offset[0] == 0.0f && entry->offset[1] == 0.0f && entry->offset[2] == 0.0f) {
+        element->m_Effect =
+            m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
+    } else {
         element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
                                               pos.x + entry->offset[0], pos.y + entry->offset[1],
                                               pos.z + entry->offset[2]);
-    } else {
-        element->m_Effect =
-            m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
     }
 }
 

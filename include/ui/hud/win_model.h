@@ -287,7 +287,8 @@ bool winCanOpen();
 // The menu's frame, called by the field manager (0x710047ec50).
 void winMain();
 // Where locator `lct` of part `part` of menu `menu`'s layout is (0x710047f2d0).
-nn::util::Vector3f winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct);
+// Where locator `lct` of part `part` of menu `menu`'s layout is (0x710047f2d0).
+math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct);
 // The width message `msgLabel` prints on node `node` of `part` of `layer`, with a text
 // (0x7100480b18) or two values (0x7100480db4).
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,

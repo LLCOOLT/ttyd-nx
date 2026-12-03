@@ -12,6 +12,7 @@ namespace ui {
 
 class UIShotTarget : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIShotTarget() override;
 
     const UIType* getType() override;

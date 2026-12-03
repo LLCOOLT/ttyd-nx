@@ -99,12 +99,12 @@ public:
     // Moves the decals to the pass called `pass` (0x71003a95e4; chr::ChangeDecalPass).
     void changePass(std::string_view pass);
 
-    models::DefaultObj* m_Model;  // 0x08
+    models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Decal> m_Decals;                   // 0x10
     std::map<std::string, s32> m_DecalIndices;     // 0x28: m_Decals' index of each decal name (its bone's)
     // The decals are placed again on the next update (set by gfx::models::ExtObj::calc;
     // provisional name).
-    bool m_NeedsUpdate;  // 0x40
+    bool m_NeedsUpdate = false;  // 0x40
 };
 
 }  // namespace gfx

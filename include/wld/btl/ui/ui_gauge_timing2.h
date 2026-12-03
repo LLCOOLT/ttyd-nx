@@ -18,6 +18,7 @@ struct UIGaugeTiming2Key {
 
 class UIGaugeTiming2 : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIGaugeTiming2() override;
 
     const UIType* getType() override;

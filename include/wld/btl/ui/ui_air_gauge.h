@@ -12,6 +12,7 @@ namespace ui {
 
 class UIAirGauge : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIAirGauge() override;
 
     const UIType* getType() override;

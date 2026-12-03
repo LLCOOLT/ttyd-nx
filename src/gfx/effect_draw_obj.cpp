@@ -32,6 +32,13 @@ static_assert(offsetof(EffectDrawObj, m_IsMeshMaskEmpty) == 0x6e2, "");
 static_assert(offsetof(EffectDrawObjFakeShadow, m_StencilWriteState) == 0x5c0, "");
 static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "");
 
+static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& finalizer) {
+    util::InitializeBlendState(blendState, 1, 1, nn::gfx::ChannelMask_All, false);
+    finalizer += blendState;
+    nvnChannelMaskStateSetChannelMask(
+        reinterpret_cast<NVNchannelMaskState*>(reinterpret_cast<u8*>(blendState) + 0xc), 1, 1, 1, 1, 1);
+}
+
 // 0x7100256214
 EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags) : RenderObj(manager) {
     m_Camera = nullptr;
@@ -42,16 +49,32 @@ EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags) : RenderObj(manage
     m_SkipsHidden = false;
     m_DrawsFromHook = false;
     m_IsMeshMaskEmpty = false;
-    // Each draw path gets its states. TODO: only the first branch (path 3, alpha blending) is
-    // written with its body; main also writes the NVN colour-state, blend and channel-mask objects
-    // of m_BlendState directly after building it (0x1e0-0x2b0), and the branches for the paths in
-    // bits 0x10, 0x100, 0x800, 0x1000 and 0x10000 build other blend modes the same way.
-    if ((drawFlags & 0x40) != 0 || (drawFlags & 0x80) != 0 || (drawFlags & 0x8000) != 0) {
+    // Each draw path gets its states.
+    if ((drawFlags & 0x40) != 0) {
         _createDepthStencilStates();
     }
-    if ((drawFlags & 0x8) != 0) {
-        util::InitializeBlendState(&m_BlendState, 1, 1, nn::gfx::ChannelMask_All, false);
-        m_Finalizer += &m_BlendState;
+    if ((m_DrawFlags & 0x80) != 0) {
+        _createDepthStencilStates();
+    }
+    if ((m_DrawFlags & 0x8) != 0) {
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+        _createDepthStencilStates();
+    }
+    if ((m_DrawFlags & 0x10000) != 0) {
+        _createDepthStencilStates();
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & 0x100) != 0) {
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & 0x800) != 0) {
+        _createDepthStencilStates();
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & 0x1000) != 0) {
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & 0x8000) != 0) {
         _createDepthStencilStates();
     }
 }

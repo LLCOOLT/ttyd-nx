@@ -446,7 +446,7 @@ struct PouchData : PouchEventName, PouchStatus {
     void sortItems(s32 type);
 
     // The hammer level from the hammers held, also stored in hammerLv (0x71002a7fa8).
-    u8 getHammerLv();
+    s32 getHammerLv();
 
     u8 getBootsLv() {
         if (checkItem("ITEM_KEY_BELLOWS") != 0) {

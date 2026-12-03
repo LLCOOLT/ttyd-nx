@@ -176,6 +176,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         }
     } else if (drop == DROP_PARTY_ITEM) {
         s32 count = 0;
+        #pragma clang loop unroll(full)
         for (s32 i = 0; i < 8; i++) {
             if (set->m_PossessionItem[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                 count++;
@@ -184,6 +185,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         if (count > 0) {
             std::uniform_int_distribution<s32> itemDist(0, count - 1);
             s32 pick = itemDist(math::g_RandomEngine);
+            #pragma clang loop unroll(full)
             for (s32 i = 0; i < 8; i++) {
                 if (set->m_PossessionItem[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                     if (--pick < 0) {

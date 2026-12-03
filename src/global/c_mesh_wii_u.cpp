@@ -1,6 +1,7 @@
 #include "global/c_mesh_wii_u.h"
 
 #include "global/c_model.h"
+#include "mem/manager.h"
 
 #include <cmath>
 #include <string.h>
@@ -79,28 +80,26 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
     math::Vec3 y = mtx.get_axis_y();
     math::Vec3 z = mtx.get_axis_z();
     math::Vec3 w = mtx.get_axis_w();
-    if (x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f &&
-        z.get_y() == 0.0f) {
+    if (x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f) {
         // No rotation: a scale (and a move) only.
-        m_IsTransformed = w.get_x() != 0.0f;
-        if (!m_IsTransformed) {
-            f32 volume = z.get_z() * x.get_x() * y.get_y();
-            m_IsTransformed = volume > 0.0f;
-            if (volume <= 0.0f) {
-                m_IsScaled = true;
-                f32 scale = y.get_y() <= x.get_x() ? x.get_x() : y.get_y();
-                m_IsNonUniform = x.get_x() != y.get_y() || x.get_x() != z.get_z();
-                m_Scale = z.get_z() <= scale ? scale : z.get_z();
-                m_InvMatrix = GetIdentity();
-                m_WorldCenter = m_Matrix.Transform(m_Center);
-                return;
-            }
+        m_IsTransformed = z.get_y() != 0.0f;
+        if (m_IsTransformed || (m_IsTransformed = (z.get_z() * (x.get_x() * y.get_y())) > 0.0f)) {
+            m_IsScaled = true;
+            f32 scale = y.get_y() <= x.get_x() ? x.get_x() : y.get_y();
+            m_IsNonUniform = x.get_x() != y.get_y() || x.get_x() != z.get_z();
+            m_Scale = z.get_z() <= scale ? scale : z.get_z();
+            m_InvMatrix = GetIdentity();
+            m_WorldCenter = m_Matrix.Transform(m_Center);
+            return;
         }
     }
     // A rotation: each axis that is not of unit length marks the matrix scaled and is made one.
+    m_IsTransformed = true;
     math::Vec3 axes[3] = {x, y, z};
+    f32 lengthSq[3];
     for (u32 i = 0; i < 3; i++) {
         f32 lengthSquared = axes[i].LengthSquared();
+        lengthSq[i] = lengthSquared;
         if (lengthSquared > 1.01f || lengthSquared < 0.99f) {
             m_IsScaled = true;
             if (lengthSquared >= 0.0001f) {
@@ -110,13 +109,13 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
             }
         }
     }
-    m_IsTransformed = true;
-    // TODO: the inverse is built from the unit axes (their transpose and the turned move) with
-    // NEON code that is not followed exactly here.
-    math::Mtx43 rotation;
-    rotation.Set(axes[0], axes[1], axes[2], w);
-    m_InvMatrix = rotation;
-    m_InvMatrix.Inverse();
+    m_IsNonUniform = std::fabs(lengthSq[0] - lengthSq[1]) > 0.001f || std::fabs(lengthSq[0] - lengthSq[2]) > 0.001f;
+    f32 maxSq = lengthSq[1] > lengthSq[0] ? lengthSq[1] : lengthSq[0];
+    if (lengthSq[2] > maxSq) {
+        maxSq = lengthSq[2];
+    }
+    m_Scale = std::sqrt(maxSq);
+    m_InvMatrix.Set(axes[0], axes[1], axes[2], math::Vec3(0.0f, 0.0f, 0.0f));
     m_WorldCenter = m_Matrix.Transform(m_Center);
 }
 
@@ -175,19 +174,159 @@ void CMeshWiiU::ApplyTranslate() {
     UpdateBounds();
 }
 
+namespace {
+
+// Unmapped CMeshWiiU::m_OriginExtra (+0x100) and file header structs kept local to avoid header changes.
+struct MeshHeaderV1 {
+    u32 version;
+    u16 group;
+    u32 attribute;
+    char name[CMeshT::NAME_SIZE];
+    s32 kind;
+    u32 vertexCount;
+    u32 faceCount;
+    nn::util::Vector3f center;
+    nn::util::Vector3f translate;
+    nn::util::Vector3f originExtra;
+    nn::util::Vector3f min;
+    nn::util::Vector3f max;
+};
+
+struct MeshHeaderV2 {
+    u32 version;
+    u16 group;
+    u32 attribute;
+    u32 flags;
+    char name[CMeshT::NAME_SIZE];
+    s32 kind;
+    u32 vertexCount;
+    u32 faceCount;
+    nn::util::Vector3f center;
+    nn::util::Vector3f translate;
+    nn::util::Vector3f originExtra;
+    nn::util::Vector3f min;
+    nn::util::Vector3f max;
+};
+
+struct MeshHeaderV3 {
+    u32 version;
+    u16 group;
+    u64 attribute;
+    u32 flags;
+    u32 pad_14;
+    char name[CMeshT::NAME_SIZE];
+    s32 kind;
+    u32 vertexCount;
+    u32 faceCount;
+    nn::util::Vector3f center;
+    nn::util::Vector3f translate;
+    nn::util::Vector3f originExtra;
+    nn::util::Vector3f min;
+    nn::util::Vector3f max;
+};
+
+inline void ApplyHeaderFlags(CMeshWiiU*, const MeshHeaderV1&) {}
+
+template <typename H>
+inline void ApplyHeaderFlags(CMeshWiiU* mesh, const H& hdr) {
+    mesh->m_Flags = hdr.flags;
+}
+
+/// Reads a single element into @p vec via CCollisionReader::ReadVec3.
+inline void ReadVector(CCollisionReader* reader, nn::util::Vector3f& vec) {
+    vec._v = reader->ReadVec3()._v;
+}
+
+/// Reads the trailing fields shared across v1/v2/v3 headers and applies them to @p mesh.
+template <typename H>
+inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H& hdr) {
+    reader->Read(&hdr.name);
+    reader->Read(&hdr.kind);
+    reader->Read(&hdr.vertexCount);
+    reader->Read(&hdr.faceCount);
+    ReadVector(reader, hdr.center);
+    ReadVector(reader, hdr.translate);
+    ReadVector(reader, hdr.originExtra);
+    ReadVector(reader, hdr.min);
+    ReadVector(reader, hdr.max);
+    mesh->m_Group = hdr.group;
+    mesh->SetName(hdr.name);
+    mesh->m_Attribute = hdr.attribute;
+    ApplyHeaderFlags(mesh, hdr);
+    mesh->m_Kind = hdr.kind;
+    mesh->m_VertexCount = hdr.vertexCount;
+    mesh->m_FaceCount = hdr.faceCount;
+    mesh->m_Translate = math::Vec3(hdr.translate);
+    mesh->m_Origin = mesh->m_Translate;
+    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(mesh) + 0x100) = math::Vec3(hdr.originExtra);
+    mesh->m_Min = math::Vec3(hdr.min);
+    mesh->m_Max = math::Vec3(hdr.max);
+}
+
+}  // namespace
+
+// Reads a v1/v2/v3 Wii U collision mesh, updates bounds, allocates and fills vertices/faces, and
+// resets the transform matrices to identity (0x710021012c).
 // 0x710021012c
 void CMeshWiiU::Load(const void* data) {
     CCollisionReader* reader = const_cast<CCollisionReader*>(static_cast<const CCollisionReader*>(data));
-    u32 version = reader->ReadU32();
-    m_FaceCount = 0;
+    u32 version;
+    reader->Read(&version);
+    m_Flags = 0;
     if (version == 1) {
-        // TODO: version 1 (0x710021012c-0x7100210b00): the flags, the 0x40-byte name, the
-        // attribute, the vertex and face counts, then the vertices (Allocate) and the faces
-        // with their normals, the bounds (SetBounds) and the matrix (SetMatrix).
-    } else {
-        // TODO: the later versions (the rest of the 6 KB function) add the group, the kind and
-        // per-face attributes to the same layout.
+        MeshHeaderV1 hdr = {};
+        reader->Read(&hdr.group);
+        reader->Skip(2);
+        reader->Read(&hdr.attribute);
+        ReadCommonTailAndApply(this, reader, hdr);
+    } else if (version == 2) {
+        MeshHeaderV2 hdr = {};
+        reader->Read(&hdr.group);
+        reader->Skip(2);
+        reader->Read(&hdr.attribute);
+        reader->Read(&hdr.flags);
+        ReadCommonTailAndApply(this, reader, hdr);
+    } else if (version == 3) {
+        MeshHeaderV3 hdr = {};
+        reader->Read(&hdr.group);
+        reader->Skip(2);
+        reader->Read(&hdr.attribute);
+        reader->Read(&hdr.flags);
+        reader->Skip(4);
+        ReadCommonTailAndApply(this, reader, hdr);
     }
+
+    UpdateBounds();
+
+    u32 vertexCount = m_VertexCount;
+    if (vertexCount != 0) {
+        Vertex* vertices = static_cast<Vertex*>(mem::g_Manager->Alloc(vertexCount * sizeof(Vertex), 0x10, 0));
+        m_Vertices = vertices;
+        for (u32 i = 0; i < vertexCount; i++) {
+            *reinterpret_cast<nn::util::Vector3fType*>(vertices[i].m_Pos) = reader->ReadVec3();
+        }
+    } else {
+        m_Vertices = nullptr;
+    }
+
+    u32 faceCount = m_FaceCount;
+    if (faceCount != 0) {
+        Face* faces = static_cast<Face*>(mem::g_Manager->Alloc(faceCount * sizeof(Face), 0x10, 0));
+        m_Faces = faces;
+        for (u32 i = 0; i < faceCount; i++) {
+            reader->Read(&faces[i].m_Indices);
+            *reinterpret_cast<nn::util::Vector3fType*>(faces[i].m_Normal) = reader->ReadVec3();
+        }
+    } else {
+        m_Faces = nullptr;
+    }
+
+    m_InvMatrix = GetIdentity();
+    m_Matrix = GetIdentity();
+    m_IsTransformed = false;
+    m_IsScaled = false;
+    m_IsNonUniform = false;
+    m_Scale = 1.0f;
 }
 
 // 0x7100211b6c

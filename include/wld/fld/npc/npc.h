@@ -710,6 +710,7 @@ public:
     NpcArea m_TraceArea;          // 0x2370 (npc::GetTraceParam)
     u8 pad_238c[0x23b0 - 0x238c];
     f32 m_ReactionCooldown;       // 0x23b0
+    u8 pad_23b4[0x23c8 - 0x23b4];
 };
 
 // The script type npc::Handle: wld/fld/handles.h. Its constructors:

@@ -10,6 +10,7 @@
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "math/interp.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
 #include "sys/time/manager.h"
@@ -59,7 +60,7 @@ namespace chr {
 
 // 0x71008df8ec
 void PrBase::entry(Chr* chr) {
-    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getObj();
+    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
     if (model == nullptr) {
         return;
     }
@@ -71,18 +72,18 @@ void PrBase::entry(Chr* chr) {
     m_Models.push_back(model);
 
     // Every bone "Lct_PrBase<axis>_<target>_<more>..." of the skeleton becomes a Bone.
-    // TODO: the skeleton's bones are read through the model's slot 0x80 (its resource; the bone
-    // count is the u16 at +0x38 of the object at +0x18, the 0x60-byte bones at +0x10, the name of
-    // each at its first word + 2). Not mapped; the loop is written over `names` below.
-    std::vector<const char*> boneNames;
-    for (const char* name : boneNames) {
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
+    const nn::g3d::ResSkeleton* resSkeleton = resModel->GetSkeleton();
+    for (int i = 0; i < resSkeleton->GetBoneCount(); ++i) {
+        const nn::g3d::ResBone* resBone = resSkeleton->GetBone(i);
+        const char* name = resBone->GetName();
         std::string_view bone(name);
         if (bone.size() < 10 || bone.find("Lct_PrBase") != 0) {
             continue;
         }
         Bone entry;
         entry.model = model;
-        entry.resBone = name;
+        entry.resBone = resBone;
         entry.axis = bone[10] == 'Z' ? 2 : (bone[10] == 'Y' ? 1 : 0);
         // The parts after the axis, split at '_'.
         size_t start = bone.find('_', 9);
@@ -123,8 +124,10 @@ void PrBase::entry(Chr* chr) {
     // The transforms the targets start from.
     for (Bone& bone : m_Bones) {
         if (bone.targetLocator != nullptr) {
-            // TODO: both are the 0x40-byte matrices at +0x20 of each locator's skeleton (its
-            // word at 0x98) for its bone index (0x90).
+            bone.baseMtx = *reinterpret_cast<const math::Mtx43*>(
+                &bone.targetLocator->m_Skeleton->GetWorldMtxArray()[bone.targetLocator->m_BoneIndex]);
+            bone.ownMtx = *reinterpret_cast<const math::Mtx43*>(
+                &bone.locator->m_Skeleton->GetWorldMtxArray()[bone.locator->m_BoneIndex]);
         }
     }
 }

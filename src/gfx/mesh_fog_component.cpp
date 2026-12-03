@@ -14,6 +14,10 @@ static nn::g3d::ModelObj* GetG3dModel(models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
+// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// DefaultObj::_createComponents at link time.
+MeshFogComponent::MeshFogComponent() = default;
+
 MeshFogComponent::~MeshFogComponent() {}
 
 void MeshFogComponent::calc() {

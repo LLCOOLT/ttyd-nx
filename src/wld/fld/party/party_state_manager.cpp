@@ -241,7 +241,7 @@ void Party::postCollisionCommon() {
         (m_FloatState == nullptr || !m_FloatState->floating)) {
         changeState(STATE_FALL);
     }
-    if (static_cast<u32>(m_StateTime) > 7 && m_MoveSpeed >= 0.05f && checkFollowJump()) {
+    if (static_cast<u32>(m_StateTime) > 7 && !(m_MoveSpeed < 0.05f) && checkFollowJump()) {
         m_FollowJumpCount++;
         changeState(STATE_JUMP);
     }

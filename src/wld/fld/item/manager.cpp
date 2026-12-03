@@ -88,16 +88,16 @@ Action* Manager::getAction(s32 type) {
     static action::IconAction s_IconAction;
     static action::PouchAction s_PouchAction;
     static action::KeyItemAction s_KeyItemAction;
-    switch (type) {
-    case 3:
-    case 5:
-    case 6:
+    if (type == 5 || type == 6) {
         return &s_PouchAction;
-    case 4:
-        return &s_KeyItemAction;
-    default:
-        return &s_IconAction;
     }
+    if (type == 4) {
+        return &s_KeyItemAction;
+    }
+    if (type == 3) {
+        return &s_PouchAction;
+    }
+    return &s_IconAction;
 }
 
 // 0x71005590a4
@@ -113,10 +113,8 @@ void Manager::setUseEvent(const as::string& id) {
 
 // 0x71005585ec
 void Manager::clearUseEvents() {
-    m_UseEvents[0].itemId = as::string("");
-    m_UseEvents[0].funcName = as::string("");
-    m_UseEvents[1].itemId = as::string("");
-    m_UseEvents[1].funcName = as::string("");
+    m_UseEvents[0] = {as::string(""), as::string("")};
+    m_UseEvents[1] = {as::string(""), as::string("")};
 }
 
 // 0x71005586f0
@@ -343,7 +341,7 @@ void UseItem(ItemHandle item, const std::string& id) {
 
 // 0x7100559e70
 std::string GetCollectedFlag(const as::string& id) {
-    std::string flag;
+    std::string flag("");
     flag.append("SysItem_");
     flag.append(std::string(id.c_str()));
     flag.append("_Collected");

@@ -334,7 +334,11 @@ class CaptureImageUI : public ScreenSpaceObj, private UtilMixin {
 public:
     // Inlined into wld::GfxObj::initialize ("CaptureImageUI").
     CaptureImageUI(Manager& manager, const InitArg& arg)
-        : ScreenSpaceObj(manager, arg), m_Scene(nullptr), m_Camera(nullptr), m_IsCaptureRequested(false) {}
+        : ScreenSpaceObj(manager, arg),
+          m_Scene(nullptr),
+          m_Camera(nullptr),
+          m_IsCaptureRequested(false),
+          m_IsCaptureKept(false) {}
     ~CaptureImageUI() override;                 // 0x710094cf28
     void calc() override;                       // 0x710094d0d8
     // Draws the scene's elements collected with flag 0x80 into the "CaptureImage" target
@@ -343,7 +347,8 @@ public:
 
     SceneObj* m_Scene;          // 0x630: the 2D layer's scene
     Camera* m_Camera;           // 0x638: whose constants the capture draws take
-    bool m_IsCaptureRequested;  // 0x640
+    bool m_IsCaptureRequested;  // 0x640: draw captures once and clears it
+    bool m_IsCaptureKept;       // 0x641: draw captures while it is set; nothing seen sets it
 };
 
 // "OverWriteColor": paints the scene over with a colour that blends in along a direction.

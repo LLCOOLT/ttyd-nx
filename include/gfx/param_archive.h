@@ -146,6 +146,7 @@ public:
     void exchange(const char* name, nn::util::Vector3fType* value, nn::util::Vector3fType defaultValue);  // 0x710032eb34
     void exchange(const char* name, bool* value, bool defaultValue);                // 0x710032ecec
     void exchange(const char* name, s32* value, s32 defaultValue);                  // 0x710032eeb8
+    inline void exchange(const char* name, u32* value, u32 defaultValue);
     void exchange(const char* name, nn::util::Vector4fType* value, nn::util::Vector4fType defaultValue);  // 0x710032f05c
 
     // Reads `*value` from the text of `entry` (keeping `defaultValue` without one) or writes it
@@ -155,6 +156,7 @@ public:
                       nn::util::Vector3fType defaultValue);
     void exchangeText(fs::ArchiveProperties::Value* entry, bool* value, bool defaultValue);
     void exchangeText(fs::ArchiveProperties::Value* entry, s32* value, s32 defaultValue);
+    inline void exchangeText(fs::ArchiveProperties::Value* entry, u32* value, u32 defaultValue);
     void exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector4fType* value,
                       nn::util::Vector4fType defaultValue);
 
@@ -162,5 +164,54 @@ public:
     ParamTable* m_Table;                          // 0x08
     bool m_IsReading;                             // 0x10: the object's values are overwritten
 };
+
+inline void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, u32* value, u32 defaultValue) {
+    if (m_IsReading) {
+        const char* text = entry->m_Text.get();
+        if (text == nullptr) {
+            *value = defaultValue;
+        } else {
+            sscanf(text, "%u", value);
+        }
+    } else {
+        entry->set("%u", *value);
+    }
+}
+
+inline void ParamArchive::exchange(const char* name, u32* value, u32 defaultValue) {
+    fs::ArchiveProperties::Property* property = m_Property;
+    if (property != nullptr) {
+        if (m_IsReading) {
+            fs::ArchiveProperties::Value* entry = property->get(name, true, true);
+            if (entry != nullptr) {
+                exchangeText(entry, value, defaultValue);
+            } else {
+                *value = defaultValue;
+            }
+        } else {
+            exchangeText(property->get(name, true, false), value, defaultValue);
+        }
+        return;
+    }
+    ParamTable* table = m_Table;
+    if (table == nullptr) {
+        return;
+    }
+    if (m_IsReading) {
+        ParamTable::Entry* tableEntry = table->find(table->getHash(name));
+        *value = tableEntry != nullptr ? static_cast<u32>(tableEntry->m_Value) : defaultValue;
+    } else {
+        f32 written = static_cast<f32>(*value);
+        u32 hash = table->getHash(name);
+        ParamTable::Entry* tableEntry = table->find(hash);
+        if (tableEntry != nullptr) {
+            tableEntry->m_Value = written;
+        } else if (table->m_Count < ParamTable::ENTRY_COUNT) {
+            table->m_Entries[table->m_Count].m_Hash = hash;
+            table->m_Entries[table->m_Count].m_Value = written;
+            table->m_Count++;
+        }
+    }
+}
 
 }  // namespace gfx

@@ -99,7 +99,8 @@ public:
             *str = std::string(GetString(object), GetSize(object));
         }
     }
-    static void read(MpObject* object, NameValue<std::string>& field) {
+    // FAKE: always_inline (docs/FAKES.md); main inlines read into JsonReader::load<std::string>.
+    __attribute__((always_inline)) static void read(MpObject* object, NameValue<std::string>& field) {
         u32 size = GetSize(object);
         std::string* value = field.m_Value;
         if (size == 0) {

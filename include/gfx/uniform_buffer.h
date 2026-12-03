@@ -76,8 +76,9 @@ public:
 
     // Flushes and unmaps the buffer map() returned.
     void unmap() {
+        size_t size = m_Size;
         nn::gfx::Buffer& buffer = m_Buffers[m_Current];
-        buffer.FlushMappedRange(0, m_Size);
+        buffer.FlushMappedRange(0, size);
         buffer.Unmap();
     }
 

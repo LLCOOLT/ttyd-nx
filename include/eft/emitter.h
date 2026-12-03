@@ -107,7 +107,9 @@ struct EmitterTimer {
 
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
-    // Inlined into the constructors of the two kinds of emitter.
+    // FAKE: always_inline (docs/FAKES.md): main inlines it into both EffectEmitter and
+    // ModelEmitter's constructors; clang outlines it once there are two callers.
+    __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
         : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
           m_IsFinished(true), m_IsSkip(false), m_Index(-1), m_Name(name),
@@ -170,8 +172,8 @@ public:
 
     // Destroys the light with id `id` and drops it from m_Lights (0x710092e8ac).
     void destroyLight(u64 id);
-    // A copy of the spot light called `name`, or an empty handle (0x710092e138).
-    gfx::SpotLight findSpotLight(const std::string& name) const;
+    // A copy of the spot light called `name`, or an empty entry (0x710092e138).
+    EmitterLight findSpotLight(const std::string& name) const;
     bool m_CullsNear;  // 0x158
     f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
 };

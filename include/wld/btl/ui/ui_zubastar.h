@@ -26,6 +26,7 @@ const s32 ZUBASTAR_LINE_MAX = 16;
 
 class UIZubastar : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIZubastar() override;
 
     const UIType* getType() override;

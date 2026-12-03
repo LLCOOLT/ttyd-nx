@@ -3,9 +3,17 @@
 #include "gfx/aurora_film_component.h"
 
 #include "gfx/models/default_obj.h"
+#include "math/random.h"
 #include "nn/g3d/g3d_ModelObj.h"
 
 namespace gfx {
+
+// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// DefaultObj::_createComponents at link time.
+// The phase is random, -100 to 100.
+AuroraFilmComponent::AuroraFilmComponent() {
+    m_Phase = static_cast<f32>(math::g_RandomEngine()) * 2.3283064e-10f * 200.0f + -100.0f;
+}
 
 AuroraFilmComponent::~AuroraFilmComponent() {}
 

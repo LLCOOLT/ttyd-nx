@@ -15,6 +15,7 @@
 #include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/frame_buffer.h"
+#include "gfx/gaussian_filter.h"
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
@@ -102,7 +103,7 @@ void SetBlurParams(CommandBuffer& buffer, const UniformBuffer& params) {
 // 0x7100919248
 void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, bool) {
     shadow::Shadow* cascade = m_Cascades[index].get();
-    element::Manager* elements = m_Elements[index];
+    element::Manager* elements = m_Elements[index].get();
     FrameBuffer* target = m_CasterFrames[index].get();
     u32 mapFlags = m_MapFlags;
     u64 drawFlags = m_UsesExtNewMethod ? 2 : 0x25;
@@ -120,50 +121,14 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
     if (skips) {
         cascade->m_IsDone = true;
         m_IsDrawn[index] = false;
-        cascade->bindMap(buffer, false);
-        return;
-    }
-    bool isDrawn = false;
-    s32 baseCount = 0;
-    bool drawsNonBase = false;
-    if (!m_DisablesBase) {
-        if (cascade->m_UsesFilter) {
-            baseCount = elements->pickup(
-                [this, includesHidden, &hasLate](const element::Element* e) {
-                    if (!includesHidden) {
-                        Shape* shape = e->m_Owner.get<Shape>();
-                        if (shape != nullptr && shape->m_HidesDepthShadow) {
-                            return false;
-                        }
-                    }
-                    bool skipsNegative = m_SkipsNegativeLayers;
-                    Shape* shape = e->m_Owner.get<Shape>();
-                    bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                    if (skipsNegative && e->m_Layer < 0) {
-                        isLate = true;
-                    }
-                    if (isLate) {
-                        hasLate = true;
-                        return false;
-                    }
-                    return true;
-                },
-                0);
-            m_DrawnElementCounts[index] += baseCount;
-            s32 drawnCount = elements->drawPicked(buffer, 5, drawFlags);
-            if (drawnCount > 0) {
-                cascade->m_IsCleared = false;
-            }
-            isDrawn = drawnCount != 0;
-            for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
-                std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
-                if (caster && caster(buffer)) {
-                    isDrawn = true;
-                }
-            }
-            if (hasLate && isDrawn) {
-                s32 lateCount = elements->pickup(
-                    [this, includesHidden](const element::Element* e) {
+    } else {
+        bool isDrawn = false;
+        s32 baseCount = 0;
+        bool drawsNonBase = false;
+        if (!m_DisablesBase) {
+            if (cascade->m_UsesFilter) {
+                baseCount = elements->pickup(
+                    [this, includesHidden, &hasLate](const element::Element* e) {
                         if (!includesHidden) {
                             Shape* shape = e->m_Owner.get<Shape>();
                             if (shape != nullptr && shape->m_HidesDepthShadow) {
@@ -176,93 +141,128 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
                         if (skipsNegative && e->m_Layer < 0) {
                             isLate = true;
                         }
-                        return isLate;
+                        if (isLate) {
+                            hasLate = true;
+                            return false;
+                        }
+                        return true;
                     },
                     0);
-                if (lateCount > 0) {
-                    m_DrawnElementCounts[index] += lateCount;
-                    if (elements->drawPicked(buffer, 5, drawFlags) > 0) {
-                        cascade->m_IsCleared = false;
+                m_DrawnElementCounts[index] += baseCount;
+                s32 drawnCount = elements->drawPicked(buffer, 5, drawFlags);
+                if (drawnCount > 0) {
+                    cascade->m_IsCleared = false;
+                }
+                isDrawn = drawnCount != 0;
+                for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
+                    std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
+                    if (caster && caster(buffer)) {
+                        isDrawn = true;
                     }
                 }
-                isDrawn = true;
-            }
-        }
-        m_IsBaseDrawn[index] = isDrawn;
-        _drawBlur(buffer, index, isDrawn, false, false);
-    }
-    if (cascade->m_FrameBuffers[1] != nullptr && !includesHidden && !m_DisablesNonBase) {
-        s32 count = 0;
-        if (cascade->m_UsesFilter) {
-            count = elements->pickup(
-                [this, &hasLate](const element::Element* e) {
-                    bool skipsNegative = m_SkipsNegativeLayers;
-                    Shape* shape = e->m_Owner.get<Shape>();
-                    bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                    if (skipsNegative && e->m_Layer < 0) {
-                        isLate = true;
+                if (hasLate && isDrawn) {
+                    s32 lateCount = elements->pickup(
+                        [this, includesHidden](const element::Element* e) {
+                            if (!includesHidden) {
+                                Shape* shape = e->m_Owner.get<Shape>();
+                                if (shape != nullptr && shape->m_HidesDepthShadow) {
+                                    return false;
+                                }
+                            }
+                            bool skipsNegative = m_SkipsNegativeLayers;
+                            Shape* shape = e->m_Owner.get<Shape>();
+                            bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
+                            if (skipsNegative && e->m_Layer < 0) {
+                                isLate = true;
+                            }
+                            return isLate;
+                        },
+                        0);
+                    if (lateCount > 0) {
+                        m_DrawnElementCounts[index] += lateCount;
+                        if (elements->drawPicked(buffer, 5, drawFlags) > 0) {
+                            cascade->m_IsCleared = false;
+                        }
                     }
-                    if (isLate) {
-                        hasLate = true;
-                        return false;
-                    }
-                    return true;
-                },
-                0);
-            drawsNonBase = count != baseCount;
-        }
-        if (!drawsNonBase) {
-            m_IsNonBaseDrawn[index] = false;
-            cascade->m_IsDone = true;
-            m_IsDrawn[index] = isDrawn;
-        } else {
-            if (target != nullptr) {
-                target->clearDepthStencil(buffer);
-            }
-            cascade->beginSecondDraw(buffer, target);
-            m_DrawnElementCounts[index] += count;
-            s32 drawnCount = elements->drawPicked(buffer, 5, drawFlags);
-            if (drawnCount > 0) {
-                cascade->m_IsCleared = false;
-            }
-            bool isNonBaseDrawn = drawnCount != 0;
-            for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
-                std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
-                if (caster && caster(buffer)) {
-                    isNonBaseDrawn = true;
+                    isDrawn = true;
                 }
             }
-            if (hasLate && isNonBaseDrawn) {
-                s32 lateCount = elements->pickup(
-                    [this](const element::Element* e) {
+            m_IsBaseDrawn[index] = isDrawn;
+            _drawBlur(buffer, index, isDrawn, false, false);
+        }
+        if (cascade->m_FrameBuffer1 != nullptr && !includesHidden && !m_DisablesNonBase) {
+            s32 count = 0;
+            if (cascade->m_UsesFilter) {
+                count = elements->pickup(
+                    [this, &hasLate](const element::Element* e) {
                         bool skipsNegative = m_SkipsNegativeLayers;
                         Shape* shape = e->m_Owner.get<Shape>();
                         bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
                         if (skipsNegative && e->m_Layer < 0) {
                             isLate = true;
                         }
-                        return isLate;
+                        if (isLate) {
+                            hasLate = true;
+                            return false;
+                        }
+                        return true;
                     },
                     0);
-                if (lateCount > 0) {
-                    m_DrawnElementCounts[index] += lateCount;
-                    if (elements->drawPicked(buffer, 5, drawFlags) > 0) {
-                        cascade->m_IsCleared = false;
+                drawsNonBase = count != baseCount;
+            }
+            if (!drawsNonBase) {
+                m_IsNonBaseDrawn[index] = false;
+                cascade->m_IsDone = true;
+                m_IsDrawn[index] = isDrawn;
+            } else {
+                if (target != nullptr) {
+                    target->clearDepthStencil(buffer);
+                }
+                cascade->beginSecondDraw(buffer, target);
+                m_DrawnElementCounts[index] += count;
+                s32 drawnCount = elements->drawPicked(buffer, 5, drawFlags);
+                if (drawnCount > 0) {
+                    cascade->m_IsCleared = false;
+                }
+                bool isNonBaseDrawn = drawnCount != 0;
+                for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
+                    std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
+                    if (caster && caster(buffer)) {
+                        isNonBaseDrawn = true;
                     }
                 }
-                isNonBaseDrawn = true;
+                if (hasLate && isNonBaseDrawn) {
+                    s32 lateCount = elements->pickup(
+                        [this](const element::Element* e) {
+                            bool skipsNegative = m_SkipsNegativeLayers;
+                            Shape* shape = e->m_Owner.get<Shape>();
+                            bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
+                            if (skipsNegative && e->m_Layer < 0) {
+                                isLate = true;
+                            }
+                            return isLate;
+                        },
+                        0);
+                    if (lateCount > 0) {
+                        m_DrawnElementCounts[index] += lateCount;
+                        if (elements->drawPicked(buffer, 5, drawFlags) > 0) {
+                            cascade->m_IsCleared = false;
+                        }
+                    }
+                    isNonBaseDrawn = true;
+                }
+                m_IsNonBaseDrawn[index] = isNonBaseDrawn;
+                isDrawn = isNonBaseDrawn || isDrawn;
+                _drawBlur(buffer, index, isNonBaseDrawn, true, false);
+                m_IsDrawn[index] = isDrawn;
             }
-            m_IsNonBaseDrawn[index] = isNonBaseDrawn;
-            isDrawn |= isNonBaseDrawn;
-            _drawBlur(buffer, index, isNonBaseDrawn, true, false);
+        } else {
+            cascade->m_IsDone = true;
             m_IsDrawn[index] = isDrawn;
         }
-    } else {
-        cascade->m_IsDone = true;
-        m_IsDrawn[index] = isDrawn;
-    }
-    if (isDrawn) {
-        cascade->m_IsCleared = false;
+        if (isDrawn) {
+            cascade->m_IsCleared = false;
+        }
     }
     cascade->bindMap(buffer, false);
 }
@@ -280,11 +280,11 @@ void DepthShadowObj::calc() {
     // Each cascade's casters are drawn with depth clipping only when m_Params.m_SplitsManually is
     // set (clamped to the map's depth range otherwise), viewed with the cascade's matrices.
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        element::Manager* elements = m_Elements[i];
+        element::Manager* elements = m_Elements[i].get();
+        u8 depthClipFlag = m_Params.m_SplitsManually << nn::gfx::RasterizerState::FLAG_DEPTH_CLIP_SHIFT;
         for (s32 variant = 0; variant < element::Manager::VARIANT_COUNT; variant++) {
             u8& flags = elements->m_RasterizerStates[variant].GetFlags();
-            flags = (flags & ~nn::gfx::RasterizerState::FLAG_DEPTH_CLIP) |
-                    (m_Params.m_SplitsManually << nn::gfx::RasterizerState::FLAG_DEPTH_CLIP_SHIFT);
+            flags = (flags & ~nn::gfx::RasterizerState::FLAG_DEPTH_CLIP) | depthClipFlag;
         }
         elements->m_ViewMode = 0;
     }
@@ -294,9 +294,12 @@ void DepthShadowObj::calc() {
     CasterVolume& volume = m_CasterVolume;
     volume.m_HasBox = false;
     volume.m_ExtrudeDist = 0.0f;
-    for (s32 i = 0; i < 6; i++) {
-        volume.m_History[i][1] = volume.m_History[i][0];
-    }
+    volume.m_Boxes.clear();
+    volume.m_BoxRadii.clear();
+    volume.m_BoxMtxs.clear();
+    volume.m_BoxShapes.clear();
+    volume.m_BoxDarkness.clear();
+    volume.m_BoxBlurs.clear();
     volume.m_SkipsNegativeLayers = m_SkipsNegativeLayers;
     volume.m_Min._v = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
     volume.m_IsActive = true;
@@ -312,8 +315,8 @@ void DepthShadowObj::calc() {
     } else if (m_Params.m_UsesFixedSceneAabb) {
         float32x4_t half = vmulq_n_f32(m_FixedShadowVolume.m_Size._v, 0.5f);
         volume.m_Min._v = vsubq_f32(m_FixedShadowVolume.m_Center._v, half);
-        volume.m_HasBox = true;
         volume.m_Max._v = vaddq_f32(m_FixedShadowVolume.m_Center._v, half);
+        volume.m_HasBox = true;
     } else {
         SceneObj* scene = m_CasterScene;
         scene->waitUpdateTask();
@@ -332,18 +335,17 @@ void DepthShadowObj::calc() {
     // The distances the cascades cover: cascade n from range[n] to range[n + 1] (calcMatrices
     // widens the inner ends by 0.5). The automatic split puts the middle between the even
     // split and the logarithmic one, by m_CascadeAutoSplitRate (0 even, 1 logarithmic).
-    nn::util::Vector4fType range;
-    range._v = nn::util::neon::VectorSet(0.0f, m_CascadeFar._v[0], m_CascadeFar._v[1], m_CascadeFar._v[2]);
+    f32 range[4] = {0.0f, m_CascadeFar._v[0], m_CascadeFar._v[1], m_CascadeFar._v[2]};
     if (m_Params.m_AutoSplitsCascade) {
         f32 nearDist = m_Params.m_CascadeAutoSplit.m_Near;
         f32 farDist = m_Params.m_CascadeAutoSplit.m_Far;
         f32 rate = m_Params.m_CascadeAutoSplitRate;
         f32 length = farDist - nearDist;
         f32 even = 1.0f - rate;
-        range._v[0] = nearDist * rate + even * (nearDist + length * 0.0f);
-        range._v[2] = farDist;
+        range[2] = farDist;
+        range[0] = nearDist * rate + even * (nearDist + length * 0.0f);
         f32 log = powf(farDist / nearDist, 0.5f);
-        range._v[1] = even * (nearDist + length * 0.5f) + rate * (nearDist * log);
+        range[1] = even * (nearDist + length * 0.5f) + rate * (nearDist * log);
     }
 
     // The camera's view, projection, eye and direction.
@@ -380,7 +382,7 @@ void DepthShadowObj::calc() {
         cascade->calcMatrices(reinterpret_cast<const nn::util::Vector3fType&>(view),
                               reinterpret_cast<const nn::util::Vector3fType&>(projection),
                               reinterpret_cast<const nn::util::Vector3fType&>(eye), lightDir,
-                              reinterpret_cast<const nn::util::Vector3fType&>(range), &m_CascadeViewProj[i],
+                              reinterpret_cast<const nn::util::Vector3fType&>(range[0]), &m_CascadeViewProj[i],
                               ((m_CascadeFlags >> i) & 1) != 0, &volume);
     }
 
@@ -394,7 +396,7 @@ void DepthShadowObj::calc() {
     // third end and the fade-out band; else the "far" values as they are.
     nn::util::Vector4fType splits = m_CascadeFar;
     if (m_Params.m_AutoSplitsCascade) {
-        splits._v = nn::util::neon::VectorSet(range._v[1], range._v[2], range._v[3], m_CascadeFar._v[3]);
+        splits._v = nn::util::neon::VectorSet(range[1], range[2], range[3], m_CascadeFar._v[3]);
     }
 
     // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
@@ -491,7 +493,7 @@ void DepthShadowObj::prepareDraw() {
     m_DrawnElementCounts[1] = 0;
     m_DrawnElementCounts[2] = 0;
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        element::Manager* elements = m_Elements[i];
+        element::Manager* elements = m_Elements[i].get();
         if (!isCascadeDrawn(i)) {
             elements->m_ElementCount = 0;
             continue;
@@ -522,7 +524,9 @@ void DepthShadowObj::draw(CommandBuffer& buffer) {
     if (renderer->m_EnablesDepthShadow && m_IsEnabled && (m_Manager->m_UpdateFlags & 0x20) != 0) {
         renderer->m_UsesDrawCache[renderer->m_Manager->getDrawThreadIndex()] = false;
         for (s32 i = 0; i < CASCADE_COUNT; i++) {
-            m_Renderer->m_Views[i] = m_Cascades[i]->m_RenderView;
+            Renderer* target = m_Renderer;
+            const cam::RenderView& view = m_Cascades[i]->m_RenderView;
+            target->m_Views[i] = view;
         }
         nn::os::SignalLightEvent(&m_RecordStartEvents[0]);
         nn::os::SignalLightEvent(&m_RecordStartEvents[1]);
@@ -566,37 +570,35 @@ void DepthShadowObj::recordThread(void* arg) {
     while (self->m_IsRecording) {
         nn::os::WaitLightEvent(&self->m_RecordStartEvents[index]);
         if (self->m_IsRecording) {
-            s32 cascade = nn::os::GetTlsValue(self->m_CascadeSlot);
-            bool skips = !self->isCascadeDrawn(cascade);
+            uintptr_t cascade = nn::os::GetTlsValue(self->m_CascadeSlot);
+            bool skips = !self->m_Renderer->m_EnablesDepthShadow || !self->m_IsEnabled ||
+                         cascade >= static_cast<uintptr_t>(self->m_UseCascadeCount);
+            self->m_CascadeBuffers[cascade]->reset();
             CommandBuffer* buffer = self->m_CascadeBuffers[cascade];
-            buffer->reset();
             buffer->current().Begin();
-            self->_drawCommon(*buffer, cascade, skips, false);
+            self->_drawCommon(*buffer, static_cast<s32>(cascade), skips, false);
             buffer->current().End();
         }
         nn::os::SignalLightEvent(&self->m_RecordDoneEvents[index]);
     }
 }
 
+static inline bool IsBoolTrue(bool value) { return value; }
+
 // Something was drawn into a base map.
 static inline bool HasBaseDrawn(const DepthShadowObj& obj) {
-    bool hasBase = false;
-    for (s32 i = 0; i < 3 && !hasBase; i++) {
-        hasBase = obj.m_IsBaseDrawn[i];
-    }
-    return hasBase;
+    return std::any_of(obj.m_IsBaseDrawn, obj.m_IsBaseDrawn + 3, IsBoolTrue);
 }
 
 // Something was drawn into a non-base map; as drawPost, the base casters of a done cascade count
 // as non-base ones.
 static inline bool HasNonBaseDrawn(const DepthShadowObj& obj) {
-    bool hasNonBase = false;
-    for (s32 i = 0; i < 3 && !hasNonBase; i++) {
-        hasNonBase = obj.m_IsNonBaseDrawn[i];
-    }
-    for (s32 i = 0; i < DepthShadowObj::CASCADE_COUNT && !hasNonBase; i++) {
-        if (obj.m_Cascades[i]->m_IsDone) {
-            hasNonBase |= obj.m_IsBaseDrawn[i];
+    bool hasNonBase = std::any_of(obj.m_IsNonBaseDrawn, obj.m_IsNonBaseDrawn + 3, IsBoolTrue);
+    if (!hasNonBase) {
+        for (s32 i = 0; i < DepthShadowObj::CASCADE_COUNT; i++) {
+            if (obj.m_Cascades[i]->m_IsDone) {
+                hasNonBase |= obj.m_IsBaseDrawn[i];
+            }
         }
     }
     return hasNonBase;
@@ -626,48 +628,46 @@ inline s32 DepthShadowObj::getBlurMapSize() const {
 inline s32 DepthShadowObj::getCascadeMapSize(s32 index) const {
     s32 preset = getMapSizePreset();
     s32 size = s_PresetMapSizes[preset][index];
-    if (m_BlurSamplingCount < 2) {
-        return size;
-    }
-    s32 blurSize = getBlurMapSize();
-    if (size == blurSize) {
-        return blurSize;
-    }
-    if (m_UseUpScale < 0) {
-        // The automatic choice: the small presets keep their own size.
-        if (index == 0) {
-            switch (preset) {
-            case 9:
-            case 10:
-            case 11:
-            case 12:
-                return size;
+    if (m_BlurSamplingCount >= 2) {
+        s32 blurSize = getBlurMapSize();
+        if (size != blurSize) {
+            if (m_UseUpScale >= 0) {
+                return m_UseUpScale != 0 ? size : blurSize;
             }
-        } else {
-            switch (preset) {
-            case 5:
-            case 7:
-            case 8:
-            case 9:
-            case 10:
-            case 11:
-            case 12:
-                return size;
+            // The automatic choice: the small presets keep their own size.
+            if (index == 0) {
+                switch (preset) {
+                case 9:
+                case 10:
+                case 11:
+                case 12:
+                    return size;
+                }
+            } else {
+                switch (preset) {
+                case 5:
+                case 7:
+                case 8:
+                case 9:
+                case 10:
+                case 11:
+                case 12:
+                    return size;
+                }
             }
+            return blurSize;
         }
-        return blurSize;
     }
-    return m_UseUpScale != 0 ? size : blurSize;
+    return size;
 }
 
-inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 index) {
-    s32 size = s_PresetMapSizes[getMapSizePreset()][index];
-    s32 blurSize = getBlurMapSize();
-    shadow::Shadow* cascade = m_Cascades[index].get();
-    s32 mapSize = getCascadeMapSize(index);
-    cascade->m_FrameBuffers[0]->resize(mapSize, mapSize);
-    if (cascade->m_FrameBuffers[1]) {
-        cascade->m_FrameBuffers[1]->resize(mapSize, mapSize);
+static inline __attribute__((always_inline)) void ResizeCascade(DepthShadowObj* self, const s32* sizes, s32 blurSize, s32 index) {
+    s32 size = sizes[index];
+    shadow::Shadow* cascade = self->m_Cascades[index].get();
+    s32 mapSize = self->getCascadeMapSize(index);
+    cascade->m_FrameBuffer0->resize(mapSize, mapSize);
+    if (cascade->m_FrameBuffer1) {
+        cascade->m_FrameBuffer1->resize(mapSize, mapSize);
     }
     f32 side = size;
     nn::gfx::ViewportScissorState::Data* data = cascade->m_Viewport.Get().ToData();
@@ -681,11 +681,15 @@ inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 ind
     data->scissor[1] = 0;
     data->scissor[2] = static_cast<s32>(side);
     data->scissor[3] = static_cast<s32>(side);
-    m_CasterFrames[index]->resize(size, size);
-    rowMap(0, index).resize(size, 1);
-    rowMap(1, index).resize(size, 1);
-    rowMap(2, index).resize(blurSize, 1);
-    rowMap(3, index).resize(blurSize, 1);
+    self->m_CasterFrames[index]->resize(size, size);
+    self->rowMap(0, index).resize(size, 1);
+    self->rowMap(1, index).resize(size, 1);
+    self->rowMap(2, index).resize(blurSize, 1);
+    self->rowMap(3, index).resize(blurSize, 1);
+}
+
+inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 index) {
+    ResizeCascade(this, s_PresetMapSizes[getMapSizePreset()], getBlurMapSize(), index);
 }
 
 // Written from the disassembly and not yet compared, so the function stays U. Main computes the
@@ -693,9 +697,11 @@ inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 ind
 // 0x7100919898
 bool DepthShadowObj::onEvent(s32 event, const void*) {
     if (event == 0) {
+        s32 preset = getMapSizePreset();
+        const s32* sizes = s_PresetMapSizes[preset];
         s32 blurSize = getBlurMapSize();
-        resizeCascade(0);
-        resizeCascade(1);
+        ResizeCascade(this, sizes, blurSize, 0);
+        ResizeCascade(this, sizes, blurSize, 1);
         m_BlurMaps[1].resize(blurSize, blurSize);
         m_BlurMaps[0].resize(blurSize, blurSize);
     }
@@ -709,32 +715,153 @@ void DepthShadowObj::drawPost(CommandBuffer&) {
     for (s32 i = 0; i < 3 && !hasBase; i++) {
         hasBase = m_IsBaseDrawn[i];
     }
-    bool hasNonBase = false;
-    for (s32 i = 0; i < 3 && !hasNonBase; i++) {
-        hasNonBase = m_IsNonBaseDrawn[i];
-    }
-    for (s32 i = 0; i < CASCADE_COUNT && !hasNonBase; i++) {
-        if (m_Cascades[i]->m_IsDone) {
-            hasNonBase |= m_IsBaseDrawn[i];
-        }
-    }
+    bool hasNonBase = HasNonBaseDrawn(*this);
     renderer->m_HasDepthShadow = hasBase;
     renderer->m_HasDepthShadowNonBase = hasNonBase;
 }
 
 // Incomplete: only the light id map, the border samplers and the no-depth state are written; the
 // cascades, shaders and element managers are not decompiled yet, so the function stays U.
+static inline void EnableImageSlots(ColorBuffer* texture) {
+    texture->m_HasImageSlots = true;
+    if (texture->m_ImageSlots.empty() && texture->m_ViewCount != 0) {
+        texture->m_ImageSlots.resize(texture->m_ViewCount);
+        for (s32 i = 0; i < texture->m_ViewCount; i++) {
+            texture->m_ImageSlots[i] = texture->m_Manager->registerImage(&texture->m_Views[i]);
+        }
+    }
+}
+
 // 0x7100915f00
-DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags) : RenderObj(manager) {
-    m_MapFlags = mapFlags;
+DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
+    : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_MapFlags(mapFlags) {
+    {
+        CommandBuffer::InitArg arg;
+        arg.m_Name = m_Name;
+        arg.m_Type = 1;
+        arg.m_CommandSize = 0x100000;
+        arg.m_ControlSize = 0x2000;
+        CommandBuffer* cb = new CommandBuffer(m_Manager, arg);
+        m_Manager->addCommandBuffer(cb);
+        m_CommandBuffer = cb;
+    }
+
     m_Preset = 6;
-    m_LightIdMap.initialize(s_PresetMapSizes[m_Preset][0], 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr,
-                            [](nn::gfx::SamplerInfo& info) {
-                                info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
-                                info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
-                                info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
-                                info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
-                            });
+    m_ShadowColor = {1.0f, 1.0f, 1.0f, 1.0f};
+    m_CascadeFar = {100.0f, 250.0f, 500.0f, 10.0f};
+    m_Bias = {-0.002f, -0.002f, -0.002f, 1.0f};
+    m_TexelSizes = {1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f};
+    for (s32 i = 0; i < 3; i++) {
+        m_DrawnElementCounts[i] = 0;
+        m_CasterCounts[i] = 0;
+        m_DrawnNonBaseCounts[i] = 0;
+        m_IsDrawn[i] = false;
+        m_IsBaseDrawn[i] = false;
+        m_IsNonBaseDrawn[i] = false;
+    }
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        nn::util::MatrixIdentity(&m_CascadeViewProj[i]);
+    }
+
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        char name[32];
+        std::sprintf(name, "shadow_%d", i);
+        CommandBuffer::InitArg arg;
+        arg.m_Name = name;
+        arg.m_Type = 1;
+        arg.m_CommandSize = 0x80000;
+        arg.m_ControlSize = 0x400;
+        CommandBuffer* cb = new CommandBuffer(m_Manager, arg);
+        m_Manager->addCommandBuffer(cb);
+        m_CascadeBuffers[i] = cb;
+    }
+
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        s32 size = s_PresetMapSizes[m_Preset][i];
+        m_Cascades[i].reset(new shadow::Shadow(m_Manager));
+        m_Cascades[i]->initialize(i, size, true, (m_MapFlags & 1) != 0, false);
+
+        FrameBuffer::Info info = {};
+        info.m_Width = size;
+        info.m_Height = size;
+        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
+        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);
+        info.m_HasColor = false;
+        info.m_HasDepth = true;
+        info.m_ColorCount = 1;
+        info.m_ViewKind = 1;
+        info.m_MipCounts[0] = 1;
+        m_CasterFrames[i].reset(new FrameBuffer(m_Manager));
+        m_CasterFrames[i]->initialize(info, nullptr);
+    }
+
+    m_IsRecording = true;
+    nn::os::AllocateTlsSlot(&m_CascadeSlot, nullptr);
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        m_RecordThreadArgs[i].m_Index = i;
+        m_RecordThreadArgs[i].m_Owner = this;
+        m_RecordThreadStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
+        nn::os::CreateThread(&m_RecordThreads[i], recordThread, &m_RecordThreadArgs[i],
+                             m_RecordThreadStacks[i].get(), 0x100000, 0x10);
+        nn::os::SetThreadCoreMask(&m_RecordThreads[i], i, 1 << i);
+        char name[32];
+        std::sprintf(name, "shadow_%d", i);
+        nn::os::SetThreadName(&m_RecordThreads[i], name);
+    }
+    nn::os::SetThreadCoreMask(nn::os::GetCurrentThread(), 0, 1);
+    nn::os::SetTlsValue(m_CascadeSlot, 0);
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        nn::os::InitializeLightEvent(&m_RecordStartEvents[i], false, nn::os::EventClearMode_AutoClear);
+        nn::os::InitializeLightEvent(&m_RecordDoneEvents[i], false, nn::os::EventClearMode_AutoClear);
+    }
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        nn::os::StartThread(&m_RecordThreads[i]);
+    }
+
+    for (s32 i = 0; i < CASCADE_COUNT; i++) {
+        element::Manager::InitArg elemArg;
+        elemArg.m_Flag = m_Params.m_SplitsManually;
+        elemArg.m_FrontFace = 0;
+        elemArg.m_DisablesDepthClip = false;
+        elemArg.m_Capacity = 10000;
+        elemArg.m_Name = nullptr;
+        m_Elements[i].reset(new element::Manager(elemArg));
+    }
+
+    m_CasterVolume.m_Boxes.reserve(10000);
+    m_CasterVolume.m_Kind = 1;
+    m_CascadeFlags |= 3;
+
+    m_GaussianFilter.reset(new GaussianFilter(*m_Manager));
+    m_BlurShader = std::make_shared<Shader>("filter", "copy_depth2ch");
+    m_BlurShader->selectProgram();
+
+    s32 firstSize = s_PresetMapSizes[m_Preset][0];
+    m_BlurMapSize = static_cast<s32>(static_cast<f32>(firstSize) * 0.5f);
+    m_BlurMaps[1].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr,
+                             nullptr);
+    EnableImageSlots(m_BlurMaps[1].m_Texture.get());
+    m_BlurMaps[0].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr,
+                             nullptr);
+
+    auto initRowSampler = [](nn::gfx::SamplerInfo& info) {
+        info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+        info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+        info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+        info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
+    };
+#pragma unroll
+    for (s32 c = 0; c < CASCADE_COUNT; c++) {
+        rowMap(0, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        EnableImageSlots(rowMap(0, c).m_Texture.get());
+        rowMap(1, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        EnableImageSlots(rowMap(1, c).m_Texture.get());
+        rowMap(2, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        EnableImageSlots(rowMap(2, c).m_Texture.get());
+        rowMap(3, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        EnableImageSlots(rowMap(3, c).m_Texture.get());
+    }
+
     m_BorderLinearSampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
@@ -751,9 +878,12 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags) : RenderObj(manag
         info.SetDepthTestEnabled(false);
         info.SetDepthWriteEnabled(false);
     });
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        m_Cascades[i].reset(new shadow::Shadow(m_Manager));
-        m_Cascades[i]->initialize(i, s_PresetMapSizes[m_Preset][i], true, (m_MapFlags & 1) != 0, false);
+    {
+        nn::gfx::RasterizerStateInfo info = {};
+        info.SetDefault();
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetDepthClipEnabled(false);
+        m_BlurRasterizer.Initialize(&m_Manager->m_Device, info);
     }
 }
 
@@ -787,12 +917,14 @@ DepthShadowObj::~DepthShadowObj() {
     m_BlurRasterizer.Finalize(&g_Manager->m_Device);
     m_BorderLinearSampler.finalize();
     m_BorderPointSampler.finalize();
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        rowMap(1, i).finalize();
-        rowMap(0, i).finalize();
-        rowMap(3, i).finalize();
-        rowMap(2, i).finalize();
-    }
+    m_RowMaps[1].finalize();
+    m_LightIdMap.finalize();
+    m_RowMaps[5].finalize();
+    m_RowMaps[3].finalize();
+    m_RowMaps[2].finalize();
+    m_RowMaps[0].finalize();
+    m_RowMaps[6].finalize();
+    m_RowMaps[4].finalize();
     m_BlurMaps[1].finalize();
     m_BlurMaps[0].finalize();
 }
@@ -818,12 +950,13 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         }
     }
     bool simple = (m_MapFlags & 2) == 0 || index > 1;
-    bool done = (m_MapFlags & 4) == 0 || cascade->m_IsDone;
+    bool lateSimple = (m_MapFlags & 4) == 0 || cascade->m_IsDone;
     if (late) {
-        simple |= done;
+        simple |= lateSimple;
     }
-    nn::gfx::DescriptorSlot depthSlot = m_CasterFrames[index]->getDepthBuffer()->getSlot();
-    FrameBuffer* frame = cascade->m_FrameBuffers[late ? 1 : 0].get();
+    Texture* depthBuffer = m_CasterFrames[index]->getDepthBuffer();
+    nn::gfx::DescriptorSlot depthSlot = depthBuffer->getSlot();
+    FrameBuffer* frame = (late ? cascade->m_FrameBuffer1 : cascade->m_FrameBuffer0).get();
     if (!drawn) {
         buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]), 1.0f, 1.0f,
                                     1.0f, 1.0f, nullptr);
@@ -841,9 +974,8 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         const nn::gfx::ColorTargetView* view = target->m_Targets.get();
         const Shader* program = shader.get();
         if (program == nullptr) {
-            // TODO: main looks the program up in m_GaussianFilter->m_Selector inline, from the
-            // option key {phase, option}.
-            program = m_GaussianFilter->m_Passes[phase].m_Shaders[option ? 1 : 0].get();
+            s32 options[5] = {1, phase, 0, 0, option};
+            program = m_GaussianFilter->m_Selector.find(options, 5);
         }
         program->load(buffer.current());
         buffer.current().SetDepthStencilState(&m_NoDepth);
@@ -862,6 +994,8 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         data->viewport[3] = height;
         data->depthRange[0] = 0.0;
         data->depthRange[1] = 1.0;
+        data->scissor[0] = 0;
+        data->scissor[1] = 0;
         data->scissor[2] = static_cast<s32>(width);
         data->scissor[3] = static_cast<s32>(height);
         buffer.current().SetViewportScissorState(&state);
@@ -870,14 +1004,16 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
     };
 
     if (simple) {
-        drawPass(buffer, depthSlot, map, std::shared_ptr<Shader>(), 2,
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        drawPass(buffer, depthBuffer->getSlot(), map, std::shared_ptr<Shader>(), 2,
                  [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
                  m_BlurOption);
         return;
     }
     if (m_PreFilters) {
         if (m_BlurOption) {
-            drawPass(buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), m_BlurShader, 2,
+            drawPass(buffer, depthSlot, m_BlurMaps[0].m_Texture.get(), std::shared_ptr<Shader>(m_BlurShader), 2,
                      std::function<void(CommandBuffer&)>(), false);
         } else {
             SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer);
@@ -898,8 +1034,8 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
                  m_BlurOption);
     }
     if (upScales) {
-        drawPass(buffer, m_BlurMaps[0].m_TextureSlot, map, m_BlurShader, 2, std::function<void(CommandBuffer&)>(),
-                 false);
+        drawPass(buffer, m_BlurMaps[0].m_TextureSlot, map, std::shared_ptr<Shader>(m_BlurShader), 2,
+                 std::function<void(CommandBuffer&)>(), false);
     }
 }
 

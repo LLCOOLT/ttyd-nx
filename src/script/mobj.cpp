@@ -177,8 +177,12 @@ static void WaitIsReady(MobjHandle handle) {
         }
     }
     Mobj* mobj = handle.get();
-    if (mobj != nullptr && !mobj->m_StateReady) {
-        as::Context::current()->wait();
+    if (mobj != nullptr) {
+        if (mobj->m_StateReady) {
+            as::Context::current()->done();
+        } else {
+            as::Context::current()->wait();
+        }
         return;
     }
     as::Context::current()->done();
@@ -319,10 +323,14 @@ static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
         sets = mobj->m_Data->itemSets;
     }
     const wld::fld::mobj::MobjItemSet* set = sets != nullptr ? mobj->getItemSet(sets) : nullptr;
-    as::Context::current()->done();
-    if (set != nullptr && set[tableNo].id != nullptr) {
-        return as::string(set[tableNo].id);
+    if (set != nullptr) {
+        as::Context::current()->done();
+        if (set[tableNo].id != nullptr) {
+            return as::string(set[tableNo].id);
+        }
+        return as::string("");
     }
+    as::Context::current()->done();
     return as::string("");
 }
 static void IncItemSetEntryCount(MobjHandle handle) {

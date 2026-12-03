@@ -102,6 +102,7 @@ static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Vo
     }
     CustomBGM::PendingVoice* pending = new CustomBGM::PendingVoice;
     Handle handle;
+    handle.Invalidate();
     if (voice != nullptr) {
         handle.Set(voice);
     }
@@ -122,7 +123,7 @@ void CustomBGM::OnPlay(Voice* voice, const char* flag_name) {
 
 // 0x710084a49c
 void CustomBGM::PauseForMusicBox(f32 fade) {
-    if (m_Stack.empty()) {
+    if (m_Stack.size() == 0) {
         return;
     }
     Entry& entry = m_Stack.back();

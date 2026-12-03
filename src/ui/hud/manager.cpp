@@ -14,6 +14,7 @@
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
+#include "gfx/manager.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "pouch/gsw_event.h"
@@ -29,6 +30,8 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace sys {
 // Sets or clears system flag `flag` (0x71003298a0).
@@ -170,25 +173,39 @@ void Manager::main() {
 // 0x71006a219c
 void Manager::reset() {
     while (!m_Items.empty()) {
-        Item& item = m_Items.front();
-        m_Items.pop_front();
-        delete &item;
+        Item& item = m_Items.back();
+        if (item.IsLinked()) {
+            m_Items.erase(item);
+            delete &item;
+        }
     }
-    m_ItemsPrepared = false;
     m_Balloon = nullptr;
+    m_MonosiriBalloon = nullptr;
     m_Caption = nullptr;
+    m_Telop = nullptr;
     m_Explain = nullptr;
     m_UseItem = nullptr;
+    m_PuniCounter = nullptr;
     m_Timer = nullptr;
     m_KpaUI = nullptr;
     m_Status = nullptr;
     m_Skip = nullptr;
     m_SelectWindow = nullptr;
-    m_Keyboard = nullptr;
-    m_TouRanking = nullptr;
+    pad_d0 = 0;
     m_MailNotice = nullptr;
-    // TODO: then sends the renderer an event (gfx::Renderer::sendEvent) and releases the files.
+    pad_e0 = 0;
+    m_ItemsPrepared = false;
+    pad_ec = 0;
     releaseFiles();
+
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    {
+        gfx::SceneDrawEvent ev;
+        ev.m_Arg = 1;
+        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+    }
+    gfx->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex);
+    gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
 }
 
 // 0x71006a2300

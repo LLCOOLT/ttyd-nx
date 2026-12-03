@@ -128,11 +128,12 @@ bool ModelTranslucentComponent::isTranslucent() const {
     if (ctrl->m_UsesAlpha && !ctrl->m_IsOpaque && ctrl->calcAlpha() < 1.0f) {
         return true;
     }
-    return (ctrl->m_ForceTranslucent[1] | ctrl->m_ForceTranslucent[0]) != 0;
+    return (ctrl->m_ForceTranslucent[0] | ctrl->m_ForceTranslucent[1]) != 0;
 }
 
-ModelTranslucentComponent::ModelTranslucentComponent()
-    : m_Renderer(g_Manager->m_Renderer->find<ModelTranslucentRenderer>("ModelTranslucentRenderer")) {}
+ModelTranslucentComponent::ModelTranslucentComponent() {
+    m_Renderer = g_Manager->m_Renderer->find<ModelTranslucentRenderer>("ModelTranslucentRenderer");
+}
 
 ModelTranslucentComponent::~ModelTranslucentComponent() {
     // Finalizes the shared graphics objects, once (the memory pointer says whether they exist).

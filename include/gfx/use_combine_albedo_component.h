@@ -36,7 +36,7 @@ public:
     // (0x7100a846dc).
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    models::DefaultObj* m_Model;  // 0x08
+    models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10
 };
 

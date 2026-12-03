@@ -29,7 +29,7 @@ public:
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<u32> m_Shapes;              // 0x10: the shapes faded
-    f32 m_Opacity;                          // 0x28
+    f32 m_Opacity = 1.0f;                   // 0x28
 };
 
 }  // namespace gfx

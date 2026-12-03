@@ -1591,7 +1591,7 @@ static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose)
 
 // Plays the animation `pose` on the part's model at once, bypassing the pose table and the blend;
 // the model is drawn see-through under STATUS_TRANS.
-static void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::string& pose, f32 blend, u32 clear) {
+static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::string& pose, f32 blend, u32 clear) {
     std::strcpy(p->m_PoseName, pose.c_str());
     p->m_AnimeFlags &= ~clear;
     if (Model* model = p->m_Model.get()) {
@@ -1827,10 +1827,6 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
 static void SetGfxCharge(s32 id, s32 parts, bool enable) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        if (!p->isSetupReady()) {
-            as::Context::running()->wait();
-            return;
-        }
         if (Model* model = p->m_Model.get()) {
             if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
                 gfx::ChargeComponent* charge = gfx::FindComponent<gfx::ChargeComponent>(obj);
@@ -1950,10 +1946,6 @@ static void SetPartsBlur(s32 id, s32 parts, s32 r0, s32 g0, s32 b0, s32 a0, s32 
 static void DisableShadow(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        if (!p->isSetupReady()) {
-            as::Context::running()->wait();
-            return;
-        }
         p->m_Model.get()->m_ShadowDisabled = true;
         p->m_Model.get()->disableShadow();
     }
@@ -2134,10 +2126,6 @@ static void UnmaskFromGfxFilter(s32 id, s32 parts) {
 static void SetBadgeColor(s32 id, s32 parts, s32 color) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        if (!p->isSetupReady()) {
-            as::Context::running()->wait();
-            return;
-        }
         if (Model* model = p->m_Model.get()) {
             wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(model), color);
         }
@@ -2150,10 +2138,6 @@ static void SetBadgeColor(s32 id, s32 parts, s32 color) {
 static void EnableGoldColor(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        if (!p->isSetupReady()) {
-            as::Context::running()->wait();
-            return;
-        }
         if (Model* model = p->m_Model.get()) {
             wld::chr::pera_model::SetEffectEnable(&model->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, true);
         }
@@ -2166,10 +2150,6 @@ static void EnableGoldColor(s32 id, s32 parts) {
 static void DisableGoldColor(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        if (!p->isSetupReady()) {
-            as::Context::running()->wait();
-            return;
-        }
         if (Model* model = p->m_Model.get()) {
             wld::chr::pera_model::SetEffectEnable(&model->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, false);
         }

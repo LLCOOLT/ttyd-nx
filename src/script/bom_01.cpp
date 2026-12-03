@@ -7,11 +7,14 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/angle.h"
+#include "math/interp.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "mem/manager.h"
 #include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/fld/nannpc.h"
@@ -353,12 +356,31 @@ void bom_01::updateCrowd() {
     for (s32 i = 0; i < work->m_Num; i++) {
         BomOne& bom = work->m_Boms[i];
         wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
+        f32 dt = pouch::g_PouchData->fieldTimeStep;
         if (bom.m_State == BOM_STATE_JUMP) {
-            // TODO: the step along the jump and the turn.
-            bom.m_Frames--;
+            npc.pos.set_y(npc.pos.get_y() + bom.m_SpeedY * dt - 0.5f * bom.m_Gravity * dt * dt);
+            bom.m_SpeedY -= bom.m_Gravity * dt;
+            f32 angle = math::AngleABf(npc.pos.get_x(), npc.pos.get_z(), bom.m_Target.get_x(), bom.m_Target.get_z());
+            f32 step = bom.m_Speed * dt;
+            npc.pos.set_x(npc.pos.get_x() + step * math::SinDeg(angle));
+            npc.pos.set_z(npc.pos.get_z() - step * math::CosDeg(angle));
+            if (bom.m_Turn) {
+                npc.rotY = math::intplGetValue(0, bom.m_TurnRotY, 0.0f, static_cast<f32>(bom.m_Frames),
+                                               static_cast<f32>(bom.m_TurnFrames));
+                *reinterpret_cast<f32*>(npc.pad_a0 + 4) = 1.2f;
+                f32 t = static_cast<f32>(5 - bom.m_Frames) / 5.0f;
+                if (t < 0.0f) {
+                    t = 0.0f;
+                } else if (t > 1.0f) {
+                    t = 1.0f;
+                }
+                npc.dir = math::intplGetValue(0, bom.m_TurnFrom, bom.m_TurnDir, t, 1.0f);
+            }
+            bom.m_Frames -= static_cast<s16>(dt);
             if (bom.m_Frames < 0) {
                 npc.pos = bom.m_Target;
                 if (bom.m_Turn) {
+                    *reinterpret_cast<f32*>(npc.pad_a0 + 4) = 1.2f;
                     npc.rotY = bom.m_TurnRotY;
                     npc.dir = bom.m_TurnDir;
                 }
@@ -390,8 +412,31 @@ void bom_01::updateCrowd() {
             SetRandomAnime(npc, "N_WaitA1");
             bom.m_State = BOM_STATE_STAY;
             break;
+        case BOM_STATE_WALK:
+            bom.m_Wait -= dt;
+            if (bom.m_Wait < 0.0f) {
+                bom.m_State = 0;
+                npc.pos.set_y(0.0f);
+            } else {
+                bom.m_State = 1;
+            }
+            break;
+        case BOM_STATE_FALL: {
+            npc.pos.set_y(npc.pos.get_y() - dt * 0.2f);
+            f32 sway = math::SinDeg(static_cast<f32>(pouch::g_PouchData->vCount + i) / 100.0f * 360.0f) * 10.0f;
+            math::Mtx43 rot;
+            rot.SetRotateAxis('z', sway);
+            math::Vec3 delta(0.0f, -2.0f * dt, 0.0f);
+            npc.pos += delta;
+            if (math::Randi(100) == 0) {
+                snd::se::PlayPos("", "SFX_STG7_BOMB_FALL1",
+                                 snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            break;
+        }
         default:
-            // TODO: states 1 to 3, BOM_STATE_WALK and BOM_STATE_FALL.
+            // TODO: states 1 to 3.
             break;
         }
     }

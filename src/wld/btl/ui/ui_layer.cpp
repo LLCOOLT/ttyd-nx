@@ -25,6 +25,7 @@
 #include "wld/btl/ui/ui_air_gauge.h"
 #include "wld/btl/ui/ui_bakugame.h"
 #include "wld/btl/ui/ui_button_down.h"
+#include "wld/btl/ui/ui_caption.h"
 #include "wld/btl/ui/ui_deka.h"
 #include "wld/btl/ui/ui_gauge_timing.h"
 #include "wld/btl/ui/ui_gauge_timing2.h"
@@ -32,6 +33,7 @@
 #include "wld/btl/ui/ui_keep_left.h"
 #include "wld/btl/ui/ui_monosiri_target.h"
 #include "wld/btl/ui/ui_muki.h"
+#include "wld/btl/ui/ui_none.h"
 #include "wld/btl/ui/ui_pendulum_crane_timing.h"
 #include "wld/btl/ui/ui_power_gauge.h"
 #include "wld/btl/ui/ui_power_gauge_lv2.h"
@@ -251,9 +253,59 @@ Manager::Manager() : m_UIs(UI_COUNT), m_Created(false) {
 
 // 0x71006a577c
 void Manager::createUIs() {
-    // TODO: a 6.4 KB function: clears the work, then creates every object of m_UIs
-    // (UINone, UIRingCommand, UICommandList, ...) and sets m_Created.
+    if (m_Created) {
+        return;
+    }
     clearWork();
+    m_UIs[UI_INDEX_NONE] = std::make_unique<UINone>(this);
+    m_UIs[UI_INDEX_RING_COMMAND] = std::make_unique<UIRingCommand>(this);
+    m_UIs[UI_INDEX_COMMAND_LIST] = std::make_unique<UICommandList>(this);
+    m_UIs[UI_INDEX_ENEMY_NAME] = std::make_unique<UIEnemyName>(this);
+    m_UIs[UI_INDEX_ENEMY_HP] = std::make_unique<UIEnemyHP>(this);
+    m_UIs[UI_INDEX_STATUS_ICON] = std::make_unique<UIStatusIcon>(this);
+    m_UIs[UI_INDEX_AUDIENCE] = std::make_unique<UIAudience>(this);
+    m_UIs[UI_INDEX_BREAK_SLOT] = std::make_unique<UIBreakSlot>(this);
+    m_UIs[UI_INDEX_STAR_POINT] = std::make_unique<UIStarPoint>(this);
+    m_UIs[UI_INDEX_RESULT_STAR_POINT] = std::make_unique<UIResultStarPoint>(this);
+    m_UIs[UI_INDEX_LEVEL_UP] = std::make_unique<UILevelUp>(this);
+    m_UIs[UI_INDEX_MONOSIRI_VIEW] = std::make_unique<UIMonosiriView>(this);
+    m_UIs[UI_INDEX_MESSAGE] = std::make_unique<UIMessage>(this);
+    m_UIs[UI_INDEX_ELEMENT_AP] = std::make_unique<UIElementAP>(this);
+    m_UIs[UI_INDEX_HELP_AC] = std::make_unique<UIHelpAC>(this);
+    m_UIs[UI_INDEX_AC] = std::make_unique<UIAC>(this);
+    m_UIs[UI_INDEX_AC_EFFECT] = std::make_unique<UIACEffect>(this);
+    m_UIs[UI_INDEX_ACROBAT] = std::make_unique<UIAcrobat>(this);
+    m_UIs[UI_INDEX_CAPTION] = std::make_unique<UICaption>(this);
+    m_UIs[UI_INDEX_KEY_ASSIGN] = std::make_unique<UIKeyAssign>(this);
+    m_UIs[UI_INDEX_DAMAGE] = std::make_unique<UIDamage>(this);
+    m_UIs[UI_INDEX_TIMING_A] = std::make_unique<UITimingA>(this);
+    m_UIs[UI_INDEX_KEEP_LEFT] = std::make_unique<UIKeepLeft>(this);
+    m_UIs[UI_INDEX_MONOSIRI_TARGET] = std::make_unique<UIMonosiriTarget>(this);
+    m_UIs[UI_INDEX_GAUGE_TIMING] = std::make_unique<UIGaugeTiming>(this);
+    m_UIs[UI_INDEX_REPEAT_DLY] = std::make_unique<UIRepeatDly>(this);
+    m_UIs[UI_INDEX_REPEAT_DLY_LV] = std::make_unique<UIRepeatDlyLv>(this);
+    m_UIs[UI_INDEX_SHOT_TARGET] = std::make_unique<UIShotTarget>(this);
+    m_UIs[UI_INDEX_AIR_GAUGE] = std::make_unique<UIAirGauge>(this);
+    m_UIs[UI_INDEX_SIGNAL_TIMING] = std::make_unique<UISignalTiming>(this);
+    m_UIs[UI_INDEX_POWER_GAUGE] = std::make_unique<UIPowerGauge>(this);
+    m_UIs[UI_INDEX_SHOT] = std::make_unique<UIShot>(this);
+    m_UIs[UI_INDEX_PENDULUM_CRANE_TIMING] = std::make_unique<UIPendulumCraneTiming>(this);
+    m_UIs[UI_INDEX_POWER_GAUGE_LV2] = std::make_unique<UIPowerGaugeLv2>(this);
+    m_UIs[UI_INDEX_GAUGE_TIMING2] = std::make_unique<UIGaugeTiming2>(this);
+    m_UIs[UI_INDEX_BUTTON_DOWN] = std::make_unique<UIButtonDown>(this);
+    m_UIs[UI_INDEX_TIMING_WIDE] = std::make_unique<UITimingWide>(this);
+    m_UIs[UI_INDEX_GENKI] = std::make_unique<UIGenki>(this);
+    m_UIs[UI_INDEX_DEKA] = std::make_unique<UIDeka>(this);
+    m_UIs[UI_INDEX_BAKUGAME] = std::make_unique<UIBakugame>(this);
+    m_UIs[UI_INDEX_MUKI] = std::make_unique<UIMuki>(this);
+    m_UIs[UI_INDEX_SCISSOR] = std::make_unique<UIScissor>(this);
+    m_UIs[UI_INDEX_SUKI] = std::make_unique<UISuki>(this);
+    m_UIs[UI_INDEX_ZUBASTAR] = std::make_unique<UIZubastar>(this);
+    m_UIs[UI_INDEX_ARENA] = std::make_unique<UIArena>(this);
+    m_UIs[UI_INDEX_GUARD] = std::make_unique<UIGuard>(this);
+    m_UIs[UI_INDEX_SCRIPT] = std::make_unique<UIScript>(this);
+    m_UIs[UI_INDEX_AUDIENCE_ATTACK] = std::make_unique<UIAudienceAttack>(this);
+    m_UIs[UI_INDEX_UP_DOWN] = std::make_unique<UIUpDown>(this);
     m_Created = true;
 }
 
@@ -539,29 +591,27 @@ void UIModel::release() {
     if (m_Model.get() != nullptr) {
         // The light's animation leaves the scene's light group first.
         if (m_AnimeRes.get() != nullptr) {
+            gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
             // FIXME: the light group of the model's scene (Model + 0xe8, + 0x620).
             gfx::LightGroup* lights = m_Model->m_Scene->m_LightGroup;
             if (lights != nullptr) {
-                lights->removeLightAnim(m_Model->getCurrentObj());
+                lights->removeLightAnim(obj);
             }
         }
         m_Model->destroy();
         m_Model = gfx::Handle<base::Model>();
     }
     if (m_ModelRes.get() != nullptr) {
-        res::g_ResManager->release(m_ModelRes);
+        res::g_ResManager->release(res::ResHandle(m_ModelRes.get()));
     }
     if (m_TextureRes.get() != nullptr) {
-        res::g_ResManager->release(m_TextureRes);
+        res::g_ResManager->release(res::ResHandle(m_TextureRes.get()));
     }
-    if (m_AnimeRes.get() != nullptr) {
-        res::g_ResManager->release(m_AnimeRes);
-    }
-    // TODO: the rest of the 824 bytes (the resource handles cleared, m_ModelCreated and
-    // m_LoadState reset) not drafted.
-    m_ModelCreated = false;
-    m_LoadState = 0;
     UIBase::release();
+    m_Model = gfx::Handle<base::Model>();
+    m_ModelRes = res::ResHandle();
+    m_AnimeRes = res::ResHandle();
+    m_TextureRes = res::ResHandle();
 }
 
 // 0x71006a9fe4
@@ -580,14 +630,14 @@ void UIModel::update() {
             }
             m_BlendFrame = frame;
             if (m_ModelCreated) {
-                s32 slot = m_DefaultAnimeIndex;
+                f32 rate = frame / m_BlendFrames;
                 gfx::ModelAnimSet* set = m_Model->getObj()->m_AnimSet;
-                if (set->m_Anims[slot] != nullptr) {
-                    set->m_Alphas[slot] = frame / m_BlendFrames;
+                if (set->m_Anims[m_DefaultAnimeIndex] != nullptr) {
+                    set->m_Alphas[m_DefaultAnimeIndex] = rate;
                 }
                 set = m_Model->getObj()->m_AnimSet;
-                if (set->m_Anims[1 - slot] != nullptr) {
-                    set->m_Alphas[1 - slot] = 1.0f - frame / m_BlendFrames;
+                if (set->m_Anims[1 - m_DefaultAnimeIndex] != nullptr) {
+                    set->m_Alphas[1 - m_DefaultAnimeIndex] = 1.0f - rate;
                 }
             }
         }
@@ -713,7 +763,7 @@ void UIModel::createModel() {
 
 // The scene object of pair `index` of the world's cameras and scenes: m_Scenes is read as ten
 // 0x20-byte camera/scene pairs (index 8: the battle's 2D scene; inlined into the loads).
-static inline gfx::SceneObj* SceneOf(s32 index) {
+static inline gfx::SceneObj* SceneOf(u32 index) {
     struct CameraScene {
         gfx::Camera* m_Camera;
         gfx::SceneObj* m_Scene;
@@ -723,7 +773,9 @@ static inline gfx::SceneObj* SceneOf(s32 index) {
 }
 
 // 0x71006aa790
-void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
+// 0x71006aa790
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from UILayer::load.
+__attribute__((noinline)) void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
     strcpy(m_Name, name != nullptr ? name : layout);
     m_SceneIndex = 8;
     res::PushCategory(1);
@@ -731,13 +783,14 @@ void UIModel::loadLayout(const char* name, const char* folder, const char* layou
     sprintf(path, "contents:/%s/%s.bfres", folder, layout);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
     res::g_ResManager->popCategory();
+    m_Scene = SceneOf(m_SceneIndex);
     m_Is2D = true;
     m_LoadState = 1;
-    m_Scene = SceneOf(m_SceneIndex);
 }
 
 // 0x71006aa8f4
-void UIModel::loadFront(const char* name, const char* folder, const char* model) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from UILayer::loadFront.
+__attribute__((noinline)) void UIModel::loadFront(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
     m_SceneIndex = 3;
     res::PushCategory(1);
@@ -745,9 +798,9 @@ void UIModel::loadFront(const char* name, const char* folder, const char* model)
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
     res::g_ResManager->popCategory();
+    m_Scene = SceneOf(m_SceneIndex);
     m_Is2D = true;
     m_LoadState = 1;
-    m_Scene = SceneOf(m_SceneIndex);
 }
 
 // 0x71006aaa50
@@ -763,19 +816,31 @@ void UIModel::load(const char* name, const char* folder, const char* model) {
         m_AnimeRes = res::g_ResManager->load<res::ResLight>(path);
     }
     res::g_ResManager->popCategory();
-    m_LoadState = 1;
     m_Scene = SceneOf(m_SceneIndex);
+    m_LoadState = 1;
 }
 
 // 0x71006aac10
 void UIModel::changeAnime(const char* anime, s32 ch, s32 mode, f32 frame) {
-    // TODO: 300 bytes not drafted: records `anime` in m_AnimeNames and plays it in the model's
-    // slot for `ch` (base::Model::changeAnime), then moves it to `frame`.
     s32 index = getAnimeIndex(ch);
+    if ((mode & 1) == 0 && strcmp(anime, m_AnimeNames[index]) == 0) {
+        return;
+    }
+    if (frame > 0.0f && index <= 1) {
+        m_BlendFrame = 0.0f;
+        m_BlendFrames = frame;
+        index = 1 - m_DefaultAnimeIndex;
+        m_DefaultAnimeIndex = index;
+    }
     strcpy(m_AnimeNames[index], anime);
     if (m_ModelCreated) {
-        m_Model->changeAnime(anime, index, mode);
-        m_Model->setAnimeFrame(frame, index);
+        m_Model->changeAnime(anime, index, 0);
+        if (m_BlendFrames > 0.0f) {
+            gfx::ModelAnimSet* set = m_Model->getObj()->m_AnimSet;
+            if (set->m_Anims[index] != nullptr) {
+                set->m_Alphas[index] = 0.0f;
+            }
+        }
     }
 }
 
@@ -888,7 +953,9 @@ bool UIModel::isLocatorVisible(const char* name) {
     if (locator == nullptr || !locator->m_IsVisible) {
         return false;
     }
-    return G3dModelOf(locator)->IsBoneVisible(locator->m_BoneIndex) & locator->m_HidesByScale;
+    bool boneVisible = G3dModelOf(locator)->IsBoneVisible(locator->m_BoneIndex);
+    bool hidesByScale = locator->m_HidesByScale != 0;
+    return boneVisible & hidesByScale;
 }
 
 // 0x71006ab360
@@ -1211,10 +1278,10 @@ void UIModel::setSoundSignalAddName(const char* name) {
 
 // 0x71006ab178
 gfx::lct::Locator* UIModel::findLocator(const char* name) {
-    if (!m_ModelCreated || gfx::lct::FindBoneIndex(m_Model->getObj()->m_Locators->m_Skeleton, name) == -1) {
-        return nullptr;
+    if (m_ModelCreated && gfx::lct::FindBoneIndex(m_Model->getObj()->m_Locators->m_Skeleton, name) != -1) {
+        return m_Model->getObj()->m_Locators->findLocator(name);
     }
-    return m_Model->getObj()->m_Locators->findLocator(name);
+    return nullptr;
 }
 
 void UIModel::showLocator(const char* name) {
@@ -1327,8 +1394,10 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 }
 
 // Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`.
-inline void SetExpandedText(::ui::SceneNode* layout, const char* label, const msg::pm2::InsertValues& values,
-                            char16_t* buffer, s32 size, const char* pane, u32 flags, f32 scale) {
+// FAKE: always_inline forces inlining into all four UILayer::setText overloads, matching main.
+__attribute__((always_inline)) inline void SetExpandedText(::ui::SceneNode* layout, const char* label,
+                                                           const msg::pm2::InsertValues& values, char16_t* buffer,
+                                                           s32 size, const char* pane, u32 flags, f32 scale) {
     s32 length = msg::pm2::ExpandText(values, buffer, size, label);
     msg::TextWriter* writer = GetPaneWriter(layout, pane);
     SetTextAlign(writer, flags);
@@ -1346,27 +1415,33 @@ UILayer::~UILayer() {
     release();
 }
 
-// Empties one of the lists of objects placed on locators.
-template <class T>
-static void ClearList(std::list<std::unique_ptr<T> >& list) {
-    while (!list.empty()) {
-        std::unique_ptr<T>& entry = list.front();
-        if (entry != nullptr) {
-            entry.reset();
-            list.remove(entry);
-        }
-    }
-}
-
 // 0x71006ad430
 void UILayer::release() {
-    ClearList(m_LocatorModels);
-    ClearList(m_Follows);
-    ClearList(m_LocatorTexts);
-    if (m_Layout != nullptr) {
-        // TODO: unlinks the layout's scene node from the UI manager's list of nodes, releases
-        // the UI objects it holds and frees it.
+    while (!m_LocatorModels.empty()) {
+        std::unique_ptr<LocatorModel>& entry = m_LocatorModels.front();
+        if (entry->m_Object != nullptr) {
+            entry.reset();
+            m_LocatorModels.remove(entry);
+        }
+    }
+    while (!m_Follows.empty()) {
+        std::unique_ptr<Follow>& entry = m_Follows.front();
+        if (entry->m_Target != nullptr) {
+            entry.reset();
+            m_Follows.remove(entry);
+        }
+    }
+    while (!m_LocatorTexts.empty()) {
+        std::unique_ptr<LocatorText>& entry = m_LocatorTexts.front();
+        if (entry->m_Target != nullptr) {
+            entry.reset();
+            m_LocatorTexts.remove(entry);
+        }
+    }
+    ::ui::SceneNode* old = m_Layout;
+    if (old != nullptr) {
         m_Layout = nullptr;
+        ::ui::g_SceneNodes->removeNode(old);
     }
     if (m_Scissor != nullptr) {
         m_Scissor->destroy();
@@ -1424,21 +1499,17 @@ void UILayer::draw() {
     }
 }
 
-// Makes the scene node of the layout called `name` and puts it in the UI manager's list.
-// TODO: the list insertion by priority (byte 0x88) is not drafted.
-static ::ui::SceneNode* CreateLayoutNode(const char* name);
-
 // 0x71006ae0bc
 void UILayer::load(const char* name, const char* folder, const char* layout) {
     UIModel::loadLayout(name, folder, layout);
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = CreateLayoutNode(name);
+    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
     ::ui::SceneNode* old = m_Layout;
     m_Layout = node;
     if (old != nullptr) {
-        // TODO: the old node leaves the list and is freed (as in release).
+        ::ui::g_SceneNodes->removeNode(old);
     }
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
@@ -1449,8 +1520,12 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = CreateLayoutNode(name);
+    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
+    ::ui::SceneNode* old = m_Layout;
     m_Layout = node;
+    if (old != nullptr) {
+        ::ui::g_SceneNodes->removeNode(old);
+    }
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 

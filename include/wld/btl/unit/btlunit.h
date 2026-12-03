@@ -868,7 +868,10 @@ inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
         if (entry->m_Type > POSETYPE_DEFAULT) {
             return nullptr;
         }
-        if (entry->m_Type == type || entry->m_Type == fallback) {
+        if (entry->m_Type == type) {
+            return entry->m_Pose;
+        }
+        if (entry->m_Type == fallback) {
             return entry->m_Pose;
         }
         entry++;

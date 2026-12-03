@@ -27,7 +27,7 @@ public:
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     UniformBuffer* m_Constants = nullptr;  // 0x08: read by slot 3
-    u8 pad_10[0x20 - 0x10];
+    u8 pad_10[0x20 - 0x10] = {};
     models::DefaultObj* m_Model = nullptr;  // 0x20
     std::string m_ShadingModel;             // 0x28: the shading model of the shapes animated
     f32 m_Phase = 0.0f;                     // 0x40: random, -100 to 100, set by the factory

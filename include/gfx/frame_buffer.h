@@ -91,6 +91,11 @@ public:
         }
         return target;
     }
+    // The descriptor slot of colour buffer `index`. Only copies inlined at link time exist.
+    nn::gfx::DescriptorSlot getColorSlot(s32 index) const;
+    // Makes the first colour buffer's target, if it has one, and `depth` the render targets. Only
+    // copies inlined at link time exist.
+    void setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const;
     // The depth buffer the frame buffer is drawn with.
     DepthBuffer* getDepthBuffer() const { return m_SharedDepth != nullptr ? m_SharedDepth : m_Depth.get(); }
 

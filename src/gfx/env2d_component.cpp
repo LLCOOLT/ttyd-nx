@@ -7,6 +7,10 @@
 
 namespace gfx {
 
+// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// DefaultObj::_createComponents at link time.
+Env2dComponent::Env2dComponent() = default;
+
 Env2dComponent::~Env2dComponent() {}
 
 void Env2dComponent::addShape(s32 shapeIndex, s32 slot) {

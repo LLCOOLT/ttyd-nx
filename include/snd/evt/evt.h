@@ -729,7 +729,7 @@ public:
     void ResetExecuted();
 
     // The library's action manager (0x71024f4d18).
-    static ActionManager* s_Instance;
+    static __attribute__((visibility("hidden"))) ActionManager* s_Instance;
 
     snd::Manager* m_Owner;
     fnd::LinkList<Action> m_Actions;
@@ -786,7 +786,7 @@ public:
     void DestroyEvent(const Handle& event);
 
     // The library's event manager (0x71024f4d20).
-    static Manager* s_Instance;
+    static __attribute__((visibility("hidden"))) Manager* s_Instance;
 
     snd::Manager* m_Owner;
     fnd::LinkList<Event> m_Events;

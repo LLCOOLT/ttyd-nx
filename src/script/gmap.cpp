@@ -496,8 +496,7 @@ static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::strin
     animIndex = 0;
     isReverse = false;
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
-    s32 type = link->getType();
-    if (type == LINK_TYPE_DOKAN || type == LINK_TYPE_DOKAN_BG) {
+    if (link->getType() == LINK_TYPE_DOKAN || link->getType() == LINK_TYPE_DOKAN_BG) {
         lobj = link->m_DokanLobj.c_str();
         anim = link->m_DokanAnim.c_str();
         camera = link->m_DokanCamera.c_str();
@@ -698,7 +697,7 @@ static bool IsEnterMapBG(const as::string& linkId) {
         return false;
     }
     return link->getType() == LINK_TYPE_DOKAN_BG || link->getType() == LINK_TYPE_BERO_BG ||
-           link->getType() == LINK_TYPE_BERO_DOOR_BG;
+           link->getType() == LINK_TYPE_BERO_DOOR_BG || link->getType() == 10;
 }
 
 // 0x71005f9070
@@ -724,12 +723,12 @@ static as::string GetLastStageId() {
 // The pipe the player leaves by is not taken again on arrival.
 // 0x71005f9280
 static void SetIgnoreDokanName() {
+    as::Context::current()->done();
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     if (!links->m_ExitLink.m_Name.empty()) {
         const char* name = links->m_ExitLink.nextNameOrNull();
         wld::fld::player::g_Manager->m_Param->m_DokanCaseName = name;
     }
-    as::Context::current()->done();
 }
 
 static void SetDisableMeshCollision(const as::string& mesh, bool ignore, bool copyToChildren) {
@@ -880,7 +879,7 @@ static bool IsShowNode(const as::string& name) {
 }
 
 // The locator of the map model's node `name`, created and enabled; null without such a bone.
-static gfx::lct::Locator* GetNodeLocator(const as::string& name) {
+__attribute__((always_inline)) inline gfx::lct::Locator* GetNodeLocator(const as::string& name) {
     Gmap* gmap = GetFieldGmap();
     if (gmap == nullptr) {
         return nullptr;

@@ -43,21 +43,22 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
 
 // Places `chr` so that its locator `my_lct` sits on `target`'s locator `target_lct` (or on the
 // target's position when `target_lct` is empty).
-static inline void PlaceOnLocator(ChrHandle handle, const char* my_lct, Chr* target, const char* target_lct) {
-    math::Vec3 offset = ZeroPos();
-    Chr* chr = handle.get();
-    math::Vec3 bone;
-    if (GetBonePos(chr, my_lct, &bone)) {
-        offset = bone - handle->m_Position;
-    }
-    math::Vec3 goal = ZeroPos();
-    if (target_lct == nullptr || target_lct[0] == '\0') {
-        goal = target->m_Position;
-    } else if (GetBonePos(target, target_lct, &bone)) {
-        goal = bone;
-    }
-    handle->m_Position = goal - offset;
-}
+#define PlaceOnLocator(handle, my_lct, target, target_lct)              \
+    do {                                                                \
+        math::Vec3 offset = ZeroPos();                                  \
+        Chr* chr = (handle).get();                                      \
+        math::Vec3 bone;                                                \
+        if (GetBonePos(chr, (my_lct), &bone)) {                         \
+            offset = bone - (handle)->m_Position;                       \
+        }                                                               \
+        math::Vec3 goal = ZeroPos();                                    \
+        if ((target_lct) == nullptr || (target_lct)[0] == '\0') {       \
+            goal = (target)->m_Position;                                \
+        } else if (GetBonePos((target), (target_lct), &bone)) {         \
+            goal = bone;                                                \
+        }                                                               \
+        (handle)->m_Position = goal - offset;                           \
+    } while (0)
 
 // 0x71005b9520
 static void SetFollow(ChrHandle handle, ChrHandle target, const as::string& lct_name, bool keep_relative,

@@ -52,7 +52,7 @@ public:
     // The index of the program for static key `key`, negative when there is none (0x71001fd50c).
     int FindProgramIndex(const int* key) const;
     // The number of ints of a static key.
-    int GetStaticKeyLength() const;
+    int GetStaticKeyLength() const { return m_StaticKeyLength + m_DynamicKeyLength; }
     // The names of the static options (null when there are none).
     const ResDic* GetStaticOptionDic() const { return m_pStaticOptionDic; }
     int GetStaticOptionCount() const { return m_StaticOptionCount; }
@@ -75,7 +75,9 @@ private:
     u16 m_StaticOptionCount;                  // 0xe4
     u8 m_ReservedE6[0xe8 - 0xe6];
     u16 m_ShaderProgramCount;                 // 0xe8
-    u8 m_ReservedEA[0xed - 0xea];
+    u8 m_StaticKeyLength;                     // 0xea
+    u8 m_DynamicKeyLength;                    // 0xeb
+    u8 m_ReservedEC;                          // 0xec
     u8 m_SamplerCount;                        // 0xed
     u8 m_ReservedEE[0x100 - 0xee];
 };

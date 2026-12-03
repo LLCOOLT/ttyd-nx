@@ -187,7 +187,7 @@ public:
     f32 GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32 max_y, u32 mask, const fnd::Vec3& pos);
 
     // (0x71024f6d28)
-    static TriggerManager* s_Instance;
+    static __attribute__((visibility("hidden"))) TriggerManager* s_Instance;
 
     snd::Manager* m_Owner;
     fnd::LinkList<Trigger> m_Triggers;

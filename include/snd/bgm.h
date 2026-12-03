@@ -22,6 +22,18 @@ class BGM {
 public:
     // One track of a piece of music.
     struct Channel {
+        Channel()
+            : m_Voice(),
+              m_FlagName(),
+              m_LpfBase(0.0f),
+              m_Volume(0.0f),
+              m_TrackVolume(0.0f),
+              m_VolumeEx(0.0f),
+              m_SavedSilent(0.0f),
+              m_SavedMuteVolume(0.0f),
+              m_SavedPauseVolume(0.0f),
+              m_PlayTime(0.0f) {}
+
         Handle m_Voice;          // 0x00
         // The flag name of the music it plays; PlayTimer compares it, bgm::Stop(ch, ...) empties it.
         char m_FlagName[0x40];   // 0x10
@@ -42,6 +54,33 @@ public:
 
     // One piece of music on the stack.
     struct Entry {
+        Entry()
+            : m_StartOnPrepared(false),
+              m_IsMutedForFF(false),
+              m_IsMuted(false),
+              m_IsPaused(false),
+              m_IsPaused2(false),
+              m_IsTimer(false),
+              m_IsBeat(false),
+              m_IsTrain(false),
+              m_Keep(false),
+              m_CtrlData(nullptr),
+              m_CtrlNo(0),
+              m_NextCtrlNo(0),
+              m_Measure(0),
+              m_Beat(0),
+              m_HalfBeat(0),
+              m_MeasureEx(0.0f),
+              m_BeatEx(0.0f),
+              m_HalfBeatEx(0.0f),
+              m_FadeOutWait(0),
+              m_ChangeWait(0),
+              m_ChangeTime(0.0f),
+              m_Time(0),
+              m_NoBridge(false),
+              m_Sync(0),
+              m_Unk2F0() {}
+
         // The channel arguments index unsigned.
         Channel& GetChannel(u32 ch) { return m_Channels[ch]; }
 
@@ -84,7 +123,7 @@ public:
         bool m_NoBridge;   // 0x2e8: ChangeCtrlBGM's noBridge
         // PlayCtrlBGM's sync: music started in sync is not changed.
         s32 m_Sync;  // 0x2ec
-        u8 pad_2f0[0x300 - 0x2f0];
+        Handle m_Unk2F0;  // 0x2f0
     };
 
     // (0x710006ec60)

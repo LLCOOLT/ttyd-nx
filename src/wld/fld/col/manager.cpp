@@ -48,6 +48,14 @@ inline std::shared_ptr<collision::hit::CheckCTree> GetMapTree() {
 inline const CBShapeData& GetMapShapes(const std::shared_ptr<collision::hit::CheckCTree>& tree) {
     return tree->m_MeshData->m_Scene->m_ShapeData;
 }
+inline CBShapeData::Shape GetObb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetObb(i);
+    return s;
+}
+inline CBShapeData::Shape GetAabb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetAabb(i);
+    return s;
+}
 
 // `pos` is inside the box `obb` grown by `expand` on each side.
 inline bool ObbContains(const CBShapeData::Obb& obb, const math::Vec3& pos, f32 expand) {
@@ -64,20 +72,6 @@ inline bool ObbContains(const CBShapeData::Obb& obb, const math::Vec3& pos, f32 
 inline bool AabbContains(const CBShapeData::Aabb& aabb, const math::Vec3& pos, f32 expand) {
     f32 radius = aabb.m_Radius + expand;
     return (pos - math::Vec3(aabb.m_Center.x, aabb.m_Center.y, aabb.m_Center.z)).LengthSquared() < radius * radius;
-}
-
-// The part `name` of the map's own character, or null while no map is loaded.
-// FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-inline BoundingShape* FindMapPart(std::string_view name) {
-    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
-    if (manager->m_ChrList.empty()) {
-        return nullptr;
-    }
-    gmap::Gmap* gmap = manager->getGmap();
-    if (gmap == nullptr || gmap->m_HitShape == nullptr) {
-        return nullptr;
-    }
-    return reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
 }
 
 // The number the name of a shape holds (-1 without one): the highest wins in findAttribute.
@@ -105,53 +99,62 @@ void Manager::clear() { m_Entries.clear(); }
 
 // 0x71003db250
 bool Manager::isExistBoundingShape(const std::string& name) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-        const CBShapeData& shapes = GetMapShapes(tree);
-        for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name) == name) {
-                return true;
-            }
-        }
-        for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string(shapes.GetAabb(i).m_Name) == name) {
-                return true;
-            }
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    const CBShapeData& shapes = GetMapShapes(tree);
+    for (u64 i = 0; i < shapes.CountObbs(); i++) {
+        if (GetObb(shapes, i).m_Name == name) {
+            return true;
         }
     }
-    BoundingShape* part = FindMapPart(name);
-    if (part != nullptr && part->m_Active) {
-        return part->m_Group == SHAPE_GROUP_MAP;
+    for (u64 i = 0; i < shapes.CountAabbs(); i++) {
+        if (GetAabb(shapes, i).m_Name == name) {
+            return true;
+        }
+    }
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            if (part->m_Active) {
+                return part->m_Group == SHAPE_GROUP_MAP;
+            }
+        }
     }
     return false;
 }
 
 // 0x71003db6d4
 math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    if (tree != nullptr) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name) == name) {
-                return math::Vec3(shapes.GetObb(i).m_Obb->m_Center._v);
+            if (GetObb(shapes, i).m_Name == name) {
+                return math::Vec3(GetObb(shapes, i).m_Obb->m_Center._v);
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string(shapes.GetAabb(i).m_Name) == name) {
-                const nn::util::Float3& center = shapes.GetAabb(i).m_Aabb->m_Center;
-                return math::Vec3(center.x, center.y, center.z);
+            if (GetAabb(shapes, i).m_Name == name) {
+                return *reinterpret_cast<const math::Vec3*>(&GetAabb(shapes, i).m_Aabb->m_Center);
             }
         }
     }
-    BoundingShape* part = FindMapPart(name);
-    if (part != nullptr && part->m_Active) {
-        if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-            part->markRead();
-            return part->m_Sphere.center;
-        }
-        if (part->m_Type == BOUNDING_SHAPE_BOX) {
-            part->markRead();
-            return part->m_Box.GetCenter();
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            if (part->m_Active) {
+                if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
+                    part->markRead();
+                    return part->m_Sphere.center;
+                }
+                if (part->m_Type == BOUNDING_SHAPE_BOX) {
+                    part->markRead();
+                    return part->m_Box.GetCenter();
+                }
+            }
         }
     }
     return math::Vec3(__builtin_nanf(""), __builtin_nanf(""), __builtin_nanf(""));
@@ -159,31 +162,37 @@ math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
 
 // 0x71003dbd1c
 math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    if (tree != nullptr) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name) == name) {
-                return math::Vec3(shapes.GetObb(i).m_Obb->m_HalfSize._v);
+            if (GetObb(shapes, i).m_Name == name) {
+                return math::Vec3(GetObb(shapes, i).m_Obb->m_HalfSize._v);
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string(shapes.GetAabb(i).m_Name) == name) {
-                f32 radius = shapes.GetAabb(i).m_Aabb->m_Radius;
+            if (GetAabb(shapes, i).m_Name == name) {
+                f32 radius = GetAabb(shapes, i).m_Aabb->m_Radius;
                 return math::Vec3(radius, radius, radius);
             }
         }
     }
-    BoundingShape* part = FindMapPart(name);
-    if (part != nullptr && part->m_Active) {
-        if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-            part->markRead();
-            f32 radius = part->m_Sphere.radius;
-            return math::Vec3(radius, radius, radius);
-        }
-        if (part->m_Type == BOUNDING_SHAPE_BOX) {
-            part->markRead();
-            return part->m_Box.extent;
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            if (part->m_Active) {
+                if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
+                    part->markRead();
+                    f32 radius = part->m_Sphere.radius;
+                    return math::Vec3(radius, radius, radius);
+                }
+                if (part->m_Type == BOUNDING_SHAPE_BOX) {
+                    part->markRead();
+                    return part->m_Box.extent;
+                }
+            }
         }
     }
     return math::Vec3(__builtin_nanf(""), __builtin_nanf(""), __builtin_nanf(""));
@@ -191,24 +200,20 @@ math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
 
 // 0x71003dc3c8
 bool Manager::isContainBoundingBox(const std::string& name, const math::Vec3& pos, f32 expand) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-        if (tree != nullptr) {
-            const CBShapeData& shapes = GetMapShapes(tree);
-            for (u64 i = 0; i < shapes.CountObbs(); i++) {
-                CBShapeData::Shape shape = shapes.GetObb(i);
-                if (std::string(shape.m_Name) == name) {
-                    if (ObbContains(*shape.m_Obb, pos, expand)) {
-                        return true;
-                    }
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    if (tree != nullptr) {
+        const CBShapeData& shapes = GetMapShapes(tree);
+        for (u64 i = 0; i < shapes.CountObbs(); i++) {
+            if (GetObb(shapes, i).m_Name == name) {
+                if (ObbContains(*GetObb(shapes, i).m_Obb, pos, expand)) {
+                    return true;
                 }
             }
-            for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-                CBShapeData::Shape shape = shapes.GetAabb(i);
-                if (std::string(shape.m_Name) == name) {
-                    if (AabbContains(*shape.m_Aabb, pos, expand)) {
-                        return true;
-                    }
+        }
+        for (u64 i = 0; i < shapes.CountAabbs(); i++) {
+            if (GetAabb(shapes, i).m_Name == name) {
+                if (AabbContains(*GetAabb(shapes, i).m_Aabb, pos, expand)) {
+                    return true;
                 }
             }
         }
@@ -253,34 +258,52 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
     if (tree != nullptr) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name).find(keyword) == std::string::npos) {
+            if (GetObb(shapes, i).m_Name.find(keyword) == std::string::npos) {
                 continue;
             }
-            CBShapeData::Shape shape = shapes.GetObb(i);
-            if (ObbContains(*shape.m_Obb, pos, expand)) {
+            if (ObbContains(*GetObb(shapes, i).m_Obb, pos, expand)) {
                 // TODO: the returned view points into the name pool of the shape data; the
                 // original reads it from the shape's index (0x71003dcc1c +0x380).
-                return std::string_view(shape.m_Name);  // TODO: dangles; see above
+                return std::string_view(GetObb(shapes, i).m_Name);  // TODO: dangles; see above
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string(shapes.GetAabb(i).m_Name).find(keyword) == std::string::npos) {
+            if (GetAabb(shapes, i).m_Name.find(keyword) == std::string::npos) {
                 continue;
             }
-            CBShapeData::Shape shape = shapes.GetAabb(i);
-            if (AabbContains(*shape.m_Aabb, pos, expand)) {
-                return std::string_view(shape.m_Name);  // TODO: dangles; see above
+            if (AabbContains(*GetAabb(shapes, i).m_Aabb, pos, expand)) {
+                return std::string_view(GetAabb(shapes, i).m_Name);  // TODO: dangles; see above
             }
         }
     }
-    // The field's own shapes, by their names.
-    for (Entry& entry : m_Entries) {
-        if (entry.m_Shape == nullptr || entry.m_Name.find(keyword) == std::string::npos) {
-            continue;
-        }
-        entry.m_Shape->markRead();
-        if (ContainsPoint(*entry.m_Shape, pos)) {
-            return entry.m_Name;
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            for (const std::unique_ptr<collision::hit::ShapeObj>& shape : obj->m_Shapes) {
+                if (shape->m_Name.find(keyword) == std::string::npos) {
+                    continue;
+                }
+                if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+                    shape->MarkChanged();
+                    const collision::shape::Sphere& sphere = shape->GetShape<collision::shape::Sphere>();
+                    if ((pos - sphere.center).LengthSquared() < sphere.radius * sphere.radius) {
+                        return shape->m_Name;
+                    }
+                } else if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                    shape->MarkChanged();
+                    const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
+                    math::Mtx43 rotation = math::Mtx43::MakeTranspose(box.matrix);
+                    math::Vec3 local = rotation.TransformNormal(pos - box.GetCenter());
+                    math::Vec3 extent = math::Vec3(expand, expand, expand) + box.extent;
+                    if (-extent.get_x() < local.get_x() && local.get_x() < extent.get_x() &&
+                        -extent.get_y() < local.get_y() && local.get_y() < extent.get_y() &&
+                        -extent.get_z() < local.get_z() && local.get_z() < extent.get_z()) {
+                        return shape->m_Name;
+                    }
+                }
+            }
         }
     }
     return "";
@@ -322,37 +345,41 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
 
 // 0x71003ddd0c
 bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    if (tree != nullptr) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name) == name) {
-                CBShapeData::Obb* obb = shapes.GetObb(i).m_Obb;
+            if (GetObb(shapes, i).m_Name == name) {
+                CBShapeData::Obb* obb = GetObb(shapes, i).m_Obb;
                 obb->m_Center._v = pos._v;
                 return true;
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string(shapes.GetAabb(i).m_Name) == name) {
-                CBShapeData::Aabb* aabb = shapes.GetAabb(i).m_Aabb;
-                aabb->m_Center.x = pos.get_x();
-                aabb->m_Center.y = pos.get_y();
-                aabb->m_Center.z = pos.get_z();
+            if (GetAabb(shapes, i).m_Name == name) {
+                CBShapeData::Aabb* aabb = GetAabb(shapes, i).m_Aabb;
+                *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = pos;
                 return true;
             }
         }
     }
-    BoundingShape* part = FindMapPart(name);
-    if (part != nullptr && part->m_Active) {
-        if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-            part->markRead();
-            part->m_Sphere.center = pos;
-            return true;
-        }
-        if (part->m_Type == BOUNDING_SHAPE_BOX) {
-            part->markRead();
-            part->m_Box.matrix.SetTranslate(pos);
-            return true;
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            if (part->m_Active) {
+                if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
+                    part->markRead();
+                    part->m_Sphere.center = pos;
+                    return true;
+                }
+                if (part->m_Type == BOUNDING_SHAPE_BOX) {
+                    part->markRead();
+                    part->m_Box.matrix.SetTranslate(pos);
+                    return true;
+                }
+            }
         }
     }
     return false;
@@ -425,28 +452,34 @@ bool Manager::addBoundingSphere(const std::string& name, const math::Vec3& cente
 
 // 0x71003deec8
 void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
-    {
-        std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+    if (tree != nullptr) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string_view(shapes.GetObb(i).m_Name) == name) {
-                CBShapeData::Shape shape = shapes.GetObb(i);
-                *shape.m_Mark = (*shape.m_Mark & ~1) | (enabled ? 1 : 0);
+            if (GetObb(shapes, i).m_Name == name) {
+                u8* mark = GetObb(shapes, i).m_Mark;
+                *mark = (*mark & ~1) | (enabled ? 1 : 0);
                 return;
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-            if (std::string_view(shapes.GetAabb(i).m_Name) == name) {
-                CBShapeData::Shape shape = shapes.GetAabb(i);
-                *shape.m_Mark = (*shape.m_Mark & ~1) | (enabled ? 1 : 0);
+            if (GetAabb(shapes, i).m_Name == name) {
+                u8* mark = GetAabb(shapes, i).m_Mark;
+                *mark = (*mark & ~1) | (enabled ? 1 : 0);
                 return;
             }
         }
     }
-    BoundingShape* part = FindMapPart(name);
-    if (part != nullptr && part->m_Active &&
-        (part->m_Type == BOUNDING_SHAPE_SPHERE || part->m_Type == BOUNDING_SHAPE_BOX)) {
-        part->m_Enabled = enabled;
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            if (part->m_Active &&
+                (part->m_Type == BOUNDING_SHAPE_SPHERE || part->m_Type == BOUNDING_SHAPE_BOX)) {
+                part->m_Enabled = enabled;
+            }
+        }
     }
 }
 

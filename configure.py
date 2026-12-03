@@ -67,7 +67,7 @@ GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp
 # LTO like the rest of the game.
 SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "gobj", "gogo_s", "memory",
             "proxy_mem_snd", "ray_voice", "sound3d_engine_gogo_s", "target_elf_file", "target_file",
-            "target_sound3d_engine", "target_vibration"]
+            "target_sound3d_engine", "target_sound3_d_engine", "target_vibration"]
 
 # Per-area settings: (glob, header set, extra flags, LTO). The first match wins.
 # Header sets (docs/TOOLCHAIN.md, "System headers"):

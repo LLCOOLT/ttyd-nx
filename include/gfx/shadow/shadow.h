@@ -91,7 +91,8 @@ public:
                       bool flag, const void* volume);
 
     Manager* m_Manager;                         // 0x18
-    std::unique_ptr<FrameBuffer> m_FrameBuffers[2];  // 0x20: the second only with initialize's third argument
+    std::unique_ptr<FrameBuffer> m_FrameBuffer0;  // 0x20
+    std::unique_ptr<FrameBuffer> m_FrameBuffer1;  // 0x28: only with initialize's third argument
     // The map was cleared this frame; DepthShadowObj::_drawCommon resets it (provisional name).
     bool m_IsCleared = false;                   // 0x30
     // Set by DepthShadowObj::_drawCommon once the map was drawn or skipped this frame.

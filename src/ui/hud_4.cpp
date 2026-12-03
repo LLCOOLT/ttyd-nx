@@ -21,11 +21,20 @@
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "ui/ui.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "sys/proc/proc.h"
+#include "sys/system.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/party/manager.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "gfx/filters/silhouette_resolver.h"
 #include <cmath>
 
@@ -328,6 +337,22 @@ void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     }
 }
 
+static inline u8* StatusWorkPtr(uintptr_t off) {
+    return reinterpret_cast<u8*>(&g_StatusWork) + off;
+}
+
+static inline void StepStatusVal(s16& cur, s16 target) {
+    s32 diff = target - cur;
+    if (diff == 0) {
+        return;
+    }
+    if (diff > -10 && diff < 10) {
+        cur += (cur < target) ? 1 : -1;
+    } else {
+        cur += static_cast<s16>(diff / 10);
+    }
+}
+
 // The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than
 // Mario's is played or STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the
 // numbers and the key assignments.
@@ -345,19 +370,533 @@ void StatusWindowMain() {
         status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
         return;
     }
-    // TODO (about 11.5 KB, not drafted): the rest of the frame. Known from the disassembly: the
-    // bar stays out while the field is in or entering a battle (wld::fld::Manager::m_InBattle,
-    // NPC battle entries, m_BattleStarting) or a shop runs ("ShopMain"); the coin counter's
-    // place follows the bone "IO_Coin"; the numbers are compared (StatusWindowCheck) and
-    // written with StatusSetText to "Lct_Hp_MAR/Txt_1", "Lct_Hp_Party/Txt_1", "Lct_Fp/Txt_1"
-    // and their "_2"/"_Sdw" nodes, the partner's icon set (StatusPartyHpIconSet), coins
-    // gained or paid sound "SE_SYS_Coin_Get"/"SE_SYS_Coin_Pay" ("Info_Status_Change_Coin_Lost"),
-    // the star power gauge ("Lct_Sp", "Txt_Sp_Sdw", "Info_Status_Gauge_SpSkill_In/_Out/_Hide",
-    // "SE_BTL_SYS_Special_Gauge_Lamp_On_Lv"/"_Off_Lv" by the crystal stars, STG0_07/STG0_17),
-    // the bar's slide ("Info_Status_In"/"_Out"/"_Open1", "Info_Status_Coin_In"/"_Out") and the
-    // key parts ("Lct_Key" "Info_Status_Key_In"/"_Out", "Info_Status_Key_L_Enable"/"_Disable";
-    // "Lct_KeyAssign_1"/"_2" "Unit_Status_Key_M_In"/"_M_Out") by Mario's stop
-    // (Player::isLowPriorityStop) and the badges held; the caption opens (Caption::open).
+
+    auto& slideTime = *reinterpret_cast<f32*>(StatusWorkPtr(0x4));
+    auto& slideStep = *reinterpret_cast<f32*>(StatusWorkPtr(0x8));
+    auto& slideStart = *reinterpret_cast<f32*>(StatusWorkPtr(0xc));
+    auto& slidePrev = *reinterpret_cast<f32*>(StatusWorkPtr(0x10));
+    auto& slideTarget = *reinterpret_cast<f32*>(StatusWorkPtr(0x14));
+    auto& idleStop = *reinterpret_cast<s32*>(StatusWorkPtr(0x88));
+    auto& coinMaxed = *reinterpret_cast<bool*>(StatusWorkPtr(0x9a));
+    auto& statusDisabled = *reinterpret_cast<bool*>(StatusWorkPtr(0x9b));
+    auto& spBlinkCounter = *reinterpret_cast<s32*>(StatusWorkPtr(0xc8));
+
+    bool b7 = false;
+    bool b8 = false;
+    bool b9 = false;
+    wld::fld::Manager* fldMgr = wld::fld::g_Manager;
+    if (fldMgr != nullptr) {
+        if (!fldMgr->m_InBattle && fldMgr->m_NpcManager->m_BattleEntries.empty() &&
+            !fldMgr->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+            if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
+                StatusCoinReset();
+                b8 = true;
+                goto after_field_check;
+            }
+            if (fldMgr->m_PlayerManager != nullptr) {
+                wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario");
+                if (mario != nullptr) {
+                    b9 = ((mario->m_StatusFlags >> 6) & 1) != 0;
+                    if (b9) {
+                        b7 = !status->isPartAnimEnd("Lct_Key", 1);
+                    }
+                    bool stopFlag = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0 ||
+                                    mario->isLowPriorityStop() ||
+                                    mario->m_StateManager->m_Current->m_Id == 0x11;
+                    if (pouch::g_PouchData->hp > 0) {
+                        b8 = stopFlag;
+                    }
+                }
+            }
+        }
+        if (Layer* statusBind = g_Manager->findBind("Info_Status")) {
+            gfx::lct::Manager* locators = statusBind->m_Model->m_Obj->m_Locators;
+            s32 bone = locators->findBoneIndex("IO_Coin");
+            gfx::lct::LocatorList::iterator it = locators->m_Locators.begin();
+            if (it != locators->m_Locators.end()) {
+                while (it->m_BoneIndex != bone) {
+                    ++it;
+                }
+                if (vgetq_lane_f32(it->m_Translate->m_Vec, 2) != 0.0f) {
+                    it->m_Translate->setZ(0.0f);
+                }
+            }
+        }
+    }
+
+after_field_check:
+    if (fldMgr != nullptr && !fldMgr->m_InBattle &&
+        fldMgr->m_NpcManager->m_BattleEntries.empty() && !fldMgr->m_BattleStarting &&
+        !pouch::g_PouchData->gameoverNoCheck) {
+        if (b8) {
+            if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) != 0) {
+                g_Manager->m_Caption->close();
+                if (!(b9 && b7) && pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                    g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                }
+            }
+            if (StatusWindowCheck() || coinMaxed) {
+                if (coinMaxed) {
+                    coinMaxed = false;
+                    g_StatusWork.flags |= STATUS_COIN_MAX;
+                }
+                g_StatusWork.stayFrames =
+                    static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 2.0f;
+            }
+            g_StatusWork.idleFrames = 0;
+        } else {
+            bool playerBusy = false;
+            if (fldMgr->m_PlayerManager != nullptr) {
+                wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario");
+                if (mario != nullptr && mario->m_StateManager->m_Current != nullptr) {
+                    s32 sid = mario->m_StateManager->m_Current->m_Id;
+                    playerBusy = (sid == 9 || sid == 0x12);
+                }
+            }
+            wld::fld::player::Player* mario =
+                (fldMgr->m_PlayerManager != nullptr) ? fldMgr->m_PlayerManager->find("mario") : nullptr;
+            if (mario == nullptr) {
+                if (g_StatusWork.stayFrames <= 0.0f &&
+                    (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200)) != 0) {
+                    if (!g_Manager->m_Caption->m_Stopped) {
+                        g_Manager->m_Caption->close();
+                        g_Manager->m_Caption->m_Holding = true;
+                    }
+                    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                        g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                    }
+                }
+                g_StatusWork.idleFrames = 0;
+                idleStop = 0;
+            } else {
+                f32 dist = (g_StatusWork.marioPos - mario->m_Position).Length();
+                if (dist >= 0.1f || playerBusy) {
+                    if (g_StatusWork.stayFrames <= 0.0f &&
+                        (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200)) != 0) {
+                        if (!g_Manager->m_Caption->m_Stopped) {
+                            g_Manager->m_Caption->close();
+                            g_Manager->m_Caption->m_Holding = true;
+                        }
+                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                            g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                        }
+                    }
+                    g_StatusWork.idleFrames = 0;
+                    idleStop = 0;
+                } else {
+                    f32 nextIdle =
+                        static_cast<f32>(g_StatusWork.idleFrames) + pouch::g_PouchData->fieldTimeStep;
+                    if (g_StatusWork.stayFrames <= 0.0f &&
+                        pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                        g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                    }
+                    f32 maxIdle = static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
+                    g_StatusWork.idleFrames = static_cast<s32>(maxIdle);
+                    if (nextIdle > maxIdle && idleStop == 0 && g_StatusWork.stayFrames <= 0.0f &&
+                        (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | STATUS_CLOSED)) == 0) {
+                        g_StatusWork.idleFrames = static_cast<s32>(nextIdle);
+                        g_Manager->m_Caption->open(false, true, false);
+                        u16 f = g_StatusWork.flags;
+                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                            f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
+                        }
+                        g_StatusWork.flags = f | 0x100;
+                    } else {
+                        g_StatusWork.idleFrames = static_cast<s32>(nextIdle);
+                        if (g_StatusWork.stayFrames <= 0.0f) {
+                            g_Manager->m_Caption->close();
+                        }
+                    }
+                }
+            }
+
+            if (g_StatusWork.coinOnly) {
+                bool animBusy = false;
+                if (!status->m_Parts.empty()) {
+                    gfx::ModelAnim* a0 = status->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+                    gfx::ModelAnim* a1 = status->m_Model->m_Obj->m_AnimSet->m_Anims[1];
+                    if ((a0 != nullptr && a0->m_FrameCtrl != nullptr && !a0->m_IsEnded) ||
+                        (a1 != nullptr && a1->m_FrameCtrl != nullptr && !a1->m_IsEnded)) {
+                        animBusy = true;
+                    }
+                }
+                if (!animBusy) {
+                    if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) == 0) {
+                        g_Manager->m_Caption->open(false, true, false);
+                        u16 f = g_StatusWork.flags;
+                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                            f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
+                        }
+                        g_StatusWork.flags = f | 0x100;
+                        g_StatusWork.stayFrames =
+                            static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
+                    } else {
+                        g_Manager->m_Caption->close();
+                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                            g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                        }
+                        idleStop = 1;
+                        g_StatusWork.stayFrames =
+                            static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
+                    }
+                }
+            }
+
+            if (StatusWindowCheck() || (g_StatusWork.flags & STATUS_STATUS_ONLY) != 0 || coinMaxed) {
+                g_StatusWork.flags &= ~STATUS_STATUS_ONLY;
+                if (coinMaxed) {
+                    coinMaxed = false;
+                    g_StatusWork.flags |= STATUS_COIN_MAX;
+                }
+                g_StatusWork.stayFrames =
+                    static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 2.0f;
+                if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) == 0 &&
+                    pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                    if (!g_StatusWork.winStopCheck && !(g_StatusWork.flags & STATUS_COIN_MAX)) {
+                        g_StatusWork.flags = (g_StatusWork.flags & 0xfdf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
+                    } else {
+                        g_StatusWork.flags = (g_StatusWork.flags & 0xfff1) | 0x204;
+                    }
+                }
+            }
+        }
+        if (g_StatusWork.stayFrames > 0.0f) {
+            g_StatusWork.stayFrames -= pouch::g_PouchData->fieldTimeStep;
+        }
+        if (fldMgr->m_PlayerManager != nullptr) {
+            if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
+                g_StatusWork.marioPos = mario->m_Position;
+            }
+        }
+        if ((g_StatusWork.flags & STATUS_OPENED) != 0) {
+            g_StatusWork.flags &= ~(STATUS_CLOSING | STATUS_CLOSE_PENDING);
+        }
+        if ((g_StatusWork.flags & STATUS_CLOSED) != 0) {
+            g_StatusWork.flags &= ~(STATUS_OPENING | STATUS_OPEN_PENDING);
+        }
+    } else {
+        if (g_Manager->m_Caption->m_State < CAPTION_STATE_CLOSE) {
+            g_Manager->m_Caption->m_State = CAPTION_STATE_CLOSE;
+        }
+    }
+
+    bool inShop = (sys::proc::g_Manager->find("ShopMain") != nullptr);
+    g_StatusWork.coinOnly = false;
+    if ((g_StatusWork.flags & (STATUS_OPEN_PENDING | STATUS_FORCE_OPEN)) != 0) {
+        slideTarget = 1.0f;
+        slideTime = 0.0f;
+        slidePrev = slideStart;
+        slideStep = 16.0f / g_StatusWork.slideSpeed;
+        if (!(g_StatusWork.flags & 0x200)) {
+            if (g_StatusWork.flags & STATUS_COIN_HOLD) {
+                status->playAnim("Info_Status_Coin_In", 1, false, false, false);
+            }
+            u32 idx = ((pouch::g_PouchData->starPoint > 0 ? 1u : 0u) |
+                       (g_StatusWork.shown.partyId != 0 ? 2u : 0u)) - 1;
+            static const char* const s_OpenAnims[3] = {
+                "Info_Status_Open3",
+                "Info_Status_Open2",
+                "Info_Status_OpenAll",
+            };
+            status->playAnim(idx < 3 ? s_OpenAnims[idx] : "Info_Status_Open1", 8, false, false, false);
+            const auto* gsw = reinterpret_cast<const pouch::GswEvent*>(pouch::g_PouchData->gswEvent);
+            bool hasParty = (gsw->CompareNo("STG0_07") < 2) || pouch::g_PouchData->party[1].joined;
+            bool hasBadge =
+                (gsw->CompareNo("STG0_17") < 2) || (pouch::g_PouchData->getHaveBadgeCount() > 0);
+            f32 keyFrame = hasParty ? (hasBadge ? 2.0f : 1.0f) : (hasBadge ? 2.0f : 0.0f);
+            status->setPartAnimFrame("Lct_Key", 1, keyFrame);
+            if (hasParty) {
+                status->playPartAnim("Lct_Key",
+                                     pouch::g_PouchData->getPartyCount() > 0
+                                         ? "Info_Status_Key_L_Enable"
+                                         : "Info_Status_Key_L_Disable",
+                                     2, false, false, false);
+            }
+            if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) != 0) {
+                status->playAnim("Info_Status_In", 0, false, false, false);
+                status->playAnim("Info_Status_Coin_In", 1, false, false, false);
+            }
+            if (inShop || (fldMgr != nullptr && fldMgr->isBattle()) ||
+                pouch::g_PouchData->battleEntryFlag) {
+                status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
+                status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
+                status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
+            } else {
+                wld::fld::player::Player* mario =
+                    (fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr)
+                        ? fldMgr->m_PlayerManager->find("mario")
+                        : nullptr;
+                bool showKey = true;
+                if (mario != nullptr && ((g_StatusWork.flags & (STATUS_CLOSING | STATUS_CLOSED)) != 0 ||
+                                         mario->m_StopWait->isStop() ||
+                                         mario->m_StopWait->request)) {
+                    showKey = false;
+                }
+                if (showKey) {
+                    status->playPartAnim("Lct_Key", "Info_Status_Key_In", 0, false, false, false);
+                    status->playPartAnim("Lct_KeyAssign_1",
+                                         pouch::g_PouchData->getPartyCount() >= 2
+                                             ? "Unit_Status_Key_M_In"
+                                             : "Unit_Status_Key_Hide",
+                                         0, false, false, false);
+                } else {
+                    status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
+                    status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
+                }
+                wld::fld::player::Player* m2 =
+                    (fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr)
+                        ? fldMgr->m_PlayerManager->find("mario")
+                        : nullptr;
+                bool showKey2 = showKey && m2 != nullptr &&
+                                (m2->m_Flags->action & 0xb) != 0xb &&
+                                pouch::g_PouchData->getPartyCount() > 0;
+                status->playPartAnim("Lct_KeyAssign_2",
+                                     showKey2 ? "Unit_Status_Key_M_In" : "Unit_Status_Key_Hide",
+                                     0, false, false, false);
+            }
+        } else {
+            status->playAnim("Info_Status_Coin_In", 1, false, false, false);
+        }
+        g_StatusWork.flags &= 0xff33;
+    } else if ((g_StatusWork.flags & (STATUS_CLOSE_PENDING | STATUS_FORCE_CLOSE)) != 0) {
+        slideTarget = 0.0f;
+        slideTime = 0.0f;
+        slidePrev = slideStart;
+        slideStep = 28.0f / g_StatusWork.slideSpeed;
+        if ((g_StatusWork.flags & (STATUS_COIN_HOLD | 0x200)) == 0x200) {
+            status->playAnim("Info_Status_Coin_Out", 1, false, false, false);
+        } else {
+            if ((g_StatusWork.flags & (STATUS_CLOSING | STATUS_CLOSED)) != 0) {
+                status->playAnim("Info_Status_Out", 0, false, false, false);
+            }
+            if (!(g_StatusWork.flags & STATUS_COIN_HOLD)) {
+                status->playAnim("Info_Status_Coin_Out", 1, false, false, false);
+            }
+            if (inShop || (fldMgr != nullptr && fldMgr->isBattle())) {
+                status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
+                status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
+                status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
+            } else {
+                if (std::strcmp(status->getPartAnimName("Lct_Key", 0), "Info_Status_Key_In") == 0) {
+                    status->playPartAnim("Lct_Key", "Info_Status_Key_Out", 0, false, false, false);
+                }
+                if (std::strcmp(status->getPartAnimName("Lct_KeyAssign_1", 0), "Unit_Status_Key_M_In") == 0) {
+                    status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_M_Out", 0, false, false, false);
+                }
+                if (std::strcmp(status->getPartAnimName("Lct_KeyAssign_2", 0), "Unit_Status_Key_M_In") == 0) {
+                    status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_M_Out", 0, false, false, false);
+                }
+            }
+        }
+        g_StatusWork.flags &= 0xf533;
+    }
+
+    for (auto& [loc, model] : status->m_PartModels) {
+        if (std::strcmp(loc->m_Name, "Lct_Sp") == 0) {
+            if (model != nullptr) {
+                gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0];
+                if (a0 != nullptr && a0->m_FrameCtrl != nullptr && !a0->m_IsEnded) {
+                    return;
+                }
+            }
+            break;
+        }
+    }
+
+    g_StatusWork.shown.apShown = g_StatusWork.shown.ap;
+    if (!statusDisabled) {
+        StatusValues now;
+        GetStatusValues(&now);
+        spBlinkCounter = (spBlinkCounter + 1) % 0x4b0;
+        if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200 | STATUS_COIN_HOLD)) != 0) {
+            Layer* st = g_Manager->findBind("Info_Status");
+            g_StatusWork.shown.partyId = now.partyId;
+            bool inAnim = false;
+            bool coinInAnim = false;
+            if (!st->m_Parts.empty()) {
+                gfx::ModelAnim* a0 = st->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+                if (a0 == nullptr || a0->m_FrameCtrl == nullptr || a0->m_IsEnded) {
+                    inAnim = (a0 != nullptr && std::strcmp(a0->m_Name, "Info_Status_In") == 0);
+                }
+                gfx::ModelAnim* a1 = st->m_Model->m_Obj->m_AnimSet->m_Anims[1];
+                if (a1 == nullptr || a1->m_FrameCtrl == nullptr || a1->m_IsEnded) {
+                    coinInAnim = (a1 != nullptr && std::strcmp(a1->m_Name, "Info_Status_Coin_In") == 0);
+                }
+            }
+            if (now.coin == g_StatusWork.shown.coin) {
+                if (st->m_Parts.empty() || st->m_Model->m_Obj->m_AnimSet->m_Anims[4] == nullptr ||
+                    st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_IsLooped) {
+                    st->setAnimEnd(4);
+                    if (!st->m_Parts.empty() && st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
+                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 0.0f;
+                    }
+                }
+            } else if (coinInAnim && fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr) {
+                if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
+                    if (mario->m_StopWait->isStop() || mario->m_StopWait->request) {
+                        const char* seName = nullptr;
+                        if (now.coin <= g_StatusWork.shown.coin) {
+                            st->playAnim("Info_Status_Change_Coin_Lost", 4, false, false, false);
+                            seName = "SE_SYS_Coin_Pay";
+                        } else {
+                            st->playAnim("Info_Status_Change_Coin_Get", 4, false, false, false);
+                            seName = "SE_SYS_Coin_Get";
+                        }
+                        if (!st->m_Parts.empty() &&
+                            st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
+                            st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 1.0f;
+                        }
+                        snd::se::Play("", seName, snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+            }
+
+            if (inAnim) {
+                StepStatusVal(g_StatusWork.shown.hp, now.hp);
+                StepStatusVal(g_StatusWork.shown.hp, now.hp);
+                StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
+                StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
+                StepStatusVal(g_StatusWork.shown.fp, now.fp);
+                StepStatusVal(g_StatusWork.shown.fp, now.fp);
+                StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
+                StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
+                StepStatusVal(g_StatusWork.shown.ap, now.ap);
+                StepStatusVal(g_StatusWork.shown.ap, now.ap);
+                StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
+                StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
+                if (g_StatusWork.shown.starPoint < now.starPoint) {
+                    s32 d = now.starPoint - g_StatusWork.shown.starPoint;
+                    if (d < 10) {
+                        g_StatusWork.shown.starPoint++;
+                    } else {
+                        g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                    }
+                } else {
+                    g_StatusWork.shown.starPoint = now.starPoint;
+                }
+                if (g_StatusWork.shown.starPoint < now.starPoint) {
+                    s32 d = now.starPoint - g_StatusWork.shown.starPoint;
+                    if (d < 10) {
+                        g_StatusWork.shown.starPoint++;
+                    } else {
+                        g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                    }
+                } else {
+                    g_StatusWork.shown.starPoint = now.starPoint;
+                }
+                if (g_StatusWork.shown.partyId != 0) {
+                    StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
+                    StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
+                    StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
+                    StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
+                }
+                if (coinInAnim) {
+                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                }
+            } else if (coinInAnim) {
+                StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                StepStatusVal(g_StatusWork.shown.coin, now.coin);
+            }
+            if (g_StatusWork.shown.starPoint > 99) {
+                g_StatusWork.shown.starPoint = 99;
+            }
+            if (g_StatusWork.shown.coin > 9999) {
+                g_StatusWork.shown.coin = 9999;
+            }
+        }
+    }
+
+    StatusSetText("Lct_Fp/Txt_1", "Info_Status_00", g_StatusWork.shown.maxFp);
+    StatusSetText("Lct_Fp/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxFp);
+    StatusSetText("Lct_Fp/Txt_2", "Info_Status_01", g_StatusWork.shown.fp);
+    StatusSetText("Lct_Fp/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.fp);
+    StatusSetText("Lct_Hp_MAR/Txt_1", "Info_Status_00", g_StatusWork.shown.maxHp);
+    StatusSetText("Lct_Hp_MAR/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxHp);
+    StatusSetText("Lct_Hp_MAR/Txt_2", "Info_Status_01", g_StatusWork.shown.hp);
+    StatusSetText("Lct_Hp_MAR/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.hp);
+    StatusSetText("Lct_Hp_Party/Txt_1", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
+    StatusSetText("Lct_Hp_Party/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
+    StatusSetText("Lct_Hp_Party/Txt_2", "Info_Status_01", g_StatusWork.shown.partyHp);
+    StatusSetText("Lct_Hp_Party/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.partyHp);
+    StatusSetText("Txt_Sp", "Info_Status_01", g_StatusWork.shown.starPoint);
+    StatusSetText("Txt_Sp_Sdw", "Info_Status_01", g_StatusWork.shown.starPoint);
+    StatusSetText("Txt_Coin", "Info_Status_01", g_StatusWork.shown.coin);
+    StatusSetText("Txt_Coin_Sdw", "Info_Status_01", g_StatusWork.shown.coin);
+
+    switch (g_StatusWork.shown.partyId) {
+        case 1:
+        case 2:
+        case 3:
+        case 5:
+        case 6:
+        case 7:
+            if (Layer* st = g_Manager->findBind("Info_Status")) {
+                st->setPartAnimFrame("Lct_Hp_Party", 2, static_cast<f32>(g_StatusWork.shown.partyId));
+            }
+            break;
+        case 4: {
+            static const s32 s_YoshiColors[7] = {4, 8, 9, 10, 11, 12, 13};
+            u8 color = pouch::g_PouchData->party[4].color;
+            if (color < 7) {
+                StatusPartyHpIconSet(s_YoshiColors[color]);
+            }
+            break;
+        }
+    }
+
+    s16 maxAp = pouch::g_PouchData->maxAp;
+    Layer* st = g_Manager->findBind("Info_Status");
+    st->setAnimFrame(2, static_cast<f32>(maxAp / 100));
+
+    s16 apShown = g_StatusWork.shown.apShown;
+    s16 apNow = g_StatusWork.shown.ap;
+    std::string spAnimName;
+    bool spAnimEnded = true;
+    for (auto& [loc, model] : st->m_PartModels) {
+        if (std::strcmp(loc->m_Name, "Lct_Sp") == 0) {
+            if (model != nullptr) {
+                if (gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0]) {
+                    spAnimName = a0->m_Name;
+                    spAnimEnded = (a0->m_FrameCtrl == nullptr || a0->m_IsEnded);
+                }
+            }
+            break;
+        }
+    }
+
+    s32 starLevel = apNow / 100;
+    s32 starFrac = apNow - starLevel * 100;
+    if (apNow == apShown) {
+        if (starFrac == 0) {
+            if (spAnimName == "Info_Status_Gauge_SpSkill_Out" && !spAnimEnded) {
+                goto set_sp_frame;
+            }
+            if (spAnimName != "Info_Status_Gauge_SpSkill_Hide") {
+                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Hide", 0, false, false, false);
+            }
+        }
+    } else {
+        s32 prevLevel = apShown / 100;
+        if (starLevel < prevLevel) {
+            if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
+                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
+            }
+            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_Off_Lv" + std::to_string(prevLevel);
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (prevLevel < starLevel) {
+            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Out", 0, false, false, false);
+            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_On_Lv" + std::to_string(starLevel);
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+            return;
+        } else if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
+            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
+        }
+    }
+
+set_sp_frame:
+    st->setAnimFrame(3, static_cast<f32>(starLevel));
+    st->setPartAnimFrame("Lct_Sp", 1, static_cast<f32>(starFrac));
 }
 
 void StatusFlashCoin() {

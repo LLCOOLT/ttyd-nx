@@ -211,7 +211,7 @@ public:
     // An object the context owns, destroyed and given back to the pool (as::PoolFree) with it.
     class Owned {
     public:
-        virtual ~Owned();
+        virtual ~Owned() {}
     };
     // FIXME: RTTI names the owned object's class as::Context::WorkMemoryBase (the chr natives'
     // VerticalJumpParam derives from it); Owned is kept for the code that uses it.

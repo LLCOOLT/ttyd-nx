@@ -314,9 +314,47 @@ void InitializeVoiceData() {
         s_VoiceInfo[i].linkIndex = i;
     }
     s_VoiceFind = CreateFind<VoiceFind>(count);
-    // TODO: the second pass (0x7100018fc8-0x7100019d1c) walks the same lists again, pushes each
-    // entry with its VoiceInfo, puts each voice's flag name into the flag name table
-    // (0x7100f09490) and its position into flagId, as SetupSeqVoiceInfo does.
+    s32 voiceIdx = 0;
+    for (s32 archive = 0; archive < 2; archive++) {
+        if (!g_Target->IsArchiveOpen(archive)) {
+            continue;
+        }
+        const void* id = g_Target->GetArchiveName(archive);
+        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+            if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
+                continue;
+            }
+            const void* langId = g_Target->GetAddonArchiveName(archive, lang);
+            for (s32 i = 0; i < s_CategoryDataNum; i++) {
+                const DataList<VoiceData>* list = static_cast<const DataList<VoiceData>*>(
+                    g_Target->FindDataList("snd::data::s_voiceDataList", id, langId, s_CategoryData[i]));
+                if (list != nullptr) {
+                    for (s32 j = 0; j < list->num; j++) {
+                        VoiceData* voice = const_cast<VoiceData*>(&list->data[j]);
+                        if (s_VoiceFind->Find(voice->name) != nullptr) {
+                            continue;
+                        }
+                        // TODO: register voice->flagName, m_EffectSignalName, m_EventName in 0x7100f09490.
+                        s_VoiceFind->Push(voice->name, voice, &s_VoiceInfo[voiceIdx++]);
+                    }
+                }
+            }
+        }
+        for (s32 i = 0; i < s_CategoryDataNum; i++) {
+            const DataList<VoiceData>* list = static_cast<const DataList<VoiceData>*>(
+                g_Target->FindDataList("snd::data::s_voiceDataList", id, nullptr, s_CategoryData[i]));
+            if (list != nullptr) {
+                for (s32 j = 0; j < list->num; j++) {
+                    VoiceData* voice = const_cast<VoiceData*>(&list->data[j]);
+                    if (s_VoiceFind->Find(voice->name) != nullptr) {
+                        continue;
+                    }
+                    // TODO: register voice->flagName, m_EffectSignalName, m_EventName in 0x7100f09490.
+                    s_VoiceFind->Push(voice->name, voice, &s_VoiceInfo[voiceIdx++]);
+                }
+            }
+        }
+    }
     if (s_VoiceFind->m_Sorted != nullptr) {
         s_VoiceFind->Sort();
     }

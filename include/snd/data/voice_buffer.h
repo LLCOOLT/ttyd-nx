@@ -82,107 +82,103 @@ public:
         s32 m_Loop;
         s32 m_AutoReleaseWait;
     };  // 0x1d4
-    f32 m_Volume;  // 0x1d8
+    f32 m_Volume = 1.0f;  // 0x1d8
     // The volume for the output modes 1 and 2 (TV and handheld; IProxy::GetOutputMode) and the
     // three output scales the back end reads (0x710005e9dc-0x710005ea9c).
     union {
-        f32 m_ModeVolume[2];
+        f32 m_ModeVolume[2] = {1.0f, 1.0f};
         struct {
             f32 m_VolumeMode1;
             f32 m_VolumeMode2;
         };
     };  // 0x1dc
-    f32 m_OutputVolume[3];  // 0x1e4
+    f32 m_OutputVolume[3] = {1.0f, 1.0f, 1.0f};  // 0x1e4
     // The volume the position falls to (1: no falling off).
-    f32 m_PositionVolume;  // 0x1f0
+    f32 m_PositionVolume = 1.0f;  // 0x1f0
     // How many voices of the same data may play in a slot (negative: any).
-    s32 m_SlotLimit;  // 0x1f4
+    s32 m_SlotLimit = -1;  // 0x1f4
     // The flag name of the entry and its id (VoiceData::flagName, flagId).
-    char m_FlagName[0x40];  // 0x1f8
-    s32 m_FlagId;           // 0x238
-    s32 m_Priority;         // 0x23c
+    char m_FlagName[0x40] = {};  // 0x1f8
+    s32 m_FlagId = 0;       // 0x238
+    s32 m_Priority = 0;     // 0x23c
     // Whether the oldest voices are kept when over m_SlotLimit, rather than stopped.
-    s32 m_KeepOldest;  // 0x240
+    s32 m_KeepOldest = 0;  // 0x240
     // Whether the voice reads the back end's switches. FIXME: also read as "stops with a fade".
     union {
-        s32 m_UseSwitch;
+        s32 m_UseSwitch = 0;
         s32 m_StopWithFade;
     };  // 0x244
     // The decimation: within m_DecimationTime milliseconds of the last start the voice is refused,
     // within m_DecimationRange it plays at m_DecimationVolume and m_DecimationLpf.
-    f32 m_DecimationTime;    // 0x248
-    f32 m_DecimationRange;   // 0x24c
-    f32 m_DecimationVolume;  // 0x250
-    f32 m_DecimationLpf;     // 0x254
-    s32 m_StreamType;        // 0x258
-    s32 m_DelayType;         // 0x25c
-    f32 m_BaseVolume;  // 0x260
-    f32 m_Pitch;       // 0x264
-    f32 m_Pan;         // 0x268
-    f32 m_Span;        // 0x26c
-    f32 m_Delay;       // 0x270
+    f32 m_DecimationTime = 0.0f;    // 0x248
+    f32 m_DecimationRange = 0.0f;   // 0x24c
+    f32 m_DecimationVolume = 0.0f;  // 0x250
+    f32 m_DecimationLpf = 0.0f;     // 0x254
+    s32 m_StreamType = 0;        // 0x258
+    s32 m_DelayType = 0;         // 0x25c
+    f32 m_BaseVolume = 1.0f;  // 0x260
+    f32 m_Pitch = 0.0f;       // 0x264
+    f32 m_Pan = 0.0f;         // 0x268
+    f32 m_Span = 0.0f;        // 0x26c
+    f32 m_Delay = 0.0f;       // 0x270
     // Where playing starts (ms) and the range of a random start.
-    f32 m_StartOffset;   // 0x274
-    f32 m_RandomOffset;  // 0x278
+    f32 m_StartOffset = 0.0f;   // 0x274
+    f32 m_RandomOffset = 0.0f;  // 0x278
     // The longest the voice plays (ms, below 0 for no limit).
     union {
-        f32 m_MaxTime;
+        f32 m_MaxTime = -1.0f;
         f32 m_AutoStop;
     };  // 0x27c
     // The envelope (attack, hold, decay, sustain, release; ms; Param::SetEnvelope's arguments);
     // the release, unset for none, is also the shortest release a stop may take.
-    union {
-        f32 m_Envelope[5];
-        struct {
-            f32 m_Attack;
-            f32 m_Hold;
-            f32 m_Decay;
-            f32 m_Sustain;
-            union {
-                f32 m_ReleaseTime;
-                f32 m_Release;
-            };
-        };
-    };  // 0x280
+    struct Envelope {
+        f32 m_Attack = 0.0f;
+        f32 m_Hold = 0.0f;
+        f32 m_Decay = 0.0f;
+        f32 m_Sustain = 1.0f;
+        f32 m_ReleaseTime = 0.0f;
+        f32& operator[](s32 i) { return (&m_Attack)[i]; }
+        const f32& operator[](s32 i) const { return (&m_Attack)[i]; }
+    } m_Envelope;  // 0x280
     // The random ranges (min, max) of the volume, the pitch, the pan, the span and the delay, and
     // the swings (min, max, time min, time max; Param::Swing) of the volume, the pitch and the span.
-    f32 m_RandomVolume[2];  // 0x294
-    f32 m_RandomPitch[2];   // 0x29c
-    f32 m_RandomPan[2];     // 0x2a4
-    f32 m_RandomSpan[2];    // 0x2ac
-    f32 m_RandomDelay[2];   // 0x2b4
-    f32 m_VolumeSwing[4];   // 0x2bc
-    f32 m_PitchSwing[4];    // 0x2cc
-    f32 m_SpanSwing[4];     // 0x2dc
-    f32 m_Lpf;              // 0x2ec
-    s32 m_BiquadType;       // 0x2f0
-    f32 m_Biquad;           // 0x2f4
-    f32 m_OutputScale;      // 0x2f8
-    f32 m_SendAuxA;         // 0x2fc
-    f32 m_SendAuxB;         // 0x300
-    f32 m_SendAuxC;         // 0x304
-    f32 m_SubMixSendA;      // 0x308
-    f32 m_SubMixSendB;      // 0x30c
+    f32 m_RandomVolume[2] = {};  // 0x294
+    f32 m_RandomPitch[2] = {};   // 0x29c
+    f32 m_RandomPan[2] = {};     // 0x2a4
+    f32 m_RandomSpan[2] = {};    // 0x2ac
+    f32 m_RandomDelay[2] = {};   // 0x2b4
+    f32 m_VolumeSwing[4] = {};   // 0x2bc
+    f32 m_PitchSwing[4] = {};    // 0x2cc
+    f32 m_SpanSwing[4] = {};     // 0x2dc
+    f32 m_Lpf = 0.0f;         // 0x2ec
+    s32 m_BiquadType = 0;     // 0x2f0
+    f32 m_Biquad = 0.0f;      // 0x2f4
+    f32 m_OutputScale = 1.0f; // 0x2f8
+    f32 m_SendAuxA = 0.0f;    // 0x2fc
+    f32 m_SendAuxB = 0.0f;    // 0x300
+    f32 m_SendAuxC = 0.0f;    // 0x304
+    f32 m_SubMixSendA = 0.0f; // 0x308
+    f32 m_SubMixSendB = 0.0f; // 0x30c
     // The 3D parameters Sound3DActorNX::StartSound hands the toolkit: which of volume, pan, span,
     // filter and priority the distance controls, the decay curve (1: logarithmic, else linear),
     // the decay ratios of the two output modes, the doppler factor and the user parameter (the
     // extra flags, bits 8 up; negative: none).
-    s32 m_3DVolume;  // 0x310
-    s32 m_3DPan;     // 0x314
-    s32 m_3DSpan;    // 0x318
+    s32 m_3DVolume = 1;  // 0x310
+    s32 m_3DPan = 1;     // 0x314
+    s32 m_3DSpan = 1;    // 0x318
     // FIXME: another reading has m_3DPriority here and m_3DFilter at 0x320.
     union {
-        s32 m_3DBiquad;
+        s32 m_3DBiquad = 1;
         s32 m_3DFilter;
     };  // 0x31c
-    s32 m_3DPriority;  // 0x320
+    s32 m_3DPriority = 0;  // 0x320
     union {
-        s32 m_DecayCurve;
+        s32 m_DecayCurve = 1;
         s32 m_3DDecayCurve;
     };  // 0x324
     // FIXME: also read as the distance at which it is out of range in the two output modes.
     union {
-        f32 m_DecayRatio[2];
+        f32 m_DecayRatio[2] = {0.9f, 0.9f};
         f32 m_3DDecayRatios[2];
         struct {
             f32 m_RangeMode1;
@@ -190,16 +186,16 @@ public:
         };
     };  // 0x328
     union {
-        s32 m_DopplerFactor;
+        s32 m_DopplerFactor = 0;
         s32 m_3DDopplerFactor;
     };  // 0x330
     union {
-        s32 m_UserParam;
+        s32 m_UserParam = 100;
         s32 m_3DFlags;
     };  // 0x334
     // Handed to the actor's 3D parameters.
     union {
-        s32 m_ActorParam[2];
+        s32 m_ActorParam[2] = {0x3f800000, 0x3f800000};
         struct {
             f32 m_ActorParamA;
             f32 m_ActorParamB;
@@ -209,24 +205,24 @@ public:
     // the event (Voice) and as the sound and effect signal (SeqVoice); the voice's destructor
     // gives back a trigger set and an action set.
     union {
-        char m_EffectSignalName[0x80];
+        char m_EffectSignalName[0x80] = {};
         char m_SoundSignalName[0x80];
     };  // 0x340
-    s32 m_EffectSignalId;    // 0x3c0
-    char m_EventName[0x80];  // 0x3c4
-    s32 m_EventId;           // 0x444
+    s32 m_EffectSignalId = 0;    // 0x3c0
+    char m_EventName[0x80] = {}; // 0x3c4
+    s32 m_EventId = 0;           // 0x444
     // The event flag of the voice (an event-driven sequence's element waits for its value), the
     // value it adds to the flag and how (1 subtracts, 2 adds; for a sequence, how it counts).
     union {
-        char m_SignalName[0x80];
+        char m_SignalName[0x80] = {};
         char m_EventFlagName[0x80];
     };  // 0x448
     union {
-        s32 m_SignalOffset;
+        s32 m_SignalOffset = 0;
         s32 m_EventValue;
     };  // 0x4c8
     union {
-        s32 m_SignalOffsetMode;
+        s32 m_SignalOffsetMode = 0;
         s32 m_EventCountMode;
     };  // 0x4cc
     s32 m_Options[OPTION_COUNT];  // 0x4d0

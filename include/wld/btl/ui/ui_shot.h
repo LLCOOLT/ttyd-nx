@@ -13,6 +13,7 @@ const s32 SHOT_BUTTON_COUNT = 3;
 
 class UIShot : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIShot() override;
 
     const UIType* getType() override;

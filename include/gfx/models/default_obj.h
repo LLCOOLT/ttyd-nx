@@ -140,6 +140,8 @@ struct ModelMaterial {
     bool isLayeredTracingPaper() const;
     // Whether the material's shading model is "bubble_blower" (0x710026a050).
     bool isBubbleBlower() const;
+    // The name of the material's shading model.
+    std::string getShadingModelName() const;
     // m_DrawType values (DRAW_TYPE_DEFAULT: use m_DefaultDrawType).
     enum DrawType : s32 {
         DRAW_TYPE_DEFAULT = -1,
@@ -622,6 +624,32 @@ private:
     // data ask for (0x7100260558). Both are written in part.
     void _createMaterials(nn::g3d::ResModel* res);
     void _createComponents();
+    // Parts of _createComponents that main compiled as functions of their own and folded back
+    // into it at link time (names invented).
+    void _createUiGrayScale();
+    void _createAuroraCoating(s32 shapeIndex);
+    // The constructor's other setup steps, in the order it runs them. Main has no copy of them:
+    // each is called once and the link-time inliner folds it into the constructor
+    // (0x71002596c4), which is why the constructor computes its members' addresses anew in
+    // every step.
+    // The g3d model object and the memory pools of its buffers.
+    void _initializeModel();
+    // A gfx::Shape for every shape of the resource.
+    void _createShapes();
+    // The draw data of every shape.
+    void _createShapeDraws();
+    // The batched models of the archive's graphics objects (grass).
+    void _createBatchObjs(const CreateArg& arg);
+    // The point and spot lights of the bones that ask for one.
+    void _createBoneLights();
+    // The stencil shadows of the bones that ask for one.
+    void _createStencilShadows();
+    // The samplers the materials' "ExtraSampler" user data adds.
+    void _createExtraSamplers();
+    // The materials' "resolution" shader parameter, from their "Thickness" and "PeraSize".
+    void _setResolutionParams();
+    // The GPU addresses of the skeleton's matrix palettes.
+    void _setupSkeletonBlockAddresses();
 
 public:
     bool m_MaskFromGfxFilter;  // 0x5d0 (chr::MaskFromGfxFilter)

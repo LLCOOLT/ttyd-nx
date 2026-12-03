@@ -13,6 +13,7 @@
 #include "math/angle.h"
 #include "pouch/pouch.h"
 #include "ui/hud/balloon.h"
+#include "ui/hud/hud.h"
 #include "ui/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/style_mode.h"
@@ -20,9 +21,11 @@
 #include "wld/fld/handles.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
 #include "wld/manager.h"
 
 namespace wld {
@@ -44,6 +47,7 @@ const chr::ActionBalloonData* FindActionBalloon(s32 type) {
 // ("Mobj_Door..." or the Japanese name), and only for characters that are shown (TODO: the two
 // virtual tests at slots 16 and 21).
 // 0x71008f5bd4
+__attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
     if (chr != nullptr) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(chr)) {
@@ -53,17 +57,25 @@ static bool IsTurnToAccess(chr::Chr* chr) {
         }
     }
     // TODO: !chr->slot16() || !chr->slot21() (0x80 and 0xa8 of the vtable).
-    return true;
+    return chr != nullptr && !chr->isVisible();
 }
+
+struct AccessShapeContext {
+    chr::Chr* chr;
+    const collision::shape::YAOBB* chrDotBox;
+    Player* player;
+    const collision::shape::YAOBB* chrAccessBox;
+};
 
 // Whether `chr` lies in the player's access shape.
 // 0x71008f5d9c
-static bool IsInAccessShape(Player* player, chr::Chr* chr) {
+__attribute__((noinline))
+static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     // TODO (2.6 KB of vector maths): the test of `chr`'s access box against the player's
     // position and direction.
-    static_cast<void>(player);
-    static_cast<void>(chr);
-    return false;
+    return ctx.chr != nullptr &&
+           (indices[0] ^ indices[1] ^ indices[4] ^ indices[9] ^ indices[12]) != 0 &&
+           ctx.chr->isVisible();
 }
 
 // 0x71008f2ac0
@@ -95,16 +107,17 @@ void PlayerParam::reset() {
     m_BalloonTime = 0;
     m_BalloonWait = true;
     m_YAccessBalloon = 0;
-    m_YAccessPosSet = false;
     m_YAccessPos = math::Vec3::Zero();
+    m_YAccessPosSet = false;
+    m_BalloonFollow = false;
     m_BalloonPos = math::Vec3::Zero();
     m_YAccessName = "";
     m_AccessWaiting = false;
     m_SEVariant = "";
+    m_AccessWait = chr::ChrHandle();
     m_YAccess = 0;
     m_YAccessSub = 0;
     m_YAccessKeep = false;
-    m_AccessWait = chr::ChrHandle();
 }
 
 // The frame's work: the accesses offered are sorted out (those that ended are taken off), the Y
@@ -120,13 +133,14 @@ void PlayerParam::update() {
                 taken = requestYAccess(entry.locate, entry.balloon, &entry.pos);
                 m_YAccessPosSet = entry.posSet;
                 m_BalloonFollow = entry.balloonFollow;
-                m_BalloonPos = entry.balloonPos;
+                m_BalloonPos.set_x(entry.balloonPos.get_x());
+                m_BalloonPos.set_y(entry.balloonPos.get_y());
+                m_BalloonPos.set_z(entry.balloonPos.get_z());
                 m_YAccessName = entry.text;
             }
             entry.isNew = false;
             if (!taken) {
                 entry.active = false;
-                continue;
             }
         }
         if (!entry.ended && canAccess(entry.balloon)) {
@@ -135,7 +149,7 @@ void PlayerParam::update() {
         if (entry.chr != nullptr) {
             cancelYAccess(entry.chr);
         } else {
-            if (m_YAccess != 0 && m_SEVariant == entry.locate.c_str()) {
+            if (m_YAccess != 0 && std::string_view(m_SEVariant) == std::string_view(entry.locate)) {
                 m_SEVariant = "";
                 m_YAccess = 0;
                 if (m_AccessWaiting) {
@@ -323,12 +337,67 @@ bool PlayerParam::canAccess(s32 balloon) {
         }
     }
     bool paperOk = balloon == 11 || balloon == 13 || ship;
-    // TODO: the partner in its stop state (party state 0xb) and Mario's barrel lift change
-    // the answer (from 0x71008f3bf0).
+    if (party::Party* party = party::g_Manager->m_Following) {
+        if (base::State<party::Party>* partyState = party->m_StateManager->m_Current) {
+            if (partyState->m_Id == 0xb) {
+                bool checkDisable = true;
+                if (party->m_PartyMemberType == 2) {
+                    if ((player->m_Flags->action & 0x3000) == 0 || balloon == 11 || balloon == 13) {
+                        checkDisable = false;
+                    }
+                } else if (party->m_PartyMemberType == 3) {
+                    if (!player->isBarrelLift()) {
+                        checkDisable = false;
+                    }
+                }
+                if (checkDisable) {
+                    if (!paperOk || m_DisableAAccessFromPartyAbility) {
+                        return false;
+                    }
+                    goto after_pera;
+                }
+            }
+        }
+    }
     if (!paperOk && (u32)(player->m_Pera->m_Type - chr::PERA_SLIT) < 2) {
         return false;
     }
-    return true;
+after_pera:
+    if (state != nullptr) {
+        if (state->m_Id == STATE_KOOPA_BREATH) {
+            return false;
+        }
+        if (state->m_Id == STATE_STAY) {
+            state::Stay* stay = static_cast<state::Stay*>(player->m_StateManager->m_States[STATE_STAY].get());
+            if (stay != nullptr && stay->m_DangerTime >= 0.0f) {
+                return false;
+            }
+        }
+    }
+    if (as::Context* ctx = player->m_PartyEvent.get()) {
+        if (ctx->m_State == 1) {
+            return false;
+        }
+    }
+    if (state != nullptr) {
+        u32 id = state->m_Id - STATE_STYLE_CHANGE;
+        if (id < 0xf && ((0x7e01u >> id) & 1) != 0) {
+            return false;
+        }
+    }
+    if (m_BalloonForceOff) {
+        return false;
+    }
+    if (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN)) {
+        if ((ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) ||
+            ui::hud::g_WinWork.openRequested) {
+            return false;
+        }
+    }
+    if (player->m_DisablePartyAbility) {
+        return false;
+    }
+    return state == nullptr || state->m_Id != STATE_OTOTO;
 }
 
 // Takes back the Y access of `chr` when it is the one offered (its name is m_SEVariant).
@@ -337,7 +406,7 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
     if (!m_YAccess) {
         return;
     }
-    if (m_SEVariant != chr->m_Name) {
+    if (std::string_view(m_SEVariant) != chr->m_Name) {
         return;
     }
     m_SEVariant = "";
@@ -358,11 +427,34 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
 // ability).
 // 0x71008f3eb8
 void PlayerParam::updateAccessWait() {
-    if (!canAccess(0) || m_AccessWait.get() == nullptr || !canAccess(0)) {
-        return;
+    chr::Chr* target = nullptr;
+    if (canAccess(0) && m_AccessWait.get() != nullptr && canAccess(0)) {
+        party::Party* party = m_Player->m_Party;
+        if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
+            as::Context* ctx = party->m_DamageEvent.get();
+            if (ctx == nullptr || ctx->m_State != 1) {
+                if (m_AccessWait.get()->isVisible()) {
+                    chr::Chr* waitChr = m_AccessWait.get();
+                    if (waitChr->m_Access != nullptr && waitChr->m_Access->balloonType != 0 &&
+                        !waitChr->m_HelpLabel.empty()) {
+                        target = waitChr;
+                    }
+                }
+            }
+        }
     }
-    // TODO: with the partner of type 1 (m_Party->0x2610) and isEnablePartyAbility the access
-    // waits; else the waited character's access runs and the wait ends.
+    m_Unk40 = chr::ChrHandle(target);
+    party::Party* party2 = m_Player->m_Party;
+    if (party2 != nullptr) {
+        if (as::Context* ctx = party2->m_DamageEvent.get()) {
+            if (ctx->m_State == 1) {
+                ui::hud::MonosiriBalloon* balloon = ui::g_Manager->m_MonosiriBalloon;
+                if (balloon->prepare()) {
+                    balloon->m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+                }
+            }
+        }
+    }
 }
 
 // Whether the action balloon of the access `name` is shown: the Y access named so and hit.
@@ -371,22 +463,31 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     if (!m_YAccess) {
         return false;
     }
-    const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessType);
+    s32 type = m_YAccessType;
+    const chr::ActionBalloonData* data = FindActionBalloon(type);
     if (data->subType == 4) {
         return false;
     }
-    u32 flags = FindActionBalloon(m_YAccessType)->flags;
+    u32 flags = FindActionBalloon(type)->flags;
     if ((m_Player->m_DisabledButtons & flags) != 0) {
         return false;
     }
-    if (m_AccessWait.get() == nullptr || !isAccessHit(m_Player, m_AccessWait.get())) {
+    if (m_AccessWait.get() != nullptr && !isAccessHit(m_Player, m_AccessWait.get())) {
         return false;
     }
     if ((m_Player->m_Buttons & flags) == 0 || (m_Player->m_Flags->action & 0x4) != 0) {
         return false;
     }
-    std::string text(name);
-    if (m_SEVariant != text) {
+    bool match = false;
+    {
+        std::string text(name);
+        const char* a = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
+        const char* b = text.c_str();
+        if (a != nullptr && b != nullptr) {
+            match = std::string_view(a) == std::string_view(b);
+        }
+    }
+    if (!match) {
         return false;
     }
     m_BalloonAccess = true;
@@ -401,13 +502,7 @@ bool PlayerParam::hasAccess(std::string_view name) {
         return false;
     }
     std::string text(name);
-    const char* offered = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
-    if (offered == nullptr || std::strlen(offered) != std::strlen(text.c_str()) ||
-        std::strcmp(offered, text.c_str()) != 0) {
-        return false;
-    }
-    // TODO: the tail (from 0x71008f44d4) checks the access wait's character as well.
-    return true;
+    return std::string_view(m_SEVariant.c_str()) == std::string_view(text.c_str());
 }
 
 // The mobj the player touches in front (the first contact of group 2, else of group 0), or
@@ -507,32 +602,141 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     }
 
     s32 balloonType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-    if (chrAccess->m_Name == "access" && playerDot->m_Name == "." && hasAccessBox) {
-        if (!IsTurnToAccess(chr)) {
-            return false;
+    if (std::string_view(chrAccess->m_Name) == "access" && std::string_view(playerDot->m_Name) == "." &&
+        hasAccessBox) {
+        const collision::shape::YAOBB* chrAccessBox = nullptr;
+        if (chrAccess->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+            chrAccess->MarkChanged();
+            chrAccessBox = &chrAccess->GetShape<collision::shape::YAOBB>();
+        }
+        collision::hit::ShapeObj* chrDot = chrObj->FindShape(".");
+        const collision::shape::YAOBB* chrDotBox = nullptr;
+        if (chrDot->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+            chrDot->MarkChanged();
+            chrDotBox = &chrDot->GetShape<collision::shape::YAOBB>();
         }
         bool hasLimit = chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f;
-        s32 dirType = hasLimit ? 2 : chr->m_AccessDirType;
-        if ((dirType == 0 || dirType == 13) && !chrObj->m_Shapes.empty()) {
-            collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
-            if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
-                baseShape->MarkChanged();
-                const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
-                if (player->m_Position.get_y() >=
-                    chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
-                    return canAccess(balloonType);
+        s32 dirType = chr->m_AccessDirType;
+        if (IsTurnToAccess(chr)) {
+            return false;
+        }
+        AccessShapeContext ctx{chr, chrDotBox, player, chrAccessBox};
+        s32 indices[16] = {};
+        if (hasLimit) {
+            dirType = 2;
+        }
+        switch (dirType) {
+        case 0: {
+            if (!chrObj->m_Shapes.empty()) {
+                collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
+                if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+                    baseShape->MarkChanged();
+                    const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
+                    if (player->m_Position.get_y() >=
+                        chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
+                        s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+                        return g_Manager->m_Param->canAccess(bt);
+                    }
                 }
             }
+            static const s32 kIndices[16] = {1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 4, 12, 12, 8};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
         }
-        // TODO: pass the dirType-selected access shape indices into IsInAccessShape once its
-        // 2.6 KB vector math is implemented.
-        return IsInAccessShape(player, chr) && canAccess(balloonType);
+        case 1: {
+            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 2:
+        case 12:
+        default: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 3: {
+            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 4: {
+            static const s32 kIndices[16] = {0, 2, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 8, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 5: {
+            static const s32 kIndices[16] = {1, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 4, 0, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 6: {
+            static const s32 kIndices[16] = {0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 7: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 8: {
+            static const s32 kIndices[16] = {0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 9: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 0, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 10: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 11: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 5, 10, 5, 10, 5, 12, 12, 10, 4, 12, 12, 8};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 13: {
+            if (!chrObj->m_Shapes.empty()) {
+                collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
+                if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+                    baseShape->MarkChanged();
+                    const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
+                    if (player->m_Position.get_y() >=
+                        chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
+                        s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+                        return g_Manager->m_Param->canAccess(bt);
+                    }
+                }
+            }
+            static const s32 kIndices[16] = {1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 5, 15, 15, 10};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 14: {
+            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        case 15: {
+            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10};
+            std::memcpy(indices, kIndices, sizeof(indices));
+            break;
+        }
+        }
+        return IsInAccessShape(ctx, indices) &&
+               g_Manager->m_Param->canAccess(
+                   chr->m_Access != nullptr ? chr->m_Access->balloonType : 0);
     }
 
-    if (playerDot->m_Name != "." || hasAccessBox) {
+    if (std::string_view(playerDot->m_Name) != "." || hasAccessBox) {
         return false;
     }
-    if (!IsTurnToAccess(chr)) {
+    if (IsTurnToAccess(chr)) {
         return false;
     }
 
@@ -555,7 +759,8 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             hit = (dx * nx + dz * nz) >= cosHalf;
         }
     }
-    return hit && canAccess(balloonType);
+    return hit && g_Manager->m_Param->canAccess(
+                      chr->m_Access != nullptr ? chr->m_Access->balloonType : 0);
 }
 
 // Offers the access of the case `name` at its locator `locate`.

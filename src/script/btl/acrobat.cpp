@@ -11,6 +11,9 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "gfx/camera.h"
+#include "gfx/models/scissor_obj.h"
+#include "gfx/scene_obj.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
@@ -131,6 +134,7 @@ void BattleBreakSlot_Init(BreakSlotWork* work) {
     work->m_ReelNo = 0;
     work->m_BreakTurn = 0;
     work->m_BreakRate = 0.0f;
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
         BreakSlotReel* reel = &work->m_Reels[i];
         reel->m_Kind = 0;
@@ -811,11 +815,13 @@ void UIBreakSlot::entry() {
     m_MiniSlot = new UILayer(m_Manager);
     addChild(m_MiniSlot);
     m_MiniSlot->load("minislot", "ui/battle", "MiniSlot");
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_Parts[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Parts[i].m_Layer);
         m_Parts[i].m_Layer->load("minislot", "ui/battle", "MiniSlot");
     }
+    #pragma clang loop unroll(full)
     for (s32 i = MINISLOT_NUM; i < PART_NUM; i++) {
         m_Parts[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Parts[i].m_Layer);
@@ -1078,17 +1084,130 @@ void UIBreakSlot::update() {
     (void)step;
 }
 
+static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
+    const gfx::Camera* camera = scissor->m_Scene->m_Camera;
+    math::Vec3 view = camera->m_ViewMtx.Transform(math::Vec3(0.0f, 0.0f, z));
+    math::Vec4 clip = camera->m_ProjMtx.Transform(math::Vec4(view.get_x(), view.get_y(), view.get_z(), 1.0f));
+    return clip.get_z();
+}
+
+static const f32 s_BreakSlotIconFrames[] = {1.0f, 0.0f, 3.0f, 4.0f, 2.0f};
+
 // 0x7100797fd8
 void UIBreakSlot::draw() {
-    if (m_State == 2) {
-        math::Vec3 slot1 = m_Slot->getLocatorWorldPos("Lct_Slot1");
-        math::Vec3 slot2 = m_Slot->getLocatorWorldPos("Lct_Slot2");
-        math::Vec3 slot3 = m_Slot->getLocatorWorldPos("Lct_Slot3");
-        // TODO: the scissors of the slot layout (m_Slot + 0x6e8, + 0x6f0) are placed around the
-        // three reels (from Lct_Slot1 to Lct_Slot3, 400 high) and at the depth of the layout's
-        // camera (-41, -38), and switched on (0x7100797fd8-0x71007982f0).
-        (void)slot2;
-        (void)slot3;
+    if (m_State == 1) {
+        m_MiniSlot->hide();
+        for (s32 i = 0; i < MINISLOT_NUM; i++) {
+            m_Parts[i].m_Layer->hide();
+        }
+        if ((g_BattleWork->m_BattleFlags & 0x200000) == 0 && m_SetupDone) {
+            m_Layout->showLocator("Minislot");
+            math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
+            math::Vec3 mini2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
+            if (mini1.get_x() != 0.0f || mini1.get_y() != 0.0f) {
+                if (m_Layout->m_Scissor != nullptr) {
+                    m_Layout->m_Scissor->m_Scissor[0] = static_cast<s32>(mini1.get_x() - 48.0f + 960.0f);
+                    m_Layout->m_Scissor->m_Scissor[1] = static_cast<s32>(mini1.get_y() + 48.0f + 540.0f - 96.0f);
+                    m_Layout->m_Scissor->m_Scissor[2] = static_cast<s32>(mini2.get_x() + 96.0f - mini1.get_x());
+                    m_Layout->m_Scissor->m_Scissor[3] = 96;
+                    m_Layout->m_Scissor->m_ElementDepth = CalcBreakSlotScissorDepth(m_Layout->m_Scissor, -21.0f);
+                }
+                if (m_Layout->m_ScissorOff != nullptr) {
+                    m_Layout->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(m_Layout->m_ScissorOff, -18.0f);
+                }
+                if (m_Layout->m_Scissor != nullptr) {
+                    m_Layout->m_Scissor->setHiddenByScript(false);
+                }
+                if (m_Layout->m_ScissorOff != nullptr) {
+                    m_Layout->m_ScissorOff->setHiddenByScript(false);
+                }
+                for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
+                    BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];
+                    if (reel->m_State < 5 && (reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
+                        UILayer* mainLayer = (i == 0) ? m_MiniSlot : m_Parts[i * 2 - 1].m_Layer;
+                        mainLayer->m_Position = math::Vec3(reel->m_Pos.get_x(), reel->m_Pos.get_y(), -20.0f);
+                        mainLayer->changeAnime("MiniSlot_Pattern", 0, 0, 0.0f);
+                        mainLayer->setAnimeFrame(s_BreakSlotIconFrames[reel->m_Item], 0);
+                        mainLayer->setAnimeSpeed(0.0f, 0);
+                        mainLayer->show();
+                        if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
+                            UILayer* nextLayer = m_Parts[i * 2].m_Layer;
+                            s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
+                            nextLayer->m_Position =
+                                math::Vec3(reel->m_Pos.get_x(), reel->m_Pos.get_y() + 96.0f, -20.0f);
+                            nextLayer->changeAnime("MiniSlot_Pattern", 0, 0, 0.0f);
+                            nextLayer->setAnimeFrame(s_BreakSlotIconFrames[reel->m_Cards[nextIdx]], 0);
+                            nextLayer->setAnimeSpeed(0.0f, 0);
+                            nextLayer->show();
+                        } else {
+                            m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer->hide();
+                        }
+                    }
+                }
+                BreakSlotReel* r0 = &g_BreakSlotWork.m_Reels[0];
+                BreakSlotReel* r1 = &g_BreakSlotWork.m_Reels[1];
+                if (r0->m_Item == r1->m_Item && (r0->m_Flags & BREAKSLOT_REEL_FLAG_DISP) &&
+                    (r1->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
+                    if (r0->m_State == 2 && r1->m_State == 2) {
+                        if (std::strcmp(m_MiniSlot->getAnimeName(2), "MiniSlot_State_Reach") != 0 &&
+                            std::strcmp(m_Parts[1].m_Layer->getAnimeName(2), "MiniSlot_State_Reach") != 0) {
+                            m_MiniSlot->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
+                            m_Parts[1].m_Layer->changeAnime("MiniSlot_State_ReachAction", 2, 0, 0.0f);
+                        }
+                        if (std::strcmp(m_MiniSlot->getAnimeName(2), "MiniSlot_State_ReachAction") == 0 &&
+                            m_MiniSlot->getAnimeFrame(2) >= m_MiniSlot->getAnimeEndFrame(2)) {
+                            m_MiniSlot->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
+                        }
+                        if (std::strcmp(m_Parts[1].m_Layer->getAnimeName(2), "MiniSlot_State_ReachAction") == 0 &&
+                            m_Parts[1].m_Layer->getAnimeFrame(2) >= m_Parts[1].m_Layer->getAnimeEndFrame(2)) {
+                            m_Parts[1].m_Layer->changeAnime("MiniSlot_State_Reach", 2, 0, 0.0f);
+                        }
+                        m_Parts[0].m_Layer->hide();
+                        m_Parts[2].m_Layer->hide();
+                        if (m_Layout->m_Scissor != nullptr) {
+                            m_Layout->m_Scissor->setHiddenByScript(true);
+                        }
+                        if (m_Layout->m_ScissorOff != nullptr) {
+                            m_Layout->m_ScissorOff->setHiddenByScript(true);
+                        }
+                    } else {
+                        if (m_Layout->m_Scissor != nullptr) {
+                            m_Layout->m_Scissor->setHiddenByScript(false);
+                        }
+                        if (m_Layout->m_ScissorOff != nullptr) {
+                            m_Layout->m_ScissorOff->setHiddenByScript(false);
+                        }
+                    }
+                } else {
+                    m_MiniSlot->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
+                    m_Parts[1].m_Layer->changeAnime("MiniSlot_State_Default", 2, 0, 0.0f);
+                }
+            }
+        } else {
+            m_Layout->hideLocator("Minislot");
+        }
+    } else if (m_State == 2) {
+        math::Vec3 slotPos[BREAKSLOT_REEL_NUM] = {
+            m_Slot->getLocatorWorldPos("Lct_Slot1"),
+            m_Slot->getLocatorWorldPos("Lct_Slot2"),
+            m_Slot->getLocatorWorldPos("Lct_Slot3"),
+        };
+        if (m_Slot->m_Scissor != nullptr) {
+            m_Slot->m_Scissor->m_Scissor[0] = static_cast<s32>(slotPos[0].get_x() - 200.0f + 960.0f);
+            m_Slot->m_Scissor->m_Scissor[1] = static_cast<s32>(slotPos[0].get_y() + 200.0f + 540.0f - 400.0f);
+            m_Slot->m_Scissor->m_Scissor[2] = static_cast<s32>(slotPos[2].get_x() + 400.0f - slotPos[0].get_x());
+            m_Slot->m_Scissor->m_Scissor[3] = 400;
+            m_Slot->m_Scissor->m_ElementDepth = CalcBreakSlotScissorDepth(m_Slot->m_Scissor, -41.0f);
+        }
+        if (m_Slot->m_ScissorOff != nullptr) {
+            m_Slot->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(m_Slot->m_ScissorOff, -38.0f);
+        }
+        if (m_Slot->m_Scissor != nullptr) {
+            m_Slot->m_Scissor->setHiddenByScript(false);
+        }
+        if (m_Slot->m_ScissorOff != nullptr) {
+            m_Slot->m_ScissorOff->setHiddenByScript(false);
+        }
         for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
             BreakSlotReel* reel = &g_BreakSlotWork.m_Reels[i];
             if (!(reel->m_Flags & BREAKSLOT_REEL_FLAG_DISP)) {
@@ -1100,22 +1219,49 @@ void UIBreakSlot::draw() {
                 }
                 break;
             }
-            UILayer* icon = m_Parts[MINISLOT_NUM + i * 3].m_Layer;
+            UILayer* icon = m_Parts[MINISLOT_NUM + i * 2].m_Layer;
             if (!icon->isShow()) {
                 icon->changeAnime("Slot_Icon_In", 1, 0, 0.0f);
                 icon->setAnimeSpeed(1.0f, 1);
             }
             if (reel->m_State == 13) {
+                if (m_Slot->m_Scissor != nullptr) {
+                    m_Slot->m_Scissor->setHiddenByScript(true);
+                }
+                if (m_Slot->m_ScissorOff != nullptr) {
+                    m_Slot->m_ScissorOff->setHiddenByScript(true);
+                }
                 icon->changeAnime("Slot_Icon_BINGO_Out", 1, 0, 0.0f);
             }
-            icon->m_Position = math::Vec3(slot1.get_x() + reel->m_Scroll.get_x(),
-                                          slot1.get_y() + reel->m_Scroll.get_y(), -40.0f);
+            icon->m_Position = math::Vec3(slotPos[i].get_x() + reel->m_Scroll.get_x(),
+                                          slotPos[i].get_y() + reel->m_Scroll.get_y(), -40.0f);
             icon->changeAnime("Slot_Icon_Type", 0, 0, 0.0f);
-            // TODO: the icon's frame is the item's (the table at 0x7100d345e4).
+            icon->setAnimeFrame(s_BreakSlotIconFrames[reel->m_Item], 0);
             icon->setAnimeSpeed(0.0f, 0);
             icon->show();
-            // TODO: the icons of the items before and after it on the reel, while it spins, and
-            // the mini slots' icons and the audience number (0x71007983a0-0x710079906c).
+
+            UILayer* nextIcon = m_Parts[MINISLOT_NUM + i * 2 + 1].m_Layer;
+            if (reel->m_State < 13 && static_cast<u32>(reel->m_State - 3) > 1) {
+                s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
+                nextIcon->m_Position = math::Vec3(slotPos[i].get_x() + reel->m_Scroll.get_x(),
+                                                  slotPos[i].get_y() + reel->m_Scroll.get_y() - 400.0f, -40.0f);
+                nextIcon->changeAnime("Slot_Icon_Type", 0, 0, 0.0f);
+                nextIcon->setAnimeFrame(s_BreakSlotIconFrames[reel->m_Cards[nextIdx]], 0);
+                nextIcon->setAnimeSpeed(0.0f, 0);
+                nextIcon->show();
+            } else {
+                nextIcon->hide();
+            }
+        }
+        m_Slot->setText("Battle_Slot_Bingo", "Txt_Bingo", 4, 1.0f);
+        m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start", 4, 1.0f);
+        m_Slot->setText("Battle_Slot_Start", "Txt_Slot_Start_Thick", 4, 1.0f);
+        if (std::strcmp(m_Slot->getAnimeName(4), "Slot_Layout_Base_Glow") == 0 && m_Slot->isAnimeLooped(4)) {
+            m_Slot->changeAnime("Slot_Layout_Base_Out", 3, 0, 0.0f);
+            m_Slot->deleteAnime(4);
+        }
+        if (std::strcmp(m_Slot->getAnimeName(6), "Slot_Layout_Start_In") == 0 && m_Slot->isAnimeLooped(6)) {
+            m_Slot->changeAnime("Slot_Layout_Start_Wait", 6, 0, 0.0f);
         }
     }
     UIBase::draw();

@@ -23,11 +23,14 @@
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
+#include "snd/data/data.h"
 #include "snd/fade.h"
 #include "snd/fnd/string_find.h"
+#include "snd/gogo_s.h"
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
+#include "sys/system.h"
 #include "ui/hud/hud_3.h"
 #include "ui/hud/items.h"
 #include "ui/hud/monosiri.h"
@@ -35,12 +38,18 @@
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/chr/color.h"
+#include "wld/chr/pera_model.h"
 #include "wld/chr/style_mode.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/data/ui_data.h"
 #include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
@@ -53,7 +62,7 @@ namespace hud {
 namespace {
 
 // Plays a menu sound effect.
-inline void PlayMenuSe(const char* name) {
+__attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
@@ -120,7 +129,7 @@ inline const char* GetTabSe(s32 menu) {
 
 // Pushes the sheets back and puts the open tab's on top, `timer` frames from its place; then
 // places the two top sheets' menus, flips the sheets with `anim` and plays the tab's sound.
-inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
+__attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
     for (s32 i = 5; i > 0; i--) {
         wp->sheets[i] = wp->sheets[i - 1];
     }
@@ -267,22 +276,159 @@ const s32 WIN_STATE_OPEN = 0;
 const s32 WIN_STATE_TABS = 10;
 
 // 0x710049e8f0
+namespace {
+inline s32& TabState(WinTab& t) { return *reinterpret_cast<s32*>(t.pad_c); }
+inline s32& TabTimer(WinTab& t) { return *reinterpret_cast<s32*>(t.pad_c + 4); }
+inline s32& SheetStep(WinSheet& s) { return *reinterpret_cast<s32*>(s.pad_10); }
+inline s32 CountBadges() {
+    s32 n = 0;
+    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+        if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+            n++;
+        }
+    }
+    return n;
+}
+struct GoldEffectSetter {
+    s32 goldCount;
+    void operator()(gfx::models::PeraChara* chara) const {
+        chara->m_YFlipBits[gfx::models::PeraChara::EFFECT_TYPE_GOLD] = goldCount > 0;
+    }
+};
+}  // namespace
+
 s32 winRootMain(WinWork* wp) {
+    auto& menuTextX = *reinterpret_cast<f32*>(wp->pad_18c + 4);
+    auto& menuTextY = *reinterpret_cast<f32*>(wp->pad_18c + 8);
+    auto& menuTextState = *reinterpret_cast<s32*>(wp->pad_18c + 12);
+    auto& menuTextTimer = *reinterpret_cast<s32*>(wp->pad_18c + 16);
+    auto& cursorPosX = *reinterpret_cast<f32*>(&wp->mailSaveCursorX);
+    auto& cursorPosY = *reinterpret_cast<f32*>(&wp->mailSaveCursorY);
+    auto& partyDispCount = *reinterpret_cast<s32*>(wp->pad_22c + 0x10);
+
     s32 result = 0;
     switch (wp->state) {
     case WIN_STATE_OPEN: {
+        gfx::SceneDrawEvent ev;
+        ev.m_Width = 1.0f;
+        ev.m_Height = 8.0f;
+        *reinterpret_cast<f32*>(&ev.pad_08[0]) = 8.0f;
+        *reinterpret_cast<f32*>(&ev.pad_08[1]) = 0.75f;
+        ev.m_Arg = 6;
+        g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
+        g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;
+        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        snd::g_GogoS->PauseMenuIn(0.0f, snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f);
         winMenuIn(wp);
-        // TODO: the tabs (wp->tabs, tabCount): Mario, the party once the story has opened it,
-        // items, badges once the pouch holds one, the log, the settings; the sheets' places;
-        // and the opening sound (0x710049e938-0x710049f600).
+        wp->partyChanged = 0;
+        PlayMenuSe("SE_SYS_Menu_Open");
+
+        wp->tabs[0].menu = WIN_MENU_MARIO;
+        wp->tabs[0].x = 1000.0f;
+        wp->tabs[0].y = 1000.0f;
+        wp->tabs[0].msg = "msg_menu_mario";
+        wp->tabCount = 1;
+
+        bool haveBadge = false;
+        pouch::GswEvent event;
+        if (static_cast<u32>(event.CompareNo(as::string("STG0_17").c_str())) >= 2) {
+            haveBadge = CountBadges() > 0;
+        }
+
+        s32 partyCount = 0;
+        for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
+            if (pouch::g_PouchData->party[i].joined && !pouch::g_PouchData->party[i].away) {
+                partyCount++;
+            }
+        }
+        if (partyCount >= 1) {
+            WinTab& t = wp->tabs[wp->tabCount++];
+            t.menu = WIN_MENU_PARTY;
+            t.x = 1000.0f;
+            t.y = 1000.0f;
+            t.msg = "msg_menu_nakama";
+        }
+        {
+            WinTab& t = wp->tabs[wp->tabCount++];
+            t.menu = WIN_MENU_ITEM;
+            t.x = 1000.0f;
+            t.y = 1000.0f;
+            t.msg = "msg_menu_mochimono";
+        }
+        if (haveBadge) {
+            WinTab& t = wp->tabs[wp->tabCount++];
+            t.menu = WIN_MENU_BADGE;
+            t.x = 1000.0f;
+            t.y = 1000.0f;
+            t.msg = "msg_menu_badge";
+        }
+        {
+            WinTab& t = wp->tabs[wp->tabCount++];
+            t.menu = WIN_MENU_LOG;
+            t.x = 1000.0f;
+            t.y = 1000.0f;
+            t.msg = "msg_menu_kiroku";
+        }
+        {
+            WinTab& t = wp->tabs[wp->tabCount++];
+            t.menu = WIN_MENU_SETTING;
+            t.x = 1000.0f;
+            t.y = 1000.0f;
+            TabState(t) = 0;
+            t.msg = "Wdw_Sort_Btn01";
+        }
+
+        for (s32 i = 0; i < wp->tabCount; i++) {
+            if (wp->tabs[i].menu == wp->openPage) {
+                wp->tab = i;
+            }
+        }
+
+        wp->logWindowOffset = 160.0f;
+        #pragma clang loop unroll(full)
+        for (s32 i = 0; i < 6; i++) {
+            wp->sheets[i].menu = -1;
+            wp->sheets[i].timer = -1;
+        }
+        wp->sheets[0].x = 0.0f;
+        wp->sheets[0].y = 0.0f;
+        wp->sheets[0].timer = 0;
+        wp->sheets[0].menu = wp->tabs[wp->tab].menu;
+        winTabSelect(wp, wp->tabs[wp->tab].menu);
+        SetMenuPos(wp->sheets[0].menu, wp->sheets[0], 0.0f);
+        if (wp->sheets[1].menu >= 0 && wp->sheets[1].menu < 6) {
+            SetMenuPos(wp->sheets[1].menu, wp->sheets[1], -50.0f);
+        }
+
+        menuTextState = 0;
+        menuTextX = 0.0f;
+        menuTextY = 0.0f;
+        wp->menuText = "";
+        *reinterpret_cast<u64*>(wp->pad_22c + 4) = 0;
+        *reinterpret_cast<u32*>(wp->pad_22c + 12) = 0;
+        partyDispCount = 0;
+        for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
+            if (pouch::g_PouchData->party[i].joined) {
+                partyDispCount++;
+            }
+        }
+
         wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
         winPartyListMake(wp);
         winItemListMake(wp);
         winBadgeListMake(wp);
         winLogListMake(wp);
-        // TODO: winSettingListMake (0x7100996650), and the cursor finger's and the sort window's
-        // places (-1000 off screen) and the sortUsed / sortTypes reset.
-        for (s32 i = 0; i < WIN_SORT_KIND_COUNT; i++) {
+        winSettingSetup(wp);
+        wp->sortBusy = 0;
+        cursorPosY = 300.0f;
+        wp->sortX = -1000.0f;
+        wp->sortY = -1000.0f;
+        wp->sortToX = -1000.0f;
+        wp->sortToY = -1000.0f;
+        #pragma clang loop unroll(full)
+        for (s32 i = 0; i < 4; i++) {
+            wp->sortUsed[i] = false;
+            wp->sortUsed[i + 4] = true;
             wp->sortTypes[i] = 0;
         }
         wp->state = WIN_STATE_TABS;
@@ -292,32 +438,57 @@ s32 winRootMain(WinWork* wp) {
             break;
         case WIN_MENU_PARTY:
             winPartyInit(wp);
-            wp->state = WIN_STATE_MENU + WIN_MENU_PARTY + 1;
-            wp->flags |= 0x4000;
             break;
         case WIN_MENU_ITEM:
             winItemInit(wp);
-            wp->state = WIN_STATE_MENU + WIN_MENU_ITEM + 1;
-            wp->flags |= 0x4000;
             break;
         case WIN_MENU_BADGE:
             winBadgeInit(wp);
-            wp->state = WIN_STATE_MENU + WIN_MENU_BADGE + 1;
-            wp->flags |= 0x4000;
             break;
         case WIN_MENU_LOG:
             winLogInit(wp);
-            wp->state = WIN_STATE_MENU + WIN_MENU_LOG + 1;
-            wp->flags |= 0x4000;
             break;
         }
         winTabInit(wp);
         break;
     }
     case WIN_STATE_TABS:
-        // TODO: B and the start key close the menu; A opens the tab once its sheet is in place
-        // (timer 100, state 20); the stick's left and right turn the tabs.
-        if (wp->repeat & WIN_KEY_STICK_LEFT) {
+        if (wp->trigger & (WIN_KEY_B | WIN_KEY_PAD_LEFT)) {
+            if (wp->sheets[0].timer == 100) {
+                wp->state = 20;
+            }
+        } else if (wp->trigger & WIN_KEY_A) {
+            if (wp->sheets[0].timer == 100) {
+                switch (wp->tabs[wp->tab].menu) {
+                case WIN_MENU_MARIO:
+                    winMarioInit(wp);
+                    wp->state = WIN_STATE_MENU + WIN_MENU_MARIO;
+                    break;
+                case WIN_MENU_PARTY:
+                    winPartyInit(wp);
+                    wp->state = WIN_STATE_MENU + WIN_MENU_PARTY;
+                    break;
+                case WIN_MENU_ITEM:
+                    winItemInit(wp);
+                    wp->state = WIN_STATE_MENU + WIN_MENU_ITEM;
+                    break;
+                case WIN_MENU_BADGE:
+                    winBadgeInit(wp);
+                    wp->state = WIN_STATE_MENU + WIN_MENU_BADGE;
+                    break;
+                case WIN_MENU_LOG:
+                    winLogInit(wp);
+                    wp->state = WIN_STATE_MENU + WIN_MENU_LOG;
+                    break;
+                case WIN_MENU_SETTING:
+                    wp->state = WIN_STATE_MENU + WIN_MENU_SETTING;
+                    break;
+                }
+                wp->flags |= 0x4000;
+                winTabInit(wp);
+                *reinterpret_cast<bool*>(wp->pad_34 + 12) = true;
+            }
+        } else if (wp->repeat & WIN_KEY_STICK_LEFT) {
             winTabPrev(wp);
         } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
             winTabNext(wp);
@@ -338,22 +509,392 @@ s32 winRootMain(WinWork* wp) {
     case WIN_STATE_MENU + WIN_MENU_LOG:
         result = winLogMain(wp);
         break;
-    default:
-        // TODO: the settings menu's states (0x7100994d60, 0x7100995230, 0x71009959b0,
-        // 0x7100996110) and the closing states: winMenuOut, then "SE_SYS_Menu_Close", the
-        // renderer's event 0xe, Mario's model shown again ("mario"), winModelHide, winMarioExit,
-        // winPartyExit, winMailUnitsHide, winItemWindowClose(wp, true), 0x710048a3e0 and
-        // winLogExit (0x710049fa00-0x710049ff60).
+    case WIN_STATE_MENU + WIN_MENU_SETTING:
+        switch (wp->settingState) {
+        case 0:
+            result = winSettingMain(wp);
+            break;
+        case 1:
+            result = winSettingVibeMain(wp);
+            break;
+        case 2:
+            result = winSettingBrightMain(wp);
+            break;
+        case 3:
+            result = winSettingTitleBackMain(wp);
+            break;
+        }
+        break;
+    case 20: {
+        winMenuOut(wp);
+        gfx::SceneDrawEvent ev;
+        ev.m_Arg = 1;
+        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+        u32 idx = g_Wld->m_GfxObj->m_SceneIndex;
+        g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags =
+            (g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags & ~1) | idx;
+        g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags =
+            (g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags & ~1) | (idx ^ 1);
+        if (wp->partyChanged == 0) {
+            PlayMenuSe("SE_SYS_Menu_Close");
+        }
+        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+            wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(mario));
+        }
+        if (wld::fld::party::Party* partner = wld::fld::g_Manager->m_PartyManager->m_Following) {
+            wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(partner));
+        }
+        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+            s32 goldCount = 0;
+            for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+                    goldCount++;
+                }
+            }
+            wld::chr::pera_model::ForEachPeraChara(
+                reinterpret_cast<wld::chr::ModelCtrl*>(&mario->m_ModelLoads),
+                GoldEffectSetter{goldCount});
+        }
+        if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
+            break;
+        }
+        snd::g_GogoS->ResumeMenuOut(snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f);
+        s32 musicCount = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
+                musicCount++;
+            }
+        }
+        if (musicCount > 0) {
+            if (!snd::g_GogoS->m_BadgeBGMPM2) {
+                snd::g_GogoS->ChangeBadgeBGM();
+                if (snd::fx::FxMSEQ* mseq = snd::g_GogoS->GetFxMSEQ(snd::g_GogoS->m_FxMSEQ)) {
+                    mseq->SetData("FXMSEQ_PM2");
+                }
+                snd::g_GogoS->m_BadgeBGMPM2 = true;
+            }
+        } else {
+            snd::g_GogoS->ResetBadgeBGM();
+        }
+        wp->state++;
         break;
     }
-    // TODO: the sheets' slide, the mail list's scroll (winMailListScroll), the item and badge
-    // lists' scrolls (a quarter of the way to row * 72 each frame), winLogMain2 and the sort
-    // window (winSortMain with the keys pressed and repeating) (0x710049ff60-0x71004a0280).
-    winLogMain2(wp);
-    if (wp->sortBusy != 0) {
-        winSortMain(wp, wp->trigger, wp->repeat);
+    case 21: {
+        if (void** p = *reinterpret_cast<void***>(wp->pad_34 + 4)) {
+            if (*p != nullptr) {
+                operator delete(*p);
+            }
+            *p = nullptr;
+            *reinterpret_cast<u32*>(reinterpret_cast<u8*>(p) + 8) = 0;
+            *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
+        }
+        *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
+        if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
+            break;
+        }
+        winModelHide();
+        winMarioExit();
+        winPartyExit(wp);
+        wp->mails.clear();
+        winMailUnitsHide();
+        g_CounterEntries[wp->useWindows[0]].flags &= ~1;
+        g_CounterEntries[wp->useWindows[1]].flags &= ~1;
+        winItemWindowClose(wp, true);
+        winBadgeUnitsShow(wp, false);
+        winLogExit(wp);
+        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+            mario->m_StopWait->restart(mario, "Menu", true);
+        }
+        sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_MENU;
+        if (wp->partyChanged != 0) {
+            return wp->partyCursor != wp->partyFront ? -2 : -3;
+        }
+        return wp->useItem != 0 ? -3 : -1;
     }
-    return result;
+    case 100: {
+        for (s32 i = 0; i < wp->tabCount; i++) {
+            TabState(wp->tabs[i]) = 10;
+        }
+        #pragma clang loop unroll(full)
+        for (s32 i = 0; i < 6; i++) {
+            wp->sheets[i].timer = 10;
+        }
+        menuTextState = 10;
+        s32 musicCount = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
+                musicCount++;
+            }
+        }
+        if ((musicCount > 0) != snd::g_GogoS->m_BadgeBGMPM2) {
+            snd::g_GogoS->RefreshBGMChannels();
+        }
+        wp->state++;
+        break;
+    }
+    }
+
+    if (wp->state >= WIN_STATE_MENU && wp->state <= WIN_STATE_MENU + WIN_MENU_SETTING) {
+        s32 lock = wp->lockCount - 1;
+        if (wp->lockCount < 0) {
+            lock = 0;
+        } else {
+            wp->lockCount = lock;
+        }
+        if (result == -2) {
+            wp->state = 20;
+            wp->flags &= ~0x4000;
+        } else if (result == 1) {
+            if (lock == 0) {
+                wp->lockCount = 6;
+                winTabNext(wp);
+                winTabInit(wp);
+            }
+        } else if (result == -1) {
+            if (lock == 0) {
+                wp->lockCount = 6;
+                winTabPrev(wp);
+                winTabInit(wp);
+            }
+        }
+    }
+
+    s32 step = static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 6; i++) {
+        WinTab& tab = wp->tabs[i];
+        switch (TabState(tab)) {
+        case 0:
+            tab.x = static_cast<f32>(i) * 105.0f - 205.0f;
+            tab.y = 300.0f;
+            TabTimer(tab) = i * 4;
+            TabState(tab) = 1;
+            break;
+        case 1:
+            TabTimer(tab) -= step;
+            if (TabTimer(tab) < 0) {
+                TabTimer(tab) = 0;
+                TabState(tab)++;
+            }
+            break;
+        case 2:
+            tab.y = IntplValue(180.0f, 300.0f, 0, TabTimer(tab), 10, false);
+            TabTimer(tab) += step;
+            if (TabTimer(tab) >= 11) {
+                TabState(tab)++;
+            }
+            break;
+        case 10:
+            tab.y = IntplValue(300.0f, 185.0f, 0, TabTimer(tab), 10, false);
+            TabTimer(tab) += step;
+            if (TabTimer(tab) >= 11) {
+                TabState(tab)++;
+            }
+            break;
+        case 11:
+            TabTimer(tab) = 16 - i * 4;
+            TabState(tab) = 12;
+            break;
+        case 12:
+            TabTimer(tab) -= step;
+            if (TabTimer(tab) < 0) {
+                TabTimer(tab) = 0;
+                TabState(tab)++;
+            }
+            break;
+        }
+    }
+
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 6; i++) {
+        WinSheet& sheet = wp->sheets[i];
+        switch (sheet.timer) {
+        case 0:
+            SheetStep(sheet) = 0;
+            sheet.timer = 1;
+            break;
+        case 1:
+            SheetStep(sheet) += step;
+            if (SheetStep(sheet) >= 31) {
+                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
+                    if (CountBadges() < 1) {
+                        g_WinWork.flags |= WIN_CLOSING;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                    }
+                    sheet.timer = 100;
+                } else {
+                    if (g_WinWork.useItem - 201U < 2) {
+                        sheet.timer = 100;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                        sheet.timer = 100;
+                    }
+                }
+            }
+            break;
+        case 10:
+            SheetStep(sheet) = 0;
+            sheet.timer = 11;
+            break;
+        case 11:
+            SheetStep(sheet) += step;
+            if (SheetStep(sheet) > 16) {
+                sheet.timer = -1;
+            }
+            break;
+        case 20:
+            SheetStep(sheet) = 0;
+            sheet.timer = 21;
+            break;
+        case 21:
+            SheetStep(sheet) += step;
+            if (SheetStep(sheet) >= 25) {
+                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
+                    if (CountBadges() < 1) {
+                        g_WinWork.flags |= WIN_CLOSING;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                    }
+                    sheet.timer = 100;
+                } else {
+                    if (g_WinWork.useItem - 201U < 2) {
+                        sheet.timer = 100;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                        sheet.timer = 100;
+                    }
+                }
+            }
+            break;
+        case 30:
+            SheetStep(sheet) = 0;
+            sheet.timer = 31;
+            break;
+        case 31:
+            SheetStep(sheet) += step;
+            if (SheetStep(sheet) >= 25) {
+                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
+                    if (CountBadges() < 1) {
+                        g_WinWork.flags |= WIN_CLOSING;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                    }
+                    sheet.timer = 100;
+                } else {
+                    if (g_WinWork.useItem - 201U < 2) {
+                        sheet.timer = 100;
+                    } else {
+                        g_WinWork.flags &= ~WIN_CLOSING;
+                        sheet.timer = 100;
+                    }
+                }
+            }
+            break;
+        case 40:
+            SheetStep(sheet) = 0;
+            sheet.timer = 41;
+            break;
+        case 41:
+            SheetStep(sheet) += step;
+            if (SheetStep(sheet) >= 17) {
+                sheet.timer = -1;
+            }
+            break;
+        }
+    }
+
+    switch (menuTextState) {
+    case 0:
+        menuTextX = -1920.0f;
+        menuTextY = -170.0f;
+        menuTextState = 1;
+        break;
+    case 1:
+        menuTextX = IntplValue(-576.0f, 0.0f, 0, menuTextTimer++, 16, false);
+        if (menuTextTimer >= 17) {
+            menuTextState++;
+        }
+        break;
+    case 2: {
+        u32 stick = pouch::g_PouchData->stickTrigger;
+        if (stick & 0x100000) {
+            wp->menuTextLine = wp->menuTextLine - 2 >= 0 ? wp->menuTextLine - 2 : 0;
+        } else if (stick & 0x200000) {
+            if (wp->menuTextLine / 2 < (wp->menuTextLines + 1) / 2 - 1) {
+                wp->menuTextLine += 2;
+            }
+        }
+        break;
+    }
+    case 10:
+        menuTextX = IntplValue(0.0f, -576.0f, 0, menuTextTimer++, 16, false);
+        if (menuTextTimer >= 17) {
+            menuTextState++;
+        }
+        break;
+    }
+
+    wp->partyAngle += (wp->partyAngleTo - wp->partyAngle) / 3.0f;
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        wp->itemScrollTo[i] = wp->itemRowHeight * static_cast<f32>(wp->itemTop[i]);
+        wp->itemScroll[i] += (wp->itemScrollTo[i] - wp->itemScroll[i]) * 0.5f;
+    }
+    winMailListScroll(wp, reinterpret_cast<f32*>(&wp->mailScroll), &wp->mailCursor, wp->mailTop, wp->mailSelect);
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        f32 target = static_cast<f32>(wp->badgeTop[i] * 72);
+        wp->badgeScrollTo[i] = target;
+        if (std::fabs(target - wp->badgeScroll[i]) < 1.0f) {
+            wp->badgeScroll[i] = target;
+        } else {
+            wp->badgeScroll[i] += (target - wp->badgeScroll[i]) * 0.25f;
+        }
+    }
+    winLogMain2(wp);
+
+    if (wp->sortBusy == 2) {
+        winSortMain(wp, wp->trigger, wp->repeat);
+    } else if (wp->sortBusy == 1) {
+        Layer* sort = g_Manager->findBind("Wdw_Sort");
+        if (sort == nullptr || sort->m_Parts.empty() || sort->isPartAnimEnd(nullptr, 0)) {
+            g_WinWork.flags &= ~WIN_CLOSING;
+            wp->sortBusy = 2;
+        }
+        winSortMain(wp, 0, 0);
+    }
+
+    if (step > 0) {
+        if (wp->state >= 20) {
+            for (s32 i = 0; i < step; i++) {
+                if (cursorPosY <= 180.0f) {
+                    cursorPosX += (wp->cursorX + wp->sheets[0].x) - cursorPosX;
+                    cursorPosY += wp->cursorY - cursorPosY;
+                } else {
+                    cursorPosX += wp->cursorX - cursorPosX;
+                    cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
+                }
+                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
+                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+            }
+        } else if (wp->flags & 0x4000) {
+            for (s32 i = 0; i < step; i++) {
+                cursorPosX += wp->cursorX - cursorPosX;
+                cursorPosY += wp->cursorY - cursorPosY;
+                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
+                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+            }
+        } else {
+            for (s32 i = 0; i < step; i++) {
+                cursorPosX += wp->cursorX - cursorPosX;
+                cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
+                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
+                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+            }
+        }
+    }
+    return 0;
 }
 
 // 0x71004af180
@@ -367,7 +908,8 @@ void winMarioSkillPush(WinWork* wp, s32 cursor) {
 // The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows
 // are set up in; out of line here, unlike the lookups of src/ui/hud.cpp.
 // 0x71004af280
-static gfx::SceneObj* FindScene2d(gfx::Renderer* renderer) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line in winMarioMain.
+__attribute__((noinline)) static gfx::SceneObj* FindScene2d(gfx::Renderer* renderer) {
     std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;
     const char* name = "fldScene2d";
     std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
@@ -509,14 +1051,14 @@ namespace {
 
 // Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup,
 // inlined here with the scene of FindScene2d).
-inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
+__attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
     SceneNode* root = g_SceneNodes->findRoot();
     gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer);
     layer->finalize();
-    layer->m_Visible = visible;
     layer->m_Root = root;
     layer->m_Scene = scene;
     layer->m_Name = name;
+    layer->m_Visible = visible;
     layer->m_Model = nullptr;
     layer->m_State = 0;
     layer->load();
@@ -1496,7 +2038,11 @@ std::string winSortButtonName(s32 count, s32 index) {
     return std::string("Lct_Btn") + std::to_string(count) + "_" + std::to_string(index + 1);
 }
 
-void winSortClose() {
+namespace {
+
+// FAKE: always_inline (docs/FAKES.md): shared body inlined into winSortCheck while winSortClose
+// stays out of line.
+__attribute__((always_inline)) inline void SortCloseBody() {
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort != nullptr) {
         sort->playAnim("Wdw_Sort_Out", 1, false, false, false);
@@ -1504,10 +2050,18 @@ void winSortClose() {
     PlayMenuSe("SE_SYS_Menu_Sort_Out");
 }
 
+}  // namespace
+
+// FAKE: noinline (docs/FAKES.md): main keeps winSortClose out of line in winItemMain/winLogMain/
+// winBadgeMain, while winSortCheck still inlines SortCloseBody.
+__attribute__((noinline)) void winSortClose() {
+    SortCloseBody();
+}
+
 bool winSortCheck(WinWork* wp) {
     s32 busy = wp->sortBusy;
     if (busy == 0) {
-        winSortClose();
+        SortCloseBody();
     }
     return busy != 0;
 }
@@ -1636,36 +2190,42 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
         wp->sortBusy = 0;
         wp->sortToX = -600.0f;
     }
-    if (wp->sortBusy == 0) {
-        // TODO: the slide of the window (sortX/sortY easing to sortToX/sortToY) after
-        // 0x71004a26cc.
-        return;
-    }
-    std::string chosen = winSortButtonName(wp->sortCount, wp->sortCursor);
-    Layer* sort = g_Manager->findBind("Wdw_Sort");
-    if (sort != nullptr) {
-        if (sorted) {
-            for (s32 i = 0; i < wp->sortCount; i++) {
-                std::string button = winSortButtonName(wp->sortCount, i);
-                sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Push" : "Btn_Common_Sort_Default",
-                                   0, true, false, false);
-                sort->playPartAnim(button.c_str(), SortCheckAnim(wp, i), 1, false, false, false);
-                sort->playAnim(wp->sortDescending != 0 ? "Wdw_Sort_On_Descending" : "Wdw_Sort_On_Ascending", 2, false,
-                               false, false);
+    if (wp->sortBusy != 0) {
+        std::string chosen = winSortButtonName(wp->sortCount, wp->sortCursor);
+        Layer* sort = g_Manager->findBind("Wdw_Sort");
+        if (sort != nullptr) {
+            if (sorted) {
+                for (s32 i = 0; i < wp->sortCount; i++) {
+                    std::string button = winSortButtonName(wp->sortCount, i);
+                    sort->playPartAnim(button.c_str(),
+                                       i == wp->sortCursor ? "Btn_Common_Sort_Push" : "Btn_Common_Sort_Default", 0,
+                                       true, false, false);
+                    sort->playPartAnim(button.c_str(), SortCheckAnim(wp, i), 1, false, false, false);
+                    sort->playAnim(wp->sortDescending != 0 ? "Wdw_Sort_On_Descending" : "Wdw_Sort_On_Ascending", 2,
+                                   false, false, false);
+                }
+            } else if (cursor != wp->sortCursor) {
+                PlayMenuSe("SE_SYS_Menu_Cursor");
+                for (s32 i = 0; i < wp->sortCount; i++) {
+                    std::string button = winSortButtonName(wp->sortCount, i);
+                    sort->playPartAnim(button.c_str(),
+                                       i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default", 0,
+                                       false, false, false);
+                }
             }
-        } else if (cursor != wp->sortCursor) {
-            PlayMenuSe("SE_SYS_Menu_Cursor");
-            for (s32 i = 0; i < wp->sortCount; i++) {
-                std::string button = winSortButtonName(wp->sortCount, i);
-                sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default",
-                                   0, false, false, false);
+            bool ended = sort->m_Parts.empty();
+            if (!ended) {
+                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+                ended = anim == nullptr || anim->isEnd();
+            }
+            if (ended) {
+                winLogStoneCenterSet(wp, sort->getLocatorPos(chosen.c_str(), "Lct_C_"));
             }
         }
-        // TODO: once the window's animation has ended, points the cursor finger at the chosen
-        // button's "Lct_C_" locator (cursorX, cursorY; NaN skipped, clamped to +-1920 as in
-        // winLogStoneCenterSet).
+        winExplainSet(wp, 0, g_WinSortData[wp->sortKind][wp->sortCursor].msg, "", "", -1);
     }
-    // TODO: the window's slide (0x71004a26cc on).
+    wp->sortX += (wp->sortToX - wp->sortX) * 0.125f;
+    wp->sortY += (wp->sortToY - wp->sortY) * 0.125f;
 }
 
 void winItemCursorSe(s32 list) {
@@ -2233,8 +2793,10 @@ inline size_t GetItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
+}  // namespace
+
 // The important things the item menu does not list.
-const char* const s_HiddenKeyItems[] = {
+extern const char* g_HiddenKeyItems[19] = {
     "ITEM_KEY_HAMMER_LV1",   "ITEM_KEY_KAITEN_HAMMER", "ITEM_KEY_HAMMER_LV3",   "ITEM_KEY_BOOTS_LV1",
     "ITEM_KEY_BOOTS_LV2",    "ITEM_KEY_BELLOWS",       "ITEM_KEY_SHIP",         "ITEM_KEY_ROLL",
     "ITEM_KEY_SLIT",         "ITEM_KEY_PLANE",         "ITEM_KEY_TREASURE_MAP", "ITEM_KEY_DIAMOND_STAR",
@@ -2242,9 +2804,11 @@ const char* const s_HiddenKeyItems[] = {
     "ITEM_KEY_GARNETSTAR",   "ITEM_KEY_CRYSTAL_STAR",  "ITEM_KEY_MAIL_RECIEVER",
 };
 
+namespace {
+
 // Whether the item menu leaves the important thing called `name` out.
 inline bool IsHiddenKeyItem(const std::string& name) {
-    for (const char* hidden : s_HiddenKeyItems) {
+    for (const char* hidden : g_HiddenKeyItems) {
         if (name == hidden) {
             return true;
         }
@@ -2420,7 +2984,41 @@ inline void CloseCounterEntry(s32 index) {
     }
 }
 
+inline s32 OpenItemUseWindow(const CounterDesc* desc) {
+    CounterEntry* entries = g_CounterEntries;
+    CounterEntry* entry = entries;
+    s32 index = 0;
+    if (g_CounterReady) {
+        while (index < COUNTER_ENTRY_COUNT && (entry->flags & COUNTER_ENTRY_ACTIVE)) {
+            index++;
+            entry++;
+        }
+    }
+    entry->flags = COUNTER_ENTRY_ACTIVE;
+    entry->state = 0;
+    entry->timer = 0;
+    entry->desc = desc;
+    entry->rect[0] = desc->rect[0];
+    entry->rect[1] = desc->rect[1];
+    entry->rect[2] = desc->rect[2];
+    entry->rect[3] = desc->rect[3];
+    entry->priority = 0;
+    entry->param0 = nullptr;
+    entry->param = 0;
+    return index;
+}
+
 }  // namespace
+
+static void itemUseDisp(WinMgrEntry* entry);
+static void itemUseDisp2(WinMgrEntry* entry);
+
+static const CounterDesc s_ItemUseDesc = {
+    0, 0, 8, {-70, 150, 350, 264}, 0xfff0f0f0, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp),
+};
+static const CounterDesc s_ItemUseDesc2 = {
+    2, 0, 8, {-280, 145, 200, 50}, 0xff0095ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2),
+};
 
 // 0x71004b2da0
 void winItemUseOpen(WinWork* wp) {
@@ -2445,19 +3043,49 @@ void winItemUseClose(WinWork* wp) {
 // 0x71004b14e0
 void winItemListMake(WinWork* wp) {
     wp->itemList = WIN_ITEM_LIST_ITEM;
-    // TODO: the first state: the list of items when the pouch holds any (0x71004b14e0-0x71004b1570).
     wp->itemState = CountHaveItems() > 0 ? WIN_ITEM_STATE_LIST : WIN_ITEM_STATE_TABS;
     wp->itemCursor[0] = wp->itemCursor[1] = 0;
     wp->itemTop[0] = wp->itemTop[1] = 0;
-    // TODO: the mail list: wp->mailCount letters once ITEM_KEY_MAIL_RECIEVER is held (else it
-    // is taken), each a WinMailEntry {order, name} pushed onto wp->mails for every pouch letter
-    // with a name (0x71004b15a0-0x71004b2390).
+
+    if (!pouch::g_PouchData->checkItem("ITEM_KEY_MAIL_RECIEVER")) {
+        pouch::g_PouchData->getItem("ITEM_KEY_MAIL_RECIEVER");
+    }
+    s32 mailCount = 0;
+    for (s32 i = 0; i < pouch::MAIL_COUNT; i++) {
+        if (!pouch::g_PouchData->mails[i].empty()) {
+            mailCount++;
+        }
+    }
+    wp->mailCount = mailCount;
     wp->mailScroll = 0;
     wp->mailSelect = 0;
     wp->mailSelected = 0;
-    wp->mailCursor = 0;
-    wp->mailTop = 0;
+    wp->mails.clear();
+    wp->tab = WIN_MENU_ITEM;
+
+    for (s32 i = 0; i < wp->mailCount; i++) {
+        const std::string& name = pouch::g_PouchData->mails[wp->mailCount - 1 - i];
+        s32 order = 0xff;
+        for (s32 j = 0; j < pouch::MAIL_COUNT; j++) {
+            if (pouch::g_PouchData->mails[j] == name) {
+                order = j;
+                break;
+            }
+        }
+        WinMailEntry entry;
+        entry.order = static_cast<u8>(order + 1);
+        entry.name = name;
+        wp->mails.push_back(std::move(entry));
+    }
+
+    wp->useItem = 0;
     winItemListRefresh(wp);
+    wp->useWindows[0] = OpenItemUseWindow(&s_ItemUseDesc);
+    wp->useWindows[1] = OpenItemUseWindow(&s_ItemUseDesc2);
+    if (g_CounterEntries[wp->useWindows[0]].flags & COUNTER_ENTRY_ACTIVE) {
+        g_CounterEntries[wp->useWindows[0]].priority = -200;
+    }
+
     // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
     // 0x71004b23a0
     auto setTab = [](const std::string& part, const std::string& label) {
@@ -2468,19 +3096,60 @@ void winItemListMake(WinWork* wp) {
         menu.playPartAnim(part.c_str(), "Btn_Item_Default", 0, false, false, false);
         menu.playPartAnim(part.c_str(), "Btn_Item_Unread_Off", 1, false, false, false);
     };
-    // TODO: check the three parts' names (built on the stack: "Lct_Btn_" + ...).
     setTab("Lct_Btn_Item", "MainMenuItem_Btn01");
     setTab("Lct_Btn_KeyItem", "MainMenuItem_Btn02");
     setTab("Lct_Btn_Mail", "MainMenuItem_Btn03");
+
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
     menu.playPartAnim("Lct_Scroll_Item", "Scroll_L_Type_Item", 0, false, false, false);
     menu.playPartAnim("Lct_Scroll_KeyItem", "Scroll_L_Type_Item", 0, false, false, false);
     menu.playPartAnim("Lct_Scroll_Mail", "Scroll_L_Type_Mail", 0, false, false, false);
     winMailUnitsSet();
-    // TODO: the item counts ("Txt_ItemNum_00"/"_01" from "MainMenuItem_ItemNum01"/"02", the
-    // limit raised by ITEM_KEY_POUCH), the backgrounds' "MainMenu_Item_Bg_KeyItem_In" and
-    // "_Mail_In", the mail units' "Btn_Select_Mail_Default"/"_Select" and the mail list's
-    // places from "Lct_Mail00"/"01" (0x71004b1c00 on).
+
+    s32 have = CountHaveItems();
+    s32 limit = pouch::g_PouchData->checkItem("ITEM_KEY_POUCH") ? 20 : 15;
+    s32 freeCount = 0;
+    for (s32 i = 0; i < limit; i++) {
+        if (pouch::g_PouchData->haveItems[i] == pouch::ITEM_NULL) {
+            freeCount++;
+        }
+    }
+    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_00", "MainMenuItem_ItemNum01", have, 0);
+    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_00_Sdw", "MainMenuItem_ItemNum01", have, 0);
+    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01", "MainMenuItem_ItemNum02", have + freeCount, 0);
+    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01_Sdw", "MainMenuItem_ItemNum02", have + freeCount, 0);
+
+    if (!wp->mailOpenId.empty()) {
+        wp->itemList = WIN_ITEM_LIST_MAIL;
+        wp->itemState = 0xca;
+        menu.playAnim("MainMenu_Item_Bg_KeyItem_In", 2, false, false, false);
+        menu.playAnim("MainMenu_Item_Bg_Mail_In", 3, false, false, false);
+        for (size_t i = 0; i < wp->mails.size(); i++) {
+            if (wp->mails[i].name == wp->mailOpenId) {
+                wp->mailSelect = static_cast<s32>(i);
+            }
+        }
+        s32 idx = wp->mailSelect - wp->mailTop + 1;
+        if (wp->mailCursor < WIN_MAIL_UNIT_COUNT) {
+            g_WinModel.m_MailUnits[wp->mailCursor].playAnim("Btn_Select_Mail_Default", 4, false, false, false);
+        }
+        if (idx >= 0 && idx < WIN_MAIL_UNIT_COUNT) {
+            g_WinModel.m_MailUnits[idx].playAnim("Btn_Select_Mail_Select", 4, false, false, false);
+        }
+        wp->mailCursor = idx;
+        math::Vec3 mail01 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Mail01", nullptr);
+        math::Vec3 mail00 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Mail00", nullptr);
+        f32 rowStep = std::rint(mail01.get_y() - mail00.get_y());
+        f32 rowOffset = static_cast<f32>(idx) * rowStep - rowStep;
+        math::Vec3 cPos = g_WinModel.m_MailUnits[idx].getLocatorPos("Lct_C_", nullptr);
+        f32 cx = cPos.get_x();
+        f32 cy = mail00.get_y() + rowOffset;
+        if (cx >= -1920.0f && cx <= 1920.0f && cy >= -1080.0f && cy <= 1080.0f) {
+            wp->cursorX = cx;
+            wp->cursorY = cy;
+        }
+        FadeInBehind(-25.0f);
+    }
 }
 
 // 0x71004b5810
@@ -2529,38 +3198,710 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
     }
 }
 
+namespace {
+
+const char* const s_LugBook1Messages[] = {
+    "msg_luigi_book1_txt1", "msg_luigi_book1_txt2", "msg_luigi_book1_txt3",  "msg_luigi_book1_txt4",
+    "msg_luigi_book1_txt5", "msg_luigi_book1_txt6", "msg_luigi_book1_txt7",  "msg_luigi_book1_txt8",
+    "msg_luigi_book1_txt9", "msg_luigi_book1_txt10", "msg_luigi_book1_txt11", "msg_luigi_book1_txt12",
+    nullptr,
+};
+
+const char* const s_LugBook2Messages[] = {
+    "msg_luigi_book2_txt1", "msg_luigi_book2_txt2", "msg_luigi_book2_txt3",  "msg_luigi_book2_txt4",
+    "msg_luigi_book2_txt5", "msg_luigi_book2_txt6", "msg_luigi_book2_txt7",  "msg_luigi_book2_txt8",
+    "msg_luigi_book2_txt9", "msg_luigi_book2_txt10", "msg_luigi_book2_txt11", "msg_luigi_book2_txt12",
+    nullptr,
+};
+
+const char* const s_LugBook3Messages[] = {
+    "msg_luigi_book3_txt1", "msg_luigi_book3_txt2", "msg_luigi_book3_txt3",  "msg_luigi_book3_txt4",
+    "msg_luigi_book3_txt5", "msg_luigi_book3_txt6", "msg_luigi_book3_txt7",  "msg_luigi_book3_txt8",
+    "msg_luigi_book3_txt9", "msg_luigi_book3_txt10", "msg_luigi_book3_txt11", "msg_luigi_book3_txt12",
+    nullptr,
+};
+
+const char* const s_LugBook4Messages[] = {
+    "msg_luigi_book4_txt1", "msg_luigi_book4_txt2", "msg_luigi_book4_txt3",  "msg_luigi_book4_txt4",
+    "msg_luigi_book4_txt5", "msg_luigi_book4_txt6", "msg_luigi_book4_txt7",  "msg_luigi_book4_txt8",
+    "msg_luigi_book4_txt9", "msg_luigi_book4_txt10", "msg_luigi_book4_txt11", "msg_luigi_book4_txt12",
+    nullptr,
+};
+
+const char* const s_LugBook5Messages[] = {
+    "msg_luigi_book5_txt1", "msg_luigi_book5_txt2", "msg_luigi_book5_txt3",  "msg_luigi_book5_txt4",
+    "msg_luigi_book5_txt5", "msg_luigi_book5_txt6", "msg_luigi_book5_txt7",  "msg_luigi_book5_txt8",
+    "msg_luigi_book5_txt9", "msg_luigi_book5_txt10", "msg_luigi_book5_txt11", "msg_luigi_book5_txt12",
+    nullptr,
+};
+
+const char* const* const s_LugBookMessages[5] = {
+    s_LugBook1Messages, s_LugBook2Messages, s_LugBook3Messages, s_LugBook4Messages, s_LugBook5Messages,
+};
+
+// FAKE: always_inline (docs/FAKES.md): main keeps these winItemMain helpers inlined even across
+// cold switch paths where clang -O3 would otherwise outline them.
+// Opens `id` in the pouch, recounts unread mail and updates the mail tab's badge.
+__attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, const std::string& id) {
+    pouch::g_PouchData->openMail(id);
+    s32 unread = 0;
+    for (s32 i = 0; i < wp->mailCount; i++) {
+        if (pouch::g_PouchData->getMailState(wp->mails[i].name) == pouch::MAIL_RECEIVED) {
+            unread++;
+        }
+    }
+    g_WinModel.m_Menus[WIN_MENU_ITEM].playAnim(
+        unread != 0 ? "MainMenu_Item_Mail_New_On" : "MainMenu_Item_Mail_New_Off", 5, false, false, false);
+    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_Num_New", "MainMenuItem_Btn03_Unread", unread, 0);
+    pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
+}
+
+// Sets the cursor finger target if moved and valid, clamping off-screen values.
+__attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y) {
+    if (wp->cursorX != x || wp->cursorY != y) {
+        if (__builtin_isnan(x) || __builtin_isnan(y)) {
+            return;
+        }
+        if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+            x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+            // Main (and winLogStoneCenterSet) clamps y against x here.
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+        }
+        wp->cursorX = x;
+        wp->cursorY = y;
+    }
+}
+
+// Holds channel `channel` of `layer` at `frame` with zero playback speed.
+__attribute__((always_inline)) inline void HoldBookAnimFrame(Layer* layer, s32 channel, f32 frame) {
+    if (!layer->m_Parts.empty()) {
+        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel]) {
+            anim->m_Speed = 0.0f;
+        }
+        layer->setAnimFrame(channel, frame);
+    }
+}
+
+// Displays spread `page` of the currently open Luigi book and sets the closing indicator.
+__attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, s32 page) {
+    const char* const* msgs = s_LugBookMessages[wp->lugBook];
+    Layer& book = g_WinModel.m_LugBook;
+    book.setText("Txt_Body_L", msgs[page * 2], nullptr, -340.0f, 0.0f);
+    book.setText("Txt_Body_R", msgs[page * 2 + 1], nullptr, -340.0f, 0.0f);
+    book.setText("Txt_Page_L_Num", "Wdw_LUGbook_Page", page * 2 + 1, 0, 0, 0, 0);
+    book.setText("Txt_Page_R_Num", "Wdw_LUGbook_Page", page * 2 + 2, 0, 0, 0, 0);
+    book.playAnim("Wdw_LUGbook_Page", 1, false, false, false);
+    HoldBookAnimFrame(&book, 1, static_cast<f32>(page));
+    book.playAnim(page == wp->lugBookPages - 1 ? "Wdw_LUGbook_Closing_On" : "Wdw_LUGbook_Closing_Off", 2, false,
+                  false, false);
+}
+
+// Whether channel `channel` of `layer`'s own model has ended (or there is none).
+__attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 channel) {
+    if (layer->m_Parts.empty()) {
+        return true;
+    }
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    if (anim == nullptr) {
+        return true;
+    }
+    return anim->isEnd();
+}
+
+// World position of locator `name` on `layer`, or ConstantZero if absent.
+__attribute__((always_inline)) inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name) {
+    gfx::lct::Locator* locator = layer.findLocator(name);
+    return locator == nullptr ? nn::util::Vector3f::ConstantZero
+                              : reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
+}
+
+}  // namespace
+
 // 0x71004b3070
 s32 winItemMain(WinWork* wp) {
+    winItemScrollUpdate(wp, wp->itemList == WIN_ITEM_LIST_ITEM, wp->itemList == WIN_ITEM_LIST_KEY,
+                        wp->itemList == WIN_ITEM_LIST_MAIL);
     switch (wp->itemState) {
-    case WIN_ITEM_STATE_TABS:
-        // TODO: choosing a list: the stick moves between the items, the important things and
-        // the mail ("MainMenu_Item_Select_ItoK", "_KtoI", "_ItoM", "_MtoI", "_KtoM", "_MtoK", the
-        // backgrounds' "MainMenu_Item_Bg_KeyItem_In"/"_Out", "_Bg_Mail_In"/"_Out"/"_Hide",
-        // "MainMenu_Item_Sub_KeyItem_In"), A enters it (WIN_ITEM_STATE_LIST), B closes (-2).
+    case WIN_ITEM_STATE_TABS: {
+        u32 trigger = wp->trigger;
+        if ((trigger & WIN_KEY_B) != 0) {
+            return -2;
+        }
+        if ((trigger & 0x5000) != 0) {
+            return -1;
+        }
+        if ((trigger & 0xa000) != 0) {
+            return 1;
+        }
+        if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
+            return -2;
+        }
+        s32 list = wp->itemList;
+        u32 stick = wp->stickRepeat;
+        if ((stick & WIN_KEY_STICK_DOWN) != 0) {
+            s32 next = list + (static_cast<s32>(list < WIN_ITEM_LIST_MAIL) |
+                               static_cast<s32>((wp->repeat & WIN_KEY_STICK_DOWN) != 0));
+            if (wp->mailCount == 0) {
+                if (next >= WIN_ITEM_LIST_MAIL) {
+                    winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_UpStop");
+                    next = WIN_ITEM_LIST_ITEM;
+                } else if (next < 0) {
+                    winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_Down");
+                } else {
+                    winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_DownStop");
+                }
+            } else {
+                if (next >= 3) {
+                    winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_UpStop");
+                    next = WIN_ITEM_LIST_ITEM;
+                } else if (next == WIN_ITEM_LIST_MAIL) {
+                    winItemSlideSe(WIN_ITEM_LIST_MAIL, list, "SE_SYS_Menu_Item_Slide_DownStop");
+                } else {
+                    winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_Down");
+                }
+            }
+            wp->itemList = next;
+        } else if ((stick & WIN_KEY_STICK_UP) != 0) {
+            s32 next = list - (static_cast<s32>(list > WIN_ITEM_LIST_ITEM) |
+                               static_cast<s32>((wp->repeat & WIN_KEY_STICK_UP) != 0));
+            if (next < 0) {
+                next = wp->mailCount != 0 ? WIN_ITEM_LIST_MAIL : WIN_ITEM_LIST_KEY;
+                winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_DownStop");
+            } else if (next == 0) {
+                winItemSlideStopSe(0, list, "SE_SYS_Menu_Item_Slide_UpStop");
+            } else {
+                winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_Up");
+            }
+            wp->itemList = next;
+        } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0) {
+            if (winItemListCount(wp, list) != 0) {
+                if (wp->itemList == WIN_ITEM_LIST_MAIL) {
+                    wp->itemState = WIN_ITEM_STATE_MAIL;
+                    winMailUnitSelect(wp, wp->mailSelect - wp->mailTop + 1);
+                } else {
+                    winItemCursorMove(wp, -1, wp->itemCursor[wp->itemList]);
+                    wp->itemState = WIN_ITEM_STATE_LIST;
+                }
+                winItemCursorSe(wp->itemList);
+            }
+            break;
+        } else if ((trigger & WIN_KEY_X) != 0) {
+            winSortEntry(wp, list == WIN_ITEM_LIST_MAIL ? 7 : (list == WIN_ITEM_LIST_KEY ? 1 : 0), -310.0f, 150.0f);
+            wp->sortReturnState = wp->itemState;
+            wp->itemState = WIN_ITEM_STATE_SORT;
+            goto update_tabs;
+        } else {
+            goto update_tabs;
+        }
+
+        winItemScrollUpdate(wp, wp->itemList == WIN_ITEM_LIST_ITEM, wp->itemList == WIN_ITEM_LIST_KEY,
+                            wp->itemList == WIN_ITEM_LIST_MAIL);
+    update_tabs:
+        s32 nextList = wp->itemList;
+        if (list != nextList) {
+            Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
+            switch (nextList) {
+            case WIN_ITEM_LIST_ITEM:
+                menu.playAnim(list == WIN_ITEM_LIST_KEY ? "MainMenu_Item_Select_KtoI" : "MainMenu_Item_Select_MtoI",
+                              1, false, false, false);
+                menu.playAnim("MainMenu_Item_Bg_KeyItem_Out", 2, false, false, false);
+                menu.playAnim(list == WIN_ITEM_LIST_KEY ? "MainMenu_Item_Bg_Mail_Hide" : "MainMenu_Item_Bg_Mail_Out",
+                              3, false, false, false);
+                break;
+            case WIN_ITEM_LIST_KEY:
+                menu.playAnim(list == WIN_ITEM_LIST_ITEM ? "MainMenu_Item_Select_ItoK" : "MainMenu_Item_Select_MtoK",
+                              1, false, false, false);
+                if (list == WIN_ITEM_LIST_ITEM) {
+                    menu.playAnim("MainMenu_Item_Bg_KeyItem_In", 2, false, false, false);
+                    menu.playAnim("MainMenu_Item_Bg_Mail_Hide", 3, false, false, false);
+                } else {
+                    menu.playAnim("MainMenu_Item_Bg_Mail_Out", 3, false, false, false);
+                }
+                break;
+            case WIN_ITEM_LIST_MAIL:
+                menu.playAnim(list == WIN_ITEM_LIST_ITEM ? "MainMenu_Item_Select_ItoM" : "MainMenu_Item_Select_KtoM",
+                              1, false, false, false);
+                if (list == WIN_ITEM_LIST_ITEM) {
+                    menu.playAnim("MainMenu_Item_Sub_KeyItem_In", 2, false, false, false);
+                }
+                menu.playAnim("MainMenu_Item_Bg_Mail_In", 3, false, false, false);
+                winMailUnitsUpdate(wp, wp->mailTop);
+                break;
+            }
+            winLogStoneCenterSet(wp, winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_C_Category", nullptr));
+            std::string label = "";
+            switch (wp->itemList) {
+            case WIN_ITEM_LIST_ITEM:
+                label = "msg_menu_mochi_item";
+                break;
+            case WIN_ITEM_LIST_KEY:
+                label = "msg_menu_mochi_daiji";
+                break;
+            case WIN_ITEM_LIST_MAIL:
+                label = "msg_mail_receiver";
+                break;
+            }
+            winExplainSet(wp, 0, label.c_str(), "", "", -1);
+        }
         break;
-    case WIN_ITEM_STATE_LIST:
-        // TODO: in a list: the cursor (winItemCursorMove, winItemCursorSe, the slide sounds
-        // "SE_SYS_Menu_Item_Slide_Up"/"_Down"/"_UpStop"/"_DownStop" and winItemScrollUpdate), A
-        // uses an item (winItemPush, winItemUseOpen) or opens Luigi's books
-        // (ITEM_KEY_LUIGI__BOOK1-5, ITEM_KEY_GHOST_DIARY: winLugBookOpen), the sort key opens the
-        // sort window (winSortEntry, WIN_ITEM_STATE_SORT), B goes back to the tabs.
+    }
+    case WIN_ITEM_STATE_LIST: {
+        s32 count = 0;
+        switch (wp->itemList) {
+        case WIN_ITEM_LIST_ITEM:
+            count = std::min(CountHaveItems(), WIN_ITEM_UNIT_COUNT);
+            break;
+        case WIN_ITEM_LIST_KEY:
+            count = std::min<s32>(wp->keyCount, WIN_ITEM_UNIT_COUNT);
+            break;
+        case WIN_ITEM_LIST_MAIL:
+            count = wp->mailCount;
+            break;
+        }
+        s32 list = wp->itemList;
+        if (g_WinWork.sheets[WIN_MENU_MARIO].timer == 100) {
+            u32 stick = wp->stickRepeat;
+            u32 trigger = wp->trigger;
+            if ((stick & WIN_KEY_STICK_LEFT) != 0 && (wp->itemCursor[list] & 1) == 0) {
+                winItemCursorMove(wp, wp->itemCursor[list], -1);
+                wp->itemState = WIN_ITEM_STATE_TABS;
+                winItemCursorOutSe();
+                break;
+            }
+            if ((trigger & WIN_KEY_A) != 0) {
+                if (list == WIN_ITEM_LIST_ITEM) {
+                    s32 itemId = winItemGetId(wp->itemCursor[WIN_ITEM_LIST_ITEM]);
+                    if (wld::fld::data::GetItemData(itemId)->statField) {
+                        wp->useItem = itemId;
+                        wp->itemState = 300;
+                        wp->useItemParam = 0;
+                        wp->useItemSlot = wp->itemCursor[WIN_ITEM_LIST_ITEM];
+                        winItemPush(wp, wp->itemCursor[WIN_ITEM_LIST_ITEM], true);
+                        snd::se::Play("", "SE_SYS_Menu_Item_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                        winItemUseOpen(wp);
+                    } else {
+                        winItemPush(wp, wp->itemCursor[WIN_ITEM_LIST_ITEM], false);
+                        snd::se::Play("", "SE_SYS_Menu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                } else if (list == WIN_ITEM_LIST_KEY) {
+                    s32 itemId = wp->keyIds[wp->itemCursor[WIN_ITEM_LIST_KEY]];
+                    if (itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK1")) ||
+                        itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK2")) ||
+                        itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK3")) ||
+                        itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK4")) ||
+                        itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK5"))) {
+                        wp->itemState = 100;
+                        g_WinWork.flags |= WIN_CLOSING;
+                        wp->lugBook = itemId - static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK1"));
+                        const char* const* msgs = s_LugBookMessages[wp->lugBook];
+                        wp->lugBookPages = 0;
+                        wp->lugBookPage = 0;
+                        while (msgs[wp->lugBookPages] != nullptr) {
+                            wp->lugBookPages++;
+                        }
+                        wp->lugBookPages /= 2;
+                        winItemPush(wp, wp->itemCursor[WIN_ITEM_LIST_KEY], true);
+                        winLugBookOpen();
+                        Layer& book = g_WinModel.m_LugBook;
+                        s32 page = wp->lugBookPage;
+                        book.setText("Txt_Body_L", msgs[page * 2], nullptr, -340.0f, 0.0f);
+                        book.setText("Txt_Body_R", msgs[page * 2 + 1], nullptr, -340.0f, 0.0f);
+                        book.setText("Txt_Page_L_Num", "Wdw_LUGbook_Page", page * 2 + 1, 0, 0, 0, 0);
+                        book.setText("Txt_Page_R_Num", "Wdw_LUGbook_Page", page * 2 + 2, 0, 0, 0, 0);
+                        book.setText("Txt_Closing",
+                                     itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK5"))
+                                         ? "Wdw_LUGbook_End"
+                                         : "Wdw_LUGbook_Continue");
+                        book.playAnim("Wdw_LUGbook_Type", 0, false, false, false);
+                        HoldBookAnimFrame(&book, 0, static_cast<f32>(wp->lugBook));
+                        book.playAnim("Wdw_LUGbook_Page", 1, false, false, false);
+                        HoldBookAnimFrame(&book, 1, static_cast<f32>(wp->lugBookPage));
+                        book.playAnim("Wdw_LUGbook_Closing_Off", 2, false, false, false);
+                        snd::se::Play("", "SE_SYS_Menu_Book_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else if (itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY"))) {
+                        wp->useItem = itemId;
+                        snd::se::Play("", "SE_SYS_Menu_Decide_Small", snd::Fade(0.0f), 0.0f, 1.0f);
+                        return -2;
+                    }
+                }
+            } else if ((stick & (WIN_KEY_STICK_LEFT | WIN_KEY_STICK_RIGHT)) != 0) {
+                u32 repeat = wp->repeat;
+                s32 prev = wp->itemCursor[list];
+                s32 next;
+                if ((prev & 1) == 0) {
+                    if (prev < -1 || prev + 1 >= count) {
+                        goto list_ng;
+                    }
+                    next = prev + 1;
+                    wp->itemCursor[list] = next;
+                    goto list_move;
+                } else if (prev >= 1 && prev <= count) {
+                    next = prev - 1;
+                    wp->itemCursor[list] = next;
+                    if ((stick & WIN_KEY_STICK_RIGHT) == 0 || (repeat & WIN_KEY_STICK_RIGHT) != 0) {
+                    list_move:
+                        winItemCursorMove(wp, prev, next);
+                        snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+                        goto list_done;
+                    }
+                    wp->itemCursor[list] = prev;
+                }
+            list_ng:
+                if ((repeat & (WIN_KEY_STICK_LEFT | WIN_KEY_STICK_RIGHT)) != 0) {
+                    snd::se::Play("", "SE_SYS_Menu_Cursor_S_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            list_done:;
+            } else if ((stick & WIN_KEY_STICK_UP) != 0) {
+                s32 prev = wp->itemCursor[list];
+                s32 next = prev - 2;
+                if (next >= 0 && next < count) {
+                    wp->itemCursor[list] = next;
+                } else if ((wp->repeat & WIN_KEY_STICK_UP) != 0 && count >= 2) {
+                    if (prev == 0) {
+                        next = ((count - 1) & 1) != 0 ? count - 2 : count - 1;
+                    } else {
+                        next = ((count - 1) & 1) != 0 ? count - 1 : count - 2;
+                    }
+                    wp->itemCursor[list] = next;
+                } else {
+                    next = prev;
+                }
+                s32 row = next / 2;
+                if (row < wp->itemTop[list]) {
+                    wp->itemTop[list] = row;
+                }
+                if (row > wp->itemTop[list] + 7) {
+                    wp->itemTop[list] = row - 7;
+                }
+                if (prev != next) {
+                    winItemCursorMove(wp, prev, next);
+                    snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
+                s32 prev = wp->itemCursor[list];
+                s32 next = prev + 2;
+                if (next >= 0 && next < count) {
+                    wp->itemCursor[list] = next;
+                } else if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
+                    next = prev & 1;
+                    wp->itemCursor[list] = next;
+                } else {
+                    next = prev;
+                }
+                s32 row = next / 2;
+                if (row < wp->itemTop[list]) {
+                    wp->itemTop[list] = row;
+                }
+                if (row > wp->itemTop[list] + 7) {
+                    wp->itemTop[list] = row - 7;
+                }
+                if (prev != next) {
+                    winItemCursorMove(wp, prev, next);
+                    snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            } else if ((trigger & WIN_KEY_X) != 0) {
+                winSortEntry(wp, list == WIN_ITEM_LIST_MAIL ? 7 : (list == WIN_ITEM_LIST_KEY ? 1 : 0), -310.0f,
+                             150.0f);
+                wp->sortReturnState = wp->itemState;
+                wp->itemState = WIN_ITEM_STATE_SORT;
+            } else if ((trigger & 0x201) != 0) {
+                return -2;
+            } else if ((trigger & 0x5000) != 0) {
+                return -1;
+            } else if ((trigger & 0xa000) != 0) {
+                return 1;
+            }
+        }
+        wp->itemScrollTo[list] = wp->itemRowHeight * static_cast<f32>(wp->itemTop[list]);
+        {
+            f32 cx = FindLocatorWorldPos(g_WinModel.m_ItemUnits[list][wp->itemCursor[list]], "Lct_C_").GetX();
+            math::Vec3 item00 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item00", nullptr);
+            math::Vec3 item02 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item02", nullptr);
+            f32 cy = wp->itemScrollTo[list] +
+                     (item00.get_y() + (item02.get_y() - item00.get_y()) * static_cast<f32>(wp->itemCursor[list] / 2));
+            SetItemMenuCursorPos(wp, cx, cy);
+        }
+        s32 itemId = -1;
+        if (wp->itemList == WIN_ITEM_LIST_ITEM) {
+            itemId = GetHaveItemId(wp->itemCursor[WIN_ITEM_LIST_ITEM]);
+        } else if (wp->itemList == WIN_ITEM_LIST_KEY) {
+            itemId = wp->keyIds[wp->itemCursor[WIN_ITEM_LIST_KEY]];
+        }
+        if (itemId >= 0) {
+            winExplainSet(wp, itemId, GetItemDataAt(itemId)->monosiriLabel, "", "", -1);
+        }
         break;
-    case WIN_ITEM_STATE_MAIL:
-        // TODO: reading a letter (winMailListScroll, winMailUnitSelect, "Txt_Body_L"/"_R",
-        // "Txt_Page_L_Num"/"_R_Num").
+    }
+    case 100:
+        if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
+            wp->itemState = 101;
+        }
         break;
+    case 101:
+        if ((wp->trigger & WIN_KEY_B) != 0) {
+            wp->itemState = 102;
+            snd::se::Play("", "SE_SYS_Menu_Book_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            if (!g_WinModel.m_Fade.m_Parts.empty()) {
+                g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+            }
+        } else if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
+            g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
+            wp->itemWindowOpen = true;
+            if (!g_WinModel.m_Fade.m_Parts.empty()) {
+                g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+            }
+            return -2;
+        } else {
+            s32 page = wp->lugBookPage;
+            s32 pages = wp->lugBookPages;
+            s32 nextPage = page;
+            if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
+                nextPage = page - 1;
+                if (nextPage < 0) {
+                    if ((wp->repeat & WIN_KEY_STICK_LEFT) != 0) {
+                        snd::se::Play("", "SE_SYS_Menu_Book_Page_Next_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    nextPage = 0;
+                }
+            } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
+                nextPage = page + 1;
+                if (nextPage >= pages) {
+                    if ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0) {
+                        snd::se::Play("", "SE_SYS_Menu_Book_Page_Next_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    nextPage = pages - 1;
+                }
+            }
+            if (nextPage != page) {
+                snd::se::Play("", "SE_SYS_Menu_Book_Page_Next", snd::Fade(0.0f), 0.0f, 1.0f);
+                SetLugBookPage(wp, nextPage);
+                wp->lugBookPage = nextPage;
+            }
+        }
+        break;
+    case 102:
+        if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
+            g_WinWork.flags &= ~WIN_CLOSING;
+            wp->itemState = WIN_ITEM_STATE_LIST;
+        }
+        break;
+    case WIN_ITEM_STATE_MAIL: {
+        s32 select = wp->mailSelect;
+        u32 trigger = wp->trigger;
+        u32 stick = wp->stickRepeat;
+        if ((trigger & WIN_KEY_A) != 0) {
+            if (pouch::g_PouchData->getMailState(wp->mails[select].name) == pouch::MAIL_RECEIVED) {
+                OpenMailAndUpdateUnread(wp, wp->mails[wp->mailSelect].name);
+            }
+            snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+            const wld::fld::data::UIMailData* mail = FindMailData(wp->mails[wp->mailSelect].name.c_str());
+            wp->itemState = 201;
+            winMailOpen(wp, mail, wp->mailCursor, wp->mailTop, wp->mailSelect);
+            wp->mailOpenScroll = wp->mailOpenScrollTo = 0.0f;
+            wp->mailOpenScrollMax = winMailScrollMax(wp, mail);
+            g_WinWork.flags |= WIN_CLOSING;
+        } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
+            wp->itemState = WIN_ITEM_STATE_TABS;
+            PlayMenuSe("SE_SYS_Menu_Item_Cursor_Out");
+            winMailUnitSelect(wp, -1);
+        } else if ((stick & WIN_KEY_STICK_UP) != 0) {
+            if ((wp->repeat & WIN_KEY_STICK_UP) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+            }
+            if (wp->mailSelect != 0) {
+                wp->mailSelect--;
+            } else if ((wp->repeat & WIN_KEY_STICK_UP) != 0) {
+                wp->mailSelect = wp->mailCount - 1;
+            }
+        } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
+            if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+            }
+            if (wp->mailSelect != wp->mailCount - 1) {
+                wp->mailSelect++;
+            } else if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
+                wp->mailSelect = 0;
+            }
+        } else if ((stick & 0x20) != 0) {
+            bool advance = true;
+            if ((wp->repeat & 0x20) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+                if (wp->mailSelect == wp->mailCount - 1) {
+                    wp->mailSelect = 0;
+                    advance = false;
+                }
+            } else if (select == wp->mailCount - 1) {
+                advance = false;
+            }
+            if (advance) {
+                wp->mailSelect += 5;
+                if (wp->mailSelect >= wp->mailCount) {
+                    wp->mailSelect = wp->mailCount - 1;
+                }
+            }
+        } else if ((trigger & WIN_KEY_X) != 0) {
+            pouch::g_PouchData->lookMail(wp->mails[select].name);
+            winMailStatesUpdate(wp, wp->mailCursor);
+            winSortEntry(wp, 7, -310.0f, 150.0f);
+            wp->sortReturnState = wp->itemState;
+            wp->itemState = WIN_ITEM_STATE_SORT;
+            winMailUnitSelect(wp, -1);
+        } else if ((trigger & 0x201) != 0) {
+            pouch::g_PouchData->lookMail(wp->mails[select].name);
+            return -2;
+        } else if ((trigger & 0x5000) != 0) {
+            pouch::g_PouchData->lookMail(wp->mails[select].name);
+            winMailStatesUpdate(wp, wp->mailCursor);
+            return -1;
+        } else if ((trigger & 0xa000) != 0) {
+            pouch::g_PouchData->lookMail(wp->mails[select].name);
+            winMailStatesUpdate(wp, wp->mailCursor);
+            return 1;
+        }
+        if (wp->mailSelect != select) {
+            snd::se::Play("", "SE_SYS_Menu_Mail_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+            s32 diff = wp->mailSelect - wp->mailCursor;
+            winMailUnitSelect(wp, std::abs(wp->mailCursor - wp->mailTop) > 1 ? -1 : diff + 1);
+        }
+        if (wp->mailSelect < wp->mailTop) {
+            wp->mailTop = std::min(wp->mailTop - 1, wp->mailSelect);
+        } else if (wp->mailSelect > wp->mailTop + 5) {
+            wp->mailTop = (wp->mailSelect > wp->mailTop + 6 ? wp->mailSelect : wp->mailTop + 6) - 5;
+        }
+        s32 unitIdx = wp->mailSelect - wp->mailTop + 1;
+        Layer& itemMenu = g_WinModel.m_Menus[WIN_MENU_ITEM];
+        f32 step = std::round(FindLocatorWorldPos(itemMenu, "Lct_Mail01").GetY() -
+                              FindLocatorWorldPos(itemMenu, "Lct_Mail00").GetY());
+        f32 y = step * static_cast<f32>(unitIdx) - step + FindLocatorWorldPos(itemMenu, "Lct_Mail00").GetY();
+        f32 x = FindLocatorWorldPos(g_WinModel.m_MailUnits[unitIdx], "Lct_C_").GetX();
+        SetItemMenuCursorPos(wp, x, y);
+        if (wp->itemState == WIN_ITEM_STATE_MAIL) {
+            g_WinWork.flags &= ~WIN_CLOSING;
+        }
+        winExplainSet(wp, 0, "msg_mail_receiver", "", "", -1);
+        break;
+    }
+    case 201: {
+        f32 prevScroll = wp->mailOpenScroll;
+        if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
+            if ((wp->stickHold & 0x110000) != 0) {
+                wp->mailOpenScrollTo -= 35.0f;
+                if (wp->mailOpenScrollTo < 0.0f) {
+                    wp->mailOpenScrollTo = 0.0f;
+                }
+            } else if ((wp->stickHold & 0x220000) != 0) {
+                wp->mailOpenScrollTo += 35.0f;
+                if (wp->mailOpenScrollTo > wp->mailOpenScrollMax) {
+                    wp->mailOpenScrollTo = wp->mailOpenScrollMax;
+                }
+            } else if ((wp->trigger & WIN_KEY_B) != 0) {
+                snd::se::Play("", "SE_SYS_Menu_Mail_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+                wp->itemState = 210;
+                wp->mailSaveCursorX = wp->cursorX;
+                wp->mailSaveCursorY = wp->cursorY;
+                winMailClose(wp);
+                if (wp->mailVoice.isValid()) {
+                    snd::se::Stop(wp->mailVoice, snd::Fade(0.0f));
+                }
+                return 0;
+            } else if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
+                wp->mailSaveCursorX = wp->cursorX;
+                wp->mailSaveCursorY = wp->cursorY;
+                winMailClose(wp);
+                if (wp->mailVoice.isValid()) {
+                    snd::se::Stop(wp->mailVoice, snd::Fade(0.0f));
+                }
+                return -2;
+            }
+        }
+        wp->mailOpenScroll = prevScroll + (wp->mailOpenScrollTo - prevScroll) * 0.6f;
+        const wld::fld::data::UIMailData* mail = FindMailData(wp->mails[wp->mailSelect].name.c_str());
+        winMailScroll(wp, mail, wp->mailOpenScroll);
+        if (std::fabs(wp->mailOpenScroll - prevScroll) < 21.0f) {
+            wp->mailOpenScroll = wp->mailOpenScrollTo;
+            if (wp->mailVoice.isValid()) {
+                snd::se::Stop(wp->mailVoice, snd::Fade(0.0f));
+            }
+        } else if (!wp->mailVoice.isValid()) {
+            wp->mailVoice = snd::se::Play("", "SE_SYS_Menu_Mail_Scroll_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        break;
+    }
+    case 202:
+        if (IsItemAnimEnd(&g_WinModel.m_Common, 0) && !wp->mailOpenId.empty()) {
+            wp->itemState = 201;
+            OpenMailAndUpdateUnread(wp, wp->mailOpenId);
+            snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+            const wld::fld::data::UIMailData* mail = FindMailData(wp->mailOpenId.c_str());
+            winMailOpen(wp, mail, wp->mailCursor, wp->mailTop, wp->mailSelect);
+            wp->mailOpenScroll = wp->mailOpenScrollTo = 0.0f;
+            wp->mailOpenScrollMax = winMailScrollMax(wp, mail);
+            wp->mailOpenId.clear();
+        }
+        break;
+    case 210:
+        if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
+            wp->itemState = WIN_ITEM_STATE_MAIL;
+        }
+        break;
+    case 300: {
+        UseItem* use = g_Manager->m_UseItem;
+        if (use->m_Busy == 0) {
+            switch (use->m_Result) {
+            case 2:
+                wp->itemState = WIN_ITEM_STATE_LIST;
+                wp->useItem = 0;
+                winItemUseClose(wp);
+                break;
+            case 3:
+                wp->useItem = 0;
+                winItemUseClose(wp);
+                return -2;
+            case 1: {
+                pouch::g_PouchData->removeItemIndex(
+                    std::string(pouch::g_PouchData->haveItems[wp->useItemSlot]).c_str(), wp->useItemSlot);
+                wp->useItem = 0;
+                s32 count = winItemListCount(wp, wp->itemList);
+                if (count == 0) {
+                    wp->itemState = WIN_ITEM_STATE_TABS;
+                } else {
+                    wp->itemState = WIN_ITEM_STATE_LIST;
+                    if (wp->itemCursor[WIN_ITEM_LIST_ITEM] >= count) {
+                        wp->itemCursor[WIN_ITEM_LIST_ITEM] = count - 1;
+                    }
+                }
+                winItemButtonsUpdate(wp, wp->itemList);
+                if (count > 0) {
+                    winItemCursorMove(wp, -1, wp->itemCursor[WIN_ITEM_LIST_ITEM]);
+                }
+                winItemNumUpdate(wp);
+                winItemUseClose(wp);
+                wp->itemTop[WIN_ITEM_LIST_ITEM] = std::max(wp->itemCursor[WIN_ITEM_LIST_ITEM] / 2 - 7, 0);
+                break;
+            }
+            }
+        }
+        break;
+    }
     case WIN_ITEM_STATE_SORT:
         if (!winSortCheck(wp)) {
             wp->itemState = wp->sortReturnState;
+            if (wp->itemList == WIN_ITEM_LIST_MAIL && wp->mailCursor == wp->mailTop) {
+                winMailUnitSelect(wp, wp->mailSelect - wp->mailCursor + 1);
+            }
+        }
+        if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
+            winSortClose();
+            return -2;
         }
         break;
-    default:
-        // TODO: the item-use window's states (winItemUseClose once it has closed) and Luigi's
-        // book ("Wdw_LUGbook_Page", "_Closing_On"/"_Off", "_End", "_Continue", "_Type",
-        // "Txt_Closing", "SE_SYS_Menu_Book_Page_Next_NG"); the mail window's "Wdw_Common_Out"
-        // and "Fade_Thin_Black_Out" (0x71004b3070-0x71004b54b4).
-        break;
     }
+    winItemWindowClose(wp, false);
     return 0;
 }
 
@@ -2705,45 +4046,308 @@ const s32 WIN_BADGE_STATE_WINDOW_OUT = 2002;
 s32 winBadgeListMain(WinWork* wp, bool list) {
     s32 index = list ? 1 : 0;
     s32 count = list ? wp->badgeEntryCount : CountHaveBadges();
-    u32 trigger = wp->trigger;
-    if (count > 0 && (trigger & WIN_KEY_A)) {
-        // A wears or takes off the badge under the cursor: refused (SE_SYS_Menu_NG) when it
-        // costs more BP than are left.
-        s32 slot = list ? wp->badgeEntries[wp->badgeCursor[1]].slot : wp->badgeCursor[0];
-        bool worn = list ? wp->badgeEntries[wp->badgeCursor[1]].have
-                         : pouch::g_PouchData->equipBadges[slot] != "ITEM_NULL";
-        if (!worn) {
-            s32 id = list ? wp->badgeEntries[wp->badgeCursor[1]].id
-                          : GetItemIndex(std::string(pouch::g_PouchData->haveBadges[slot]).c_str());
-            if (pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp) {
-                PlayMenuSe("SE_SYS_Menu_NG");
-            } else {
-                winBadgeOnSe();
-                pouch::g_PouchData->equipBadgeIndex(slot);
+    if (wp->sheets[WIN_MENU_BADGE].timer == 100 && g_WinModel.m_Menus[WIN_MENU_BADGE].isPartAnimEnd(nullptr, 0)) {
+        if (count > 0) {
+            g_WinWork.flags &= ~WIN_CLOSING;
+            u32 trigger = wp->trigger;
+            if ((trigger & WIN_KEY_A) != 0) {
+                if (!list) {
+                    s32 cursor = wp->badgeCursor[0];
+                    s32 id = GetItemIndex(std::string(pouch::g_PouchData->haveBadges[cursor]).c_str());
+                    pouch::g_PouchData->newBadge[cursor] = false;
+                    if (pouch::g_PouchData->equipBadges[cursor] == "ITEM_NULL") {
+                        if (pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp) {
+                            PlayMenuSe("SE_SYS_Menu_NG");
+                        } else {
+                            winBadgeOnSe();
+                            pouch::g_PouchData->equipBadgeIndex(cursor);
+                        }
+                    } else {
+                        winBadgeOffSe();
+                        pouch::g_PouchData->unequipBadgeIndex(cursor);
+                    }
+                    pouch::g_PouchData->reviseMarioParam();
+                    pouch::g_PouchData->revisePartyParam();
+                    RefreshBadgeEntries(wp);
+                    s32 haveCount = CountHaveBadges();
+                    s32 first = static_cast<s32>((wp->badgeScroll[0] - 36.0f) / 72.0f);
+                    s32 last = std::min(haveCount, first + 10);
+                    for (s32 i = first; i < last; i++) {
+                        bool disabled = winBadgeIsDisabled(wp, false, i);
+                        g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT].playAnim(
+                            disabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default", 0, false, false,
+                            false);
+                    }
+                    s32 cur = wp->badgeCursor[0];
+                    bool curDisabled = winBadgeIsDisabled(wp, false, cur);
+                    g_WinModel.m_BadgeUnits[cur % WIN_BADGE_UNIT_COUNT].playAnim(
+                        curDisabled ? "Btn_Select_Badge_DisablePush" : "Btn_Select_Badge_Push", 0, true, false, false);
+                    if (curDisabled) {
+                        g_WinModel.m_Menus[WIN_MENU_BADGE].playAnim("MainMenu_Badge_BPlack", 0, false, false, false);
+                    }
+                } else if (wp->badgeEntryCount > 0) {
+                    s32 cursor = wp->badgeCursor[1];
+                    s32 slot = wp->badgeEntries[cursor].slot;
+                    bool worn = wp->badgeEntries[cursor].have;
+                    s32 id = GetItemIndex(std::string(pouch::g_PouchData->haveBadges[slot]).c_str());
+                    pouch::g_PouchData->newBadge[slot] = false;
+                    bool ok = true;
+                    if (!worn) {
+                        if (pouch::g_PouchData->unallocatedBp < GetItemDataAt(id)->needBp) {
+                            pouch::g_PouchData->reviseMarioParam();
+                            pouch::g_PouchData->revisePartyParam();
+                            ok = false;
+                        } else {
+                            winBadgeOnSe();
+                            pouch::g_PouchData->equipBadgeIndex(slot);
+                            wp->badgeEntries[cursor].have = true;
+                        }
+                    } else {
+                        winBadgeOffSe();
+                        pouch::g_PouchData->unequipBadgeIndex(slot);
+                        wp->badgeEntries[cursor].have = false;
+                    }
+                    if (ok) {
+                        pouch::g_PouchData->reviseMarioParam();
+                        pouch::g_PouchData->revisePartyParam();
+                        s32 listCount = wp->badgeEntryCount;
+                        s32 first = static_cast<s32>((wp->badgeScroll[1] - 36.0f) / 72.0f);
+                        s32 last = std::min(listCount, first + 10);
+                        for (s32 i = first; i < last; i++) {
+                            bool disabled = winBadgeIsDisabled(wp, true, i);
+                            g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT].playAnim(
+                                disabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default", 0, false, false,
+                                false);
+                        }
+                        s32 cur = wp->badgeCursor[1];
+                        bool curDisabled = winBadgeIsDisabled(wp, true, cur);
+                        g_WinModel.m_BadgeWindowUnits[cur % WIN_BADGE_UNIT_COUNT].playAnim(
+                            curDisabled ? "Btn_Select_Badge_DisablePush" : "Btn_Select_Badge_Push", 0, true, false,
+                            false);
+                        if (curDisabled) {
+                            g_WinModel.m_Menus[WIN_MENU_BADGE].playAnim("MainMenu_Badge_BPlack", 0, false, false, false);
+                        }
+                    }
+                }
+
+                const char* texPath = nullptr;
+                if (pouch::g_PouchData->isLWEmblemEquipped()) {
+                    texPath = "contents:/character/pera/MAR.WL.bntx";
+                } else {
+                    s32 lCount = 0;
+                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                        if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_L") {
+                            lCount++;
+                        }
+                    }
+                    if (lCount > 0) {
+                        texPath = "contents:/character/pera/MAR.L.bntx";
+                    } else if (pouch::g_PouchData->isWEmblemEquipped()) {
+                        texPath = "contents:/character/pera/MAR.W.bntx";
+                    }
+                }
+                if (texPath != nullptr) {
+                    wld::res::g_Manager->loadNow<wld::res::ResTexture>(texPath);
+                }
+                goto update_cursor;
             }
-        } else {
-            winBadgeOffSe();
-            pouch::g_PouchData->unequipBadgeIndex(slot);
         }
-        // TODO: the pushed button ("Btn_Select_Badge_Push"/"_DisablePush"), the BP gauge's
-        // "MainMenu_Badge_BPlack", the list refreshed (RefreshBadgeEntries, UpdateBadgeButtons)
-        // and Mario's picture's texture changed for the emblem badges
-        // ("contents:/character/pera/MAR.W.bntx", "MAR.L.bntx", "MAR.WL.bntx",
-        // ITEM_BADGE_SUPER_EMBLEM_L) (0x71004b85b8-0x71004b8fc0).
-    }
-    if (trigger & WIN_KEY_B) {
-        if (list) {
-            PlayMenuSe("SE_SYS_Menu_Badge_Window_Close");
+
+        u32 trigger = wp->trigger;
+        if ((trigger & WIN_KEY_B) != 0) {
+            if (list) {
+                if (count > 0) {
+                    pouch::g_PouchData->newBadge[wp->badgeEntries[wp->badgeCursor[1]].slot] = false;
+                }
+                PlayMenuSe("SE_SYS_Menu_Badge_Window_Close");
+                return -1;
+            }
+            if (count > 0) {
+                pouch::g_PouchData->newBadge[wp->badgeCursor[0]] = false;
+            }
             return -2;
         }
-        return -2;
+        if (!list && (trigger & 0x5000) != 0) {
+            if (count > 0) {
+                pouch::g_PouchData->newBadge[wp->badgeCursor[0]] = false;
+            }
+            return -1;
+        }
+        if (!list && (trigger & 0xa000) != 0) {
+            if (count > 0) {
+                pouch::g_PouchData->newBadge[wp->badgeCursor[0]] = false;
+            }
+            return 1;
+        }
+        if ((trigger & 1) != 0) {
+            if (count > 0) {
+                s32 slot = list ? wp->badgeEntries[wp->badgeCursor[1]].slot : wp->badgeCursor[0];
+                pouch::g_PouchData->newBadge[slot] = false;
+            }
+            return -2;
+        }
+
+        u32 repeat = wp->repeat;
+        if ((repeat & 0x10010) != 0) {
+            bool page = (repeat & 0x10) != 0;
+            u32 wrapMask = page ? 0x10 : 0x10000;
+            s32 step = page ? -5 : -1;
+            if (count > 0) {
+                s32 prev = wp->badgeCursor[index];
+                bool wrap = (wp->trigger & wrapMask) != 0;
+                if (wrap) {
+                    s32 slot = list ? wp->badgeEntries[prev].slot : prev;
+                    pouch::g_PouchData->newBadge[slot] = false;
+                }
+                wp->badgeCursor[index] += step;
+                if (wp->badgeCursor[index] < 0) {
+                    wp->badgeCursor[index] = (wrap && prev == 0) ? (count - 1) : 0;
+                } else if (wp->badgeCursor[index] >= count) {
+                    wp->badgeCursor[index] = count - 1;
+                }
+                s32 cur = wp->badgeCursor[index];
+                if (prev != cur) {
+                    winBadgeCursorMove(wp, list, prev, cur);
+                    PlayMenuSe("SE_SYS_Menu_Cursor_S");
+                }
+            }
+        } else if ((repeat & 0x20020) != 0) {
+            bool page = (repeat & 0x20) != 0;
+            u32 wrapMask = page ? 0x20 : 0x20000;
+            s32 step = page ? 5 : 1;
+            if (count > 0) {
+                s32 prev = wp->badgeCursor[index];
+                bool wrap = (wp->trigger & wrapMask) != 0;
+                if (wrap) {
+                    s32 slot = list ? wp->badgeEntries[prev].slot : prev;
+                    pouch::g_PouchData->newBadge[slot] = false;
+                }
+                wp->badgeCursor[index] += step;
+                if (wp->badgeCursor[index] < 0) {
+                    wp->badgeCursor[index] = 0;
+                } else if (wp->badgeCursor[index] >= count) {
+                    wp->badgeCursor[index] = (wrap && prev == count - 1) ? 0 : (count - 1);
+                }
+                s32 cur = wp->badgeCursor[index];
+                if (prev != cur) {
+                    winBadgeCursorMove(wp, list, prev, cur);
+                    PlayMenuSe("SE_SYS_Menu_Cursor_S");
+                }
+            }
+        } else if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
+            s32 kind = 2;
+            if (list) {
+                if (wp->badgeEntryCount < 1) {
+                    goto update_cursor;
+                }
+                kind = 3;
+            }
+            winSortEntry(wp, kind, -310.0f, 150.0f);
+            wp->sortReturnState = wp->badgeState;
+            wp->badgeState = WIN_BADGE_STATE_SORT;
+            winBadgeButtonsUpdateList(wp, wp->badgeList != 0);
+        } else if ((trigger & WIN_KEY_X) != 0) {
+            if (list) {
+                PlayMenuSe("SE_SYS_Menu_Badge_Window_Close");
+                return -1;
+            }
+            wp->badgeCursor[1] = 0;
+            wp->badgeState = WIN_BADGE_STATE_WINDOW;
+            wp->badgeTop[1] = 0;
+            wp->badgeScroll[1] = 0.0f;
+            wp->badgeScrollTo[1] = 0.0f;
+            wp->sortTypes[3] = wp->sortTypes[2];
+            wp->sortUsed[3] = wp->sortUsed[2];
+            if (Layer* window = g_Manager->findBind("Wdw_Badge")) {
+                math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Pos_Wdw", nullptr);
+                winItemWindowOpen(wp, pos);
+                window->show();
+                if (window->m_Model != nullptr) {
+                    window->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 147.0f, 0.0f};
+                }
+                g_WinWork.flags |= WIN_CLOSING;
+                window->playAnim(wp->badgeEntryCount > 0 ? "Wdw_Badge_View_Default" : "Wdw_Badge_View_None", 1,
+                                 false, false, false);
+                if (wp->badgeEntryCount < 8) {
+                    window->hideLocator("Lct_Scroll");
+                } else {
+                    window->showLocator("Lct_Scroll");
+                }
+                PlayMenuSe("SE_SYS_Menu_Badge_Window_Open");
+            }
+        }
     }
-    // TODO: the stick and the triggers (0x5000, 0xa000) move the cursor and page
-    // (winBadgeCursorMove, the scroll to row * 72); X opens the worn badges' window
-    // ("Wdw_Badge", at the menu's "Lct_Pos_Wdw" with winItemWindowOpen, "Wdw_Badge_View_Default",
-    // WIN_BADGE_STATE_WINDOW); the sort key opens the sort window (winSortEntry,
-    // WIN_BADGE_STATE_SORT) (0x71004b8fc0 on).
-    (void)index;
+
+update_cursor:
+    s32 cur = wp->badgeCursor[index];
+    if (cur < 0) {
+        cur = count - 1;
+        wp->badgeCursor[index] = cur;
+    } else if (cur >= count) {
+        cur = 0;
+        wp->badgeCursor[index] = cur;
+    }
+    s32 top = wp->badgeTop[index];
+    if (cur < top) {
+        top = cur;
+        wp->badgeTop[index] = cur;
+    }
+    s32 maxVisible = list ? 6 : 7;
+    if (cur > top + maxVisible) {
+        wp->badgeTop[index] = cur - maxVisible;
+    }
+
+    f32 targetScroll0 = static_cast<f32>(wp->badgeTop[0] * 72);
+    wp->badgeScrollTo[0] = targetScroll0;
+    if (std::fabs(targetScroll0 - wp->badgeScroll[0]) >= 1.0f) {
+        wp->badgeScroll[0] += (targetScroll0 - wp->badgeScroll[0]) * 0.25f;
+    } else {
+        wp->badgeScroll[0] = targetScroll0;
+    }
+
+    f32 targetScroll1 = static_cast<f32>(wp->badgeTop[1] * 72);
+    wp->badgeScrollTo[1] = targetScroll1;
+    if (std::fabs(targetScroll1 - wp->badgeScroll[1]) >= 1.0f) {
+        wp->badgeScroll[1] += (targetScroll1 - wp->badgeScroll[1]) * 0.25f;
+    } else {
+        wp->badgeScroll[1] = targetScroll1;
+    }
+
+    if (count > 0) {
+        s32 idx = wp->badgeCursor[index];
+        Layer* unit = &g_WinModel.m_BadgeUnits[idx % WIN_BADGE_UNIT_COUNT];
+        if (list) {
+            unit = &g_WinModel.m_BadgeWindowUnits[idx % WIN_BADGE_UNIT_COUNT];
+        }
+        gfx::lct::Locator* lct = unit->findLocator("Lct_C_");
+        f32 x = lct != nullptr ? lct->m_WorldPos.x : 0.0f;
+        f32 y = 0.0f;
+        s32 itemId = -1;
+        if (!list) {
+            math::Vec3 pos0 = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
+            math::Vec3 pos1 = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
+            y = wp->badgeScrollTo[0] + pos0.get_y() + (pos1.get_y() - pos0.get_y()) * static_cast<f32>(idx);
+            itemId = GetItemIndex(std::string(pouch::g_PouchData->haveBadges[idx]).c_str());
+        } else {
+            if (Layer* window = g_Manager->findBind("Wdw_Badge")) {
+                gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
+                f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.y : 0.0f;
+                gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
+                f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.y : 0.0f;
+                y = wp->badgeScrollTo[1] + y0 + (y1 - y0) * static_cast<f32>(idx);
+            }
+            itemId = wp->badgeEntries[idx].id;
+        }
+        if ((wp->cursorX != x || wp->cursorY != y) && !std::isnan(x) && !std::isnan(y)) {
+            if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+                x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+                y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+            }
+            wp->cursorX = x;
+            wp->cursorY = y;
+        }
+        winExplainSet(wp, itemId, GetItemDataAt(itemId)->monosiriLabel, "", "", -1);
+    }
     return 0;
 }
 
@@ -2827,9 +4431,11 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
     Layer* window = g_Manager->findBind("Wdw_Badge");
     gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
-    f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.y : 0.0f;
+    f32 y0 = (lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
+                              : nn::util::Vector3f::ConstantZero).GetY();
     gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
-    f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.y : 0.0f;
+    f32 y1 = (lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
+                              : nn::util::Vector3f::ConstantZero).GetY();
     winBadgeListDisp(wp, true, math::Vec3Static::Zero(), y0 - y1);
 }
 
@@ -2876,7 +4482,7 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
         shown = count;
     }
     for (s32 row = 0; row < WIN_BADGE_UNIT_COUNT; row++) {
-        winBadgeUnitDisp(wp, row, math::Vec3Static::Zero(), 0, list, -1, false, false, false, false);
+        winBadgeUnitDisp(wp, row, math::Vec3::Zero(), 0, list, -1, false, false, false, false);
     }
     f32 scroll = wp->badgeScroll[list];
     s32 first = static_cast<s32>((scroll - 36.0f) / 72.0f);
@@ -2939,136 +4545,589 @@ void winBadgeOffSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_Off");
 }
 
+namespace {
+
+// The Mario menu's states (WinWork + 0x234).
+enum WinMarioState {
+    WIN_MARIO_STATE_IDLE = 0,
+    WIN_MARIO_STATE_SKILL_IN = 1,
+    WIN_MARIO_STATE_SKILL_OUT = 2,
+    WIN_MARIO_STATE_CTRL_LOAD = 3,
+    WIN_MARIO_STATE_CTRL_IN = 4,
+    WIN_MARIO_STATE_CTRL_OPEN = 5,
+    WIN_MARIO_STATE_CTRL_OUT = 6,
+};
+
+// The buttons winMarioMain handles (matching WinWork::trigger, repeat, stickRepeat).
+const u32 WIN_MARIO_PAD_CLOSE = 0x1;
+const u32 WIN_MARIO_PAD_DECIDE = 0x100;
+const u32 WIN_MARIO_PAD_CANCEL = 0x200;
+const u32 WIN_MARIO_PAD_TAB_PREV = 0x5000;
+const u32 WIN_MARIO_PAD_TAB_NEXT = 0xa000;
+const u32 WIN_MARIO_PAD_UP = 0x10000;
+const u32 WIN_MARIO_PAD_DOWN = 0x20000;
+const u32 WIN_MARIO_PAD_LEFT = 0x40000;
+const u32 WIN_MARIO_PAD_RIGHT = 0x80000;
+
+// Returns a mutable reference to an unmapped field in `WinWork::pad_22c`.
+inline s32& WinMarioFieldS32(WinWork* wp, size_t offsetFrom22c) {
+    return *reinterpret_cast<s32*>(wp->pad_22c + offsetFrom22c);
+}
+
+inline f32& WinMarioFieldF32(WinWork* wp, size_t offsetFrom22c) {
+    return *reinterpret_cast<f32*>(wp->pad_22c + offsetFrom22c);
+}
+
+inline s32 WinMarioSkillCount(const WinWork* wp) {
+    return *reinterpret_cast<const s32*>(wp->pad_22c + (0x23c - 0x22c));
+}
+
+// Reads the unmapped requirement item (+0x30), explain label (+0x38), and directional neighbor (+0x40 + dir)
+// from `g_WinMarioCursors[index]`.
+inline const char* MarioCursorReqItem(s32 index) {
+    return *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x30);
+}
+
+inline const char* MarioCursorExplain(s32 index) {
+    return *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x38);
+}
+
+inline u8 MarioCursorDir(s32 index, s32 dir) {
+    return *(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x40 + dir);
+}
+
+// Whether `layer`'s channel-0 animation has ended (or is absent / unbuilt).
+inline bool IsLayerAnimEnded(Layer* layer) {
+    if (layer->m_Parts.empty()) {
+        return true;
+    }
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+    return anim == nullptr || anim->isEnd();
+}
+
+// Whether `part`'s channel-0 animation in `layer->m_PartModels` has ended (or `part` is missing).
+inline bool IsPartAnimEnded(Layer* layer, const char* part) {
+    for (std::map<gfx::lct::Locator*, BindModel*>::const_iterator it = layer->m_PartModels.begin();
+         it != layer->m_PartModels.end(); ++it) {
+        if (std::strcmp(part, it->first->m_Name) == 0) {
+            BindModel* model = it->second;
+            if (model == nullptr) {
+                return true;
+            }
+            gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0];
+            return anim == nullptr || anim->isEnd();
+        }
+    }
+    return true;
+}
+
+// Makes locator `name` visible, enabling it first when hidden.
+inline void ShowLocatorNode(Layer* layer, const char* name) {
+    gfx::lct::Locator* locator = layer->findLocator(name);
+    if (!locator->m_IsVisible) {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
+        locator->m_IsVisible = true;
+    }
+}
+
+// Switches a controller demo character from `fromPart` to `toPart` and starts `anim`.
+inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char* toPart, const char* anim) {
+    layer->removeAnime(fromPart, 0);
+    EnableLocator(layer, fromPart);
+    ShowLocatorNode(layer, toPart);
+    layer->playPartAnim(toPart, anim, 0, false, false, false);
+}
+
+// Resolves the current boots or hammer explanation label when `cursor` is on those rows.
+inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor) {
+    const char* explainLabel = MarioCursorExplain(cursor);
+    if (cursor == 2) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        u32 lv = 0;
+        if (pouch->checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
+            lv = 3;
+        } else if (pouch->checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
+            lv = 2;
+        } else if (pouch->checkItem("ITEM_KEY_HAMMER_LV1") != 0) {
+            lv = 1;
+        }
+        pouch->hammerLv = static_cast<char>(lv);
+        static const char* const s_HammerExplain[] = {nullptr, "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
+        explainLabel = s_HammerExplain[lv];
+    } else if (cursor == 3) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        u32 lv = 0;
+        if (pouch->checkItem("ITEM_KEY_BELLOWS") != 0) {
+            lv = 3;
+        } else if (pouch->checkItem("ITEM_KEY_BOOTS_LV2") != 0) {
+            lv = 2;
+        } else if (pouch->checkItem("ITEM_KEY_BOOTS_LV1") != 0) {
+            lv = 1;
+        }
+        pouch->bootsLv = static_cast<char>(lv);
+        static const char* const s_BootsExplain[] = {nullptr, "msg_boots_1", "msg_boots_2", "msg_boots_3"};
+        explainLabel = s_BootsExplain[lv];
+    }
+    return explainLabel;
+}
+
+// Walks `g_WinMarioCursors` in direction `dir` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
+__attribute__((always_inline)) inline void StepMarioCursor(WinWork* wp, s32 dir, u32 padMask) {
+    s64 next = wp->marioCursor;
+    bool freshPress = (wp->repeat & padMask) != 0;
+    bool horizontal = dir >= 2;
+    for (;;) {
+        u8 raw = MarioCursorDir(static_cast<s32>(next), dir);
+        if ((raw & 0x80) != 0 && !freshPress) {
+            return;
+        }
+        next = raw & 0x7f;
+        if (next == 11) {
+            if (WinMarioSkillCount(wp) != 0) {
+                break;
+            }
+            continue;
+        }
+        s32 skillIdx = static_cast<s32>(next) - WIN_MARIO_CURSOR_SKILL;
+        if (static_cast<u32>(skillIdx) < WIN_MARIO_SKILL_COUNT) {
+            s32 count = WinMarioSkillCount(wp);
+            if (horizontal) {
+                if (count <= 0) {
+                    continue;
+                }
+                if (count <= skillIdx) {
+                    next = count + WIN_MARIO_CURSOR_SKILL - 1;
+                }
+                break;
+            }
+            if (count > skillIdx) {
+                break;
+            }
+            continue;
+        }
+        const u64 noReqMask = 0x03fff873ull;
+        if (((noReqMask >> next) & 1) != 0 ||
+            pouch::g_PouchData->checkItem(MarioCursorReqItem(static_cast<s32>(next))) != 0) {
+            break;
+        }
+    }
+    winMarioCursorMove(wp, wp->marioCursor, static_cast<s32>(next));
+}
+
+// Updates the three animated Mario demonstrations inside `MainMenu_MAR_Controller`.
+inline void UpdateControllerDemos(WinWork* wp) {
+    Layer* controller = g_Manager->findBind("MainMenu_MAR_Controller");
+    if (controller->m_Parts.empty()) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 hammerLv = pouch->getHammerLv();
+
+    s32& hammerState = WinMarioFieldS32(wp, 0x240 - 0x22c);
+    s32& spinState = WinMarioFieldS32(wp, 0x244 - 0x22c);
+    s32& jumpState = WinMarioFieldS32(wp, 0x248 - 0x22c);
+    f32& hammerTimer = WinMarioFieldF32(wp, 0x24c - 0x22c);
+    f32& spinTimer = WinMarioFieldF32(wp, 0x250 - 0x22c);
+    f32& jumpTimer = WinMarioFieldF32(wp, 0x254 - 0x22c);
+
+    switch (hammerState) {
+    case 0:
+        hammerTimer += pouch::g_PouchData->fieldTimeStep;
+        if (hammerTimer >= 60.0f) {
+            controller->playPartAnim("Lct_MAR_1", hammerLv == 3 ? "N_HammerSwingC3" : "N_HammerSwingB3", 0, false,
+                                     false, false);
+            hammerState++;
+            hammerTimer = 0.0f;
+        }
+        break;
+    case 1:
+        if (IsPartAnimEnded(controller, "Lct_MAR_1")) {
+            controller->playPartAnim("Lct_MAR_1", "N_GazeA1", 0, false, false, false);
+            hammerState++;
+        }
+        break;
+    case 2:
+        if (IsPartAnimEnded(controller, "Lct_MAR_1")) {
+            controller->removeAnime("Lct_MAR_1", 0);
+            EnableLocator(controller, "Lct_MAR_1");
+            ShowLocatorNode(controller, "Lct_MAR_1_1");
+            controller->playPartAnim("Lct_MAR_1_1", hammerLv == 3 ? "N_HammerJ_UIall" : "N_HammerH_UIall", 0, false, false, false);
+            hammerState++;
+        }
+        break;
+    case 3:
+        if (IsPartAnimEnded(controller, "Lct_MAR_1_1")) {
+            SwitchControllerPart(controller, "Lct_MAR_1_1", "Lct_MAR_1", "N_HammerJ_End");
+            hammerState++;
+        }
+        break;
+    case 4:
+        if (IsPartAnimEnded(controller, "Lct_MAR_1")) {
+            controller->playPartAnim("Lct_MAR_1", "N_WaitA1", 0, false, false, false);
+            hammerState = 0;
+        }
+        break;
+    }
+
+    switch (spinState) {
+    case 0:
+        spinTimer += pouch::g_PouchData->fieldTimeStep;
+        if (spinTimer >= 60.0f) {
+            controller->playPartAnim("Lct_MAR_2", "N_JumpA1_UI", 0, false, false, false);
+            spinState++;
+            spinTimer = 0.0f;
+        }
+        break;
+    case 1:
+        if (IsPartAnimEnded(controller, "Lct_MAR_2")) {
+            controller->playPartAnim("Lct_MAR_2", "N_KururinA1_UI", 0, false, false, false);
+            spinState++;
+        }
+        break;
+    case 2:
+        if (IsPartAnimEnded(controller, "Lct_MAR_2")) {
+            controller->playPartAnim("Lct_MAR_2", "N_KururinA2_UI", 0, false, false, false);
+            spinState++;
+        }
+        break;
+    case 3:
+        if (IsPartAnimEnded(controller, "Lct_MAR_2")) {
+            controller->playPartAnim("Lct_MAR_2", "N_KururinA3_UI", 0, false, false, false);
+            spinState++;
+        }
+        break;
+    case 4:
+        if (IsPartAnimEnded(controller, "Lct_MAR_2")) {
+            controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
+            spinState = 0;
+        }
+        break;
+    }
+
+    switch (jumpState) {
+    case 0:
+        jumpTimer += pouch::g_PouchData->fieldTimeStep;
+        if (jumpTimer >= 60.0f) {
+            SwitchControllerPart(controller, "Lct_MAR_3", "Lct_MAR_3_1", "N_JumpA1_UI");
+            jumpState++;
+            jumpTimer = 0.0f;
+        }
+        break;
+    case 1:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3_1")) {
+            controller->playPartAnim("Lct_MAR_3_1", "N_JumpA3_UI", 0, false, false, false);
+            jumpState++;
+        }
+        break;
+    case 2:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3_1")) {
+            controller->playPartAnim("Lct_MAR_3_1", "N_JumpA5_UI", 0, false, false, false);
+            jumpState++;
+        }
+        break;
+    case 3:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3_1")) {
+            controller->playPartAnim("Lct_MAR_3_1", "N_JumpA6_UI", 0, false, false, false);
+            jumpState++;
+        }
+        break;
+    case 4:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3_1")) {
+            SwitchControllerPart(controller, "Lct_MAR_3_1", "Lct_MAR_3", "N_JumpB1_UI");
+            jumpState++;
+        }
+        break;
+    case 5:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3")) {
+            SwitchControllerPart(controller, "Lct_MAR_3", "Lct_MAR_3_1", "N_FallA3_UI");
+            jumpState++;
+        }
+        break;
+    case 6:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3_1")) {
+            SwitchControllerPart(controller, "Lct_MAR_3_1", "Lct_MAR_3", "N_JumpA1_UI");
+            jumpState++;
+        }
+        break;
+    case 7:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3")) {
+            controller->playPartAnim("Lct_MAR_3", "N_JumpA2_UI", 0, false, false, false);
+            jumpState++;
+        }
+        break;
+    case 8:
+        if (IsPartAnimEnded(controller, "Lct_MAR_3")) {
+            controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
+            jumpState = 0;
+        }
+        break;
+    }
+}
+
+}  // namespace
+
 // main has it in another unit (its closures are $_0 and $_1 there). Defined last, so that
 // its closures come after the sorts' ($_0-$_5) in this one.
 // 0x71004acef0
 s32 winMarioMain(WinWork* wp) {
-    // TODO: the menu's keys (0x71004acef0-0x71004af17c): cursor moves between the status rows
-    // and the special moves (winMarioCursorMove), the explanation (winExplainSet), the
-    // controller window (A on the controller row) and the special move picture (A on a move).
-    // Only the opening of the two windows is drafted below.
-    s32 cursor = wp->marioCursor;
-    if (cursor == WIN_MARIO_CURSOR_SKILLS) {
-        Layer* parent = g_Manager->addBind("MainMenu_MAR_Controller_Parent");
-        SetupWinLayer(parent, "Wdw_Common", false);
-        Layer* controller = g_Manager->addBind("MainMenu_MAR_Controller");
-        SetupWinLayer(controller, "MainMenu_MAR_Controller", false);
-        f32 z = 210.0f;
-        // $_0, once the controller window has loaded: the page of the controls Mario has
-        // learnt (channel 1's frame is their count: the story's first chapters, the curse
-        // moves, the boots' and the hammer's levels), the Joy-Con or Pro Controller picture,
-        // and the party rows disabled while fewer than two partners are present.
-        // 0x71004afb2c
-        controller->setOnLoaded([controller, z] {
-            FadeInBehind(z);
-            controller->setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
-            f32 count = 0.0f;
-            if (pouch::GswEvent().CompareLE("STG0_07")) {
-                count += 1.0f;
-            }
-            if (pouch::GswEvent().CompareLE("STG0_17")) {
-                count += 1.0f;
-            }
-            if (pouch::GswEvent().CompareLE("STG1_07")) {
-                count += 1.0f;
-            }
-            pouch::PouchData* pouch = pouch::g_PouchData;
-            if (pouch->checkItem("ITEM_KEY_PLANE") > 0) {
-                count += 1.0f;
-            }
-            if (pouch->checkItem("ITEM_KEY_SLIT") > 0) {
-                count += 1.0f;
-            }
-            // The spin jump and the super hammer.
-            if (pouch->getBootsLv() >= 2) {
-                count += 1.0f;
-            }
-            if (pouch->getHammerLv() >= 2) {
-                count += 1.0f;
-            }
-            if (pouch->checkItem("ITEM_KEY_ROLL") > 0) {
-                count += 1.0f;
-            }
-            if (pouch->checkItem("ITEM_KEY_SHIP") > 0) {
-                count += 1.0f;
-            }
-            // The tornado jump and the ultra hammer.
-            if (pouch->getBootsLv() == 3) {
-                count += 1.0f;
-            }
-            if (pouch->getHammerLv() == 3) {
-                count += 1.0f;
-            }
-            controller->playAnim("MainMenu_MAR_Controller_Open", 1, false, false, false);
-            HoldAnimFrame(controller, count);
-            controller->playAnim(hid::g_Manager->m_IsFullKey ? "MainMenu_MAR_Controller_ProCon"
-                                                              : "MainMenu_MAR_Controller_JoyCon",
-                                 0, false, false, false);
-            if (count >= 6.0f) {
-                s32 partners = CountPresentPartners();
-                if (partners == 0) {
-                    controller->playAnim("MainMenu_MAR_Controller_Party_Disable", 2, false, false, false);
-                    controller->playAnim("MainMenu_MAR_Controller_PartyAbility_Disable", 3, false, false,
-                                         false);
-                    controller->playAnim("MainMenu_MAR_Controller_PartyHint_Disable", 5, false, false, false);
-                }
-                if (partners <= 1) {
-                    controller->playAnim("MainMenu_MAR_Controller_PartyChange_Disable", 4, false, false,
-                                         false);
-                }
-                if (wld::fld::player::GetMario()->m_Pera->m_Type == wld::chr::PERA_DOT) {
-                    controller->playAnim("MainMenu_MAR_Controller_MAR_Dot_Disable", 6, false, false, false);
-                }
-            }
-            controller->playPartAnim("Lct_MAR_1", "N_WaitA1", 0, false, false, false);
-            EnableLocator(controller, "Lct_MAR_1_1");
-            controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
-            controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
-            EnableLocator(controller, "Lct_MAR_3_1");
-            controller->refresh();
-        });
-    } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
-        winMarioSkillPush(wp, cursor);
-        PlayMenuSe("SE_SYS_Menu_Special_Window_Open");
-        Layer* picture = g_Manager->addBind("Wdw_AcImg");
-        SetupWinLayer(picture, "Wdw_AcImg", false);
-        s32 skill = cursor - WIN_MARIO_CURSOR_SKILL;
-        f32 z = 210.0f;
-        // $_1, once the move picture's window has loaded: its type "Wdw_AcImg_Type_SpSkill"
-        // held at the move's frame, and the title, action command and note texts of the move's
-        // weapon ("Txt_Title", "Txt_Ac", "Txt_Note"), as party_skill_guide_disp does.
-        // 0x71004b034c
-        picture->setOnLoaded([picture, skill, z] {
-            FadeInBehind(z);
-            picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
-            picture->playAnim("Wdw_AcImg_Type_SpSkill", 1, false, false, false);
-            HoldAnimFrame(picture, static_cast<f32>(skill));
-            if (picture->m_Model != nullptr) {
-                picture->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
-            }
-            const char* name = g_MarioSkillWeapons[skill];
-            snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
-                wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
-            const wld::btl::data::WEAPON* weapon = found != nullptr ? (*found)->m_Data : nullptr;
+    s32& state = WinMarioFieldS32(wp, 0x234 - 0x22c);
+    switch (state) {
+    case WIN_MARIO_STATE_IDLE: {
+        if (g_WinWork.sheets[0].timer == 100) {
+            u32 trigger = wp->trigger;
+            if (trigger & WIN_MARIO_PAD_DECIDE) {
+                s32 cursor = wp->marioCursor;
+                if (cursor == WIN_MARIO_CURSOR_SKILLS) {
+                    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Push", 0, true, false,
+                                                                    false);
+                    state = WIN_MARIO_STATE_CTRL_LOAD;
+                    WinMarioFieldS32(wp, 0x240 - 0x22c) = 0;
+                    WinMarioFieldS32(wp, 0x244 - 0x22c) = 0;
+                    WinMarioFieldS32(wp, 0x248 - 0x22c) = 0;
+                    WinMarioFieldF32(wp, 0x24c - 0x22c) = 0.0f;
+                    WinMarioFieldF32(wp, 0x250 - 0x22c) = 0.0f;
+                    WinMarioFieldF32(wp, 0x254 - 0x22c) = 0.0f;
+                    snd::se::Play("", "SE_SYS_Menu_Operation_Window_In", snd::Fade(0.0f), 0.0f, 1.0f);
+                    Layer* parent = g_Manager->addBind("MainMenu_MAR_Controller_Parent");
+                    SetupWinLayer(parent, "Wdw_Common", false);
+                    Layer* controller = g_Manager->addBind("MainMenu_MAR_Controller");
+                    SetupWinLayer(controller, "MainMenu_MAR_Controller", false);
+                    f32 z = 210.0f;
+                    // $_0, once the controller window has loaded.
+                    // 0x71004afb2c
+                    controller->setOnLoaded([controller, z] {
+                        FadeInBehind(z);
+                        controller->setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
+                        f32 count = 0.0f;
+                        if (pouch::GswEvent().CompareLE("STG0_07")) {
+                            count += 1.0f;
+                        }
+                        if (pouch::GswEvent().CompareLE("STG0_17")) {
+                            count += 1.0f;
+                        }
+                        if (pouch::GswEvent().CompareLE("STG1_07")) {
+                            count += 1.0f;
+                        }
+                        pouch::PouchData* pouch = pouch::g_PouchData;
+                        if (pouch->checkItem("ITEM_KEY_PLANE") > 0) {
+                            count += 1.0f;
+                        }
+                        if (pouch->checkItem("ITEM_KEY_SLIT") > 0) {
+                            count += 1.0f;
+                        }
+                        if (pouch->getBootsLv() >= 2) {
+                            count += 1.0f;
+                        }
+                        if (pouch->getHammerLv() >= 2) {
+                            count += 1.0f;
+                        }
+                        if (pouch->checkItem("ITEM_KEY_ROLL") > 0) {
+                            count += 1.0f;
+                        }
+                        if (pouch->checkItem("ITEM_KEY_SHIP") > 0) {
+                            count += 1.0f;
+                        }
+                        if (pouch->getBootsLv() == 3) {
+                            count += 1.0f;
+                        }
+                        if (pouch->getHammerLv() == 3) {
+                            count += 1.0f;
+                        }
+                        controller->playAnim("MainMenu_MAR_Controller_Open", 1, false, false, false);
+                        HoldAnimFrame(controller, count);
+                        controller->playAnim(hid::g_Manager->m_IsFullKey ? "MainMenu_MAR_Controller_ProCon"
+                                                                          : "MainMenu_MAR_Controller_JoyCon",
+                                             0, false, false, false);
+                        if (count >= 6.0f) {
+                            s32 partners = CountPresentPartners();
+                            if (partners == 0) {
+                                controller->playAnim("MainMenu_MAR_Controller_Party_Disable", 2, false, false, false);
+                                controller->playAnim("MainMenu_MAR_Controller_PartyAbility_Disable", 3, false, false,
+                                                     false);
+                                controller->playAnim("MainMenu_MAR_Controller_PartyHint_Disable", 5, false, false,
+                                                     false);
+                            }
+                            if (partners <= 1) {
+                                controller->playAnim("MainMenu_MAR_Controller_PartyChange_Disable", 4, false, false,
+                                                     false);
+                            }
+                            if (wld::fld::player::GetMario()->m_Pera->m_Type == wld::chr::PERA_DOT) {
+                                controller->playAnim("MainMenu_MAR_Controller_MAR_Dot_Disable", 6, false, false, false);
+                            }
+                        }
+                        controller->playPartAnim("Lct_MAR_1", "N_WaitA1", 0, false, false, false);
+                        EnableLocator(controller, "Lct_MAR_1_1");
+                        controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
+                        controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
+                        EnableLocator(controller, "Lct_MAR_3_1");
+                        controller->refresh();
+                    });
+                } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
+                    winMarioSkillPush(wp, cursor);
+                    state = WIN_MARIO_STATE_SKILL_IN;
+                    WinMarioFieldS32(wp, 0x238 - 0x22c) = 0;
+                    snd::se::Play("", "SE_SYS_Menu_Special_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+                    s32 skill = wp->marioCursor - WIN_MARIO_CURSOR_SKILL;
+                    Layer* picture = g_Manager->addBind("Wdw_AcImg");
+                    SetupWinLayer(picture, "Wdw_AcImg", false);
+                    f32 z = 210.0f;
+                    // $_1, once the move picture's window has loaded.
+                    // 0x71004b034c
+                    picture->setOnLoaded([picture, skill, z] {
+                        FadeInBehind(z);
+                        picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
+                        picture->playAnim("Wdw_AcImg_Type_SpSkill", 1, false, false, false);
+                        HoldAnimFrame(picture, static_cast<f32>(skill));
+                        if (picture->m_Model != nullptr) {
+                            picture->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
+                        }
+                        const char* name = g_MarioSkillWeapons[skill];
+                        snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
+                            wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
+                        const wld::btl::data::WEAPON* weapon = found != nullptr ? (*found)->m_Data : nullptr;
 
-            msg::pm2::InsertValues title;
-            title.values[0] = msg::Message::Value(weapon->m_MsgName);
-            char16_t text[0x80];
-            s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
-            PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
+                        msg::pm2::InsertValues title;
+                        title.values[0] = msg::Message::Value(weapon->m_MsgName);
+                        char16_t text[0x80];
+                        s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
+                        PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
 
-            msg::pm2::InsertValues ac;
-            ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
-            length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
-            PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
+                        msg::pm2::InsertValues ac;
+                        ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
+                        length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
+                        PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
 
-            std::string note = weapon->m_MsgNote;
-            msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
-            writer->StartPrint();
-            writer->resetCursor();
-            writer->printLabel(note.c_str());
-            writer->EndPrint();
-        });
+                        std::string note = weapon->m_MsgNote;
+                        msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
+                        writer->StartPrint();
+                        writer->resetCursor();
+                        writer->printLabel(note.c_str());
+                        writer->EndPrint();
+                    });
+                }
+            } else if (trigger & WIN_MARIO_PAD_CANCEL) {
+                return -2;
+            } else if (trigger & WIN_MARIO_PAD_TAB_PREV) {
+                return -1;
+            } else if (trigger & WIN_MARIO_PAD_TAB_NEXT) {
+                return 1;
+            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+                return -2;
+            } else if (wp->stickRepeat & WIN_MARIO_PAD_UP) {
+                StepMarioCursor(wp, 0, WIN_MARIO_PAD_UP);
+            } else if (wp->stickRepeat & WIN_MARIO_PAD_DOWN) {
+                StepMarioCursor(wp, 1, WIN_MARIO_PAD_DOWN);
+            } else if (wp->stickRepeat & WIN_MARIO_PAD_LEFT) {
+                StepMarioCursor(wp, 2, WIN_MARIO_PAD_LEFT);
+            } else if (wp->stickRepeat & WIN_MARIO_PAD_RIGHT) {
+                StepMarioCursor(wp, 3, WIN_MARIO_PAD_RIGHT);
+            }
+        }
+        s32 cursorNow = wp->marioCursor;
+        math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_MARIO, g_WinMarioCursors[cursorNow].part, nullptr);
+        f32 x = pos.get_x();
+        f32 y = pos.get_y();
+        if (__builtin_isnan(x) || __builtin_isnan(y) || __builtin_isnan(pos.get_z())) {
+            if (wp->cursorX != -960.0f || wp->cursorY != -1080.0f) {
+                wp->cursorX = -960.0f;
+                wp->cursorY = -1080.0f;
+            }
+        } else if (wp->cursorX != x || wp->cursorY != y) {
+            if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+                x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+                y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+            }
+            wp->cursorX = x;
+            wp->cursorY = y;
+        }
+        winExplainSet(wp, WIN_MENU_MARIO, ResolveMarioExplain(wp, wp->marioCursor), "", "", -1);
+        break;
+    }
+    case WIN_MARIO_STATE_SKILL_IN: {
+        if (!g_Manager->findBind("Wdw_AcImg")->m_Parts.empty() && IsLayerAnimEnded(&g_WinModel.m_Fade) &&
+            IsLayerAnimEnded(g_Manager->findBind("Wdw_AcImg"))) {
+            u32 trigger = wp->trigger;
+            if (trigger & WIN_MARIO_PAD_CANCEL) {
+                state = WIN_MARIO_STATE_SKILL_OUT;
+                winFadeThinOut();
+                g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
+                snd::se::Play("", "SE_SYS_Menu_Special_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+                winFadeThinOut();
+                g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
+                snd::se::Play("", "SE_SYS_Menu_Special_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+                return -2;
+            }
+        }
+        break;
+    }
+    case WIN_MARIO_STATE_SKILL_OUT: {
+        if (IsLayerAnimEnded(&g_WinModel.m_Fade) && IsLayerAnimEnded(g_Manager->findBind("Wdw_AcImg"))) {
+            g_Manager->removeBind("Wdw_AcImg");
+            state = WIN_MARIO_STATE_IDLE;
+        }
+        break;
+    }
+    case WIN_MARIO_STATE_CTRL_LOAD: {
+        Layer* parent = g_Manager->findBind("MainMenu_MAR_Controller_Parent");
+        Layer* controller = g_Manager->findBind("MainMenu_MAR_Controller");
+        if (!parent->m_Parts.empty() && !controller->m_Parts.empty()) {
+            controller->show();
+            parent->show();
+            if (parent->m_Model != nullptr) {
+                parent->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 210.0f, 0.0f};
+            }
+            parent->attach("Lct_IO", controller);
+            parent->playAnim("Wdw_Common_L_In", 0, false, false, false);
+            state++;
+        }
+        break;
+    }
+    case WIN_MARIO_STATE_CTRL_IN: {
+        Layer* parent = g_Manager->findBind("MainMenu_MAR_Controller_Parent");
+        if (IsLayerAnimEnded(parent)) {
+            state++;
+        }
+        break;
+    }
+    case WIN_MARIO_STATE_CTRL_OPEN: {
+        if (IsLayerAnimEnded(&g_WinModel.m_Fade)) {
+            u32 trigger = wp->trigger;
+            if (trigger & WIN_MARIO_PAD_CANCEL) {
+                state = WIN_MARIO_STATE_CTRL_OUT;
+                if (!g_WinModel.m_Fade.m_Parts.empty()) {
+                    g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+                }
+                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false,
+                                                                               false);
+                g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false,
+                                                                false);
+                wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
+                snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+                winFadeThinOut();
+                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false,
+                                                                               false);
+                snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+                return -2;
+            }
+        }
+        break;
+    }
+    case WIN_MARIO_STATE_CTRL_OUT: {
+        if (IsLayerAnimEnded(&g_WinModel.m_Fade) &&
+            IsLayerAnimEnded(g_Manager->findBind("MainMenu_MAR_Controller_Parent"))) {
+            g_Manager->removeBind("MainMenu_MAR_Controller");
+            g_Manager->removeBind("MainMenu_MAR_Controller_Parent");
+            state = WIN_MARIO_STATE_IDLE;
+        }
+        break;
+    }
+    }
+    if (static_cast<u32>(state - WIN_MARIO_STATE_CTRL_IN) <= 2) {
+        UpdateControllerDemos(wp);
     }
     return 0;
 }

@@ -74,7 +74,8 @@ CScriptAny& Variable::getAny() const {
     return *m_Value.any;
 }
 
-ContextHandle Variable::getHandle() const {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from callers such as Variable::setVariable.
+__attribute__((noinline)) ContextHandle Variable::getHandle() const {
     return ContextHandle(m_Value.handle.get());
 }
 
@@ -143,7 +144,8 @@ bool Variable::isAny() const {
     return m_Type == TYPE_ANY;
 }
 
-void Variable::setAny(const CScriptAny& any) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from callers such as Variable::setVariable.
+__attribute__((noinline)) void Variable::setAny(const CScriptAny& any) {
     *refAny() = any;
 }
 

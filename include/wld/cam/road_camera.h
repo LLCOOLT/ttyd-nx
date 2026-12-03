@@ -18,33 +18,33 @@ namespace cam {
 // m_Angle degrees; the look-at is the pivot turned by m_Rot degrees about the side axis.
 struct RoadCamState {
     // The target and the floor probe it was worked out from.
-    f32 m_Target[3];  // 0x00
-    f32 m_Probe[3];   // 0x0c
+    f32 m_Target[3] = {};  // 0x00
+    f32 m_Probe[3] = {};   // 0x0c
     // Set once a curve was found.
-    bool m_On;         // 0x18
-    bool m_OnCurve;    // 0x19
+    bool m_On = false;         // 0x18
+    bool m_OnCurve = false;    // 0x19
     // A search from a play model found no floor above it, so the layer kept its curve.
-    bool m_KeptCurve;  // 0x1a
-    bool m_Valid;      // 0x1b
+    bool m_KeptCurve = false;  // 0x1a
+    bool m_Valid = false;      // 0x1b
     // The side limits the pivot is held at (bit 0 limit A, bit 1 limit B; RoadData::hitCurve).
-    u32 m_LimitFlags;  // 0x1c
-    const CRCurve* m_Curve;            // 0x20
+    u32 m_LimitFlags = 0;  // 0x1c
+    const CRCurve* m_Curve = nullptr;            // 0x20
     // The play model under the probe, if any.
-    const RoadPlayModel* m_PlayModel;  // 0x28
+    const RoadPlayModel* m_PlayModel = nullptr;  // 0x28
     // The floor height under the probe (the curve's shapes).
-    f32 m_FloorY;  // 0x30
+    f32 m_FloorY = 0.0f;  // 0x30
     // The pivot (the point the camera turns about).
-    f32 m_Pos[3];  // 0x34
+    f32 m_Pos[3] = {};  // 0x34
     // The direction from the pivot to the eye, on the ground (x, z).
-    f32 m_Dir[2];     // 0x40
-    f32 m_Distance;   // 0x48
-    f32 m_Angle;      // 0x4c: elevation, degrees
-    f32 m_Rot;        // 0x50: look-at turn, degrees
-    f32 m_Segment;    // 0x54: the curve segment the pivot is on
-    f32 m_Shift;      // 0x58: the sideways shift it was worked out with
-    f32 m_ShiftXRate; // 0x5c: the curve's
+    f32 m_Dir[2] = {};     // 0x40
+    f32 m_Distance = 0.0f;   // 0x48
+    f32 m_Angle = 0.0f;      // 0x4c: elevation, degrees
+    f32 m_Rot = 0.0f;        // 0x50: look-at turn, degrees
+    f32 m_Segment = 0.0f;    // 0x54: the curve segment the pivot is on
+    f32 m_Shift = 0.0f;      // 0x58: the sideways shift it was worked out with
+    f32 m_ShiftXRate = 0.0f; // 0x5c: the curve's
     // How far the pivot rose (or fell) when the blend to this state started.
-    f32 m_StepY;      // 0x60
+    f32 m_StepY = 0.0f;      // 0x60
     u32 pad_64;
 };
 static_assert(sizeof(RoadCamState) == 0x68, "RoadCamState");
@@ -72,31 +72,31 @@ public:
     // What the layer shows: m_Target, or the blend from the older layer towards it.
     RoadCamState m_Current;  // 0x68
     // A blend runs (the natives' "comp").
-    bool m_Blending;      // 0xd0
+    bool m_Blending = false;      // 0xd0
     // The pivot blends too (else it is taken from m_Target).
-    bool m_BlendPos;      // 0xd1
+    bool m_BlendPos = false;      // 0xd1
     // Ends the blend at once (cam::SetIgnoreCompOnce).
-    bool m_FinishBlend;   // 0xd2
+    bool m_FinishBlend = false;   // 0xd2
     u8 pad_d3;
-    f32 m_BlendT;         // 0xd4: 0 to 1
-    f32 m_BlendSpeed;     // 0xd8: per frame
+    f32 m_BlendT = 0.0f;         // 0xd4: 0 to 1
+    f32 m_BlendSpeed = 0.0f;     // 0xd8: per frame
     // For ROAD_BLEND_PLAY_MODEL: how far the target moved last frame, times 2.3 (at most 1).
-    f32 m_MoveFactor;     // 0xdc
-    f32 m_MoveFactorLast; // 0xe0
+    f32 m_MoveFactor = 0.0f;     // 0xdc
+    f32 m_MoveFactorLast = 0.0f; // 0xe0
     u8 pad_e4[0xf0 - 0xe4];
     math::Vec3 m_LastTarget;   // 0xf0
     // For ROAD_BLEND_PLAY_MODEL: where the target was when the blend started, and the farthest
     // it has been from there since.
     math::Vec3 m_BlendStart;   // 0x100
     f32 m_BlendDistance;       // 0x110
-    u32 m_Flags;               // 0x114: RoadBlendFlag
+    u32 m_Flags = 0;               // 0x114: RoadBlendFlag
     // The follow rates of the two side limits: dropped to 0 when the pivot is newly held at a
     // limit, then back to 1 (RoadCamera::m_StepLimits).
-    f32 m_LimitRateA;  // 0x118
-    f32 m_LimitRateB;  // 0x11c
+    f32 m_LimitRateA = 1.0f;  // 0x118
+    f32 m_LimitRateB = 1.0f;  // 0x11c
     u8 pad_120[0x128 - 0x120];
     // The layer this one blends from.
-    RoadPlay* m_From;  // 0x128
+    RoadPlay* m_From = nullptr;  // 0x128
 };
 static_assert(sizeof(RoadPlay) == 0x130, "RoadPlay");
 

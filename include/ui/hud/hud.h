@@ -217,7 +217,8 @@ struct WinWork {
     std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
     s32 menuTextLine;   // 0x1c0: the first line shown of that text
     s32 menuTextLines;  // 0x1c4: its line count plus one
-    u8 pad_1c8[0x1d0 - 0x1c8];
+    f32 mailSaveCursorX;  // 0x1c8: cursor place saved while closing an open mail
+    f32 mailSaveCursorY;  // 0x1cc
     f32 logWindowOffset;  // 0x1d0: 160 once the log's window is closed (winLogWindowOut)
     // Where the menu's cursor finger points (-1000, 0 when it is off the screen).
     f32 cursorX;  // 0x1d4
@@ -256,7 +257,9 @@ struct WinWork {
     s32 itemTop[2];      // 0x2c0
     f32 itemScroll[2];    // 0x2c8: how far each list is scrolled
     f32 itemScrollTo[2];  // 0x2d0: where each list is scrolling to
-    u8 pad_2d8[0x2e4 - 0x2d8];
+    s32 lugBook;          // 0x2d8: open Luigi book index (0..4)
+    s32 lugBookPages;     // 0x2dc: spread count of the open Luigi book
+    s32 lugBookPage;      // 0x2e0: current spread of the open Luigi book
     s32 mailScroll;      // 0x2e4
     s32 mailCount;       // 0x2e8
     s32 mailSelect;      // 0x2ec
@@ -265,12 +268,15 @@ struct WinWork {
     s32 mailTop;         // 0x2f8
     u8 pad_2fc[0x300 - 0x2fc];
     WinMailList mails;  // 0x300: the mail list
-    u8 pad_318[0x328 - 0x318];
+    f32 mailOpenScroll;     // 0x318: scroll of the open letter
+    f32 mailOpenScrollTo;   // 0x31c
+    f32 mailOpenScrollMax;  // 0x320
+    u32 pad_324;
     std::string mailOpenId;  // 0x328: the mail being opened (pouch::PouchData::openMail)
     snd::Handle mailVoice;   // 0x340: the sound of the open mail
     s32 useItem;      // 0x350: the item the item-use window uses (UseItem::m_Item)
     s32 useItemSlot;  // 0x354
-    u8 pad_358[0x360 - 0x358];
+    u64 useItemParam;  // 0x358
     s16 keyIds[0x80];    // 0x360: the important things, by index in the item table
     s16 keyCount;        // 0x460
     bool itemWindowOpen;  // 0x462: the item window shows something (winItemWindowClose)

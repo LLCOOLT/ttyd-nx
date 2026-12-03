@@ -1,8 +1,10 @@
 // The battle unit data file enemy/atomic_teresa: fixed data for the battle data module, and the
 // Atomic Boo's swarm of small Boos.
 
+#include <cmath>
 #include <cstring>
 
+#include "math/math.h"
 #include "math/matrix.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
@@ -93,10 +95,15 @@ void TeresaExtMain() {
             unit->m_Scale = math::Vec3(sx, sx, sz);
         }
     }
-    // TODO: the target's hit position (hx, hy, hz; NaN without a target): the part
-    // target_parts_id of `target`, at its position (or its body's position plus its offset, the
-    // x mirrored by the unit's direction) plus its hit offsets scaled by the unit's size, z less 10.
-    (void)target;
+    f32 hx = NAN;
+    f32 hy = NAN;
+    f32 hz = NAN;
+    if (target != nullptr) {
+        math::Vec3 hit = target->getHitPos(target->getParts(target_parts_id));
+        hx = hit.get_x();
+        hy = hit.get_y();
+        hz = hit.get_z() - 10.0f;
+    }
 
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
         AtmTeresa& boo = teresa[i];
@@ -143,14 +150,84 @@ void TeresaExtMain() {
             pose->flags &= ~2;
             pose->pos = math::Vec3(x * scale, y * scale, (z - 5.0f) * scale);
             pose->scale = math::Vec3(0.0f, 0.0f, pose->scale.get_z());
-            // TODO: the rest of the state: the velocity at angle i * 45 degrees (3 times its
-            // cosine and sine, scaled), the wait from the GameCube release's waits table, the timer
-            // 50 and state 5.
+            f32 deg = static_cast<f32>(i) * 45.0f;
+            boo.vel = math::Vec3(math::CosDeg(deg) * 3.0f * scale, math::SinDeg(deg) * 3.0f * scale, 0.0f);
+            boo.wait = static_cast<f32>((i % ATM_TERESA_BIKKURI_NUM) * 2);
+            boo.timer = 50.0f;
+            boo.state = 5;
             break;
         }
-        // TODO: states 5 to 71 of the bikkuri and breath attacks (the GameCube release's
-        // teresa_ext_main), with the counts on the field clock's step and the positions in display
-        // units (btl::ui::g_DispScale).
+        case 5: {
+            f32 scale = btl::ui::g_DispScale;
+            f32 s = pose->scale.get_x() + step * 0.05f;
+            if (s > 1.0f) {
+                s = 1.0f;
+            }
+            pose->scale = math::Vec3(s, s, pose->scale.get_z());
+            boo.vel *= 0.9f;
+            boo.timer -= step;
+            if (boo.timer <= 0.0f) {
+                boo.timer = 10.0f;
+                boo.state = 10;
+                boo.start = pose->pos;
+                boo.target = math::Vec3(x * scale, y * scale, (z - 5.0f) * scale);
+            }
+            break;
+        }
+        case 10: {
+            f32 scale = btl::ui::g_DispScale;
+            math::Vec3 goal(x * scale, y * scale, (z - 5.0f) * scale);
+            boo.vel = (goal - pose->pos) / 10.0f;
+            boo.timer -= step;
+            if (boo.timer <= 0.0f) {
+                boo.vel = math::Vec3::Zero();
+                boo.state = ATM_TERESA_STATE_GATHERED;
+                pose->flags &= ~2;
+                if (i == 0 && unit != nullptr) {
+                    unit->playSePos("SE_BTL_TRSAT_SurpriseThrob_Bigger", 0.0f, 1.0f, 1.0f);
+                }
+            }
+            break;
+        }
+        case ATM_TERESA_STATE_SHRINK: {
+            f32 s = pose->scale.get_x() - step * 0.05f;
+            pose->scale = math::Vec3(s, s, pose->scale.get_z());
+            if (s <= 0.0f) {
+                boo.state = 0;
+            }
+            break;
+        }
+        case 50:
+            pose->dir = 90.0f;
+            pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            pose->scale = math::Vec3(1.0f, 1.0f, pose->scale.get_z());
+            break;
+        case ATM_TERESA_STATE_BREATH_HIT:
+        case ATM_TERESA_STATE_BREATH_MISS: {
+            f32 scale = btl::ui::g_DispScale;
+            pose->flags &= ~2;
+            pose->pos = math::Vec3(x * scale, y * scale, (z - 5.0f) * scale);
+            boo.start = pose->pos;
+            boo.target = math::Vec3(hx * scale, hy * scale, hz * scale);
+            boo.timer = 20.0f;
+            boo.state = 55;
+            break;
+        }
+        case 55:
+            boo.timer -= step;
+            if (boo.timer <= 0.0f) {
+                boo.state = 60;
+            } else {
+                f32 t = (20.0f - boo.timer) / 20.0f;
+                pose->pos = boo.start + (boo.target - boo.start) * t;
+            }
+            break;
+        case 63:
+            if (unit != nullptr) {
+                unit->playSePos("SE_BTL_TRSAT_SurpriseThrob_TRS_Surprise", 0.0f, 1.0f, 1.0f);
+            }
+            boo.state = 20;
+            break;
         default:
             break;
         }

@@ -74,7 +74,7 @@ struct MessageWindow {
         m_Time = 0;
         m_Owner = nullptr;
         m_TogeStyle = 0;
-        m_TogePos = math::Vec3Static::Zero();
+        m_TogePos = math::Vec3(0.0f, 0.0f, 0.0f);
         m_Main = nullptr;
         m_Delete = nullptr;
         m_Message = msg::Handle<msg::Message>();

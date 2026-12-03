@@ -88,18 +88,25 @@ struct SelectWork {
     s32 top;  // 0xc: the first row shown
     math::Vec2 cursorPos;  // 0x10
     f32 scroll;  // 0x18: the list's scroll, added to each row's height
-    u8 pad_1c[0x20 - 0x1c];
-    s32 titleEntry;  // 0x20: the counter entry (g_CounterEntries) of the title window
-    s32 helpEntry;   // 0x24: and of the help window
-    u8 pad_28[0x2c - 0x28];
+    s32 entryCount;  // 0x1c: number of counter entries opened for this window
+    union {
+        s32 entries[3];      // 0x20..0x2b
+        struct {
+            s32 titleEntry;     // 0x20: the counter entry (g_CounterEntries) of the title window
+            s32 helpEntry;      // 0x24: and of the help window
+            s32 itemHelpEntry;  // 0x28: and of the item-help window
+        };
+    };
     Item items[300];
     s32 itemCount;  // 0x98c
     s32 addItem;  // 0x990: the item the discard window adds at the top, or 0
     u8 pad_994[0x9a0 - 0x994];
     math::Vec3 basePos;  // 0x9a0: where the cursor points at the first row shown
-    u8 pad_9b0[0x9c0 - 0x9b0];
+    math::Vec3 rowPos;   // 0x9b0: where the cursor points at the second row shown
     f32 rowHeight;       // 0x9c0
-    u8 pad_9c4[0x9c8 - 0x9c4];
+    bool hasLayout;      // 0x9c4: whether basePos and rowPos have been read
+    bool allowCancel;    // 0x9c5: whether pressing B cancels the window
+    u8 pad_9c6[0x9c8 - 0x9c6];
     // The window's kind, an index into s_UISelectWindowData, as the script passed it.
     SelectValue kind;  // 0x9c8
 };

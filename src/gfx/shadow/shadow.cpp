@@ -71,9 +71,9 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
         info.m_HasColor = false;
         info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
     }
-    CreateFrameBuffer(*this, m_FrameBuffers[0], info);
+    CreateFrameBuffer(*this, m_FrameBuffer0, info);
     if (second) {
-        CreateFrameBuffer(*this, m_FrameBuffers[1], info);
+        CreateFrameBuffer(*this, m_FrameBuffer1, info);
     }
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     util::InitializeBlendState(&m_BlendState, 0, 1, 0xf, false, this);
@@ -119,7 +119,7 @@ void Shadow::bindMap(CommandBuffer& buffer, bool second) {
     if (!m_GetTextureSlot) {
         return;
     }
-    std::unique_ptr<FrameBuffer>& frame = second ? m_FrameBuffers[1] : m_FrameBuffers[0];
+    std::unique_ptr<FrameBuffer>& frame = second ? m_FrameBuffer1 : m_FrameBuffer0;
     if (!frame) {
         return;
     }
@@ -176,7 +176,7 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
     buffer.current().SetDepthStencilState(&m_DepthStencilState);
     if (!m_IsCleared && (clears || target == nullptr)) {
         bool clearsColor = m_UsesAltFormat;
-        FrameBuffer* frame = m_FrameBuffers[0].get();
+        FrameBuffer* frame = m_FrameBuffer0.get();
         if (!clearsColor) {
             frame->clearDepthStencil(buffer);
         } else {
@@ -189,7 +189,7 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
         SetDepthTarget(buffer, target);
         setViewport(buffer, target);
     } else {
-        FrameBuffer* frame = m_FrameBuffers[0].get();
+        FrameBuffer* frame = m_FrameBuffer0.get();
         if (m_UsesAltFormat) {
             nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
             const nn::gfx::ColorTargetView* const* targets = frame->m_ColorTargets;
@@ -206,7 +206,7 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
 // the cleared depth buffer.
 // 0x71009210c4
 void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
-    if (!m_FrameBuffers[1]) {
+    if (!m_FrameBuffer1) {
         return;
     }
     buffer.current().SetBlendState(&m_BlendState);
@@ -217,16 +217,19 @@ void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
         SetDepthTarget(buffer, target);
         setViewport(buffer, target);
     } else {
-        m_FrameBuffers[1]->clearDepthStencil(buffer);
-        FrameBuffer* frame = m_FrameBuffers[1].get();
-        bool usesColor = m_UsesColor;
-        if (usesColor) {
+        m_FrameBuffer1->clearDepthStencil(buffer);
+        FrameBuffer* frame = m_FrameBuffer1.get();
+        if (m_UsesColor) {
             nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
             const nn::gfx::ColorTargetView* const* targets = frame->m_ColorTargets;
             s32 count = frame->m_ColorCount;
             buffer.current().SetRenderTargets(count, targets, depth);
         } else {
-            SetDepthTarget(buffer, frame);
+            nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
+            if (depth != nullptr) {
+                nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
+                                                 depth->ToData()->pNvnTextureView);
+            }
         }
     }
     buffer.current().SetViewportScissorState(&m_Viewport.Get());

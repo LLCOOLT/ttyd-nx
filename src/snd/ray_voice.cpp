@@ -50,7 +50,7 @@ void RayVoice::Update() {
             Trace(entry, false);
         }
     }
-    m_LastLength = m_Count < 1 ? 0.0f : m_Length;
+    m_LastLength = m_Count > 0 ? m_Length : 0.0f;
 }
 
 // 0x710083b250

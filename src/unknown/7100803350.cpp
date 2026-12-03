@@ -17,6 +17,7 @@
 #include "wld/chr/chr.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
+#include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -91,17 +92,13 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         if ((flags & PUNI_FLAG_PoseCount) == 0) {
             s32 offset;
             if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
-                // FIXME: the f32 at 0xe8 (the GameCube game's marioDist).
-                f32 marioDist = 0.0f;
-                offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(marioDist / 0.1f)) * 0.125f);
+                offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(puni->m_MarioDistance / 0.1f)) * 0.125f);
                 if (anim == 0) {
                     offset += puni->m_Random * (count / 3);
                 }
             } else {
                 offset = puni->m_Random;
             }
-            // FIXME: m_AnimTime holds the animation shown last here (puniAnimation sets the frame
-            // only when it changed).
             if (anim != puni->m_AnimTime) {
                 u32 frame = static_cast<u32>(offset + static_cast<s32>(g_PuniRetraceCount));
                 pose->m_TexId = static_cast<s32>(table[count != 0 ? frame % static_cast<u32>(count) : frame]);
@@ -119,18 +116,78 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
             puni->m_JumpFrame = time + 1;
         }
         if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
-            // FIXME: the display offset at 0x70-0x78 (m_Sway and m_RollSpeed are its x and y).
-            pose->m_Mtx->SetTranslate(puni->m_Pos);
+            math::Vec3 pos(puni->m_Pos.get_x() + puni->m_Sway, puni->m_Pos.get_y() + puni->m_RollSpeed,
+                           puni->m_Pos.get_z() + *reinterpret_cast<const f32*>(puni->pad_78));
+            pose->m_Mtx->SetTranslate(pos);
         } else {
             pose->m_Mtx->SetTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
         }
-        // FIXME: the spin (0xcc) and the scales (0xc4, 0xc8) are not mapped in Puni.
         pose->m_Dir = -puni->m_Dir;
+        pose->m_ScaleX = puni->m_Roll;
+        pose->m_ScaleY = puni->m_RollScale;
+        puni->m_AnimTime = puni->m_Anim;
         return;
     }
-    // TODO (about 1.2 KB): the special characters (PUNI_FLAG_Guide, GuideSis, ChibiToge, Rival):
-    // their NPC (found by the names in g_PuniAnimNames), its animation from m_AnimNames and its
-    // place, scale, facing and spin, as the GameCube game's npc branch.
+
+    s32 set = 3;
+    wld::fld::npc::Npc* npc = nullptr;
+    if (flags & PUNI_FLAG_Guide) {
+        set = 0;
+        npc = wld::fld::npc::GetHandle(g_PuniAnimNames[0].c_str(), wld::fld::npc::NpcHandle()).get();
+        npc->show();
+    } else if (flags & PUNI_FLAG_GuideSis) {
+        set = 1;
+        npc = wld::fld::npc::GetHandle(g_PuniAnimNames[17].c_str(), wld::fld::npc::NpcHandle()).get();
+        npc->show();
+    } else if (flags & PUNI_FLAG_ChibiToge) {
+        set = 2;
+        npc = wld::fld::npc::GetHandle(g_PuniAnimNames[34].c_str(), wld::fld::npc::NpcHandle()).get();
+        npc->show();
+    } else if (flags & PUNI_FLAG_Rival) {
+        set = 3;
+        npc = wld::fld::npc::GetHandle(g_PuniAnimNames[48].c_str(), wld::fld::npc::NpcHandle()).get();
+        npc->show();
+    } else {
+        npc = wld::fld::npc::GetHandle(g_PuniAnimNames[48].c_str(), wld::fld::npc::NpcHandle()).get();
+        npc->show();
+    }
+    if ((puni->m_Flags & PUNI_FLAG_PoseCount) == 0) {
+        s32 offset;
+        if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
+            offset = static_cast<s32>(static_cast<f32>(static_cast<s32>(puni->m_MarioDistance / 0.1f)) * 0.125f);
+            if (puni->m_Anim == 0) {
+                offset += puni->m_Random * 40;
+            }
+        } else {
+            offset = puni->m_Random;
+        }
+        puni->m_JumpFrame = offset + static_cast<s32>(g_PuniRetraceCount);
+    } else {
+        puni->m_JumpFrame++;
+    }
+    if ((puni->m_Flags & 0x20000) == 0 && puni->m_Anim != puni->m_AnimTime) {
+        npc->changeAnime(system->m_AnimNames[set][puni->m_Anim], 0.0f, 0, false, false);
+        if (puni->m_Flags & (PUNI_FLAG_Guide | PUNI_FLAG_GuideSis | PUNI_FLAG_Rival)) {
+            if (puni->m_Anim == 10) {
+                npc->changeAnime("N_Light_WaitA1", 0.0f, 1, false, false);
+            } else {
+                npc->m_ModelLoads.m_Model.get()->destroyAnime(1);
+            }
+        }
+    }
+    if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
+        npc->m_Position = puni->m_Pos + *reinterpret_cast<const math::Vec3*>(&puni->m_Sway);
+    } else {
+        npc->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    }
+    for (wld::chr::HitShape::Part* part : npc->m_HitShape->parts) {
+        part->setGroup(0);
+    }
+    npc->m_HitShape->group = 0;
+    pose->m_Mtx->SetTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
+    npc->m_Scale = math::Vec3(puni->m_Scale, puni->m_Scale, puni->m_Scale);
+    npc->m_Direction.m_Angle = puni->m_Dir;
+    puni->m_AnimTime = puni->m_Anim;
 }
 
 // Fills the puni counter's texture table (g_PuniTexEntries).
@@ -190,7 +247,9 @@ static const u8 s_PuniAnimNameIndices[PuniSystem::ANIM_SET_COUNT][PuniSystem::AN
 // 0x71008042d0
 void InitPuniSystem() {
     PuniSystem* system = g_PuniSystem;
+#pragma clang loop unroll(full)
     for (s32 set = 0; set < PuniSystem::ANIM_SET_COUNT; set++) {
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < PuniSystem::ANIM_NAME_COUNT; i++) {
             strcpy(system->m_AnimNames[set][i], g_PuniAnimNames[s_PuniAnimNameIndices[set][i]].c_str());
         }

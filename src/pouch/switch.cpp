@@ -70,7 +70,7 @@ void Switch::setLsw(const char* group, const char* name, s32 value) {
     if (g == m_Lsw.end()) {
         ST words;
         words.words.emplace(name, value);
-        m_Lsw.emplace(group, std::move(words));
+        m_Lsw.emplace(group, words);
         return;
     }
     WordMap::iterator it = g->second.words.find(name);
@@ -87,7 +87,7 @@ void Switch::setLswf(const char* group, const char* name, bool value) {
     if (g == m_Lswf.end()) {
         FT flags;
         flags.flags.emplace(name, value);
-        m_Lswf.emplace(group, std::move(flags));
+        m_Lswf.emplace(group, flags);
         return;
     }
     FlagMap::iterator it = g->second.flags.find(name);

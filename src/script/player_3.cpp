@@ -295,8 +295,7 @@ static void WaitToNormalMode() {
     Player* mario = GetMario();
     State* current = mario->m_StateManager->m_Current;
     if (current != nullptr &&
-        ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE ||
-         current->m_Id == STATE_PLANE_MODE)) {
+        ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE)) {
         as::Context::running()->wait();
         return;
     }

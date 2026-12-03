@@ -134,7 +134,10 @@ void Locator::updateFromBone() {
 }
 
 // 0x7100254c64
-void Locator::getShapeBounds(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from msg::Message::addText and
+// statePrint, which would inline this smaller draft otherwise.
+__attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* min,
+                                                       nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
         CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
     } else {

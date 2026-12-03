@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -30,7 +31,9 @@
 #include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/mobj/mobj_base.h"
 
@@ -54,13 +57,13 @@ T* FindComponent(gfx::models::DefaultObj* obj) {
 
 // The character of `manager` called `name`, as a handle (empty when there is none).
 template <class M>
-ChrHandle FindByName(M* manager, const char* name) {
+Chr* FindByName(M* manager, const char* name) {
     for (Chr& chr : manager->m_ChrList) {
-        if (std::strcmp(chr.m_Name, name) == 0) {
-            return ChrHandle(&chr);
+        if (std::strcmp(chr.m_Name, name) == 0 && ChrHandle(&chr).get() != nullptr) {
+            return &chr;
         }
     }
-    return ChrHandle();
+    return nullptr;
 }
 
 // The action flag of action `type` (ActionScripts::m_RunWords).
@@ -152,25 +155,38 @@ void ActionScripts::start(s32 mode) {
     if (!func->m_FuncName.empty()) {
         Chr* chr = m_Owner.get();
         const char* chrName = chr != nullptr ? chr->m_Name : "noname";
-        if (m_Pending.get() == nullptr) {
-            // The character's own copy "<chr>_<func>" first, then the function itself.
+        if (*reinterpret_cast<void**>(&m_Pending) != nullptr) {
             std::string name = JoinName(std::string(chrName), func->m_FuncName);
             std::string decl = std::string("void ") + func->m_FuncName + "(void)";
-            if (func->m_Arg != nullptr) {
-                m_Pending = as::g_Manager->createNamedMethodContext(name.c_str(), func->m_Script,
-                                                                    func->m_Arg->GetValueObject(),
-                                                                    nullptr, nullptr, decl.c_str(), 0, 0, 0);
-            } else {
-                m_Pending = as::g_Manager->createNamedContext(name.c_str(), func->m_Script, decl.c_str(), 0, 0, 0);
-            }
+            func->m_Context = as::g_Manager->createNamedMethodContext(
+                name.c_str(), func->m_Script, *reinterpret_cast<void**>(&m_Pending), nullptr, nullptr,
+                decl.c_str(), 0, mode, 2);
+        } else {
+            std::string name = JoinName(std::string(chrName), func->m_FuncName);
+            std::string decl = std::string("void ") + func->m_FuncName + "(void)";
+            func->m_Context = as::g_Manager->createNamedContext(name.c_str(), func->m_Script, decl.c_str(),
+                                                               0, mode, 2);
         }
-        // TODO: 0x710050f6c0-0x710050fa2c: the context's owner (the character cast to a map object
-        // or an item, else the character), the three arguments set as its variables (m_Args),
-        // executeContext with `mode`, executeInherited, and the move of m_Pending into the
-        // function's m_Context and into m_Current.
+        as::Context* ctx = m_Last->m_Context.get();
+        if (ctx != nullptr) {
+            m_Last->m_Started = true;
+            SetRunFlag(*this, m_LastType);
+            Chr* owner = m_Owner.get();
+            ctx->m_Player = ::util::Handle<fld::player::Player>(DynamicCast<fld::player::Player>(owner));
+            ctx->m_Npc = ::util::Handle<fld::npc::Npc>(DynamicCast<fld::npc::Npc>(owner));
+            ctx->m_Party = ::util::Handle<fld::party::Party>(DynamicCast<fld::party::Party>(owner));
+            ctx->m_Mobj = fld::mobj::MobjHandle(DynamicCast<fld::mobj::Mobj>(owner));
+            ctx->m_Item = fld::item::ItemHandle(DynamicCast<fld::item::Item>(owner));
+            ctx->m_LocalWork[0].setVariable(m_Args[0]);
+            ctx->m_LocalWork[1].setVariable(m_Args[1]);
+            ctx->m_LocalWork[2].setVariable(m_Args[2]);
+            as::Context* runCtx = m_Last->m_Context.get();
+            if (runCtx->m_State == as::Context::STATE_RUNNING) {
+                as::g_Manager->executeContext(runCtx, false, std::function<void(as::Context*)>(), false);
+            }
+            as::g_Manager->executeInherited();
+        }
     }
-    // TODO: 0x710050fa2c: the end (m_Last cleared, the function-local static of the empty
-    // context, guard 0x71025...).
     m_Last = nullptr;
 }
 
@@ -266,23 +282,23 @@ ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     if (owner.get() != nullptr && std::strcmp(name, "me") == 0) {
         return owner;
     }
-    ChrHandle handle = FindByName(fld::player::g_Manager, name);
-    if (handle.get() == nullptr) {
-        handle = FindByName(fld::party::g_Manager, name);
+    Chr* chr = FindByName(fld::player::g_Manager, name);
+    if (chr == nullptr) {
+        chr = FindByName(fld::party::g_Manager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(fld::npc::g_Manager, name);
+    if (chr == nullptr) {
+        chr = FindByName(fld::npc::g_Manager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(chr::g_Manager, name);
+    if (chr == nullptr) {
+        chr = FindByName(chr::g_Manager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(fld::item::g_Manager, name);
+    if (chr == nullptr) {
+        chr = FindByName(fld::item::g_Manager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(fld::gmap::g_Manager, name);
+    if (chr == nullptr) {
+        chr = FindByName(fld::gmap::g_Manager, name);
     }
-    return handle;
+    return chr != nullptr ? ChrHandle(chr) : ChrHandle();
 }
 
 // 0x7100510b60
@@ -294,23 +310,23 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
         return owner;
     }
     fld::Manager* field = fld::g_Manager;
-    ChrHandle handle = FindByName(field->m_PlayerManager, name);
-    if (handle.get() == nullptr) {
-        handle = FindByName(field->m_PartyManager, name);
+    Chr* chr = FindByName(field->m_PlayerManager, name);
+    if (chr == nullptr) {
+        chr = FindByName(field->m_PartyManager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(field->m_NpcManager, name);
+    if (chr == nullptr) {
+        chr = FindByName(field->m_NpcManager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(field->m_MobjManager, name);
+    if (chr == nullptr) {
+        chr = FindByName(field->m_MobjManager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(field->m_ItemManager, name);
+    if (chr == nullptr) {
+        chr = FindByName(field->m_ItemManager, name);
     }
-    if (handle.get() == nullptr) {
-        handle = FindByName(field->m_GmapManager, name);
+    if (chr == nullptr) {
+        chr = FindByName(field->m_GmapManager, name);
     }
-    return handle;
+    return chr != nullptr ? ChrHandle(chr) : ChrHandle();
 }
 
 // 0x71005109f0
@@ -441,25 +457,91 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
     }
 }
 
+static void ReplaceMapTexture(void* material, u32 index);
+
 // 0x7100511820
 void SetupMapTextures(Chr* chr) {
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model.get()->getObj();
+    nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
     std::string chrName(chr->m_Name);
-    (void)obj;
-    // TODO: 0x710051190c-0x7100512e4c (5.6 KB): for each material of the model, the textures
-    // whose names end in "_MM" or "_DM" are swapped for the field's versions
-    // ("<chr>_<map>_<n>", gfx::TextureLibrary::findTexture), and materials whose textures are
-    // picked at draw time get ReplaceMapTexture as their callback with the character as its user
-    // data.
+    s32 matCount = modelObj->GetMaterialCount();
+    for (s32 i = 0; i < matCount; i++) {
+        nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+        const nn::g3d::ResMaterial* res = mat->GetResource();
+        s32 texCount = res->GetTextureCount();
+        for (s32 j = 0; j < texCount; j++) {
+            const char* texName = res->GetTextureName(j);
+            size_t len = std::strlen(texName);
+            const char* dot = std::strchr(texName, '.');
+            if (dot != nullptr) {
+                const char* lastDot = dot;
+                while ((dot = std::strchr(lastDot + 1, '.')) != nullptr) {
+                    lastDot = dot;
+                }
+                len = static_cast<size_t>(lastDot - texName);
+            }
+            const char* suffix = texName + len - 3;
+            bool replaced = false;
+            if (std::strncmp(suffix, "_MM", 3) == 0) {
+                std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
+                std::string base = mapName + "_" + chrName + "_";
+                std::stringstream ss;
+                for (char c : base) {
+                    ss << c;
+                }
+                nn::g3d::TextureRef texRef =
+                    gfx::g_Manager->m_TextureLibrary->findTextureRef(4, ss.str(), std::string("_MM"));
+                if (texRef.pTextureView != nullptr && texRef.descriptorSlot.IsValid()) {
+                    mat->SetTexture(j, texRef);
+                    replaced = true;
+                }
+            }
+            if (std::strncmp(suffix, "_DM", 3) == 0) {
+                std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
+                std::string base = mapName + "_" + chrName + "_";
+                std::stringstream ss;
+                for (char c : base) {
+                    ss << c;
+                }
+                nn::g3d::TextureRef texRef =
+                    gfx::g_Manager->m_TextureLibrary->findTextureRef(5, ss.str(), std::string("_DM"));
+                if (texRef.pTextureView != nullptr && texRef.descriptorSlot.IsValid()) {
+                    mat->SetTexture(j, texRef);
+                    replaced = true;
+                }
+            }
+            if (replaced) {
+                reinterpret_cast<void**>(mat)[0x68 / sizeof(void*)] = chr;
+                reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
+                    reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+            }
+        }
+    }
 }
 
 // 0x7100512e50
 static void ReplaceMapTexture(void* material, u32 index) {
-    (void)material;
-    (void)index;
-    // TODO: 0x7100512e50-0x71005135b8: builds "<chr>_<map>_<index>" from the character's name
-    // (the material's user data at 0x68) and the field's map name, finds it with
-    // gfx::TextureLibrary::findTexture and binds it to the material.
+    nn::g3d::MaterialObj* mat = static_cast<nn::g3d::MaterialObj*>(material);
+    Chr* chr = reinterpret_cast<Chr**>(mat)[0x68 / sizeof(Chr*)];
+    std::string chrName(chr->m_Name);
+    std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
+    std::string base = mapName + "_" + chrName + "_";
+    std::stringstream ss;
+    for (char c : base) {
+        ss << c;
+    }
+    nn::g3d::TextureRef texRef = gfx::g_Manager->m_TextureLibrary->findTextureRef(4, ss.str(), std::string("_MM"));
+    if (texRef.pTextureView != nullptr && texRef.descriptorSlot.IsValid()) {
+        mat->SetTexture(index, texRef);
+        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
+            reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+    }
+    nn::g3d::TextureRef texRefDm = gfx::g_Manager->m_TextureLibrary->findTextureRef(5, ss.str(), std::string("_DM"));
+    if (texRefDm.pTextureView != nullptr && texRefDm.descriptorSlot.IsValid()) {
+        mat->SetTexture(index, texRefDm);
+        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
+            reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+    }
 }
 
 }  // namespace chr

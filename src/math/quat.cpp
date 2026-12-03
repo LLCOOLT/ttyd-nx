@@ -1,5 +1,9 @@
 #include "math/quat.h"
 
+#include <cfloat>
+
+#include "nn/util/util_MathEst.h"
+
 namespace math {
 
 void Quat::Inverse() { _v = nn::util::neon::QuaternionInverse(_v); }
@@ -71,24 +75,64 @@ Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
                 cp * cy * cr + sp * sy * sr);
 }
 
+namespace {
+
+__attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat& b, f32 t) {
+    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0);
+    f32 sign = 1.0f;
+    if (dot < 0.0f) {
+        dot = -dot;
+        sign = -1.0f;
+    }
+    f32 scale0;
+    f32 scale1;
+    if (dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon) {
+        scale0 = 1.0f - t;
+        scale1 = t;
+    } else {
+        f32 theta = nn::util::AcosEst(dot);
+        f32 invSin = 1.0f / nn::util::SinEst(theta);
+        scale0 = nn::util::SinEst((1.0f - t) * theta) * invSin;
+        scale1 = nn::util::SinEst(t * theta) * invSin;
+    }
+    scale1 *= sign;
+    return Quat(vfmaq_n_f32(vmulq_n_f32(a._v, scale0), b._v, scale1));
+}
+
+}  // namespace
+
 // 0x710028523c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
-    Quat outer = Slerp(a, d, t);
-    Quat inner = Slerp(b, c, t);
-    return Slerp(outer, inner, 2.0f * t * (1.0f - t));
+    Quat outer = SlerpInline(a, d, t);
+    Quat inner = SlerpInline(b, c, t);
+    return SlerpInline(outer, inner, 2.0f * t * (1.0f - t));
 }
 
 // 0x71002838f8
 Vec3 Quat::ToAxisAngle() const {
-    Vec3 axis(get_x(), get_y(), get_z());
-    f32 sinHalf = axis.Length();
-    if (sinHalf <= 0.0f) {
-        return Vec3(0.0f, 0.0f, 0.0f);
+    f32 x = get_x();
+    f32 y = get_y();
+    f32 z = get_z();
+    f32 w = get_w();
+    f32 xx = x * x;
+    f32 yy = y * y;
+    f32 zz = z * z;
+    f32 ww = w * w;
+    f32 s = (x * y + z * w);
+    s += s;
+    f32 lenSq = ww + zz + xx + yy;
+    if (s - lenSq >= -FLT_EPSILON) {
+        return Vec3(0.0f, 2.0f * nn::util::Atan2Est(x, w), nn::util::FloatPi * 0.5f);
     }
-    f32 angle = 2.0f * nn::util::Atan2Est(sinHalf, get_w());
-    return axis * (angle / sinHalf);
+    if (s + lenSq <= FLT_EPSILON) {
+        return Vec3(0.0f, -2.0f * nn::util::Atan2Est(x, w), nn::util::FloatPi * -0.5f);
+    }
+    f32 vx = nn::util::Atan2Est(w * (x + x) - z * (y + y), ww + ((yy - xx) - zz));
+    f32 vy = nn::util::Atan2Est(w * (y + y) - z * (x + x), ww + ((xx - yy) - zz));
+    f32 vz = nn::util::AsinEst(s / lenSq);
+    return Vec3(vx, vy, vz);
 }
 
 // 0x71002864b0

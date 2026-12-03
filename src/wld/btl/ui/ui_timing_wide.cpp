@@ -85,7 +85,7 @@ void UITimingWide::update() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_Params[4] < 0) {
         // The stick's display closes after m_CloseSpeed frames.
-        m_CloseSpeed -= std::min(pouch::g_PouchData->fieldTimeStep, 1.0f);
+        m_CloseSpeed -= std::fmin(pouch::g_PouchData->fieldTimeStep, 1.0f);
         if (m_CloseSpeed > 0.0f) {
             return;
         }

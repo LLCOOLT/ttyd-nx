@@ -1292,9 +1292,8 @@ static inline bool IsDangerKind(u8 kind) {
 // Tests the segment from `pos` + (0, top, 0) to `pos` + (0, bottom, 0).
 static inline bool CheckPosSegment(CollisionResult& result, const math::Vec3& pos, f32 top,
                                    f32 bottom) {
-    CollisionSegment segment(
-        math::Vec3(pos.get_x() + 0.0f, pos.get_y() + top, pos.get_z() + 0.0f),
-        math::Vec3(pos.get_x() + 0.0f, pos.get_y() + bottom, pos.get_z() + 0.0f));
+    CollisionSegment segment(pos + math::Vec3(0.0f, top, 0.0f),
+                             pos + math::Vec3(0.0f, bottom, 0.0f));
     return g_CollisionScene->checkSegment(&result, segment, nullptr);
 }
 
@@ -1306,27 +1305,29 @@ static const u64 NO_RECOVER_ATTRIBUTE = 0x80 | 0x10000000000ull;
 // below.
 // 0x710063a3c0
 static bool CheckDangerPos(const math::Vec3& pos) {
-    bool danger;
-    CollisionResult result;
-    if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
-        (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-         (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
-        danger = true;
-    } else {
-        CollisionResult upper;
-        if (CheckPosSegment(upper, pos, 1.5f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(upper.m_Word28)) ||
-             (upper.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+    bool danger = false;
+    {
+        CollisionResult result;
+        if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
+            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
+             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
             danger = true;
-        } else {
-            CollisionResult lower;
-            if (!CheckPosSegment(lower, pos, 0.1f, -2.0f)) {
-                danger = false;
-            } else if (IsDangerKind(static_cast<u8>(lower.m_Word28))) {
-                danger = true;
-            } else {
-                danger = (lower.m_Attribute & DANGER_ATTRIBUTE) != 0;
-            }
+        }
+    }
+    if (!danger) {
+        CollisionResult result;
+        if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
+            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
+             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+            danger = true;
+        }
+    }
+    if (!danger) {
+        CollisionResult result;
+        if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
+            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
+             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+            danger = true;
         }
     }
     as::Context::current()->done();
@@ -1336,31 +1337,35 @@ static bool CheckDangerPos(const math::Vec3& pos) {
 // The same, and inside a "BB_NoRecover" hit shape; the attribute bits differ.
 // 0x710063a670
 static bool CheckNoRecoverPos(const math::Vec3& pos) {
-    bool danger;
-    math::Vec3 at(pos.get_x() + 0.0f, pos.get_y() + 0.1f, pos.get_z() + 0.0f);
-    if (!wld::fld::g_Manager->m_ColManager->findHitShape("BB_NoRecover", at, 0.0f).empty()) {
-        danger = true;
-    } else {
+    bool danger = false;
+    {
+        math::Vec3 at = pos + math::Vec3(0.0f, 0.1f, 0.0f);
+        if (!wld::fld::g_Manager->m_ColManager->findHitShape("BB_NoRecover", at, 0.0f).empty()) {
+            danger = true;
+        }
+    }
+    if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
             (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
              (result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
             danger = true;
-        } else {
-            CollisionResult upper;
-            if (CheckPosSegment(upper, pos, 1.5f, 0.1f) &&
-                (IsDangerKind(static_cast<u8>(upper.m_Word28)) ||
-                 (upper.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
-                danger = true;
-            } else {
-                CollisionResult lower;
-                if (!CheckPosSegment(lower, pos, 0.1f, -2.0f)) {
-                    danger = false;
-                } else {
-                    danger = (lower.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0 ||
-                             IsDangerKind(static_cast<u8>(lower.m_Word28));
-                }
-            }
+        }
+    }
+    if (!danger) {
+        CollisionResult result;
+        if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
+            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
+             (result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
+            danger = true;
+        }
+    }
+    if (!danger) {
+        CollisionResult result;
+        if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
+            ((result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0 ||
+             IsDangerKind(static_cast<u8>(result.m_Word28)))) {
+            danger = true;
         }
     }
     as::Context::current()->done();
@@ -1387,13 +1392,16 @@ static bool isFall() {
 // level the power-up shop allows (2 once the Ultra Stone is found, else 1).
 // 0x710063acd0
 static bool LvUpCheck() {
-    pouch::PouchData* pouch = pouch::g_PouchData;
     for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
-        const pouch::PouchParty& party = pouch->party[i];
-        if (party.joined && !party.away) {
-            s16 limit = pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE") ? 2 : 1;
-            if (party.lv < limit) {
-                return true;
+        if (pouch::g_PouchData->party[i].joined && !pouch::g_PouchData->party[i].away) {
+            if (pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE")) {
+                if (pouch::g_PouchData->party[i].lv < 2) {
+                    return true;
+                }
+            } else {
+                if (pouch::g_PouchData->party[i].lv < 1) {
+                    return true;
+                }
             }
         }
     }
@@ -1439,12 +1447,12 @@ static bool IsPinchAnim(PartyHandle handle) {
 static const f32 SLIT_MODE_SPEED_RATE = 0.45f;
 
 // Ends the partner's slit mode at once: it stands, takes its normal motion and model style.
-static inline void EndSlitMode(PartyHandle& handle) {
-    handle.get()->m_FixAnime = false;
-    handle.get()->changeAnime("静止", 0.0f, 0, false, false);
-    handle.get()->changeMotion("通常");
-    handle.get()->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
-    if (wld::chr::StyleMode* pera = handle.get()->m_Pera) {
+static inline void EndSlitMode(Party* party) {
+    party->m_FixAnime = false;
+    party->changeAnime("静止", 0.0f, 0, false, false);
+    party->changeMotion("通常");
+    party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
+    if (wld::chr::StyleMode* pera = party->m_Pera) {
         pera->update();
     }
 }
@@ -1462,7 +1470,7 @@ static void ToNormalModeImmediate(PartyHandle handle) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     if (Party* party = handle.get()) {
         if ((party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) != 0) {
-            EndSlitMode(handle);
+            EndSlitMode(party);
             if (party->m_PartyMemberType == PARTY_VIVIAN && party->m_Tail != nullptr) {
                 party->m_Tail->enabled = true;
                 party->m_Tail->points.clear();
@@ -1478,7 +1486,7 @@ static void ToNormalModeImmediateEx(PartyHandle handle, bool force_hello) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     if (Party* party = handle.get()) {
         if ((party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) != 0) {
-            EndSlitMode(handle);
+            EndSlitMode(party);
         }
         if (force_hello) {
             RestartPartyHello(mario);

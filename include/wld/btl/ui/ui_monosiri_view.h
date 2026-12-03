@@ -14,6 +14,7 @@ namespace ui {
 
 class UIMonosiriView : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIMonosiriView() override;
 
     const UIType* getType() override;

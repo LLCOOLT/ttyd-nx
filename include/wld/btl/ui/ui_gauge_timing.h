@@ -11,6 +11,7 @@ namespace ui {
 
 class UIGaugeTiming : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIGaugeTiming() override;
 
     const UIType* getType() override;

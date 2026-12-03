@@ -11,12 +11,7 @@ namespace snd {
 Bus* Bus::s_Instance;
 
 // 0x7100097adc
-Bus::Bus(Manager* owner) : m_Owner(owner) {
-    for (s32 mode = 0; mode < MODE_COUNT; mode++) {
-        m_Modes[mode].m_Data = nullptr;
-        m_Modes[mode].m_PrevData = nullptr;
-    }
-}
+Bus::Bus(Manager* owner) : m_Owner(owner) {}
 
 // 0x7100097dd0
 Bus::~Bus() {}

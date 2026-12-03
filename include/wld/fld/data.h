@@ -276,8 +276,8 @@ struct DisposEffect {
     u8 pad_0[0x8];
     const char* m_Name;   // 0x08: copied into the effect's name
     const char* m_Label;  // 0x10
-    nn::util::Vector3fType m_Pos;  // 0x18
-    nn::util::Vector3fType m_Rot;  // 0x24
+    nn::util::Float3 m_Pos;        // 0x18
+    nn::util::Float3 m_Rot;        // 0x24
     f32 m_Scale;                   // 0x30
     u8 pad_34[0x38 - 0x34];
     const char* m_Joint;  // 0x38

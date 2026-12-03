@@ -79,7 +79,7 @@ inline void PopItem(std::vector<Incoming::DisplayItem>& items) {
 }  // namespace
 
 // 0x71009b1b1c
-Incoming::Incoming(Manager* manager) : Item(manager) {
+Incoming::Incoming(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Node = g_SceneNodes->addNode("Incoming");
     m_Layer.setup("Info_NewMail", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
 }

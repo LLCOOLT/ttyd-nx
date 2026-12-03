@@ -43,29 +43,34 @@ void Manager::Initialize() {
 void Manager::Finalize() {
     for (s32 i = 0; i < HEAP_COUNT; i++) {
         if (m_Heaps[i].buffer != nullptr) {
-            m_Heaps[i].allocator.Finalize();
+            m_Heaps[i].allocator.CleanUpManagementArea();
         }
     }
-    m_Root.Finalize();
+    m_Root.CleanUpManagementArea();
 }
 
 // 0x7100313618
 void* Manager::Alloc(size_t size, size_t alignment, s32 heap) {
-    void* ptr = GetAllocator(heap)->Allocate(size, alignment);
+    u32 idx = static_cast<u32>(heap);
+    nn::mem::StandardAllocator* alloc =
+        m_Heaps[idx].buffer != nullptr ? &m_Heaps[idx].allocator : &m_Root;
+    void* ptr = alloc->Allocate(size, alignment);
     if (ptr == nullptr && size != 0 && !m_HasFailed) {
         m_HasFailed = true;
-        m_FailedHeapName = s_HeapInfos[heap].name;
+        m_FailedHeapName = s_HeapInfos[idx].name;
         // The record reads the heaps through g_Manager.
         Manager* manager = g_Manager;
-        void* buffer = manager->m_Heaps[heap].buffer;
+        void* buffer = manager->m_Heaps[idx].buffer;
         if (buffer != nullptr) {
             m_FailedHeapSize = manager->m_Root.GetSizeOf(buffer);
         } else {
             m_FailedHeapSize =
                 manager->m_MemoryInfo.totalAvailableMemorySize - manager->m_MemoryInfo.totalUsedMemorySize;
         }
-        m_FailedFreeSize = g_Manager->GetAllocator(heap)->GetTotalFreeSize();
-        m_FailedAllocatableSize = g_Manager->GetAllocator(heap)->GetAllocatableSize();
+        Manager* cur = g_Manager;
+        m_FailedFreeSize = (cur->m_Heaps[idx].buffer != nullptr ? &cur->m_Heaps[idx].allocator : &cur->m_Root)->GetTotalFreeSize();
+        cur = g_Manager;
+        m_FailedAllocatableSize = (cur->m_Heaps[idx].buffer != nullptr ? &cur->m_Heaps[idx].allocator : &cur->m_Root)->GetAllocatableSize();
     }
     return ptr;
 }

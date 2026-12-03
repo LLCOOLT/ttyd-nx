@@ -59,8 +59,10 @@ struct ParticleCalcArg {
     void* pUserData;    // 0x00
     u8 pad_08[0x10 - 0x08];
     Emitter* pEmitter;  // 0x10
-    u8 pad_18[0x20 - 0x18];
-    void* pParticle;    // 0x20: what the particle position routines read
+    f32 m_018;          // 0x18: particle frame
+    f32 m_01c;          // 0x1c: particle life
+    s32 particleIndex;  // 0x20: index into the emitter's particle arrays
+    u32 pad_24;
 };
 // What the custom field callback is given.
 struct CustomFieldArg {

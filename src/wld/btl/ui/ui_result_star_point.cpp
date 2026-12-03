@@ -82,7 +82,7 @@ void UIResultStarPoint::draw() {
         m_Layout->setText("Battle_Result_Bonus_Num", m_Bonus, m_BonusText, 0x100, "Txt_Coin_Num_Sdw", 0x10004,
                           1.0f);
     } else {
-        const char* label = m_StarPoints > 1 ? "Battle_Result_SP_Plural" : "Battle_Result_SP";
+        const char* label = m_StarPoints < 2 ? "Battle_Result_SP" : "Battle_Result_SP_Plural";
         m_Layout->setText(label, "Txt_SpGet", 0x10004, 1.0f);
         m_Layout->setText(label, "Txt_SpGet_Sdw", 0x10004, 1.0f);
         m_Layout->setText("Battle_Result_SP_Num", m_StarPoints, m_StarPointText, 0x100, "Txt_SP_Num", 0x10004,
@@ -116,6 +116,7 @@ void UIResultStarPoint::startResult() {
     m_Layout->show();
     m_StarPoints = command->m_ResultStarPoint;
     // The large stars are full size and the small ones half, all in front of the layout.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         Star& star = m_Stars[i];
         star.m_Layer->hide();
@@ -134,7 +135,11 @@ void UIResultStarPoint::startResult() {
                 eft::g_Manager->killEffect(effect->m_Handle.m_Effect);
                 effect->m_Handle.m_Effect = nullptr;
             }
-            fly.m_Effect->reset();
+            // Stores m_Index before m_Serial to match original instruction ordering.
+            fly.m_Effect->m_Index = util::HANDLE_INDEX_NONE;
+            fly.m_Effect->m_Serial = 0;
+            fly.m_Effect->m_Type = util::HANDLE_TYPE_NONE;
+            fly.m_Effect->m_Object = nullptr;
         }
         fly.m_Time = 0.0f;
         fly.m_CountTime = 0.0f;

@@ -76,9 +76,11 @@ void FrameBuffer::resize(s32 width, s32 height) {
 }
 
 void FrameBuffer::setRenderTargets(CommandBuffer& buffer) {
-    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), m_SharedDepth);
+    DepthBuffer* sharedDepth = m_SharedDepth;
+    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), sharedDepth);
+    const nn::gfx::ColorTargetView* const* targets = m_ColorTargets;
     s32 count = m_ColorCount;
-    buffer.current().SetRenderTargets(count, m_ColorTargets, depth);
+    buffer.current().SetRenderTargets(count, targets, depth);
 }
 
 void FrameBuffer::setRenderTarget(CommandBuffer& buffer, s32 index) {
@@ -89,7 +91,8 @@ void FrameBuffer::setRenderTarget(CommandBuffer& buffer, s32 index) {
 
 // 0x7100915ce0
 void FrameBuffer::setDepthTarget(CommandBuffer& buffer) {
-    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), m_SharedDepth);
+    DepthBuffer* sharedDepth = m_SharedDepth;
+    nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), sharedDepth);
     if (depth != nullptr) {
         nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
                                          depth->ToData()->pNvnTextureView);
@@ -108,6 +111,15 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
     f32 width = m_Width;
     f32 height = m_Height;
     m_Manager->setViewport(buffer, width, height);
+}
+
+nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
+    return m_Colors[index]->getSlot();
+}
+
+void FrameBuffer::setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const {
+    const nn::gfx::ColorTargetView* target = m_Colors[0]->m_Targets.get();
+    buffer.current().SetRenderTargets(target != nullptr ? 1 : 0, &target, depth);
 }
 
 }  // namespace gfx

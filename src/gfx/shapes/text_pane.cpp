@@ -5,12 +5,17 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <new>
 
+#include "font/manager.h"
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
+#include "gfx/memory_pool_set.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shape.h"
+#include "gfx/uniform_buffer.h"
+#include "mem/manager.h"
 #include "msg/lms.h"
 #include "msg/manager.h"
 #include "msg/text_writer.h"
@@ -43,28 +48,161 @@ const f32 SHADER_PARAMS[0x20] = {
 TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
     : m_Shape(shape), m_Model(model), m_Locator(locator), m_CharMax(charMax) {
     m_Writer = new msg::TextWriter();
+    nn::font::DispStringBuffer* dispString =
+        new (m_DispString) nn::font::DispStringBuffer();
     m_Pool = nullptr;
     m_SamplerSlot = -1;
     m_DrawParam.reset(new PaneDrawParam());
     m_Clip = false;
     m_ClipSet = false;
-    // TODO: the rest of the constructor (0x7100274d04 onward):
-    //  - m_ClipMin and m_ClipMax from nn::util's zero vector, the buffers zeroed, m_VertexBuffer
-    //    and m_IndexBuffer constructed, m_ShadowSampler constructed, m_ShadowSamplerSlot = -1;
-    //  - the display string buffer for m_CharMax characters: its work memory from the memory
-    //    manager (heap 3) through the SDK's size query (0x71001b9198), then its Initialize
-    //    (0x71001b9114) on the graphics device;
-    //  - m_Sampler with the default SamplerInfo and filter 0x202 / address 0x2a, registered
-    //    through gfx::Manager::registerSampler into m_SamplerSlot; m_ShadowSampler with filter 0
-    //    into m_ShadowSamplerSlot;
-    //  - the two buffers of m_CharMax * CHAR_BUFFER_SIZE bytes: from the shape's memory (the
-    //    pool at Shape+0x690, 0x710024fb1c) when it has room, else from a new "TextPanePool"
-    //    GpuMemory (heap 0x22, m_CharMax * 0x240 bytes) kept in m_Pool;
-    //  - the vertex state: six attributes (position, colours, texture coordinates; offsets 0,
-    //    0xc, 0x1c, 0x2c, 0x38, 0x40), stride 0x48, its memory in m_VertexStateMemory;
-    //  - the writer's back pointers (pane, display string), its scale (1, -1), the draw
-    //    parameter and the font from gfx::Manager+0x148, flags 0x111;
-    //  - m_ShaderParams from SHADER_PARAMS, m_CharWork cleared, m_CharCount = 0.
+    m_ClipMin._v = nn::util::Vector3f::ConstantZero._v;
+    m_ClipMax._v = nn::util::Vector3f::ConstantZero._v;
+    m_BufferOffset = 0;
+    m_BufferSize = 0;
+    m_ShadowSamplerSlot = -1;
+    m_NarrowStyle = false;
+    m_CharCount = 0;
+
+    nn::font::DispStringBuffer::InitializeArg dispArg = {};
+    dispArg.charCountMax = m_CharMax;
+    size_t dispMemSize = nn::font::DispStringBuffer::GetRequiredMemorySize(dispArg);
+    dispArg.pDrawBuffer = mem::g_Manager->Alloc(dispMemSize, 0x10, 3);
+    dispString->Initialize(&g_Manager->m_Device, dispArg);
+
+    nn::gfx::SamplerInfo samplerInfo = {};
+    samplerInfo.SetDefault();
+    samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+    samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+    samplerInfo.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+    samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+    m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
+    nn::gfx::DescriptorSlot slot = g_Manager->registerSampler(&m_Sampler);
+    std::memcpy(&m_SamplerSlot, &slot, sizeof(m_SamplerSlot));
+
+    samplerInfo.SetDefault();
+    samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+    samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
+    samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+    m_ShadowSampler.Initialize(&g_Manager->m_Device, samplerInfo);
+    nn::gfx::DescriptorSlot shadowSlot = g_Manager->registerSampler(&m_ShadowSampler);
+    std::memcpy(&m_ShadowSamplerSlot, &shadowSlot, sizeof(m_ShadowSamplerSlot));
+
+    size_t poolSize = static_cast<size_t>(m_CharMax) * (CHAR_BUFFER_SIZE * 2);
+    nn::gfx::BufferInfo alignInfo = {};
+    alignInfo.SetDefault();
+    alignInfo.SetSize(poolSize);
+    alignInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+    size_t alignment = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, alignInfo);
+
+    MemoryPoolSet* pools = m_Model->m_SharedPools;
+    bool useShared = false;
+    if (pools != nullptr) {
+        if (pools->m_Mode == 1) {
+            GpuMemory* mem = pools->m_Pools[0];
+            ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
+            if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
+                useShared = true;
+            }
+        } else if (pools->m_Pools.size() < 3) {
+            useShared = true;
+        } else {
+            GpuMemory* mem = pools->m_Pools[2];
+            ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
+            if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
+                useShared = true;
+            }
+        }
+    }
+
+    if (useShared) {
+        reinterpret_cast<UniformBuffer*>(&m_BufferOffset)
+            ->initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+                         nn::gfx::GpuAccess_VertexBuffer);
+    } else {
+        GpuMemory::InitArg poolArg;
+        poolArg.m_Name = "TextPanePool";
+        poolArg.m_PoolProperty = 0x22;
+        poolArg.m_Size = poolSize;
+        m_Pool = new GpuMemory(g_Manager, poolArg);
+        g_Manager->addGpuMemory(m_Pool);
+
+        size_t bufSize = static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE;
+        m_BufferSize = bufSize;
+        nn::gfx::BufferInfo bufInfo = {};
+        bufInfo.SetDefault();
+        bufInfo.SetSize(bufSize);
+        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t bufAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
+        ptrdiff_t vtxOff = m_Pool->allocate(bufAlign, bufInfo.GetSize());
+        m_VertexBuffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, vtxOff,
+                                  bufInfo.GetSize());
+        size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
+        ptrdiff_t idxOff = m_Pool->allocate(idxAlign, bufInfo.GetSize());
+        m_IndexBuffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, idxOff,
+                                 bufInfo.GetSize());
+    }
+
+    nn::gfx::VertexStateInfo vsInfo = {};
+    vsInfo.SetDefault();
+    nn::gfx::VertexAttributeStateInfo attrs[6] = {};
+    attrs[0].SetDefault();
+    attrs[0].SetShaderSlot(0);
+    attrs[0].SetBufferIndex(0);
+    attrs[0].SetOffset(0x00);
+    attrs[0].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
+
+    attrs[1].SetDefault();
+    attrs[1].SetShaderSlot(1);
+    attrs[1].SetBufferIndex(0);
+    attrs[1].SetOffset(0x0c);
+    attrs[1].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
+
+    attrs[2].SetDefault();
+    attrs[2].SetShaderSlot(2);
+    attrs[2].SetBufferIndex(0);
+    attrs[2].SetOffset(0x1c);
+    attrs[2].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
+
+    attrs[3].SetDefault();
+    attrs[3].SetShaderSlot(3);
+    attrs[3].SetBufferIndex(0);
+    attrs[3].SetOffset(0x2c);
+    attrs[3].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
+
+    attrs[4].SetDefault();
+    attrs[4].SetShaderSlot(4);
+    attrs[4].SetBufferIndex(0);
+    attrs[4].SetOffset(0x38);
+    attrs[4].SetFormat(nn::gfx::AttributeFormat_32_32_Float);
+
+    attrs[5].SetDefault();
+    attrs[5].SetShaderSlot(5);
+    attrs[5].SetBufferIndex(0);
+    attrs[5].SetOffset(0x40);
+    attrs[5].SetFormat(nn::gfx::AttributeFormat_32_32_Float);
+
+    nn::gfx::VertexBufferStateInfo vbInfo = {};
+    vbInfo.SetDefault();
+    vbInfo.SetStride(0x48);
+
+    vsInfo.SetVertexAttributeStateInfoArray(attrs, 6);
+    vsInfo.SetVertexBufferStateInfoArray(&vbInfo, 1);
+
+    size_t vsMemSize = nn::gfx::VertexState::GetRequiredMemorySize(vsInfo);
+    m_VertexState.SetMemory(m_VertexStateMemory, vsMemSize);
+    m_VertexState.Initialize(&g_Manager->m_Device, vsInfo, nullptr);
+
+    m_Writer->m_Pane = this;
+    m_Writer->SetDispStringBuffer(dispString);
+    m_Writer->m_BaseScaleX = 1.0f;
+    m_Writer->m_BaseScaleY = -1.0f;
+    m_Writer->SetScale(m_Writer->GetFontSize() * m_Writer->m_WidthRatio, -m_Writer->GetFontSize());
+    m_Writer->SetTagProcessor(
+        reinterpret_cast<nn::font::TagProcessorBase<u16>*>(m_DrawParam.get()));
+    m_Writer->SetFont(&font::g_Manager->m_Font);
+    m_Writer->SetDrawFlag(0x111);
+    m_Writer->ClearDrawFlags(0xff);
+
     std::memcpy(m_ShaderParams, SHADER_PARAMS, sizeof(m_ShaderParams));
     std::memset(m_CharWork, 0, sizeof(m_CharWork));
     m_CharCount = 0;

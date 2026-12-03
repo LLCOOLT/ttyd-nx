@@ -3,13 +3,22 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
+#include "math/angle.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "snd/snd.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/hammer.h"
+#include "wld/fld/player/player.h"
 
 #include <cstring>
 #include <map>
@@ -255,8 +264,11 @@ static const char* const s_FrontNames[3] = {"キノピオ", "キノピオ女", "
 void tou_02::ext_fan_main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     FanWork* work = g_FanWork;
-    // TODO: hammerTimer is cleared unless Mario's action has the hammer out (player 0xff8 -> 0x40
-    // -> 0x1028 byte 0x35 bit 2, or 0x1020 non-zero); then it adds the field's time step.
+    if ((mario->m_StateManager->m_Player->m_StopWait->flags & 0x400) == 0 &&
+        mario->m_StateManager->m_Player->m_Hammer->m_State == 0) {
+        work->hammerTimer = 0;
+    }
+    *reinterpret_cast<f32*>(&work->hammerTimer) += pouch::g_PouchData->fieldTimeStep;
 
     wld::fld::nannpc::MassNpc* poses = wld::fld::nannpc::GetMassWork().table;
     Fan* fans = work->fans;
@@ -292,11 +304,66 @@ void tou_02::ext_fan_main() {
     }
 
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f; step -= 1.0f) {
-        // TODO: each fan's walk (states 0 to 5) within a radius (1.5, or 3 with g_EntryFlag), its
-        // flight from Mario and his spinning hammer ("hammer_kaiten", "hammer_impact"), the gusts
-        // ("wind_hit", "blast_hit") that knock it away with the audience's cries
-        // (SE_EVT_tou_Audience_KNP1, KNPK1, JGM1 and the 2s), the door Mobj_DoorArenaC_1 it leaves
-        // by (FanWork::count) and the touch vibration count (g_TouchVib). About 6 KB of main.
+        for (s32 i = 0; i < work->num; i++) {
+            Fan& fan = work->fans[i];
+            if (fan.state != 0 || (fan.flags & FAN_FLAG_STAND_IN) != 0) {
+                continue;
+            }
+            wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            auto* obj = reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape);
+            bool hit = false;
+            if (p->m_Position.get_y() <= 1.0f) {
+                const collision::hit::ShapeObj* impact = obj->FindShape("hammer_impact");
+                if (impact != nullptr && impact->m_Enabled && impact->m_Active &&
+                    (*reinterpret_cast<const u8*>(p->m_Flags) & 2) != 0) {
+                    math::Vec3 diff = p->m_Position - fan.pos;
+                    if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 7.0f) {
+                        hit = true;
+                    }
+                }
+                if (!hit) {
+                    const collision::hit::ShapeObj* kaiten = obj->FindShape("hammer_kaiten");
+                    if (kaiten != nullptr && kaiten->m_Enabled && kaiten->m_Active) {
+                        math::Vec3 diff = p->m_Position - fan.pos;
+                        if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 7.0f) {
+                            hit = true;
+                        }
+                    }
+                }
+            }
+            if (!hit) {
+                wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
+                if (party != nullptr) {
+                    if (party->m_PartyMemberType == 5) {
+                        auto* partyObj = reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape);
+                        const collision::hit::ShapeObj* wind = partyObj->FindShape("wind_hit");
+                        if (wind != nullptr && wind->m_Enabled && wind->m_Active) {
+                            hit = true;
+                        }
+                    } else if (party->m_PartyMemberType == 2) {
+                        math::Vec3 diff = party->m_Position - fan.pos;
+                        if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 2.4f) {
+                            hit = true;
+                        }
+                    }
+                }
+            }
+            if (hit) {
+                fan.timer = 0x78;
+                fan.state = 1;
+                f32 angle = math::AngleABf(marioPos.get_x(), marioPos.get_z(), fan.pos.get_x(), fan.pos.get_z());
+                fan.vel.set_x(math::SinDeg(angle) * 0.5f);
+                fan.vel.set_z(-math::CosDeg(angle) * 0.5f);
+                static const char* const s_AudienceSe[3] = {
+                    "SE_EVT_tou_Audience_KNP1",
+                    "SE_EVT_tou_Audience_KNPK1",
+                    "SE_EVT_tou_Audience_JGM1",
+                };
+                const char* se = (fan.animIdx >= 0 && fan.animIdx < 3) ? s_AudienceSe[fan.animIdx] : s_AudienceSe[2];
+                snd::se::PlayPos("", se, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        }
 
         g_FanMinX = 10000.0f;
         g_FanMaxX = -10000.0f;
@@ -347,8 +414,13 @@ void tou_02::ext_fan_main() {
 
     if (g_TouchVib > 0) {
         if ((g_TouchVib & 1) == 0) {
-            // TODO: unless Mario's collision shape "." is of kind 4, plays VIB_NPC_tou_Touch at
-            // Mario (0x7100025b70 with a snd::Fade).
+            wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            auto* obj = reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape);
+            if (obj->FindShape(".")->m_ShapeKind != 4) {
+                snd::se::PlayPos("", "VIB_NPC_tou_Touch",
+                                 snd::fnd::Vec3(p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z()),
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+            }
         }
         g_TouchVib--;
         if (g_TouchVib < 0) {

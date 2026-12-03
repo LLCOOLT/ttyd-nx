@@ -49,11 +49,12 @@ Model::~Model() {}
 
 // 0x71007a08d8
 void Model::updateVisibility() {
-    // TODO: the character's byte at 0xc79 (not mapped) is cleared, and set once the ride applied.
+    m_ForceDir = false;
     if (m_Ridden) {
         // A model ridden by another turns as its model's back face says.
         // TODO: the back-face flag of the model's paper model (not mapped); false here.
         applyDir(false, false);
+        m_ForceDir = true;
         updateRide();
     }
     Chr::updateVisibility();
@@ -61,9 +62,10 @@ void Model::updateVisibility() {
     // The bones that are animated give their world positions to m_BoneWorldPos.
     for (s32 i = 0; i < m_BoneNum; i++) {
         math::Vec3* positions = *m_BoneWorldPos;
-        gfx::lct::Manager* locators = GetObj(this)->m_Locators;
-        if (locators->isBoneVisible(i, false)) {
-            const nn::util::Float3& pos = locators->findLocator(i)->m_WorldPos;
+        gfx::models::DefaultObj* obj = GetObj(this);
+        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+        if (model->IsBoneVisible(i)) {
+            const nn::util::Float3& pos = obj->m_Locators->findLocator(i)->m_WorldPos;
             positions[i] = math::Vec3(pos.x, pos.y, pos.z);
         }
     }

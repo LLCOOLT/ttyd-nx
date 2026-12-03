@@ -169,9 +169,13 @@ void HouseDoorFilter::calc() {
 // 0x7100a79cf4
 bool HouseDoorFilter::onEvent(s32 event, const void* arg) {
     if (event == EVENT_RESET) {
-        m_Fade = Fade();
         m_IsFading = false;
         m_UsesExtAlphaFade = false;
+        m_Fade.m_Time = 0.0f;
+        m_Fade.m_Elapsed = 0.0f;
+        m_Fade.m_BeginAlpha = 0.0f;
+        m_Fade.m_EndAlpha = 1.0f;
+        m_Fade.m_IsActive = false;
         m_BakeFade.m_Time = 0.0f;
         m_BakeFade.m_Elapsed = 0.0f;
         m_BakeFade.m_BeginAlpha = 0.0f;

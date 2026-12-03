@@ -15,6 +15,7 @@
 #include "wld/base/state.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/script_func.h"
 #include "wld/fld/handles.h"
 #include "wld/handle.h"
 #include "wld/mobj/mobj_base.h"
@@ -174,10 +175,12 @@ public:
 
     // The hit place of the reaction under way, -1 once the Reaction state ends (provisional).
     s32 m_ReactionHitPlace;  // 0xf20
-    u8 pad_f24[0xf29 - 0xf24];
+    s32 m_ReactionCount;     // 0xf24
+    bool m_DirectReaction;   // 0xf28
     // Ends the Reaction state at its next update without waiting (provisional name).
     bool m_ReactionEndRequest;  // 0xf29
-    u8 pad_f2a[0xf30 - 0xf2a];
+    u8 pad_f2a[2];
+    s32 m_ReactionMask;  // 0xf2c
     // The direction range and speed an item comes out with (mobj::SetItemDir, SetItemSpd); a
     // negative value is unset.
     f32 m_ItemDir;       // 0xf30
@@ -198,8 +201,7 @@ public:
     std::string m_SwitchAction;  // 0xff0 (mobj::SwitchAction, resetSwitchAction)
     // The functions mobj::SetReserveScriptFunc keeps for later, by number.
     std::string m_ReserveScriptFuncs[5];  // 0x1008
-    u8 pad_1080[0x11a8 - 0x1080];
-    as::ContextHandle m_SubContext;  // 0x11a8: a second script held with m_MainContext
+    chr::ActionScripts m_SubActionScripts;  // 0x1080: its m_Current (0x11a8) is held with m_MainContext
     // The item set count is a global switch (else a local one of the group "COURCE").
     bool m_ItemCountGlobal;  // 0x11c0
     u8 pad_11c1[0x11c8 - 0x11c1];
@@ -212,9 +214,9 @@ public:
     u8 pad_126c[0x1270 - 0x126c];
     MobjStateManager* m_StateManager;  // 0x1270
     s32 m_StateId;  // 0x1278: the state last changed to (mobj::LockHole, Delete)
-    u8 pad_127c[0x1280 - 0x127c];
+    s32 m_StateId2;  // 0x127c: initialized to 2
     res::ResHandle m_ScriptRes;  // 0x1280: the script resource m_Script came from
-    u8 pad_12a0[0x13f0 - 0x12a0];
+    chr::ScriptFunc m_ScriptFuncs[3];  // 0x12a0: init, main, action
     bool m_ReactionPermitted;  // 0x13f0 (mobj::PermitReaction)
     u8 pad_13f1[0x13f8 - 0x13f1];
     std::vector<as::string> m_ItemLctNames;  // 0x13f8: the item locators' names

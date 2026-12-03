@@ -17,6 +17,7 @@ struct UIButtonDownKey {
 
 class UIButtonDown : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIButtonDown() override;
 
     const UIType* getType() override;

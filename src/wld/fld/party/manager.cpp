@@ -71,11 +71,17 @@ std::list<Party*> Manager::getActivePartyList() {
 // command runs or Mario uses the wind; null otherwise.
 static inline Party* GetBlowingParty() {
     player::Player* mario = player::g_Manager->find("mario");
-    Party* party = g_Manager->m_Following;
-    if (mario == nullptr || party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
+    if (mario == nullptr) {
         return nullptr;
     }
-    bool running = IsContextRunning(party->m_Command) || IsContextRunning(party->m_CancelAction);
+    Party* party = g_Manager->m_Following;
+    if (party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
+        return nullptr;
+    }
+    bool running = IsContextRunning(party->m_Command);
+    if (IsContextRunning(party->m_CancelAction)) {
+        running = true;
+    }
     if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0) {
         if (!running) {
             return nullptr;
@@ -88,8 +94,7 @@ static inline Party* GetBlowingParty() {
 Party* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (strcmp(chr.m_Name, name) == 0) {
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
-            return type->isKindOf(Party::GetStaticType()) ? static_cast<Party*>(&chr) : nullptr;
+            return chr::DynamicCast<Party>(&chr);
         }
     }
     return nullptr;
@@ -210,6 +215,9 @@ static inline void FollowMario(Party* party) {
 
 // 0x710055c878
 void Manager::addParty(Party* party, bool last) {
+    for (Party* p : m_PartyList) {
+        (void)p;
+    }
     if (!last) {
         // The new partner is the one following Mario.
         FollowMario(party);
@@ -290,10 +298,7 @@ void Manager::entryPouchParty() {
         "EXPARTY_CHUCHULINA",
     };
 
-    EntryParam param;
-    param.pos[0] = 0.0f;
-    param.pos[1] = 0.0f;
-    param.pos[2] = 0.0f;
+    EntryParam param = {};
     param.first = true;
     param.follower = false;
 

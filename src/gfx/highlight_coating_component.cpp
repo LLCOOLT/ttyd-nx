@@ -24,7 +24,9 @@ void HighlightCoatingComponent::calc() {
 }
 
 // 0x71003aea34
-void HighlightCoatingComponent::initialize(models::DefaultObj* model) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from DefaultObj::_createComponents,
+// where the link-time inliner would fold it in.
+__attribute__((noinline)) void HighlightCoatingComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     m_BasePos._v = vdupq_n_f32(0.0f);
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(model->getResFile());

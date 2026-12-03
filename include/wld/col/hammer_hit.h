@@ -118,7 +118,6 @@ extern std::unique_ptr<FaceHitList, FaceHitListDeleter> g_HammerFaces;
 // A mesh or shape the head met (0xc0 bytes): what goes into the ResultPair's tuple.
 struct HammerHit {
     hammerHitResult m_Result;                 // 0x00
-    u8 pad_48[0x50 - 0x48];
     collision::result::ResultMeshHit m_Mesh;  // 0x50 (0x60 bytes)
     collision::hit::ShapeObj* m_Other;        // 0xb0
     u8 pad_b8[0xc0 - 0xb8];
@@ -128,7 +127,6 @@ static_assert(sizeof(HammerHit) == 0xc0, "HammerHit layout");
 // A shape the head passed through (0x60 bytes): it gets a ResultPair without a result.
 struct HammerPassHit {
     hammerHitResult m_Result;           // 0x00: left clear
-    u8 pad_48[0x50 - 0x48];
     f32 m_Frame;                        // 0x50: the latest frame the head was in it
     collision::hit::ShapeObj* m_Other;  // 0x58
 };

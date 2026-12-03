@@ -11,6 +11,7 @@ namespace ui {
 
 class UINone : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UINone() override;
 
     const UIType* getType() override;

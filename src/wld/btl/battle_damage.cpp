@@ -3039,7 +3039,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
             }
             totalDef = std::max(0, totalDef + workVal);
         }
-        if (totalDef > 0 && (weapon->m_SpecialFlags & 0x40) != 0) {
+        if ((weapon->m_SpecialFlags & 0x40) != 0 && totalDef > 0) {
             totalDef = 0;
         }
         def = totalDef;

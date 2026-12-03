@@ -392,7 +392,9 @@ static void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view,
     }
 }
 
-static void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
+// FAKE: always_inline forces inlining into all four Hatena* callers, matching main.
+__attribute__((always_inline)) static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view,
+                                                               f32 frame, bool no_sound) {
     Chr::hatena(handle.get(), view, frame);
     if (!no_sound) {
         PlayEmotionSE(handle.get()->m_Position, "SE_SYS_Question");

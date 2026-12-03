@@ -1310,7 +1310,7 @@ s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) {
     work.m_TargetBelong = static_cast<s8>(belong);
     work.m_TargetFlags = weapon->m_TargetFlags;
     work.m_AttackFlags = weapon->m_AttackFlags;
-    work.m_Dir = static_cast<s8>(g_BattleWork->m_Alliances[belong].m_FaceDirection);
+    work.m_Dir = static_cast<s8>(-g_BattleWork->m_Alliances[belong].m_FaceDirection);
     // A confused unit aims at the other side.
     if (g_BattleWork->m_Units[work.m_AttackUnitId]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         u32 side = work.m_TargetFlags & WEAPON_TARGET_FLAG_SIDE_MASK;
@@ -2080,7 +2080,7 @@ void CommandWork::openRing(s32 mode) {
     wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
     ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
     if (attack->m_State == 2) {
-        attack->m_Position = math::Vec3::Zero();
+        attack->m_Position = {0.0f, 0.0f, 0.0f};
         attack->m_State = 1;
     }
     m_RingFlag = false;

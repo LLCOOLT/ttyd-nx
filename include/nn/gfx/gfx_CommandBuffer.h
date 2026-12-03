@@ -196,6 +196,8 @@ public:
                    int dstW, const TTexture<TTarget>* src, const TextureCopyRegion& srcRegion);
     // Copies a buffer into part of a texture (0x71001fed64; gfx::GIVolumes::draw).
     void CopyBufferToImage(TTexture<TTarget>* dst, const TBuffer<TTarget>* src, const BufferTextureCopyRegion& region);
+    // Copies part of a texture into a buffer (0x71001fef5c; gfx::filters::Silhouette::draw).
+    void CopyImageToBuffer(TBuffer<TTarget>* dst, const TTexture<TTarget>* src, const BufferTextureCopyRegion& region);
     // Clears `view` to a colour (0x71001ff320).
     void ClearColor(TColorTargetView<TTarget>* view, float red, float green, float blue, float alpha,
                     const TextureArrayRange* arrayRange);

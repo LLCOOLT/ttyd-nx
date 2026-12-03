@@ -62,7 +62,9 @@ f32 Fade::GetValue() const {
 }
 
 // 0x7100098af8
-Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time) : CtrlTypeTime() {
+Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
+    : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f),
+      m_CurrentCurve(0) {
     m_Value = start;
     m_Start = start;
     m_Target = target;
@@ -74,9 +76,8 @@ Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time) : CtrlTypeTime
 // 0x7100098b70
 bool Fade::CtrlTypeTime::Update(f32 frames) {
     f32 duration = m_Duration;
-    bool active = duration != 0.0f;
-    if (!active) {
-        return active;
+    if (duration == 0.0f) {
+        return duration != 0.0f;
     }
     m_Elapsed += frames;
     m_Value = Interpolate(m_CurrentCurve, m_Start, m_Target, m_Elapsed, duration);
@@ -84,7 +85,7 @@ bool Fade::CtrlTypeTime::Update(f32 frames) {
         m_Elapsed = 0.0f;
         m_Duration = 0.0f;
     }
-    return active;
+    return duration != 0.0f;
 }
 
 // 0x7100098bf0

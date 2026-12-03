@@ -1078,14 +1078,14 @@ void GfxObj::initialize() {
 
     // More casters of the dynamic objects' shadow: the effects of draw path 1 and the grass,
     // drawn with and without its far part.
-    SetFunction(m_DynamicObjShadow->m_ExtraCasters[0], gfx::DrawEffectsOfPath1);
-    SetFunction(m_DynamicObjShadow->m_ExtraCasters[1], [this](gfx::CommandBuffer& cmd) {
+    SetFunction(m_DynamicObjShadow->m_ExtraCasters[0][1], gfx::DrawEffectsOfPath1);
+    SetFunction(m_DynamicObjShadow->m_ExtraCasters[0][2], [this](gfx::CommandBuffer& cmd) {
         if (m_Grass->isHidden()) {
             return false;
         }
         return m_Grass->drawShadowCaster(cmd, false);
     });
-    SetFunction(m_DynamicObjShadow->m_ExtraCasters[4], [this](gfx::CommandBuffer& cmd) {
+    SetFunction(m_DynamicObjShadow->m_ExtraCasters[1][2], [this](gfx::CommandBuffer& cmd) {
         if (m_Grass->isHidden()) {
             return false;
         }

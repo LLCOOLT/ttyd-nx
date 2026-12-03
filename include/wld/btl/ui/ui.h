@@ -680,6 +680,7 @@ const s32 MESSAGE_EXPLAIN_MAX = 9;
 // src/wld/btl/ui/ui_message.cpp).
 class UIMessage : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIMessage() override;
 
     const UIType* getType() override;
@@ -819,6 +820,7 @@ struct StatusIconWork {
 // src/wld/btl/ui/ui_status_icon.cpp).
 class UIStatusIcon : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIStatusIcon() override;
 
     const UIType* getType() override;
@@ -1104,6 +1106,7 @@ class UIMonosiriView;
 // RTTI wld::btl::ui::UIElementAP (vtable 0x7100ee32f8; src/wld/btl/ui/ui_element_ap.cpp).
 class UIElementAP : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIElementAP() override;
 
     const UIType* getType() override;
@@ -1157,6 +1160,7 @@ public:
 // 0x7100ee31b8; src/wld/btl/ui/ui_help_ac.cpp).
 class UIHelpAC : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIHelpAC() override;
 
     const UIType* getType() override;
@@ -1280,6 +1284,7 @@ const s32 AC_EFFECT_STATE_OUT = 3;
 // src/wld/btl/ui/uiac_effect.cpp).
 class UIACEffect : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIACEffect() override;
 
     const UIType* getType() override;
@@ -1324,6 +1329,7 @@ public:
 // src/wld/btl/ui/ui_acrobat.cpp).
 class UIAcrobat : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIAcrobat() override;
 
     const UIType* getType() override;
@@ -1358,6 +1364,7 @@ const s32 ACROBAT_UI_STATE_OPEN = 1;
 // 0x7100ee4030; src/wld/btl/ui/ui_key_assign.cpp).
 class UIKeyAssign : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIKeyAssign() override;
 
     const UIType* getType() override;
@@ -1394,6 +1401,7 @@ class UIGuard;
 // The audience window of the command menu (vtable 0x7100ee2b00; src/wld/btl/ui/ui_audience.cpp).
 class UIAudience : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIAudience() override;
 
     const UIType* getType() override;
@@ -1487,6 +1495,7 @@ public:
 // The Glitz Pit's battle UI (getUI 0x71006a8ba8, vtable 0x7100f079d0; src/wld/btl/ui/ui_arena.cpp).
 class UIArena : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIArena() override;
 
     const UIType* getType() override;
@@ -1590,6 +1599,7 @@ const s32 DAMAGE_NUMBER_KIND_HEAL_FP = 5;
 // The numbers that rise from a unit (vtable 0x7100ee4658; src/wld/btl/ui/ui_damage.cpp).
 class UIDamage : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIDamage() override;
 
     const UIType* getType() override;
@@ -1645,6 +1655,7 @@ public:
 // The button the audience attack shows (vtable 0x7100ee5038; src/wld/btl/ui/ui_audience_attack.cpp).
 class UIAudienceAttack : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIAudienceAttack() override;
 
     const UIType* getType() override;
@@ -1673,6 +1684,7 @@ const s32 RING_COMMAND_BUTTON_MAX = 5;
 // The ring of commands (vtable 0x7100ee2878; src/wld/btl/ui/ui_ring_command.cpp).
 class UIRingCommand : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIRingCommand() override;
 
     const UIType* getType() override;
@@ -1806,6 +1818,7 @@ extern f32 g_DispScale;
 // The object that runs the UI the battle scripts create (EntryUIModel2D ...).
 class UIScript : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIScript() override;
 
     const UIType* getType() override;

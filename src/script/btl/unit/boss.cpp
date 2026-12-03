@@ -358,7 +358,7 @@ static void zakogun_end_sukima() {
     // The soldiers not dead (80-89) take their place in line again.
     for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
         ZakoGun* zako = &zakogun[i];
-        if (static_cast<u8>(zako->state) < 80 || static_cast<u8>(zako->state) >= 90) {
+        if (!(static_cast<u8>(zako->state) >= 80 && static_cast<u8>(zako->state) <= 89)) {
             zako->state = 20;
         }
     }

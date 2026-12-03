@@ -20,6 +20,18 @@ const f32 SILENT_FADE = 100.0f;
 // The voice flag the fanfare's voice gets.
 const u32 FF_VOICE_FLAG = 0x20;
 
+// Stops `voice`; the by-value Fade keeps its own stack slot in the callers, as in main.
+inline void StopVoice(Voice* voice, Fade fade) { voice->Stop(fade, false); }
+
+// Starts the fanfare's voice; inline, so its temporaries come ahead of the caller's.
+inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
+    ff->m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
+    if (Voice* played = ff->m_Voice.Get<Voice>()) {
+        played->SetFlags(FF_VOICE_FLAG);
+        ff->OnPlay(played, flag_name);
+    }
+}
+
 }  // namespace
 
 FF::FF() : m_Active(false), m_NoCtrlBGM(false), m_MuteBGM(false), m_SilentBGM(false) {}
@@ -92,16 +104,12 @@ void FF::CheckStop() {
 void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
-        voice->Stop(Fade(fade), false);
+        StopVoice(voice, Fade(fade));
     }
     bgm::GetInstance()->Silent(SILENT_RATE, SILENT_FADE);
     bgm::GetInstance()->SetVolumeTimer(SILENT_RATE, SILENT_FADE);
     envbgm::GetInstance()->Silent(SILENT_RATE, SILENT_FADE);
-    m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
-    if (Voice* played = m_Voice.Get<Voice>()) {
-        played->SetFlags(FF_VOICE_FLAG);
-        OnPlay(played, flag_name);
-    }
+    StartVoice(this, flag_name, fade);
     m_Active = true;
     m_NoCtrlBGM = false;
     m_MuteBGM = false;
@@ -112,15 +120,11 @@ void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
 void FF::PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
-        voice->Stop(Fade(fade), false);
+        StopVoice(voice, Fade(fade));
     }
     bgm::GetInstance()->MuteForFF(SILENT_FADE);
     envbgm::GetInstance()->Mute(SILENT_FADE);
-    m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
-    if (Voice* played = m_Voice.Get<Voice>()) {
-        played->SetFlags(FF_VOICE_FLAG);
-        OnPlay(played, flag_name);
-    }
+    StartVoice(this, flag_name, fade);
     m_Active = true;
     m_NoCtrlBGM = false;
     m_MuteBGM = true;
@@ -131,15 +135,11 @@ void FF::PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
 void FF::PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
-        voice->Stop(Fade(fade), false);
+        StopVoice(voice, Fade(fade));
     }
     bgm::GetInstance()->Silent(rate, SILENT_FADE);
     envbgm::GetInstance()->Silent(rate, SILENT_FADE);
-    m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
-    if (Voice* played = m_Voice.Get<Voice>()) {
-        played->SetFlags(FF_VOICE_FLAG);
-        OnPlay(played, flag_name);
-    }
+    StartVoice(this, flag_name, fade);
     m_Active = true;
     m_NoCtrlBGM = false;
     m_MuteBGM = false;
@@ -150,13 +150,9 @@ void FF::PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 v
 void FF::PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
-        voice->Stop(Fade(fade), false);
+        StopVoice(voice, Fade(fade));
     }
-    m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
-    if (Voice* played = m_Voice.Get<Voice>()) {
-        played->SetFlags(FF_VOICE_FLAG);
-        OnPlay(played, flag_name);
-    }
+    StartVoice(this, flag_name, fade);
     m_Active = true;
     m_NoCtrlBGM = true;
     m_MuteBGM = false;

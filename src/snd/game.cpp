@@ -191,13 +191,13 @@ void Game::UpdateMasterSlots() {
     Slot* ff = Manager::s_Instance->GetSlotHandle(GetFFSlotName()).Get<Slot>();
 
     if (bgm != nullptr) {
-        f32 vol;
         if (m_MuteBGM) {
-            vol = 0.0f;
+            bgm->SetVolumeExEx(0.0f, 0.0f);
+        } else if (m_LowerBGM) {
+            bgm->SetVolumeExEx(LOWER_BGM_VOLUME, 0.0f);
         } else {
-            vol = m_LowerBGM ? LOWER_BGM_VOLUME : 1.0f;
+            bgm->SetVolumeExEx(1.0f, 0.0f);
         }
-        bgm->SetVolumeExEx(vol, 0.0f);
     }
     if (amb != nullptr) {
         amb->SetVolumeExEx(m_MuteAmb ? 0.0f : 1.0f, 0.0f);
@@ -638,23 +638,7 @@ void Game::RestoreSurround() {
 // 0x7100087f44
 void Game::SetupEvent(const char* name) {
     const data::DisposData* dispos = data::GetDisposData(name);
-    if (dispos != nullptr) {
-        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-            if (dispos->events[i] != nullptr) {
-                m_Events[i] = Manager::GetInstance()->m_EvtManager->Run(dispos->events[i]);
-            }
-        }
-        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-            if (dispos->triggers[i] != nullptr) {
-                m_Triggers[i] = Manager::GetInstance()->m_TriggerManager->CreateTriggerSet(dispos->triggers[i], nullptr);
-            }
-        }
-        for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
-            if (dispos->actionSets[i] != nullptr) {
-                m_ActionSets[i] = Manager::GetInstance()->m_ActionManager->CreateActionSet(dispos->actionSets[i], nullptr);
-            }
-        }
-    } else {
+    if (dispos == nullptr) {
         for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
             if (m_Events[i].isValid()) {
                 Manager::GetInstance()->m_EvtManager->DestroyEvent(m_Events[i]);
@@ -672,6 +656,22 @@ void Game::SetupEvent(const char* name) {
                 Manager::GetInstance()->m_ActionManager->DestroyActionSet(m_ActionSets[i]);
                 m_ActionSets[i].clear();
             }
+        }
+        return;
+    }
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (dispos->events[i] != nullptr) {
+            m_Events[i] = Manager::GetInstance()->m_EvtManager->Run(dispos->events[i]);
+        }
+    }
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (dispos->triggers[i] != nullptr) {
+            m_Triggers[i] = Manager::GetInstance()->m_TriggerManager->CreateTriggerSet(dispos->triggers[i], nullptr);
+        }
+    }
+    for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
+        if (dispos->actionSets[i] != nullptr) {
+            m_ActionSets[i] = Manager::GetInstance()->m_ActionManager->CreateActionSet(dispos->actionSets[i], nullptr);
         }
     }
 }

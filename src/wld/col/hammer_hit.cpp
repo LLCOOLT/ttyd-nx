@@ -195,10 +195,10 @@ static math::Vec3 TurnY(const math::Vec3& v, f32 angle) {
     return math::Vec3(c * v.get_x() - s * v.get_z(), v.get_y(), s * v.get_x() + c * v.get_z());
 }
 
-static void SetFloat3(f32* out, const math::Vec3& v) {
-    out[0] = v.get_x();
-    out[1] = v.get_y();
-    out[2] = v.get_z();
+static void SetFloat3(math::Vec3& out, const math::Vec3& v) {
+    out.set_x(v.get_x());
+    out.set_y(v.get_y());
+    out.set_z(v.get_z());
 }
 
 // The head's position (scaled, from the character) and direction at `frame`, turned to the

@@ -130,7 +130,7 @@ void Voice::StopRelease(f32 time, bool force) {
     }
     m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
     if (force || time / g_Proxy->GetFrameMilliSeconds() >
-                     m_Data->m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
+                     m_Data->m_Envelope.m_ReleaseTime / g_Proxy->GetFrameMilliSeconds()) {
         m_Envelope.SetRelease(time);
     }
 }
@@ -179,6 +179,8 @@ bool Voice::UpdateVoice(bool start) {
         } else {
             if (!m_OwnsActor || actor->m_Following) {
                 SetPos(actor->GetPos());
+            } else {
+                SetPos(actor->GetVelocity());
             }
             SetVelocity(actor->GetVelocity());
         }
@@ -241,15 +243,12 @@ bool Voice::UpdateVoice(bool start) {
                 break;
             }
         }
-        if (m_WaitStart) {
-            break;
+        if (!m_WaitStart) {
+            m_State = VOICE_STATE_PREPARED;
         }
-        m_State = VOICE_STATE_PREPARED;
-        // fall through
-    case VOICE_STATE_PREPARED:
-        if (GetDelay() > 0.0f) {
-            break;
-        }
+        break;
+    }
+    if (m_State == VOICE_STATE_PREPARED && GetDelay() <= 0.0f) {
         if (m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP) && AutoStopOutOfRange()) {
             return false;
         }
@@ -269,7 +268,6 @@ bool Voice::UpdateVoice(bool start) {
             m_Sound->StartTimer();
         }
         m_State = VOICE_STATE_PLAYING;
-        break;
     }
     if (start) {
         return true;
@@ -514,23 +512,18 @@ void Voice::UpdatePositionVolume(Actor* actor) {
     }
     f32 x, y, z;
     actor->GetScreenPos(x, y, z);
-    f32 volume;
+    f32 volume = 1.0f;
     if (!g_Proxy->ProjectToScreen(&x, &y, &z)) {
         volume = 0.0f;
     } else {
         x = __builtin_fabsf(x);
         y = __builtin_fabsf(y);
-        f32 edge = x <= y ? y : x;
+        f32 edge = y > x ? y : x;
         if (edge > 1.0f) {
             f32 range = g_Proxy->GetPositionVolumeRange();
-            f32 left = range - (edge - 1.0f);
-            if (left <= 0.0f) {
-                left = 0.0f;
-            }
+            f32 left = __builtin_fmaxf(range - (edge - 1.0f), 0.0f);
             f32 floor = m_Data->m_PositionVolume;
             volume = floor + (1.0f - floor) * (left / range);
-        } else {
-            volume = 1.0f;
         }
     }
     SetUserVolume(volume, 0.0f);
@@ -992,8 +985,8 @@ f32 Voice::CalcLpf() const {
     if (Voice* parent = self->m_Parent.Get<Voice>()) {
         lpf += parent->CalcLpf();
     }
-    if (Slot* slot = self->m_Slot.Get<Slot>()) {
-        lpf += slot->CalcLpf();
+    if (self->m_Slot.Get<Slot>()) {
+        lpf += self->m_Slot.Get<Slot>()->CalcLpf();
     }
     if (Slot* slot = self->m_SubSlot.Get<Slot>()) {
         lpf += slot->CalcLpf();
@@ -1008,7 +1001,7 @@ f32 Voice::CalcLpf() const {
     if (self->m_Event.isValid()) {
         lpf += self->m_Event.Get<evt::Event>()->GetLpf();
     }
-    // TODO: the last term reads g_Proxy's slot 65 (0x208) with the voice; not declared yet.
+    lpf += g_Proxy->GetVoiceOcclusion(self);
     return lpf;
 }
 
@@ -1022,24 +1015,25 @@ f32 Voice::CalcBiquad() const {
     if (Slot* slot = self->m_Slot.Get<Slot>()) {
         // A slot with its own filter makes the voice's type 2 until the filter falls to 0.
         bool slotBiquad = slot->IsFilterActive();
-        bool wasType2 = type == 2;
+        s32 wasType2 = (type == 2);
         if (slotBiquad) {
             m_Data->m_BiquadType = 2;
+            wasType2 = 1;
         }
         f32 slotValue = slot->CalcBiquad();
-        if (slotBiquad || wasType2) {
-            f32 slotFade = slot->CalcHpf();
-            biquad += slotValue + slotFade;
-            if (slotBiquad && slotFade == 0.0f) {
-                m_Data->m_BiquadType = m_BiquadType;
-                slotFilter = false;
-            } else {
-                slotFilter = true;
-            }
+        f32 slotFade;
+        if (wasType2) {
+            slotFade = slot->CalcHpf();
         } else {
-            biquad += slotValue;
-            slotFilter = false;
+            slotFade = 0.0f;
         }
+        biquad += slotValue;
+        if (slotBiquad && slotFade == 0.0f) {
+            m_Data->m_BiquadType = m_BiquadType;
+            wasType2 = 0;
+        }
+        biquad += slotFade;
+        slotFilter = wasType2 != 0;
     }
     if (Slot* slot = self->m_SubSlot.Get<Slot>()) {
         biquad += slot->CalcBiquad();

@@ -468,7 +468,7 @@ static f32 CalcSwingRate(f32 count, f32 frames);
 // the move `move`. A move type with a power blends its curve with a straight line (`linearPow`
 // is the power the straight line is blended by; the rotation's move reads the main move's);
 // the swinging move type (0x1011) decays with a swing.
-inline f32 ChangeRate(ChangeMove& move, f32 count, f32 frames, f32 linearPow) {
+inline __attribute__((always_inline)) f32 ChangeRate(ChangeMove& move, f32 count, f32 frames, f32 linearPow) {
     switch (move.m_Kind) {
     case ChangeMove::KIND_MOVE_TYPE: {
         if (move.m_MoveType == MOVE_TYPE_SWING) {

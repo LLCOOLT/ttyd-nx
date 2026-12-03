@@ -120,12 +120,12 @@ const s32 COIN_DIGIT_COUNT = 6;
 
 // 0x710097fb58
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line in the Create* script natives.
-__attribute__((noinline)) Model::Model(Manager* manager) : Item(manager) {
-    m_CloseOnMapChange = true;
+__attribute__((noinline)) Model::Model(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Loading = false;
     m_Visible = false;
     m_LayoutReady = false;
     m_Node = g_SceneNodes->addNode("Model");
+    m_CloseOnMapChange = true;
 }
 
 // 0x710097fcc4
@@ -220,7 +220,9 @@ __attribute__((noinline)) void Model::setTextDrawFlagLeft(const char* node) {
 }
 
 // 0x710098066c
-void Model::setTextLineHeight(const char* node, s32 height) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from SetTextLineHeight, which
+// would inline this draft otherwise once Font::GetLineFeed() is virtual.
+__attribute__((noinline)) void Model::setTextLineHeight(const char* node, s32 height) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node));
     const nn::font::Font* font = writer->GetFont();
     f32 lineFeed = font != nullptr ? static_cast<f32>(font->GetLineFeed()) : 0.0f;
@@ -497,11 +499,10 @@ static void StatusForceUpdate() {
     shown.maxHp = values.maxHp;
     shown.fp = values.fp;
     shown.maxFp = values.maxFp;
+    shown.apShown = shown.ap = values.ap;
+    shown.maxAp = values.maxAp;
     shown.starPoint = values.starPoint;
     shown.coin = values.coin;
-    shown.ap = values.ap;
-    shown.apShown = values.ap;
-    shown.maxAp = values.maxAp;
     shown.partyId = values.partyId;
     if (values.partyId != 0) {
         shown.partyHp = values.partyHp;
@@ -762,11 +763,12 @@ static void CreateSkip() {
         }
     }
     bool ready = ui::g_Manager->m_Skip->prepare();
+    as::Context* ctx = as::Context::current();
     if (!ready) {
-        as::Context::current()->wait();
+        ctx->wait();
         return;
     }
-    as::Context::current()->done();
+    ctx->done();
 }
 
 static void DestroySkip() {
@@ -907,11 +909,12 @@ static as::string WaitKeyboard() {
         manager->m_Keyboard->m_Waited = true;
     }
     bool finished = manager->m_Keyboard->m_Finished;
+    as::Context* ctx = as::Context::current();
     if (!finished) {
-        as::Context::current()->wait();
+        ctx->wait();
         return as::string("");
     }
-    as::Context::current()->done();
+    ctx->done();
     std::string word = ui::g_Manager->m_Keyboard->getInputWord();
     return as::string(word.c_str());
 }

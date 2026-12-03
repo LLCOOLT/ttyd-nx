@@ -3099,12 +3099,8 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
 static void RecoverFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        BTLUNIT* owner = unit;
-        BTLUNIT* max_owner = unit;
-        if (unit->m_KindId == KIND_ID_PARTY) {
-            max_owner = g_BattleWork->getMario();
-            owner = g_BattleWork->getMario();
-        }
+        BTLUNIT* max_owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+        BTLUNIT* owner = unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
         owner->m_Fp = std::min(owner->m_Fp + fp, max_owner->m_MaxFp);
     }
     as::Context::current()->done();
@@ -3740,10 +3736,11 @@ static inline f32 GetPartsX(BTLUNIT* unit, UNITPARTS* p) {
 // The direction (1 or -1) the unit's part faces, from the facing, the side's facing or the
 // move direction, or toward the target or an x position.
 static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s32 type) {
-    BTLUNIT* unit = GetUnit(id);
+    as::Context* ctx = as::Context::current();
+    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(ctx, id));
     u32 target_index = t_unit;
     if (!(type & (FACEDIR_TO_X | FACEDIR_MOVE))) {
-        target_index = BattleTransID(as::Context::current(), t_unit);
+        target_index = BattleTransID(ctx, t_unit);
     }
     UNITPARTS* p = parts != -1 ? GetPartsOrLast(unit, parts) : nullptr;
     BTLUNIT* target = nullptr;
@@ -3778,7 +3775,7 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
             face = -1;
         }
     }
-    as::Context::current()->done();
+    ctx->done();
     return static_cast<f32>(face);
 }
 // The coins the Refund badges give back for using `item`: the base rate and a rate per badge of
@@ -3877,11 +3874,13 @@ static as::string PickupItem(s32 id) {
         }
         if (total > 0) {
             s32 pick = math::Randi(0, total - 1);
-            const UnitItemEntry* e = list;
-            for (pick -= e->m_Rate; pick >= 0; pick -= e->m_Rate) {
-                e++;
+            for (const UnitItemEntry* e = list;; e++) {
+                pick -= e->m_Rate;
+                if (pick < 0) {
+                    item = e->m_Item;
+                    break;
+                }
             }
-            item = e->m_Item;
         }
     }
     as::Context::current()->done();

@@ -13,9 +13,11 @@
 #include <typeinfo>
 
 #include "fs/file.h"
+#include "fs/manager.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/models/scissor_obj.h"
 #include "math/vector.h"
 #include "msg/handle.h"
 #include "msg/text_writer.h"
@@ -31,6 +33,7 @@
 #include "wld/chr/handle.h"
 
 namespace gfx {
+class SceneObj;
 namespace models {
 class ScissorObj;
 }
@@ -54,7 +57,7 @@ struct MessageStyle {
     u8 pad_50[0x58 - 0x50];
     f32 textXAlt;
     f32 textYAlt;
-    u8 pad_60[0x64 - 0x60];
+    f32 textZ;  // 0x60
     bool tailAnime;  // a free tail plays its direction's animation (Toge::updateFree)
     bool autoDepth;  // the manager orders the window's depth among the open windows
     bool nextKeyWait;  // see Message::m_NextKeyWait
@@ -100,44 +103,93 @@ struct Toge {
     // hooks a MulTranslateVec3 callback on each (0x71002a3938).
     void createTails();
 
-    Message* m_Owner;
-    s32 m_ShownDir;  // the direction the tail was last turned to
-    s32 m_Dir;
-    s32 m_Fix;
-    u8 pad_14[0x18 - 0x14];
-    bool m_Visible;
-    bool m_Auto;
-    bool m_Created;
-    bool m_FixRotate;
-    f32 m_FixRotateDeg;
-    u8 pad_20[0x3c - 0x20];
+    Toge() = default;
+
+    Message* m_Owner = nullptr;
+    s32 m_ShownDir = 4;  // the direction the tail was last turned to
+    s32 m_Dir = 1;
+    s32 m_Fix = 7;
+    s32 m_DirSign = 0;
+    bool m_Visible = true;
+    bool m_Auto = false;
+    bool m_Created = false;
+    bool m_FixRotate = false;
+    f32 m_FixRotateDeg = 0.0f;
+    s32 m_TargetCheckCount = 0;
+    f32 m_ScaleFrame = 0.0f;
+    f32 m_ScaleFrames = 0.0f;
+    f32 m_ScaleFrom = 1.0f;
+    f32 m_ScaleTo = 1.0f;
+    f32 m_Scale = 1.0f;
+    s32 m_ScaleInterp = 11;
     // While a selector is open the tail shrinks, after m_ShrinkDelay frames.
-    bool m_Shrink;
-    s32 m_ShrinkDelay;
-    u8 pad_44[0x50 - 0x44];
-    math::Vec3 m_Target;  // where the tail points
-    math::Vec3 m_TargetOffset;
+    bool m_Shrink = false;
+    s32 m_ShrinkDelay = 0;
+    u8 pad_44[0x50 - 0x44] = {};
+    math::Vec3 m_Target = {0.0f, 0.0f, 0.0f};  // where the tail points
+    math::Vec3 m_TargetOffset = {0.0f, 0.0f, 0.0f};
     // The speaker the tail points at: a character or a battle unit (m_TargetType), or the
     // position m_Target once m_TargetSet.
     wld::chr::ChrHandle m_TargetChr;
     wld::btl::unit::UnitHandle m_TargetUnit;
-    s32 m_TargetType;  // Message::TargetType
-    bool m_TargetSet;
-    bool m_FixLong;
+    s32 m_TargetType = 0;  // Message::TargetType
+    bool m_TargetSet = false;
+    bool m_FixLong = false;
     // The frames the target's talk animation runs before the voice moves on (startTalk).
-    s32 m_TalkWait;
-    std::string m_TalkAnime;  // the speaker's animations while the text prints and waits
-    std::string m_StayAnime;
+    s32 m_TalkWait = 0;
+    std::string m_TalkAnime = "\xE4\xBC\x9A\xE8\xA9\xB1";  // the speaker's animations while the text prints and waits
+    std::string m_StayAnime = "\xE9\x9D\x99\xE6\xAD\xA2";
     std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
-    u8 pad_108[0x110 - 0x108];
+    u8 pad_108[0x110 - 0x108] = {};
     // The locator of a fixed tail (Toge + 0x110; what finds it is not known).
-    gfx::lct::Locator* m_TailLocator;
+    gfx::lct::Locator* m_TailLocator = nullptr;
     // The tail's locators (Tail_U, Tail_D, Tail_L, Tail_R) and the MulTranslateVec3 orders
     // added to them (Toge + 0x118 and + 0x138).
-    gfx::lct::Locator* m_TailLocators[4];
-    gfx::SrtOrderVec3* m_TailOrders[4];
-    u8 pad_158[0x160 - 0x158];
+    gfx::lct::Locator* m_TailLocators[4] = {};
+    gfx::SrtOrderVec3* m_TailOrders[4] = {};
+    u8 pad_158[0x160 - 0x158] = {};
 };
+
+// A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
+struct Value {
+    Value() : type(nullptr), bits(0) {}
+    Value(s32 value) : type(&typeid(s32)), intValue(value) {}
+    Value(const char* value) : type(&typeid(std::string)) {
+        char buffer[0x100];
+        strcpy(buffer, value);
+        text = buffer;
+    }
+
+    const std::type_info* type;
+    union {
+        s32 intValue;
+        u64 bits;  // what a copy moves
+    };
+    std::string text;
+};
+
+namespace pm2 {
+
+// The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
+// The destructor is out of line in main (0x710029a3dc).
+struct InsertValuesBase {
+    __attribute__((always_inline)) ~InsertValuesBase() = default;
+
+    Value& operator[](s32 index) { return values[index]; }
+    const Value& operator[](s32 index) const { return values[index]; }
+
+    Value values[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+};
+
+struct InsertValues : InsertValuesBase {
+    InsertValues() : InsertValuesBase() {}
+    explicit InsertValues(const InsertValuesBase& base) : InsertValuesBase(base) {}
+    ~InsertValues();
+
+    bool set = false;
+};
+
+}  // namespace pm2
 
 class Message : private HandlePtr, public nn::util::IntrusiveListBaseNode<Message> {
 public:
@@ -191,27 +243,29 @@ public:
     };
 
     // A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
-    struct Value {
-        Value() : type(nullptr), bits(0) {}
-        Value(s32 value) : type(&typeid(s32)), intValue(value) {}
-        Value(const char* value) : type(&typeid(std::string)) {
-            char buffer[0x100];
-            strcpy(buffer, value);
-            text = buffer;
-        }
-
-        const std::type_info* type;
-        union {
-            s32 intValue;
-            u64 bits;  // what a copy moves
-        };
-        std::string text;
-    };
+    using Value = msg::Value;
 
     // The star that blinks while the window waits for the key (Info_KeyStar.bfres). RTTI names it
     // through std::bind(&Star::..., Star*), which the states store in m_State; each frame the
     // window runs the current one.
     struct Star {
+        explicit Star(Message* owner = nullptr)
+            : m_Owner(owner),
+              m_State(std::bind(&Star::stateSetup, this)),
+              m_Locator(nullptr),
+              m_KeyLock(0),
+              m_KeyWaitDisabled(false),
+              m_File(nullptr),
+              m_Model(nullptr) {}
+        ~Star() {
+            if (m_Model != nullptr) {
+                m_Model->destroy();
+            }
+            if (m_File != nullptr) {
+                m_File->m_Manager->release(m_File);
+            }
+        }
+
         void stateSetup();    // find the star's locator in the window (0x71002a442c)
         void stateIn();       // show the star and play its in animation (0x71002a4574)
         void stateNone();     // (0x71002a4860)
@@ -489,9 +543,10 @@ public:
     Icon m_Icons[2];
     Manager* m_Manager;  // the manager whose list holds the window
     bool m_Stopped;  // update does nothing
-    u8 pad_f9[0x108 - 0xf9];
+    u8 pad_f9[0x100 - 0xf9];
+    gfx::SceneObj* m_Scene;  // 0x100
     char m_Label[0x40];  // the label of the message text
-    u8 pad_148[0x180 - 0x148];
+    TagProcessor m_TagProcessor;  // 0x148
     u32 m_SelectFilter;  // the choices a selection window offers, a bit each
     s32 m_SelectResult;  // the choice made
     s32 m_SelectIndex;  // its place among the offered choices
@@ -501,7 +556,7 @@ public:
     gfx::models::DefaultObj* m_Model;  // the window's model (MessageStyle::layout)
     gfx::models::DefaultObj* m_SpeakerIconModel;  // 0x1a8
     gfx::lct::Locator* m_SpeakerIconLocator;      // 0x1b0
-    u8 pad_1b8[0x1c0 - 0x1b8];
+    fs::File* m_PeraCharaFile;                    // 0x1b8
     gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
     std::string m_PeraAnime;  // the animation the paper model plays
     gfx::lct::Locator* m_PeraCharaLocator;  // 0x1e0
@@ -532,8 +587,21 @@ public:
     f32 m_ShakeAmpX;
     f32 m_ShakeAmpY;
     u8 pad_261c[0x2620 - 0x261c];
-    gfx::models::ScissorObj* m_ScissorTop;     // 0x2620
-    gfx::models::ScissorObj* m_ScissorBottom;  // 0x2628
+    struct Scissor {
+        ~Scissor() {
+            if (top != nullptr) {
+                top->destroy();
+                top = nullptr;
+            }
+            if (bottom != nullptr) {
+                bottom->destroy();
+                bottom = nullptr;
+            }
+        }
+        gfx::models::ScissorObj* top;     // 0x2620
+        gfx::models::ScissorObj* bottom;  // 0x2628
+    };
+    Scissor m_Scissor;                         // 0x2620
     gfx::lct::Locator* m_ScissorTopLocator;    // 0x2630
     gfx::lct::Locator* m_ScissorBottomLocator; // 0x2638
     const MessageStyle* m_Style;
@@ -570,15 +638,20 @@ public:
     math::Vec3 m_Rot;  // 0x26b0
     u8 pad_26c0[0x26d0 - 0x26c0];
     bool m_Priority;
-    u8 pad_26d1[0x2720 - 0x26d1];
+    nn::util::Color4u8 m_TextColor;          // 0x26d1
+    u8 pad_26d5[0x26d8 - 0x26d5];
+    s32 m_PrintSpeed;                        // 0x26d8
+    f32 m_PrintAccum;                        // 0x26dc
+    s32 m_WindowIndex;                       // 0x26e0
+    u8 pad_26e4[0x26f0 - 0x26e4];
+    std::function<void(s32)> m_Callback;     // 0x26f0
     // The natives' insert arguments arg0..arg3, then the rest of the pm2::InsertValues that
     // addText copies in (ExpandText reads all eight).
-    Value m_Values[8];
-    u8 pad_2860[0x2868 - 0x2860];
+    pm2::InsertValues m_Values;              // 0x2720
     Handle<SelectMessage> m_SelectMessage;  // a selection window the text opened
     ui::hud::Selector* m_Selector;  // a selector the text opened
     std::string m_Voice;
-    u8 pad_28a8[0x28c0 - 0x28a8];
+    std::string m_Holder;  // 0x28a8
     std::string m_FaceState;
     f32 m_VoicePan;  // the voice's pan, 0 for the middle
     bool m_SmallVoice;
@@ -616,7 +689,8 @@ public:
     std::string m_PageSE;  // played when the key moves the text on
     std::string m_PageLastSE;
     std::string m_ScrollSE;
-    u8 pad_29b0[0x29d0 - 0x29b0];
+    std::string m_Unk29b0;  // 0x29b0
+    u8 pad_29c8[0x29d0 - 0x29c8];
     snd::VoiceHandle m_VoiceHandle;  // the voice of the text
     bool m_ClipScroll;  // the text pane cuts the text while a page scrolls in
     s32 m_VoiceCount;  // the voices played since the text started
@@ -631,21 +705,6 @@ public:
 
 namespace pm2 {
 
-// The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
-// The destructor is out of line in main (0x710029a3dc).
-struct InsertValuesBase {
-    __attribute__((always_inline)) ~InsertValuesBase() = default;
-
-    Message::Value values[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-};
-
-struct InsertValues : InsertValuesBase {
-    InsertValues() : InsertValuesBase() {}
-    ~InsertValues();
-
-    bool set = false;
-};
-
 // Writes the text `label` to `out` (at most `size` UTF-16 units) with its tags expanded, and
 // returns the units written (0x710029f12c; not decompiled yet). It reads the text with
 // LMS_GetTextByLabel from the open message files (" " when none has it), copies it unit by unit
@@ -653,7 +712,8 @@ struct InsertValues : InsertValuesBase {
 // the first s32 value formatted with "%d", or the texts whose labels are the std::string values,
 // which it reads the same way. It also keeps the capital after a line feed and at the start of a
 // sentence, swapping "ij"/"IJ" as a pair in language 8.
-size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label);
+size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
+                  const void* reserved = nullptr);
 
 }  // namespace pm2
 
@@ -664,7 +724,7 @@ size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const 
 struct MessageParam {
     const char* label;                 // 0x000; null: "<noname>"
     const void* target;                // 0x008: copied to the window's 0x100
-    std::function<void()> callback;    // 0x010: called when the window closes
+    std::function<void(s32)> callback; // 0x010: called when the window closes
     pm2::InsertValuesBase values;      // 0x040: the values the text's tags insert
     wld::chr::ChrHandle speaker;       // 0x180: the character the tail points at (msg::PrintStart)
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at

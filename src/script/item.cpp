@@ -266,32 +266,33 @@ static inline void InitSetupParam(wld::fld::item::SetupParam& param) {
     param.entryCount = 1;
 }
 
-// The rest of an entry native: the first call enters the item made from `param` and keeps it in
-// the native's work; each call waits until the item is ready and its actions are over.
-// FAKE: always_inline; main inlines EnterItem into each Entry* caller.
-static inline __attribute__((always_inline)) ItemHandle EnterItem(const wld::fld::item::SetupParam& param) {
-    if (as::Context::current()->isFirstCall()) {
-        ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
-        as::Context::current()->m_NativeWork.setPointer(entered.get());
-    }
+// The rest of an entry native: `StartItemEntry` enters the item made from `param` on the first
+// call and keeps it in the native's work; `WaitItemEntry` waits until the item is ready and its
+// actions are over.
+__attribute__((always_inline)) static inline void StartItemEntry(
+    const wld::fld::item::SetupParam& param) {
+    ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
+    as::Context::current()->m_NativeWork.setPointer(entered.get());
+}
+
+__attribute__((always_inline)) static inline ItemHandle WaitItemEntry() {
     Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
     if (item == nullptr) {
         as::Context::current()->done();
         return ItemHandle();
     }
     ItemHandle handle(item);
-    if (!handle->m_StateReady || handle->m_ActionScripts.isBusy()) {
+    if (!item->m_StateReady || handle->m_ActionScripts.isBusy()) {
         as::Context::current()->wait();
-    } else {
-        as::Context::current()->done();
+        return ItemHandle(handle.get());
     }
+    as::Context::current()->done();
     return ItemHandle(handle.get());
 }
 
 // Whether `item_id` names a "KP" item, which the entries do not make.
-static bool IsNoEntryItem(const as::string& item_id) {
-    as::string prefix = item_id.substr(0, 2);
-    return prefix.size() == 2 && prefix == "KP";
+__attribute__((always_inline)) static inline bool IsNoEntryItem(const as::string& item_id) {
+    return item_id.substr(0, 2) == "KP";
 }
 
 // 0x7100601a80
@@ -300,16 +301,17 @@ static ItemHandle Entry(const as::string& name, const as::string& id, const math
         as::Context::current()->done();
         return ItemHandle();
     }
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
         param.vanishState = VanishType_time;
         param.outSideControl = true;
+        StartItemEntry(param);
     }
-    return EnterItem(param);
+    return WaitItemEntry();
 }
 
 // 0x71006020a0
@@ -318,8 +320,8 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
         as::Context::current()->done();
         return ItemHandle();
     }
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
@@ -327,8 +329,9 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
         param.vanishState = VanishType_time;
         param.outSideControl = true;
         param.gallery = true;
+        StartItemEntry(param);
     }
-    return EnterItem(param);
+    return WaitItemEntry();
 }
 
 // 0x71006026c0
@@ -337,8 +340,8 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
         as::Context::current()->done();
         return ItemHandle();
     }
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
@@ -347,8 +350,9 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
         param.vanishState = VanishType_none;
         param.dropKind = 0;
         param.outSideControl = true;
+        StartItemEntry(param);
     }
-    return EnterItem(param);
+    return WaitItemEntry();
 }
 
 // 0x7100602ce0
@@ -357,8 +361,8 @@ static ItemHandle EntryDrop(const as::string& name, const as::string& id, const 
         as::Context::current()->done();
         return ItemHandle();
     }
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
@@ -366,8 +370,9 @@ static ItemHandle EntryDrop(const as::string& name, const as::string& id, const 
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
+        StartItemEntry(param);
     }
-    return EnterItem(param);
+    return WaitItemEntry();
 }
 
 // 0x7100603300
@@ -376,8 +381,8 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
         as::Context::current()->done();
         return ItemHandle();
     }
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
@@ -386,8 +391,9 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
+        StartItemEntry(param);
     }
-    return EnterItem(param);
+    return WaitItemEntry();
 }
 
 // 0x7100603920
@@ -403,21 +409,9 @@ static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id,
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
-        ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
-        as::Context::current()->m_NativeWork.setPointer(entered.get());
+        StartItemEntry(param);
     }
-    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
-    if (item == nullptr) {
-        as::Context::current()->done();
-        return ItemHandle();
-    }
-    ItemHandle handle(item);
-    if (!handle->m_StateReady || handle->m_ActionScripts.isBusy()) {
-        as::Context::current()->wait();
-    } else {
-        as::Context::current()->done();
-    }
-    return ItemHandle(handle.get());
+    return WaitItemEntry();
 }
 
 // 0x7100603e30
@@ -435,21 +429,9 @@ static ItemHandle EntryDropRecycle(ItemHandle handle, const math::Vec3& pos) {
         param.mobj = handle->m_Mobj;
         param.dispos = handle->m_Dispos;
         param.entryKind = handle->m_EntryKind;
-        ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
-        as::Context::current()->m_NativeWork.setPointer(entered.get());
+        StartItemEntry(param);
     }
-    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
-    if (item == nullptr) {
-        as::Context::current()->done();
-        return ItemHandle();
-    }
-    ItemHandle entered(item);
-    if (!entered->m_StateReady || entered->m_ActionScripts.isBusy()) {
-        as::Context::current()->wait();
-    } else {
-        as::Context::current()->done();
-    }
-    return ItemHandle(entered.get());
+    return WaitItemEntry();
 }
 
 // 0x7100604390

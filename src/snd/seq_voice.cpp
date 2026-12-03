@@ -33,6 +33,9 @@ inline s32 RandomIndex(s32 max) {
     return static_cast<s32>((static_cast<f32>(max) + 0.9f) * r);
 }
 
+// By-value Fade gives each switch branch's temporary its own stack slot.
+inline void StopChild(Voice* child, Fade fade, bool force) { child->Stop(fade, force); }
+
 }  // namespace
 
 // 0x71000432a8: Param::IsEnvelopeEnd, inline in snd/param.h, is emitted here.
@@ -107,14 +110,14 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
                    Listener* listener)
     : Voice(owner, name, param, listener), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
       m_ParentVolume(1.0f), m_Prepared(false) {
-    m_Buffer = new (owner->m_SeqVoiceBufferAlloc.Alloc()) data::SeqVoiceBuffer();
+    m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
     memcpy(m_Data, &m_Buffer->m_Voice, sizeof(data::VoiceBuffer));
     m_Slot = Handle(slot);
     SetName(name);
     m_DataName = m_Buffer->m_Name;
     m_Label = m_Buffer->m_Name;
-    m_Actor = Handle(reinterpret_cast<HandlePtr*>(actor));  // TODO: the actor's HandlePtr base (+0x890)
+    m_Actor = Handle(static_cast<HandlePtr*>(actor));
     m_Mode = param.m_Mode;
     Initialize(param);
 }
@@ -125,19 +128,23 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
                    Listener* listener)
     : Voice(owner, name, param, listener), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
       m_ParentVolume(1.0f), m_Prepared(false) {
-    m_Buffer = new (owner->m_SeqVoiceBufferAlloc.Alloc()) data::SeqVoiceBuffer();
+    m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
     memcpy(m_Data, &m_Buffer->m_Voice, sizeof(data::VoiceBuffer));
     m_Slot = Handle(slot);
     SetName(name);
     m_DataName = m_Buffer->m_Name;
     m_Label = m_Buffer->m_Name;
+    m_SubLabel = m_Buffer->m_Name;
     m_Mode = param.m_Mode;
     Initialize(param);
     SetPos(x, y, z);
     // The voice plays at its own position: it makes an actor of its own.
-    m_Actor = owner->GetActorHandle(nullptr, 0, -1);
-    // TODO: the rest (0x7100042760 + 0x13c): sets the new actor's position and m_OwnsActor.
+    m_Actor = GetOwner()->GetActorHandle(nullptr, 0, -1);
+    m_Actor.Get<Actor>()->SetPos(x, y, z);
+    m_Actor.Get<Actor>()->Update();
+    m_Actor.Get<Actor>()->UpdateActor(g_Proxy->GetFrameMilliSeconds());
+    m_OwnsActor = true;
 }
 
 // 0x7100041874
@@ -202,17 +209,53 @@ void data::SeqVoiceBuffer::Set(const SeqVoiceData* data, const VoiceBuffer* sub)
     for (s32 i = 0; i < m_ElementCount; i++) {
         VoiceBuffer& element = m_Elements[i];
         element.SetLabels(&data->m_Elements[i]);
-        // TODO: the sequence's set fields go on to the element: the fields at 0x274, 0x278,
-        // 0x2f0 and 0x310-0x33c and 0x4d0-0x51c of the buffer, each copied when above
-        // data::UNSET_VALUE.
+        auto copyFloat = [](f32& dst, f32 src) {
+            if (src > UNSET_VALUE) {
+                dst = src;
+            }
+        };
+        auto copyInt = [](s32& dst, s32 src) {
+            if (src >= -9999) {
+                dst = src;
+            }
+        };
+        copyFloat(element.m_StartOffset, m_Voice.m_StartOffset);
+        copyFloat(element.m_RandomOffset, m_Voice.m_RandomOffset);
+        copyInt(element.m_BiquadType, m_Voice.m_BiquadType);
+        copyInt(element.m_3DVolume, m_Voice.m_3DVolume);
+        copyInt(element.m_3DPan, m_Voice.m_3DPan);
+        copyInt(element.m_3DSpan, m_Voice.m_3DSpan);
+        copyInt(element.m_3DBiquad, m_Voice.m_3DBiquad);
+        copyInt(element.m_3DPriority, m_Voice.m_3DPriority);
+        copyFloat(element.m_RangeMode1, m_Voice.m_RangeMode1);
+        copyFloat(element.m_RangeMode2, m_Voice.m_RangeMode2);
+        copyInt(element.m_DopplerFactor, m_Voice.m_DopplerFactor);
+        copyInt(element.m_UserParam, m_Voice.m_UserParam);
+        copyFloat(element.m_ActorParamA, m_Voice.m_ActorParamA);
+        copyFloat(element.m_ActorParamB, m_Voice.m_ActorParamB);
+        #pragma clang loop unroll(full)
+        for (s32 j = 0; j < VoiceBuffer::OPTION_COUNT; j++) {
+            if (j != 11) {
+                copyInt(element.m_Options[j], m_Voice.m_Options[j]);
+            }
+        }
     }
 }
 
 // 0x7100042990 (and the deleting destructor, 0x71000430bc)
 SeqVoice::~SeqVoice() {
     StopWithTime(0.0f, true);
-    // TODO: undo the element's count on its event flag (m_Data->m_EventFlagName, by
-    // m_EventValue as m_EventCountMode says) through the event manager (0x710008df54).
+    Handle flagHandle = evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName);
+    if (evt::EventFlag* flag = flagHandle.Get<evt::EventFlag>()) {
+        switch (m_Data->m_EventCountMode) {
+        case 1:
+            flag->m_Value = flag->m_Value - m_Data->m_EventValue;
+            break;
+        case 2:
+            flag->m_Value = flag->m_Value + m_Data->m_EventValue;
+            break;
+        }
+    }
     if (m_Children != nullptr) {
         Children* children = m_Children;
         m_Children = nullptr;
@@ -222,16 +265,27 @@ SeqVoice::~SeqVoice() {
         m_Owner->ReleaseActor(m_Actor, false);
         m_Actor.clear();
     }
-    if (m_Buffer != nullptr) {
-        if (m_Buffer->m_Elements != nullptr) {
-            snd::Free(m_Buffer->m_Elements);
-            m_Buffer->m_Elements = nullptr;
+    if (data::SeqVoiceBuffer* buffer = m_Buffer) {
+        if (buffer->m_Elements != nullptr) {
+            snd::Free(buffer->m_Elements);
+            buffer->m_Elements = nullptr;
         }
         m_Owner->m_SeqVoiceBufferAlloc.Free(m_Buffer);
         m_Buffer = nullptr;
     }
-    // TODO: release m_SoundSignal and m_EffectSignal to the managers at Manager+0x988 and
-    // +0x990 (0x7100095244, 0x710008ad24) and clear them.
+    if (m_EffectSignal.isValid()) {
+        m_Owner->m_TriggerManager->DestroyTriggerSet(m_EffectSignal);
+        m_EffectSignal.clear();
+    }
+    if (m_Event.isValid()) {
+        m_Owner->m_ActionManager->DestroyActionSet(m_Event);
+        m_Event.clear();
+    }
+    Children* children = m_Children;
+    m_Children = nullptr;
+    if (children != nullptr) {
+        snd::Free(children);
+    }
 }
 
 // 0x7100042bb8
@@ -241,15 +295,75 @@ void SeqVoice::StopWithTime(f32 time, bool force) {
     }
     if (m_Data->m_Envelope[4] > data::UNSET_VALUE) {
         m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
-        if (!force && time / g_Proxy->GetFrameMilliSeconds() <=
-                          m_Data->m_Envelope[4] / g_Proxy->GetFrameMilliSeconds()) {
-            return;
+        if (force) {
+            m_Envelope.SetRelease(time);
+        } else if (time / g_Proxy->GetFrameMilliSeconds() >
+                   m_Data->m_Envelope[4] / g_Proxy->GetFrameMilliSeconds()) {
+            m_Envelope.SetRelease(time);
         }
-        m_Envelope.SetRelease(time);
         return;
     }
     m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_STOPPED;
-    ForEachChild([time, force](Voice* child) { child->Stop(Fade(time), force); });
+    switch (m_Buffer->m_Type) {
+    case data::SeqVoiceBuffer::TYPE_RANDOM:
+        if (Voice* child = GetChild(m_Children->m_Random)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SHUFFLE:
+        if (Voice* child = GetChild(m_Children->m_Shuffle)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_CYCLE:
+        if (Voice* child = GetChild(m_Children->m_Cycle)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_PARALLEL:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
+                StopChild(child, Fade(time), force);
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SELECT:
+        if (Voice* child = GetChild(m_Children->m_Select)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+        if (Voice* child = GetChild(m_Children->m_Sequence)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_DISTANCE:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                StopChild(child, Fade(time), force);
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_BLEND:
+        if (Voice* child = GetChild(m_Children->m_Blend)) {
+            StopChild(child, Fade(time), force);
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_LAYER:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Layer[i])) {
+                StopChild(child, Fade(time), force);
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_EVENT:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Event[i])) {
+                StopChild(child, Fade(time), force);
+            }
+        }
+        break;
+    }
 }
 
 // 0x7100043130
@@ -899,19 +1013,77 @@ void SeqVoice::StopFrom(const Fade& fade, Actor* actor, bool force) {
 
 // 0x7100045af8
 void SeqVoice::StopWithFade(const Fade& fade, bool force) {
-    if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
-        return;
+    if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
+        m_Paused2 = false;
+        m_Muted = false;
+        m_Paused = false;
+        if (m_Data->m_Envelope[4] > data::UNSET_VALUE) {
+            m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
+            m_Envelope.SetRelease(Fade(fade), force);
+        } else {
+            m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_STOPPED;
+            switch (m_Buffer->m_Type) {
+            case data::SeqVoiceBuffer::TYPE_RANDOM:
+                if (Voice* child = GetChild(m_Children->m_Random)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_SHUFFLE:
+                if (Voice* child = GetChild(m_Children->m_Shuffle)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_CYCLE:
+                if (Voice* child = GetChild(m_Children->m_Cycle)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_PARALLEL:
+                for (s32 i = 0; i < m_Info->m_Count; i++) {
+                    if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
+                        StopChild(child, Fade(fade), force);
+                    }
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_SELECT:
+                if (Voice* child = GetChild(m_Children->m_Select)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+                if (Voice* child = GetChild(m_Children->m_Sequence)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_DISTANCE:
+                for (s32 i = 0; i < m_Info->m_Count; i++) {
+                    if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                        StopChild(child, Fade(fade), force);
+                    }
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_BLEND:
+                if (Voice* child = GetChild(m_Children->m_Blend)) {
+                    StopChild(child, Fade(fade), force);
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_LAYER:
+                for (s32 i = 0; i < m_Info->m_Count; i++) {
+                    if (Voice* child = GetChild(m_Children->m_Layer[i])) {
+                        StopChild(child, Fade(fade), force);
+                    }
+                }
+                break;
+            case data::SeqVoiceBuffer::TYPE_EVENT:
+                for (s32 i = 0; i < m_Info->m_Count; i++) {
+                    if (Voice* child = GetChild(m_Children->m_Event[i])) {
+                        StopChild(child, Fade(fade), force);
+                    }
+                }
+                break;
+            }
+        }
     }
-    m_Paused2 = false;
-    m_Muted = false;
-    m_Paused = false;
-    if (m_Data->m_Envelope[4] > data::UNSET_VALUE) {
-        m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_RELEASE;
-        m_Envelope.SetRelease(Fade(fade), force);
-        return;
-    }
-    m_Envelope.m_State = Fade::CtrlTypeAHDSR::STATE_STOPPED;
-    ForEachChild([&fade, force](Voice* child) { child->Stop(Fade(fade), force); });
 }
 
 // 0x7100045f68
@@ -1530,18 +1702,24 @@ bool Voice::IsHold() const { return m_Hold; }
 // 0x710004a690
 void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     if (sub == nullptr) {
-        m_Name[0] = '\0';
-    } else {
-        strcpy(m_Name, sub->m_Name);
+        return;
     }
+    strcpy(m_Name, sub->m_Name);
     m_Kind = sub->m_Kind;
     if (sub->m_SlotName[0] != '\0') {
         strcpy(m_SlotName, sub->m_SlotName);
     }
-    // TODO: the rest (0x710004a690 + 0x58, 4.3 KiB): the names at 0xc8, 0x108 and 0x148, then
-    // every number from 0x1cc on that is set in `sub` (above data::UNSET_VALUE), one by one.
-    if (sub->m_Loop >= -9999) {
-        m_Loop = sub->m_Loop;
+    if (sub->m_SubSlotName[0] != '\0') {
+        strcpy(m_SubSlotName, sub->m_SubSlotName);
+    }
+    if (sub->m_SubSlot2Name[0] != '\0') {
+        strcpy(m_SubSlot2Name, sub->m_SubSlot2Name);
+    }
+    if (sub->m_ItemName[0] != '\0') {
+        strcpy(m_ItemName, sub->m_ItemName);
+    }
+    if (sub->m_SeqLoop >= -9999) {
+        m_SeqLoop = sub->m_SeqLoop;
     }
     if (sub->m_AutoRelease >= -9999) {
         m_AutoRelease = sub->m_AutoRelease;
@@ -1551,6 +1729,217 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     }
     if (sub->m_Volume > UNSET_VALUE) {
         m_Volume = sub->m_Volume;
+    }
+    if (sub->m_ModeVolume[0] > UNSET_VALUE) {
+        m_ModeVolume[0] = sub->m_ModeVolume[0];
+    }
+    if (sub->m_ModeVolume[1] > UNSET_VALUE) {
+        m_ModeVolume[1] = sub->m_ModeVolume[1];
+    }
+    if (sub->m_OutputVolume[0] > UNSET_VALUE) {
+        m_OutputVolume[0] = sub->m_OutputVolume[0];
+    }
+    if (sub->m_OutputVolume[1] > UNSET_VALUE) {
+        m_OutputVolume[1] = sub->m_OutputVolume[1];
+    }
+    if (sub->m_OutputVolume[2] > UNSET_VALUE) {
+        m_OutputVolume[2] = sub->m_OutputVolume[2];
+    }
+    if (sub->m_PositionVolume > UNSET_VALUE) {
+        m_PositionVolume = sub->m_PositionVolume;
+    }
+    if (sub->m_SlotLimit >= -9999) {
+        m_SlotLimit = sub->m_SlotLimit;
+    }
+    strcpy(m_FlagName, sub->m_FlagName);
+    m_FlagId = sub->m_FlagId;
+    if (sub->m_Priority >= -9999) {
+        m_Priority = sub->m_Priority;
+    }
+    if (sub->m_KeepOldest >= -9999) {
+        m_KeepOldest = sub->m_KeepOldest;
+    }
+    if (sub->m_UseSwitch >= -9999) {
+        m_UseSwitch = sub->m_UseSwitch;
+    }
+    if (sub->m_DecimationTime > UNSET_VALUE) {
+        m_DecimationTime = sub->m_DecimationTime;
+    }
+    if (sub->m_DecimationRange > UNSET_VALUE) {
+        m_DecimationRange = sub->m_DecimationRange;
+    }
+    if (sub->m_DecimationVolume > UNSET_VALUE) {
+        m_DecimationVolume = sub->m_DecimationVolume;
+    }
+    if (sub->m_DecimationLpf > UNSET_VALUE) {
+        m_DecimationLpf = sub->m_DecimationLpf;
+    }
+    if (sub->m_DelayType >= -9999) {
+        m_DelayType = sub->m_DelayType;
+    }
+    if (sub->m_BaseVolume > UNSET_VALUE) {
+        m_BaseVolume = sub->m_BaseVolume;
+    }
+    if (sub->m_Pitch > UNSET_VALUE) {
+        m_Pitch = sub->m_Pitch;
+    }
+    if (sub->m_Pan > UNSET_VALUE) {
+        m_Pan = sub->m_Pan;
+    }
+    if (sub->m_Span > UNSET_VALUE) {
+        m_Span = sub->m_Span;
+    }
+    if (sub->m_Delay > UNSET_VALUE) {
+        m_Delay = sub->m_Delay;
+    }
+    if (sub->m_StartOffset > UNSET_VALUE) {
+        m_StartOffset = sub->m_StartOffset;
+    }
+    if (sub->m_RandomOffset > UNSET_VALUE) {
+        m_RandomOffset = sub->m_RandomOffset;
+    }
+    if (sub->m_MaxTime > UNSET_VALUE) {
+        m_MaxTime = sub->m_MaxTime;
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 5; i++) {
+        if (sub->m_Envelope[i] > UNSET_VALUE) {
+            m_Envelope[i] = sub->m_Envelope[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        if (sub->m_RandomVolume[i] > UNSET_VALUE) {
+            m_RandomVolume[i] = sub->m_RandomVolume[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        if (sub->m_RandomPitch[i] > UNSET_VALUE) {
+            m_RandomPitch[i] = sub->m_RandomPitch[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        if (sub->m_RandomPan[i] > UNSET_VALUE) {
+            m_RandomPan[i] = sub->m_RandomPan[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        if (sub->m_RandomSpan[i] > UNSET_VALUE) {
+            m_RandomSpan[i] = sub->m_RandomSpan[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 2; i++) {
+        if (sub->m_RandomDelay[i] > UNSET_VALUE) {
+            m_RandomDelay[i] = sub->m_RandomDelay[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 4; i++) {
+        if (sub->m_VolumeSwing[i] > UNSET_VALUE) {
+            m_VolumeSwing[i] = sub->m_VolumeSwing[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 4; i++) {
+        if (sub->m_PitchSwing[i] > UNSET_VALUE) {
+            m_PitchSwing[i] = sub->m_PitchSwing[i];
+        }
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 4; i++) {
+        if (sub->m_SpanSwing[i] > UNSET_VALUE) {
+            m_SpanSwing[i] = sub->m_SpanSwing[i];
+        }
+    }
+    if (sub->m_Lpf > UNSET_VALUE) {
+        m_Lpf = sub->m_Lpf;
+    }
+    if (sub->m_BiquadType >= -9999) {
+        m_BiquadType = sub->m_BiquadType;
+    }
+    if (sub->m_Biquad > UNSET_VALUE) {
+        m_Biquad = sub->m_Biquad;
+    }
+    if (sub->m_OutputScale > UNSET_VALUE) {
+        m_OutputScale = sub->m_OutputScale;
+    }
+    if (sub->m_SendAuxA > UNSET_VALUE) {
+        m_SendAuxA = sub->m_SendAuxA;
+    }
+    if (sub->m_SendAuxB > UNSET_VALUE) {
+        m_SendAuxB = sub->m_SendAuxB;
+    }
+    if (sub->m_SendAuxC > UNSET_VALUE) {
+        m_SendAuxC = sub->m_SendAuxC;
+    }
+    if (sub->m_SubMixSendA > UNSET_VALUE) {
+        m_SubMixSendA = sub->m_SubMixSendA;
+    }
+    if (sub->m_SubMixSendB > UNSET_VALUE) {
+        m_SubMixSendB = sub->m_SubMixSendB;
+    }
+    if (sub->m_3DVolume >= -9999) {
+        m_3DVolume = sub->m_3DVolume;
+    }
+    if (sub->m_3DPan >= -9999) {
+        m_3DPan = sub->m_3DPan;
+    }
+    if (sub->m_3DSpan >= -9999) {
+        m_3DSpan = sub->m_3DSpan;
+    }
+    if (sub->m_3DBiquad >= -9999) {
+        m_3DBiquad = sub->m_3DBiquad;
+    }
+    if (sub->m_3DPriority >= -9999) {
+        m_3DPriority = sub->m_3DPriority;
+    }
+    if (sub->m_DecayCurve >= -9999) {
+        m_DecayCurve = sub->m_DecayCurve;
+    }
+    if (sub->m_DecayRatio[0] > UNSET_VALUE) {
+        m_DecayRatio[0] = sub->m_DecayRatio[0];
+    }
+    if (sub->m_DecayRatio[1] > UNSET_VALUE) {
+        m_DecayRatio[1] = sub->m_DecayRatio[1];
+    }
+    if (sub->m_DopplerFactor >= -9999) {
+        m_DopplerFactor = sub->m_DopplerFactor;
+    }
+    if (sub->m_UserParam >= -9999) {
+        m_UserParam = sub->m_UserParam;
+    }
+    if (sub->m_ActorParamA > UNSET_VALUE) {
+        m_ActorParamA = sub->m_ActorParamA;
+    }
+    if (sub->m_ActorParamB > UNSET_VALUE) {
+        m_ActorParamB = sub->m_ActorParamB;
+    }
+    if (sub->m_EffectSignalName[0] != '\0') {
+        strcpy(m_EffectSignalName, sub->m_EffectSignalName);
+        m_EffectSignalId = sub->m_EffectSignalId;
+    }
+    if (sub->m_EventName[0] != '\0') {
+        strcpy(m_EventName, sub->m_EventName);
+        m_EventId = sub->m_EventId;
+    }
+    if (sub->m_SignalName[0] != '\0') {
+        strcpy(m_SignalName, sub->m_SignalName);
+    }
+    if (sub->m_SignalOffset >= -9999) {
+        m_SignalOffset = sub->m_SignalOffset;
+    }
+    if (sub->m_SignalOffsetMode >= -9999) {
+        m_SignalOffsetMode = sub->m_SignalOffsetMode;
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < OPTION_COUNT; i++) {
+        if (sub->m_Options[i] >= -9999) {
+            m_Options[i] = sub->m_Options[i];
+        }
     }
 }
 
@@ -1614,7 +2003,9 @@ void Slot::Initialize() {
 // 0x710004c8fc
 // The voice lists link through Voice::m_SlotNode (0xa40) and the voices' m_SlotSubNode (0xa50).
 Slot::Slot(Manager* owner, const data::SlotData* data)
-    : Obj(owner, data->m_Name), m_Voices(0xa40), m_SeqVoices(0xa50), m_VibVoices(0xa50) {
+    : Obj(owner, data->m_Name), m_Node(), m_Data(), m_Voices(0xa40), m_SeqVoices(0xa50), m_VibVoices(0xa50),
+      m_VoiceCount(0), m_SeqVoiceCount(0), m_VibVoiceCount(0), m_Serial(1),
+      m_ActionVolumes{{1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}} {
     // TODO: the members after m_Data (0x8a0-0xf40): the voice lists (two intrusive lists whose
     // nodes link at 0xa40 and 0xa50 of a voice), the mutex at 0xde8, the seven handles from 0xe08
     // and the four volume controllers at 0xe88 (Fade::CtrlTypeTime(1, 1, 0)).

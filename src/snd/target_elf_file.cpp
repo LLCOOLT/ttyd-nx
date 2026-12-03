@@ -46,7 +46,7 @@ u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_Fil
 void* TargetElfFile::FindSymbol(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
-        size_t size = GetSize();
+        u32 size = GetSize();
         m_Loader = new (Alloc(sizeof(fnd::ElfLoader), 0x20)) fnd::ElfLoader(data, size);
     }
     return m_Loader->FindSymbol(name);
@@ -56,7 +56,7 @@ void* TargetElfFile::FindSymbol(const char* name) {
 void* TargetElfFile::FindFunction(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
-        size_t size = GetSize();
+        u32 size = GetSize();
         m_Loader = new (Alloc(sizeof(fnd::ElfLoader), 0x20)) fnd::ElfLoader(data, size);
     }
     return m_Loader->FindQualifiedSymbol(name);

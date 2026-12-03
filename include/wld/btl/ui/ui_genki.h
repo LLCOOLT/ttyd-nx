@@ -11,6 +11,7 @@ namespace ui {
 
 class UIGenki : public UIBase {
 public:
+    using UIBase::UIBase;
     ~UIGenki() override;
 
     const UIType* getType() override;

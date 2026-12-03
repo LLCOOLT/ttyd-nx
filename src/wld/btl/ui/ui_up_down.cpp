@@ -11,6 +11,7 @@ namespace ui {
 
 // 0x710086c094
 UIUpDown::UIUpDown(Manager* manager) : UIBase(manager), m_TextBuffer() {
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         mark.m_Layer = nullptr;
@@ -30,6 +31,7 @@ UIUpDown::~UIUpDown() {}
 // 0x710086c564
 void UIUpDown::entry() {
     m_Mode = 0;
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         mark.m_Kind = 4;
@@ -52,6 +54,7 @@ void UIUpDown::entry() {
 // 0x710086c788
 void UIUpDown::release() {
     UIBase::release();
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer = nullptr;
     }
@@ -61,7 +64,8 @@ void UIUpDown::release() {
 // 0x710086ca00
 void UIUpDown::draw() {
     if (m_Mode == 1) {
-        for (s32 i = 0; i < MARK_NUM; i++) {
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < MARK_NUM; i++) {
             Mark& mark = m_Marks[i];
             if (mark.m_State == 0) {
                 continue;
@@ -93,20 +97,38 @@ void UIUpDown::draw() {
 // 0x710086cc28
 void UIUpDown::entryMark(math::Vec3 pos, s32 kind, s32 value) {
     s32 amount = value < 0 ? -value : value;
-    if (static_cast<u32>(kind) > 3) {
-        return;
-    }
-    bool up = kind < 2;
-    s32 first = up ? 0 : MARK_UP_NUM;
-    s32 last = up ? MARK_UP_NUM : MARK_NUM;
-    s32 no = first;
-    while (m_Marks[no].m_Kind != 4) {
-        if (++no == last) {
+    s32 no = -1;
+    switch (kind) {
+    case 0:
+    case 1:
+        for (s32 i = 0; i < MARK_UP_NUM; i++) {
+            if (m_Marks[i].m_Kind == 4) {
+                no = i;
+                break;
+            }
+        }
+        if (no < 0) {
             return;
         }
+        break;
+    case 2:
+    case 3:
+        for (s32 i = MARK_UP_NUM; i < MARK_NUM; i++) {
+            if (m_Marks[i].m_Kind == 4) {
+                no = i;
+                break;
+            }
+        }
+        if (no < 0) {
+            return;
+        }
+        break;
+    default:
+        return;
     }
     static const char* const s_Animes[4] = {"Eff_PowerUp_Type_Attack", "Eff_PowerUp_Type_Defense",
                                             "Eff_PowerDown_Type_Attack", "Eff_PowerDown_Type_Defense"};
+    bool up = kind < 2;
     Mark& mark = m_Marks[no];
     mark.m_Kind = kind;
     mark.m_Layer->changeAnime(s_Animes[kind], 0, 0, 0.0f);
@@ -132,11 +154,13 @@ __attribute__((noinline)) void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind
 // Once every mark's layer is loaded, hides them and starts following the units.
 // 0x710086d314
 void UIUpDown::setup() {
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         if (!m_Marks[i].m_Layer->isReady()) {
             return;
         }
     }
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer->hide();
     }
@@ -154,6 +178,7 @@ void UIUpDown::update() {
     if (m_Mode != 1) {
         return;
     }
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         if (mark.m_Kind > 3) {

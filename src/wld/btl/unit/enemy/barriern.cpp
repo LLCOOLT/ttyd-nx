@@ -128,13 +128,29 @@ data::BATTLEDATA barriern_data_table[] = {
 data::UNITFIXDATA unit_barriern("ENEMY_BARRIERN_BASIC_PARAM", 0x4, "ENEMY_BARRIERN_REGIST_STATUS", 9, "btl_barriern_parts",
                                 "btl_barriern_init_event", barriern_data_table);
 
+// Returns true if unit work holds -1 (none).
+static inline bool IsNoUnitWork(const UnitWork& work) {
+    switch (work.m_Type) {
+    case UNITWORK_POINTER:
+        return work.m_Value.pointer == reinterpret_cast<void*>(-1);
+    case UNITWORK_STRING:
+        return work.m_Value.str == reinterpret_cast<const char*>(-1);
+    case UNITWORK_INT:
+        return static_cast<s32>(work.m_Value.i) == -1;
+    case UNITWORK_FLOAT:
+        return static_cast<s32>(work.m_Value.f) == -1;
+    default:
+        return false;
+    }
+}
+
 // The unit id of satellite `n` (-1 for none).
 static inline s32 GetSatelliteId(BTLUNIT* unit, s32 n) {
     return unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n].getInt();
 }
 
 // Part 1 of the satellite with unit id `id`, which keeps the path it flew out along.
-static inline UNITPARTS* GetSatelliteParts(s32 id) {
+static inline UNITPARTS* GetSatelliteParts(u32 id) {
     return g_BattleWork->m_Units[id]->getParts(1);
 }
 
@@ -142,7 +158,7 @@ static inline UNITPARTS* GetSatelliteParts(s32 id) {
 // the path kept in the satellite's part work (the GameCube release's barriernSatelliteTo_Init).
 // 0x7100708990
 bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
-    if (GetSatelliteId(unit, n) == -1) {
+    if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n])) {
         return false;
     }
     SatelliteSpline* spline =
@@ -152,7 +168,7 @@ bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
     spline->m_Points = path;
     spline->m_Frame = 0.0f;
     SplineMakeTable(5, path, spline->m_Times, spline->m_Table);
-    UNITPARTS* parts = GetSatelliteParts(GetSatelliteId(unit, n));
+    UNITPARTS* parts = g_BattleWork->m_Units[static_cast<u32>(GetSatelliteId(unit, n))]->getParts(1);
     parts->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] = UnitWork(static_cast<void*>(path));
     return true;
 }
@@ -163,15 +179,11 @@ bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
 // 0x7100708b80
 bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    s32 id = GetSatelliteId(unit, n);
-    if (id == -1) {
+    if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n])) {
         return false;
     }
     UnitWork& work = unit->m_UnitWork[BARRIERN_WORK_SATELLITE_SPLINE + n];
-    if (work.m_Type != UNITWORK_INT && work.m_Type != UNITWORK_STRING && work.m_Type != UNITWORK_POINTER) {
-        return false;
-    }
-    SatelliteSpline* spline = static_cast<SatelliteSpline*>(work.m_Value.pointer);
+    SatelliteSpline* spline = reinterpret_cast<SatelliteSpline*>(work.getPointer());
     if (spline == nullptr) {
         return false;
     }
@@ -182,15 +194,19 @@ bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     }
     f32 t = IntplValue(0.0f, 1.0f, 4, spline->m_Frame, BARRIERN_SATELLITE_MOVE_FRAMES, false);
     SplineGetValue(&pos, t, spline->m_PointNum, spline->m_Points, spline->m_Times, spline->m_Table);
-    BTLUNIT* satellite = g_BattleWork->getUnit(id);
+    u32 id = GetSatelliteId(unit, n);
+    BTLUNIT* satellite = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
     if (satellite == nullptr) {
         return false;
     }
-    math::Vec3 to(unit->m_Position.get_x() + unit->m_FaceDirection * pos.get_x(),
-                  unit->m_Position.get_y() + pos.get_y(), unit->m_Position.get_z() + pos.get_z());
-    satellite->m_Position = to;
-    satellite->m_HomePosition = to;
-    f32 frame = spline->m_Frame + pouch::g_PouchData->fieldTimeStep;
+    math::Vec3 unitPos = unit->m_Position;
+    satellite->m_Position = math::Vec3(
+        unitPos.get_x() + pos.get_x() * static_cast<f32>(unit->m_FaceDirection),
+        (unitPos + pos).get_y(), (unitPos + pos).get_z());
+    satellite->m_HomePosition = math::Vec3(
+        unitPos.get_x() + pos.get_x() * static_cast<f32>(unit->m_FaceDirection),
+        (unitPos + pos).get_y(), (unitPos + pos).get_z());
+    f32 frame = pouch::g_PouchData->fieldTimeStep + spline->m_Frame;
     if (frame > BARRIERN_SATELLITE_MOVE_FRAMES) {
         frame = BARRIERN_SATELLITE_MOVE_FRAMES;
     }
@@ -228,16 +244,17 @@ static inline s32 MoveSatellites(BTLUNIT* unit) {
 s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId) {
     BTLUNIT* unit = GetUnit(unitId);
     if (isFirstCall) {
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < BARRIERN_SATELLITE_MAX; i++) {
-            s32 id = GetSatelliteId(unit, i);
-            if (id == -1) {
+            if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + i])) {
                 continue;
             }
-            UnitWork& path = GetSatelliteParts(id)->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH];
-            if (path.m_Type != UNITWORK_INT && path.m_Type != UNITWORK_STRING && path.m_Type != UNITWORK_POINTER) {
-                continue;
-            }
-            math::Vec3* inside = GetInsidePath(path.m_Value.pointer);
+            const void* path = reinterpret_cast<const void*>(
+                g_BattleWork->m_Units[static_cast<u32>(GetSatelliteId(unit, i))]
+                    ->getParts(1)
+                    ->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH]
+                    .getPointer());
+            math::Vec3* inside = GetInsidePath(path);
             if (inside != nullptr) {
                 BarriernSatelliteToInit(unit, i, inside);
             }

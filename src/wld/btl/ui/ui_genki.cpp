@@ -56,6 +56,7 @@ void UIGenki::entry() {
     m_State = GENKI_STATE_NONE;
     m_Base = NewGenkiLayer(this, m_Manager);
     m_Base->load("base", "ui/battle", "AC_SpSkill1_6_Layout");
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < TARGET_MAX; i++) {
         m_Targets[i].m_Icon = NewGenkiLayer(this, m_Manager);
         m_Targets[i].m_Icon->loadModel("icon", "ui/battle", "AC_SpSkill1_6_TargetIcon");
@@ -103,7 +104,8 @@ void UIGenki::update() {
         if ((ac->m_GenkiPhase & ~1u) != 2) {
             return;
         }
-        m_StickTime = std::max(m_StickTime - pouch::g_PouchData->fieldTimeStep, 0.0f);
+        f32 dt = pouch::g_PouchData->fieldTimeStep;
+        m_StickTime = std::max(m_StickTime - dt, 0.0f);
         if (ac->m_GenkiMode == 0) {
             // The stick is drawn pushed for 12 frames after each push.
             if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
@@ -116,7 +118,8 @@ void UIGenki::update() {
                 m_StickPushed = false;
             }
         } else {
-            m_StartTime = std::max(m_StartTime - pouch::g_PouchData->fieldTimeStep, 0.0f);
+            f32 step = pouch::g_PouchData->fieldTimeStep;
+            m_StartTime = std::max(m_StartTime - step, 0.0f);
             if (g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) {
                 m_StickTime = 12.0f;
                 m_StartTime = 0.0f;
@@ -173,11 +176,25 @@ void UIGenki::draw() {
                     std::strcmp(php->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
                     php->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
                 }
-                // TODO: the partner's icon frame by its kind (Goombella 1, Koops 2, Flurrie 3,
-                // Yoshi by his colour from the table at 0x7100d35280 or 9, Vivian 11, Bobbery and
-                // Ms. Mowz after them), set with setAnimeFrame; then its number from
-                // m_GenkiPhpDisp into m_PhpText ("Txt_HealNum", "Txt_HealNum_Sdw").
-                (void)party;
+                static const f32 s_YoshiFrames[7] = {4.0f, 9.0f, 10.0f, 6.0f, 5.0f, 7.0f, 8.0f};
+                f32 frame = 0.0f;
+                if (party->m_Kind == "UNITKIND_PARTY_CHRISTINE") {
+                    frame = 1.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_NOKOTAROU") {
+                    frame = 2.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
+                    frame = 3.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
+                    s8 color = static_cast<s8>(pouch::g_PouchData->party[pouch::PARTY_YOSHI].color);
+                    frame = static_cast<u64>(color) < 7 ? s_YoshiFrames[color] : 9.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+                    frame = 11.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_BARREL") {
+                    frame = 12.0f;
+                } else if (party->m_Kind == "UNITKIND_PARTY_CHUCHURINA") {
+                    frame = 13.0f;
+                }
+                php->setAnimeFrame(frame, 0);
                 php->show();
                 php->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp), m_PhpText, 0x100,
                              "Txt_HealNum", 0x10004, 1.0f);
@@ -185,11 +202,110 @@ void UIGenki::draw() {
                              "Txt_HealNum_Sdw", 0x10004, 1.0f);
             }
         }
-        // TODO: the rest of main's draw (about 2 KB): the targets ("AC_SpSkill1_6_TargetIcon_Type",
-        // "AC_SpSkill1_6_TargetIcon_Big", placed at their stars through the "Export" locator),
-        // the arrow at "Stick_Base", and the stick's animations by m_StickTime and the game's
-        // phase ("AC_Parts_Stick_Left_Repeat", "_Left", "_Default", "_Dark", "_Glow",
-        // "_Glow_Off").
+        u16 frame = 0;
+        for (s32 i = 0; i < TARGET_MAX; i++) {
+            const SacGenkiObject& obj = ac->m_GenkiObjects[i];
+            UILayer* icon = m_Targets[i].m_Icon;
+            if (obj.m_State == 2) {
+                bool big = false;
+                switch (obj.m_Type) {
+                case 0:
+                case 1:
+                    big = obj.m_Type == 1;
+                    frame = 0;
+                    break;
+                case 2:
+                case 3:
+                    if (party->m_Kind == "UNITKIND_PARTY_CHRISTINE") {
+                        frame = 1;
+                    } else if (party->m_Kind == "UNITKIND_PARTY_NOKOTAROU") {
+                        frame = 2;
+                    } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
+                        frame = 3;
+                    } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
+                        switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+                        case 0: frame = 4; break;
+                        case 1: frame = 9; break;
+                        case 2: frame = 10; break;
+                        case 3: frame = 6; break;
+                        case 4: frame = 5; break;
+                        case 5: frame = 7; break;
+                        case 6: frame = 8; break;
+                        }
+                    } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+                        frame = 11;
+                    } else if (party->m_Kind == "UNITKIND_PARTY_BARREL") {
+                        frame = 12;
+                    } else if (party->m_Kind == "UNITKIND_PARTY_CHUCHURINA") {
+                        frame = 13;
+                    } else {
+                        frame = 0;
+                    }
+                    big = obj.m_Type == 3;
+                    break;
+                case 4:
+                case 5:
+                    big = obj.m_Type == 5;
+                    frame = 14;
+                    break;
+                case 6:
+                    big = false;
+                    frame = 15;
+                    break;
+                default:
+                    big = false;
+                    break;
+                }
+                icon->changeAnime("AC_SpSkill1_6_TargetIcon_Type", 0, 0, 0.0f);
+                icon->deleteAnime(1);
+                if (big) {
+                    icon->changeAnime("AC_SpSkill1_6_TargetIcon_Big", 1, 0, 0.0f);
+                }
+                icon->setAnimeFrame(static_cast<f32>(frame), 0);
+                icon->m_Position = obj.m_Pos * g_DispScale;
+                icon->m_Scale = math::Vec3(0.1f, 0.1f, 1.0f);
+                icon->show();
+            } else {
+                icon->hide();
+            }
+        }
+        if ((ac->m_GenkiPhase & ~1u) == 2 && ac->m_GenkiMarioState != 4) {
+            m_Arrow->show();
+            m_Arrow->setLocatorRotate("Export", 0.0f, 0.0f, ac->m_GenkiArrowAngle);
+        } else {
+            m_Arrow->hide();
+        }
+        if ((ac->m_GenkiPhase & ~1u) == 2) {
+            m_Base->showLocator("Stick_Base");
+            m_Stick->show();
+        } else {
+            m_Base->hideLocator("Stick_Base");
+            m_Stick->hide();
+        }
+        if (ac->m_GenkiMode == 0) {
+            if (static_cast<u32>(ac->m_GenkiMarioState - 3) < 2) {
+                m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
+                m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
+            } else {
+                m_Stick->changeAnime("AC_Parts_Stick_Left_Repeat", 0, 0, 0.0f);
+                m_Stick->changeAnime(m_StickTime <= 0.0f ? "AC_Parts_Stick_Glow_Off" : "AC_Parts_Stick_Glow",
+                                     2, 0, 0.0f);
+            }
+        } else {
+            if (ac->m_GenkiMarioState == 2) {
+                m_Stick->changeAnime("AC_Parts_Stick_Left", 0, 0, 0.0f);
+                m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+            }
+            if (static_cast<u32>(ac->m_GenkiMarioState - 3) < 2) {
+                m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
+                m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
+            } else {
+                m_Stick->changeAnime(m_StartTime <= 0.0f ? "AC_Parts_Stick_Left" : "AC_Parts_Stick_Default",
+                                     0, 0, 0.0f);
+                m_Stick->changeAnime(m_StickTime <= 0.0f ? "AC_Parts_Stick_Glow_Off" : "AC_Parts_Stick_Glow",
+                                     2, 0, 0.0f);
+            }
+        }
     }
     UIBase::draw();
 }

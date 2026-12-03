@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include "pouch/pouch.h"
 #include "types.h"
 
 namespace badgeshop {
@@ -19,7 +20,7 @@ struct Data {
     u8 starmaniacKinds[0x80];   // 0x100
     u8 bottakuruZaiko[0x80];    // 0x180
     u8 bunnyTeresaKinds[0x80];  // 0x200
-    u8 pad_280[0x480 - 0x280];
+    pouch::BadgeBargain bargainItems[pouch::BADGE_SHOP_TABLE_COUNT];  // 0x280
     // The special badges in stock (BadgeShopWork::badgeSpecialSu); GetBargainKind compares with it.
     s32 bargainKindNum;         // 0x480
 };
@@ -31,43 +32,57 @@ extern Data* g_Data;
 inline s32 GetKind(const u8* bits, s32 index) {
     s32 slot = index & 3;
     u16 mask;
+    s32 shift;
     switch (slot) {
     case 0:
         mask = 0x3;
+        shift = 0;
         break;
     case 1:
         mask = 0xc;
+        shift = 2;
         break;
     case 2:
         mask = 0x30;
+        shift = 4;
+        break;
+    case 3:
+        mask = 0xc0;
+        shift = 6;
         break;
     default:
-        mask = 0xc0;
-        break;
+        __builtin_unreachable();
     }
-    return (bits[(s16)index / 4] & mask) >> (slot * 2);
+    return (bits[(s16)index / 4] & mask) >> shift;
 }
 
 // Sets the two bits of badge `index` in `bits` to `kind`.
 inline void SetKind(u8* bits, s32 index, s32 kind) {
     s32 slot = index & 3;
     u16 mask;
+    s32 shift;
     switch (slot) {
     case 0:
         mask = 0x3;
+        shift = 0;
         break;
     case 1:
         mask = 0xc;
+        shift = 2;
         break;
     case 2:
         mask = 0x30;
+        shift = 4;
+        break;
+    case 3:
+        mask = 0xc0;
+        shift = 6;
         break;
     default:
-        mask = 0xc0;
-        break;
+        __builtin_unreachable();
     }
     u8& byte = bits[(s16)index / 4];
-    byte = (byte & ~mask) + (kind << (slot * 2));
+    byte = (byte & ~mask) + (kind << shift);
 }
 
 // An item as the badge stock functions take it: its id, with the value tag of a string, or its

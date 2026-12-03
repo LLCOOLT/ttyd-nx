@@ -31,8 +31,8 @@ public:
     // Adds shape `shapeIndex` with the options of its material (0x7100a7d27c).
     void addShape(s32 shapeIndex);
 
-    ReflectionObj* m_Renderer;    // 0x08: the reflection whose constants beginShape binds
-    models::DefaultObj* m_Model;  // 0x10
+    ReflectionObj* m_Renderer = nullptr;    // 0x08: the reflection whose constants beginShape binds
+    models::DefaultObj* m_Model = nullptr;  // 0x10
     std::vector<Shape> m_Shapes;  // 0x18
 };
 

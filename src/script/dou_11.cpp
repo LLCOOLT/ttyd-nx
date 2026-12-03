@@ -142,28 +142,34 @@ static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
 
 // 0x7100a47650
 static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
-    wld::fld::nannpc::Id id;
-    MakeId(id, index);
     if (number == 0) {
-        wld::fld::nannpc::SetAnimeTable(id, s_SuifuAnime0, -1.0f);
+        wld::fld::nannpc::Id id0;
+        MakeId(id0, index);
+        wld::fld::nannpc::SetAnimeTable(id0, s_SuifuAnime0, -1.0f);
     } else if (number == 1) {
-        wld::fld::nannpc::SetAnimeTable(id, s_SuifuAnime1, -1.0f);
+        wld::fld::nannpc::Id id1;
+        MakeId(id1, index);
+        wld::fld::nannpc::SetAnimeTable(id1, s_SuifuAnime1, -1.0f);
     } else {
-        wld::fld::nannpc::SetAnimeTable(id, s_SuifuAnime2, -1.0f);
+        wld::fld::nannpc::Id id2;
+        MakeId(id2, index);
+        wld::fld::nannpc::SetAnimeTable(id2, s_SuifuAnime2, -1.0f);
     }
     as::Context::current()->done();
 }
 
 // 0x7100a477d0
 static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
-    wld::fld::nannpc::Id id;
-    MakeId(id, index);
-    wld::fld::nannpc::AddNpc(id);
-    MakeId(id, index);
-    wld::fld::nannpc::SetNFlag(id, 0, 6);
+    wld::fld::nannpc::Id id0;
+    MakeId(id0, index);
+    wld::fld::nannpc::AddNpc(id0);
+    wld::fld::nannpc::Id id1;
+    MakeId(id1, index);
+    wld::fld::nannpc::SetNFlag(id1, 0, 6);
     Find(index)->paper->flags &= ~1;
-    MakeId(id, index);
-    wld::fld::nannpc::SetSize(id, 3.0f, 2.0f);
+    wld::fld::nannpc::Id id2;
+    MakeId(id2, index);
+    wld::fld::nannpc::SetSize(id2, 3.0f, 2.0f);
     as::Context::current()->done();
 }
 
@@ -176,35 +182,38 @@ static void WatarikiriSuifu_nannpc_init() {
 
 // 0x7100a47ab0
 static void WatarikiriSuifu_nannpc_entry(s32 index) {
-    wld::fld::nannpc::Id id;
-    MakeId(id, index);
-    wld::fld::nannpc::AddNpc(id);
+    wld::fld::nannpc::Id id0;
+    MakeId(id0, index);
+    wld::fld::nannpc::AddNpc(id0);
     wld::fld::nannpc::g_Work.table[index].update = nullptr;
-    MakeId(id, index);
-    wld::fld::nannpc::SetAnimeTable(id, s_SuifuAnime0, -1.0f);
+    wld::fld::nannpc::Id id1 = id0;
+    wld::fld::nannpc::SetAnimeTable(id1, s_SuifuAnime0, -1.0f);
     as::Context::current()->done();
 }
 
 // 0x7100a47bf0
 static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
-    wld::fld::nannpc::Id id;
-    MakeId(id, index);
-    wld::fld::nannpc::SetNFlag(id, 0, 0xc);
-    MakeId(id, index);
-    wld::fld::nannpc::SetSize(id, 3.0f, 0.8f);
+    wld::fld::nannpc::Id id0;
+    MakeId(id0, index);
+    wld::fld::nannpc::SetNFlag(id0, 0, 0xc);
+    wld::fld::nannpc::Id id1;
+    MakeId(id1, index);
+    wld::fld::nannpc::SetSize(id1, 3.0f, 0.8f);
     as::Context::current()->done();
 }
 
 // 0x7100a47d40
 static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
-    wld::fld::nannpc::Id id;
-    MakeId(id, index);
-    wld::fld::nannpc::AddNpc(id);
-    MakeId(id, index);
-    wld::fld::nannpc::SetNFlag(id, 0, 0xe);
+    wld::fld::nannpc::Id id0;
+    MakeId(id0, index);
+    wld::fld::nannpc::AddNpc(id0);
+    wld::fld::nannpc::Id id1;
+    MakeId(id1, index);
+    wld::fld::nannpc::SetNFlag(id1, 0, 0xe);
     Find(index)->paper->flags &= ~1;
-    MakeId(id, index);
-    wld::fld::nannpc::SetSize(id, 3.0f, 2.0f);
+    wld::fld::nannpc::Id id2;
+    MakeId(id2, index);
+    wld::fld::nannpc::SetSize(id2, 3.0f, 2.0f);
     as::Context::current()->done();
 }
 
